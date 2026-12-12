@@ -1244,6 +1244,7 @@ dependencies = [
  "munus-client",
  "munus-wire",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

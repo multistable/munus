@@ -7,6 +7,20 @@ use super::Reason;
 use crate::Code;
 
 /// The keys of a reason's details, read from the reason.
+/// The keys that `settings_refused` declares: the setting, where its value came from, and the
+/// change it needs.
+const SETTINGS_REFUSED: &[(&str, &str)] = &[
+    (
+        "setting",
+        "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",
+    ),
+    (
+        "source",
+        "Where its value came from: `default`, `mode`, `file`, `environment` or `flag`.",
+    ),
+    ("change", "The change that the setting needs."),
+];
+
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
     ///
@@ -40,7 +54,8 @@ impl Reason {
             | Self::VolumeFull
             | Self::NotRunning
             | Self::TokenUnreadable
-            | Self::KeyUnusable => Code::Generic,
+            | Self::KeyUnusable
+            | Self::SettingsRefused => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
@@ -121,6 +136,7 @@ impl Reason {
                 "key",
                 "The key that the worktree's name gives, at which no session can be kept.",
             )],
+            Self::SettingsRefused => SETTINGS_REFUSED,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Writes `src/words.rs`, the words that `munus describe` answers, from the
-//! specification's own table of words: the command tree's generator, for
-//! `cargo xtask gen`.
+//! Writes the command tree's generated files, for `cargo xtask gen`:
+//! `src/words.rs`, the words that `munus describe` answers, from the
+//! specification's own table of words; and the settings' schema,
+//! `schemas/settings.v1.json`, and reference page, `docs/settings.md` at the
+//! repository's root, from the settings' own table.
 //!
 //! With no argument it writes the file when it is not what the table gives.
 //! With `--check` it writes nothing, and names the file when it would. It
@@ -67,29 +69,57 @@ fn run() -> Result<(Option<String>, ExitCode), Box<dyn std::error::Error>> {
             spec::path().display()
         )
     })?;
-    let written = spec::module(&spec::table(&text)?);
     let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let module = crate_folder.join("src/words.rs");
+    let mut schema = serde_json::to_string_pretty(&munus_cli::serve::settings::schema::schema())?;
+    schema.push('\n');
+    let files = [
+        ("src/words.rs", spec::module(&spec::table(&text)?)),
+        ("schemas/settings.v1.json", schema),
+        (
+            "../../../docs/settings.md",
+            munus_cli::serve::settings::schema::page(),
+        ),
+    ];
     let here = std::env::current_dir()?.canonicalize()?;
-    let canonical = crate_folder.canonicalize()?;
-    let shown = canonical
-        .strip_prefix(&here)
-        .unwrap_or(&canonical)
-        .join("src/words.rs");
-    let shown = shown.to_string_lossy().replace('\\', "/");
-    let committed = match std::fs::read_to_string(&module) {
-        Ok(committed) => Some(committed),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
-    };
-    if committed.as_deref() == Some(written.as_str()) {
-        return Ok((None, ExitCode::SUCCESS));
-    }
-    match mode {
-        Mode::Check => Ok((Some(format!("stale {shown}")), ExitCode::FAILURE)),
-        Mode::Write => {
-            std::fs::write(&module, written)?;
-            Ok((Some(format!("wrote {shown}")), ExitCode::SUCCESS))
+    let mut lines = Vec::new();
+    let mut code = ExitCode::SUCCESS;
+    for (path, written) in files {
+        let file = crate_folder.join(path);
+        let committed = match std::fs::read_to_string(&file) {
+            Ok(committed) => Some(committed),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        if committed.as_deref() == Some(written.as_str()) {
+            continue;
+        }
+        if let Some(folder) = file.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let canonical = file.parent().map_or_else(
+            || file.clone(),
+            |folder| {
+                folder.canonicalize().map_or_else(
+                    |_| file.clone(),
+                    |folder| folder.join(file.file_name().unwrap_or_default()),
+                )
+            },
+        );
+        let shown = canonical
+            .strip_prefix(&here)
+            .unwrap_or(&canonical)
+            .to_string_lossy()
+            .replace('\\', "/");
+        match mode {
+            Mode::Check => {
+                lines.push(format!("stale {shown}"));
+                code = ExitCode::FAILURE;
+            }
+            Mode::Write => {
+                std::fs::write(&file, written)?;
+                lines.push(format!("wrote {shown}"));
+            }
         }
     }
+    Ok(((!lines.is_empty()).then(|| lines.join("\n")), code))
 }

@@ -10,7 +10,7 @@ A crate of the row `cli`. It imports `wire` and `client` alone of the workspace;
 - **`main` hands a start of `serve` to the program's `serve::Server`; `run` serves nothing,** so that the census holds the start.
 - **`run` is the outermost writer, and the only maker of `internal_error`:** a fault of the program, an `Error`, prints that refusal with its retry and exits `1`, the fault's own text in one note on standard error. A refusal is never an `Error`.
 - **The bounds are `bound`'s, one home:** `WORDS`, 64 words; `ARGUMENT` and `ECHO`, 128 characters; `DIRECTORY`, 4,096; `REFUSAL`, 4,096 bytes.
-- **`src/words.rs` is written by the example `words`, a generator to `cargo xtask gen`'s contract (`--check` writes nothing; no `--base`), and `tests/cli/spec.rs` reads the table for it and for the test,** so that the two read it alike. Built outside the repository, its test of the words fails, naming where it looked.
+- **The example `words` writes `src/words.rs` and the settings' schema and page, to `cargo xtask gen`'s contract (`--check` writes nothing; no `--base`); `tests/cli/spec.rs` reads the table for it and the test,** so that the two read it alike. Built outside the repository, its test of the words fails, naming where it looked.
 - **The census's validator, `jsonschema`, is a test's dependency alone, pinned exactly,** so that no program ships it.
 
 ## Commands
@@ -18,8 +18,8 @@ A crate of the row `cli`. It imports `wire` and `client` alone of the workspace;
 ```sh
 cargo nextest run -p munus-cli                  # unit tests, the census and its planted leaves
 cargo test --doc -p munus-cli                   # every public item's example
-cargo run -p munus-cli --example words          # rewrites src/words.rs from the specification
-cargo run -p munus-cli --example words -- --check   # names a stale src/words.rs, writing nothing
+cargo run -p munus-cli --example words          # rewrites the generated files
+cargo run -p munus-cli --example words -- --check   # names each stale one, writing nothing
 ```
 
 ## Pointers

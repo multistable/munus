@@ -1294,6 +1294,46 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "settings_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "change": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "setting",
+                  "source",
+                  "change"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -1565,6 +1605,11 @@
           "type": "string",
           "const": "no_power",
           "description": "The principal has no power to make the act."
+        },
+        {
+          "type": "string",
+          "const": "settings_refused",
+          "description": "The start's settings hold a value that its mode does not serve, or that no setting takes."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
