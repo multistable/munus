@@ -275,3 +275,41 @@ fn the_same_line_run_again_sends_the_kept_act_again_under_its_id() -> Result<(),
     assert_eq!(place.kept("once")?.ok_or("once's session")?.unsure.len(), 0);
     Ok(())
 }
+
+/// An attend settles the session's own takes whose answer was lost, and never the owner's act kept
+/// apart: `again` reaches the owner's file only by `--owner`.
+///
+/// Scenario: in a place, `munus rule desk --data data --port 1`, where no server answers, so the
+/// owner's file keeps its act; then `munus pull task-1`, `munus take task-once`, whose answer the
+/// plane loses the first time, and `munus attend`.
+///
+/// Expected behavior:
+/// - the rule is refused `not_running`, and the take `unsure`;
+/// - the attend prints its receipt, the take sent again before it and the rule never;
+/// - the owner's file still keeps the rule's act, and `ana`'s session no act.
+#[test]
+fn an_attend_settles_the_session_s_own_takes_never_the_owner_s_act() -> Result<(), Failed> {
+    let place = Place::new("rule-attend")?;
+    let tree = place.tree(&[])?;
+
+    let ruled = answered(&tree, &["rule", "desk", "--data", "data", "--port", "1"])?;
+    answered(&tree, &["pull", "task-1"])?;
+    let took = answered(&tree, &["take", "task-once"])?;
+    let attended = answered(&tree, &["attend"])?;
+
+    assert_eq!(ruled["error"]["reason"], "not_running", "{ruled}");
+    assert_eq!(took["error"]["reason"], "unsure", "{took}");
+    assert!(attended["result"]["id"].is_string(), "{attended}");
+    let order = place.plane.order();
+    assert!(order.contains(&"again take".to_owned()), "{order:?}");
+    assert!(!order.iter().any(|call| call == "again rule"), "{order:?}");
+    assert_eq!(
+        owners(&place, "owner")?
+            .ok_or("the owner's file")?
+            .unsure
+            .len(),
+        1
+    );
+    assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 0);
+    Ok(())
+}

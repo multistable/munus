@@ -11,7 +11,7 @@ use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::act::{Make, acted};
 use super::made::{SEND, answer, cancel, refuse, release, report, send, take};
-use super::{Stopped, ran};
+use super::receipted;
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::{Command, Error, Ran, Resolve, Run, Tree};
 
@@ -170,7 +170,7 @@ fn send_leaf() -> Declared {
         (
             "within".to_owned(),
             numbers(
-                "The task's deadline, in seconds from now on this machine's clock.",
+                "The task's deadline, in seconds from now on this machine's clock, which is the server's on one machine; against a held clock, as a test's, use `--deadline`.",
                 1,
             ),
         ),
@@ -333,10 +333,8 @@ fn one(leaf: &Leaf, words: &[&str], name: &str) -> Result<Map<String, Value>, Bo
 
 /// Runs the act that the leaf at `path` makes with `make`, and gives its receipt.
 fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
-    let came = acted(tree.world(), path, &args, make).and_then(|receipt| {
-        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
-    });
-    ran(path, args, came, Vec::new())
+    let came = acted(tree.world(), path, &args, make);
+    receipted(path, args, came)
 }
 
 /// Runs `send`.

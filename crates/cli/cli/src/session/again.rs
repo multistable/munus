@@ -13,7 +13,7 @@ use super::act::{Sent, Through, send, settled, through, token};
 use super::acts::{RELAYED, WORLDLY};
 use super::file::{Session, Sessions, state_directory};
 use super::key::{KEY_LONGEST, Key, key};
-use super::{Stopped, ran};
+use super::{Stopped, receipted};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
 
@@ -114,10 +114,8 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 
 /// Sends the act kept under the id again, and gives its receipt.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = sent_again(tree.world(), &args).and_then(|receipt| {
-        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
-    });
-    ran(PATH, args, came, Vec::new())
+    let came = sent_again(tree.world(), &args);
+    receipted(PATH, args, came)
 }
 
 /// Sends again the act kept under the id `args` give: in the file of the space's owner that

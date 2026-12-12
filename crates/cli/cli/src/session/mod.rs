@@ -11,18 +11,23 @@
 mod act;
 mod acts;
 mod again;
+mod attend;
+mod duty;
 mod file;
 mod kept;
 mod key;
 mod made;
 mod pull;
 mod reads;
+mod record;
 mod register;
 mod rule;
 mod show;
 
 pub(crate) use acts::commands as acts;
 pub(crate) use again::command as again;
+pub use attend::DUTY;
+pub(crate) use attend::command as attend;
 pub use file::{Change, NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
 pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
@@ -98,4 +103,17 @@ fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
         )),
         _ => None,
     })
+}
+
+/// Returns what the leaf at `path` ran to with `args` where it answers an act's receipt: the
+/// receipt, as the wire writes it, or what stopped it ([`ran`]).
+pub(crate) fn receipted(
+    path: &str,
+    args: serde_json::Map<String, serde_json::Value>,
+    came: Result<wire::Receipt, Stopped>,
+) -> Ran {
+    let came = came.and_then(|receipt| {
+        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
+    });
+    ran(path, args, came, Vec::new())
 }

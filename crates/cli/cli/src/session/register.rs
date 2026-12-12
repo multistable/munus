@@ -259,6 +259,8 @@ impl Reached {
             shown: Vec::new(),
             taken: Vec::new(),
             unsure: Vec::new(),
+            pulled: Vec::new(),
+            owed: Vec::new(),
         }
     }
 }
