@@ -10,23 +10,23 @@ use crate::fake::{Fake, exits};
 use crate::tree;
 
 /// The base's file of the cases: one key.
-const BASE: &str = "owner ssh-ed25519 AAAA\n";
+pub(crate) const BASE: &str = "owner ssh-ed25519 AAAA\n";
 
 /// How the stage runs the base's script, written under the target
 /// directory.
-const BASE_S: &str = "/r/target/xtask/release/signers/approval.py signers";
+pub(crate) const BASE_S: &str = "/r/target/xtask/release/signers/approval.py signers";
 
 /// How the stage would run the tree's script on the signers.
 const TREE_S: &str = "packaging/approval.py signers";
 
 /// The refusal of a change with no signature beside it.
-const UNSIGNED: &str = "approval.py: the change to the signers file is refused: the signers file changed with no signature beside it.\n";
+pub(crate) const UNSIGNED: &str = "approval.py: the change to the signers file is refused: the signers file changed with no signature beside it.\n";
 
 /// The paths a base with its script holds (`git ls-tree`).
-const BOTH: &str = ".github/allowed_signers\0packaging/approval.py\0";
+pub(crate) const BOTH: &str = ".github/allowed_signers\0packaging/approval.py\0";
 
 /// The change to the signers alone.
-const SIGNERS: &str = "M\0.github/allowed_signers\0";
+pub(crate) const SIGNERS: &str = "M\0.github/allowed_signers\0";
 
 /// The stage's findings on `fake` with the change `tracked` against a base
 /// whose signers file is `base` and that holds the paths `held`, its
@@ -36,14 +36,7 @@ const SIGNERS: &str = "M\0.github/allowed_signers\0";
     reason = "a helper of the tests, which fails the test that calls it"
 )]
 fn judged(fake: Fake, tracked: &str, base: &str, held: &str) -> (Vec<String>, Fake) {
-    let fake = fake
-        .in_git(tracked, "")
-        .answering("git ls-tree", exits(0, held))
-        .answering("git show", exits(0, base))
-        .answering(
-            ":./packaging/approval.py",
-            exits(0, "# the base's approval.py\n"),
-        );
+    let fake = measured(fake, tracked, base, held);
     let mut context = Context::load(&fake).expect("the fake answers cargo metadata");
     context.change = xtask::changed::read(&fake, &context.root, &xtask::changed::Base::Default)
         .expect("the fake answers git");
@@ -56,6 +49,19 @@ fn judged(fake: Fake, tracked: &str, base: &str, held: &str) -> (Vec<String>, Fa
     outcome.settle();
     let found = outcome.findings.iter().map(ToString::to_string).collect();
     (found, fake)
+}
+
+/// `fake` in a repository whose change against `main` is `tracked`, against
+/// a base whose signers file is `base` and that holds the paths `held`, its
+/// `approval.py` the base's own.
+pub(crate) fn measured(fake: Fake, tracked: &str, base: &str, held: &str) -> Fake {
+    fake.in_git(tracked, "")
+        .answering("git ls-tree", exits(0, held))
+        .answering("git show", exits(0, base))
+        .answering(
+            ":./packaging/approval.py",
+            exits(0, "# the base's approval.py\n"),
+        )
 }
 
 /// The stage finds a change to the signers that the base's script refuses,
