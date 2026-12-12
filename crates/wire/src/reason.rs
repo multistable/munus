@@ -127,6 +127,8 @@ pub enum Reason {
     Undeclared,
     /// The principal has no power to make the act.
     NoPower,
+    /// The start's settings hold a value that its mode does not serve, or that no setting takes.
+    SettingsRefused,
 }
 
 impl Reason {
@@ -182,6 +184,7 @@ impl Reason {
         Self::NotEligible,
         Self::Undeclared,
         Self::NoPower,
+        Self::SettingsRefused,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -237,6 +240,7 @@ impl Reason {
             Self::NotEligible => "not_eligible",
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
+            Self::SettingsRefused => "settings_refused",
         }
     }
 }
@@ -351,6 +355,9 @@ mod tests {
             Reason::NotEligible => Refusal::not_eligible(),
             Reason::Undeclared => Refusal::undeclared(&[text("agent")]),
             Reason::NoPower => Refusal::no_power(),
+            Reason::SettingsRefused => {
+                Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
+            }
         }
     }
 
@@ -498,6 +505,7 @@ mod tests {
                 ("not_eligible", Code::Refused),
                 ("undeclared", Code::Refused),
                 ("no_power", Code::Refused),
+                ("settings_refused", Code::Generic),
             ]
         );
     }

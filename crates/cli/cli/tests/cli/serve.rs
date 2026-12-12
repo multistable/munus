@@ -78,10 +78,10 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
 ///
 /// Expected behavior:
 /// - it lists, asserted whole and in order, `unknown_option`, `invalid_value`,
-///   `invalid_usage`, `data_unusable`, `port_taken`, `volume_full`, `store_unopened`,
-///   `internal_error`, `timed_out` and `invalid_setting`;
+///   `invalid_usage`, `data_unusable`, `settings_refused`, `port_taken`, `volume_full`,
+///   `store_unopened`, `internal_error`, `timed_out` and `invalid_setting`;
 /// - its stated lines give, asserted whole, `unknown_option`, `invalid_value`,
-///   `invalid_usage` and `data_unusable`;
+///   `invalid_usage`, `data_unusable` and `settings_refused`;
 /// - it names unprovoked, asserted whole, `port_taken`, `volume_full` and `store_unopened`.
 #[test]
 fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(), Failed> {
@@ -115,6 +115,7 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "invalid_value",
             "invalid_usage",
             "data_unusable",
+            "settings_refused",
             "port_taken",
             "volume_full",
             "store_unopened",
@@ -129,7 +130,8 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "unknown_option",
             "invalid_value",
             "invalid_usage",
-            "data_unusable"
+            "data_unusable",
+            "settings_refused"
         ]
     );
     assert_eq!(unprovoked, ["port_taken", "volume_full", "store_unopened"]);
@@ -144,8 +146,9 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
 /// `--listen 0.0.0.0:7117`); and two lines that start, with no option and with `--port 0`.
 ///
 /// Expected behavior:
-/// - the template's options are, asserted whole, `--data`, `--port`, `--clock`, `--space`
-///   and `--owner`;
+/// - the template's options are, asserted whole, `--config`, `--mode`, `--data`, `--port`,
+///   `--clock`, `--space` and `--owner`, none of which names an address: the settings name it,
+///   and development refuses any but `127.0.0.1`;
 /// - each line that names an address is refused `unknown_option`, exit class 2;
 /// - each start's API is `http://127.0.0.1:7117` and `http://127.0.0.1:0`.
 #[test]
@@ -162,7 +165,9 @@ fn no_option_widens_the_address_and_every_start_is_on_the_loopback_address() -> 
         .collect();
     assert_eq!(
         options,
-        ["--data", "--port", "--clock", "--space", "--owner"]
+        [
+            "--config", "--mode", "--data", "--port", "--clock", "--space", "--owner"
+        ]
     );
     for widened in [
         ["serve", "--host", "0.0.0.0"],

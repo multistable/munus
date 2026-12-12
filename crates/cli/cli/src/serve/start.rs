@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The start: what a development server serves, read from the line's
-//! arguments, which the reader has already checked against the leaf's
-//! declaration.
+//! The start: what a development server serves, made from its settings once
+//! they are read and checked (`super::settings`), or read back from the start
+//! that the leaf's result gives.
 //!
 //! The address is [`LOOPBACK`], and nothing else: the start holds a port and
-//! no address, so no line can widen what it listens on.
+//! no address, and the settings' check refuses any other address in
+//! development, the one mode that starts.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use super::Token;
+use super::settings::{Layers, Settings};
 use crate::Error;
 
 /// The one address a development server listens on: this machine's own, which no other machine reaches.
@@ -130,41 +132,82 @@ pub struct Serve {
 }
 
 impl Serve {
-    /// Returns the start that `args` give, the arguments of a line of `serve`, each missing one
-    /// at its default, with the token that `token` makes or keeps for where it stores.
+    /// Returns the start that `args` give alone, the arguments of a line of `serve`, read as
+    /// its settings over their defaults with no variable, and checked, with the token that
+    /// `token` makes or keeps for where it stores.
     ///
     /// # Errors
     ///
-    /// [`Error::Json`] when an argument is not of the type that the leaf
-    /// declares, which the reader has already refused, so a fault of the
-    /// program; and what `token` gives.
+    /// [`Error::Json`] when the arguments give settings that are refused, as the leaf would
+    /// refuse them; and what `token` gives.
     pub fn read(
         args: &Map<String, Value>,
         token: impl FnOnce(&Storage) -> Result<Token, Error>,
     ) -> Result<Self, Error> {
-        let text = |name: &str, default: &str| -> Result<String, Error> {
-            args.get(name).map_or(Ok(default.to_owned()), |value| {
-                value.as_str().map(str::to_owned).ok_or(Error::Json)
-            })
+        let layers = Layers {
+            options: args,
+            variables: &|_| None,
+            directory: None,
         };
-        let port = match args.get("port") {
-            None => PORT,
-            Some(port) => port
-                .as_u64()
-                .and_then(|port| u16::try_from(port).ok())
-                .ok_or(Error::Json)?,
-        };
-        let clock = Clock::named(&text("clock", Clock::System.name())?).ok_or(Error::Json)?;
-        let storage = match args.get("data") {
-            None => Storage::Memory,
-            Some(data) => Storage::Directory(PathBuf::from(data.as_str().ok_or(Error::Json)?)),
+        let settings = Settings::layered(&layers).map_err(|_| Error::Json)?;
+        settings.check().map_err(|_| Error::Json)?;
+        Self::of(&settings, token)
+    }
+
+    /// Returns the start that `settings` give, which their check has passed, so that they are
+    /// development's, with the token that `token` makes or keeps for where it stores.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] when a setting the start reads has no value of its kind, which the
+    /// settings' table gives every one of them, so a fault of the program; and what `token`
+    /// gives.
+    pub fn of(
+        settings: &Settings,
+        token: impl FnOnce(&Storage) -> Result<Token, Error>,
+    ) -> Result<Self, Error> {
+        let text = |path: &str| settings.text(path).map(str::to_owned).ok_or(Error::Json);
+        let clock = Clock::named(&text("clock")?).ok_or(Error::Json)?;
+        let storage = match settings.text("store.kind") {
+            Some("directory") => Storage::Directory(PathBuf::from(text("store.data")?)),
+            Some(_) | None => Storage::Memory,
         };
         let token = token(&storage)?;
         Ok(Self {
-            port,
+            port: settings.port(),
             clock,
-            space: text("space", SPACE)?,
-            owner: text("owner", OWNER)?,
+            space: text("space")?,
+            owner: text("owner")?,
+            storage,
+            token,
+        })
+    }
+
+    /// Returns the start that `start`, the leaf's result under `serve`, gives, with `token`, the
+    /// token its run made or kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] where `start` is not of the result's shape, which the leaf's run never
+    /// gives: a fault of the program.
+    pub(super) fn shown(start: &Value, token: Token) -> Result<Self, Error> {
+        let text = |key: &str| {
+            (start.get(key).and_then(Value::as_str))
+                .map(str::to_owned)
+                .ok_or(Error::Json)
+        };
+        let port = (text("api")?.rsplit_once(':'))
+            .and_then(|(_, port)| port.parse::<u16>().ok())
+            .ok_or(Error::Json)?;
+        let storage = match text("storage")?.as_str() {
+            "directory" => Storage::Directory(PathBuf::from(text("data")?)),
+            _ => Storage::Memory,
+        };
+        Ok(Self {
+            port,
+            clock: Clock::named(&text("clock")?).ok_or(Error::Json)?,
+            space: text("space")?,
+            owner: text("owner")?,
             storage,
             token,
         })

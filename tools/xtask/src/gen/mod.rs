@@ -89,9 +89,9 @@ pub const GENERATORS: &[Generator] = &[
     Generator {
         package: "munus-cli",
         example: "words",
-        watches: &["docs/spec/kernel.md", "crates/cli/cli/"],
+        watches: &["docs/spec/kernel.md", "crates/cli/cli/", "docs/settings.md"],
         held: &[],
-        mend: "Run `cargo xtask gen`, which writes `crates/cli/cli/src/words.rs` from the specification's table of words, and commit what it writes",
+        mend: "Run `cargo xtask gen`, which writes `crates/cli/cli/src/words.rs` from the specification's table of words, and the settings' schema and reference page, `crates/cli/cli/schemas/settings.v1.json` and `docs/settings.md`, from the settings' table, and commit what it writes",
     },
     Generator {
         package: "replay",

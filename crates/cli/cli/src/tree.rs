@@ -42,6 +42,8 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
     let mut commands = vec![
         describe::command()?,
         serve::command()?,
+        serve::config::check()?,
+        serve::config::show()?,
         session::register()?,
         session::show()?,
         session::rule()?,

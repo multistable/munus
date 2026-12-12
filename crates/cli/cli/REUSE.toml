@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The settings' schema is JSON, which carries no comment, so it is licensed here.
+version = 1
+
+[[annotations]]
+path = ["schemas/*.json"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

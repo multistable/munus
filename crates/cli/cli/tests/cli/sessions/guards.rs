@@ -31,13 +31,20 @@ fn named(text: &str, leaves: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Returns the commands each quoted `munus <path>` of `text` names, by their first word.
+/// Returns the commands each quoted `munus <path>` of `text` names, by their path: its words up
+/// to the first that is an argument or an option, as `config show` of `munus config show` and
+/// `again` of `munus again <id>`.
 fn quoted(text: &str) -> Vec<String> {
     text.split('`')
         .skip(1)
         .step_by(2)
         .filter_map(|quoted| quoted.strip_prefix("munus "))
-        .filter_map(|rest| rest.split(' ').next().map(str::to_owned))
+        .map(|rest| {
+            (rest.split(' '))
+                .take_while(|word| word.starts_with(|letter: char| letter.is_ascii_lowercase()))
+                .collect::<Vec<&str>>()
+                .join(" ")
+        })
         .collect()
 }
 

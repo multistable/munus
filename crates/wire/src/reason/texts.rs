@@ -134,6 +134,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The act names a role, or a seat of one, that the space does not declare."
         }
         Reason::NoPower => "The principal has no power to make the act.",
+        Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
     }
 }
 
@@ -231,6 +232,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE,
         Reason::Undeclared => charter::UNDECLARED,
         Reason::NoPower => charter::NO_POWER,
+        Reason::SettingsRefused => start::SETTINGS_REFUSED,
     }
 }
 
@@ -351,6 +353,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
         Reason::Undeclared => charter::UNDECLARED_FIX,
         Reason::NoPower => charter::NO_POWER_FIX,
+        Reason::SettingsRefused => {
+            "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
+        }
     }
 }
 
@@ -388,6 +393,11 @@ mod start {
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
     pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
+    /// What `settings_refused` says.
+    pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
+        "The start's settings hold a value that its mode does not serve, or that no setting takes.";
+    /// The usual causes of `settings_refused`.
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory or in a data directory, or development's identity, whose principal each call states.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }
