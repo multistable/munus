@@ -6,7 +6,7 @@ name = "munus-store-suite"
 description = "The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.1"
+version = "0.0.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
