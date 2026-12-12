@@ -77,6 +77,75 @@ where
     )
 }
 
+/// Commits `facts` as the space's step number `number`, after the one before it, with one entry
+/// of its own by `author`, and holds that it landed: the first step of a clause, or its second.
+async fn landed<L: Ledger>(
+    store: &L,
+    (space, era, author): (&Space, store::Era, &kernel::shape::parties::Author),
+    number: u64,
+    facts: Vec<Fact>,
+) -> Result<(), String> {
+    let (before, id) = if number == 1 {
+        (EMPTY, "a")
+    } else {
+        (at(1, number - 1), "b")
+    };
+    let made = vec![entry(at(1, number), 1, author, id, id.as_bytes())];
+    judge::landed(
+        &commit(store, step(space, era, before, made, facts)).await,
+        at(1, number),
+    )
+}
+
+/// Holds that a read by the start of an id answers each fact whose id begins with it, once, in the
+/// order of their ids.
+///
+/// Five facts: `role b`, `role a`, `roles`, `rolex` and `task 1`; a read by `role ` finds `role a`
+/// and `role b`, in that order, and none of the others; a read by `none ` finds nothing. A second
+/// step moves `role a`: the read finds it at its new state.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger,
+{
+    let clause = Clause::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt;
+    clause.judged(
+        async {
+            let (_place, store, s, era) = opened(factory).await?;
+            let p = author("p");
+            let facts = ["role b", "role a", "roles", "rolex", "task 1"]
+                .map(|name| fact(name, name.as_bytes(), Keys::default()))
+                .to_vec();
+            landed(&store, (&s, era, &p), 1, facts).await?;
+            let by = |start: &str| By::Begins(start.to_owned());
+            found(
+                &store,
+                &s,
+                by("role "),
+                &[("role a", b"role a"), ("role b", b"role b")],
+            )
+            .await?;
+            found(&store, &s, by("none "), &[]).await?;
+            let moved = vec![fact("role a", b"role a moved", Keys::default())];
+            landed(&store, (&s, era, &p), 2, moved).await?;
+            found(
+                &store,
+                &s,
+                by("role "),
+                &[("role a", b"role a moved"), ("role b", b"role b")],
+            )
+            .await?;
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
 /// Holds that a read by party answers each fact whose envelope names the party, once.
 ///
 /// Three facts name two parties, one of them both; a read by each party finds its facts once,
@@ -104,14 +173,7 @@ where
                 naming("f2", b"f2", vec![one.clone(), two.clone()]),
                 naming("f3", b"f3", vec![two.clone()]),
             ];
-            let first = step(
-                &s,
-                era,
-                EMPTY,
-                vec![entry(at(1, 1), 1, &p, "a", b"a")],
-                facts,
-            );
-            judge::landed(&commit(&store, first).await, at(1, 1))?;
+            landed(&store, (&s, era, &p), 1, facts).await?;
             let by = |party: &Party| By::Party(party.clone());
             found(&store, &s, by(&one), &[("f1", b"f1"), ("f2", b"f2")]).await?;
             found(&store, &s, by(&two), &[("f2", b"f2"), ("f3", b"f3")]).await?;
@@ -120,11 +182,7 @@ where
                 naming("f2", b"f2 moved", vec![two.clone()]),
                 naming("f3", b"f3 moved", vec![two.clone(), one.clone()]),
             ];
-            let made = vec![entry(at(1, 2), 1, &p, "b", b"b")];
-            judge::landed(
-                &commit(&store, step(&s, era, at(1, 1), made, moved)).await,
-                at(1, 2),
-            )?;
+            landed(&store, (&s, era, &p), 2, moved).await?;
             found(&store, &s, by(&one), &[("f1", b"f1"), ("f3", b"f3 moved")]).await?;
             found(
                 &store,

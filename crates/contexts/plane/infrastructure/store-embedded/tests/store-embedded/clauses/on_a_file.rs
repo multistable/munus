@@ -401,6 +401,29 @@ fn a_read_by_party_answers_the_facts_that_name_it() {
     assert_eq!(ran, Ok(Ran::Held));
 }
 
+/// A read by the start of an id answers each fact whose id begins with it, once, in the order of
+/// their ids.
+///
+/// Scenario: the storage suite's clause `a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it`, of its
+/// group of a step, run alone by its member through `ledger::run` on places that are each a file
+/// whose clock runs back on every read.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it() {
+    let factory = Files::named(word(
+        Clause::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt,
+    ));
+
+    let ran = drive(ledger::run(
+        Clause::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
 /// A read by region answers each fact one of whose regions overlaps it, as the kernel's `overlaps`
 /// says, for every pair of a fixed set of seats, prefixes, intervals and every seat of a role, and
 /// after each fact moves.

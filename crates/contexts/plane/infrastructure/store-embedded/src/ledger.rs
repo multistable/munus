@@ -117,7 +117,7 @@ impl<C: Clock> Ledger for Embedded<C> {
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
     let due_by = match &by {
         By::Due(time) => Some(number(time.0)?),
-        By::Fact(_) | By::Entry(_) | By::Party(_) | By::Region(_) => None,
+        By::Fact(_) | By::Entry(_) | By::Party(_) | By::Region(_) | By::Begins(_) => None,
     };
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
@@ -145,6 +145,13 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
         By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
+        By::Begins(start) => rows(
+            &at,
+            "SELECT id, written FROM fact
+             WHERE space = ?1 AND substr(CAST(id AS BLOB), 1, length(CAST(?2 AS BLOB))) = CAST(?2 AS BLOB)
+             ORDER BY CAST(id AS BLOB)",
+            params![kept, start],
+        )?,
     };
     at.commit().map_err(fault)?;
     Ok(Read { era, head, rows })

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-machine", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite", "munus register"]
+text = "A session's start against a running `munus serve` no longer stops `not_built` in an empty charter: the machine answers the plane's question of the roles that stand, from the facts whose keys start as a role's, read by the store's new read by the start of an id (`By::Begins`), which each adapter answers and the storage suite holds. The first take in an empty charter then declares its role, as the specification says."

@@ -88,6 +88,25 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
+    /// Answers the name of every role the space declares, each once: the facts whose keys start
+    /// as a role's do, read as roles (§3.2, §8.1). An empty list says the charter is empty, where
+    /// a first take declares its own role.
+    pub(super) async fn roles(
+        &self,
+        asking: &mut Asking<'_>,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let names = (self
+            .facts(asking, By::Begins(spell::ROLES.to_owned()))
+            .await?)
+            .into_iter()
+            .filter_map(as_role)
+            .map(|role| role.name)
+            .collect();
+        known.put::<kind::Roles>((), names);
+        Ok(())
+    }
+
     /// Answers the tasks a message opened, in the order the entry that made it names them: the
     /// entry of the message's act, by its author, and each fact among its effects that is a task
     /// of the message (§4.7).

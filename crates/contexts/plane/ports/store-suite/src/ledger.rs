@@ -51,6 +51,7 @@ pub use reads::{
     a_read_by_id_answers_the_fact_or_the_entries_under_it,
     a_read_by_party_answers_the_facts_that_name_it,
     a_read_by_region_answers_the_facts_whose_regions_overlap,
+    a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it,
 };
 pub use sums::an_amount_reads_back_in_every_window_that_holds_its_step;
 pub use writers::{
@@ -70,7 +71,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// use munus_store_suite::ledger::Clause;
 ///
 /// assert_eq!(Clause::SpacesAreOrderedApart.name(), "spaces_are_ordered_apart");
-/// assert_eq!(Clause::ALL.len(), 23);
+/// assert_eq!(Clause::ALL.len(), 24);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -118,6 +119,8 @@ pub enum Clause {
     AReadByPartyAnswersTheFactsThatNameIt,
     /// [`a_read_by_region_answers_the_facts_whose_regions_overlap`].
     AReadByRegionAnswersTheFactsWhoseRegionsOverlap,
+    /// [`a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it`].
+    AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt,
     /// [`an_amount_reads_back_in_every_window_that_holds_its_step`].
     AnAmountReadsBackInEveryWindowThatHoldsItsStep,
 }
@@ -147,6 +150,7 @@ impl Clause {
         Self::AReadByIdAnswersTheFactOrTheEntriesUnderIt,
         Self::AReadByPartyAnswersTheFactsThatNameIt,
         Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap,
+        Self::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt,
         Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep,
     ];
 
@@ -183,6 +187,9 @@ impl Clause {
             }
             Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
                 "a_read_by_region_answers_the_facts_whose_regions_overlap"
+            }
+            Self::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt => {
+                "a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it"
             }
             Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
                 "an_amount_reads_back_in_every_window_that_holds_its_step"
@@ -277,6 +284,10 @@ impl Clause {
             Self::AReadByPartyAnswersTheFactsThatNameIt => {
                 "a read by party answers each fact whose envelope names the party, once"
             }
+            Self::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt => {
+                "a read by the start of an id answers each fact whose id begins with it, once, in \
+                 the order of their ids"
+            }
             Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
                 "a read by region answers each fact one of whose regions overlaps it, as the \
                  kernel's `overlaps` says, for every pair of a fixed set of seats, prefixes, \
@@ -341,6 +352,9 @@ where
         }
         Clause::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
             a_read_by_region_answers_the_facts_whose_regions_overlap(factory).await
+        }
+        Clause::AReadByTheStartOfAnIdAnswersTheFactsWhoseIdsBeginWithIt => {
+            a_read_by_the_start_of_an_id_answers_the_facts_whose_ids_begin_with_it(factory).await
         }
         Clause::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
             an_amount_reads_back_in_every_window_that_holds_its_step(factory).await
