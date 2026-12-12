@@ -12,26 +12,33 @@
 //! are one entry.
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
-//! seat, in the order of the takes that began them, until none is left; and step 4, the deadlines
-//! of tasks, in the order of the revisions that made them. Every other reaction that has fallen
-//! due stops the whole pass as not built before anything is decided, so that a pass is never
-//! recorded in part: the end of a hold's source, which the model does not record; a gated act's
-//! expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and the end
-//! of a copy under it (steps 5 and 6); and the start of a task gated at a cap (step 7). The
-//! reactions at doors (steps 8 to 11) need a door, which no act of the kernel opens. A pass with
-//! nothing due records nothing.
+//! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
+//! of tasks, in the order of the revisions that made them; and, at doors that ring a bell, step 8,
+//! the hands whose wait ran out, and step 10, the hands due (`doors`). Every other reaction that
+//! has fallen due stops the whole pass as not built before anything is decided, so that a pass is
+//! never recorded in part: the end of a hold's source, which the model does not record; a gated
+//! act's expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and
+//! the end of a copy under it (steps 5 and 6); the start of a task gated at a cap (step 7); a task
+//! several doors serve, and a door that pushes. Step 9 and step 11 have nothing to do yet: no
+//! task is taken at a door that pushes, and no door is woken. A pass with nothing due records
+//! nothing.
 
+mod doors;
 mod holds;
 mod tasks;
+mod unfetched;
 
 use alloc::vec::Vec;
 
 use crate::admit::due::Fallen;
+use crate::admit::task::Order;
+use crate::saying::task;
 use crate::shape::act::Gated;
 use crate::shape::ask::{Decider, Fault, Reacted, Round, Stop, kind};
 use crate::shape::ledger::{Fact, Space, Time};
 use crate::shape::saying::Set;
 use crate::shape::seats::Hold;
+use crate::shape::task::Task;
 
 /// The decider of one pass of the courier over a space (§8.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,8 +51,11 @@ impl Decider for React {
     fn reads(_: &Space, now: Time, round: &mut Round<'_>) {
         round.read::<kind::Revision>(());
         let Some(due) = round.read::<kind::Due>(now) else {
+            doors::reads(&[], now, round);
             return;
         };
+        doors::reads(due, now, round);
+        unfetched::reads(due, round);
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => holds::reads(live, now, round),
@@ -86,7 +96,44 @@ impl Decider for React {
         tasks::stops(&owed, now)?;
         let fallen = holds::ended(lives, Fallen::default(), at, now, round)?;
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
-        Ok(fallen.reacted())
+        let rung = doors::Rung::new(Order(fallen.after(at)), now);
+        let rung = doors::ran_out(&fallen, rung, round)?;
+        let mut placed = Vec::new();
+        for found in owed.into_iter().chain(&fallen.returned) {
+            let place = tasks::made(found, round)?;
+            let found = doors::stepped(&fallen, task::id(found)).unwrap_or(found);
+            if !placed
+                .iter()
+                .any(|(_, was): &(_, Task)| task::id(was) == task::id(found))
+            {
+                placed.push((place, found.clone()));
+            }
+        }
+        placed.sort_by_key(|(place, _)| *place);
+        let placed: Vec<(Task, usize)> = (placed.into_iter().enumerate())
+            .map(|(at, (_, found))| (found, at))
+            .collect();
+        let rung = unfetched::taken_back(&placed, rung, round)?;
+        let rung = doors::handed(&placed, rung, round)?;
+        let mut reacted = fallen.reacted();
+        reacted.due.extend(rung.entries());
+        reacted.heads.extend(rung.heads());
+        let moved = rung.facts();
+        reacted
+            .facts
+            .retain(|fact| !moved.iter().any(|by| same(fact, by)));
+        reacted.facts.extend(moved);
+        reacted.doors = rung.doors();
+        reacted.ended = rung.ended();
+        Ok(reacted)
+    }
+}
+
+/// Returns whether two facts are one task.
+fn same(one: &Fact, other: &Fact) -> bool {
+    match (one, other) {
+        (Fact::Task(one), Fact::Task(other)) => task::id(one) == task::id(other),
+        _ => false,
     }
 }
 

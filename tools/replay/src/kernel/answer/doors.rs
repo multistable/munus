@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kernel's questions about doors, answered from the driver's space (§8.4): a registration's
+//! door and card, as their signals left them; the hands at its door and the last hand ended at
+//! each of its keys, as the steps that moved them left them; and the doors whose hands ran out by a
+//! time, which the kernel says (`ledger::state::run_out`).
+
+use kernel::ledger;
+use kernel::shape::ask::{Answers, Question, kind};
+
+use crate::kernel::Kernel;
+
+/// Answers `question` into `into` where it asks about a door; any other it leaves.
+pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
+    let state = &space.state;
+    if let Question::Door(id) = question {
+        into.put::<kind::Door>(id.clone(), state.doors.get(id).cloned());
+    } else if let Question::Card(id) = question {
+        into.put::<kind::Card>(id.clone(), state.cards.get(id).copied());
+    } else if let Question::Hands(id) = question {
+        into.put::<kind::Hands>(id.clone(), state.hands.get(id).cloned().unwrap_or_default());
+    } else if let Question::Keyed(key) = question {
+        into.put::<kind::Keyed>(key.clone(), state.keyed.get(key).cloned());
+    } else if let Question::RunOut(at) = question {
+        into.put::<kind::RunOut>(*at, ledger::state::run_out(state, *at));
+    }
+}

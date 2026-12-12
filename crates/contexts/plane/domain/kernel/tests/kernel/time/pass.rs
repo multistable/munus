@@ -286,17 +286,13 @@ fn a_wake_a_pass_meets_stops_it_as_not_built() {
     let mut woken = approving(Gated::Waiting(waiting()), 0);
     woken.put::<kind::Door>(
         Id("bo's hold".to_owned()),
-        Some((
-            munus_kernel::shape::seats::Door {
-                registration: Id("bo's hold".to_owned()),
-                address: name("door"),
-            },
-            munus_kernel::shape::seats::Card {
-                repeat_safe: false,
-                shared_state: false,
-                wait: Time(30),
-            },
-        )),
+        Some(munus_kernel::shape::seats::Door {
+            registration: Id("bo's hold".to_owned()),
+            address: name("door"),
+            carries: munus_kernel::shape::hand::Carries::Bell,
+            wait: Time(30),
+            at_once: 1,
+        }),
     );
 
     let decided = converse::<Admit>(&approval("owner", None), &woken)

@@ -23,6 +23,7 @@
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
 //! edge that this spelling does not round-trip through.
 
+pub mod door;
 mod spelling;
 
 use kernel::saying::{task, turn as turned};
@@ -240,7 +241,7 @@ const fn held(hold: &Hold) -> &Id {
 }
 
 /// The bytes of `value` under `kind`, with the spelling's number.
-fn written(kind: &str, value: Value) -> Vec<u8> {
+pub(crate) fn written(kind: &str, value: Value) -> Vec<u8> {
     let mut object = Map::new();
     object.insert("spelling".to_owned(), Value::from(SPELLING));
     object.insert(kind.to_owned(), value);
@@ -249,7 +250,7 @@ fn written(kind: &str, value: Value) -> Vec<u8> {
 
 /// The object `bytes` hold, once its spelling's number is [`SPELLING`] and it holds one value
 /// beside it.
-fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
+pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|error| Unread(format!("bytes that are no JSON: {error}")))?;
     let Value::Object(object) = value else {

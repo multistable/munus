@@ -7,8 +7,8 @@ use kernel::shape::envelope::{
     About, Declared, End, Envelope, Kind, Label, Lifetime, Recorded, Said, Source,
 };
 use kernel::shape::ledger::{
-    Amount, Budget, Digest, Effect, Entry, Generation, Id, Meter, Name, Outcome, Revision, Space,
-    Time,
+    Amount, Bookmark, Budget, Digest, Effect, Entry, Generation, Id, Meter, Name, Outcome,
+    Revision, Space, Time,
 };
 use kernel::shape::machine::{Audience, Grade, Reaction, Timing};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Runtime, Selection};
@@ -19,8 +19,8 @@ use kernel::shape::seats::{
     Places, Region, Role, Seat, Token,
 };
 use kernel::shape::task::{
-    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Former, History, Milestones, Pause,
-    Reason, Reply, Stamp, Taken, Task, Waiting, Working,
+    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Former, Handing, History,
+    Milestones, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Working,
 };
 use store::Keys;
 
@@ -250,6 +250,14 @@ fn history() -> Box<History> {
             }),
         },
         set: Some(id("s1")),
+        hands: Handing {
+            counts: vec![(principal("bo"), 2)],
+            next: Some(Time(12)),
+            taken: Some(Bookmark {
+                generation: Generation(1),
+                revision: Revision(7),
+            }),
+        },
     })
 }
 
@@ -272,6 +280,7 @@ pub fn tasks() -> Vec<Task> {
             to: seat("agent", "bo"),
             ended: Time(20),
             ending,
+            aside: Some(Time(15)),
             history: history(),
         })
     };

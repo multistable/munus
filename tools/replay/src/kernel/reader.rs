@@ -35,7 +35,9 @@ pub fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
     match thing {
         Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
         // A turn is read by the holder of the registration that pulled it, as that hold is.
-        Thing::Turn(registration, _, _) => reader(space, &Thing::Hold(registration.clone())),
+        Thing::Turn(registration, _, _) | Thing::Door(registration) => {
+            reader(space, &Thing::Hold(registration.clone()))
+        }
         Thing::Hold(id)
         | Thing::Task(id)
         | Thing::Message(id)

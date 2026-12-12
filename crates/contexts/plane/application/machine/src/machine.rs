@@ -180,6 +180,28 @@ pub enum Pass {
     },
 }
 
+impl Pass {
+    /// Returns the bells the pass leaves its caller to ring: each hand it recorded at a door,
+    /// outstanding there, in the order recorded. A hand is recorded, then called (§8.4, rule 1):
+    /// only a pass whose step landed has any, so that no door is called for a hand the ledger does
+    /// not hold, and a hand another writer recorded first is that writer's to ring.
+    #[must_use]
+    pub fn bells(&self) -> Vec<kernel::shape::hand::Outstanding> {
+        let Self::Landed { reacted, .. } = self else {
+            return Vec::new();
+        };
+        let recorded =
+            |id: &kernel::shape::ledger::Id| reacted.due.iter().any(|entry| entry.id == *id);
+        let mut bells: Vec<_> = (reacted.doors.iter())
+            .flat_map(|(_, hands)| hands.outstanding.iter())
+            .filter(|hand| recorded(&hand.id))
+            .cloned()
+            .collect();
+        bells.sort_by_key(|hand| hand.at);
+        bells
+    }
+}
+
 /// Why the machine took an act or a read to no answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failed {

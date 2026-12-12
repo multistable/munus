@@ -123,7 +123,7 @@ fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
 /// with nothing but holds with no lease and no term, the courier passes at 5 (§8.2).
 ///
 /// Expected behavior:
-/// - its one round asks `Revision` and `Due`; it records nothing.
+/// - its one round asks `Revision`, `Due` and `RunOut`; it records nothing.
 #[test]
 fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
@@ -133,7 +133,7 @@ fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
     let rounds = world.passes();
     let reacted = world.react().expect("a pass built");
 
-    assert_eq!(crate::talk::kinds(&rounds), ["Revision Due"]);
+    assert_eq!(crate::talk::kinds(&rounds), ["Revision Due RunOut"]);
     assert_eq!(reacted, munus_kernel::shape::ask::Reacted::default());
     assert_eq!(world.state.entries.len(), before);
 }

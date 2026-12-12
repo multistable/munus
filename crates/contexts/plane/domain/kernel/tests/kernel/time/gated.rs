@@ -48,7 +48,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
             "Principal",
             "Entry",
             "Chain Role Holders Rules Measure Holders Revision Made Made",
-            "Made OpenTurn Door",
+            "Made OpenTurn Door Card Keyed",
         ]
     );
     let entry = Entry {

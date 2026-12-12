@@ -10,14 +10,15 @@
 //! The driver stops these itself, before the machine is asked, in its own words or the
 //! replayer's:
 //! - a setting of the vector that the replayer does not build;
-//! - a step of any kind but `act`, `time` and `courier`, every signal among them;
+//! - a step of any kind but `act`, `time`, `courier`, `door`, `card` and `reply`, every signal
+//!   among them;
 //! - a `courier` that states a field beyond `do`;
 //! - an act that the replayer does not spell or aim;
 //! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
 //! - a `time` whose advance is no whole number of seconds;
 //! - a read of a thing that is no `<role>/<point>` or id, or that no party attends to read;
-//! - a read of a door, wakes, a grant, a measure or a record, which [`Space`] does not take to
-//!   the machine, in the replayer's words for a read not built (`read door`, …).
+//! - a read of wakes, a grant, a measure or a record, which [`Space`] does not take to the
+//!   machine, in the replayer's words for a read not built (`read wakes`, …).
 //!
 //! The kit names a thing by its seat or its id, and the driver chooses whom it is read as, and
 //! aims a cancel at a task or a message, as the replayer's own driver does, from the kernel's
@@ -25,6 +26,7 @@
 //! the machine's own verdicts alone; it decides nothing, and no answer the kit compares is read
 //! from it.
 
+mod door;
 mod kit;
 
 use std::pin::pin;
@@ -127,6 +129,7 @@ impl Driver for MachineDriver {
         match input.get("do").and_then(Value::as_str) {
             Some("time") => return Ok(time(space, input)),
             Some("courier") => return courier(space, input),
+            Some(at @ ("door" | "card" | "reply")) => return door::step(space, at, input),
             Some("act") => {}
             Some(_) | None => return Ok(Built::NotBuilt(words(input))),
         }
@@ -237,6 +240,10 @@ impl Abstraction for Space {
         self.seen("gated", id(gated).map(Thing::Gated))
     }
 
+    fn door(&self, door: &Value) -> Result<Built<Value>, Fault> {
+        self.seen("door", id(door).map(Thing::Door))
+    }
+
     fn budget(&self, budget: &Value, meter: &Value) -> Result<Built<Value>, Fault> {
         let meter = meter.as_str().map(|named| Meter(Name(named.to_owned())));
         let thing = id(budget)
@@ -310,7 +317,7 @@ fn courier(
         Some(Ok(Pass::Quiet)) | None => Reacted::default(),
         Some(Err(failed)) => return stopped("courier", failed),
     };
-    let observed = observe::reacted(&reacted)?;
+    let observed = observe::reacted(&reacted, &space.folded.state)?;
     space.folded.state = ledger::reacted(space.folded.state, &reacted);
     Ok(Built::Answered((space, observed)))
 }

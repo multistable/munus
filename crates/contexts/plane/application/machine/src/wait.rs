@@ -310,7 +310,8 @@ fn ended(seen: &Seen) -> bool {
         | Seen::Message(_)
         | Seen::Budget(_)
         | Seen::Turn { .. }
-        | Seen::Gated(_) => false,
+        | Seen::Gated(_)
+        | Seen::Door { .. } => false,
     }
 }
 

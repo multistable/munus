@@ -31,6 +31,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 <!-- begin generated map -->
 - [`src/acts/`](src/acts/AGENTS.md): the acts as their authors make them (§7): who acts, as which seat, and what each states.
 - [`src/admit/`](src/admit/AGENTS.md): admission (§8.1): an act's checks in the specification's order, and its verdict.
+- [`src/doors/`](src/doors/AGENTS.md): the door (§8.4): the deciders of what comes to the plane from a registration's door.
 - [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 - [`src/parties/`](src/parties/AGENTS.md): who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.

@@ -29,8 +29,9 @@
 //! moved its hold, work under it or its end, is decided again: it renews from the store's time, or
 //! keeps nothing of a hold that has ended, and is never answered as kept beside it. Two heartbeats
 //! at once never move the hold's time back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
-//! from the store's time, which never runs back. A refusal is answered and not counted: the kernel
-//! names no author of a signal.
+//! from the store's time, which never runs back. What it keeps of a door and of a card is the
+//! value, spelled (`spell::door`), under the registration's id, over the value it found kept, as a
+//! cursor's is. A refusal is answered and not counted: the kernel names no author of a signal.
 
 use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard, kind};
@@ -142,6 +143,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
                 return Ok(());
             }
+            Signalled::Door { door, kept } => {
+                let value = spell::door::door(door);
+                return (self.keep_door(asking, (Signal::Door, &door.registration), *kept, value))
+                    .await;
+            }
+            Signalled::Card {
+                registration,
+                card,
+                kept,
+            } => {
+                let value = spell::door::card(card);
+                return (self.keep_door(asking, (Signal::Card, registration), *kept, value)).await;
+            }
         };
         if followed {
             return Ok(());
@@ -179,6 +193,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             standing.as_ref(),
         )
         .await
+    }
+
+    /// Keeps a door or a card on a registration, `value`, over the value it found kept: one kept
+    /// over a value another door or card moved since is decided again.
+    async fn keep_door(
+        &self,
+        asking: &mut Asking<'_>,
+        (signal, about): (Signal, &Id),
+        kept: kernel::shape::ledger::Kept,
+        value: Vec<u8>,
+    ) -> Result<(), Halt> {
+        let standing = self
+            .store
+            .signal(&self.setting.space, signal, about)
+            .await?;
+        self.keep_over(asking, (signal, about), (kept, value), standing.as_ref())
+            .await
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the

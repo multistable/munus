@@ -122,3 +122,12 @@ pub const fn live(hold: &Hold) -> Option<&Live> {
         Hold::Ended(_) => None,
     }
 }
+
+/// The entries recorded under `id`, of whichever author, in the order of the ledger.
+#[must_use]
+pub fn recorded_under(space: &Kernel, id: &Id) -> Vec<Entry> {
+    (space.state.entries.iter())
+        .filter(|entry| entry.id == *id)
+        .cloned()
+        .collect()
+}

@@ -9,6 +9,7 @@ use munus_kernel::ledger::state::summed;
 use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
 use munus_kernel::shape::ask::{Answers, Question, kind};
+use munus_kernel::shape::hand::Hands;
 use munus_kernel::shape::ledger::{Entry, Generation, Id, Time};
 use munus_kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
@@ -204,6 +205,17 @@ impl World {
                 known.put::<kind::Cursor>(key.clone(), (None, shown));
             }
             Question::Door(id) => known.put::<kind::Door>(id.clone(), self.door(id)),
+            Question::Card(id) => known.put::<kind::Card>(id.clone(), state.cards.get(id).copied()),
+            Question::Keyed(key) => {
+                known.put::<kind::Keyed>(key.clone(), state.keyed.get(key).cloned());
+            }
+            Question::Hands(id) => known.put::<kind::Hands>(
+                id.clone(),
+                state.hands.get(id).cloned().unwrap_or_else(Hands::default),
+            ),
+            Question::RunOut(at) => {
+                known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
+            }
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Worked(key) => {
                 known.put::<kind::Worked>(key.clone(), state.worked.get(key).copied());
@@ -226,7 +238,6 @@ impl World {
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
-            | Question::Hands(_)
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
@@ -234,27 +245,17 @@ impl World {
         }
     }
 
-    /// The door and card of the registration `id`, where it is one of the world's doors.
-    fn door(
-        &self,
-        id: &Id,
-    ) -> Option<(
-        munus_kernel::shape::seats::Door,
-        munus_kernel::shape::seats::Card,
-    )> {
-        self.doors.contains(id).then(|| {
-            (
-                munus_kernel::shape::seats::Door {
-                    registration: id.clone(),
-                    address: name("a door"),
-                },
-                munus_kernel::shape::seats::Card {
-                    repeat_safe: false,
-                    shared_state: false,
-                    wait: Time(30),
-                },
-            )
-        })
+    /// The door of the registration `id`, where it is one of the world's doors.
+    fn door(&self, id: &Id) -> Option<munus_kernel::shape::seats::Door> {
+        self.doors
+            .contains(id)
+            .then(|| munus_kernel::shape::seats::Door {
+                registration: id.clone(),
+                address: name("a door"),
+                carries: munus_kernel::shape::hand::Carries::Bell,
+                wait: Time(30),
+                at_once: 1,
+            })
     }
 }
 

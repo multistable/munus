@@ -118,6 +118,10 @@ pub enum Signal {
     Pull,
     /// A wait: asks to be served the ending of a message, a task or a set.
     Wait,
+    /// A door: how the plane reaches a registration's runtime (§3.4, §8.4).
+    Door,
+    /// A card: what a registration's agent says of itself (§8.4, §12).
+    Card,
 }
 
 /// The last value of a signal, for what it names: when it came, and when what it names next
@@ -164,6 +168,22 @@ pub enum Signalled {
         /// Its value.
         kept: Kept,
     },
+    /// A door opened on a registration (§3.4, §8.4): the door, which names its registration.
+    Door {
+        /// The door.
+        door: crate::shape::seats::Door,
+        /// Its value.
+        kept: Kept,
+    },
+    /// A registration's card (§8.4, §12).
+    Card {
+        /// The registration.
+        registration: Id,
+        /// What the card says.
+        card: crate::shape::seats::Card,
+        /// Its value.
+        kept: Kept,
+    },
 }
 
 impl Signalled {
@@ -183,6 +203,12 @@ impl Signalled {
                 position: _,
                 kept: _,
             } => Signal::Cursor,
+            Self::Door { door: _, kept: _ } => Signal::Door,
+            Self::Card {
+                registration: _,
+                card: _,
+                kept: _,
+            } => Signal::Card,
         }
     }
 
@@ -201,7 +227,13 @@ impl Signalled {
                 seat: _,
                 position: _,
                 kept: _,
+            }
+            | Self::Card {
+                registration,
+                card: _,
+                kept: _,
             } => registration,
+            Self::Door { door, kept: _ } => &door.registration,
         }
     }
 
@@ -219,6 +251,12 @@ impl Signalled {
                 registration: _,
                 seat: _,
                 position: _,
+                kept,
+            }
+            | Self::Door { door: _, kept }
+            | Self::Card {
+                registration: _,
+                card: _,
                 kept,
             } => *kept,
         }

@@ -45,6 +45,7 @@ fields!(task::Closed {
     to,
     ended,
     ending,
+    aside,
     history
 });
 fields!(task::History {
@@ -59,6 +60,12 @@ fields!(task::History {
     acts,
     pause,
     set,
+    hands,
+});
+fields!(task::Handing {
+    counts,
+    next,
+    taken
 });
 fields!(task::Custody {
     custodian,
