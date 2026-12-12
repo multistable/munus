@@ -13,6 +13,7 @@
 #[path = "../verify/fake.rs"]
 mod fake;
 
+mod all;
 mod doctor;
 mod forms;
 mod listed;

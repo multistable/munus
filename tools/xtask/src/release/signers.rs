@@ -33,25 +33,28 @@ fn holds_a_key(text: &str) -> bool {
         .any(|line| !line.trim().is_empty() && !line.starts_with('#'))
 }
 
-/// The note of a change to the signers.
+/// The note of a change to the signers, read from the change against the
+/// base, which `--all` keeps aside ([`Context::against`]).
 #[must_use]
 pub fn note(context: &Context) -> Option<String> {
-    matches!(context.change, Change::Known { .. })
+    matches!(context.against(), Change::Known { .. })
         .then_some(())
-        .filter(|()| context.change.touches(SIGNERS))
+        .filter(|()| context.against().touches(SIGNERS))
         .map(|()| {
             format!("`{SIGNERS}` changed: a key of the base's file must sign it; where the base holds no key, the change that adds the first is held by the rule for merging.")
         })
 }
 
 /// The finding of a change to the signers that no key of the base's file
-/// signed.
+/// signed, read from the change against the base, which `--all` keeps aside
+/// ([`Context::against`]): CI's `verify --all` judges it as a plain `verify`
+/// does.
 #[must_use]
 pub fn held(context: &Context, system: &dyn System) -> Outcome {
-    let Change::Known { from, .. } = &context.change else {
+    let Change::Known { from, .. } = context.against() else {
         return Outcome::default();
     };
-    if !context.change.touches(SIGNERS) {
+    if !context.against().touches(SIGNERS) {
         return Outcome::default();
     }
     let texts = match branch::at_base(system, &context.root, from, &[SIGNERS, APPROVAL]) {
