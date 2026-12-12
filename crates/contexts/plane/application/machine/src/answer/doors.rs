@@ -82,13 +82,17 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers each door at which a hand's wait has run out by `at`, with its hands.
+    /// Answers each door at which a hand's wait has run out by `at`, with its hands, where the
+    /// read of what is due by then has not answered it already.
     pub(super) async fn run_out(
         &self,
         asking: &mut Asking<'_>,
         at: Time,
         known: &mut Answers,
     ) -> Result<(), Halt> {
+        if known.get::<kind::RunOut>(&at).is_some() {
+            return Ok(());
+        }
         let mut doors = Vec::new();
         for row in self.rows(asking, By::Due(at)).await? {
             if let Row::Hands(registration, hands) = row_of(&row.written)? {

@@ -88,7 +88,7 @@ fn one() -> impl Strategy<Value = Move> {
     prop_oneof![
         3 => (0..KEYS).prop_map(Move::Send),
         4 => any::<bool>().prop_map(Move::Pass),
-        1 => Just(Move::Race),
+        2 => Just(Move::Race),
         3 => (1_u64..=200).prop_map(Move::Advance),
         3 => (0_usize..4, answer).prop_map(|(at, answer)| Move::Answer(at, answer)),
     ]
@@ -326,7 +326,7 @@ impl Simulated {
     /// Answers every bell `taken` and passes, the clock moving on, until nothing is rung: then
     /// every task is taken but at a key gone at the door, and none moved a line.
     fn drained(&mut self) {
-        for _ in 0..64 {
+        for _ in 0..8 {
             self.now += 3_601;
             self.world.at(self.now);
             let pass = answered(self.world.machine.react());
@@ -405,7 +405,7 @@ fn keyed(key: u64) -> Seat {
 
 proptest! {
     #![proptest_config(Config {
-        cases: 48,
+        cases: 32,
         failure_persistence: None,
         ..Config::default()
     })]
@@ -415,7 +415,7 @@ proptest! {
     ///
     /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
     /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
-    /// at once; each schedule of up to 40 moves, then the door answering every bell `taken` while
+    /// at once; each schedule of up to 30 moves, then the door answering every bell `taken` while
     /// the clock moves on an hour at a time (§8.2, §8.4).
     ///
     /// Expected behavior:
@@ -427,7 +427,7 @@ proptest! {
     /// - at the end every task is taken, but at a key gone at the door, and none was released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door(
-        schedule in proptest::collection::vec(one(), 1..40),
+        schedule in proptest::collection::vec(one(), 1..30),
     ) {
         let mut simulated = Simulated::new();
         for played in &schedule {

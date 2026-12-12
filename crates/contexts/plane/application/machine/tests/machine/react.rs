@@ -293,9 +293,8 @@ fn a_pass_another_writer_s_pass_beat_before_any_of_its_reads_records_nothing_twi
 /// holds the head those reads were made at, and a writer that comes in after them moves it.
 ///
 /// Scenario: ana sent bo `status?` at 0 with a deadline of 5; the courier passes at 6, with another
-/// machine's pass on the same store armed to come in before the pass's sixth read; the pass makes
-/// five, for its decision, the doors whose hands ran out among them, and for its step's keys (§8.2;
-/// §9, clause 3).
+/// machine's pass on the same store armed to come in before the pass's fifth read; the pass makes
+/// four, for its decision and for its step's keys (§8.2; §9, clause 3).
 ///
 /// Expected behavior:
 /// - the pass lands, and the other writer never comes in;
@@ -306,7 +305,7 @@ fn a_pass_reads_nothing_between_its_decision_and_its_commit() {
     let other = world.another();
     let came_in = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&came_in);
-    world.machine.store().arm(Point::Read(5), move || {
+    world.machine.store().arm(Point::Read(4), move || {
         flag.store(true, Ordering::SeqCst);
         assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
     });
