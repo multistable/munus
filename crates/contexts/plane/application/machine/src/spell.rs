@@ -205,11 +205,14 @@ pub fn read_beat(bytes: &[u8]) -> Result<Time, Unread> {
     Spelling::get(at)
 }
 
-/// Returns the key a role named `name` is found under: its name after `role `, which holds a
-/// blank and so is no id the plane makes.
+/// What the key of every role starts with: `role `, which holds a blank and so starts no id the
+/// plane makes.
+pub const ROLES: &str = "role ";
+
+/// Returns the key a role named `name` is found under: its name after [`ROLES`].
 #[must_use]
 pub fn role(name: &Name) -> Id {
-    Id(format!("role {}", name.0))
+    Id(format!("{ROLES}{}", name.0))
 }
 
 /// Returns the key the clause named `name` in `scope` is found under: its name after `clause `,

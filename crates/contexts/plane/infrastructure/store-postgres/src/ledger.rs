@@ -52,6 +52,11 @@ pub(crate) const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM
         WHERE space = $1 AND due <= $2) AS found ON true
     ORDER BY found.due";
 
+/// The facts whose id begins with a text, in the order of their ids.
+const BY_BEGINS: &str = "LEFT JOIN LATERAL (SELECT id, written FROM {s}.fact
+        WHERE space = $1 AND substring(id FROM 1 FOR length($2)) = $2) AS found ON true
+    ORDER BY found.id";
+
 /// Every amount appended to one group of a measure, at its time, in the order of the steps.
 const APPENDED: &str = "LEFT JOIN LATERAL (SELECT time, amount, revision, place FROM {s}.appended
         WHERE space = $1 AND measure = $2 AND grouped = $3) AS added ON true
@@ -81,6 +86,10 @@ impl Ledger for Postgres {
             ),
             By::Due(time) => (BY_DUE.to_owned(), vec![Value::Number(number(time.0)?)]),
             By::Region(region) => overlapping(region)?,
+            By::Begins(start) => (
+                BY_BEGINS.to_owned(),
+                vec![Value::Key(start.as_bytes().to_vec())],
+            ),
         };
         let statement = self.sql(&reading(&body));
         let mut parameters: Vec<(&(dyn ToSql + Sync), Type)> = vec![(&kept, Type::BYTEA)];

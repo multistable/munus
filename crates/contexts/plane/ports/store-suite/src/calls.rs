@@ -66,6 +66,7 @@ pub(crate) fn which(space: &Space, by: &By) -> String {
         By::Party(party) => format!("party, of {party:?}"),
         By::Region(region) => format!("region, of {region:?}"),
         By::Due(time) => format!("due time, by {}", time.0),
+        By::Begins(start) => format!("the start of an id, `{start}`"),
     };
     format!("the read in `{}` by {key}", space.0.0)
 }

@@ -238,7 +238,7 @@ pub trait Ledger {
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send;
 }
 
-/// Names one of the four indexes, with its key: a read is by its key.
+/// Names one of the indexes, with its key: a read is by its key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum By {
     /// By id: a fact (§1.2).
@@ -253,6 +253,10 @@ pub enum By {
     Region(Region),
     /// By due time: the facts of the space whose due time has come by this time (§8.2).
     Due(Time),
+    /// By the start of an id: the facts of the space whose id begins with this text, in the order
+    /// of their ids, by the bytes of each: the roles a charter declares, whose facts' ids share
+    /// a start (§3.2).
+    Begins(String),
 }
 
 /// Holds what one read found, with the era and the head it was read at.
