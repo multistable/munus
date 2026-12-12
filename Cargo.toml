@@ -32,7 +32,7 @@ members = [
 # `0.0.N` instead, one N for all, raised by one at every release: Cargo reads
 # each `0.0.N` as incompatible with the last, so nobody floats onto a break.
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -50,14 +50,14 @@ repository = "https://github.com/raufer/munus"
 anchor-file = { package = "munus-anchor-file", path = "crates/contexts/plane/infrastructure/anchor-file", version = "0.0.1" }
 api-http = { package = "munus-api-http", path = "crates/contexts/plane/api/api-http", version = "0.0.1" }
 cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.1" }
-client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0" }
+client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0-alpha.1" }
 kit = { package = "munus-kit", path = "crates/cli/kit", version = "0.0.1" }
 kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.1" }
 machine = { package = "munus-machine", path = "crates/contexts/plane/application/machine", version = "0.0.1" }
 store = { package = "munus-store", path = "crates/contexts/plane/ports/store", version = "0.0.1" }
 store-embedded = { package = "munus-store-embedded", path = "crates/contexts/plane/infrastructure/store-embedded", version = "0.0.1" }
 store-suite = { package = "munus-store-suite", path = "crates/contexts/plane/ports/store-suite", version = "0.0.1" }
-wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
+wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0-alpha.1" }
 
 # The workspace's lints, set once. A crate inherits them with
 # `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a

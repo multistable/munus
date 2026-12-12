@@ -19,7 +19,7 @@ The repository holds:
 - the conformance kit, the reference model's scenarios as data, in [`spec/vectors`](spec/vectors), and how it is replayed, in [`docs/kit.md`](docs/kit.md);
 - the kernel, in Rust, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel): pure functions that decide the acts and signals of the specification's sections it has built, each section in a folder of its own, which [its hub](crates/contexts/plane/domain/kernel/AGENTS.md) maps; a check it has not built stops it as not built (§13), never passing;
 - the store: its port, [`crates/contexts/plane/ports/store`](crates/contexts/plane/ports/store), which states in code what [`docs/store.md`](docs/store.md) says a store must give; the storage suite that holds every store to it, [`crates/contexts/plane/ports/store-suite`](crates/contexts/plane/ports/store-suite); two stores, one embedded on SQLite and one on Postgres, and the anchor kept as a file or as an object, all under [`crates/contexts/plane/infrastructure`](crates/contexts/plane/infrastructure);
-- the program `munus`, [`crates/hosts/munus`](crates/hosts/munus), built from the command tree, [`crates/cli/cli`](crates/cli/cli), which speaks only the published language, [`crates/wire`](crates/wire). It has one command, `munus describe`, which describes a command, a reason, a code or a word of the specification;
+- the program `munus`, [`crates/hosts/munus`](crates/hosts/munus), built from the command tree, [`crates/cli/cli`](crates/cli/cli), which speaks only the published language, [`crates/wire`](crates/wire). Its twelve commands are `describe`, which describes a command, a reason, a code or a word of the specification; `serve`, which runs the machine over the embedded store as a development server on the loopback address; `register` and `session`, which start a session at a seat and show it; the acts a session makes, `send`, `answer`, `report`, `refuse`, `release`, `cancel` and `take`; and `again`, which sends an act whose answer was lost again under its id. `munus describe` lists them, each with its form ([`docs/install.md`](docs/install.md));
 - the repository's own tools, [`tools/xtask`](tools/xtask), which judges a change, [`tools/replay`](tools/replay), which replays the kit against the kernel, and [`tools/replay-machine`](tools/replay-machine), whose tests replay it through the machine; none is published;
 - [`crates/map.toml`](crates/map.toml), which says what each row and layer may import.
 
@@ -30,9 +30,19 @@ grep -vc '^#' spec/passed.txt   # the vectors that the kernel passes
 ls spec/vectors | wc -l          # every vector of the kit
 ```
 
-What does not exist yet: no server runs the plane. The machine composes the kernel with a store, admitting an act and making a read through it, but no program runs it: its tests and those of `tools/replay-machine` run it on the embedded store, the program `munus` reaches neither, and the kernel is run by the replayer and the tests. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
+What does not exist yet: a server for anything but development. `munus serve` listens on `127.0.0.1` alone, and a call that needs a part of the specification the kernel or the machine has not built is refused as not built; a take of a seat, which `munus register` makes, is one today. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
 
 The crates that a release publishes, and which carry the program's version and which an internal `0.0.N` of their own, are listed in [`packaging/release.toml`](packaging/release.toml); [`docs/versioning.md`](docs/versioning.md) says what each number promises.
+
+## Install
+
+The first release, `0.1.0-alpha.1`, is an alpha. Once it is published, each channel installs the same program; [`docs/install.md`](docs/install.md) says why each names the version, how to run a server (`munus serve --data <dir>`) and start a session (`munus register`), and what the alpha leaves out:
+
+```sh
+cargo install munus --version 0.1.0-alpha.1
+uvx munus@0.1.0a1 describe
+npx @munus/munus@0.1.0-alpha.1 describe
+```
 
 ## Build
 
@@ -40,8 +50,8 @@ The crates that a release publishes, and which carry the program's version and w
 
 ```sh
 cargo build --workspace   # the product's crates and the tools
-cargo install --path crates/hosts/munus   # the program, from this checkout; `cargo install munus` builds it once it is released
-cargo run -q -p munus -- describe   # the program's one command today: it describes itself
+cargo install --path crates/hosts/munus   # the program, from this checkout
+cargo run -q -p munus -- describe   # the program describes itself: every command, its form and its refusals
 cargo xtask verify
 cargo xtask gen
 cargo xtask doctor

@@ -10,6 +10,7 @@ A member outside the Rust workspace.
 
 ## Map
 
+- `install.md`: how to install the program and run it: the channels, a server, a session, and what the release leaves out.
 - `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
 - `review.md`: the review standard: how a change is read before it is accepted, what a finding is, what every read answers, the planted faults, the report and the record.

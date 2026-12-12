@@ -31,7 +31,7 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 /// Each script of `packaging/` that `uv` runs with its own cases: its path,
 /// the argument that runs them, and how many cases it holds.
 pub const SCRIPTS: [(&str, &str, usize); 5] = [
-    ("packaging/package.py", "check", 81),
+    ("packaging/package.py", "check", 83),
     ("packaging/review.py", "check", 9),
     ("packaging/gate.py", "check", 17),
     ("packaging/published.py", "cases", 13),

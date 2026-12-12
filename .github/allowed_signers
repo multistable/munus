@@ -10,4 +10,4 @@
 # principals, no `cert-authority`. A change to this file is refused by
 # `cargo xtask verify` unless a key that the base's file holds signs the new
 # file (`allowed_signers.sig`, beside it, which `approval.py signers` checks).
-raufer namespaces="munus-release-approval,munus-signers-change" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBL4rZBiHwnWBxc6GYz+n5wBX3JLn7VMYqWYSozx9uwVheqS5H5M9RZ1UtjC5DATw4x2eXRNFvTtXrXt8LuC7XKQAAAAEc3NoOg==
+raufer namespaces="munus-release-approval,munus-signers-change" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBIg+xYgzTfhGrvxAIdV7tdVW94x9eTNvQRUOWIOiGJC4wBP+6LZPiaWi5fMv8y5ufksnxlKYZGAdAyCFCwNokXsAAAAEc3NoOg==

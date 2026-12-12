@@ -22,7 +22,7 @@ from producer.bills import bill_crates, cut, differ, linked_crates, named_crates
 from producer.binaries import meets_tags, stand_in_binary
 from producer.licences import build_licence_problems, build_licences, licences_of, lock_problems, locked
 from producer.registries import answer, image_problem, in_range, npm_can_stage, npm_order
-from producer.release import BUILD_LOCK, NOTICES, POLICY, PROGRAM, ROOT, Release, UV_LOCK, licence_files, read_toml
+from producer.release import BUILD_LOCK, NOTICES, POLICY, PROGRAM, ROOT, Release, UV_LOCK, licence_files, npm_tag, read_toml
 from producer.wheels import pypi_accepts, record_line, wheel, wheel_problems
 
 
@@ -156,6 +156,12 @@ def self_check(release: Release) -> None:
     results.append(("a Linux binary that loads a C library is refused", "loads a C library" in meets(linux, stand_in_binary(linux["target"], interpreter=True))))
     engines = json.loads((ROOT / "site" / "package.json").read_text())["engines"]["node"]
     results.append(("the release's Node is inside the range the portal admits", in_range(release.node, engines)))
+    results.append(("a pre-release is staged under its word's dist-tag and a release under `latest`", [npm_tag(v) for v in ("2.0.0-alpha.3", "1.0.0-beta.2", "1.0.0-rc.1", "1.0.0")] == ["alpha", "beta", "rc", "latest"]))
+    try:
+        npm_tag("0.1.0+build.1")
+        results.append(("a version in no form of a release has no dist-tag", False))
+    except SystemExit:
+        results.append(("a version in no form of a release has no dist-tag", True))
     results.append(("npm 11.15.0 and later stage; 11.14.9 and a version that cannot be read do not", npm_can_stage("11.15.0") and npm_can_stage("12.0.0") and not npm_can_stage("11.14.9") and not npm_can_stage("eleven")))
     def docker(digest: str, pulls: bool = True):
         def answer(args, **_):

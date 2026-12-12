@@ -9,6 +9,9 @@ use std::time::Instant;
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Output, RunError, System};
 
+#[path = "fake/release.rs"]
+pub mod release;
+
 /// What the fake machine answers to one program.
 #[derive(Clone)]
 pub enum Answer {
@@ -88,77 +91,6 @@ pub const HUBS: [(&str, &str); 5] = [
     ("/r/tools/xtask/src/lib.rs", "//! The tool.\n"),
 ];
 
-/// The home of the release's names, as the tree holds it.
-pub const RELEASE_HOME: (&str, &str) = (
-    "/r/packaging/release.toml",
-    include_str!("../../../../packaging/release.toml"),
-);
-
-/// The workspace's version, as the root manifest the fake reads states it,
-/// so that a version bump moves the fake's release with it.
-pub fn release_version() -> String {
-    ROOT_MANIFEST
-        .1
-        .lines()
-        .skip_while(|line| line.trim() != "[workspace.package]")
-        .find_map(|line| line.strip_prefix("version = \""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap_or_default()
-        .to_owned()
-}
-
-/// What the producer prints for the stage `release`: a part of the files a
-/// release holds, at the version.
-pub fn release_listing() -> String {
-    let (v, n) = (release_version(), release_internal());
-    format!(
-        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{v}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-cli-{n}.crate\nmunus-cli-{n}.crate.cdx.json\nmunus-munus-{v}.tgz\n"
-    )
-}
-
-/// The internal crates' version, `0.0.N`, as the root manifest the fake
-/// reads requires it of `cli`.
-pub fn release_internal() -> String {
-    ROOT_MANIFEST
-        .1
-        .lines()
-        .find(|line| line.starts_with("cli = "))
-        .and_then(|line| line.split("version = \"").nth(1))
-        .and_then(|rest| rest.split('"').next())
-        .unwrap_or_default()
-        .to_owned()
-}
-
-/// What the producer's `manifests` print, with one platform, at the version.
-pub fn release_manifests() -> String {
-    let v = release_version();
-    format!(
-        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {v}\n"}}"#
-    )
-}
-
-/// What `published.py check` prints of the stage's cases: for each registry,
-/// nothing held, the same held, other bytes held.
-pub const PUBLISHED_OUTCOMES: &str =
-    "publish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\n";
-
-/// How many cases the `index`th script of the stage's table holds.
-pub fn release_cases(index: usize) -> usize {
-    xtask::release::cases::SCRIPTS
-        .get(index)
-        .map_or(0, |(_, _, count)| *count)
-}
-
-/// What a script of the release prints of its own cases when each of
-/// `count` passes.
-pub fn passing(count: usize) -> String {
-    "pass: a case\n".repeat(count)
-}
-
-/// What the gate prints of an environment that is no gate, for a run no one
-/// approved: its four reasons.
-pub const GATE_REFUSES: &str = "gate.py: the environment `release` is no gate: it names no required reviewer.\ngate.py: the environment `release` is no gate: its deployments are not limited to chosen branches.\ngate.py: the environment `release` is no gate: administrators may bypass it.\ngate.py: the environment `release` is no gate: no reviewer approved this run.\n";
-
 /// The report that jscpd writes when it finds no clone, where the stage
 /// `jscpd` reads it.
 pub const JSCPD_REPORT: (&str, &str) = (
@@ -191,30 +123,6 @@ pub const TARGET_LIBDIR: &str = "/sysroot/lib/rustlib/wasm32v1-none/lib";
 )]
 fn fixed_instant() -> Instant {
     Instant::now()
-}
-
-/// What the release's scripts answer on a clean machine: the producer's
-/// listing and manifests, the gate's two verdicts, and every script's cases.
-fn release_answers() -> Vec<(&'static str, Answer)> {
-    vec![
-        ("package.py files", exits(0, &release_listing())),
-        ("package.py manifests", exits(0, &release_manifests())),
-        (
-            "gate/closed.json",
-            exits(0, "gate.py: the environment `release` is a gate.\n"),
-        ),
-        ("gate/open.json", exits(1, GATE_REFUSES)),
-        ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
-        ("package.py check", exits(0, &passing(release_cases(0)))),
-        ("review.py check", exits(0, &passing(release_cases(1)))),
-        ("gate.py check", exits(0, &passing(release_cases(2)))),
-        ("published.py cases", exits(0, &passing(release_cases(3)))),
-        ("approval.py check", exits(0, &passing(release_cases(4)))),
-        (
-            "npm/check.js",
-            exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),
-        ),
-    ]
 }
 
 impl Fake {
@@ -255,7 +163,7 @@ impl Fake {
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
         ];
-        answers.extend(release_answers());
+        answers.extend(release::answers());
         // Anything else succeeds and prints nothing; it stays last.
         answers.push(("", exits(0, "")));
         Self {
@@ -270,7 +178,10 @@ impl Fake {
                 (PathBuf::from(MAP.0), MAP.1.to_owned()),
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
-                (PathBuf::from(RELEASE_HOME.0), RELEASE_HOME.1.to_owned()),
+                (
+                    PathBuf::from(release::RELEASE_HOME.0),
+                    release::RELEASE_HOME.1.to_owned(),
+                ),
                 // The report a model's suite writes when it passes.
                 (
                     PathBuf::from("/r/target/xtask/pytest/models-reference.xml"),

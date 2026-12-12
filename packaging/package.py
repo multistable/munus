@@ -20,8 +20,10 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `answer FILE` checks that FILE holds what `munus describe` answers: one
   line of JSON, `ok` true.
 - `version` prints, as JSON, the workspace's version, PyPI's spelling of it,
-  the release's tag `v<version>`, the npm package that chooses, the project
-  on PyPI and the repository.
+  the release's tag `v<version>`, whether it is a pre-release, the npm package
+  that chooses, the project on PyPI and the repository.
+- `npm-tag` prints the dist-tag npm stages the version under: `latest` for
+  `X.Y.Z`, and `alpha`, `beta` or `rc` for a pre-release.
 - `pin TOOL` prints the version that `[package.metadata.pins]` of
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
   at its one pin.
@@ -129,7 +131,7 @@ def main() -> None:
     attestations.add_argument("--bundles", required=True, type=Path, help="the folder that holds the bundles")
     attestations.add_argument("--subjects", required=True, type=Path, help="the folder that holds what they attest")
     attestations.add_argument("--name", help="one bundle's name, as `attest` makes it")
-    for name in ("files", "manifests", "crates", "version"):
+    for name in ("files", "manifests", "crates", "version", "npm-tag"):
         commands.add_parser(name)
     commands.add_parser("answer").add_argument("file", type=Path)
     commands.add_parser("boms").add_argument("--out", required=True, type=Path)
@@ -207,11 +209,14 @@ def main() -> None:
         if not npm_can_stage(args.version):
             sys.exit(f"package.py: npm {args.version} cannot stage a version; staging needs npm {'.'.join(map(str, NPM_STAGES))} or later.")
         print(f"npm {args.version} stages")
+    elif args.command == "npm-tag":
+        print(release.npm_tag)
     elif args.command == "version":
         print(json.dumps({
             "version": release.version,
             "python": release.python_version,
             "tag": f"v{release.version}",
+            "prerelease": release.npm_tag != "latest",
             "chooser": release.npm_name(PROGRAM),
             "project": release.project,
             "repository": release.repository,
