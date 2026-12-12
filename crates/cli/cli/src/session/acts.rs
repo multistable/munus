@@ -134,7 +134,8 @@ fn tasked(
         std::iter::once(option("task", "The task the act is on.", ARGUMENT)).collect();
     options.extend(more);
     let relayed: &'static [Reason] = match path.as_bytes() {
-        b"take" => &[],
+        b"take" => &[Reason::Closed],
+        b"cancel" => &[Reason::NotCustodian, Reason::Closed],
         _ => &[Reason::NotCustodian],
     };
     Declared {

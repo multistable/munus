@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus-machine"]
+text = "A seat's read gains `waiting`: the ids of the seat's open tasks that the plane has, waiting for a holder to take them, each once, in the order of the seat's head. It is open: a reader written before it reads a seat seen with it, and a reader of this version reads one without it as waiting for nothing."

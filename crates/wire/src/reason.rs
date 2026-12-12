@@ -16,11 +16,11 @@ mod texts;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{Code, Open};
+use crate::Open;
 
 /// A refusal that the plane can give, spelt on the wire as its name.
 ///
-/// Each member has exactly one [`Code`], which sets the exit class, and carries
+/// Each member has exactly one [`Code`](crate::Code), which sets the exit class, and carries
 /// what its reference page and `describe <reason>` print: its message, its usual
 /// causes, its fix and the keys of its details. The texts are the plane's own,
 /// and a fix never repeats its message. On the wire a reason travels as an
@@ -119,6 +119,8 @@ pub enum Reason {
     TokenUnreadable,
     /// No session can be kept at the key that the worktree's name gives: the file system holds no file of that name.
     KeyUnusable,
+    /// What the act is on has ended.
+    Closed,
 }
 
 impl Reason {
@@ -170,6 +172,7 @@ impl Reason {
         Self::Unsure,
         Self::TokenUnreadable,
         Self::KeyUnusable,
+        Self::Closed,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -221,55 +224,7 @@ impl Reason {
             Self::Unsure => "unsure",
             Self::TokenUnreadable => "token_unreadable",
             Self::KeyUnusable => "key_unusable",
-        }
-    }
-
-    /// Returns the code a refusal for this reason carries, which sets its exit class.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_wire::{Code, Reason};
-    ///
-    /// assert_eq!(Reason::UnknownCommand.code(), Code::Usage);
-    /// ```
-    #[must_use]
-    pub const fn code(self) -> Code {
-        match self {
-            Self::UnknownCommand
-            | Self::UnknownOption
-            | Self::MissingOption
-            | Self::InvalidValue
-            | Self::InvalidUsage
-            | Self::InvalidSetting
-            | Self::ForeignHost
-            | Self::WrongMethod => Code::Usage,
-            Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace | Self::NoSession => {
-                Code::NotFound
-            }
-            Self::TimedOut | Self::Unavailable | Self::Busy | Self::Unsure => Code::Transient,
-            Self::InternalError
-            | Self::NotBuilt
-            | Self::PortTaken
-            | Self::DataUnusable
-            | Self::StoreUnopened
-            | Self::VolumeFull
-            | Self::NotRunning
-            | Self::TokenUnreadable
-            | Self::KeyUnusable => Code::Generic,
-            Self::Unauthenticated => Code::Unauthenticated,
-            Self::TooLarge | Self::Malformed => Code::InvalidInput,
-            Self::IdConflict
-            | Self::Pair
-            | Self::TurnEnded
-            | Self::Repeat
-            | Self::NotHolder
-            | Self::NotCustodian
-            | Self::NotOwed
-            | Self::NoSuchTurn
-            | Self::NotHeld
-            | Self::FetchUnnamed
-            | Self::BuiltIn => Code::Refused,
+            Self::Closed => "closed",
         }
     }
 }
@@ -380,6 +335,7 @@ mod tests {
             Reason::Unsure => Refusal::unsure(&text("i")),
             Reason::TokenUnreadable => Refusal::token_unreadable(&text("p")),
             Reason::KeyUnusable => Refusal::key_unusable(&text("k")),
+            Reason::Closed => Refusal::closed(),
         }
     }
 
@@ -457,7 +413,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the thirty-nine reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the forty reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -473,7 +429,7 @@ mod tests {
     ///   `store_unopened` and `volume_full` the code `generic`; and a leaf's
     ///   `no_session` the code `not_found`, `not_running` the code `generic`,
     ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
-    ///   `generic`.
+    ///   `generic`; and the plane's `closed` the code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -522,6 +478,7 @@ mod tests {
                 ("unsure", Code::Transient),
                 ("token_unreadable", Code::Generic),
                 ("key_unusable", Code::Generic),
+                ("closed", Code::Refused),
             ]
         );
     }

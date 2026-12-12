@@ -190,7 +190,8 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 ///   `a_later_position`; their endings none, `completed`, `expired` and the text
 ///   `a_later_ending`; their details none, `attention`, none and the text
 ///   `a_later_detail`; and only the first is unattended;
-/// - the seat's unattended tasks read 18446744073709551615;
+/// - the seat's unattended tasks read 18446744073709551615, and the tasks that wait for a holder
+///   are `t1` and `t2`;
 /// - the first head's words are `task`, `ending` and the text `a_later_word`,
 ///   and the second head is empty.
 #[test]
@@ -231,10 +232,10 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         read(&|task| task.unattended.to_string()),
         ["true", "false", "false", "false"]
     );
-    assert!(
-        seen.iter()
-            .any(|seen| matches!(seen, Seen::Seat(seat) if seat.unattended.get() == u64::MAX))
-    );
+    assert!(seen.iter().any(
+        |seen| matches!(seen, Seen::Seat(seat) if seat.unattended.get() == u64::MAX
+                && seat.waiting.iter().map(Text::as_str).eq(["t1", "t2"]))
+    ));
     let heads: Vec<Vec<String>> = seen
         .iter()
         .filter_map(|seen| {

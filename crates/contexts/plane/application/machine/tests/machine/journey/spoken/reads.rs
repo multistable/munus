@@ -94,7 +94,8 @@ fn sent(place: &str) -> World {
 /// through the wire and as the kernel's read.
 ///
 /// Expected behavior:
-/// - bo's seat reads one task unattended and none gated, as the kernel counts them;
+/// - bo's seat reads one task unattended and none gated, as the kernel counts them, and
+///   `task-1` waiting for a holder;
 /// - `task-1` reads `waiting` and unattended, as the kernel's read shows it.
 #[test]
 fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_reads_show() {
@@ -106,7 +107,10 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     let kernel_task = world.read("ana", agent("ana"), Thing::Task(Id("task-1".to_owned())));
 
     let line = |line: &str| Ok(Some(line.to_owned()));
-    assert_eq!(bo_seat, line(r#"{"seat":{"unattended":"1","gated":"0"}}"#));
+    assert_eq!(
+        bo_seat,
+        line(r#"{"seat":{"unattended":"1","gated":"0","waiting":["task-1"]}}"#)
+    );
     assert_eq!(
         waiting,
         line(r#"{"task":{"position":"waiting","unattended":true}}"#)
@@ -146,7 +150,7 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
 /// - `task-1` reads `closed`, ended `completed` by `answer`, not unattended;
 /// - ana's head reads, in order, what the kernel's read of it serves: the answer's message
 ///   `joined`, then `task-1`'s `ending`;
-/// - ana's seat and bo's each read no task unattended and none gated;
+/// - ana's seat and bo's each read no task unattended, none gated and none waiting;
 /// - `task-9` answers nothing, as the kernel's read sees nothing of it.
 #[test]
 fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_shows() {
@@ -185,7 +189,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
         kernel_head.ends_with(r#"{"word":"ending","fact":"task-1"}]}}"#),
         "{kernel_head}"
     );
-    let none = r#"{"seat":{"unattended":"0","gated":"0"}}"#;
+    let none = r#"{"seat":{"unattended":"0","gated":"0","waiting":[]}}"#;
     assert_eq!(seats, [line(none), line(none)]);
     assert_eq!(nothing, Ok(None));
     assert_eq!(kernel_nothing, Ok(Seen::Nothing));

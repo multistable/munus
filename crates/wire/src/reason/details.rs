@@ -1,11 +1,63 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys of each reason's details, each with its meaning: what a refusal for the reason
-//! carries besides its message and its fix, fixed when the reason is added.
+//! What a refusal for each reason carries besides its message and its fix, fixed when the reason
+//! is added: its code, which sets its exit class, and the keys of its details, each with its
+//! meaning.
 
 use super::Reason;
+use crate::Code;
 
 /// The keys of a reason's details, read from the reason.
 impl Reason {
+    /// Returns the code a refusal for this reason carries, which sets its exit class.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Reason};
+    ///
+    /// assert_eq!(Reason::UnknownCommand.code(), Code::Usage);
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> Code {
+        match self {
+            Self::UnknownCommand
+            | Self::UnknownOption
+            | Self::MissingOption
+            | Self::InvalidValue
+            | Self::InvalidUsage
+            | Self::InvalidSetting
+            | Self::ForeignHost
+            | Self::WrongMethod => Code::Usage,
+            Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace | Self::NoSession => {
+                Code::NotFound
+            }
+            Self::TimedOut | Self::Unavailable | Self::Busy | Self::Unsure => Code::Transient,
+            Self::InternalError
+            | Self::NotBuilt
+            | Self::PortTaken
+            | Self::DataUnusable
+            | Self::StoreUnopened
+            | Self::VolumeFull
+            | Self::NotRunning
+            | Self::TokenUnreadable
+            | Self::KeyUnusable => Code::Generic,
+            Self::Unauthenticated => Code::Unauthenticated,
+            Self::TooLarge | Self::Malformed => Code::InvalidInput,
+            Self::IdConflict
+            | Self::Pair
+            | Self::TurnEnded
+            | Self::Repeat
+            | Self::NotHolder
+            | Self::NotCustodian
+            | Self::NotOwed
+            | Self::NoSuchTurn
+            | Self::NotHeld
+            | Self::FetchUnnamed
+            | Self::BuiltIn
+            | Self::Closed => Code::Refused,
+        }
+    }
+
     /// Returns the keys that the details of a refusal for this reason carry, each with its meaning, in order.
     ///
     /// The nearest valid values are not among them: they ride the next actions.
@@ -87,7 +139,8 @@ impl Reason {
             | Self::PortTaken
             | Self::DataUnusable
             | Self::StoreUnopened
-            | Self::VolumeFull => &[],
+            | Self::VolumeFull
+            | Self::Closed => &[],
             // jscpd:ignore-end
         }
     }

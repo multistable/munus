@@ -344,13 +344,22 @@
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
           "description": "How many of its tasks wait at a cap."
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Its open tasks that the plane has, waiting for a holder to take them, by their ids, in the order of the seat's head: what a runtime takes before it pulls new work (§4.5, §4.6).",
+          "default": []
         }
       },
       "required": [
         "unattended",
         "gated"
       ],
-      "description": "What a reader sees of a seat: its open tasks that are unattended, and those that wait at a cap (§6.7; §13, the read `{seat}`)."
+      "description": "What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, and the ids of those that wait for a holder to take them (§4.5, §6.7; §13, the read `{seat}`)."
     },
     "HeadSeen": {
       "type": "object",

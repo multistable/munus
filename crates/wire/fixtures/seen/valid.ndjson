@@ -2,7 +2,7 @@
 {"task":{"position":"closed","ending":"completed","detail":"attention","unattended":false}}
 {"task":{"position":"closed","ending":"expired","unattended":false}}
 {"task":{"position":"a_later_position","ending":"a_later_ending","detail":"a_later_detail","unattended":false}}
-{"seat":{"unattended":"18446744073709551615","gated":"0"}}
+{"seat":{"unattended":"18446744073709551615","gated":"0","waiting":["t1","t2"]}}
 {"head":{"items":[{"word":"task","fact":"t1"},{"word":"ending","fact":"t1"},{"word":"a_later_word","fact":"x1"}]}}
 {"head":{"items":[]}}
 {"nothing":{}}

@@ -155,23 +155,22 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
     );
 }
 
-/// An act the plane refused with a code the wire's registry does not hold stops as not built,
-/// naming the code, once the plane counted it.
+/// A take of a task that has ended is refused `closed`, the wire's reason of that name, once the
+/// plane counted it.
 ///
 /// Scenario: through the machine, where the owner declared `agent` and bo and ana registered, ana
 /// sent `status?` to `agent/bo` and canceled it, and bo takes `task-1`, as `{"seat":"agent/bo"}`:
-/// the kernel refuses it `closed` (§8.1), by no guard, a code the wire's registry does not hold;
-/// nothing has fallen due on bo's facts. Then bo makes the same take by hand, under another id.
+/// the kernel refuses it `closed` (§8.1), by no guard; nothing has fallen due on bo's facts. Then
+/// bo makes the same take by hand, under another id.
 ///
 /// Expected behavior:
-/// - the take stops as not built, naming the code `closed` and saying the wire's registry does not
-///   hold it;
+/// - the take is refused `closed`, under the code `refused`, by no guard;
 /// - the one made by hand is refused `closed`, the second refusal of its code and author counted,
 ///   so the first was counted too;
 /// - the ledger holds the five entries before them, and nothing else.
 #[test]
-fn a_refusal_whose_code_the_wire_s_registry_does_not_hold_stops_as_not_built() {
-    let mut world = registered("spoken-unregistered", crate::space::lines());
+fn a_take_of_a_task_that_has_ended_is_refused_closed() {
+    let mut world = registered("spoken-closed", crate::space::lines());
     let cancel =
         r#"{"id":"a2","act":"cancel","as":{"seat":"agent/ana"},"declared":[["task","task-1"]]}"#;
     for line in [&sending("a1", "status?"), cancel] {
@@ -180,16 +179,17 @@ fn a_refusal_whose_code_the_wire_s_registry_does_not_hold_stops_as_not_built() {
     let take_1 =
         r#"{"id":"b1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#;
 
-    let stopped = spoken(&world, "bo", take_1);
+    let refused = spoken(&world, "bo", take_1);
     let by_hand = world.act("bo", Some(agent("bo")), take("task-1"));
 
     assert_eq!(
-        stopped,
-        Err(Failed::NotBuilt(
-            "the plane refused the act `closed`, a code the wire's registry does not hold"
-                .to_owned()
-        ))
+        refused,
+        Ok(Acted::Refused {
+            refusal: Refusal::closed(),
+            rule: None
+        })
     );
+    assert_eq!(Refusal::closed().code(), wire::Code::Refused);
     let Ok(Admission::Refused {
         verdict, counted, ..
     }) = by_hand

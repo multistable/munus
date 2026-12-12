@@ -10,7 +10,7 @@
     reason = "the client's scripted server, shared whole, holds steps these tests do not take"
 )]
 #[path = "../../../../client/tests/client/scripted.rs"]
-mod scripted;
+pub mod scripted;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -197,6 +197,18 @@ impl Plane for Held {
 
     fn again(&self, _: &Call<'_>, _: &Retry) -> Result<Receipt, Unanswered> {
         self.0.lost()
+    }
+
+    fn signal(&self, _: &Call<'_>, _: &wire::Signal) -> Result<wire::Signalled, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn read(&self, _: &Call<'_>, _: &wire::Read) -> Result<wire::Seen, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn wait(&self, _: &Call<'_>, _: &wire::Read, _: u16) -> Result<wire::Waited, Unanswered> {
+        Err(Unanswered::Unreached)
     }
 }
 

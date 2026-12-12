@@ -23,7 +23,7 @@ pub(crate) const KEPT: &str = "0123456789abcdef0123456789abcdef";
 
 /// The reasons only a running server relays about the act sent again, beside [`RELAYED`]: those
 /// of every act's leaf, and of a start's take.
-const RELAYED_TOO: [Reason; 7] = [
+const RELAYED_TOO: [Reason; 8] = [
     Reason::Repeat,
     Reason::Pair,
     Reason::TurnEnded,
@@ -31,6 +31,7 @@ const RELAYED_TOO: [Reason; 7] = [
     Reason::NotCustodian,
     Reason::NotOwed,
     Reason::BuiltIn,
+    Reason::Closed,
 ];
 
 /// The longest it runs, in seconds, as an act's leaf does.

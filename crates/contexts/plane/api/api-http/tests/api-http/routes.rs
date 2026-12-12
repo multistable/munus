@@ -42,7 +42,7 @@ pub fn a_seat() -> Seen {
 /// Expected behavior:
 /// - each is answered 200, as `application/json`, with `munus-mode: development` and no `date`;
 /// - the act's answer is its receipt, the pull's its turn with nothing shown, and the read's
-///   `{"seat":{"unattended":"1","gated":"0"}}`;
+///   `{"seat":{"unattended":"1","gated":"0","waiting":[]}}`;
 /// - the machine was asked, in order, the act, the pull and the read, each by ana and each as
 ///   its call wrote it.
 #[test]
@@ -59,7 +59,7 @@ fn an_act_a_signal_and_a_read_answer_what_the_machine_answers_as_the_wire_writes
         [
             serde_json::to_string(&Receipt::new(&act).unwrap()).unwrap(),
             r#"{"pull":{"turn":"u1","shown":[]}}"#.to_owned(),
-            r#"{"seat":{"unattended":"1","gated":"0"}}"#.to_owned(),
+            r#"{"seat":{"unattended":"1","gated":"0","waiting":[]}}"#.to_owned(),
         ]
     );
     for answer in &answers {

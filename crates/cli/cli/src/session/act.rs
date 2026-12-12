@@ -172,7 +172,9 @@ pub(crate) fn send(world: &World, token: &Token, sent: &Sent) -> Result<Receipt,
 
 /// Settles what came of the act that `kept` keeps, in the session at `key`: a receipt, or a
 /// refusal that no earlier attempt can undo, removes it, and a start that landed begins its
-/// session with the hold its receipt opened; a lost answer keeps it. A file left with no hold and
+/// session with the hold its receipt opened; a lost answer keeps it. A take of a task that landed
+/// names the task among those the session took and the open turn's pulls name, sent first or
+/// again; an answer, a refuse or a release that landed ends its task, which no pull names then. A file left with no hold and
 /// nothing kept, a start that never landed, is removed.
 ///
 /// # Errors
@@ -210,6 +212,16 @@ pub(crate) fn settled(
                     ..Session::read(start).ok_or(Error::Session)?
                 };
             }
+            if let (Ok(_), Some((leaf, task))) = (&came, on_task(&kept.says)) {
+                match leaf.as_str() {
+                    "take" => {
+                        joined(&mut session.taken, std::slice::from_ref(&task));
+                        joined(&mut session.named, &[task]);
+                    }
+                    "answer" | "refuse" | "release" => session.named.retain(|one| *one != task),
+                    _ => {}
+                }
+            }
             if session.hold.is_none() && session.unsure.is_empty() {
                 return Ok((Change::Remove, ()));
             }
@@ -227,6 +239,43 @@ pub(crate) fn settled(
             let id = Text::new(&kept.id)?;
             Err(Stopped::Refused(Box::new(Refusal::unsure(&id))))
         }
+        Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
+    }
+}
+
+/// Returns the leaf and the task of what a kept act says, where it is an act on a task.
+fn on_task(says: &str) -> Option<(String, String)> {
+    let said: Value = serde_json::from_str(says).ok()?;
+    let leaf = said.get("leaf")?.as_str()?.to_owned();
+    let task = said.pointer("/args/task")?.as_str()?.to_owned();
+    Some((leaf, task))
+}
+
+/// Adds each of `more` to `list` that it does not hold yet.
+pub(crate) fn joined(list: &mut Vec<String>, more: &[String]) {
+    for one in more {
+        if !list.contains(one) {
+            list.push(one.clone());
+        }
+    }
+}
+
+/// Returns what came of a call that is no act, a signal, a read or a wait, made to `server`: its
+/// answer, or why it has none, as the leaf answers it.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with the server's refusal, relayed; with `not_running` where no server
+/// answered at `server`; with `unavailable` where no whole answer came, which the same line, made
+/// again, answers as it would have. [`Error::Plane`] where the answer was of no shape.
+pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, Stopped> {
+    match came {
+        Ok(answer) => Ok(answer),
+        Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
+        Err(Unanswered::Unreached) => Err(Stopped::Refused(Box::new(Refusal::not_running(
+            &Text::new(server)?,
+        )))),
+        Err(Unanswered::Unsure) => Err(Stopped::Refused(Box::new(Refusal::unavailable()))),
         Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
     }
 }

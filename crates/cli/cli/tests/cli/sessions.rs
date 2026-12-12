@@ -8,6 +8,7 @@
 mod acts;
 mod file;
 mod guards;
+mod pulls;
 mod register;
 
 use std::ffi::OsString;
@@ -19,7 +20,10 @@ use client::Retry;
 use munus_cli::session::{Change, Kept, STATE_DIR, Session, Sessions, Stopped, says};
 use munus_cli::{Call, Plane, SystemRandom, Tree, Unanswered, World, tree_in};
 use serde_json::Value;
-use wire::{Act, ActName, FactKind, MadeAs, Receipt, Text};
+use wire::{
+    Act, ActName, CursorKept, FactKind, HeadSeen, MadeAs, MessageSeen, Natural, Position, PullKept,
+    Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Waited,
+};
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
@@ -112,6 +116,18 @@ impl Answering {
             .clone()
     }
 
+    /// Answers a call that is no act, at `server`, which names `on`: unreached where it names
+    /// `gone` or the address is another, its answer lost where it names `lost`, else `answer`.
+    fn called<T>(server: &str, on: &str, answer: impl FnOnce() -> T) -> Result<T, Unanswered> {
+        if server != "http://127.0.0.1:7117" || on.contains("gone") {
+            return Err(Unanswered::Unreached);
+        }
+        if on.contains("lost") {
+            return Err(Unanswered::Unsure);
+        }
+        Ok(answer())
+    }
+
     /// Answers `act`, at `server`, as the plane says it does.
     fn answered(&self, server: &str, act: &Act) -> Result<Receipt, Unanswered> {
         let on = serde_json::to_string(&act.declared).unwrap_or_default();
@@ -161,6 +177,41 @@ impl Plane for Shared {
         let act: Act = serde_json::from_str(retry.body())
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
         self.0.answered(&call.server.to_string(), &act)
+    }
+
+    fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered> {
+        let line = serde_json::to_string(signal).unwrap_or_default();
+        Answering::called(&call.server.to_string(), &line, || match signal {
+            Signal::Pull(pull) => Signalled::Pull(PullKept::new(
+                pull.turn.clone(),
+                (pull.tasks.iter())
+                    .map(|task| {
+                        Shown::new(task.clone(), MessageSeen::new(pull.made_as.seat.clone()))
+                    })
+                    .collect(),
+            )),
+            Signal::Cursor(_) | Signal::Unknown(..) | _ => {
+                Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
+            }
+        })
+    }
+
+    fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
+        let line = serde_json::to_string(read).unwrap_or_default();
+        Answering::called(&call.server.to_string(), &line, || match &read.of {
+            Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
+            Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
+            Thing::Task(_) | Thing::Message(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
+                Seen::Task(TaskSeen::new(Position::Waiting))
+            }
+        })
+    }
+
+    fn wait(&self, call: &Call<'_>, read: &Read, _: u16) -> Result<Waited, Unanswered> {
+        let line = serde_json::to_string(read).unwrap_or_default();
+        Answering::called(&call.server.to_string(), &line, || {
+            Waited::NotEnded(Vec::new())
+        })
     }
 }
 
@@ -231,6 +282,9 @@ impl Place {
             nonce: "0123456789abcdef".to_owned(),
             count: 0,
             open: None,
+            named: Vec::new(),
+            shown: Vec::new(),
+            taken: Vec::new(),
             unsure: Vec::new(),
         }
     }

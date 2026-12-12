@@ -126,11 +126,15 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::KeyUnusable => {
             "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
         }
+        Reason::Closed => "What the act is on has ended.",
     }
 }
 
 /// The usual causes of `built_in`, kept apart so that [`causes`] stays one screen.
 const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
+
+/// The usual causes of `closed`, kept apart so that [`causes`] stays one screen.
+const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
 
 /// Returns the usual causes of `reason`, for its reference page.
 pub(super) const fn causes(reason: Reason) -> &'static str {
@@ -212,6 +216,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::Unsure => session::UNSURE,
         Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
         Reason::KeyUnusable => session::KEY_UNUSABLE,
+        Reason::Closed => CLOSED,
     }
 }
 
@@ -325,6 +330,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         }
         Reason::KeyUnusable => {
             "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives."
+        }
+        Reason::Closed => {
+            "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered."
         }
     }
 }

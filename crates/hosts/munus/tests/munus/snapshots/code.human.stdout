@@ -31,3 +31,5 @@ next:
     Describe a reason of this code
   munus describe reason built_in
     Describe a reason of this code
+  munus describe reason closed
+    Describe a reason of this code

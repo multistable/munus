@@ -55,15 +55,69 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .to_owned(),
             ));
         }
-        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
-        let shown = match &reading {
-            Reading::Seat(read) => self.read(&acting, read).await,
-            Reading::Owner(read) => self.read_as_owner(&acting, read).await,
+        let seat = if let Named::Seat(seat) = &of {
+            Some(seat.clone())
+        } else {
+            None
         };
-        match shown {
-            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
-            shown => seen(&shown?),
+        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
+        let shown = self.sight(&acting, &reading).await;
+        let seen = match shown {
+            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
+            shown => seen(&shown?)?,
+        };
+        match (seen, seat) {
+            (Some(Seen::Seat(counted)), Some(seat)) => {
+                let waiting = self
+                    .waiting(&acting, &reading.of(Named::Head(seat)))
+                    .await?;
+                Ok(Some(Seen::Seat(counted.waiting(waiting))))
+            }
+            (seen, _) => Ok(seen),
         }
+    }
+
+    /// Returns what `reading` shows, made by `acting`, as the seat it names or as the owner.
+    async fn sight(&self, acting: &Principal, reading: &Reading) -> Result<Shown, Failed> {
+        match reading {
+            Reading::Seat(read) => self.read(acting, read).await,
+            Reading::Owner(read) => self.read_as_owner(acting, read).await,
+        }
+    }
+
+    /// Returns the ids of the open tasks that the plane has at the seat whose head `head` reads,
+    /// waiting for a holder: each task served to the head, once, at its first place, whose
+    /// position its reader reads as `waiting` (§4.5, §4.6). A task its reader may not see is left
+    /// out, as a read of it answers nothing.
+    async fn waiting(&self, acting: &Principal, head: &Reading) -> Result<Vec<Text>, Failed> {
+        let served = match self.sight(acting, head).await {
+            Ok(Shown::Head(served)) => served,
+            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
+            Ok(_) => return Ok(Vec::new()),
+            Err(failed) => return Err(failed),
+        };
+        let mut waiting: Vec<Text> = Vec::new();
+        for task in served.iter().filter(|served| served.word == Word::Task) {
+            let id = Text::new(&task.fact.0).map_err(|error| {
+                Failed::Fault(format!("a task's id `{}`: {error}", task.fact.0))
+            })?;
+            if waiting.contains(&id) {
+                continue;
+            }
+            let position = match self
+                .sight(acting, &head.of(Named::Task(task.fact.clone())))
+                .await
+            {
+                Ok(Shown::Task { position, .. }) => Some(position),
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => None,
+                Ok(_) => None,
+                Err(failed) => return Err(failed),
+            };
+            if position == Some(Stands::Waiting) {
+                waiting.push(id);
+            }
+        }
+        Ok(waiting)
     }
 
     /// Waits as the wire carries `read`, made by the principal named `principal`, until what it
@@ -106,6 +160,16 @@ enum Reading {
     Seat(Read),
     /// As the scope's owner, through the kernel's `OwnerProject`.
     Owner(OwnerRead),
+}
+
+impl Reading {
+    /// Returns the same reader's read of `of`.
+    fn of(&self, of: Named) -> Self {
+        match self {
+            Self::Seat(read) => Self::Seat(Read { of, ..read.clone() }),
+            Self::Owner(read) => Self::Owner(OwnerRead { of, ..read.clone() }),
+        }
+    }
 }
 
 /// Returns the principal named `principal` and the kernel's read of `of` in `space` it makes as

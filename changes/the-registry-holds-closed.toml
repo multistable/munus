@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1", "munus take", "munus cancel", "munus again"]
+text = "The registry holds the plane's reason `closed`, under the code `refused`, with no key: what the act is on has ended, as a task a `take`, a `cancel` or an `amend` names that was answered, refused, cancelled or expired, a hold a `revoke` names, a gated act an approval names that passed or ended, or an ask an addition names that closed. It was answered as not built, naming its code, with a fix to wait for a version that builds it; its fix now gives the act up, since no act on what has ended lands. `munus take`, `munus cancel` and `munus again` list it among the refusals a running server relays."

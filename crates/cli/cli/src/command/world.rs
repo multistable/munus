@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{Class, Client, Failure, Retry, Server, Transport};
-use wire::{Act, Receipt, Refusal, Text};
+use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Waited};
 
 use super::random::{Random, SystemRandom};
 
@@ -91,6 +91,31 @@ impl Unanswered {
     }
 }
 
+impl Unanswered {
+    /// Returns what the client's `failure` of a call that is no act, a signal, a read or a wait,
+    /// says: the server's refusal; unreached where no connection was made; unsure where no whole
+    /// answer came, which the same call, made again, answers as it would have; and a fault for an
+    /// answer of no shape, or a call the client withheld.
+    #[must_use]
+    pub fn of_call(failure: &Failure) -> Self {
+        let refused = |refusal: &Refusal| Self::Refused {
+            refusal: Box::new(refusal.clone()),
+            kept: false,
+        };
+        match failure.class() {
+            Class::Refused(problem) => refused(problem.refusal()),
+            Class::Unauthenticated => refused(&Refusal::unauthenticated()),
+            Class::Transport(Transport::Unreached) => Self::Unreached,
+            Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
+                Self::Unsure
+            }
+            class @ (Class::NotTheShape { .. } | Class::Withheld(_)) => {
+                Self::Fault(format!("{class:?}"))
+            }
+        }
+    }
+}
+
 /// What takes an act at a server: the client of munus in the program, and a test's own plane
 /// where it answers otherwise.
 pub trait Plane: Send + Sync {
@@ -108,6 +133,27 @@ pub trait Plane: Send + Sync {
     ///
     /// [`Unanswered`], with why the act has no receipt.
     fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered>;
+
+    /// Sends `signal`, a pull or a cursor, where `call` says, and returns what munus kept of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], [`Unanswered::of_call`]'s.
+    fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered>;
+
+    /// Reads `read` where `call` says, and returns what is seen.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], [`Unanswered::of_call`]'s.
+    fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered>;
+
+    /// Waits on `read` where `call` says, for at most `seconds`, and returns what came of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], [`Unanswered::of_call`]'s.
+    fn wait(&self, call: &Call<'_>, read: &Read, seconds: u16) -> Result<Waited, Unanswered>;
 }
 
 /// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
@@ -149,6 +195,24 @@ impl Plane for SystemPlane {
         (self.client(call)?)
             .again(retry)
             .map_err(|failure| Unanswered::of(&failure))
+    }
+
+    fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered> {
+        (self.client(call)?)
+            .signal(call.space, signal)
+            .map_err(|failure| Unanswered::of_call(&failure))
+    }
+
+    fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
+        (self.client(call)?)
+            .read(call.space, read)
+            .map_err(|failure| Unanswered::of_call(&failure))
+    }
+
+    fn wait(&self, call: &Call<'_>, read: &Read, seconds: u16) -> Result<Waited, Unanswered> {
+        (self.client(call)?)
+            .wait(call.space, read, seconds)
+            .map_err(|failure| Unanswered::of_call(&failure))
     }
 }
 
@@ -315,6 +379,18 @@ impl Plane for NoServer {
     }
 
     fn again(&self, _: &Call<'_>, _: &Retry) -> Result<Receipt, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn signal(&self, _: &Call<'_>, _: &Signal) -> Result<Signalled, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn read(&self, _: &Call<'_>, _: &Read) -> Result<Seen, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn wait(&self, _: &Call<'_>, _: &Read, _: u16) -> Result<Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

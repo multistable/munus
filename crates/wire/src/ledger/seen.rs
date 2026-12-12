@@ -142,16 +142,24 @@ impl TaskSeen {
     }
 }
 
-/// What a reader sees of a seat: its open tasks that are unattended, and those that wait at a cap (§6.7; §13, the read `{seat}`).
+/// What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, and the ids of those that wait for a holder to take them (§4.5, §6.7; §13, the read `{seat}`).
+///
+/// A reader written before `waiting` reads a seat seen with it, and a reader
+/// of this version reads one without it as waiting for nothing: the field is
+/// open, and breaks no client.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{Natural, SeatSeen};
+/// use munus_wire::{Natural, SeatSeen, Text};
 ///
 /// let seen = SeatSeen::new(Natural::from(2), Natural::from(1));
-/// assert_eq!(serde_json::to_string(&seen)?, r#"{"unattended":"2","gated":"1"}"#);
-/// # Ok::<(), serde_json::Error>(())
+/// assert_eq!(serde_json::to_string(&seen)?, r#"{"unattended":"2","gated":"1","waiting":[]}"#);
+/// let waits = seen.waiting(vec![Text::new("t1")?]);
+/// assert_eq!(serde_json::to_string(&waits)?, r#"{"unattended":"2","gated":"1","waiting":["t1"]}"#);
+/// let older: SeatSeen = serde_json::from_str(r#"{"unattended":"2","gated":"1"}"#)?;
+/// assert!(older.waiting.is_empty());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
@@ -160,6 +168,9 @@ pub struct SeatSeen {
     pub unattended: Natural,
     /// How many of its tasks wait at a cap.
     pub gated: Natural,
+    /// Its open tasks that the plane has, waiting for a holder to take them, by their ids, in the order of the seat's head: what a runtime takes before it pulls new work (§4.5, §4.6).
+    #[serde(default)]
+    pub waiting: Vec<Text>,
 }
 
 /// How a seat seen's fields are read.
@@ -170,6 +181,9 @@ struct SeatSeenFields {
     unattended: Natural,
     /// How many of its tasks wait at a cap.
     gated: Natural,
+    /// The ids of its tasks that wait for a holder, from a list; none where it is not given.
+    #[serde(default, deserialize_with = "expect::list")]
+    waiting: Vec<Text>,
 }
 
 expect::own_object!(SeatSeen, fields SeatSeenFields, "a seat seen, which is a JSON object");
@@ -186,7 +200,28 @@ impl SeatSeen {
     /// ```
     #[must_use]
     pub const fn new(unattended: Natural, gated: Natural) -> Self {
-        Self { unattended, gated }
+        Self {
+            unattended,
+            gated,
+            waiting: Vec::new(),
+        }
+    }
+
+    /// Returns what is seen of the seat, its tasks `waiting` for a holder, by their ids.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, SeatSeen, Text};
+    ///
+    /// let seen = SeatSeen::new(Natural::from(1), Natural::from(0)).waiting(vec![Text::new("t1")?]);
+    /// assert_eq!(seen.waiting, [Text::new("t1")?]);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn waiting(mut self, waiting: Vec<Text>) -> Self {
+        self.waiting = waiting;
+        self
     }
 }
 

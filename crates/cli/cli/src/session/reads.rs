@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
+//! `read`, of a task, the session's seat or its head, made as the session's seat or, with
+//! `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names has
+//! ended or its seconds have passed. Each is the same answer when run again, so its literal retry
+//! is the line.
+
+use std::num::NonZeroU32;
+
+use serde_json::{Map, Value, json};
+use wire::{
+    AgentSeat, Cursor, Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Signal, Text, Thing,
+};
+
+use super::act::{Through, called, through, token};
+use super::acts::{RELAYED, WORLDLY};
+use super::file::Session;
+use super::{Stopped, ran};
+use crate::bound::ARGUMENT;
+use crate::serve::Token;
+use crate::{Call, Command, Error, Ran, Tree, World};
+
+/// The seconds a wait holds where the line gives none.
+const WAIT: u16 = 60;
+
+/// The most seconds a wait holds.
+const LONGEST: u16 = 300;
+
+/// The time a leaf that reads allows, in seconds: the client's deadline and an answer's.
+const READS: NonZeroU32 = match NonZeroU32::new(45) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// The time `wait` allows, in seconds: its longest hold, and 15 more.
+const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// Returns the leaves `cursor`, `read` and `wait`.
+///
+/// # Errors
+///
+/// [`Error`] when a declaration is one that the wire refuses, a fault of the program.
+pub(crate) fn commands() -> Result<Vec<Command>, Error> {
+    Ok(vec![cursor()?, read()?, wait()?])
+}
+
+/// Returns the schema of a text option or word, what it is.
+fn text(what: &str) -> Value {
+    json!({ "description": what, "type": "string", "minLength": 1, "maxLength": ARGUMENT })
+}
+
+/// Returns the leaf `path`, which `summary` says, of `template`, its options `properties`, its
+/// result `result`, its examples, the lines that provoke its own reasons, the reasons only a
+/// server relays about it beside [`RELAYED`], and how it reads its words and runs.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a leaf's declaration is these parts, each named where the leaf is"
+)]
+fn declared(
+    path: &str,
+    summary: &str,
+    template: &str,
+    (properties, required): (Value, &[&str]),
+    (result, timeout): (&str, NonZeroU32),
+    examples: &[&str],
+    refusing: &[(Reason, &str)],
+    relayed: &[Reason],
+    (resolve, run): (crate::Resolve, crate::Run),
+) -> Result<Command, Error> {
+    let mut leaf = Leaf::new(
+        Path::new(path)?,
+        Text::new(summary)?,
+        Text::new(template)?,
+        Effect::Read,
+        timeout,
+    );
+    leaf.parameters = serde_json::from_value(json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": false
+    }))?;
+    leaf.result = serde_json::from_str(result)?;
+    for example in examples {
+        leaf.examples.push(Text::new(example)?);
+    }
+    let unprovoked: Vec<Reason> = (WORLDLY.iter().chain(&RELAYED).chain(relayed))
+        .copied()
+        .collect();
+    Command::listing_unprovoked(leaf, resolve, run, refusing, &unprovoked)
+}
+
+/// Returns the leaf `cursor`.
+fn cursor() -> Result<Command, Error> {
+    declared(
+        "cursor",
+        "Reports that the session showed a task to its agent, after the showing.",
+        "munus cursor <task>",
+        (json!({ "task": text("The task shown.") }), &["task"]),
+        (wire::SIGNALLED_SCHEMA, READS),
+        &["munus cursor task-1"],
+        &[
+            (Reason::Unavailable, "munus cursor task-lost"),
+            (Reason::NotRunning, "munus cursor task-gone"),
+            (Reason::InvalidUsage, "munus cursor task-1 task-2"),
+            (Reason::UnknownOption, "munus cursor task-1 --text ready"),
+        ],
+        &[],
+        (task_word, run_cursor),
+    )
+}
+
+/// Returns the leaf `read`.
+fn read() -> Result<Command, Error> {
+    let properties = json!({
+        "thing": { "description": "What is read: a task, the session's seat, or its head.", "enum": ["task", "seat", "head"] },
+        "id": text("The task's id, for a read of a task."),
+        "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
+    });
+    declared(
+        "read",
+        "Reads a task, the session's seat or its head; `--as owner` reads as the scope's owner.",
+        "munus read <thing> [<id>] [--as <as>]",
+        (properties, &["thing"]),
+        (wire::SEEN_SCHEMA, READS),
+        &[
+            "munus read task task-1",
+            "munus read seat",
+            "munus read head --as owner",
+        ],
+        &[
+            (Reason::Unavailable, "munus read task task-lost"),
+            (Reason::NotRunning, "munus read task task-gone"),
+            (Reason::InvalidUsage, "munus read seat task-1"),
+            (Reason::InvalidValue, "munus read seat --as agent"),
+            (Reason::UnknownOption, "munus read seat --text ready"),
+        ],
+        &[],
+        (thing_words, run_read),
+    )
+}
+
+/// Returns the leaf `wait`.
+fn wait() -> Result<Command, Error> {
+    let properties = json!({
+        "task": text("The task waited on."),
+        "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT }
+    });
+    declared(
+        "wait",
+        "Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most.",
+        "munus wait <task> [--seconds <seconds>]",
+        (properties, &["task"]),
+        (wire::WAITED_SCHEMA, WAITS),
+        &["munus wait task-1", "munus wait task-1 --seconds 0"],
+        &[
+            (Reason::Unavailable, "munus wait task-lost"),
+            (Reason::NotRunning, "munus wait task-gone"),
+            (Reason::InvalidValue, "munus wait task-1 --seconds 301"),
+            (Reason::InvalidUsage, "munus wait task-1 task-2"),
+            (Reason::UnknownOption, "munus wait task-1 --text ready"),
+        ],
+        &[Reason::Busy],
+        (task_word, run_wait),
+    )
+}
+
+/// Reads exactly one word after the path, as the task.
+pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    match words {
+        [task] => Ok(Map::from_iter([("task".to_owned(), Value::from(*task))])),
+        _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
+    }
+}
+
+/// Reads what `read` reads: `task <id>`, `seat` or `head`.
+fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
+    match words {
+        ["task", id] => Ok(Map::from_iter([
+            thing("task"),
+            ("id".to_owned(), Value::from(*id)),
+        ])),
+        [one @ ("seat" | "head")] => Ok(Map::from_iter([thing(one)])),
+        _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
+    }
+}
+
+/// Runs a leaf that reads, at `path`: `ask` makes its call through the session's plane.
+fn reading(
+    tree: &Tree,
+    args: Map<String, Value>,
+    path: &str,
+    ask: impl FnOnce(
+        &World,
+        &Session,
+        &Map<String, Value>,
+        &Call<'_>,
+    ) -> Result<Value, crate::Unanswered>,
+) -> Ran {
+    let came = answered(tree.world(), &args, ask);
+    ran(path, args, came, Vec::new())
+}
+
+/// Makes the call `ask` makes as the session at the world's key, and returns its answer.
+fn answered(
+    world: &World,
+    args: &Map<String, Value>,
+    ask: impl FnOnce(
+        &World,
+        &Session,
+        &Map<String, Value>,
+        &Call<'_>,
+    ) -> Result<Value, crate::Unanswered>,
+) -> Result<Value, Stopped> {
+    let Through {
+        sessions, session, ..
+    } = through(world)?;
+    let token: Token = token(&sessions, &session)?;
+    let server = session.server.parse().map_err(|_| Error::Session)?;
+    let call = Call {
+        server: &server,
+        token: token.as_str(),
+        principal: &Text::new(&session.principal)?,
+        space: &Text::new(&session.space)?,
+    };
+    called(&session.server, ask(world, &session, args, &call))
+}
+
+/// Returns the text of the argument `name`.
+fn arg(args: &Map<String, Value>, name: &str) -> String {
+    args.get(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Runs `cursor`.
+fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
+    reading(tree, args, "cursor", |world, session, args, call| {
+        let (Ok(seat), Ok(task)) = (Text::new(&session.seat), Text::new(&arg(args, "task"))) else {
+            return Err(crate::Unanswered::Fault(
+                "a seat or a task of no text".to_owned(),
+            ));
+        };
+        valued(world.plane().signal(
+            call,
+            &Signal::Cursor(Cursor::new(AgentSeat::new(seat), task)),
+        ))
+    })
+}
+
+/// Runs `read`.
+fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
+    reading(tree, args, "read", |world, session, args, call| {
+        valued(world.plane().read(call, &made(session, args)?))
+    })
+}
+
+/// Runs `wait`.
+fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
+    reading(tree, args, "wait", |world, session, args, call| {
+        let seconds = (args.get("seconds").and_then(Value::as_u64))
+            .and_then(|seconds| u16::try_from(seconds).ok())
+            .unwrap_or(WAIT);
+        let mut waits = args.clone();
+        waits.insert("thing".to_owned(), Value::from("task"));
+        waits.insert("id".to_owned(), Value::from(arg(args, "task")));
+        valued(world.plane().wait(call, &made(session, &waits)?, seconds))
+    })
+}
+
+/// Returns the read that `args` name, made as the session's seat, or as the owner where they
+/// say `--as owner`.
+fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Unanswered> {
+    let text =
+        |text: &str| Text::new(text).map_err(|said| crate::Unanswered::Fault(said.to_string()));
+    let seat = text(&session.seat)?;
+    let of = match arg(args, "thing").as_str() {
+        "task" => Thing::Task(text(&arg(args, "id"))?),
+        "head" => Thing::Head(seat.clone()),
+        _ => Thing::Seat(seat.clone()),
+    };
+    let made_as = match arg(args, "as").as_str() {
+        MadeAs::OWNER => MadeAs::Owner,
+        _ => MadeAs::Seat(seat),
+    };
+    Ok(Read::new(made_as, of))
+}
+
+/// Returns the JSON value of what a call answered, as the wire writes it.
+fn valued(came: Result<impl Into<Answer>, crate::Unanswered>) -> Result<Value, crate::Unanswered> {
+    let answer: Answer = came?.into();
+    answer
+        .value()
+        .map_err(|said| crate::Unanswered::Fault(said.to_string()))
+}
+
+/// What a call that is no act answers: what munus kept of a signal, what is seen, or what came
+/// of a wait.
+enum Answer {
+    /// What munus kept of a signal.
+    Signalled(wire::Signalled),
+    /// What is seen.
+    Seen(wire::Seen),
+    /// What came of a wait.
+    Waited(wire::Waited),
+}
+
+impl Answer {
+    /// Returns its JSON value, as the wire writes it.
+    fn value(&self) -> Result<Value, serde_json::Error> {
+        match self {
+            Self::Signalled(signalled) => serde_json::to_value(signalled),
+            Self::Seen(seen) => serde_json::to_value(seen),
+            Self::Waited(waited) => serde_json::to_value(waited),
+        }
+    }
+}
+
+impl From<wire::Signalled> for Answer {
+    fn from(signalled: wire::Signalled) -> Self {
+        Self::Signalled(signalled)
+    }
+}
+
+impl From<wire::Seen> for Answer {
+    fn from(seen: wire::Seen) -> Self {
+        Self::Seen(seen)
+    }
+}
+
+impl From<wire::Waited> for Answer {
+    fn from(waited: wire::Waited) -> Self {
+        Self::Waited(waited)
+    }
+}

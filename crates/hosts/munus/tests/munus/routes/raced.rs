@@ -5,7 +5,7 @@
 use std::sync::{Arc, Barrier};
 
 use store_suite::Point;
-use wire::{Fact, FactKind, MadeAs, Natural, Read, SeatSeen, Seen, Text, Thing};
+use wire::{Fact, FactKind, MadeAs, Read, Seen, Text, Thing};
 
 use super::served::{World, act, dev};
 
@@ -21,9 +21,14 @@ fn bo_seat(world: &World) -> Seen {
     world.client("bo").read(&dev(), &read).unwrap()
 }
 
-/// A seat seen with `unattended` tasks unattended and none gated.
-fn unattended(unattended: u64) -> Seen {
-    Seen::Seat(SeatSeen::new(Natural::from(unattended), Natural::from(0)))
+/// What a seat seen counts: its unattended tasks, its gated ones, and how many wait for a holder;
+/// none for anything else seen.
+fn counted(seen: &Seen) -> Option<(u64, u64, usize)> {
+    if let Seen::Seat(seat) = seen {
+        Some((seat.unattended.get(), seat.gated.get(), seat.waiting.len()))
+    } else {
+        None
+    }
 }
 
 /// The same act sent twice at once lands once, and both are answered its receipt: one act, which
@@ -59,7 +64,7 @@ fn the_same_act_sent_twice_at_once_lands_once() {
         ),
         "{receipts:?}"
     );
-    assert_eq!(bo_seat(&world), unattended(1));
+    assert_eq!(counted(&bo_seat(&world)), Some((1, 0, 1)));
 }
 
 /// An act whose answer was lost is answered 503, sent again by the client, and answered as it was
@@ -90,7 +95,7 @@ fn an_act_whose_answer_was_lost_is_answered_as_it_was_recorded_when_sent_again()
 
     assert!(first.is_ok(), "{first:?}");
     assert!(then.is_ok(), "{then:?}");
-    assert_eq!(bo_seat(&world), unattended(2));
+    assert_eq!(counted(&bo_seat(&world)), Some((2, 0, 2)));
     assert_eq!(resent[0], resent[1]);
     let answer = String::from_utf8_lossy(&resent[0]);
     assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");

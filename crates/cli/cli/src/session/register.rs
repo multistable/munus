@@ -211,6 +211,9 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         nonce: nonce(world.random())?,
         count: 0,
         open: None,
+        named: Vec::new(),
+        shown: Vec::new(),
+        taken: Vec::new(),
         unsure: Vec::new(),
     };
     let says = says(PATH, args);

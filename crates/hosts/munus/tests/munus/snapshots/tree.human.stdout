@@ -40,6 +40,18 @@ result:
       -
         path: again
         description: Sends an act whose answer was lost again, under its id, byte for byte.
+      -
+        path: pull
+        description: Pulls new work into the open turn, taking each new task first; or shows a task again.
+      -
+        path: cursor
+        description: Reports that the session showed a task to its agent, after the showing.
+      -
+        path: read
+        description: Reads a task, the session's seat or its head; `--as owner` reads as the scope's owner.
+      -
+        path: wait
+        description: Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals
@@ -65,3 +77,11 @@ next:
     Describe `take`: its form, its options and its refusals
   munus describe again
     Describe `again`: its form, its options and its refusals
+  munus describe pull
+    Describe `pull`: its form, its options and its refusals
+  munus describe cursor
+    Describe `cursor`: its form, its options and its refusals
+  munus describe read
+    Describe `read`: its form, its options and its refusals
+  munus describe wait
+    Describe `wait`: its form, its options and its refusals

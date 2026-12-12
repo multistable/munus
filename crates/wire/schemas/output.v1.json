@@ -1202,6 +1202,29 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "closed"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
         }
       ]
     },
@@ -1453,6 +1476,11 @@
           "type": "string",
           "const": "key_unusable",
           "description": "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "What the act is on has ended."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

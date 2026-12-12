@@ -10,7 +10,7 @@ use std::sync::{Arc, Barrier, PoisonError};
 use std::time::Duration;
 
 use machine::Failed;
-use wire::{MadeAs, Natural, Read, SeatSeen, Seen, Text, Thing};
+use wire::{MadeAs, Read, Seen, Text, Thing};
 
 use super::served::{World, act, dev};
 
@@ -30,12 +30,14 @@ fn seat(world: &World, who: &str) -> Seen {
     world.client(who).read(&dev(), &read).unwrap()
 }
 
-/// A seat seen with `unattended` tasks unattended and none gated.
-fn unattended(unattended: usize) -> Seen {
-    Seen::Seat(SeatSeen::new(
-        Natural::from(u64::try_from(unattended).unwrap()),
-        Natural::from(0),
-    ))
+/// What a seat seen counts: its unattended tasks, its gated ones, and how many wait for a holder;
+/// none for anything else seen.
+fn counted(seen: &Seen) -> Option<(u64, u64, usize)> {
+    if let Seen::Seat(seat) = seen {
+        Some((seat.unattended.get(), seat.gated.get(), seat.waiting.len()))
+    } else {
+        None
+    }
 }
 
 /// The failures the server told its host of so far.
@@ -103,7 +105,7 @@ fn an_act_overtaken_at_every_decision_is_answered_503_and_lands_once_when_sent_a
             .all(|failed| *failed == Failed::Store(store::Error::Unavailable)),
         "{told:?}"
     );
-    assert_eq!(seat(&world, "bo"), unattended(1));
+    assert_eq!(counted(&seat(&world, "bo")), Some((1, 0, 1)));
     assert!(again.starts_with("HTTP/1.1 200 OK\r\n"), "{again}");
     assert!(
         again.ends_with(&serde_json::to_string(&receipt).unwrap()),
@@ -162,7 +164,8 @@ fn many_senders_at_once_land_every_act_exactly_once_and_none_is_a_fault() {
         );
     }
     for who in &names {
-        assert_eq!(seat(&world, who), unattended(EACH), "{who}");
+        let each = u64::try_from(EACH).unwrap_or(u64::MAX);
+        assert_eq!(counted(&seat(&world, who)), Some((each, 0, EACH)), "{who}");
     }
     let told = told(&world);
     assert!(

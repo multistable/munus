@@ -388,6 +388,14 @@
       "details": {
         "key": "The key that the worktree's name gives, at which no session can be kept."
       }
+    },
+    {
+      "name": "closed",
+      "code": "refused",
+      "message": "What the act is on has ended.",
+      "causes": "The task that a `take`, a `cancel` or an `amend` names was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.",
+      "fix": "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered.",
+      "details": {}
     }
   ]
 }

@@ -234,8 +234,8 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// Each code of the kernel's refusals, of an act or of a signal, that the wire's registry holds,
 /// with what makes its refusal. `not_held` and `fetch_unnamed` are a pull's alone; `built_in` an
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
-/// act the machine reads from the wire declares.
-const REASONS: [Reasoned; 11] = [
+/// act the machine reads from the wire declares; `closed` an act's on what has ended.
+const REASONS: [Reasoned; 12] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -247,6 +247,7 @@ const REASONS: [Reasoned; 11] = [
     ("not_held", |_| Ok(Refusal::not_held())),
     ("fetch_unnamed", |_| Ok(Refusal::fetch_unnamed())),
     ("built_in", |_| Ok(Refusal::built_in())),
+    ("closed", |_| Ok(Refusal::closed())),
 ];
 
 /// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which

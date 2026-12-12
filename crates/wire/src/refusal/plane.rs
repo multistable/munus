@@ -195,4 +195,23 @@ impl Refusal {
     pub fn built_in() -> Self {
         Self::new(Reason::BuiltIn, &[])
     }
+
+    /// Returns the plane's refusal of an act on what has ended: a task taken, cancelled or amended
+    /// after its end, a hold revoked after its end, a gated act approved after it passed or ended,
+    /// or an ask added to after its close; it declares no key.
+    ///
+    /// Nothing ended takes an act again (§1.1, §4.4, §5, §8.1), so an agent that meets it gives
+    /// the act up, as when another session took the task first and answered it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::closed().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn closed() -> Self {
+        Self::new(Reason::Closed, &[])
+    }
 }
