@@ -142,18 +142,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The holds among the facts a read of the space by `by` finds, in the order it finds them.
     async fn holds(&self, asking: &mut Asking<'_>, by: By) -> Result<Vec<Hold>, Halt> {
         let rows = self.rows(asking, by).await?;
-        let mut holds = Vec::new();
-        for row in &rows {
-            if crate::spell::kind(&row.written).is_some_and(|kind| kind != "hold") {
-                continue;
-            }
-            let fact =
-                crate::spell::read_fact(&row.written).map_err(|crate::spell::Unread(what)| {
-                    Halt::fault(format!("a hold reads as {what}"))
-                })?;
-            holds.extend(as_hold(fact));
-        }
-        Ok(holds)
+        let written: Vec<&[u8]> = rows.iter().map(|row| row.written.as_slice()).collect();
+        crate::spell::holds(&written)
+            .map_err(|crate::spell::Unread(what)| Halt::fault(format!("a hold reads as {what}")))
     }
 }
 

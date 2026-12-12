@@ -13,6 +13,7 @@ use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
 mod clause;
 mod first;
+mod kind;
 mod values;
 
 use values::{ana, entries, holds, id, keys, message, principal, role, seat, tasks};

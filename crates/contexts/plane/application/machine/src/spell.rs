@@ -63,6 +63,27 @@ pub fn kind(bytes: &[u8]) -> Option<&str> {
     rest.split_once('"').map(|(kind, _)| kind)
 }
 
+/// Returns each hold the rows `written` hold, read back, where a read by overlap of regions found
+/// them beside other facts, the tasks waiting within a region among them: a row whose kind the
+/// spelling names as another is left unread ([`kind`]); one whose kind cannot be told is read, and
+/// refused.
+///
+/// # Errors
+///
+/// An [`Unread`] where a row that may be a hold is no fact of a spelled kind.
+pub fn holds(written: &[&[u8]]) -> Result<Vec<Hold>, Unread> {
+    let mut holds = Vec::new();
+    for bytes in written {
+        if kind(bytes).is_some_and(|kind| kind != "hold") {
+            continue;
+        }
+        if let Fact::Hold(hold) = read_fact(bytes)? {
+            holds.push(hold);
+        }
+    }
+    Ok(holds)
+}
+
 /// Returns the bytes of `entry`, in the spelling [`SPELLING`].
 #[must_use]
 pub fn entry(entry: &Entry) -> Vec<u8> {
