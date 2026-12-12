@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the registries and the runners ask: npm's order and its staging, the release's Node, the PyPI action's image, and what `munus describe` answers."""
+"""What the registries and the runners ask: npm's order and the npm that publishes, the release's Node, the PyPI action's image, and what `munus describe` answers."""
 
 import json
 import re
@@ -19,14 +19,15 @@ def answer(file: Path) -> None:
 
 
 
-# The oldest npm that stages a version (`npm stage publish`).
-NPM_STAGES = (11, 15, 0)
+# The oldest npm that publishes by trusted publishing (`npm publish` with the
+# run's identity, no token), as npm's own page on trusted publishers states it.
+NPM_PUBLISHES = (11, 5, 1)
 
 
-def npm_can_stage(version: str) -> bool:
-    """Whether npm at `version` (`X.Y.Z`) can stage a version."""
+def npm_can_publish(version: str) -> bool:
+    """Whether npm at `version` (`X.Y.Z`) can publish by trusted publishing."""
     found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version.strip())
-    return found is not None and tuple(int(part) for part in found.groups()) >= NPM_STAGES
+    return found is not None and tuple(int(part) for part in found.groups()) >= NPM_PUBLISHES
 
 
 def in_range(version: str, admitted: str) -> bool:

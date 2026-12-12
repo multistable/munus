@@ -48,7 +48,8 @@ Run with `uv run --no-project packaging/package.py <command>`:
   exception, run by that environment's interpreter.
 - `runtime node|python` prints the exact Node or Python that `release.toml`
   pins for the release's jobs.
-- `npm-can-stage VERSION` refuses an npm too old to stage a version.
+- `npm-can-publish VERSION` refuses an npm too old to publish by trusted
+  publishing.
 - `notices-cover --notices F --boms D` refuses notices that do not name
   exactly the crates the program links on the released targets (`cargo
   tree -p munus -e normal --target <each>`), and a platform's bill in D that
@@ -108,7 +109,7 @@ from producer.bills import boms, notices_cover, steady_boms
 from producer.binaries import meets_tags
 from producer.cases import self_check
 from producer.licences import build_licences
-from producer.registries import NPM_STAGES, answer, image_problem, npm_can_stage, npm_order
+from producer.registries import NPM_PUBLISHES, answer, image_problem, npm_can_publish, npm_order
 from producer.release import LAUNCHER, PROGRAM, ROOT, Release, read_toml
 from producer.wheels import check_wheels, wheel
 
@@ -155,7 +156,7 @@ def main() -> None:
     commands.add_parser("steady-bom").add_argument("files", nargs="+", type=Path)
     commands.add_parser("build-licences")
     commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
-    commands.add_parser("npm-can-stage").add_argument("version")
+    commands.add_parser("npm-can-publish").add_argument("version")
     bom_folder = commands.add_parser("bom-folder")
     bom_folder.add_argument("--platforms", required=True, type=Path)
     bom_folder.add_argument("--out", required=True, type=Path)
@@ -205,10 +206,10 @@ def main() -> None:
         build_licences(release)
     elif args.command == "runtime":
         print(release.node if args.name == "node" else release.python)
-    elif args.command == "npm-can-stage":
-        if not npm_can_stage(args.version):
-            sys.exit(f"package.py: npm {args.version} cannot stage a version; staging needs npm {'.'.join(map(str, NPM_STAGES))} or later.")
-        print(f"npm {args.version} stages")
+    elif args.command == "npm-can-publish":
+        if not npm_can_publish(args.version):
+            sys.exit(f"package.py: npm {args.version} cannot publish by trusted publishing; it needs npm {'.'.join(map(str, NPM_PUBLISHES))} or later.")
+        print(f"npm {args.version} publishes by trusted publishing")
     elif args.command == "npm-tag":
         print(release.npm_tag)
     elif args.command == "version":

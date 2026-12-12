@@ -293,7 +293,7 @@
     "publish-npm": {
       "environment": "release",
       "if": "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
-      "name": "stage on npm",
+      "name": "publish to npm",
       "needs": [
         "review",
         "attest",
@@ -368,8 +368,8 @@
             "npm_config_offline": "false",
             "npm_config_registry": "https://registry.npmjs.org/"
           },
-          "name": "Stage each platform's package, then the package that chooses, for the owner's approval",
-          "run": "python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# npm stages no pre-release without a dist-tag, and `latest` is a\n# release's alone: the tag is the pre-release's word, or `latest`.\ntag=$(python3 -I packaging/package.py npm-tag)\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance --tag \"$tag\" \"$file\"; done < left.txt\n"
+          "name": "Publish each platform's package, then the package that chooses, by trusted publishing",
+          "run": "python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n# Every platform's package first, the package that chooses last, so\n# that the package that chooses never installs without its platforms.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# npm publishes no pre-release without a dist-tag, and `latest` is a\n# release's alone: the tag is the pre-release's word, or `latest`.\ntag=$(python3 -I packaging/package.py npm-tag)\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm publish --provenance --tag \"$tag\" \"$file\"; done < left.txt\n"
         }
       ],
       "timeout-minutes": 15

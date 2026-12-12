@@ -159,11 +159,12 @@ def npm(packages: list[Path], run=subprocess.run) -> None:
                 sys.exit(f"published.py: `{package}` holds no `package/package.json`.")
             manifest = json.load(member)
         # A package npm does not hold at all is created only by a person's
-        # sign-in (docs/release.md, "The first release"), never by this job.
+        # sign-in, at a placeholder (docs/release.md, "A name no release has
+        # published yet"): trusted publishing is set on a package that exists.
         exists = run(["npm", "view", manifest["name"], "name"], capture_output=True, text=True)
         if exists.returncode != 0:
             if "E404" in exists.stderr:
-                sys.exit(f"published.py: npm holds no package `{manifest['name']}`: its first version is staged by hand from this run's `{package.name}`, as docs/release.md says.")
+                sys.exit(f"published.py: npm holds no package `{manifest['name']}`: a person publishes it first at a placeholder, holding no code, and sets trusted publishing on it, as docs/release.md says; then run this job again.")
             sys.exit(f"published.py: `npm view {manifest['name']}` failed: {exists.stderr.strip()}")
         spec = f"{manifest['name']}@{manifest['version']}"
         asked = run(["npm", "view", spec, "dist.integrity"], capture_output=True, text=True)

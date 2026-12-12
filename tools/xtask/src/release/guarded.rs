@@ -10,7 +10,7 @@
 //! jobs. `digests` writes `SHA256SUMS` from the artefacts the run made.
 //! `boms` builds its bills twice and compares them, then holds the
 //! notices to them; `chooser` makes its bill steady; `publish-npm` checks
-//! that its npm can stage before it stages. [`stated`] holds the jobs that
+//! that its npm can publish by trusted publishing before it publishes. [`stated`] holds the jobs that
 //! hold a credential or the sums step by step to the forms the stage
 //! states, [`reach`] that every job a stated job reads is stated too,
 //! [`sums`] that the sums are uploaded once, and [`configured`] what
@@ -56,7 +56,7 @@ const EPOCH: &str = "export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"";
 /// the text, or the action it uses), and the files it uploads, as the
 /// approval's `--upload` names them.
 const UPLOADS: [(&str, &str, &str); 4] = [
-    ("publish-npm", "npm stage publish", "artefacts/*.tgz"),
+    ("publish-npm", "npm publish", "artefacts/*.tgz"),
     ("publish-crates", "cargo publish", "attested/*.crate"),
     ("publish-pypi", PYPI_ACTION, "wheels/*.whl"),
     (
@@ -157,9 +157,9 @@ const REQUIRED: [(&str, &[&str], &str, &str); 4] = [
     ),
     (
         "publish-npm",
-        &["package.py npm-can-stage", "npm stage publish"],
-        "does not check that its npm can stage before it stages",
-        "Run `python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"` before staging.",
+        &["package.py npm-can-publish", "npm publish"],
+        "does not check that its npm can publish by trusted publishing before it publishes",
+        "Run `python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"` before publishing.",
     ),
 ];
 
@@ -283,7 +283,7 @@ mod tests {
     fn jobs() -> String {
         let epoch = "          export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\n";
         format!(
-            "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n          npm stage publish --provenance x.tgz\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
+            "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n          npm publish --provenance x.tgz\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
             approve("attested/*.crate"),
             approve("wheels/*.whl"),
             approve("artefacts/*.tgz"),
@@ -312,7 +312,8 @@ mod tests {
     /// the bills twice from the commit's time, compares them and holds the
     /// notices to them; whose `chooser` makes its bill steady and compares a
     /// second; whose `digests` writes `SHA256SUMS` over the artefacts; and
-    /// whose `publish-npm` checks that its npm can stage before it stages.
+    /// whose `publish-npm` checks that its npm can publish by trusted
+    /// publishing before it publishes.
     ///
     /// Expected behavior:
     /// - the workflow gives no finding, the whole list empty.
@@ -514,7 +515,7 @@ mod tests {
     /// Scenario: the workflow with one line taken out at a time: `boms`'
     /// `diff -r` of its two sets of bills, its `notices-cover`, `chooser`'s
     /// `cmp`, `digests`' line that writes `SHA256SUMS`, and `publish-npm`'s
-    /// check that its npm can stage; what varies is the line. And, apart,
+    /// check that its npm can publish; what varies is the line. And, apart,
     /// `boms` without its setting of `SOURCE_DATE_EPOCH`.
     ///
     /// Expected behavior:
@@ -525,7 +526,7 @@ mod tests {
     /// - without the sums' line, a finding holds
     ///   ``The job `digests` does not write``;
     /// - without npm's check, a finding holds
-    ///   ``The job `publish-npm` does not check that its npm can stage``;
+    ///   ``The job `publish-npm` does not check that its npm can publish``;
     /// - without the commit's time, a finding holds
     ///   ``The job `boms` does not build``.
     #[test]
@@ -545,8 +546,8 @@ mod tests {
                 "The job `digests` does not write",
             ),
             (
-                "          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n",
-                "The job `publish-npm` does not check that its npm can stage",
+                "          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n",
+                "The job `publish-npm` does not check that its npm can publish",
             ),
         ] {
             assert!(refused(&jobs().replace(gone, ""), words), "{gone}");

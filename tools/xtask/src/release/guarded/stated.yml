@@ -561,7 +561,7 @@ jobs:
         with:
           packages-dir: wheels/
   publish-npm:
-    name: stage on npm
+    name: publish to npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
     needs: [review, attest, prove, prove-musl, approval]
     runs-on: ubuntu-24.04
@@ -606,23 +606,24 @@ jobs:
         run: |
           shopt -s nullglob
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz
-      - name: Stage each platform's package, then the package that chooses, for the owner's approval
+      - name: Publish each platform's package, then the package that chooses, by trusted publishing
         env:
           npm_config_registry: https://registry.npmjs.org/
           npm_config_offline: "false"
         run: |
-          python3 -I packaging/package.py npm-can-stage "$(npm --version)"
-          # Every platform's package first, the package that chooses last.
+          python3 -I packaging/package.py npm-can-publish "$(npm --version)"
+          # Every platform's package first, the package that chooses last, so
+          # that the package that chooses never installs without its platforms.
           order=$(python3 -I packaging/package.py npm-order --within artefacts)
           mapfile -t files <<< "$order"
           python3 -I packaging/published.py npm "${files[@]}" > left.txt
           if [ ! -s left.txt ]; then echo "npm holds every package of this release."; exit 0; fi
-          # npm stages no pre-release without a dist-tag, and `latest` is a
+          # npm publishes no pre-release without a dist-tag, and `latest` is a
           # release's alone: the tag is the pre-release's word, or `latest`.
           tag=$(python3 -I packaging/package.py npm-tag)
           # The job runs only on a public repository, from which npm makes
           # provenance.
-          while read -r file; do npm stage publish --provenance --tag "$tag" "$file"; done < left.txt
+          while read -r file; do npm publish --provenance --tag "$tag" "$file"; done < left.txt
   publish-github:
     name: release on GitHub
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
