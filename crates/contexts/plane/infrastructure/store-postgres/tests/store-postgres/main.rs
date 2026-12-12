@@ -4,8 +4,9 @@
 //! crate's unit tests run; how a store is opened and refused; and what the suite cannot see: the
 //! clock that runs back, a commit beside the era's move and beside a keep, a call dropped before
 //! it ends, what a step keeps that no call reads back, what a step carries that the store does not keep yet, a backup's bytes, and what a restore does
-//! beside a writer and on its failure. Each test makes schemas of its own and drives them on a
-//! Tokio runtime.
+//! beside a writer and on its failure; and TLS, against servers of the tests' own in front of that
+//! Postgres, through one of which every clause of the suite runs. Each test makes schemas of its
+//! own and drives them on a Tokio runtime.
 
 #[cfg(test)]
 mod beside;
@@ -23,5 +24,7 @@ mod opening;
 mod operating;
 #[cfg(test)]
 mod reopened;
+#[cfg(test)]
+mod tls;
 #[cfg(test)]
 mod writers;

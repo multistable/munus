@@ -23,9 +23,14 @@ workspace = true
 kernel.workspace = true
 store.workspace = true
 # The driver. `runtime` connects over TCP through Tokio and nothing else: the
-# default features would add a crate of `futures` the store does not use, and
-# TLS waits for the settings that give it.
+# default features would add a crate of `futures` the store does not use.
 tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime"] }
+# TLS, as `verify-full`: rustls, through aws-lc-rs, the provider the workspace
+# already builds, with TLS 1.2 beside 1.3 for servers that offer no later one;
+# its stream for Tokio; and the decoding of the bundle's path in the address.
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+tokio-rustls = { version = "0.26.6", default-features = false }
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 # The runtime the driver's connection runs on, the lock a handle's one
 # connection is held under across a call, and the bound on opening it again
 # once it was lost (`time`, which the driver's `runtime` feature takes too).
@@ -34,3 +39,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"
 [dev-dependencies]
 # The storage suite, which the store's tests run clause by clause.
 store-suite.workspace = true
+# A CA and the certificates it signs, made by each test run, which a test's own TLS server
+# in front of the tests' Postgres presents; pinned exactly, with the provider the workspace
+# already builds and PEM. No program ships it.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }

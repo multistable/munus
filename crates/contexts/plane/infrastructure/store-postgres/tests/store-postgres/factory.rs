@@ -15,6 +15,8 @@ use tokio::sync::OnceCell;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, NoTls};
 
+use crate::tls::Fixture;
+
 /// The variable that names the database the tests make their schemas in.
 pub const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
 
@@ -112,7 +114,9 @@ pub async fn waiting(name: &str, count: i64) -> bool {
 
 /// A factory of places, each a schema of the database named by the factory's word and a count:
 /// a new one, or one a place before gave back, its tables emptied and its era and clock set back,
-/// so that a place taken after another was given back does not pay for a schema's making.
+/// so that a place taken after another was given back does not pay for a schema's making. Each
+/// place is opened over TLS, through the tests' own server whose certificate the run's CA signed
+/// (`tls::Fixture::verified`), so that every clause of the suite holds over TLS.
 pub struct Schemas {
     /// The word that opens each schema's name, one for each test.
     word: String,
@@ -122,6 +126,8 @@ pub struct Schemas {
     returned: Arc<Mutex<Vec<String>>>,
     /// The tests' own connection, made at the first place, which makes and empties the schemas.
     admin: OnceCell<Client>,
+    /// The TLS that each place is opened over, made at the first place.
+    tls: std::sync::OnceLock<Fixture>,
 }
 
 impl Schemas {
@@ -132,6 +138,7 @@ impl Schemas {
             made: AtomicU64::new(0),
             returned: Arc::default(),
             admin: OnceCell::new(),
+            tls: std::sync::OnceLock::new(),
         }
     }
 }
@@ -198,14 +205,15 @@ impl Factory for Schemas {
             .clone()
             .unwrap_or_else(|| named(&self.word, self.made.fetch_add(1, Ordering::SeqCst)));
         let returned = Arc::clone(&self.returned);
+        let address = self.tls.get_or_init(Fixture::new).verified();
         async move {
             let client = self.admin.get_or_init(connected).await;
             let schema = if again.is_some() {
                 truncated(client, &name).await;
-                Schema::at(&url(), &name).await
+                Schema::at(&address, &name).await
             } else {
                 emptied(client, &name).await;
-                Schema::new(&url(), &name).await
+                Schema::new(&address, &name).await
             };
             Ok(Pooled {
                 schema: schema.map_err(Error::from)?,

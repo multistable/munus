@@ -420,6 +420,16 @@
       "causes": "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.",
       "fix": "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.",
       "details": {}
+    },
+    {
+      "name": "store_untrusted",
+      "code": "generic",
+      "message": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, or the server's certificate does not verify against that bundle for the host the address names.",
+      "causes": "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, or `sslrootcert=system`; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.",
+      "fix": "Give the start up, and tell the person who runs the server the cause its details name: the store speaks TLS as `verify-full` alone, trusting only the CA bundle that `sslrootcert` names, or no TLS with `sslmode=disable`.",
+      "details": {
+        "cause": "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake."
+      }
     }
   ]
 }

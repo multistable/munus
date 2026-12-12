@@ -7,6 +7,12 @@ use super::Reason;
 use crate::Code;
 
 /// The keys of a reason's details, read from the reason.
+/// The key that `store_untrusted` declares: what the store found.
+const STORE_UNTRUSTED: &[(&str, &str)] = &[(
+    "cause",
+    "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake.",
+)];
+
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
     ///
@@ -40,7 +46,8 @@ impl Reason {
             | Self::VolumeFull
             | Self::NotRunning
             | Self::TokenUnreadable
-            | Self::KeyUnusable => Code::Generic,
+            | Self::KeyUnusable
+            | Self::StoreUntrusted => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
@@ -121,6 +128,7 @@ impl Reason {
                 "key",
                 "The key that the worktree's name gives, at which no session can be kept.",
             )],
+            Self::StoreUntrusted => STORE_UNTRUSTED,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

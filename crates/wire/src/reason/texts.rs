@@ -134,6 +134,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The act names a role, or a seat of one, that the space does not declare."
         }
         Reason::NoPower => "The principal has no power to make the act.",
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED_MESSAGE,
     }
 }
 
@@ -231,6 +232,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE,
         Reason::Undeclared => charter::UNDECLARED,
         Reason::NoPower => charter::NO_POWER,
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED,
     }
 }
 
@@ -351,6 +353,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
         Reason::Undeclared => charter::UNDECLARED_FIX,
         Reason::NoPower => charter::NO_POWER_FIX,
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
     }
 }
 
@@ -388,6 +391,12 @@ mod start {
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
     pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
+    /// What `store_untrusted` says.
+    pub(super) const STORE_UNTRUSTED_MESSAGE: &str = "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, or the server's certificate does not verify against that bundle for the host the address names.";
+    /// The usual causes of `store_untrusted`.
+    pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, or `sslrootcert=system`; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
+    /// What `store_untrusted` asks.
+    pub(super) const STORE_UNTRUSTED_FIX: &str = "Give the start up, and tell the person who runs the server the cause its details name: the store speaks TLS as `verify-full` alone, trusting only the CA bundle that `sslrootcert` names, or no TLS with `sslmode=disable`.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

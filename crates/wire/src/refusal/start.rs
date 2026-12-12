@@ -2,10 +2,11 @@
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
 //! its port, its data directory, its store and the volume the directory is on.
 //!
-//! Each declares no key: what the start met is the program's note to say, in its own words, and
-//! each fix is the one change that clears every case of its reason.
+//! Each but `store_untrusted` declares no key: what the start met is the program's note to say,
+//! in its own words, and each fix is the one change that clears every case of its reason. A store
+//! that is not trusted declares what the store found, since its causes need each its own change.
 
-use crate::{Reason, Refusal};
+use crate::{Reason, Refusal, Text};
 
 impl Refusal {
     /// Returns the refusal of a start whose server could not listen at the port it names; it
@@ -68,5 +69,23 @@ impl Refusal {
     #[must_use]
     pub fn volume_full() -> Self {
         Self::new(Reason::VolumeFull, &[])
+    }
+
+    /// Returns the refusal of a start that cannot trust its store's server as the store's
+    /// address asks; it declares `cause`, what the store found, in words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::store_untrusted(&Text::new("the server speaks no TLS")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["cause"], "the server speaks no TLS");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn store_untrusted(cause: &Text) -> Self {
+        Self::new(Reason::StoreUntrusted, &[cause])
     }
 }
