@@ -27,8 +27,9 @@ npm-scope = "@munus"
 # of its wheel. Linux is built against musl, statically, so that one binary
 # runs with glibc or with musl, and its wheel carries both tags.
 # The Node that runs npm in the release's jobs, exactly, inside the range
-# that `engines.node` of `site/package.json` admits; its npm must stage
-# (`npm stage`, npm 11.15.0 or later), which `publish-npm` checks.
+# that `engines.node` of `site/package.json` admits; its npm must publish by
+# trusted publishing (npm 11.5.1 or later, on Node 22.14.0 or later), which
+# `publish-npm` checks.
 node = "26.11.1"
 # The Python that `build` makes the wheel's environment with, exactly, which
 # the pinned `uv` installs.

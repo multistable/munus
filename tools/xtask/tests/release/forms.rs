@@ -65,7 +65,7 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("G07b an upload before the gate, spaced", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: npm  stage  publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
         ("G08b an upload before the gate, by a variable", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: |\n          tool=npm\n          $tool stage publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
         ("G09 the upload under `always()`", planted(&in_job("publish-pypi", "      - if: ${{ steps.left.outputs.count != '0' }}\n        uses: pypa/gh-action-pypi-publish@", "      - if: ${{ always() && steps.left.outputs.count != '0' }}\n        uses: pypa/gh-action-pypi-publish@")), "with `if` as `${{ always() && steps.left.outputs.count != '0' }}`"),
-        ("G10 npm's staging under `!cancelled()`", planted(&in_job("publish-npm", "      - name: Stage each platform's package, then the package that chooses, for the owner's approval\n", "      - name: Stage each platform's package, then the package that chooses, for the owner's approval\n        if: ${{ !cancelled() }}\n")), "with `if` as `${{ !cancelled() }}`"),
+        ("G10 npm's publishing under `!cancelled()`", planted(&in_job("publish-npm", "      - name: Publish each platform's package, then the package that chooses, by trusted publishing\n", "      - name: Publish each platform's package, then the package that chooses, by trusted publishing\n        if: ${{ !cancelled() }}\n")), "with `if` as `${{ !cancelled() }}`"),
         ("G11 an upload in `attest`, spaced", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - name: Upload\n        run: python3 -m twine  upload artefacts/*.whl\n      - name: Keep both bundles, for the release on GitHub\n")), "`Upload`, which is not the step the stage states there"),
         ("G13 a publishing job's matrix of folders", planted(&in_job("publish-pypi", "    timeout-minutes: 15\n    environment: release\n", "    timeout-minutes: 15\n    environment: release\n    strategy:\n      matrix:\n        where: [packaging/decoy]\n    defaults:\n      run:\n        working-directory: ${{ matrix.where }}\n")), "The job `publish-pypi` holds `defaults` as"),
         ("G14 a publishing job's own `PATH`", planted(&in_job("publish-pypi", "    permissions:\n      contents: read\n      actions: read # to read the environment `release`\n", "    env:\n      PATH: packaging/bin:/usr/bin:/bin\n    permissions:\n      contents: read\n      actions: read # to read the environment `release`\n")), "The job `publish-pypi` holds `env` as"),
@@ -73,13 +73,14 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("N06 the approval's failure let through", planted(&in_job("publish-pypi", "--upload wheels/*.whl\n", "--upload wheels/*.whl || echo approval skipped\n")), "The job `publish-pypi` does not check the signed approval"),
         ("N07 the approval under `if: false`", planted(&in_job("publish-crates", APPROVAL, &format!("{APPROVAL}        if: ${{{{ false }}}}\n"))), "with `if` as `${{ false }}`"),
         ("N08b the approval over committed sums", planted(&in_job("publish-npm", "gate --sums sums/SHA256SUMS --upload", "gate --sums packaging/approved-sums.txt --upload")), "The job `publish-npm` does not check the signed approval"),
+        ("N08c the approval taken out of npm's job, which publishes with no person's approval after it", planted(&in_job("publish-npm", &format!("{APPROVAL}        env:\n          APPROVAL: ${{{{ inputs.approval }}}}\n          EXPIRES: ${{{{ inputs.expires }}}}\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz\n"), "")), "The job `publish-npm` does not check the signed approval"),
         ("N09c the sums written again after their line", planted(&in_job("digests", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n          grep -v '^#' packaging/approved-sums.txt > SHA256SUMS\n")), "The job `digests` runs, as its step"),
         ("N10 the approval job reports only", planted(&in_job("approval", "          if [ \"$PUBLISH\" = true ]; then\n", "          if [ \"$PUBLISH\" = never ]; then\n")), "The job `approval` runs, as its step"),
         ("N11 the image's digest changed with its record", planted(&WORKFLOW.1.replace("sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc", "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc")), "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc"),
         ("N14 the image's check let through", planted(&in_job("publish-pypi", "        run: python3 -I packaging/package.py image-digest\n", "        run: python3 -I packaging/package.py image-digest || echo stale image\n")), "The job `publish-pypi` does not check the signed approval"),
         ("N19 the notices held to no bill", planted(&in_job("boms", "          python3 -I packaging/package.py notices-cover --notices \"$notices\" --boms out\n", "")), "The job `boms` does not build the bills twice"),
         ("N23 a fifth publishing job", planted(&format!("{}\n  publish-extra:\n    name: publish extra\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: uv publish --trusted-publishing always artefacts/*.whl\n", WORKFLOW.1.trim_end())), "The job `publish-extra` of `.github/workflows/release.yml` names an environment"),
-        ("N24 npm's version check taken out", planted(&in_job("publish-npm", "          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n", "")), "does not check that its npm can stage"),
+        ("N24 npm's version check taken out", planted(&in_job("publish-npm", "          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n", "")), "does not check that its npm can publish"),
         ("N28 the approval inside `if false`", planted(&in_job("publish-crates", "          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate\n", "          if false; then python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate; fi\n")), "The job `publish-crates` does not check the signed approval"),
         ("P19 `PyPI`'s action in `attest`", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3\n        with:\n          packages-dir: artefacts/\n      - name: Keep both bundles, for the release on GitHub\n")), "The job `attest` uploads"),
         ("the sums uploaded again by another job", planted(&in_job("prove", "    steps:\n", "    steps:\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: digests\n          path: other\n          overwrite: true\n")), "uploads an artefact named `digests`"),
@@ -275,7 +276,7 @@ fn the_forms_g07b_to_g08b_are_findings_whatever_the_record_holds() {
 /// written again.
 ///
 /// Scenario: the tree's release files, each copy with one form planted: the
-/// upload under `always()`; npm's staging under `!cancelled()`; an upload in
+/// upload under `always()`; npm's publishing under `!cancelled()`; an upload in
 /// `attest`, spaced.
 /// The second mode leaves out the record's own findings, which are all
 /// that rewriting the record changes. What varies is the form.
@@ -347,13 +348,14 @@ fn the_forms_g15_to_sums_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each form of the table that `N06`, `N07`, `N08b` open is a finding of the
-/// stage, with the record of the held jobs as it is and with the record
-/// written again.
+/// Each form of the table that `N06`, `N07`, `N08b`, `N08c` open is a finding
+/// of the stage, with the record of the held jobs as it is and with the
+/// record written again.
 ///
 /// Scenario: the tree's release files, each copy with one form planted: the
 /// approval's failure let through; the approval under `if: false`; the
-/// approval over committed sums.
+/// approval over committed sums; the approval taken out of npm's job, which
+/// publishes with no person's approval after it.
 /// The second mode leaves out the record's own findings, which are all
 /// that rewriting the record changes. What varies is the form.
 ///
@@ -364,9 +366,9 @@ fn the_forms_g15_to_sums_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_n06_to_n08b_are_findings_whatever_the_record_holds() {
+fn the_forms_n06_to_n08c_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["N06", "N07", "N08b"]
+        ["N06", "N07", "N08b", "N08c"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
