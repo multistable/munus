@@ -44,7 +44,8 @@ pub struct Session {
     /// The tasks the open turn's pulls name, by their ids: each the session holds there and has
     /// not seen ended, written before a pull is sent.
     pub named: Vec<String>,
-    /// The tasks the open turn's pulls showed, by their ids, in the order shown.
+    /// The tasks of the open turn that a leaf printed to the agent, by their ids, in the order
+    /// printed: what its attend may end through the cursor, and nothing else.
     pub shown: Vec<String>,
     /// Every task a pull of the open turn named, by its id, answered or not: what the duty before
     /// the turn's attend reads.

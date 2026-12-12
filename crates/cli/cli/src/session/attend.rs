@@ -3,23 +3,27 @@
 //! the session's file ([`super::duty`]). First each take whose answer was lost is settled through
 //! `again`; then, where pulls of the turn went unanswered, the session pulls again, naming what
 //! they named that it still holds, a task at a time once one is refused `not_held`, until one is
-//! answered, at most eight times in a row unanswered; then it reports the cursor through the last
-//! task shown whole, so that the attend ends nothing unseen; and last it makes the `attend`, its
-//! retry kept first. With nothing owed, it attends at once.
+//! answered, at most eight times in a row unanswered. Those pulls show the agent nothing: where
+//! one lists a task the session holds and no leaf has printed, the attend answers with those
+//! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
+//! them. Otherwise it reports the cursor through the last task printed to the agent, so that the
+//! attend ends nothing unseen, and makes the `attend`, its retry kept first; then the session's
+//! file stops naming only the tasks the attend ended, which a read of each printed task finds
+//! closed. With nothing owed, it attends at once.
 
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
 use wire::{
-    Act, ActName, AgentSeat, Cursor, Effect, Leaf, MadeAs, Path, Reason, Receipt, Refusal, Signal,
-    Text,
+    Act, ActName, AgentSeat, Cursor, Effect, Leaf, MadeAs, Open, Path, Position, PullKept, Read,
+    Reason, Receipt, Refusal, Seen, Shown, Signal, Signalled, Text, Thing,
 };
 
 use super::act::{Sent, Through, acted, called, calling, send, settled, through, token};
 use super::acts::{RELAYED, WORLDLY};
-use super::duty::{is, pull};
+use super::duty::{is, listed, pull};
 use super::file::Session;
-use super::{Stopped, receipted};
+use super::{Stopped, ran, receipted};
 use crate::command::options_alone;
 use crate::serve::Token;
 use crate::{Command, Error, Ran, Tree, Unanswered, World};
@@ -46,7 +50,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Ends the open turn, once what it owes is pulled again and its unsure takes are settled.",
+            "Ends the open turn, once what it owes is pulled again and its unsure takes are settled; answers, as a pull, any task held and not yet shown, and ends nothing then.",
         )?,
         Text::new("munus attend")?,
         Effect::Act,
@@ -57,7 +61,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "properties": {},
         "additionalProperties": false
     }))?;
-    leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
+    leaf.result = serde_json::from_value(either(&[wire::RECEIPT_SCHEMA, wire::SIGNALLED_SCHEMA])?)?;
     leaf.examples.push(Text::new("munus attend")?);
     let refusing = [
         (Reason::InvalidUsage, "munus attend now"),
@@ -77,9 +81,36 @@ pub(crate) fn command() -> Result<Command, Error> {
     Command::listing_unprovoked(leaf, options_alone, run, &refusing, &unprovoked)
 }
 
-/// Attends, and gives the attend's receipt.
+/// Returns one schema that any of `schemas` meets: their bodies as its `anyOf`, and their
+/// definitions, which no two of the wire's schemas name alike, as its own.
+fn either(schemas: &[&str]) -> Result<Value, Error> {
+    let mut defined = Map::new();
+    let mut any = Vec::new();
+    let mut dialect = Value::Null;
+    for schema in schemas {
+        let Value::Object(mut schema) = serde_json::from_str::<Value>(schema)? else {
+            return Err(Error::Json);
+        };
+        if let Some(Value::Object(defs)) = schema.remove("$defs") {
+            defined.extend(defs);
+        }
+        dialect = schema.remove("$schema").unwrap_or(dialect);
+        any.push(Value::Object(schema));
+    }
+    Ok(json!({ "$schema": dialect, "$defs": defined, "anyOf": any }))
+}
+
+/// Attends, and gives the attend's receipt, or the tasks the agent has not seen, as a pull answers
+/// them.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    receipted(PATH, args, attended(tree.world()))
+    match attended(tree.world()) {
+        Ok(Attended::Receipt(receipt)) => receipted(PATH, args, Ok(receipt)),
+        Ok(Attended::Unseen(signalled)) => {
+            let came = printing(tree.world(), &signalled);
+            ran(PATH, args, came, Vec::new())
+        }
+        Err(stopped) => receipted(PATH, args, Err(stopped)),
+    }
 }
 
 /// Meets the duty before an attend of the session's open turn, then attends it, and closes it in
@@ -90,7 +121,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// [`Stopped::Refused`] with `no_such_turn` where no turn is open; with `unsure` where a take, or
 /// the attend, is left unsure; with `unavailable` where [`DUTY`] pulls in a row went unanswered;
 /// and whatever the plane refused, relayed.
-pub(crate) fn attended(world: &World) -> Result<Receipt, Stopped> {
+pub(crate) fn attended(world: &World) -> Result<Attended, Stopped> {
     let Through {
         sessions,
         key,
@@ -101,23 +132,74 @@ pub(crate) fn attended(world: &World) -> Result<Receipt, Stopped> {
     };
     let token = token(&sessions, &session)?;
     settle_takes(world, &session, &token)?;
-    owed_pulls(world, &turn, &token)?;
+    let listed = owed_pulls(world, &turn, &token)?;
+    let session = through(world)?.session;
+    let unseen: Vec<Shown> = (listed.into_iter())
+        .filter(|shown| {
+            let task = shown.task.as_str().to_owned();
+            session.named.contains(&task) && !session.shown.contains(&task)
+        })
+        .collect();
+    if !unseen.is_empty() {
+        return Ok(Attended::Unseen(Signalled::Pull(PullKept::new(
+            Text::new(&turn)?,
+            unseen,
+        ))));
+    }
     reported(world, &token)?;
     let args = Map::from_iter([("turn".to_owned(), Value::from(turn))]);
     let came = acted(world, PATH, &args, attend);
-    let close: Option<fn(&mut Session)> = match &came {
-        Ok(_) => Some(Session::attended),
+    match &came {
+        Ok(_) => {
+            let ended = ended_tasks(world, &session, &token);
+            sessions.amend(key.text.as_str(), world.random(), |kept| {
+                kept.attended(&ended);
+            })?;
+        }
         Err(Stopped::Refused(refusal))
             if is(refusal, Reason::TurnEnded) || is(refusal, Reason::NoSuchTurn) =>
         {
-            Some(Session::ended)
+            sessions.amend(key.text.as_str(), world.random(), Session::ended)?;
         }
-        Err(Stopped::Refused(_) | Stopped::Fault(_)) => None,
-    };
-    if let Some(close) = close {
-        sessions.amend(key.text.as_str(), world.random(), close)?;
+        Err(Stopped::Refused(_) | Stopped::Fault(_)) => {}
     }
-    came
+    came.map(Attended::Receipt)
+}
+
+/// Keeps in the session's file that the tasks `signalled` lists are printed to the agent, and
+/// returns it as the leaf prints it.
+fn printing(world: &World, signalled: &Signalled) -> Result<Value, Stopped> {
+    let Through { sessions, key, .. } = through(world)?;
+    sessions.amend(key.text.as_str(), world.random(), |kept| {
+        kept.printed(&listed(signalled));
+    })?;
+    serde_json::to_value(signalled).map_err(|_| Stopped::Fault(Error::Json))
+}
+
+/// What an attend came to: the attend's receipt, or, where the duty's pulls listed a task the
+/// session holds and no leaf printed, those tasks, as a pull answers them, and no attend.
+pub(crate) enum Attended {
+    /// The attend landed.
+    Receipt(Receipt),
+    /// Tasks the agent has not seen, which the leaf prints: no attend was made, and no cursor
+    /// moved.
+    Unseen(Signalled),
+}
+
+/// Returns the tasks of the turn that the attend ended: of those printed and still named, each a
+/// read finds closed, as an attend completes what the cursor passed and the seat had not taken on.
+/// A task whose read goes unanswered stays named, and the next pull, which names it, settles it.
+fn ended_tasks(world: &World, session: &Session, token: &Token) -> Vec<String> {
+    let closed = |task: &String| -> Result<bool, Stopped> {
+        let seat = MadeAs::Seat(Text::new(&session.seat)?);
+        let read = Read::new(seat, Thing::Task(Text::new(task)?));
+        let seen = calling(session, token, |call| world.plane().read(call, &read))?;
+        Ok(matches!(seen, Ok(Seen::Task(seen)) if seen.position == Open::Known(Position::Closed)))
+    };
+    (session.shown.iter())
+        .filter(|task| session.named.contains(task) && matches!(closed(task), Ok(true)))
+        .cloned()
+        .collect()
 }
 
 /// Settles each take of the session whose answer was lost, through `again`: a take that lands, or
@@ -157,21 +239,25 @@ fn taken_task(says: &str) -> Option<String> {
 /// Pulls again in the turn `turn` until the duty before its attend is met: a pull names what the
 /// session still owes, or once one is refused `not_held`, the first of it alone; an answered pull
 /// meets the duty for what it named, and a pull refused `turn_ended` meets the whole of it.
-fn owed_pulls(world: &World, turn: &str, token: &Token) -> Result<(), Stopped> {
-    let (mut alone, mut unanswered) = (false, 0);
+/// Returns what the answered pulls listed, which they fetched and showed no one.
+fn owed_pulls(world: &World, turn: &str, token: &Token) -> Result<Vec<Shown>, Stopped> {
+    let (mut alone, mut unanswered, mut listed) = (false, 0, Vec::new());
     loop {
         let Through {
             sessions, session, ..
         } = through(world)?;
         let owed = session.owed();
         let named = match owed.as_slice() {
-            [] => return Ok(()),
+            [] => return Ok(listed),
             [first, ..] if alone => vec![first.clone()],
             _ => owed,
         };
         match pull(world, &sessions, &session, token, turn, &named) {
+            Ok(Signalled::Pull(kept)) => listed.extend(kept.shown),
             Ok(_) => {}
-            Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => return Ok(()),
+            Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
+                return Ok(Vec::new());
+            }
             Err(Stopped::Refused(refusal)) if is(&refusal, Reason::NotHeld) => alone = true,
             Err(Stopped::Refused(refusal))
                 if is(&refusal, Reason::Unavailable) && unanswered + 1 < DUTY =>

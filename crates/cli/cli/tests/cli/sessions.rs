@@ -11,6 +11,7 @@ mod file;
 mod guards;
 mod pulls;
 mod register;
+mod seen;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

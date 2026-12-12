@@ -50,12 +50,18 @@ impl Session {
             .collect()
     }
 
-    /// Closes the open turn that its attend ended: the tasks it showed, which the attend ended
-    /// through the cursor, are held no more ([`Session::ended`]).
-    pub fn attended(&mut self) {
-        let shown = std::mem::take(&mut self.shown);
-        self.named.retain(|task| !shown.contains(task));
+    /// Closes the open turn that its attend ended: of what it held, only the tasks the attend
+    /// ended, `ended`, are held no more; every other stays named, for the next turn's pull
+    /// ([`Session::ended`]).
+    pub fn attended(&mut self, ended: &[String]) {
+        self.named.retain(|task| !ended.contains(task));
         self.ended();
+    }
+
+    /// Keeps that a leaf printed `printed` to the agent: what the turn's attend may end through
+    /// the cursor, and nothing else.
+    pub fn printed(&mut self, printed: &[String]) {
+        joined(&mut self.shown, printed);
     }
 
     /// Closes the open turn, which the plane says has ended: nothing is open, shown, pulled or
@@ -69,8 +75,8 @@ impl Session {
 }
 
 /// Pulls `tasks` into the turn `turn` through `session`, and keeps what came of it in the file: a
-/// task it named and the answer shows is shown, and one it named and the answer leaves out, or
-/// that is refused `not_held` alone, is no longer named.
+/// task it named and the answer leaves out, or that is refused `not_held` alone, is no longer
+/// named. It shows nothing: a task counts as shown once a leaf prints it ([`Session::printed`]).
 pub(super) fn pull(
     world: &World,
     sessions: &Sessions,
@@ -92,9 +98,7 @@ pub(super) fn pull(
         })?,
     );
     let shown: Vec<String> = match &came {
-        Ok(Signalled::Pull(kept)) => (kept.shown.iter())
-            .map(|shown| shown.task.as_str().to_owned())
-            .collect(),
+        Ok(signalled @ Signalled::Pull(_)) => listed(signalled),
         Err(Stopped::Refused(refusal)) if is(refusal, Reason::NotHeld) && tasks.len() == 1 => {
             Vec::new()
         }
@@ -108,13 +112,22 @@ pub(super) fn pull(
         };
         kept.named
             .retain(|task| !tasks.contains(task) || shown.contains(task));
-        joined(&mut kept.shown, &shown);
         if answered {
             kept.answered_pull(tasks);
         }
         Ok((Change::Write(Box::new(kept)), ()))
     })?;
     came
+}
+
+/// Returns the ids of the tasks a pull's answer lists.
+pub(super) fn listed(signalled: &Signalled) -> Vec<String> {
+    match signalled {
+        Signalled::Pull(kept) => (kept.shown.iter())
+            .map(|shown| shown.task.as_str().to_owned())
+            .collect(),
+        Signalled::Cursor(_) | Signalled::Unknown(..) | _ => Vec::new(),
+    }
 }
 
 /// Returns whether `refusal` is for `reason`.

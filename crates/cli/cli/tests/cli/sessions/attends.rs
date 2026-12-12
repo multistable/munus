@@ -22,17 +22,19 @@ fn reason(line: &Value) -> Value {
 }
 
 /// Before it attends a turn whose pull went unanswered, the session pulls again, naming what that
-/// pull named, reports the cursor through what it showed, and only then attends.
+/// pull named; a task that pull lists and no leaf printed is answered to the agent, and nothing is
+/// attended until the agent has seen it.
 ///
 /// Scenario: in a place, `munus take task-flaky`, then `munus pull`, which pulls it into the turn
 /// `<nonce>-1`, its answer lost the first time, so the turn owes `task-flaky`; then `munus
-/// attend`.
+/// attend`, and `munus attend` again.
 ///
 /// Expected behavior:
 /// - the pull answers `unavailable`, and the file keeps the turn open, owing `task-flaky`;
-/// - the attend prints the attend's receipt;
-/// - the plane is given, in order: the take, the pull, the pull again, the cursor, then the
-///   `attend` of `<nonce>-1`;
+/// - the first attend answers as a pull would, showing `task-flaky`, and the plane is given only
+///   the take, the pull and the pull again: no cursor, no attend;
+/// - the second attend prints the attend's receipt, after the cursor through `task-flaky`, now
+///   printed; the `attend` names `<nonce>-1`;
 /// - the file keeps no turn open after it.
 #[test]
 fn an_attend_pulls_again_what_an_unanswered_pull_named_before_it_attends() -> Result<(), Failed> {
@@ -43,6 +45,8 @@ fn an_attend_pulls_again_what_an_unanswered_pull_named_before_it_attends() -> Re
     answered(&tree, &["take", "task-flaky"])?;
     let pulled = answered(&tree, &["pull"])?;
     let owing = place.kept(KEY)?.ok_or("ana's session")?;
+    let unseen = answered(&tree, &["attend"])?;
+    let before = place.plane.order();
     let attended = answered(&tree, &["attend"])?;
 
     assert_eq!(reason(&pulled), "unavailable");
@@ -50,6 +54,11 @@ fn an_attend_pulls_again_what_an_unanswered_pull_named_before_it_attends() -> Re
         (owing.open.clone(), owing.owed()),
         (Some(format!("{nonce}-1")), vec!["task-flaky".to_owned()])
     );
+    assert_eq!(
+        unseen["result"]["pull"]["shown"][0]["task"], "task-flaky",
+        "{unseen}"
+    );
+    assert_eq!(before, ["act take", "pull", "pull"]);
     assert!(attended["result"]["id"].is_string(), "{attended}");
     assert_eq!(
         place.plane.order(),

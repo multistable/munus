@@ -24,7 +24,7 @@ use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Seen, Text, Thing}
 
 use super::act::{Through, acted, called, calling, through, token};
 use super::acts::{RELAYED, WORLDLY};
-use super::duty::{is, pull};
+use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
 use super::reads::task_word;
 use super::{Stopped, made, ran};
@@ -170,6 +170,9 @@ fn into_turn(
         }
         came => came?,
     };
+    sessions.amend(key.as_str(), world.random(), |kept| {
+        kept.printed(&listed(&signalled));
+    })?;
     serde_json::to_value(&signalled).map_err(|_| Stopped::Fault(Error::Json))
 }
 
@@ -178,6 +181,7 @@ fn into_turn(
 /// pulled into a turn that shows it, never kept unshown in one that has ended.
 fn settle_ended(world: &World) -> Result<(), Stopped> {
     match super::attend::attended(world) {
+        // A turn the plane ended lists nothing to a pull, so its duty finds nothing unseen.
         Ok(_) => Ok(()),
         Err(Stopped::Refused(refusal))
             if is(&refusal, Reason::TurnEnded) || is(&refusal, Reason::NoSuchTurn) =>
