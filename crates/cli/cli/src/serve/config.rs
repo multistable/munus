@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaves `config check` and `config show`: a server's settings, as `munus serve` reads them
-//! from the same file that `--config` names and the same variables, with no server. They take no
-//! other option: a deployment gives its settings in a file and variables, and `serve`'s other
-//! options are for a person's line.
+//! from the same line, the same file that `--config` names and the same variables, with no
+//! server. They take exactly `serve`'s options, from the one definition the three share
+//! (`super::OPTIONS`, `super::parameters`), so no layer is read by one and not another.
 //!
 //! `config check` reads and checks them as `serve` does, through the same two functions
 //! (`super::settled`), so it passes what `serve` starts and refuses what `serve` refuses, with
@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
 use super::settings::{MODES, SETTINGS, Source};
-use super::{config, layered, settled};
+use super::{OPTIONS, layered, parameters, settled};
 use crate::command::{Ran, options_alone};
 use crate::{Command, Error, Tree, answer};
 
@@ -43,11 +43,11 @@ pub(crate) fn check() -> Result<Command, Error> {
         Text::new(
             "Checks a server's settings as `munus serve` reads and checks them, with no server: passed, or refused as `serve` would refuse them.",
         )?,
-        Text::new(&format!("munus {CHECK} [--config <config>]"))?,
+        Text::new(&format!("munus {CHECK} {OPTIONS}"))?,
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(options())?;
+    leaf.parameters = serde_json::from_value(parameters())?;
     leaf.result = serde_json::from_value(json!({
         "type": "object",
         "properties": {
@@ -68,12 +68,13 @@ pub(crate) fn check() -> Result<Command, Error> {
     let refusing = [
         (
             Reason::SettingsRefused,
-            "munus config check --config /nonexistent/munus.toml",
+            "munus config check --mode production",
         ),
-        (Reason::UnknownOption, "munus config check --port 0"),
+        (Reason::UnknownOption, "munus config check --host 0.0.0.0"),
+        (Reason::InvalidValue, "munus config check --port 65536"),
         (
             Reason::InvalidUsage,
-            "munus config check --config a.toml --config b.toml",
+            "munus config check --space dev --space eng",
         ),
     ];
     Command::listing_unprovoked(leaf, options_alone, checked, &refusing, &[])
@@ -90,11 +91,11 @@ pub(crate) fn show() -> Result<Command, Error> {
         Text::new(
             "Shows each setting of a server as `munus serve` reads it, and where its value came from: default, mode, file, environment or line.",
         )?,
-        Text::new(&format!("munus {SHOW} [--config <config>]"))?,
+        Text::new(&format!("munus {SHOW} {OPTIONS}"))?,
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(options())?;
+    leaf.parameters = serde_json::from_value(parameters())?;
     leaf.result = serde_json::from_value(shown())?;
     leaf.examples.push(Text::new(&format!("munus {SHOW}"))?);
     let refusing = [
@@ -102,23 +103,14 @@ pub(crate) fn show() -> Result<Command, Error> {
             Reason::SettingsRefused,
             "munus config show --config /nonexistent/munus.toml",
         ),
-        (Reason::UnknownOption, "munus config show --mode production"),
+        (Reason::UnknownOption, "munus config show --host 0.0.0.0"),
+        (Reason::InvalidValue, "munus config show --port 65536"),
         (
             Reason::InvalidUsage,
-            "munus config show --config a.toml --config b.toml",
+            "munus config show --space dev --space eng",
         ),
     ];
     Command::listing_unprovoked(leaf, options_alone, showing, &refusing, &[])
-}
-
-/// Returns the schema of the options both leaves take: `--config` alone. The mode and every other
-/// setting come from the file and the variables, as a deployment gives them.
-fn options() -> Value {
-    json!({
-        "type": "object",
-        "properties": { "config": config() },
-        "additionalProperties": false
-    })
 }
 
 /// Returns the schema of `config show`'s result: each setting by its path, its value of its kind

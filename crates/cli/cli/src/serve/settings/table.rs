@@ -154,7 +154,7 @@ pub const SETTINGS: [Setting; 9] = [
         production: None,
         variable: "MUNUS_MODE",
         line: Line::Takes("mode"),
-        about: "How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since what it needs (an identity issuer, and a store in a database) is not built yet.",
+        about: "How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since the identity it needs, an issuer of tokens, is not built yet.",
     },
     Setting {
         path: "listen.address",

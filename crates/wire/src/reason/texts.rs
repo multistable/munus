@@ -397,7 +397,7 @@ mod start {
     pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
         "The start's settings hold a value that its mode does not serve, or that no setting takes.";
     /// The usual causes of `settings_refused`.
-    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory or in a data directory, or development's identity, whose principal each call states.";
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

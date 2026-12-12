@@ -20,7 +20,7 @@ Each refusal is `settings_refused`, which names the setting, where its value cam
 
 | Setting | Takes | Default | Production's default | Variable | Option | What it says |
 |---|---|---|---|---|---|---|
-| `mode` | one of `development`, `production` | `development` | none | `MUNUS_MODE` | `--mode` | How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since what it needs (an identity issuer, and a store in a database) is not built yet. |
+| `mode` | one of `development`, `production` | `development` | none | `MUNUS_MODE` | `--mode` | How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since the identity it needs, an issuer of tokens, is not built yet. |
 | `listen.address` | an IPv4 address, as `127.0.0.1` | `127.0.0.1` | `0.0.0.0` | `MUNUS_LISTEN_ADDRESS` | none | The IPv4 address the server listens on. Development listens on `127.0.0.1` alone, which no other machine reaches. |
 | `listen.port` | an integer from 0 to 65535 | `7117` | none | `MUNUS_LISTEN_PORT` | `--port` | The port the server listens on; `0` lets the system choose one, which `server.ready` gives. |
 | `space` | a text of 1 to 128 characters | `dev` | none | `MUNUS_SPACE` | `--space` | The one space served. |

@@ -131,26 +131,22 @@ pub(crate) fn command() -> Result<Command, Error> {
     Command::listing_unprovoked(leaf, options_alone, run, &refusing, &UNPROVOKED)
 }
 
-/// The options that `serve` takes, as its template writes them.
+/// The options that `serve`, `config check` and `config show` take, as their templates write them.
 pub(crate) const OPTIONS: &str = "[--config <config>] [--mode <mode>] [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]";
 
-/// Returns the schema of the option `--config`, which `serve`, `config check` and `config show`
-/// each take.
-pub(crate) fn config() -> Value {
-    json!({
-        "description": "A TOML file of settings, read strictly: each setting it gives is over its default and its mode's, and under `MUNUS_*` and the line.",
-        "type": "string",
-        "minLength": 1,
-        "maxLength": DIRECTORY
-    })
-}
-
-/// Returns the schema of the options that `serve` takes: each optional, with its default.
-fn parameters() -> Value {
+/// Returns the schema of the options that `serve`, `config check` and `config show` take: each
+/// optional, with its default. The three take them from here alone, so that each reads the same
+/// layers.
+pub(crate) fn parameters() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "config": config(),
+            "config": {
+                "description": "A TOML file of settings, read strictly: each setting it gives is over its default and its mode's, and under `MUNUS_*` and the line.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": DIRECTORY
+            },
             "mode": {
                 "description": "`development`, on this machine alone, or `production`, which this version refuses at every start.",
                 "type": "string",

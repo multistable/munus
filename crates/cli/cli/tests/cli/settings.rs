@@ -106,11 +106,12 @@ fn the_file_is_over_the_mode_and_under_a_variable_and_the_line() -> Result<(), F
 /// a value of another kind, are each refused, naming the key.
 ///
 /// Scenario: files holding `[listen] adress`, `[server] port`, `listen = 1`, `[listen] port =
-/// "x"`, `clock = "fast"` and `"" = 1`.
+/// "x"`, `clock = "fast"`, `Mode = "production"`, `[Listen] port = 1` and `"" = 1`.
 ///
 /// Expected behavior:
 /// - each is `settings_refused` from `file`, naming `listen.adress`, `server`, `listen`,
-///   `listen.port`, `clock` and `""`;
+///   `listen.port`, `clock`, `Mode`, `Listen` and `""`: a key in another case than a setting's is
+///   a key that no setting names;
 /// - the port's change says what it takes, `an integer from 0 to 65535`;
 /// - the unknown key's change lists the settings, `listen.port` among them.
 #[test]
@@ -125,6 +126,8 @@ fn the_file_is_read_strictly() -> Result<(), Failed> {
         ("scalar", "listen = 1\n", "listen"),
         ("kind", "[listen]\nport = \"x\"\n", "listen.port"),
         ("word", "clock = \"fast\"\n", "clock"),
+        ("capital", "Mode = \"production\"\n", "Mode"),
+        ("table", "[Listen]\nport = 1\n", "Listen"),
         ("empty", "\"\" = 1\n", "\"\""),
     ];
     for (name, text, setting) in cases {

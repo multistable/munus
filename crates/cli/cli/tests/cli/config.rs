@@ -258,3 +258,48 @@ fn the_schema_takes_what_the_reader_takes() -> Result<(), Failed> {
     assert!(!validator.is_valid(&serde_json::json!({ "listen": { "port": "7117" } })));
     Ok(())
 }
+
+/// A value given only on the line is read by all three leaves alike: `serve` and `config check`
+/// give one verdict, and `config show` names the line as its source.
+///
+/// Scenario: in a folder of its own, with no settings file and no variable, the line's options
+/// `--mode production --clock held` given to `munus serve`, `munus config check` and `munus
+/// config show`.
+///
+/// Expected behavior:
+/// - `serve` and `config check` are each refused `settings_refused`, naming `clock` from `flag`;
+/// - `config show` answers `clock` `held` from `flag`, and `mode` `production` from `flag`.
+#[test]
+fn a_value_on_the_line_alone_is_read_by_all_three_leaves() -> Result<(), Failed> {
+    let folder = fresh("line")?;
+    let tree = tree(&folder, &[])?;
+    let line = ["--mode", "production", "--clock", "held"];
+    let with = |path: &[&'static str]| -> Vec<&'static str> {
+        path.iter().chain(line.iter()).copied().collect()
+    };
+
+    let served = verdict(&answered(&tree, &with(&["serve"]))?);
+    let checked = verdict(&answered(&tree, &with(&["config", "check"]))?);
+    let shown = answered(&tree, &with(&["config", "show"]))?;
+
+    assert_eq!(served, "settings_refused clock from flag");
+    assert_eq!(checked, served);
+    let held = |path: &str| {
+        let at = |key: &str| {
+            shown
+                .pointer(&format!("/result/config/{path}/{key}"))
+                .cloned()
+        };
+        (at("value"), at("source"))
+    };
+    assert_eq!(
+        held("clock"),
+        (Some("held".into()), Some("flag".into())),
+        "{shown}"
+    );
+    assert_eq!(
+        held("mode"),
+        (Some("production".into()), Some("flag".into()))
+    );
+    Ok(())
+}
