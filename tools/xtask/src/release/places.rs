@@ -299,7 +299,8 @@ fn locked(context: &Context, system: &dyn System) -> Vec<Place> {
 /// that moves the program's version to one that orders before the base's, N
 /// unmoved: a released version is followed by a later one, so the base's was
 /// never released, and the change renames the release to come, as the first
-/// release names itself a pre-release.
+/// release names itself a pre-release. The change is the one against the
+/// base, which `--all` keeps aside ([`Context::against`]).
 fn moved(
     context: &Context,
     system: &dyn System,
@@ -307,7 +308,7 @@ fn moved(
     root: &str,
     internal: Option<&str>,
 ) -> Option<Finding> {
-    let Change::Known { from, .. } = &context.change else {
+    let Change::Known { from, .. } = context.against() else {
         return None;
     };
     let texts = branch::at_base(system, &context.root, from, &["Cargo.toml"]).ok()?;

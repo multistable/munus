@@ -5,13 +5,14 @@
 # hand, it is a dry run unless `publish` is ticked; then, from `main` alone and
 # only on a public repository, with a person's signed approval of this
 # commit and these checksums (packaging/approval.py, the inputs `approval`
-# and `expires`), four jobs publish, one after the other: npm's staging,
-# crates.io, PyPI, then the release on GitHub. Each is bound to the
-# environment `release`, refuses to go on unless that environment is a gate
-# (packaging/gate.py), and checks the signed approval and what it uploads
-# against the signed sums right before its upload. A person approves npm's
-# staged versions last. A pull request is judged by the stage `release` of
-# `cargo xtask verify`. docs/release.md says what each job does.
+# and `expires`), four jobs publish, one after the other: npm, crates.io,
+# PyPI, then the release on GitHub, each by trusted publishing or the
+# release App. Each is bound to the environment `release`, refuses to go on
+# unless that environment is a gate (packaging/gate.py), and checks the
+# signed approval and what it uploads against the signed sums right before
+# its upload: the person's one signature is what lets a version out. A pull
+# request is judged by the stage `release` of `cargo xtask verify`.
+# docs/release.md says what each job does.
 #
 # No job uses an Actions cache, here or in an action (`enable-cache` and
 # `package-manager-cache` are off): a cache that a pull request could write
@@ -739,7 +740,7 @@ jobs:
           packages-dir: wheels/
 
   publish-npm:
-    name: stage on npm
+    name: publish to npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
     needs: [review, attest, prove, prove-musl, approval]
     runs-on: ubuntu-24.04
@@ -784,23 +785,24 @@ jobs:
         run: |
           shopt -s nullglob
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz
-      - name: Stage each platform's package, then the package that chooses, for the owner's approval
+      - name: Publish each platform's package, then the package that chooses, by trusted publishing
         env:
           npm_config_registry: https://registry.npmjs.org/
           npm_config_offline: "false"
         run: |
-          python3 -I packaging/package.py npm-can-stage "$(npm --version)"
-          # Every platform's package first, the package that chooses last.
+          python3 -I packaging/package.py npm-can-publish "$(npm --version)"
+          # Every platform's package first, the package that chooses last, so
+          # that the package that chooses never installs without its platforms.
           order=$(python3 -I packaging/package.py npm-order --within artefacts)
           mapfile -t files <<< "$order"
           python3 -I packaging/published.py npm "${files[@]}" > left.txt
           if [ ! -s left.txt ]; then echo "npm holds every package of this release."; exit 0; fi
-          # npm stages no pre-release without a dist-tag, and `latest` is a
+          # npm publishes no pre-release without a dist-tag, and `latest` is a
           # release's alone: the tag is the pre-release's word, or `latest`.
           tag=$(python3 -I packaging/package.py npm-tag)
           # The job runs only on a public repository, from which npm makes
           # provenance.
-          while read -r file; do npm stage publish --provenance --tag "$tag" "$file"; done < left.txt
+          while read -r file; do npm publish --provenance --tag "$tag" "$file"; done < left.txt
 
   # The release on GitHub, last: a draft first, every asset attached, then
   # published, so that an immutable release is never seen without its proofs.
@@ -978,9 +980,8 @@ jobs:
           fi
           echo "The rehearsal's tag \`$TAG\` was made by the release App, read back, and deleted."
 
-  # Each channel checked as a person will check it, after the release. npm's
-  # versions wait for the owner's approval: until each is approved this job
-  # fails, and is run again once they are.
+  # Each channel checked as a person will check it, after the release, on the
+  # versions each registry has published.
   verify:
     name: verify the release
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}

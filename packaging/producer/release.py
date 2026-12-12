@@ -54,9 +54,10 @@ def python_spelling(version: str) -> str:
 
 
 def npm_tag(version: str) -> str:
-    """The dist-tag npm stages `version` under: `latest` for `X.Y.Z`, and the
-    pre-release's word for a pre-release, `alpha`, `beta` or `rc`, since npm
-    stages no pre-release without a tag and `latest` is a release's alone.
+    """The dist-tag npm publishes `version` under: `latest` for `X.Y.Z`, and
+    the pre-release's word for a pre-release, `alpha`, `beta` or `rc`, since
+    npm publishes no pre-release without a tag and `latest` is a release's
+    alone.
     Refuses any other form."""
     python_spelling(version)
     found = VERSION.fullmatch(version)

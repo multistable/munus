@@ -6,8 +6,7 @@
 //! publishing action and leaves its attestations on; `publish-npm` hands npm
 //! the packages in the producer's order (`package.py npm-order`), every
 //! platform's first and the package that chooses last; the publishing jobs
-//! form one chain ([`CHAIN`]), npm's staging first and the release on GitHub
-//! last. No job lets a failure through, installs from an index without a
+//! form one chain ([`CHAIN`]), npm first and the release on GitHub last. No job lets a failure through, installs from an index without a
 //! lock's hashes, runs cargo without `--locked`, or compiles crates beside the
 //! credential; a stored secret is read where `guarded/minted.rs` states it alone (`workflows.rs`). Every rule reads the
 //! parsed workflow, never its text.
@@ -34,8 +33,8 @@ const NPM_ORDER: &str = "packaging/package.py npm-order";
 /// How `publish-npm` reads the version's dist-tag, a pre-release's word or `latest`.
 const NPM_TAG: &str = "tag=$(python3 -I packaging/package.py npm-tag)";
 
-/// npm's staging, as a step runs it, and the tag it needs for a pre-release.
-const NPM_STAGE: (&str, &str) = ("npm stage publish", "--tag \"$tag\"");
+/// npm's publishing, as a step runs it, and the tag it needs for a pre-release.
+const NPM_PUBLISH: (&str, &str) = ("npm publish", "--tag \"$tag\"");
 
 /// The draft on GitHub, as a step runs it, its mark of a pre-release, and
 /// where the mark comes from: the plan's word on the version.
@@ -57,10 +56,11 @@ const BUILD_LICENCES: &str = "packaging/package.py build-licences";
 /// The producer's packing of a platform, as a step runs it.
 const PLATFORM: &str = "packaging/package.py platform";
 
-/// The publishing jobs, in the order they run, one after the other: what
-/// can be undone first (npm's staging), what is permanent after, and the
-/// release on GitHub last. Each needs the one before it; the first needs
-/// every proof.
+/// The publishing jobs, in the order they run, one after the other: npm
+/// first, whose trusted publishing a package's settings can refuse, so that a
+/// refusal there stops the run before crates.io and `PyPI` hold anything; then
+/// crates.io and `PyPI`; and the release on GitHub last. Each needs the one
+/// before it; the first needs every proof.
 pub const CHAIN: [&str; 4] = [
     "publish-npm",
     "publish-crates",
@@ -155,14 +155,15 @@ pub fn publishing(text: &str) -> Vec<Finding> {
     );
     need(
         "publish-npm",
-        "does not stage each package under the dist-tag of its version, and npm stages no pre-release without one",
+        "does not publish each package under the dist-tag of its version, and npm publishes no pre-release without one",
         &format!(
-            "Read the tag with `{NPM_TAG}`, then stage each package with `{} --provenance {} \"$file\"`.",
-            NPM_STAGE.0, NPM_STAGE.1
+            "Read the tag with `{NPM_TAG}`, then publish each package with `{} --provenance {} \"$file\"`.",
+            NPM_PUBLISH.0, NPM_PUBLISH.1
         ),
         &|job| {
-            let staged = running(job, NPM_STAGE.0);
-            in_order(job, &[NPM_TAG, NPM_STAGE.0]) && staged.iter().all(|l| l.contains(NPM_STAGE.1))
+            let published = running(job, NPM_PUBLISH.0);
+            in_order(job, &[NPM_TAG, NPM_PUBLISH.0])
+                && published.iter().all(|l| l.contains(NPM_PUBLISH.1))
         },
     );
     need(
@@ -296,7 +297,7 @@ fn at(line: u32, message: &str, fix: &str) -> Finding {
 mod tests {
     use super::publishing;
 
-    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  approval:\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n  publish-npm:\n    needs: [review, attest, prove, prove-musl, approval]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: |\n          tag=$(python3 -I packaging/package.py npm-tag)\n          npm stage publish --provenance --tag \"$tag\" x.tgz\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - env:\n          PRERELEASE: ${{ fromJSON(needs.plan.outputs.names).prerelease }}\n        run: gh release create v1 --draft --prerelease=\"$PRERELEASE\"\n";
+    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  approval:\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n  publish-npm:\n    needs: [review, attest, prove, prove-musl, approval]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: |\n          tag=$(python3 -I packaging/package.py npm-tag)\n          npm publish --provenance --tag \"$tag\" x.tgz\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - env:\n          PRERELEASE: ${{ fromJSON(needs.plan.outputs.names).prerelease }}\n        run: gh release create v1 --draft --prerelease=\"$PRERELEASE\"\n";
 
     fn said(text: &str) -> Vec<String> {
         publishing(text)
@@ -394,24 +395,24 @@ mod tests {
     }
 
     /// The publishing rules find a pre-release that npm would be asked to
-    /// stage with no dist-tag, or that GitHub would show as a release.
+    /// publish with no dist-tag, or that GitHub would show as a release.
     ///
     /// Scenario: the workflow above, whose `publish-npm` reads the tag from the
-    /// producer and stages under it, and whose `publish-github` makes the
+    /// producer and publishes under it, and whose `publish-github` makes the
     /// draft marked as a pre-release from the plan; then copies of it: npm's
-    /// staging with no `--tag`; the tag not read from the producer; the draft
-    /// made with no `--prerelease`; and the mark's variable set to `true`, not
-    /// from the plan.
+    /// publishing with no `--tag`; the tag not read from the producer; the
+    /// draft made with no `--prerelease`; and the mark's variable set to
+    /// `true`, not from the plan.
     ///
     /// Expected behavior:
-    /// - staged with no tag, or with the tag not read, a finding holds
-    ///   ``The job `publish-npm` does not stage each package under the dist-tag of its version``;
+    /// - published with no tag, or with the tag not read, a finding holds
+    ///   ``The job `publish-npm` does not publish each package under the dist-tag of its version``;
     /// - made with no mark, or with the mark not from the plan, a finding holds
     ///   ``The job `publish-github` does not mark a pre-release's release on GitHub as a pre-release``.
     #[test]
-    fn a_pre_release_is_staged_under_its_dist_tag_and_marked_on_github() {
+    fn a_pre_release_is_published_under_its_dist_tag_and_marked_on_github() {
         let npm =
-            "The job `publish-npm` does not stage each package under the dist-tag of its version";
+            "The job `publish-npm` does not publish each package under the dist-tag of its version";
         let github = "The job `publish-github` does not mark a pre-release's release on GitHub as a pre-release";
         let untagged = said(&JOBS.replace(" --tag \"$tag\"", ""));
         let unread = said(&JOBS.replace("package.py npm-tag", "package.py version"));

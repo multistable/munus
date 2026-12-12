@@ -36,12 +36,12 @@ The crates that a release publishes, and which carry the program's version and w
 
 ## Install
 
-The first release, `0.1.0-alpha.1`, is an alpha. Once it is published, each channel installs the same program; [`docs/install.md`](docs/install.md) says why each names the version, how to run a server (`munus serve --data <dir>`) and start a session (`munus register`), and what the alpha leaves out:
+The current release, `0.1.0-alpha.2`, is an alpha. Once it is published, each channel installs the same program; [`docs/install.md`](docs/install.md) says why each names the version, how to run a server (`munus serve --data <dir>`) and start a session (`munus register`), and what the alpha leaves out:
 
 ```sh
-cargo install munus --version 0.1.0-alpha.1
-uvx munus@0.1.0a1 describe
-npx @munus/munus@0.1.0-alpha.1 describe
+cargo install munus --version 0.1.0-alpha.2
+uvx munus@0.1.0a2 describe
+npx @munus/munus@0.1.0-alpha.2 describe
 ```
 
 ## Build
