@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus config check", "munus config show", "settings_refused", "settings.v1.json"]
+text = "`munus serve` reads its settings in layers, each over the one before: each setting's default, production's own, the TOML file that `--config` names, read strictly, a `MUNUS_*` variable, and the line. It checks the whole against its mode, `--mode development` or `production`, and refuses `settings_refused`, naming the setting, where its value came from and the change it needs: development listens on `127.0.0.1` alone, and production, whose identity and store are not built yet, is refused at every start. `munus config check` makes the same check with no server, and `munus config show` gives each setting's value and where it came from; the settings file's schema and `docs/settings.md` list every setting."
