@@ -44,6 +44,9 @@ result:
         path: pull
         description: Pulls new work into the open turn, taking each new task first; or shows a task again.
       -
+        path: attend
+        description: Ends the open turn, once what it owes is pulled again and its unsure takes are settled; answers, as a pull, any task held and not yet shown, and ends nothing then.
+      -
         path: cursor
         description: Reports that the session showed a task to its agent, after the showing.
       -
@@ -79,6 +82,8 @@ next:
     Describe `again`: its form, its options and its refusals
   munus describe pull
     Describe `pull`: its form, its options and its refusals
+  munus describe attend
+    Describe `attend`: its form, its options and its refusals
   munus describe cursor
     Describe `cursor`: its form, its options and its refusals
   munus describe read

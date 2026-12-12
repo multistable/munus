@@ -20,19 +20,17 @@
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{
-    AgentSeat, Effect, Leaf, MadeAs, Path, Pull, Read, Reason, Refusal, Seen, Signal, Signalled,
-    Text, Thing,
-};
+use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Seen, Text, Thing};
 
-use super::act::{Through, acted, called, joined, through, token};
+use super::act::{Through, acted, called, calling, through, token};
 use super::acts::{RELAYED, WORLDLY};
+use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
 use super::reads::task_word;
 use super::{Stopped, made, ran};
 use crate::bound::ARGUMENT;
 use crate::serve::Token;
-use crate::{Call, Command, Error, Ran, Tree, World};
+use crate::{Command, Error, Ran, Tree, World};
 
 /// The leaf's path.
 const PATH: &str = "pull";
@@ -120,9 +118,27 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     if asked.is_none() {
         take_new(world, &session, &token)?;
     }
-    let (session, tasks) = sessions.change(key.text.as_str(), world.random(), |found| {
+    match into_turn(world, &sessions, &key.text, &token, asked.clone()) {
+        Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
+            settle_ended(world)?;
+            into_turn(world, &sessions, &key.text, &token, asked)
+        }
+        came => came,
+    }
+}
+
+/// Pulls into the open turn, or the next where none is open, the task `asked` names, or every
+/// task the session holds there, and returns what the pull kept.
+fn into_turn(
+    world: &World,
+    sessions: &Sessions,
+    key: &Text,
+    token: &Token,
+    asked: Option<String>,
+) -> Result<Value, Stopped> {
+    let (session, tasks) = sessions.change(key.as_str(), world.random(), |found| {
         let mut session =
-            found.ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_session(&key.text))))?;
+            found.ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_session(key))))?;
         let tasks = asked.map_or_else(|| session.named.clone(), |task| vec![task]);
         if tasks.is_empty() || session.open.is_some() {
             return Ok((Change::Keep, (session, tasks)));
@@ -136,7 +152,7 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     if tasks.is_empty() {
         return Ok(json!({ "pull": { "turn": turn, "shown": [] } }));
     }
-    let pulling = |tasks: &[String]| pull(world, &sessions, &session, &token, &turn, tasks);
+    let pulling = |tasks: &[String]| pull(world, sessions, &session, token, &turn, tasks);
     let signalled = match pulling(&tasks) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::NotHeld) && tasks.len() > 1 => {
             let mut held = Vec::new();
@@ -154,71 +170,26 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         }
         came => came?,
     };
+    sessions.amend(key.as_str(), world.random(), |kept| {
+        kept.printed(&listed(&signalled));
+    })?;
     serde_json::to_value(&signalled).map_err(|_| Stopped::Fault(Error::Json))
 }
 
-/// Pulls `tasks` into the turn `turn` through `session`, and keeps what came of it in the file: a
-/// task it named and the answer shows is shown, and one it named and the answer leaves out, or
-/// that is refused `not_held` alone, is no longer named.
-fn pull(
-    world: &World,
-    sessions: &Sessions,
-    session: &Session,
-    token: &Token,
-    turn: &str,
-    tasks: &[String],
-) -> Result<Signalled, Stopped> {
-    let pull = Pull::new(
-        AgentSeat::new(Text::new(&session.seat)?),
-        Text::new(turn)?,
-        (tasks.iter().map(|task| Text::new(task))).collect::<Result<_, _>>()?,
-    );
-    let came = called(
-        &session.server,
-        with(session, token, |call| {
-            world.plane().signal(call, &Signal::Pull(pull.clone()))
-        })?,
-    );
-    let shown: Vec<String> = match &came {
-        Ok(Signalled::Pull(kept)) => (kept.shown.iter())
-            .map(|shown| shown.task.as_str().to_owned())
-            .collect(),
-        Err(Stopped::Refused(refusal)) if is(refusal, Reason::NotHeld) && tasks.len() == 1 => {
-            Vec::new()
+/// Settles a turn the plane says has ended, whatever its hour, as `munus attend` does, so that
+/// the session's file closes it and the pull opens the next: what a pull of new work took is then
+/// pulled into a turn that shows it, never kept unshown in one that has ended.
+fn settle_ended(world: &World) -> Result<(), Stopped> {
+    match super::attend::attended(world) {
+        // A turn the plane ended lists nothing to a pull, so its duty finds nothing unseen.
+        Ok(_) => Ok(()),
+        Err(Stopped::Refused(refusal))
+            if is(&refusal, Reason::TurnEnded) || is(&refusal, Reason::NoSuchTurn) =>
+        {
+            Ok(())
         }
-        Ok(_) => return Err(Stopped::Fault(Error::Plane)),
-        Err(_) => return came,
-    };
-    sessions.change(&session.key, world.random(), |found| {
-        let Some(mut kept) = found else {
-            return Ok((Change::Keep, ()));
-        };
-        kept.named
-            .retain(|task| !tasks.contains(task) || shown.contains(task));
-        joined(&mut kept.shown, &shown);
-        Ok((Change::Write(Box::new(kept)), ()))
-    })?;
-    came
-}
-
-/// Returns whether `refusal` is for `reason`.
-fn is(refusal: &Refusal, reason: Reason) -> bool {
-    *refusal.reason() == wire::Open::Known(reason)
-}
-
-/// Runs `call` with the call `session` makes, `token` read for it.
-fn with<T>(
-    session: &Session,
-    token: &Token,
-    call: impl FnOnce(&Call<'_>) -> T,
-) -> Result<T, Stopped> {
-    let server = session.server.parse().map_err(|_| Error::Session)?;
-    Ok(call(&Call {
-        server: &server,
-        token: token.as_str(),
-        principal: &Text::new(&session.principal)?,
-        space: &Text::new(&session.space)?,
-    }))
+        Err(stopped) => Err(stopped),
+    }
 }
 
 /// Takes each task waiting at the session's seat that it has not taken yet, each through its
@@ -231,7 +202,7 @@ fn take_new(world: &World, session: &Session, token: &Token) -> Result<(), Stopp
     let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
     let seen = called(
         &session.server,
-        with(session, token, |call| world.plane().read(call, &read))?,
+        calling(session, token, |call| world.plane().read(call, &read))?,
     )?;
     let Seen::Seat(counted) = seen else {
         return Ok(());
