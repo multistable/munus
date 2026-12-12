@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What waits under a door through the machine (§8.2, step 10; §8.4), counted in the courier's
 //! passes, never timed: a task sent while no door served its seat is rung at the first pass after
-//! one opens, a second registration's door among them; and a task the door cannot hand yet puts its
-//! space on the courier's list only at what can unblock it.
+//! one opens, a second registration's door among them; a task the door cannot hand yet puts its
+//! space on the courier's list only at what can unblock it; and a released door leaves nothing due
+//! at a time already past.
 
+use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
 use kernel::seats::door::{Opening, Replying};
+use kernel::seats::end::Release;
 use kernel::shape::hand::{Carries, Reply};
 use kernel::shape::ledger::Id;
 use kernel::shape::machine::Referred;
@@ -14,7 +17,9 @@ use kernel::shape::seats::Seat;
 use munus_machine::{Admission, Pass};
 
 use super::doors::{at, declared, keyed, register, registered};
-use crate::space::{World, answered, lines, name, principal, send};
+use crate::space::{
+    World, agent, answered, declare as exact, lines, name, principal, register as taken, send,
+};
 
 /// A world with the role `agent` matched by prefix, ana at `agent/ana`, and the runtime
 /// registered at `agent/run`, with no door yet; and the registration's id.
@@ -150,4 +155,38 @@ fn a_blocked_task_puts_its_space_on_the_list_only_at_what_unblocks_it() {
     assert_eq!(behind, [0, 0, 0, 1]);
     assert_eq!(at_gone, [0, 0, 0, 0, 1]);
     assert!(matches!(gone.react(), Ok(Pass::Quiet)));
+}
+
+/// A door whose registration is released hands nothing more, and what waited behind it falls due
+/// at its own deadline, never at a time already past: the space is passed for the run-out of the
+/// hand still outstanding there, and then not again until a deadline.
+///
+/// Scenario: the runtime registered at the single seat `agent/run`, its door with one hand at once
+/// and a wait of 30 seconds; ana sends two tasks there at 0, and the courier passes at 0, ringing
+/// the first; the runtime releases its registration at 5; the courier is called at 10, 29, 30, 31,
+/// 1000 and a day on (§3.3, rule 5; §8.4, rule 2).
+///
+/// Expected behavior:
+/// - the release lands;
+/// - the courier passes the space at 30 alone, for the hand's run-out.
+#[test]
+fn a_released_door_leaves_nothing_due_at_a_time_already_past() {
+    let mut world = World::new("released", lines());
+    world.act("owner", None, exact()).unwrap();
+    world.act("ana", None, register("ana")).unwrap();
+    let registration = registered(world.act("runtime", None, taken("run")));
+    opened(&world, "runtime", &registration);
+    sent(&mut world, agent("run"), "first");
+    sent(&mut world, agent("run"), "second");
+    rung_at(&world, 0);
+    world.at(5);
+    let release = Stated::Release(Releasing::Hold(Release { hold: registration }));
+    let released = world.act("runtime", Some(agent("run")), release);
+    let calls = [10, 29, 30, 31, 1_000, 86_400].map(|now| passes_at(&world, now));
+
+    assert!(
+        matches!(released, Ok(Admission::Landed { .. })),
+        "{released:?}"
+    );
+    assert_eq!(calls, [0, 0, 1, 0, 0, 0]);
 }

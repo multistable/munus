@@ -276,6 +276,7 @@ impl Walk {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
             Question::Hold(id) => known.put::<kind::Hold>(id.clone(), self.hold(id)),
+            Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
             Question::Begun(place) => known.put::<kind::Begun>(
                 place.clone(),
                 self.begun.get(place).copied().unwrap_or_default(),
@@ -326,7 +327,6 @@ impl Walk {
             | Question::Cursor(_)
             | Question::Due(_)
             | Question::Entries(_)
-            | Question::Door(_)
             | Question::Card(_)
             | Question::Hands(_)
             | Question::Keyed(_)
