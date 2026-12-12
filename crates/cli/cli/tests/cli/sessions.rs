@@ -11,6 +11,7 @@ mod file;
 mod guards;
 mod pulls;
 mod register;
+mod rules;
 mod seen;
 
 use std::ffi::OsString;

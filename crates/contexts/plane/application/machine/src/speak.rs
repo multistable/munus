@@ -234,8 +234,10 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// Each code of the kernel's refusals, of an act or of a signal, that the wire's registry holds,
 /// with what makes its refusal. `not_held` and `fetch_unnamed` are a pull's alone; `built_in` an
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
-/// act the machine reads from the wire declares; `closed` an act's on what has ended.
-const REASONS: [Reasoned; 12] = [
+/// act the machine reads from the wire declares; `closed` an act's on what has ended; and
+/// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
+/// with the declared names nearest the one it gave.
+const REASONS: [Reasoned; 15] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -248,7 +250,26 @@ const REASONS: [Reasoned; 12] = [
     ("fetch_unnamed", |_| Ok(Refusal::fetch_unnamed())),
     ("built_in", |_| Ok(Refusal::built_in())),
     ("closed", |_| Ok(Refusal::closed())),
+    ("not_eligible", |_| Ok(Refusal::not_eligible())),
+    ("undeclared", undeclared),
+    ("no_power", |_| Ok(Refusal::no_power())),
 ];
+
+/// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
+/// the kernel's refusal carries (§8.1), nearest first; none where it carries none.
+fn undeclared(values: &Values) -> Result<Refusal, Failed> {
+    let nearest = match values {
+        Values::Nearest(names) => names.as_slice(),
+        Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => &[],
+    };
+    let named = (nearest.iter())
+        .map(|name| {
+            Text::new(&name.0)
+                .map_err(|error| Failed::Fault(format!("a nearest name `{}`: {error}", name.0)))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Refusal::undeclared(&named))
+}
 
 /// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which
 /// the kernel's refusal carries, as a retry would see it (§8.1, step 2; §9, clause 3).

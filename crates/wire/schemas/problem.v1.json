@@ -1118,6 +1118,75 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "not_eligible"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "undeclared"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "no_power"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -1376,6 +1445,21 @@
           "type": "string",
           "const": "closed",
           "description": "What the act is on has ended."
+        },
+        {
+          "type": "string",
+          "const": "not_eligible",
+          "description": "The role does not admit the principal that would take its seat."
+        },
+        {
+          "type": "string",
+          "const": "undeclared",
+          "description": "The act names a role, or a seat of one, that the space does not declare."
+        },
+        {
+          "type": "string",
+          "const": "no_power",
+          "description": "The principal has no power to make the act."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

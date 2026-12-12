@@ -123,6 +123,37 @@ pub(crate) fn acted(
     settled(world, &sessions, &key, sent.kept(), came)
 }
 
+/// Sends the act that `make` makes of `says`, its retry kept first in the file at `key`: the one
+/// `opened` turns what is kept there, or nothing, into; or, where that file keeps the same line's
+/// retry, that retry sent again. Settles what came, and returns the receipt with what was kept.
+///
+/// # Errors
+///
+/// What `opened` and `make` stop with, and the refusals and faults of [`settled`].
+pub(crate) fn kept_first(
+    world: &World,
+    (sessions, key, token): (&Sessions, &Key, &Token),
+    says: String,
+    opened: impl FnOnce(Option<Session>) -> Result<Session, Stopped>,
+    make: impl FnOnce(String) -> Result<(Act, Kept), Stopped>,
+) -> Result<(Receipt, Kept), Stopped> {
+    let sending = sessions.change(key.text.as_str(), world.random(), |found| {
+        let mut file = opened(found)?;
+        if let Some(kept) = file.unsure.iter().find(|kept| kept.says == says) {
+            return Ok((Change::Keep, Sent::Again(kept.clone())));
+        }
+        let (act, kept) = make(says)?;
+        file.unsure.push(kept.clone());
+        Ok((
+            Change::Write(Box::new(file)),
+            Sent::First(Box::new(act), kept),
+        ))
+    })?;
+    let came = send(world, token, &sending);
+    let receipt = settled(world, sessions, key, sending.kept(), came)?;
+    Ok((receipt, sending.kept().clone()))
+}
+
 /// Returns what is kept of `act`, made through `session`, which says `says`: its id, and its
 /// literal retry, as the client would hand it back; and `start`, for a take that starts a session.
 ///

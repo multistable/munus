@@ -36,7 +36,7 @@ pub const PORT: u16 = 7117;
 pub(crate) const SPACE: &str = "dev";
 
 /// The space's owner when the line names none.
-pub(super) const OWNER: &str = "owner";
+pub(crate) const OWNER: &str = "owner";
 
 /// The mode a start runs in: development, the only mode there is.
 pub(super) const MODE: &str = "development";
