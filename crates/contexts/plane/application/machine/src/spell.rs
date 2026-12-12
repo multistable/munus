@@ -50,6 +50,19 @@ pub const SPELLING: u64 = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotSpelled(pub &'static str);
 
+/// Returns the kind of the value `bytes` hold, as the spelling writes it right after its number,
+/// without reading the value: what a read that keeps one kind of what it finds, as the holds by
+/// overlap of regions beside the tasks waiting within them, sorts by first. None where the bytes
+/// do not open as the spelling writes them, which a full read then refuses.
+#[must_use]
+pub fn kind(bytes: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let rest = text.strip_prefix("{\"spelling\":")?;
+    let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    let rest = rest.strip_prefix(",\"")?;
+    rest.split_once('"').map(|(kind, _)| kind)
+}
+
 /// Returns the bytes of `entry`, in the spelling [`SPELLING`].
 #[must_use]
 pub fn entry(entry: &Entry) -> Vec<u8> {
