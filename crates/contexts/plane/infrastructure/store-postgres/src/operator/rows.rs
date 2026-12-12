@@ -397,7 +397,7 @@ impl Filled {
             })
             .collect();
         for (space, columns) in &self.covers {
-            statements.extend(cover::written(store, space, columns));
+            statements.extend(cover::written(|text| store.sql(text), space, columns));
         }
         statements
     }

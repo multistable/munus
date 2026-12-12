@@ -1306,6 +1306,7 @@ dependencies = [
  "munus-kernel",
  "munus-store",
  "munus-store-suite",
+ "serde_json",
  "tokio",
  "tokio-postgres",
 ]

@@ -119,8 +119,10 @@
 //! | `turn` | each turn by its key, whether it is open as written and its bytes; its index on the open turns serves the read of a registration's |
 //! | `turn_fetched` | each task a turn fetched, the revision its pull saw and its place in the turn's list; its index by task serves the read of the turns that fetched one |
 //!
-//! A file holds the schema at the version it was made at, and a store opens only a file at the
-//! version it reads; moving a file forward is a command of the host's.
+//! The thirteenth makes no table: it writes, for each task still waiting, the row that finds it
+//! within its seat (`file::within`). A file holds the schema at the version it was made at, and a store
+//! opens only a file at the version it reads, but for a file at the twelfth, which its opening
+//! moves forward by the thirteenth; moving a file further is a command of the host's.
 
 use rusqlite::{Connection, TransactionBehavior};
 use store::Error;
@@ -306,9 +308,13 @@ CREATE TABLE turn_fetched (
 CREATE INDEX turn_fetched_task ON turn_fetched (space, task, revision);
 ";
 
+/// The thirteenth migration: no table; its rows are `file::within`'s.
+const WITHIN: &str = "";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 12] = [
+const MIGRATIONS: [&str; 13] = [
     LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN, COUNTED, TURN,
+    WITHIN,
 ];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
@@ -354,7 +360,7 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 12] = [
+    const LANDED: [u64; 13] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
@@ -367,6 +373,7 @@ mod tests {
         0x209e_428f_6730_19dd,
         0x51d6_f563_8f9d_ddc0,
         0xf746_d821_a784_b003,
+        0xcbf2_9ce4_8422_2325,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -425,8 +432,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 12, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 12.
+    /// - after the first, `user_version` is 13, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 13.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -440,10 +447,10 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 12));
+        assert_eq!((first, after_first), (Ok(()), 13));
         assert_eq!(
             (second, version(&connection)),
-            (Err(Unopened::Store(Error::Unavailable)), 12)
+            (Err(Unopened::Store(Error::Unavailable)), 13)
         );
     }
 
