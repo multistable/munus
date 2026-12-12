@@ -66,7 +66,8 @@ fn a_gated_send_s_receipt_names_its_gated_act_by_its_own_kind() {
 /// - each is answered as the refusal of that reason, and never stops as not built;
 /// - each carries the guard as its rule, where one refused, and none otherwise;
 /// - the five reasons of a refused act of a task's holder, a `cancel`, a turn and a pull are among
-///   them, and the one of an act on the scope's built-in role, `owner`.
+///   them, the one of an act on the scope's built-in role, `owner`, and the three of an act
+///   against what the charter holds.
 #[test]
 fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
     let mut answered = Vec::new();
@@ -101,9 +102,43 @@ fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
         "not_held",
         "fetch_unnamed",
         "built_in",
+        "not_eligible",
+        "undeclared",
+        "no_power",
     ] {
         assert!(answered.contains(&named), "{named}");
     }
+}
+
+/// An act the plane refused `undeclared` carries the declared names nearest the one it gave, as
+/// the kernel's refusal lists them, nearest first.
+///
+/// Scenario: the kernel's refusal `undeclared` of an act, by no guard, naming `agent` then `desk`
+/// as nearest; and one naming none.
+///
+/// Expected behavior:
+/// - the first is answered `undeclared` whose `nearest` is `["agent", "desk"]`;
+/// - the second's `nearest` is the empty list.
+#[test]
+fn an_undeclared_name_is_answered_with_the_declared_names_nearest_it() {
+    let nearest = |names: &[&str]| {
+        let acted = refused(&Refusal {
+            code: Name("undeclared".to_owned()),
+            rule: None,
+            values: Values::Nearest(names.iter().map(|name| Name((*name).to_owned())).collect()),
+        });
+        let Ok(Acted::Refused { refusal, .. }) = acted else {
+            panic!("undeclared: {acted:?}");
+        };
+        assert_eq!(refusal.reason(), &Open::Known(Reason::Undeclared));
+        refusal.details()["nearest"].clone()
+    };
+
+    assert_eq!(
+        nearest(&["agent", "desk"]),
+        serde_json::json!(["agent", "desk"])
+    );
+    assert_eq!(nearest(&[]), serde_json::json!([]));
 }
 
 /// An act's and a signal's refusal find the same reason by one lookup, and one whose code the wire's

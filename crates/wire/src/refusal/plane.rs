@@ -214,4 +214,62 @@ impl Refusal {
     pub fn closed() -> Self {
         Self::new(Reason::Closed, &[])
     }
+
+    /// Returns the plane's refusal of a take of a seat by a principal whose role does not admit
+    /// it; it declares no key.
+    ///
+    /// The first start in an empty charter declares its role for its own principal alone (§3.2),
+    /// so a fleet's setup declares the role first, as the space's owner, open to every principal.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::not_eligible().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn not_eligible() -> Self {
+        Self::new(Reason::NotEligible, &[])
+    }
+
+    /// Returns the plane's refusal of an act that names a role, or a seat of one, that the space
+    /// does not declare, with `nearest`: the declared names nearest the one it gave, nearest first,
+    /// a list. The reason declares no key, so a reader of any version reads the refusal: `nearest`
+    /// is a key beside its declared ones, as `id_conflict`'s `recorded` is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::undeclared(&[Text::new("agent")?]);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["nearest"], serde_json::json!(["agent"]));
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn undeclared(nearest: &[Text]) -> Self {
+        let mut refusal = Self::new(Reason::Undeclared, &[]);
+        refusal.details.insert(
+            "nearest".to_owned(),
+            Value::from(nearest.iter().map(Text::as_str).collect::<Vec<_>>()),
+        );
+        refusal
+    }
+
+    /// Returns the plane's refusal of an act its principal has no power to make, as an approval by
+    /// one that is no witness the gate names; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::no_power().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn no_power() -> Self {
+        Self::new(Reason::NoPower, &[])
+    }
 }

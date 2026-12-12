@@ -224,6 +224,9 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::TokenUnreadable => Some(Refusal::token_unreadable(&one)),
             Reason::KeyUnusable => Some(Refusal::key_unusable(&one)),
             Reason::Closed => Some(Refusal::closed()),
+            Reason::NotEligible => Some(Refusal::not_eligible()),
+            Reason::Undeclared => Some(Refusal::undeclared(std::slice::from_ref(&one))),
+            Reason::NoPower => Some(Refusal::no_power()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

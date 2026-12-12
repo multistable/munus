@@ -54,7 +54,10 @@ impl Reason {
             | Self::NotHeld
             | Self::FetchUnnamed
             | Self::BuiltIn
-            | Self::Closed => Code::Refused,
+            | Self::Closed
+            | Self::NotEligible
+            | Self::Undeclared
+            | Self::NoPower => Code::Refused,
         }
     }
 
@@ -140,7 +143,10 @@ impl Reason {
             | Self::DataUnusable
             | Self::StoreUnopened
             | Self::VolumeFull
-            | Self::Closed => &[],
+            | Self::Closed
+            | Self::NotEligible
+            | Self::Undeclared
+            | Self::NoPower => &[],
             // jscpd:ignore-end
         }
     }
