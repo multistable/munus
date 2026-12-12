@@ -29,7 +29,7 @@ mod tests {
 
     /// The fix of each reason about the charter gives the act up and tells the person who runs
     /// munus, and never has an agent declare a role or make the act again under a listed name: an
-    /// agent never declares a role (P21), and a name `nearest` lists is a guess.
+    /// agent never declares a role, and a name `nearest` lists is a guess.
     ///
     /// Scenario: the fixes of `not_eligible`, `undeclared` and `no_power`.
     ///
