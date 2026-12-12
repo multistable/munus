@@ -21,7 +21,7 @@ const fn refused(check: Check) -> Result<identity::Identified, Unidentified> {
 /// The token each issuer issues names its subject under the issuer's own prefix, whether the call
 /// states that principal or none.
 ///
-/// Scenario: an adapter over core-services' issuer and an EKS cluster's, asked with core-services'
+/// Scenario: an adapter over the platform's issuer and an EKS cluster's, asked with core-services'
 /// token for `operator:7`, the cluster's for `system:serviceaccount:runtime:registrar`, and each
 /// again stating its own principal in `munus-principal`.
 ///
@@ -55,7 +55,7 @@ fn each_issuer_s_token_names_its_subject_under_the_issuer_s_prefix() {
 
 /// Two issuers' subjects never name one principal, even where the two write the same `sub`.
 ///
-/// Scenario: core-services' issuer and the cluster's each issue a token for `operator:7`.
+/// Scenario: the platform's issuer and the cluster's each issue a token for `operator:7`.
 ///
 /// Expected behavior:
 /// - the first is `cs:operator:7`, the second `eks:operator:7`.
@@ -82,7 +82,7 @@ fn two_issuers_subjects_never_name_one_principal() {
 /// before any key is read: `none`, unsigned; HS256, keyed with the issuer's public key; RS384;
 /// and none named.
 ///
-/// Scenario: core-services' issuer; tokens of its claims whose headers name `none` with an empty
+/// Scenario: the platform's issuer; tokens of its claims whose headers name `none` with an empty
 /// signature, `HS256` signed by HMAC under the bytes of its published key, `RS384` signed by the
 /// cluster's key, and no `alg`; then a token of ES256's header signed by an RSA key the set
 /// publishes under the same `kid`'s kind of slot.
@@ -141,7 +141,7 @@ fn a_token_of_another_algorithm_is_refused_before_any_key_is_read() {
 /// A token for another audience is refused `audience`: `aud` names the audience exactly, as a
 /// text or among a list; a token naming none is refused `claims`.
 ///
-/// Scenario: core-services' issuer, which requires `munus-dev`, and its tokens whose `aud` is
+/// Scenario: the platform's issuer, which requires `munus-dev`, and its tokens whose `aud` is
 /// `munus-prod`, `munus`, `munus-dev ` with a space, a list of `reveal-api` and `munus-prod`, a
 /// list holding `munus-dev`, and none; then the cluster's, which requires `munus`, with a list of
 /// `munus-dev`.
@@ -183,7 +183,7 @@ fn a_token_for_another_audience_is_refused() {
 /// the server's clock.
 ///
 /// Scenario: the cluster's token, issued at the start for an hour and valid from it, read an hour
-/// and the leeway on, and a second before; then core-services' token valid from five minutes on,
+/// and the leeway on, and a second before; then the platform's token valid from five minutes on,
 /// and one issued five minutes on, each read at the start.
 ///
 /// Expected behavior:
@@ -213,7 +213,7 @@ fn a_token_out_of_its_time_is_refused_past_the_leeway() {
 
 /// A token whose claims lack what a token holds, or hold it in another type, is refused `claims`.
 ///
-/// Scenario: core-services' tokens with no `exp`, no `iat`, an `exp` of 1.5 seconds past it, an
+/// Scenario: the platform's tokens with no `exp`, no `iat`, an `exp` of 1.5 seconds past it, an
 /// `exp` written as a text, an empty `sub`, no `sub`, an `aud` list holding a number, and an
 /// `iss` that is a number.
 ///
@@ -249,7 +249,7 @@ fn a_token_whose_claims_are_not_a_token_s_is_refused() {
 /// A token that names another issuer, no key or an unknown key, or carries another key's
 /// signature, is refused naming that check.
 ///
-/// Scenario: an adapter over core-services' issuer alone; core-services' token rewritten for the
+/// Scenario: an adapter over the platform's issuer alone; the platform's token rewritten for the
 /// cluster's `iss`, for `reveal-platform ` with a space, and for `Reveal-Platform`; one with no
 /// `kid`; one signed by another EC key under the issuer's `kid`; and the issuer's token with one
 /// claim changed after it was signed.
@@ -297,7 +297,7 @@ fn a_token_of_another_issuer_key_or_signature_is_refused() {
 
 /// A call that carries no token of a JWS's form is refused `form`.
 ///
-/// Scenario: core-services' issuer; calls that carry no `authorization`, a development token,
+/// Scenario: the platform's issuer; calls that carry no `authorization`, a development token,
 /// `Basic` with a token, a token of two parts, of four, one whose header is no JSON, one whose
 /// claims are a list, one padded with `=`, one whose header names `crit`, and the issuer's token
 /// twice in two headers.
@@ -342,7 +342,7 @@ fn a_call_with_no_token_of_a_jws_s_form_is_refused() {
 /// A call that states another principal than its token's is refused `principal`: the token names
 /// who calls, and a call never names another.
 ///
-/// Scenario: core-services' token for `operator:7`, in calls stating `operator:7` without the
+/// Scenario: the platform's token for `operator:7`, in calls stating `operator:7` without the
 /// prefix, `cs:operator:8`, and `cs:operator:7` twice.
 ///
 /// Expected behavior:
@@ -368,7 +368,7 @@ fn a_call_that_states_another_principal_than_its_token_s_is_refused() {
 
 /// No refusal and no `Debug` of the adapter holds a token or any part of one.
 ///
-/// Scenario: core-services' issuer; its token refused for its audience, its time and its stated
+/// Scenario: the platform's issuer; its token refused for its audience, its time and its stated
 /// principal, and a forged one; each refusal and the adapter written with `Debug`.
 ///
 /// Expected behavior:

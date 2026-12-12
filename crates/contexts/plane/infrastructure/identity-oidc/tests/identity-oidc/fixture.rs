@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 /// The time the tests start at, in seconds since the Unix epoch.
 pub const START: u64 = 1_800_000_000;
 
-/// core-services' `iss`.
+/// The platform's `iss`.
 pub const PLATFORM: &str = "reveal-platform";
 
 /// An EKS cluster's `iss`, as AWS's documentation writes one.
@@ -248,7 +248,7 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// Returns core-services' shape: ES256, `iss` `reveal-platform`, its key set at
+    /// Returns the platform's shape: ES256, `iss` `reveal-platform`, its key set at
     /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`.
     pub fn platform() -> Self {
         Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs")

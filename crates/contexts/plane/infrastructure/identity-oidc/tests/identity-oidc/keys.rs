@@ -13,7 +13,7 @@ use crate::fixture::{Adapter, Fixture, PLATFORM, Signer, principal, signed};
 /// counts from the last read tried, so that tokens naming keys at random cost one read a minute
 /// and no more.
 ///
-/// Scenario: core-services' issuer, its token taken at the start; then tokens naming an unknown
+/// Scenario: the platform's issuer, its token taken at the start; then tokens naming an unknown
 /// `kid` a second on, at the floor, a second past it, and a second short of twice the floor; then
 /// one at twice the floor.
 ///
@@ -55,7 +55,7 @@ fn an_unknown_kid_reads_the_keys_again_once_within_the_floor() {
 /// A key the issuer begins to sign with is found by reading the set again, and keys are read again
 /// once they are old.
 ///
-/// Scenario: core-services' issuer, its token taken; it then publishes a second key beside the
+/// Scenario: the platform's issuer, its token taken; it then publishes a second key beside the
 /// first, and a token signed by it is read past the floor; then a token of the first key read once
 /// the keys are old.
 ///
@@ -104,7 +104,7 @@ fn a_new_key_is_found_and_old_keys_are_read_again() {
 /// token of the issuer is refused as unavailable, naming the issuer; and taken again once the keys
 /// can be read.
 ///
-/// Scenario: core-services' issuer, its token taken at the start; its set then answers 500; tokens
+/// Scenario: the platform's issuer, its token taken at the start; its set then answers 500; tokens
 /// issued as they are read, once the keys are old, a second short of the hour, and at the hour;
 /// the set then answers again, and a token is read past the floor.
 ///
@@ -139,7 +139,7 @@ fn keys_that_cannot_be_read_are_kept_for_an_hour_then_refused() {
 /// An issuer whose keys were never read is unavailable at once, and asked again only past the
 /// floor; a set that redirects, answers past its cap, or is no key set is not read.
 ///
-/// Scenario: core-services' issuer whose set answers 500, read twice at the start and once past the
+/// Scenario: the platform's issuer whose set answers 500, read twice at the start and once past the
 /// floor; then answering 302 to elsewhere, then 200 with 70 KiB, then 200 with a list, each past
 /// the floor.
 ///

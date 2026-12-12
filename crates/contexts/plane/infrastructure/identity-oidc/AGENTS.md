@@ -16,7 +16,6 @@ The crate `identity-oidc`, an adapter of the plane: it imports `identity`, with 
 
 ```sh
 cargo nextest run -p munus-identity-oidc   # every check and the key reads, against fixture issuers of both shapes on 127.0.0.1
-cargo test --doc -p munus-identity-oidc    # the examples
 ```
 
 ## Pointers

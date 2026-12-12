@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::config::{answered, fresh, tree};
 use crate::planted::Failed;
 
-/// core-services' issuer, as a file names it.
+/// The platform's issuer, as a file names it.
 const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n";
 
 /// An EKS cluster's issuer, as a file names it.
@@ -61,7 +61,7 @@ type Case = (
 /// The identity of `oidc`, as a file names it.
 const OIDC: &str = "[identity]\nkind = \"oidc\"\n";
 
-/// Returns the cases that pass: production with core-services' issuer, with it and a cluster's,
+/// Returns the cases that pass: production with the platform's issuer, with it and a cluster's,
 /// development with keys on the loopback in `http`, and production with the issuers in a variable.
 fn passing() -> Vec<Case> {
     let wide = format!("{PRODUCTION}{OIDC}");
@@ -162,7 +162,7 @@ fn refusing() -> Vec<Case> {
 ///
 /// Scenario: in a folder of its own, each case's file and variables, then `munus serve --config
 /// munus.toml` and `munus config check --config munus.toml`. The cases: production with
-/// core-services' issuer; with it and a cluster's; development with an issuer's keys on the
+/// the platform's issuer; with it and a cluster's; development with an issuer's keys on the
 /// loopback in `http`; production with the issuers in `MUNUS_IDENTITY_ISSUERS`; production with
 /// development's identity; `oidc` naming no issuer; development's identity naming one; two issuers
 /// of one prefix; one issuer named twice; keys in `http` on another machine; keys at an address
@@ -206,7 +206,7 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 /// and no token, though its directory keeps one, whose file's lock orders the starts on it.
 ///
 /// Scenario: a file of production listening on `0.0.0.0` at a port the system chooses, a store in
-/// a directory of the case's folder, and core-services' issuer; then `munus serve --config
+/// a directory of the case's folder, and the platform's issuer; then `munus serve --config
 /// munus.toml`, whose run makes the start and serves nothing.
 ///
 /// Expected behavior:
