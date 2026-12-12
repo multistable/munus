@@ -2,13 +2,13 @@
 //! The kernel's questions about doors (§8.4), answered from what the machine keeps of them: a
 //! registration's door and card from their signals' values beside the ledger; the hands at its
 //! door and the last hand ended at a key from their rows in the facts' table, at the head the
-//! conversation pins; and the doors whose hands ran out by a time from the rows a read by due time
-//! finds (`spell::door`).
+//! conversation pins; what waits under a region from one read by overlap of regions; and the doors
+//! whose hands ran out by a time from the rows a read by due time finds (`spell::door`).
 
 use kernel::shape::ask::{Answers, kind};
 use kernel::shape::hand::Hands;
 use kernel::shape::ledger::{Id, Signal, Time};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat};
 use store::{Anchor, Beside, By, Ledger};
 
 use crate::converse::{Asking, Halt};
@@ -100,6 +100,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
         }
         known.put::<kind::RunOut>(at, doors);
+        Ok(())
+    }
+
+    /// Answers each task waiting under `region`, not set aside, at a seat the region covers, from
+    /// one read by overlap of regions, which finds it within its seat (§8.4).
+    pub(super) async fn under(
+        &self,
+        asking: &mut Asking<'_>,
+        region: &Region,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let facts = self.facts(asking, By::Region(region.clone())).await?;
+        let waiting = kernel::seats::door::under(facts.iter(), region);
+        known.put::<kind::Under>(region.clone(), waiting);
         Ok(())
     }
 

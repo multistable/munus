@@ -168,10 +168,15 @@ pub enum Signalled {
         /// Its value.
         kept: Kept,
     },
-    /// A door opened on a registration (§3.4, §8.4): the door, which names its registration.
+    /// A door opened on a registration (§3.4, §8.4): the door, which names its registration,
+    /// and each task it found waiting under its region with when it may first hand it, which
+    /// that task falls due at, as a signal moves a fact's due time (rule 2: what waits is handed
+    /// once a door serves it again).
     Door {
         /// The door.
         door: crate::shape::seats::Door,
+        /// Each task waiting under it, with when it falls due to be handed.
+        wakes: alloc::vec::Vec<(Id, Time)>,
         /// Its value.
         kept: Kept,
     },
@@ -203,7 +208,11 @@ impl Signalled {
                 position: _,
                 kept: _,
             } => Signal::Cursor,
-            Self::Door { door: _, kept: _ } => Signal::Door,
+            Self::Door {
+                door: _,
+                wakes: _,
+                kept: _,
+            } => Signal::Door,
             Self::Card {
                 registration: _,
                 card: _,
@@ -233,7 +242,11 @@ impl Signalled {
                 card: _,
                 kept: _,
             } => registration,
-            Self::Door { door, kept: _ } => &door.registration,
+            Self::Door {
+                door,
+                wakes: _,
+                kept: _,
+            } => &door.registration,
         }
     }
 
@@ -253,7 +266,11 @@ impl Signalled {
                 position: _,
                 kept,
             }
-            | Self::Door { door: _, kept }
+            | Self::Door {
+                door: _,
+                wakes: _,
+                kept,
+            }
             | Self::Card {
                 registration: _,
                 card: _,
@@ -344,6 +361,10 @@ pub struct Keys {
     pub parties: Vec<Party>,
     /// The regions it covers, where it is a hold.
     pub regions: Vec<Region>,
+    /// The regions it is found within, which it covers nothing of: a task's seat, while it waits
+    /// there to be handed at a door that a hold covering it opens (§8.4). A read by overlap of
+    /// regions finds it, and no hold begun at a region counts it.
+    pub within: Vec<Region>,
     /// When it next falls due, or none: the step makes, moves or removes the fact's one due
     /// time by it, whatever signals moved it before.
     pub due: Option<Time>,

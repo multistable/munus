@@ -4,7 +4,10 @@
 //! not the principal's, or no live hold, is refused `not_holder`, whether or not the id names a
 //! hold (§3.4); a binding, which a principal holds by attending its seat, is refused
 //! `not_a_registration`, since only a registration has a door. Each takes no revision. A door that
-//! pushes the task's content stops as not built: what a push carries and charges is not.
+//! pushes the task's content stops as not built: what a push carries and charges is not. A door
+//! opened wakes each task waiting under its registration's region, found by one read by overlap
+//! of regions: it falls due when the door may first hand it, so the courier's next pass hands it
+//! (§8.4, rule 2).
 
 use alloc::vec::Vec;
 
@@ -15,8 +18,7 @@ use crate::shape::hand::Carries;
 use crate::shape::ledger::{Id, Name, Signalled, Time};
 use crate::shape::machine::{Refusal, Values};
 use crate::shape::parties::Credential;
-use crate::shape::seats::{Hold, Holder, Region};
-use crate::shape::turn::Item;
+use crate::shape::seats::{Door, Hold, Holder};
 
 /// The decider of a door opened on a registration (§3.4, §8.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,12 +37,13 @@ impl Decider for Open {
             return;
         }
         round.read::<kind::Card>(opening.registration.clone());
+        round.read::<kind::Hands>(opening.registration.clone());
         if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(opening.registration.clone())
-            && let Region::Seat(seat) = &live.region
-            && let Some(head) = round.read::<kind::Head>(seat.clone())
+            && let Some(waiting) = round.read::<kind::Under>(live.region.clone())
         {
-            for served in head.iter().filter(|served| served.word == Item::Task) {
-                round.read::<kind::Task>(served.fact.clone());
+            for found in waiting {
+                let key = (opening.registration.clone(), task::to(found).clone());
+                round.read::<kind::Keyed>(key);
             }
         }
     }
@@ -54,14 +57,10 @@ impl Decider for Open {
                 "a door that pushes the task's content (§8.4, rule 2)",
             )));
         }
-        if waiting(&opening.registration, round)? {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "a door opened at a seat where a task already waits, which the courier hands \
-                 only once it comes back to its seat (§8.4)",
-            )));
-        }
         let card = round.need::<kind::Card>(opening.registration.clone())?;
-        Ok(heard(Ok(door::opened(opening, card.as_ref(), now))))
+        let door = door::door(opening, card.as_ref());
+        let wakes = wakes(&door, now, round)?;
+        Ok(heard(Ok(door::opened(door, wakes, now))))
     }
 }
 
@@ -81,42 +80,41 @@ impl Decider for Describe {
     }
 }
 
-/// Returns whether a task waits at the one seat `registration` covers, as its head was served it.
-/// A registration of a prefix is not read: what waits under it is found by no read.
+/// Returns each task waiting under the region of `door`'s registration that `door` wakes, with
+/// when it falls due to be handed there: when the door may first hand it, and never later than it
+/// falls due by its own clock; none at a key where the door said `gone`, nor one already due as
+/// soon (§8.4, rule 2). They are found by one read, by overlap of regions.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the head or a task served to it is not known.
-fn waiting(registration: &Id, round: &mut Round<'_>) -> Result<bool, Stop> {
+/// [`Stop::Ask`] where the registration, what waits under it, its hands or the last hand at a key
+/// is not known.
+fn wakes(door: &Door, now: Time, round: &mut Round<'_>) -> Result<Vec<(Id, Time)>, Stop> {
+    let registration = &door.registration;
     let live = match round.need::<kind::Hold>(registration.clone())? {
         Some(Hold::Live(live)) => live,
-        Some(Hold::Ended(_)) | None => return Ok(false),
+        Some(Hold::Ended(_)) | None => return Ok(Vec::new()),
     };
-    let seat = match &live.region {
-        Region::Seat(seat) => seat,
-        Region::Prefix {
-            space: _,
-            role: _,
-            prefix: _,
-        }
-        | Region::Interval {
-            space: _,
-            role: _,
-            within: _,
-            from: _,
-            to: _,
-        }
-        | Region::All { space: _, role: _ } => return Ok(false),
-    };
-    let head = round.need::<kind::Head>(seat.clone())?;
-    for served in head.iter().filter(|served| served.word == Item::Task) {
-        if let Some(found) = round.need::<kind::Task>(served.fact.clone())?
-            && task::position(found) == task::Position::Waiting
-        {
-            return Ok(true);
+    let waiting = round.need::<kind::Under>(live.region.clone())?;
+    let hands = round.need::<kind::Hands>(registration.clone())?;
+    let mut wakes = Vec::new();
+    for found in waiting {
+        let key = task::to(found);
+        let last = round.need::<kind::Keyed>((registration.clone(), key.clone()))?;
+        let Some(at) = door::when(door, hands, key, last.as_ref(), now) else {
+            continue;
+        };
+        let history = task::history(found);
+        let own = [
+            task::deadline(task::envelope(found)),
+            history.pause.reply.map(|open| open.by),
+        ];
+        let at = own.into_iter().flatten().fold(at, Time::min);
+        if history.hands.next.is_none_or(|next| next > at) {
+            wakes.push((task::id(found).clone(), at));
         }
     }
-    Ok(false)
+    Ok(wakes)
 }
 
 /// Names the reads whose registrant a signal on `registration` checks, and says whether the hold

@@ -153,6 +153,7 @@ fn replying(waiting: Waiting) -> Answers {
         },
     );
     world.put::<kind::Hold>(Id("hold-2".to_owned()), None);
+    world.put::<kind::Door>(Id("hold-2".to_owned()), Some(bell()));
     world.put::<kind::Copies>(waiting.message.clone(), Vec::new());
     world.put::<kind::Task>(waiting.id.clone(), Some(Task::Waiting(waiting)));
     world.put::<kind::Revision>((), at(5));

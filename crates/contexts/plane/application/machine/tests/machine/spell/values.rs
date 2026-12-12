@@ -29,6 +29,7 @@ pub fn keys() -> Keys {
     Keys {
         parties: vec![Party::Seat(seat("agent", "bo"))],
         regions: vec![Region::Seat(seat("review", "space"))],
+        within: Vec::new(),
         due: Some(Time(4)),
         counts: Vec::new(),
     }

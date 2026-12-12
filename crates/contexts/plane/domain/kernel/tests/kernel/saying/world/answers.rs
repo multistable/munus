@@ -213,6 +213,10 @@ impl World {
                 id.clone(),
                 state.hands.get(id).cloned().unwrap_or_else(Hands::default),
             ),
+            Question::Under(region) => {
+                let waiting = munus_kernel::seats::door::under(state.facts.values(), region);
+                known.put::<kind::Under>(region.clone(), waiting);
+            }
             Question::RunOut(at) => {
                 known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
             }

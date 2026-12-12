@@ -333,13 +333,13 @@ fn decided(
         verdict.measures = messages::counted(&counting);
         return Ok(verdict);
     }
-    let served = doors::served(said::addresses(&send.to), round)?;
+    let served = doors::served(said::addresses(&send.to), now, round)?;
     let author = acting.author(&lent);
     let at = fallen.after(*round.need::<kind::Revision>(())?);
     let under = (parent, given, drawn);
     let by = (seat, author);
     let verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
-    let mut verdict = doors::handed(verdict, &served, now);
+    let mut verdict = doors::handed(verdict, &served);
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

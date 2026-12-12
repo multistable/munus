@@ -41,7 +41,14 @@ impl Decider for Receive {
         }
         round.read::<kind::Revision>(());
         round.read::<kind::Hands>(replying.door.clone());
-        round.read::<kind::Hold>(replying.door.clone());
+        round.read::<kind::Door>(replying.door.clone());
+        if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(replying.door.clone())
+            && let Some(waiting) = round.read::<kind::Under>(live.region.clone())
+        {
+            for found in waiting {
+                round.read::<kind::Keyed>((replying.door.clone(), task::to(found).clone()));
+            }
+        }
         let Some(Some(found)) = round.read::<kind::Task>(replying.task.clone()) else {
             return;
         };
@@ -52,46 +59,105 @@ impl Decider for Receive {
     }
 
     fn checks(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
-        let Some(answer) = replying.answer else {
-            return Ok(Replied::default());
-        };
-        let hands = round.need::<kind::Hands>(replying.door.clone())?.clone();
-        let Some(hand) = (hands.outstanding.iter())
-            .find(|hand| hand.task == replying.task && hand.counts_until >= now)
-            .cloned()
-        else {
-            return Ok(Replied::default());
-        };
-        let Some(found) = round.need::<kind::Task>(replying.task.clone())?.clone() else {
-            return Ok(Replied::default());
-        };
-        let at = *round.need::<kind::Revision>(())?;
-        let mut order = Order(at);
-        let mut replied = Replied::default();
-        let hands = reached(&replying.door, hands, &hand, now, &mut order, &mut replied);
-        replied.door = Some((replying.door.clone(), hands));
-        let ending = match answer {
-            Reply::Taken => return took(&replying.door, &hand, found, now, order, replied, round),
-            Reply::Refused => Ending::Refused(Reason::Declined),
-            Reply::Gone => Ending::Refused(Reason::Gone),
-        };
-        if task::history(&found).set.is_some() {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "a door's reply that ends a copy under a line (§4.7, §8.4)",
-            )));
+        let replied = decided(replying, now, round)?;
+        if replied.refused.is_some() || replied.entries.is_empty() {
+            return Ok(replied);
         }
-        replied
-            .entries
-            .push(ended(&replying.task, ending, now, &mut order));
-        let ends = ends(&found, ending, now, &mut order, round)?;
-        replied.entries.extend(ends.follows);
-        replied.facts.push(Fact::Task(ends.task));
-        replied.facts.extend(ends.facts);
-        replied.heads.extend(ends.served);
-        replied.budgets.extend(ends.budgets);
-        replied.ended = Some(door::ended(&hand, now, Some(answer)));
-        Ok(replied)
+        rekeyed(replying, replied, now, round)
     }
+}
+
+/// Returns what a reply decides, before what waits under its door falls due again by it.
+///
+/// # Errors
+///
+/// As [`Receive`]'s checks.
+fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
+    let Some(answer) = replying.answer else {
+        return Ok(Replied::default());
+    };
+    let hands = round.need::<kind::Hands>(replying.door.clone())?.clone();
+    let Some(hand) = (hands.outstanding.iter())
+        .find(|hand| hand.task == replying.task && hand.counts_until >= now)
+        .cloned()
+    else {
+        return Ok(Replied::default());
+    };
+    let Some(found) = round.need::<kind::Task>(replying.task.clone())?.clone() else {
+        return Ok(Replied::default());
+    };
+    let at = *round.need::<kind::Revision>(())?;
+    let mut order = Order(at);
+    let mut replied = Replied::default();
+    let hands = reached(&replying.door, hands, &hand, now, &mut order, &mut replied);
+    replied.door = Some((replying.door.clone(), hands));
+    let ending = match answer {
+        Reply::Taken => return took(&replying.door, &hand, found, now, order, replied, round),
+        Reply::Refused => Ending::Refused(Reason::Declined),
+        Reply::Gone => Ending::Refused(Reason::Gone),
+    };
+    if task::history(&found).set.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a door's reply that ends a copy under a line (§4.7, §8.4)",
+        )));
+    }
+    replied
+        .entries
+        .push(ended(&replying.task, ending, now, &mut order));
+    let ends = ends(&found, ending, now, &mut order, round)?;
+    replied.entries.extend(ends.follows);
+    replied.facts.push(Fact::Task(ends.task));
+    replied.facts.extend(ends.facts);
+    replied.heads.extend(ends.served);
+    replied.budgets.extend(ends.budgets);
+    replied.ended = Some(door::ended(&hand, now, Some(answer)));
+    Ok(replied)
+}
+
+/// Returns `replied` with each task waiting under its door's registration due when that door may
+/// next hand it, where that has changed: the reply ended a hand there, so a task at its key, or
+/// one the door's hands at once held back, may be handed now (§8.2, step 10; §8.4, rule 4). They
+/// are found by one read, by overlap of regions.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the door, its registration, what waits under it or the last hand at a key
+/// is not known.
+fn rekeyed(
+    replying: &Replying,
+    mut replied: Replied,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Replied, Stop> {
+    let registration = &replying.door;
+    let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
+        return Ok(replied);
+    };
+    let live = match round.need::<kind::Hold>(registration.clone())? {
+        Some(Hold::Live(live)) => live.clone(),
+        Some(Hold::Ended(_)) | None => return Ok(replied),
+    };
+    let hands = (replied.door.as_ref()).map_or_else(Hands::default, |(_, hands)| hands.clone());
+    let waiting = round.need::<kind::Under>(live.region.clone())?.clone();
+    for found in waiting {
+        let key = task::to(&found).clone();
+        if task::id(&found) == &replying.task {
+            continue;
+        }
+        let last = match &replied.ended {
+            Some(ended) if ended.key == key => Some(ended.clone()),
+            Some(_) | None => round
+                .need::<kind::Keyed>((registration.clone(), key.clone()))?
+                .clone(),
+        };
+        let when = door::when(&opened, &hands, &key, last.as_ref(), now);
+        if task::history(&found).hands.next != when {
+            let mut found = found;
+            task::parts_mut(&mut found).1.hands.next = when;
+            replied.facts.push(Fact::Task(found));
+        }
+    }
+    Ok(replied)
 }
 
 /// Returns the door's `hands` with `hand` no longer outstanding, and records in `replied` the

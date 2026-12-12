@@ -61,6 +61,9 @@ pub struct Rung {
     tasks: Vec<Task>,
     /// What it serves to each seat's head, in order (§4.6).
     served: Vec<Served>,
+    /// Each door whose hands it moved, or that it looked to hand at, by its registration, in the
+    /// order it first did: what waits under each falls due again by what it now holds.
+    touched: Vec<Id>,
 }
 
 impl Rung {
@@ -77,6 +80,33 @@ impl Rung {
             ended: Vec::new(),
             tasks: Vec::new(),
             served: Vec::new(),
+            touched: Vec::new(),
+        }
+    }
+
+    /// Returns each door it touched, by its registration, in order.
+    #[must_use]
+    pub fn touched(&self) -> Vec<Id> {
+        self.touched.clone()
+    }
+
+    /// Marks the door of `registration` touched.
+    fn touch(&mut self, registration: &Id) {
+        if !self.touched.contains(registration) {
+            self.touched.push(registration.clone());
+        }
+    }
+
+    /// Returns the hands at the door of `registration`, as this pass left them, else as `round`
+    /// answers.
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Ask`] where they are not known.
+    pub fn hands_of(&self, registration: &Id, round: &mut Round<'_>) -> Result<Hands, Stop> {
+        match self.hands.get(registration) {
+            Some(hands) => Ok(hands.clone()),
+            None => Ok(round.need::<kind::Hands>(registration.clone())?.clone()),
         }
     }
 
@@ -122,6 +152,21 @@ impl Rung {
         self.served.clone()
     }
 
+    /// Returns each task it moved that waits at its seat and may be handed now.
+    #[must_use]
+    pub fn woken(&self) -> Vec<Task> {
+        (self.tasks.iter())
+            .filter(|found| task::position(found) == task::Position::Waiting)
+            .filter(|found| {
+                task::history(found)
+                    .hands
+                    .next
+                    .is_some_and(|next| next <= self.now)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Returns each task it moved, as a fact.
     #[must_use]
     pub fn facts(&self) -> Vec<Fact> {
@@ -130,6 +175,7 @@ impl Rung {
 
     /// Puts a door's hands at their new value.
     fn put(&mut self, registration: &Id, hands: Hands) {
+        self.touch(registration);
         if !self.moved.contains(registration) {
             self.moved.push(registration.clone());
         }
@@ -151,13 +197,13 @@ impl Rung {
     }
 
     /// Returns the task `id` as this pass left it, where it moved it.
-    fn task(&self, id: &Id) -> Option<&Task> {
+    pub(super) fn task(&self, id: &Id) -> Option<&Task> {
         self.tasks.iter().find(|found| task::id(found) == id)
     }
 
     /// Returns the last hand ended at `registration`'s key `key`, as this pass left it, else as
     /// `round` answers.
-    fn last(
+    pub(super) fn last(
         &self,
         registration: &Id,
         key: &Seat,
@@ -175,22 +221,21 @@ impl Rung {
     }
 }
 
-/// Names the reads steps 8 and 10 rest on at `now`: the doors whose hands ran out and each task
-/// they handed; and, for each of the due facts `due` that waits to be handed, the holders of its
+/// Names the reads steps 8 and 10 rest on at `now`: the doors whose hands ran out and their
+/// registrations; and, for each of the due facts `due` that waits at its seat and whose deadline
+/// has not come, so that it falls due to be handed, the holders of its
 /// seat, and for each registration among them, its door, its hands and the last hand ended at the
 /// task's key.
 pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
     if let Some(doors) = round.read::<kind::RunOut>(now) {
-        for (registration, hands) in doors {
+        for (registration, _) in doors {
             round.read::<kind::Hold>(registration.clone());
-            for hand in &hands.outstanding {
-                round.read::<kind::Task>(hand.task.clone());
-            }
         }
     }
     for found in (due.iter())
         .filter_map(task::of)
-        .filter(|found| handable(found, now))
+        .filter(|found| task::position(found) == task::Position::Waiting)
+        .filter(|found| task::deadline(task::envelope(found)).is_none_or(|by| by > now))
     {
         let seat = task::to(found);
         let Some(holders) = round.read::<kind::Holders>(seat.clone()) else {
@@ -204,27 +249,16 @@ pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
     }
 }
 
-/// Returns whether `found` waits to be handed at `now`: it waits at its seat, not set aside, and
-/// its next hand has come (§8.2, step 10).
-#[must_use]
-pub fn handable(found: &Task, now: Time) -> bool {
-    task::position(found) == task::Position::Waiting
-        && task::history(found)
-            .hands
-            .next
-            .is_some_and(|next| next <= now)
-}
-
-/// Returns `rung` with step 8 at its time recorded after `fallen`: for each hand whose wait has run
+/// Returns `rung` with step 8 at its time recorded after what it holds: for each hand whose wait has run
 /// out, in the order of the hands, the plane's `hand` stating `unknown`,
 /// due at the time by which a reply counted, then its door's `change status` to `unreached` where
-/// it was reached; the hand ended unanswered at its key; and its task, where it still waits, due
-/// again when its key's next attempt is (§8.4, rules 2, 8 and 9).
+/// it was reached; and the hand ended unanswered at its key, which its key's next attempt waits on
+/// (§8.4, rules 2, 8 and 9). What waits under the door falls due again by it (`waiting`).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where a door, its hands or a task is not known.
-pub fn ran_out(fallen: &Fallen, mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
+pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     let now = rung.now;
     let doors = round.need::<kind::RunOut>(now)?;
     let mut lapsed: Vec<(Id, Outstanding)> = Vec::new();
@@ -251,32 +285,17 @@ pub fn ran_out(fallen: &Fallen, mut rung: Rung, round: &mut Round<'_>) -> Result
         }
         rung.put(&registration, hands);
         let ended = door::ended(&hand, hand.counts_until, None);
-        let again = match door::next(Some(&ended)) {
-            Next::Again { n: _, at } => Some(at),
-            Next::First | Next::Never => None,
-        };
         rung.end(ended);
-        let found = match rung
-            .task(&hand.task)
-            .or_else(|| stepped(fallen, &hand.task))
-        {
-            Some(found) => Some(found.clone()),
-            None => round.need::<kind::Task>(hand.task.clone())?.clone(),
-        };
-        if let Some(mut found) =
-            found.filter(|found| task::position(found) == task::Position::Waiting)
-        {
-            task::parts_mut(&mut found).1.hands.next = again;
-            rung.moved(found);
-        }
     }
     Ok(rung)
 }
 
-/// Returns `rung` with step 10 at its time recorded after what it holds: for each of `owed`, in the order given, the order of the places that made them, that
-/// is due to be handed as the steps before left it, the plane's `hand` stating the registrant of the live door that serves its seat, where
-/// that door may hand it (§8.4, rules 1, 2, 4 and 9); the task, counted as handed there and due no
-/// more; and the hand outstanding at its door.
+/// Returns `rung` with step 10 at its time recorded after what it holds: for each of `owed`, in
+/// the order given, the order of the places that made them, that waits at its seat as the steps
+/// before left it, where the live door that serves its seat may hand it now (`door::when`), the
+/// plane's `hand` stating that door's registrant (§8.4, rules 1, 2, 4 and 9); the task, counted as
+/// handed there; and the hand outstanding at its door. Each door it looks at is touched, so that
+/// what waits under it then falls due as that door can next hand it (`waiting`).
 ///
 /// # Errors
 ///
@@ -286,37 +305,23 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
     let now = rung.now;
     for (found, _) in owed {
         let found = rung.task(task::id(found)).unwrap_or(found).clone();
-        if !handable(&found, now) {
+        if task::position(&found) != task::Position::Waiting {
             continue;
         }
         let seat = task::to(&found).clone();
-        let holders = round.need::<kind::Holders>(seat.clone())?;
-        let mut serving: Vec<(Door, Principal)> = Vec::new();
-        for (registration, principal) in holders.iter().filter_map(registration) {
-            if let Some(door) = round.need::<kind::Door>(registration.clone())? {
-                serving.push((door.clone(), principal.clone()));
-            }
-        }
-        let (door, principal) = match serving.as_slice() {
-            [] => continue,
-            [one] => one.clone(),
-            [_, _, ..] => return Err(Stop::NotBuilt(NotBuilt(POOL))),
+        let Some((door, principal)) = serving(&seat, round)? else {
+            continue;
         };
         let registration = door.registration.clone();
-        let hands = match rung.hands.get(&registration) {
-            Some(hands) => hands.clone(),
-            None => round.need::<kind::Hands>(registration.clone())?.clone(),
-        };
-        let busy = hands.outstanding.iter().any(|hand| hand.key == seat);
-        let full = hands.outstanding.len() >= usize::try_from(door.at_once).unwrap_or(usize::MAX);
-        if busy || full {
-            rung.hands.insert(registration, hands);
+        rung.touch(&registration);
+        let hands = rung.hands_of(&registration, round)?;
+        let last = rung.last(&registration, &seat, round)?;
+        if door::when(&door, &hands, &seat, last.as_ref(), now).is_none_or(|at| at > now) {
             continue;
         }
-        let attempt = match door::next(rung.last(&registration, &seat, round)?.as_ref()) {
-            Next::First => 1,
-            Next::Again { n, at } if at <= now => n,
-            Next::Never | Next::Again { n: _, at: _ } => continue,
+        let attempt = match door::next(last.as_ref()) {
+            Next::Again { n, at: _ } => n,
+            Next::First | Next::Never => 1,
         };
         if door.carries == Carries::Push {
             return Err(Stop::NotBuilt(NotBuilt(PUSH)));
@@ -344,6 +349,27 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
         rung.moved(moved);
     }
     Ok(rung)
+}
+
+/// Returns the live door that serves `seat`, with its registrant, where one does.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the holders of the seat or a door is not known; [`Stop::NotBuilt`] where
+/// several live doors serve it, a pool.
+fn serving(seat: &Seat, round: &mut Round<'_>) -> Result<Option<(Door, Principal)>, Stop> {
+    let holders = round.need::<kind::Holders>(seat.clone())?;
+    let mut serving: Vec<(Door, Principal)> = Vec::new();
+    for (registration, principal) in holders.iter().filter_map(registration) {
+        if let Some(door) = round.need::<kind::Door>(registration.clone())? {
+            serving.push((door.clone(), principal.clone()));
+        }
+    }
+    match serving.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        [_, _, ..] => Err(Stop::NotBuilt(NotBuilt(POOL))),
+    }
 }
 
 /// Returns the task `id` as the steps before this one left it, where they moved it: a hold's end

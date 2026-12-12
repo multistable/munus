@@ -163,6 +163,7 @@ fn answered(
         | Question::Card(_)
         | Question::Hands(_)
         | Question::Keyed(_)
+        | Question::Under(_)
         | Question::RunOut(_) => doors::answer(space, question, into),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),

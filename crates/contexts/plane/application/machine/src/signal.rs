@@ -143,8 +143,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
                 return Ok(());
             }
-            Signalled::Door { door, kept } => {
+            Signalled::Door { door, wakes, kept } => {
                 let value = spell::door::door(door);
+                for (task, at) in wakes.iter() {
+                    let woken = kernel::shape::ledger::Kept {
+                        at: kept.at,
+                        due: Some(*at),
+                    };
+                    self.keep_door(asking, (Signal::Door, task), woken, value.clone())
+                        .await?;
+                }
                 return (self.keep_door(asking, (Signal::Door, &door.registration), *kept, value))
                     .await;
             }

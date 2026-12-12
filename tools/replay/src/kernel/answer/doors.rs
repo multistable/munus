@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's questions about doors, answered from the driver's space (§8.4): a registration's
 //! door and card, as their signals left them; the hands at its door and the last hand ended at
-//! each of its keys, as the steps that moved them left them; and the doors whose hands ran out by a
-//! time, which the kernel says (`ledger::state::run_out`).
+//! each of its keys, as the steps that moved them left them; what waits under a region; and the
+//! doors whose hands ran out by a time, which the kernel says (`ledger::state::run_out`).
 
 use kernel::ledger;
 use kernel::shape::ask::{Answers, Question, kind};
+use kernel::shape::seats::Region;
+use kernel::shape::task::Task;
 
 use crate::kernel::Kernel;
 
@@ -20,7 +22,15 @@ pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
         into.put::<kind::Hands>(id.clone(), state.hands.get(id).cloned().unwrap_or_default());
     } else if let Question::Keyed(key) = question {
         into.put::<kind::Keyed>(key.clone(), state.keyed.get(key).cloned());
+    } else if let Question::Under(region) = question {
+        into.put::<kind::Under>(region.clone(), under(space, region));
     } else if let Question::RunOut(at) = question {
         into.put::<kind::RunOut>(*at, ledger::state::run_out(state, *at));
     }
+}
+
+/// Each task of `space` waiting under `region`, not set aside, at a seat the region covers, in the
+/// order of their ids, as a store's read by overlap of regions finds it.
+fn under(space: &Kernel, region: &Region) -> Vec<Task> {
+    kernel::seats::door::under(space.state.facts.values(), region)
 }

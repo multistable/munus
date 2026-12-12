@@ -248,8 +248,9 @@ pub enum By {
     /// By party: the facts whose envelope names the party, under any label (§1.2): members,
     /// and what a holder holds.
     Party(Party),
-    /// By overlap of regions: the facts whose regions overlap this one (§3.1): the holders of
-    /// a seat.
+    /// By overlap of regions: the facts whose regions overlap this one (§3.1), the holders of
+    /// a seat, and those found within a region that overlaps it, the tasks waiting under a door
+    /// (§8.4).
     Region(Region),
     /// By due time: the facts of the space whose due time has come by this time (§8.2).
     Due(Time),

@@ -35,6 +35,7 @@ fn a_fact_named_twice_in_one_step_stands_at_its_last_state_found_by_its_last_key
         let keyed = |party: &str, point: &str| Keys {
             parties: vec![Party::Seat(seat("member", party))],
             regions: vec![Region::Seat(seat("lock", point))],
+            within: Vec::new(),
             due: None,
             counts: Vec::new(),
         };

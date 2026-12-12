@@ -138,8 +138,17 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 let furthest = turn::furthest(state.cursors.get(&at).copied(), *position);
                 state.cursors.insert(at, furthest);
             }
-            Signalled::Door { door, kept: _ } => {
+            Signalled::Door {
+                door,
+                wakes,
+                kept: _,
+            } => {
                 state.doors.insert(door.registration.clone(), door.clone());
+                for (task, at) in wakes {
+                    if state.dues.contains_key(task) {
+                        state.dues.insert(task.clone(), *at);
+                    }
+                }
             }
             Signalled::Card {
                 registration,

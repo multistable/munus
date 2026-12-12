@@ -19,11 +19,15 @@
 //! ([`cursor`]), which holds a blank as a role's does. A heartbeat's value is the time it came
 //! ([`beat`]), kept under its hold's id.
 //!
+//! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time; a
+//! store written in spelling 1 is still read ([`first`]), and nothing writes it.
+//!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
 //! edge that this spelling does not round-trip through.
 
 pub mod door;
+pub mod first;
 mod spelling;
 
 use kernel::saying::{task, turn as turned};
@@ -38,8 +42,9 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes and the only one it reads.
-pub const SPELLING: u64 = 1;
+/// The number of the spelling this module writes. It reads it and spelling 1, the one before it
+/// ([`first`]).
+pub const SPELLING: u64 = 2;
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,11 +263,13 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     };
     match object.get("spelling").and_then(Value::as_u64) {
         Some(SPELLING) if object.len() == 2 => Ok(object),
-        Some(SPELLING) => Err(Unread(
+        Some(first::FIRST) if object.len() == 2 => Ok(first::upgraded(object)),
+        Some(SPELLING | first::FIRST) => Err(Unread(
             "a spelling that holds other than one value".to_owned(),
         )),
         Some(other) => Err(Unread(format!(
-            "the spelling {other}, where {SPELLING} is read"
+            "the spelling {other}, where {} and {SPELLING} are read",
+            first::FIRST
         ))),
         None => Err(Unread("bytes that name no spelling".to_owned())),
     }

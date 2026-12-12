@@ -27,6 +27,7 @@ mod doors;
 mod holds;
 mod tasks;
 mod unfetched;
+mod waiting;
 
 use alloc::vec::Vec;
 
@@ -97,9 +98,11 @@ impl Decider for React {
         let fallen = holds::ended(lives, Fallen::default(), at, now, round)?;
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
         let rung = doors::Rung::new(Order(fallen.after(at)), now);
-        let rung = doors::ran_out(&fallen, rung, round)?;
+        let rung = doors::ran_out(rung, round)?;
+        let rung = waiting::rekeyed(rung, round)?;
+        let woken = rung.woken();
         let mut placed = Vec::new();
-        for found in owed.into_iter().chain(&fallen.returned) {
+        for found in owed.into_iter().chain(&fallen.returned).chain(&woken) {
             let place = tasks::made(found, round)?;
             let found = doors::stepped(&fallen, task::id(found)).unwrap_or(found);
             if !placed
@@ -115,6 +118,7 @@ impl Decider for React {
             .collect();
         let rung = unfetched::taken_back(&placed, rung, round)?;
         let rung = doors::handed(&placed, rung, round)?;
+        let rung = waiting::rekeyed(rung, round)?;
         let mut reacted = fallen.reacted();
         reacted.due.extend(rung.entries());
         reacted.heads.extend(rung.heads());

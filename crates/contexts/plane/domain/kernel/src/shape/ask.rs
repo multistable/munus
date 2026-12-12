@@ -244,6 +244,9 @@ questions! {
     /// The last hand that ended at a registration's door at a key, where one did (§8.4, rules 2
     /// and 9): what the next attempt there, and whether there is one, rest on.
     Keyed, keyed: (crate::shape::ledger::Id, crate::shape::seats::Seat) => Option<crate::shape::hand::Ended>;
+    /// Each task waiting under a region, not set aside, found within a seat the region covers,
+    /// as the store's read by overlap of regions finds it (§8.4).
+    Under, under: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::task::Task>;
     /// Each door at which a hand's wait has run out by a time, by its registration, with its
     /// hands, as the store's read by due time finds them (§8.2, step 8).
     RunOut, run_out: crate::shape::ledger::Time

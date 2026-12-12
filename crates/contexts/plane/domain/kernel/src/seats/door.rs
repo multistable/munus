@@ -3,10 +3,15 @@
 //! what runs at it, which change no fact and take no revision; and the door's own clauses, its
 //! wait, the hands it may have outstanding and when a key is tried again (rules 2, 4 and 9).
 
+use alloc::vec::Vec;
+
+use crate::saying::task;
+use crate::seats::region::covers;
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
-use crate::shape::ledger::{Id, Kept, Name, Signalled, Time};
+use crate::shape::ledger::{Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat};
+use crate::shape::task::Task;
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
 pub const WAIT: Time = Time(30);
@@ -66,24 +71,32 @@ pub struct Replying {
     pub answer: Option<Reply>,
 }
 
-/// Returns the door `opening` opens at `now`, beside the card `card` its registration gave, where
-/// it gave one: its wait its own, else its card's, else [`WAIT`], and never past [`CEILING`]; one
-/// hand outstanding at once where it states no other number (§8.4, rules 2 and 4).
+/// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
+/// one: its wait its own, else its card's, else [`WAIT`], and never past [`CEILING`]; one hand
+/// outstanding at once where it states no other number (§8.4, rules 2 and 4).
 #[must_use]
-pub fn opened(opening: &Opening, card: Option<&Card>, now: Time) -> Signalled {
+pub fn door(opening: &Opening, card: Option<&Card>) -> Door {
     let wait = opening
         .wait
         .or_else(|| card.and_then(|card| card.wait))
         .unwrap_or(WAIT)
         .min(CEILING);
+    Door {
+        registration: opening.registration.clone(),
+        address: opening.address.clone(),
+        carries: opening.carries,
+        wait,
+        at_once: opening.at_once.unwrap_or(1),
+    }
+}
+
+/// Returns what the plane keeps of `door` opened at `now`, with the tasks waiting under it that it
+/// `wakes`, each with when it falls due (§8.4, rule 2).
+#[must_use]
+pub fn opened(door: Door, wakes: Vec<(Id, Time)>, now: Time) -> Signalled {
     Signalled::Door {
-        door: Door {
-            registration: opening.registration.clone(),
-            address: opening.address.clone(),
-            carries: opening.carries,
-            wait,
-            at_once: opening.at_once.unwrap_or(1),
-        },
+        door,
+        wakes,
         kept: Kept { at: now, due: None },
     }
 }
@@ -186,4 +199,45 @@ pub fn told(region: &Region) -> Option<Seat> {
         }
         | Region::All { space: _, role: _ } => None,
     }
+}
+
+/// Returns when a task waiting at `key` may next be handed at `door`, whose hands are `hands` and
+/// whose last hand ended at the key is `last`, at `now`; none where it never may (§8.4, rules 2, 4
+/// and 9): once its key's hand outstanding there runs out, where one is, a reply ending it sooner;
+/// never after `gone` at the key; else once its key's next attempt is due and, where the door has
+/// its hands at once outstanding, once the first of them runs out.
+#[must_use]
+pub fn when(
+    door: &Door,
+    hands: &Hands,
+    key: &Seat,
+    last: Option<&Ended>,
+    now: Time,
+) -> Option<Time> {
+    if let Some(busy) = hands.outstanding.iter().find(|hand| hand.key == *key) {
+        return Some(busy.counts_until);
+    }
+    let base = match next(last) {
+        Next::Never => return None,
+        Next::First => now,
+        Next::Again { n: _, at } => at.max(now),
+    };
+    let full = hands.outstanding.len() >= usize::try_from(door.at_once).unwrap_or(usize::MAX);
+    Some(if full {
+        base.max(due(hands).unwrap_or(base))
+    } else {
+        base
+    })
+}
+
+/// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,
+/// not set aside, at a seat the region covers (§8.4).
+#[must_use]
+pub fn under<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<Task> {
+    facts
+        .filter_map(task::of)
+        .filter(|found| task::position(found) == task::Position::Waiting)
+        .filter(|found| covers(region, task::to(found)))
+        .cloned()
+        .collect()
 }

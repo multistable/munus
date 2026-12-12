@@ -1,35 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The courier at a door that rings a bell (§8.2, steps 8 and 10; §8.4), simulated: two replicas
+//! The courier at a door that rings a bell (§8.2, steps 8 to 10; §8.4), simulated: two replicas
 //! of the machine over one embedded store, a clock that only the schedule moves, and a door the
-//! test scripts, which answers each bell rung at it as the schedule says, or never. Each schedule
-//! is drawn from strategies, so that a failure shrinks to the shortest schedule that breaks a
-//! property. The properties are the courier's four at a door:
-//! - **no reaction lost:** once the door answers every bell `taken`, every task is taken, but at a
-//!   key where the door said `gone`;
-//! - **none twice:** no hand is rung twice, and each bell rung is a hand its ledger holds;
-//! - **one hand at a key:** no bell is rung at a key whose last bell has not ended, by a reply
-//!   that counted or the run-out of its wait, and no more are outstanding than the door has at
-//!   once;
-//! - **late by at most the wait:** after each pass, no hand is outstanding past the time by which
-//!   a reply to it counts.
-//!
-//! Beside them it holds what each reply does: a reply past that time counts for nothing; a key's
-//! next attempt waits a minute after its wait ran out, doubling to an hour; and no hand is rung at
-//! a key after `gone` there. Nothing a door does moves a task's lines.
+//! test scripts, which answers each bell rung at it as the schedule says, or never, and a runtime
+//! that fetches what the door took, or never. Each schedule is drawn from strategies, so that a
+//! failure shrinks to the shortest schedule that breaks a property. What the door saw is held to
+//! the courier's four properties at a door, and to what each reply and each line does
+//! (`doors/seen.rs`).
 
-use std::collections::{BTreeMap, BTreeSet};
+mod seen;
+
 use std::sync::{Arc, Mutex};
 
 use kernel::acts::Stated;
 use kernel::acts::Taking;
 use kernel::acts::rule::Rule;
 use kernel::doors::open::Open;
-use kernel::project::{Seen, Thing};
-use kernel::saying::task::Position;
 use kernel::seats::declare::Declaration;
-use kernel::seats::door::{LONGEST, Opening, RETRY, Replying};
+use kernel::seats::door::{Opening, Replying};
 use kernel::seats::take::Take;
-use kernel::shape::hand::{Carries, Outstanding, Reply};
+use kernel::shape::hand::{Carries, Reply};
 use kernel::shape::ledger::{Id, Name, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
@@ -40,12 +29,13 @@ use proptest::test_runner::Config;
 
 use crate::moving::Point;
 use crate::space::{World, answered, lines, name, principal, send, space};
+use seen::Seen;
 
 /// The keys the schedule sends to, under the runtime's registration.
 const KEYS: u64 = 3;
 
 /// How many hands the door has outstanding at once.
-const AT_ONCE: u32 = 2;
+pub const AT_ONCE: u32 = 2;
 
 /// The wait the door opens with.
 const WAIT: u64 = 30;
@@ -63,6 +53,8 @@ enum Move {
     Advance(u64),
     /// The door answers one of the bells outstanding at it.
     Answer(usize, Answer),
+    /// The runtime fetches one of the tasks the door took, in a turn of its own.
+    Fetch(usize),
 }
 
 /// What the scripted door answers a bell.
@@ -90,47 +82,33 @@ fn one() -> impl Strategy<Value = Move> {
         4 => any::<bool>().prop_map(Move::Pass),
         2 => Just(Move::Race),
         3 => (1_u64..=200).prop_map(Move::Advance),
+        1 => (86_000_u64..=90_000).prop_map(Move::Advance),
         3 => (0_usize..4, answer).prop_map(|(at, answer)| Move::Answer(at, answer)),
+        1 => (0_usize..4).prop_map(Move::Fetch),
     ]
-}
-
-/// A bell the door was rung with, and whether its hand has ended.
-#[derive(Clone, Debug)]
-struct Rung {
-    hand: Outstanding,
-    ended: bool,
 }
 
 /// The simulated world: the machine's two replicas over one store, and what the door saw.
 struct Simulated {
     world: World,
     registration: Id,
-    tasks: Vec<(Id, Seat)>,
-    rung: Vec<Rung>,
-    /// The last run-out at each key: its attempt and the time by which its reply counted.
-    unanswered: BTreeMap<Seat, (u32, Time)>,
-    gone: BTreeSet<Seat>,
-    now: u64,
+    seen: Seen,
     /// The passes the second replica made between a commit's read and the commit, which landed
     /// first, as they came.
     raced: Arc<Mutex<Vec<Result<Pass, Failed>>>>,
+    /// The turns the runtime has pulled.
+    turns: u64,
 }
 
 impl Simulated {
     /// A space with the role `agent` matched by prefix, its store in memory named `doors`, which
-    /// one schedule's world holds at a time, ana at `agent/ana`, and the runtime's
-    /// registration at `agent/run`, with a door that has [`AT_ONCE`] hands at once.
+    /// one schedule's world holds at a time; ana at `agent/ana`, and the runtime's registration at
+    /// `agent/run`, with a door that has [`AT_ONCE`] hands at once.
     fn new() -> Self {
         let mut world = World::new("doors", lines());
         world.act("owner", None, declared()).unwrap();
         world.act("ana", None, register("ana")).unwrap();
-        let registration = match world.act("runtime", None, register("run")) {
-            Ok(Admission::Landed { verdict, .. }) => match verdict.receipt.map(|got| got.refers) {
-                Some(Referred::One(id)) => id,
-                other => panic!("the registration referred to {other:?}"),
-            },
-            other => panic!("the registration did not land: {other:?}"),
-        };
+        let registration = registered(world.act("runtime", None, register("run")));
         let opening = Opening {
             credential: Credential("runtime".to_owned()),
             registration: registration.clone(),
@@ -148,12 +126,9 @@ impl Simulated {
         Self {
             world,
             registration,
-            tasks: Vec::new(),
-            rung: Vec::new(),
-            unanswered: BTreeMap::new(),
-            gone: BTreeSet::new(),
-            now: 0,
+            seen: Seen::default(),
             raced: Arc::default(),
+            turns: 0,
         }
     }
 
@@ -180,18 +155,22 @@ impl Simulated {
                 self.raced();
                 self.passed(first);
             }
-            Move::Advance(by) => {
-                self.now += by;
-                self.world.at(self.now);
-            }
+            Move::Advance(by) => self.at(self.seen.now + by),
             Move::Answer(at, answer) => self.answer(*at, *answer),
+            Move::Fetch(at) => self.fetch(*at),
         }
+    }
+
+    /// Moves the clock to `now`.
+    fn at(&mut self, now: u64) {
+        self.seen.now = now;
+        self.world.at(now);
     }
 
     /// ana sends a task to the key `key`.
     fn send(&mut self, key: u64) {
         let to = keyed(key);
-        let content = format!("work {}", self.tasks.len());
+        let content = format!("work {}", self.seen.sent());
         let sent = self
             .world
             .act("ana", Some(at("ana")), send(to.clone(), &content));
@@ -200,7 +179,7 @@ impl Simulated {
             panic!("the send did not land: {sent:?}");
         };
         if let Some(Referred::One(task)) = verdict.receipt.map(|got| got.refers) {
-            self.tasks.push((task, to));
+            self.seen.sent_to(task, to);
         }
     }
 
@@ -213,158 +192,99 @@ impl Simulated {
         }
     }
 
-    /// Takes what a pass came to: its run-outs end their bells, and the door is rung with each
-    /// bell it leaves, each held to the properties as it is rung.
+    /// Takes what a pass came to, which the door and the ledger are held to.
     fn passed(&mut self, pass: Result<Pass, Failed>) {
         let pass = pass.unwrap();
-        if let Pass::Landed { reacted, .. } = &pass {
-            for ended in &reacted.ended {
-                if ended.reply.is_none() {
-                    self.end(&ended.id);
-                    self.unanswered
-                        .insert(ended.key.clone(), (ended.attempt, ended.ended));
-                }
-            }
-        }
-        let ledger: BTreeSet<Id> = self
+        let ledger = self
             .world
             .ledger()
             .into_iter()
             .map(|entry| entry.id)
             .collect();
-        for hand in pass.bells() {
-            assert!(
-                ledger.contains(&hand.id),
-                "a bell rung for a hand the ledger does not hold"
-            );
-            assert!(
-                self.rung.iter().all(|rung| rung.hand.id != hand.id),
-                "a hand rung twice: {hand:?}"
-            );
-            assert!(
-                (self.rung.iter()).all(|rung| rung.ended || rung.hand.key != hand.key),
-                "two hands outstanding at one key: {hand:?}"
-            );
-            assert!(!self.gone.contains(&hand.key), "a hand at a key gone there");
-            if let Some((attempt, ran_out)) = self.unanswered.get(&hand.key) {
-                let doubled = (RETRY.0 << (attempt - 1).min(16)).min(LONGEST.0);
-                assert!(
-                    self.now >= ran_out.0 + doubled,
-                    "a key tried again at {} before its attempt {} was due",
-                    self.now,
-                    attempt + 1
-                );
-            }
-            self.rung.push(Rung { hand, ended: false });
-            let outstanding = self.rung.iter().filter(|rung| !rung.ended).count();
-            assert!(
-                outstanding <= AT_ONCE as usize,
-                "more hands outstanding than at once"
-            );
-        }
-        for rung in self.rung.iter().filter(|rung| !rung.ended) {
-            assert!(
-                rung.hand.counts_until.0 > self.now,
-                "a hand outstanding past its wait after a pass: {rung:?}"
-            );
-        }
-    }
-
-    /// Marks the bell of the hand `id` ended.
-    fn end(&mut self, id: &Id) {
-        for rung in self.rung.iter_mut().filter(|rung| rung.hand.id == *id) {
-            rung.ended = true;
-        }
+        self.seen.passed(&pass, &ledger);
     }
 
     /// The door answers the `at`-th bell outstanding at it, as `answer` says.
     fn answer(&mut self, at: usize, answer: Answer) {
-        let open: Vec<Rung> = self
-            .rung
-            .iter()
-            .filter(|rung| !rung.ended)
-            .cloned()
-            .collect();
-        let Some(rung) = open.get(at % open.len().max(1)).cloned() else {
+        let Some(rung) = self.seen.open(at) else {
             return;
         };
         let reply = match answer {
             Answer::Says(reply) => Some(reply),
             Answer::Garbage => None,
             Answer::Late => {
-                self.now = self.now.max(rung.hand.counts_until.0 + 1);
-                self.world.at(self.now);
+                self.at(self.seen.now.max(rung.counts_until.0 + 1));
                 Some(Reply::Taken)
             }
         };
         let replying = Replying {
             door: self.registration.clone(),
-            task: rung.hand.task.clone(),
+            task: rung.task.clone(),
             answer: reply,
         };
         let replied = answered(self.world.machine.reply(&replying)).unwrap();
         self.raced();
-        let counts = reply.is_some() && self.now <= rung.hand.counts_until.0;
-        if !counts {
-            assert!(
-                replied.entries.is_empty(),
-                "a reply that counts for nothing recorded"
-            );
-            return;
-        }
-        if replied.refused.is_some() {
-            return;
-        }
-        assert!(replied.ended.is_some(), "a reply that counts ended no hand");
-        self.end(&rung.hand.id);
-        self.unanswered.remove(&rung.hand.key);
-        if reply == Some(Reply::Gone) {
-            self.gone.insert(rung.hand.key.clone());
-        }
+        self.seen.replied(&rung, reply, &replied);
     }
 
-    /// Answers every bell `taken` and passes, the clock moving on, until nothing is rung: then
-    /// every task is taken but at a key gone at the door, and none moved a line.
+    /// The runtime fetches the `at`-th task the door took and nothing fetched, in a turn of its
+    /// own.
+    fn fetch(&mut self, at: usize) {
+        let Some((task, key)) = self.seen.unfetched(at) else {
+            return;
+        };
+        self.turns += 1;
+        let turn = format!("turn-{}", self.turns);
+        let heard = self.world.pull("runtime", key, &turn, &[task.0.as_str()]);
+        self.raced();
+        assert!(
+            matches!(heard.map(|heard| heard.kept), Ok(Ok(Some(_)))),
+            "the runtime could not fetch {task:?}"
+        );
+        self.seen.fetched(&task);
+    }
+
+    /// Answers every bell `taken` and fetches what the door took, passing as the clock moves on an
+    /// hour at a time, until a pass leaves no bell outstanding and nothing waits but at a key gone
+    /// at the door; then holds what every task came to.
     fn drained(&mut self) {
-        for _ in 0..8 {
-            self.now += 3_601;
-            self.world.at(self.now);
+        for _ in 0..200 {
+            self.at(self.seen.now + 3_601);
             let pass = answered(self.world.machine.react());
             self.raced();
             self.passed(pass);
-            let open: Vec<Rung> = self
-                .rung
-                .iter()
-                .filter(|rung| !rung.ended)
-                .cloned()
-                .collect();
-            for _ in &open {
+            while self.seen.open(0).is_some() {
                 self.answer(0, Answer::Says(Reply::Taken));
             }
+            while self.seen.unfetched(0).is_some() {
+                self.fetch(0);
+            }
+            if self.seen.quiet() {
+                break;
+            }
         }
-        for (task, key) in &self.tasks {
-            let seen = self.world.read("ana", at("ana"), Thing::Task(task.clone()));
-            let Ok(Seen::Task {
-                task: found,
-                position,
-                ..
-            }) = seen
-            else {
-                panic!("ana does not see {task:?}: {seen:?}");
-            };
-            let waits = matches!(position, Position::Waiting);
-            assert!(
-                !waits || self.gone.contains(key),
-                "a task still waits at a key a door serves: {task:?}"
-            );
-            let history = kernel::saying::task::history(&found);
-            assert_eq!((history.releases, history.redrives), (0, 0));
-        }
+        assert!(
+            self.seen.quiet(),
+            "the door never fell quiet: {:?}",
+            self.seen
+        );
+        self.seen.ended(&self.world);
+    }
+}
+
+/// The id a registration that landed referred to.
+pub fn registered(came: Result<Admission, Failed>) -> Id {
+    match came {
+        Ok(Admission::Landed { verdict, .. }) => match verdict.receipt.map(|got| got.refers) {
+            Some(Referred::One(id)) => id,
+            other => panic!("the registration referred to {other:?}"),
+        },
+        other => panic!("the registration did not land: {other:?}"),
     }
 }
 
 /// The owner's declaration of the role `agent`, whose seats are matched by prefix.
-fn declared() -> Stated {
+pub fn declared() -> Stated {
     Stated::Rule(Rule::Role {
         name: name("agent"),
         declaration: Declaration {
@@ -382,7 +302,7 @@ fn declared() -> Stated {
 }
 
 /// A registration at `agent/<point>`, in its taker's own name.
-fn register(point: &str) -> Stated {
+pub fn register(point: &str) -> Stated {
     Stated::Take(Taking::Seat(Take {
         seat: at(point),
         incarnation: None,
@@ -390,7 +310,7 @@ fn register(point: &str) -> Stated {
 }
 
 /// The seat `agent/<point>`.
-fn at(point: &str) -> Seat {
+pub fn at(point: &str) -> Seat {
     Seat {
         space: space(),
         role: name("agent"),
@@ -399,7 +319,7 @@ fn at(point: &str) -> Seat {
 }
 
 /// The key `agent/run/k<key>`.
-fn keyed(key: u64) -> Seat {
+pub fn keyed(key: u64) -> Seat {
     at(&format!("run/k{key}"))
 }
 
@@ -410,20 +330,25 @@ proptest! {
         ..Config::default()
     })]
 
-    /// Every schedule of sends, passes by two replicas, races between them, moves of the clock and
-    /// a door's answers keeps the courier's four properties at a door, and what each reply does.
+    /// Every schedule of sends, passes by two replicas, races between them, moves of the clock,
+    /// a door's answers and a runtime's fetches keeps the courier's four properties at a door,
+    /// and what each reply and each line does.
     ///
     /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
     /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
-    /// at once; each schedule of up to 30 moves, then the door answering every bell `taken` while
-    /// the clock moves on an hour at a time (§8.2, §8.4).
+    /// at once; each schedule of up to 30 moves, some a day long, then the door answering every
+    /// bell `taken` and the runtime fetching it while the clock moves on an hour at a time, until
+    /// it falls quiet (§8.2, §8.4).
     ///
     /// Expected behavior:
     /// - no hand is rung twice, and each bell rung is a hand the ledger holds;
     /// - no bell is rung at a key whose last has not ended, nor past two at once;
-    /// - after each pass no hand is outstanding past its wait;
-    /// - a reply past its time records nothing, a key's next attempt waits a minute after its run
-    ///   out, doubling to an hour, and nothing is rung at a key after `gone`;
+    /// - after each pass no hand is outstanding past its wait, and every key that may be handed
+    ///   at then, with a task waiting, has a hand outstanding;
+    /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
+    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
+    ///   later, and handed again;
     /// - at the end every task is taken, but at a key gone at the door, and none was released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door(
