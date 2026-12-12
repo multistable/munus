@@ -519,6 +519,13 @@ jobs:
           uv --version
           uvx --offline --no-index --no-config --isolated --from "artefacts/$WHEEL" munus describe | tee uvx.txt
           python3 -I packaging/package.py answer uvx.txt
+      - name: Publish the platform's npm package and the package that chooses as a dry run, as `publish-npm` publishes them, with no registry
+        run: |
+          # The tag and each file's argument as `publish-npm` gives them; no
+          # provenance, which needs a publishing run's identity. npm reads the
+          # files alone, and its registry is an address nothing listens on.
+          tag=$(python3 -I packaging/package.py npm-tag)
+          for file in "artefacts/$PLATFORM_PACKAGE" "artefacts/$CHOOSER"; do npm publish --dry-run --tag "$tag" "./$file"; done
       - name: Run the program from the npm packages with npx, with no registry
         run: |
           npm --version
@@ -801,8 +808,9 @@ jobs:
           # release's alone: the tag is the pre-release's word, or `latest`.
           tag=$(python3 -I packaging/package.py npm-tag)
           # The job runs only on a public repository, from which npm makes
-          # provenance.
-          while read -r file; do npm publish --provenance --tag "$tag" "$file"; done < left.txt
+          # provenance. Each file is named from `./`: npm reads a bare
+          # `folder/file` as GitHub's shorthand for a repository.
+          while read -r file; do npm publish --provenance --tag "$tag" "./$file"; done < left.txt
 
   # The release on GitHub, last: a draft first, every asset attached, then
   # published, so that an immutable release is never seen without its proofs.

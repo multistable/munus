@@ -112,6 +112,7 @@ impl Stage for Release {
         findings.extend(shape::shape(&workflow));
         findings.extend(shape::triggers(&workflow));
         findings.extend(publishing::publishing(&workflow));
+        findings.extend(publishing::npm::npm(&workflow));
         findings.extend(guarded::guarded(&workflow));
         findings.extend(guarded::stated::stated(&workflow));
         findings.extend(guarded::sums::sums(&workflow));
