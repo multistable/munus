@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus attend", "munus pull", "munus take", "munus answer", "munus release", "munus session"]
+text = "`munus attend` ends the session's open turn once the runtime's duty before it is met from the session's file: each take whose answer was lost is sent again through `again`, then, where pulls of the turn went unanswered, the session pulls again naming what they named and it still holds, a task at a time once one is refused `not_held`, until one is answered, at most eight times in a row; it reports the cursor through the last task shown, then makes the `attend`, its retry kept first. The session's file keeps what each pull of the turn named and what it still owes. A pull the plane refuses as its turn has ended settles that turn the same way, opens the next, and pulls the same tasks into it, so what a pull of new work took is shown."

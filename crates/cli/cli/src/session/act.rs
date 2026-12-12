@@ -214,10 +214,7 @@ pub(crate) fn settled(
             }
             if let (Ok(_), Some((leaf, task))) = (&came, on_task(&kept.says)) {
                 match leaf.as_str() {
-                    "take" => {
-                        joined(&mut session.taken, std::slice::from_ref(&task));
-                        joined(&mut session.named, &[task]);
-                    }
+                    "take" => session.took(&task),
                     "answer" | "refuse" | "release" => session.named.retain(|one| *one != task),
                     _ => {}
                 }
@@ -278,4 +275,24 @@ pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, 
         Err(Unanswered::Unsure) => Err(Stopped::Refused(Box::new(Refusal::unavailable()))),
         Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
     }
+}
+
+/// Runs `call` with the call `session` makes, `token` read for it.
+///
+/// # Errors
+///
+/// [`Error::Session`] where the session's server is no URL a client calls; a fault where its
+/// principal or space is no text.
+pub(crate) fn calling<T>(
+    session: &Session,
+    token: &Token,
+    call: impl FnOnce(&Call<'_>) -> T,
+) -> Result<T, Stopped> {
+    let server = session.server.parse().map_err(|_| Error::Session)?;
+    Ok(call(&Call {
+        server: &server,
+        token: token.as_str(),
+        principal: &Text::new(&session.principal)?,
+        space: &Text::new(&session.space)?,
+    }))
 }

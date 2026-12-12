@@ -39,7 +39,10 @@ fn made(
 }
 
 /// Makes a `send`: the seat it is to, then its deadline and its turn, each where it states one,
-/// carrying its text; made as `--as` states, else as the session's seat.
+/// carrying its text; made as `--as` states, else as the session's seat. The wire's deadline is an
+/// instant of the ledger's time, so `--within` is counted from the world's clock: on one machine
+/// the session's clock is the server's, and a server on a held clock, a test's, takes
+/// `--deadline`.
 pub(super) fn send(
     session: &Session,
     args: &Map<String, Value>,

@@ -213,6 +213,8 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         open: None,
         named: Vec::new(),
         shown: Vec::new(),
+        pulled: Vec::new(),
+        owed: Vec::new(),
         taken: Vec::new(),
         unsure: Vec::new(),
     };

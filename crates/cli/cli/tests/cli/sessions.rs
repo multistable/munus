@@ -6,6 +6,7 @@
 //! the guards of its leaves (`guards`).
 
 mod acts;
+mod attends;
 mod file;
 mod guards;
 mod pulls;
@@ -81,7 +82,7 @@ impl Drop for Root {
 
 /// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
 /// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
-/// first time it hears its id; is unreached for every act on `agent/gone` or `task-gone`; and
+/// first time it hears its id; refuses a pull of `task-late` into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`; and
 /// answers every other with a receipt of the next hold, `hold-1` first. An act sent again is
 /// answered as it would be first. It holds its place's
 /// directory, so that a tree made in the place keeps it.
@@ -93,8 +94,10 @@ pub struct Answering {
     given: Mutex<Vec<String>>,
     /// Each act it was given again, as its retry's bytes.
     again: Mutex<Vec<String>>,
-    /// The ids of the acts whose answer it lost.
+    /// The ids of the acts whose answer it lost, and the signals it lost once.
     lost: Mutex<Vec<String>>,
+    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull` or `cursor`.
+    order: Mutex<Vec<String>>,
     /// The place's directory.
     root: Root,
 }
@@ -116,13 +119,38 @@ impl Answering {
             .clone()
     }
 
+    /// Returns each call it was given, in order: `act <word>`, `again <word>`, `pull` or
+    /// `cursor`.
+    pub fn order(&self) -> Vec<String> {
+        self.order
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Keeps that it was given the call `call`.
+    fn heard(&self, call: String) {
+        (self.order.lock().unwrap_or_else(PoisonError::into_inner)).push(call);
+    }
+
     /// Answers a call that is no act, at `server`, which names `on`: unreached where it names
-    /// `gone` or the address is another, its answer lost where it names `lost`, else `answer`.
-    fn called<T>(server: &str, on: &str, answer: impl FnOnce() -> T) -> Result<T, Unanswered> {
+    /// `gone` or the address is another, its answer lost where it names `lost` or `dropped`, or
+    /// names `once` or `flaky` and was not heard before, else `answer`. An act naming `flaky` or
+    /// `dropped` lands, so a session can take what its pulls then lose.
+    fn called<T>(
+        &self,
+        server: &str,
+        on: &str,
+        answer: impl FnOnce() -> T,
+    ) -> Result<T, Unanswered> {
         if server != "http://127.0.0.1:7117" || on.contains("gone") {
             return Err(Unanswered::Unreached);
         }
-        if on.contains("lost") {
+        let mut lost = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = !lost.contains(&on.to_owned());
+        let once = on.contains("once") || on.contains("flaky");
+        if on.contains("lost") || on.contains("dropped") || (once && first) {
+            lost.push(on.to_owned());
             return Err(Unanswered::Unsure);
         }
         Ok(answer())
@@ -155,11 +183,19 @@ impl Answering {
     }
 }
 
+/// Returns the word of `act`, as the wire writes it.
+fn word(act: &Act) -> String {
+    (serde_json::to_value(&act.act).ok())
+        .and_then(|word| word.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// A place's plane, as its world holds it.
 struct Shared(Arc<Answering>);
 
 impl Plane for Shared {
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
+        self.0.heard(format!("act {}", word(act)));
         self.0
             .given
             .lock()
@@ -176,40 +212,57 @@ impl Plane for Shared {
             .push(retry.body().to_owned());
         let act: Act = serde_json::from_str(retry.body())
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
+        self.0.heard(format!("again {}", word(&act)));
         self.0.answered(&call.server.to_string(), &act)
     }
 
     fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered> {
         let line = serde_json::to_string(signal).unwrap_or_default();
-        Answering::called(&call.server.to_string(), &line, || match signal {
-            Signal::Pull(pull) => Signalled::Pull(PullKept::new(
-                pull.turn.clone(),
-                (pull.tasks.iter())
-                    .map(|task| {
-                        Shown::new(task.clone(), MessageSeen::new(pull.made_as.seat.clone()))
-                    })
-                    .collect(),
-            )),
-            Signal::Cursor(_) | Signal::Unknown(..) | _ => {
-                Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
+        if let Signal::Pull(pull) = signal {
+            let late = pull.tasks.iter().any(|task| task.as_str() == "task-late");
+            if late && pull.turn.as_str().ends_with("-1") {
+                self.0.heard("pull".to_owned());
+                return Err(Unanswered::Refused {
+                    refusal: Box::new(wire::Refusal::turn_ended()),
+                    kept: false,
+                });
             }
-        })
+        }
+        self.0.heard(match signal {
+            Signal::Pull(_) => "pull".to_owned(),
+            Signal::Cursor(_) | Signal::Unknown(..) | _ => "cursor".to_owned(),
+        });
+        self.0
+            .called(&call.server.to_string(), &line, || match signal {
+                Signal::Pull(pull) => Signalled::Pull(PullKept::new(
+                    pull.turn.clone(),
+                    (pull.tasks.iter())
+                        .map(|task| {
+                            Shown::new(task.clone(), MessageSeen::new(pull.made_as.seat.clone()))
+                        })
+                        .collect(),
+                )),
+                Signal::Cursor(_) | Signal::Unknown(..) | _ => {
+                    Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
+                }
+            })
     }
 
     fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
         let line = serde_json::to_string(read).unwrap_or_default();
-        Answering::called(&call.server.to_string(), &line, || match &read.of {
-            Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
-            Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
-            Thing::Task(_) | Thing::Message(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
-                Seen::Task(TaskSeen::new(Position::Waiting))
-            }
-        })
+        self.0
+            .called(&call.server.to_string(), &line, || match &read.of {
+                Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
+                Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
+                Thing::Task(_) | Thing::Message(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
+                    Seen::Task(TaskSeen::new(Position::Waiting))
+                }
+            })
     }
 
     fn wait(&self, call: &Call<'_>, read: &Read, _: u16) -> Result<Waited, Unanswered> {
         let line = serde_json::to_string(read).unwrap_or_default();
-        Answering::called(&call.server.to_string(), &line, || {
+        self.0.called(&call.server.to_string(), &line, || {
             Waited::NotEnded(Vec::new())
         })
     }
@@ -247,6 +300,7 @@ impl Place {
                 given: Mutex::new(Vec::new()),
                 again: Mutex::new(Vec::new()),
                 lost: Mutex::new(Vec::new()),
+                order: Mutex::new(Vec::new()),
                 root: Root(root),
             }),
         };
@@ -284,6 +338,8 @@ impl Place {
             open: None,
             named: Vec::new(),
             shown: Vec::new(),
+            pulled: Vec::new(),
+            owed: Vec::new(),
             taken: Vec::new(),
             unsure: Vec::new(),
         }
@@ -349,8 +405,8 @@ pub fn census_tree() -> Result<Tree, Failed> {
 }
 
 /// Returns a tree of `commands` in a place of its own, with no server, whose `ana` keeps [`KEPT`]
-/// at the start of each run: a run that sends one of them again finds it, as each line that the
-/// census runs is a run of its own.
+/// and an open turn that owes nothing at the start of each run: a run that sends one of them
+/// again, or attends, finds them, as each line that the census runs is a run of its own.
 pub fn census_tree_of(commands: Vec<munus_cli::Command>) -> Result<Tree, Failed> {
     let place = Place::new("census")?;
     let state = place.state();
@@ -374,8 +430,16 @@ fn reseed(state: &Path) {
         let gone: Vec<(&str, &str)> = (KEPT.iter().copied())
             .filter(|(id, _)| !session.unsure.iter().any(|kept| kept.id == *id))
             .collect();
-        if gone.is_empty() {
+        if gone.is_empty() && session.open.is_some() && session.named.is_empty() {
             return Ok((Change::Keep, ()));
+        }
+        session.named.clear();
+        session.shown.clear();
+        session.owed.clear();
+        session.pulled.clear();
+        if session.open.is_none() {
+            session.open = Some(format!("{}-{}", session.nonce, session.count + 1));
+            session.count += 1;
         }
         for (id, to) in gone {
             let kept = kept(id, to).map_err(|_| Stopped::Fault(munus_cli::Error::Session))?;

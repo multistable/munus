@@ -48,6 +48,7 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
     commands.extend(session::acts()?);
     commands.push(session::again()?);
     commands.push(session::pull()?);
+    commands.push(session::attend()?);
     commands.extend(session::reads()?);
     Ok(Tree::in_world(commands, world))
 }
