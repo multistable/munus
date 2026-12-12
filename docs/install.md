@@ -35,7 +35,13 @@ munus session [--key <key>]
 
 `munus register` starts a session: it takes the seat `<role>/<key>` (the role `agent` unless `--role` names another) at the server whose `<dir>` it is given, and keeps the session in a file of its own under `$XDG_STATE_HOME/munus`, else `~/.local/state/munus`. Its key is `--key`, else `MUNUS_KEY`, else the name of the git worktree it runs in, or of its working directory outside one. It reads the server's credential from `<dir>` at each call, and never prints it. `munus session` shows the session at its key from that file alone: its seat, its server, its turn and its unsure acts.
 
-`munus register` does not yet work against `munus serve`: the machine does not yet answer the question a first registration needs, which comes in the next alpha.
+A fleet's setup declares its role first, as the space's owner, so that every session's start takes a seat of it:
+
+```sh
+munus rule agent --data <dir> --eligible any --scope key
+```
+
+Without it, the first start declares its role for its own principal alone, and every other session's start is refused `not_eligible`. `munus rule` calls as the space's owner, `--owner` (`owner`, as `munus serve` names it by default). Where its answer is lost, it keeps its act in a file of the owner's own, and `munus again <id> --key owner` sends it again.
 
 ## Ask the program
 

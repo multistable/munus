@@ -53,8 +53,8 @@ pub use event::{Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
-pub(crate) use start::SPACE;
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
+pub(crate) use start::{OWNER, SPACE};
 pub use token::Token;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 

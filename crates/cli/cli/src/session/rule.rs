@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The leaf `rule`: the space's owner declares a role, as a fleet's setup does before its first
+//! session starts, so that every session's start takes a seat of it. It is made as `owner`, called
+//! as the space's owner, `--owner` (`owner`, as `munus serve` names it by default), at the server
+//! whose `--data` it names, as `register` finds one. An agent never declares a role: its fixes say
+//! to tell the person who runs munus.
+//!
+//! The act's retry is kept before its first attempt, as every act's is ([`super::act`]): in a file
+//! of the owner's own at the key that is its principal, never an agent's session, which lives only
+//! while the act is unsure. A lost answer names `munus again <id> --key <owner>` as what follows,
+//! and the same line run again sends that retry again.
+
+use std::num::NonZeroU32;
+
+use serde_json::{Map, Value, json};
+use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Receipt, Refusal, Text};
+
+use super::act::{keep, kept_first};
+use super::file::Session;
+use super::kept::says;
+use super::key::{KEY_LONGEST, key};
+use super::register::{Reached, option, reaching};
+use super::{Stopped, ran};
+use crate::bound::ARGUMENT;
+use crate::serve::OWNER;
+use crate::{Command, Error, Ran, Tree, World, act_id};
+
+/// The leaf's path.
+const PATH: &str = "rule";
+
+/// The seat the owner's file names: no seat, the owner's own.
+const OWNED: &str = "owner";
+
+/// The reasons that only a running server relays, or a lost answer gives, which no line that
+/// `cli::run` runs in the census's one world can provoke: the plane's refusals of the rule, the
+/// transport's, and an answer lost.
+const UNPROVOKED: [Reason; 7] = [
+    Reason::NotHolder,
+    Reason::BuiltIn,
+    Reason::IdConflict,
+    Reason::Unauthenticated,
+    Reason::UnknownSpace,
+    Reason::NotBuilt,
+    Reason::Unsure,
+];
+
+/// The longest it runs, in seconds, as an act's leaf does.
+const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// Returns the leaf `rule`, with how it reads its words and runs.
+///
+/// # Errors
+///
+/// [`Error`] when its declaration is one that the wire refuses, a fault of the program.
+pub(crate) fn command() -> Result<Command, Error> {
+    let mut leaf = Leaf::new(
+        Path::new(PATH)?,
+        Text::new(
+            "Declares a role, as the space's owner, at the server whose `--data` it names: a fleet's setup, before its sessions start.",
+        )?,
+        Text::new(
+            "munus rule <role> --data <data> [--eligible <eligible>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]",
+        )?,
+        Effect::Act,
+        TIMEOUT,
+    );
+    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
+    for example in [
+        "munus rule agent --data data --eligible any --scope key",
+        "munus rule agent --data data --owner owner --port 7117 --space dev",
+    ] {
+        leaf.examples.push(Text::new(example)?);
+    }
+    let refusing = [
+        (Reason::TokenUnreadable, "munus rule agent --data nowhere"),
+        (Reason::NotRunning, "munus rule agent --data data --port 1"),
+        (
+            Reason::UnknownOption,
+            "munus rule agent --data data --region all",
+        ),
+        (Reason::MissingOption, "munus rule agent"),
+        (
+            Reason::InvalidValue,
+            "munus rule agent --data data --eligible some",
+        ),
+        (Reason::InvalidUsage, "munus rule agent desk --data data"),
+    ];
+    Command::listing_unprovoked(leaf, resolve, run, &refusing, &UNPROVOKED)
+}
+
+/// Returns the schema of the leaf's options: the role and `--data` required, each other with its
+/// default where it has one.
+fn parameters() -> Value {
+    let mut schema = json!({
+        "type": "object",
+        "properties": {
+            "role": {
+                "description": "The role it declares.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": ARGUMENT
+            },
+            "eligible": {
+                "description": "Who may take the role's seats: `any`, every principal. Not stated, the role admits its declarer alone, and others where offered a seat.",
+                "type": "string",
+                "enum": ["any"]
+            },
+            "scope": {
+                "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`.",
+                "type": "string",
+                "enum": ["key"]
+            },
+            "owner": {
+                "description": format!("The space's owner, whom the call is made as, and the key the act is kept at while its answer is lost, at most {KEY_LONGEST} characters."),
+                "type": "string",
+                "minLength": 1,
+                "maxLength": KEY_LONGEST,
+                "default": OWNER
+            }
+        },
+        "required": ["role", "data"],
+        "additionalProperties": false
+    });
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.extend(reaching());
+    }
+    schema
+}
+
+/// Reads exactly one word after the path, as the role.
+fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    match words {
+        [role] => Ok(Map::from_iter([("role".to_owned(), Value::from(*role))])),
+        _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
+    }
+}
+
+/// Declares the role `args` name, and gives the act's receipt; where its answer was lost, what
+/// follows is `munus again <id> --key <owner>`, which finds it in the owner's own file.
+fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let owner = option(&args, "owner", OWNER).to_owned();
+    let came = ruled(tree.world(), &args).and_then(|receipt| {
+        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
+    });
+    if let Err(Stopped::Refused(refusal)) = &came
+        && refusal.reason() == &wire::Open::Known(Reason::Unsure)
+        && let Some(id) = refusal.details().get("id").and_then(Value::as_str)
+    {
+        let again = NextAction::new(
+            Text::new(&format!("munus again {id} --key {owner}"))?,
+            Text::new("Send the owner's act again under its id")?,
+        );
+        return Ok(crate::answer::followed(
+            Some(args),
+            (**refusal).clone(),
+            vec![again],
+        ));
+    }
+    ran(PATH, args, came, Vec::new())
+}
+
+/// Makes the owner's `rule` that `args` name: the role, then `eligible` and `scope`, in the
+/// order of their names, each where it is stated.
+fn rule(args: &Map<String, Value>, id: Text) -> Act {
+    let mut act = Act::new(id, ActName::Rule, MadeAs::Owner);
+    act.declared = vec![Value::from(option(args, "role", ""))];
+    for name in ["eligible", "scope"] {
+        if let Some(value) = args.get(name).and_then(Value::as_str) {
+            act.declared.push(json!([name, value]));
+        }
+    }
+    act
+}
+
+/// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.
+/// The act's retry is kept first in the owner's own file at its key, made for this line's server,
+/// space and owner, whatever another act kept there names; a file kept there that is an agent's
+/// session is never written, since an agent never declares a role.
+fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
+    let owner = option(args, "owner", OWNER);
+    let key = key(world, Some(owner))?;
+    let reached = Reached::by(world, args)?;
+    let file = reached.file(world, (owner, owner, OWNED), None, String::new());
+    let Reached {
+        sessions, token, ..
+    } = reached;
+    let opened = |found: Option<Session>| match found {
+        None => Ok(file.clone()),
+        Some(found) if found.seat == OWNED && found.hold.is_none() => Ok(found),
+        Some(_) => Err(Stopped::Fault(Error::Session)),
+    };
+    let (receipt, _) = kept_first(
+        world,
+        (&sessions, &key, &token),
+        says(PATH, args),
+        opened,
+        |says| {
+            let act = rule(args, act_id(world.random())?);
+            let kept = keep(&file, says, &act, None)?;
+            Ok((act, kept))
+        },
+    )?;
+    Ok(receipt)
+}

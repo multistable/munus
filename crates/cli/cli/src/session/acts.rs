@@ -219,6 +219,7 @@ fn send_leaf() -> Declared {
             Reason::Pair,
             Reason::TurnEnded,
             Reason::NoSuchTurn,
+            Reason::Undeclared,
         ],
         resolve: to,
         run: run_send,

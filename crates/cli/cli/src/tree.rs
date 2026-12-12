@@ -44,6 +44,7 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
         serve::command()?,
         session::register()?,
         session::show()?,
+        session::rule()?,
     ];
     commands.extend(session::acts()?);
     commands.push(session::again()?);

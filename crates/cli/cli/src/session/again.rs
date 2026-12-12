@@ -9,8 +9,9 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
-use super::act::{Sent, Through, send, settled, through, token};
+use super::act::{Sent, Through, send, settled, through_at, token};
 use super::acts::{RELAYED, WORLDLY};
+use super::key::KEY_LONGEST;
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
@@ -23,7 +24,7 @@ pub(crate) const KEPT: &str = "0123456789abcdef0123456789abcdef";
 
 /// The reasons only a running server relays about the act sent again, beside [`RELAYED`]: those
 /// of every act's leaf, and of a start's take.
-const RELAYED_TOO: [Reason; 8] = [
+const RELAYED_TOO: [Reason; 10] = [
     Reason::Repeat,
     Reason::Pair,
     Reason::TurnEnded,
@@ -32,6 +33,8 @@ const RELAYED_TOO: [Reason; 8] = [
     Reason::NotOwed,
     Reason::BuiltIn,
     Reason::Closed,
+    Reason::NotEligible,
+    Reason::Undeclared,
 ];
 
 /// The longest it runs, in seconds, as an act's leaf does.
@@ -49,7 +52,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new("Sends an act whose answer was lost again, under its id, byte for byte.")?,
-        Text::new("munus again <id>")?,
+        Text::new("munus again <id> [--key <key>]")?,
         Effect::Act,
         TIMEOUT,
     );
@@ -61,6 +64,12 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": ARGUMENT
+            },
+            "key": {
+                "description": format!("The key the act is kept at, at most {KEY_LONGEST} characters: by default `MUNUS_KEY`, else the worktree's name; `owner` for an act of the space's owner, as `unsure` names it."),
+                "type": "string",
+                "minLength": 1,
+                "maxLength": KEY_LONGEST
             }
         },
         "required": ["id"],
@@ -117,7 +126,7 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<wire::Receipt,
         sessions,
         key,
         session,
-    } = through(world)?;
+    } = through_at(world, args.get("key").and_then(Value::as_str))?;
     let kept =
         (session.unsure.iter().find(|kept| kept.id == id).cloned()).ok_or_else(
             || match Text::new(&crate::bound::cut(id)) {

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A session of an agent at its seat: its file in the state directory (`file`), the key it is
 //! found at (`key`), and the leaves `register`, which takes the seat and writes the file, and
-//! `session`, which reads it alone. Both run in their tree's [`crate::World`].
+//! `session`, which reads it alone. Both run in their tree's [`crate::World`]. Beside them, `rule`:
+//! the space's owner declares a role, its act kept while unsure in a file of the owner's own at its
+//! key, never an agent's session.
 //!
 //! A leaf never prints the token, and never puts it in the environment: it reads it at each call
 //! from the data directory the session names.
@@ -16,6 +18,7 @@ mod made;
 mod pull;
 mod reads;
 mod register;
+mod rule;
 mod show;
 
 pub(crate) use acts::commands as acts;
@@ -26,6 +29,7 @@ pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
+pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;
 
 use wire::{NextAction, Outcome, Reason, Refusal, Text};

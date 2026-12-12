@@ -10,6 +10,7 @@ mod file;
 mod guards;
 mod pulls;
 mod register;
+mod rules;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
