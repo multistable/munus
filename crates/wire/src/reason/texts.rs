@@ -6,6 +6,8 @@
 //! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
 //! is the message's and the causes' to say.
 
+mod charter;
+
 use super::Reason;
 
 /// What a reason says, read from the reason: its message, its causes and its fix, each the text
@@ -127,6 +129,11 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
         }
         Reason::Closed => "What the act is on has ended.",
+        Reason::NotEligible => "The role does not admit the principal that would take its seat.",
+        Reason::Undeclared => {
+            "The act names a role, or a seat of one, that the space does not declare."
+        }
+        Reason::NoPower => "The principal has no power to make the act.",
     }
 }
 
@@ -137,6 +144,10 @@ const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the spac
 const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
 
 /// Returns the usual causes of `reason`, for its reference page.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, each naming its causes, so the causes read as one list"
+)]
 pub(super) const fn causes(reason: Reason) -> &'static str {
     match reason {
         Reason::UnknownCommand => {
@@ -217,6 +228,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
         Reason::KeyUnusable => session::KEY_UNUSABLE,
         Reason::Closed => CLOSED,
+        Reason::NotEligible => charter::NOT_ELIGIBLE,
+        Reason::Undeclared => charter::UNDECLARED,
+        Reason::NoPower => charter::NO_POWER,
     }
 }
 
@@ -334,6 +348,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::Closed => {
             "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered."
         }
+        Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
+        Reason::Undeclared => charter::UNDECLARED_FIX,
+        Reason::NoPower => charter::NO_POWER_FIX,
     }
 }
 

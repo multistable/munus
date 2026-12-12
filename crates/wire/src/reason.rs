@@ -121,6 +121,12 @@ pub enum Reason {
     KeyUnusable,
     /// What the act is on has ended.
     Closed,
+    /// The role does not admit the principal that would take its seat.
+    NotEligible,
+    /// The act names a role, or a seat of one, that the space does not declare.
+    Undeclared,
+    /// The principal has no power to make the act.
+    NoPower,
 }
 
 impl Reason {
@@ -173,6 +179,9 @@ impl Reason {
         Self::TokenUnreadable,
         Self::KeyUnusable,
         Self::Closed,
+        Self::NotEligible,
+        Self::Undeclared,
+        Self::NoPower,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -225,6 +234,9 @@ impl Reason {
             Self::TokenUnreadable => "token_unreadable",
             Self::KeyUnusable => "key_unusable",
             Self::Closed => "closed",
+            Self::NotEligible => "not_eligible",
+            Self::Undeclared => "undeclared",
+            Self::NoPower => "no_power",
         }
     }
 }
@@ -336,6 +348,9 @@ mod tests {
             Reason::TokenUnreadable => Refusal::token_unreadable(&text("p")),
             Reason::KeyUnusable => Refusal::key_unusable(&text("k")),
             Reason::Closed => Refusal::closed(),
+            Reason::NotEligible => Refusal::not_eligible(),
+            Reason::Undeclared => Refusal::undeclared(&[text("agent")]),
+            Reason::NoPower => Refusal::no_power(),
         }
     }
 
@@ -413,7 +428,7 @@ mod tests {
     /// Scenario: every reason of `Reason::ALL`, with its code.
     ///
     /// Expected behavior:
-    /// - the forty reasons have, in order: `unknown_command`, `unknown_option`,
+    /// - the forty-three reasons have, in order: `unknown_command`, `unknown_option`,
     ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
     ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
     ///   `invalid_setting` the code `usage`; `internal_error` the code
@@ -429,7 +444,8 @@ mod tests {
     ///   `store_unopened` and `volume_full` the code `generic`; and a leaf's
     ///   `no_session` the code `not_found`, `not_running` the code `generic`,
     ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
-    ///   `generic`; and the plane's `closed` the code `refused`.
+    ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared` and `no_power` the
+    ///   code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -479,6 +495,9 @@ mod tests {
                 ("token_unreadable", Code::Generic),
                 ("key_unusable", Code::Generic),
                 ("closed", Code::Refused),
+                ("not_eligible", Code::Refused),
+                ("undeclared", Code::Refused),
+                ("no_power", Code::Refused),
             ]
         );
     }
@@ -492,7 +511,7 @@ mod tests {
     /// Expected behavior:
     /// - the refusal's details hold its reason's declared keys, in their order, then
     ///   those its constructor names beyond them, `recorded` for `id_conflict`
-    ///   alone, and no other;
+    ///   and `nearest` for `undeclared` alone, and no other;
     /// - the refusal's code is its reason's;
     /// - the refusal's message and fix are its reason's.
     #[test]
@@ -503,6 +522,9 @@ mod tests {
             let mut carried: Vec<&str> = reason.details().iter().map(|(key, _)| *key).collect();
             if *reason == Reason::IdConflict {
                 carried.push("recorded");
+            }
+            if *reason == Reason::Undeclared {
+                carried.push("nearest");
             }
             assert_eq!(keys, carried, "{reason:?}");
             assert_eq!(refusal.code(), reason.code());

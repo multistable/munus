@@ -281,6 +281,9 @@ mod tests {
             "fetch_unnamed",
             "built_in",
             "closed",
+            "not_eligible",
+            "undeclared",
+            "no_power",
         ]
         .map(|reason| format!("munus describe reason {reason}"))
         .to_vec()
@@ -296,9 +299,10 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, and its next actions describe its twelve reasons,
+    /// - `refused` is described as a code, and its next actions describe its fifteen reasons,
     ///   `id_conflict`, `pair`, `turn_ended`, `repeat`, `not_holder`, `not_custodian`,
-    ///   `not_owed`, `no_such_turn`, `not_held`, `fetch_unnamed`, `built_in` and `closed`;
+    ///   `not_owed`, `no_such_turn`, `not_held`, `fetch_unnamed`, `built_in`, `closed`,
+    ///   `not_eligible`, `undeclared` and `no_power`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]
@@ -333,7 +337,7 @@ mod tests {
     ///   `munus describe leaf grant`;
     /// - `refused` is described as a leaf, and its last next action is
     ///   `munus describe code refused`;
-    /// - `code refused` is described as a code, and its next actions describe its twelve reasons,
+    /// - `code refused` is described as a code, and its next actions describe its fifteen reasons,
     ///   then `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {

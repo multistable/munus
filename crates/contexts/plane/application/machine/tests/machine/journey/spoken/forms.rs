@@ -13,7 +13,7 @@ use kernel::seats::take::Take;
 use kernel::shape::ledger::{Digest, Id};
 use kernel::shape::parties::{Author, Credential};
 use kernel::shape::seats::Seat;
-use munus_machine::{Failed, speak};
+use munus_machine::{Acted, Failed, speak};
 use serde_json::Value;
 
 use super::{act, send, spoken, who};
@@ -165,8 +165,8 @@ fn an_act_is_made_as_the_seat_or_the_owner_its_as_names_and_a_registration_as_th
 /// - it is read as a take of `agent/ana` made as the seat `agent/bo`, keyed and authored under
 ///   `agent/bo`, not the seat it takes;
 /// - through the machine, the plane refuses it `not_eligible`, a seat of a role whose seats are
-///   keys being taken by a registration alone (§3.1, §3.2), a code the wire's registry does not
-///   hold, so it stops as not built, naming the code;
+///   keys being taken by a registration alone (§3.1, §3.2), the wire's reason of that name, by no
+///   guard;
 /// - the ledger holds the two entries before it, and nothing else.
 #[test]
 fn a_take_of_another_seat_of_its_seat_s_role_is_made_as_its_seat_never_as_a_registration() {
@@ -190,10 +190,10 @@ fn a_take_of_another_seat_of_its_seat_s_role_is_made_as_its_seat_never_as_a_regi
     assert!(matches!(made.author(&bo), Author::Principal { seat, .. } if seat == agent("bo")));
     assert_eq!(
         came,
-        Err(Failed::NotBuilt(
-            "the plane refused the act `not_eligible`, a code the wire's registry does not hold"
-                .to_owned()
-        ))
+        Ok(Acted::Refused {
+            refusal: wire::Refusal::not_eligible(),
+            rule: None
+        })
     );
     assert_eq!(world.ledger().len(), 2);
 }

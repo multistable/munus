@@ -33,3 +33,9 @@ next:
     Describe a reason of this code
   munus describe reason closed
     Describe a reason of this code
+  munus describe reason not_eligible
+    Describe a reason of this code
+  munus describe reason undeclared
+    Describe a reason of this code
+  munus describe reason no_power
+    Describe a reason of this code
