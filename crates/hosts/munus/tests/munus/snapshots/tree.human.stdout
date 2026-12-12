@@ -45,7 +45,7 @@ result:
         description: Pulls new work into the open turn, taking each new task first; or shows a task again.
       -
         path: attend
-        description: Ends the open turn, once what it owes is pulled again and its unsure takes are settled.
+        description: Ends the open turn, once what it owes is pulled again and its unsure takes are settled; answers, as a pull, any task held and not yet shown, and ends nothing then.
       -
         path: cursor
         description: Reports that the session showed a task to its agent, after the showing.
