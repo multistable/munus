@@ -53,6 +53,16 @@ def python_spelling(version: str) -> str:
     return f"{major}.{minor}.{patch}" + (f"{PYTHON_PRE[pre]}{number}" if pre else "")
 
 
+def npm_tag(version: str) -> str:
+    """The dist-tag npm stages `version` under: `latest` for `X.Y.Z`, and the
+    pre-release's word for a pre-release, `alpha`, `beta` or `rc`, since npm
+    stages no pre-release without a tag and `latest` is a release's alone.
+    Refuses any other form."""
+    python_spelling(version)
+    found = VERSION.fullmatch(version)
+    return (found.group(4) if found else None) or "latest"
+
+
 def read_toml(path: Path) -> dict:
     with path.open("rb") as file:
         return tomllib.load(file)
@@ -75,6 +85,7 @@ class Release:
         self.python: str = release["python"]
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
+        self.npm_tag: str = npm_tag(self.version)
         self.licence: str = workspace["workspace"]["package"]["license"]
         self.repository: str = workspace["workspace"]["package"]["repository"]
         self.description: str = crate["package"]["description"]

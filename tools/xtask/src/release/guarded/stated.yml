@@ -113,12 +113,13 @@ jobs:
           rustup toolchain install
           rustup target add "$TARGET"
           rustc --version
-      - name: Install musl's C compiler on Linux, for the SQLite the program builds from C
+      - name: Install musl's C compiler on Linux, for the SQLite the program builds from C, and print the C toolchain
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends musl-tools
             musl-gcc --version
+            dpkg-query --show gcc gcc-13 musl-dev binutils
           fi
       - name: Build the program
         run: |
@@ -616,9 +617,12 @@ jobs:
           mapfile -t files <<< "$order"
           python3 -I packaging/published.py npm "${files[@]}" > left.txt
           if [ ! -s left.txt ]; then echo "npm holds every package of this release."; exit 0; fi
+          # npm stages no pre-release without a dist-tag, and `latest` is a
+          # release's alone: the tag is the pre-release's word, or `latest`.
+          tag=$(python3 -I packaging/package.py npm-tag)
           # The job runs only on a public repository, from which npm makes
           # provenance.
-          while read -r file; do npm stage publish --provenance "$file"; done < left.txt
+          while read -r file; do npm stage publish --provenance --tag "$tag" "$file"; done < left.txt
   publish-github:
     name: release on GitHub
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
@@ -704,13 +708,14 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
+          PRERELEASE: ${{ fromJSON(needs.plan.outputs.names).prerelease }}
           SHA: ${{ github.sha }}
         run: |
           # The bundles checked above, and the sums the signature covers.
           assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)
           python3 -I packaging/published.py github "$TAG" "${assets[@]}" > left.txt
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes "The release $TAG: what it holds and how to verify each artefact is docs/release.md."
+            gh release create "$TAG" --draft --prerelease="$PRERELEASE" --target "$SHA" --title "$TAG" --notes "The release $TAG: what it holds and how to verify each artefact is docs/release.md."
           fi
           if [ -s left.txt ]; then
             mapfile -t left < left.txt

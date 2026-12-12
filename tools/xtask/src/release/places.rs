@@ -19,7 +19,7 @@ use crate::context::{Change, Context};
 use crate::finding::Finding;
 use crate::known::branch;
 use crate::map::table::line_of;
-use crate::release::stated::{Stated, number, python_spelling};
+use crate::release::stated::{Stated, number, order, python_spelling};
 use crate::release::{HOME, LINT};
 use crate::system::System;
 
@@ -295,7 +295,11 @@ fn locked(context: &Context, system: &dyn System) -> Vec<Place> {
 
 /// The finding of a change that moves one number and not the other against
 /// the base, or moves N by other than one. Nothing when the base cannot be
-/// read, or did not yet number its internal crates `0.0.N`.
+/// read, or did not yet number its internal crates `0.0.N`; nor for a change
+/// that moves the program's version to one that orders before the base's, N
+/// unmoved: a released version is followed by a later one, so the base's was
+/// never released, and the change renames the release to come, as the first
+/// release names itself a pre-release.
 fn moved(
     context: &Context,
     system: &dyn System,
@@ -327,6 +331,12 @@ fn moved(
         .map(|place| place.version)?;
     let (was, now) = (internal_number(&before)?, internal_number(internal?)?);
     let program_moved = program != stated.version;
+    let earlier = order(&stated.version)
+        .zip(order(&program))
+        .is_some_and(|(version, base)| version < base);
+    if program_moved && was == now && earlier {
+        return None;
+    }
     let message = if program_moved != (was != now) {
         format!(
             "The change moves the program's version from `{program}` to `{}` and the internal crates' from `0.0.{was}` to `0.0.{now}`: a release moves both, the internal crates' by one",
@@ -346,7 +356,33 @@ fn moved(
 #[cfg(test)]
 mod tests {
     use super::internal_number;
-    use crate::release::stated::python_spelling;
+    use crate::release::stated::{order, python_spelling};
+
+    /// The release's forms are ordered as their registries order them: by the
+    /// three numbers, then a pre-release before its release, `alpha` before
+    /// `beta` before `rc`, then by the pre-release's number.
+    ///
+    /// Scenario: pairs of versions, the first ordering before the second; and a
+    /// version in no form of a release.
+    ///
+    /// Expected behavior:
+    /// - the first of each pair orders before the second;
+    /// - a version in no form of a release has no place in the order.
+    #[test]
+    fn the_release_s_forms_are_ordered_as_their_registries_order_them() {
+        for (earlier, later) in [
+            ("0.1.0-alpha.1", "0.1.0"),
+            ("0.1.0-alpha.1", "0.1.0-alpha.2"),
+            ("0.1.0-alpha.9", "0.1.0-beta.1"),
+            ("0.1.0-rc.2", "0.1.0"),
+            ("0.1.0", "0.1.1-alpha.1"),
+            ("0.9.9", "0.10.0"),
+        ] {
+            assert!(order(earlier) < order(later), "{earlier} {later}");
+            assert!(order(earlier).is_some(), "{earlier}");
+        }
+        assert_eq!(order("0.1.0+build"), None);
+    }
 
     /// A version takes the release's forms, and `PyPI` spells a pre-release its
     /// own way.

@@ -8,10 +8,11 @@ use xtask::context::Context;
 use xtask::release::Release;
 use xtask::stage::Stage;
 
-use crate::fake::{
-    Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_listing,
+use crate::fake::release::{
+    RELEASE_HOME, release_internal, release_listing, release_listing_at, release_manifests_at,
     release_version,
 };
+use crate::fake::{Fake, ROOT_MANIFEST, exits, metadata};
 use crate::listed::{Required, listed, required};
 use crate::{found, heads, line_of, release_internal_after, release_next_minor, tree};
 
@@ -259,16 +260,11 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
             .with_file(ROOT_MANIFEST.0, &bumped(program, internal))
             .answering(
                 "package.py files",
-                exits(
-                    0,
-                    &release_listing()
-                        .replace(&now, program)
-                        .replace(&n, internal),
-                ),
+                exits(0, &release_listing_at(program, internal)),
             )
             .answering(
                 "package.py manifests",
-                exits(0, &crate::fake::release_manifests().replace(&now, program)),
+                exits(0, &release_manifests_at(program)),
             )
     };
 
@@ -296,6 +292,57 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     assert!(
         by_two[0].contains(&format!("and a release moves them by one, to `{next_n}`")),
         "{by_two:?}"
+    );
+}
+
+/// The stage passes a change that renames the program's version to an
+/// earlier one, the internal crates' number unmoved, as the first release does
+/// when it names itself a pre-release: a released version is followed by a
+/// later one, so the base's was never released.
+///
+/// Scenario: the tree as it is, measured against a base whose program's
+/// version is the next minor of the tree's, the internal crates at the tree's
+/// own number; then the tree's version moved to that next minor alone,
+/// measured against the tree as its base. Below, `<now>` and `<next>` stand for
+/// the program's whole version and its next minor, and `<N>` for the internal
+/// crates' whole version.
+///
+/// Expected behavior:
+/// - from `<next>` to `<now>`, `<N>` unmoved, gives no finding;
+/// - from `<now>` to `<next>`, `<N>` unmoved, gives the finding that holds
+///   `a release moves both`.
+#[test]
+fn renaming_the_program_s_version_to_an_earlier_one_moves_no_internal_number() {
+    let (now, n) = (release_version(), release_internal());
+    let next = release_next_minor("");
+    let at = |program: &str| {
+        let manifest = ROOT_MANIFEST
+            .1
+            .replace(&format!("\"{now}\""), &format!("\"{program}\""));
+        tree()
+            .with_file(ROOT_MANIFEST.0, &manifest)
+            .answering(
+                "package.py files",
+                exits(0, &release_listing_at(program, &n)),
+            )
+            .answering(
+                "package.py manifests",
+                exits(0, &release_manifests_at(program)),
+            )
+    };
+    let later_base = ROOT_MANIFEST
+        .1
+        .replace(&format!("\"{now}\""), &format!("\"{next}\""));
+
+    let renamed = against(at(&now), &later_base);
+    let raised = against(at(&next), ROOT_MANIFEST.1);
+
+    assert_eq!(renamed, Vec::<String>::new());
+    assert!(
+        raised
+            .first()
+            .is_some_and(|line| line.contains("a release moves both")),
+        "{raised:?}"
     );
 }
 
@@ -369,7 +416,6 @@ struct Bumped {
 /// and `lock`: the program and each stable crate to the next minor, each
 /// internal crate by one.
 fn bump(home: &str, root: &str, lock: &str) -> Bumped {
-    let (now, n) = (release_version(), release_internal());
     let (next, next_n) = (release_next_minor(""), release_internal_after(1));
     let internal = listed(home, "internal-crates");
     let required = required(root);
@@ -418,14 +464,11 @@ fn bump(home: &str, root: &str, lock: &str) -> Bumped {
         .answering("cargo metadata", exits(0, &members))
         .answering(
             "package.py files",
-            exits(
-                0,
-                &release_listing().replace(&now, &next).replace(&n, &next_n),
-            ),
+            exits(0, &release_listing_at(&next, &next_n)),
         )
         .answering(
             "package.py manifests",
-            exits(0, &crate::fake::release_manifests().replace(&now, &next)),
+            exits(0, &release_manifests_at(&next)),
         );
     Bumped {
         root,

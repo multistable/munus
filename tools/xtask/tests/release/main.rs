@@ -25,10 +25,11 @@ use xtask::context::Context;
 use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
 
-use fake::{
-    Fake, ROOT_MANIFEST, exits, metadata, release_internal, release_listing, release_manifests,
-    release_version,
+use fake::release::{
+    python, release_internal, release_listing, release_listing_at, release_manifests,
+    release_manifests_at, release_version,
 };
+use fake::{Fake, ROOT_MANIFEST, exits, metadata};
 
 const WORKFLOW: (&str, &str) = (
     "/r/.github/workflows/release.yml",
@@ -214,11 +215,11 @@ fn a_plain_version_bump_moves_every_place_and_passes() {
         )
         .answering(
             "package.py files",
-            exits(0, &release_listing().replace(&now, next)),
+            exits(0, &release_listing_at(next, &release_internal())),
         )
         .answering(
             "package.py manifests",
-            exits(0, &release_manifests().replace(&now, next)),
+            exits(0, &release_manifests_at(next)),
         );
 
     assert_eq!(found(&fake), Vec::<String>::new());
@@ -249,11 +250,7 @@ fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s()
     let next = release_next_minor("-rc.1");
     let next = next.as_str();
     let pypi = release_next_minor("rc1");
-    let spelt = |text: String| {
-        text.replace(&format!("munus-{now}-py3"), &format!("munus-{pypi}-py3"))
-            .replace(&format!("Version: {now}"), &format!("Version: {pypi}"))
-            .replace(&now, next)
-    };
+    let listing = release_listing_at(next, &release_internal());
     let fake = tree()
         .with_file(
             ROOT_MANIFEST.0,
@@ -261,14 +258,14 @@ fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s()
                 .1
                 .replace(&format!("\"{now}\""), &format!("\"{next}\"")),
         )
-        .answering("package.py files", exits(0, &spelt(release_listing())))
+        .answering("package.py files", exits(0, &listing))
         .answering(
             "package.py manifests",
-            exits(0, &spelt(release_manifests())),
+            exits(0, &release_manifests_at(next)),
         );
 
     assert_eq!(found(&fake), Vec::<String>::new());
-    let semver = release_listing().replace(&now, next);
+    let semver = listing.replace(&format!("munus-{pypi}-py3"), &format!("munus-{next}-py3"));
     let found = found(&fake.answering("package.py files", exits(0, &semver)));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains(&format!("`munus-{next}-py3-none-macosx_11_0_arm64.whl` does not carry the workspace's version `{pypi}`")));
@@ -439,8 +436,10 @@ fn a_line_that_spells_the_version_or_the_scope_is_a_finding_at_that_line() {
 /// - no run holds `package.py`.
 #[test]
 fn a_home_that_states_no_scope_is_a_finding_at_the_home_and_nothing_else_is_judged() {
-    let home = fake::RELEASE_HOME.1.replace("npm-scope = \"@munus\"", "");
-    let fake = tree().with_file(fake::RELEASE_HOME.0, &home);
+    let home = fake::release::RELEASE_HOME
+        .1
+        .replace("npm-scope = \"@munus\"", "");
+    let fake = tree().with_file(fake::release::RELEASE_HOME.0, &home);
 
     let found = found(&fake);
 
@@ -496,7 +495,8 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
         "\"version\":\"0.0.9\"",
         1,
     );
-    let metadata = release_manifests().replace(&format!("Version: {now}"), "Version: 0.0.9");
+    let metadata =
+        release_manifests().replace(&format!("Version: {}", python(&now)), "Version: 0.0.9");
 
     let first = found(&tree().answering("package.py manifests", exits(0, &platform)));
     let second = found(&tree().answering("package.py manifests", exits(0, &metadata)));

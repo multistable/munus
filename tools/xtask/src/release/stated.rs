@@ -51,6 +51,35 @@ pub fn python_spelling(version: &str) -> Option<String> {
     number(count).then(|| format!("{release}{short}{count}"))
 }
 
+/// Returns where `version` stands in the order of the release's forms: its
+/// three numbers, then its pre-release, `alpha` before `beta` before `rc`
+/// before none, then the pre-release's number; none for a version in no form
+/// of a release.
+#[must_use]
+pub fn order(version: &str) -> Option<[u64; 5]> {
+    python_spelling(version)?;
+    let (release, pre) = match version.split_once('-') {
+        Some((release, pre)) => (release, Some(pre)),
+        None => (version, None),
+    };
+    let mut numbers = release.split('.').map(|part| part.parse::<u64>().ok());
+    let (major, minor, patch) = (numbers.next()??, numbers.next()??, numbers.next()??);
+    let (rank, count) = match pre {
+        None => (3, 0),
+        Some(pre) => {
+            let (kind, count) = pre.split_once('.')?;
+            let rank = match kind {
+                "alpha" => 0,
+                "beta" => 1,
+                "rc" => 2,
+                _ => return None,
+            };
+            (rank, count.parse().ok()?)
+        }
+    };
+    Some([major, minor, patch, rank, count])
+}
+
 /// What a release states, each read from its one home.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {

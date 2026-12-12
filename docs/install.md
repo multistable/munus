@@ -1,0 +1,48 @@
+# Installing and running munus
+
+The first release is `0.1.0-alpha.1`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
+
+## Install
+
+The program is one binary, `munus`, built for macOS (arm64 and x64) and for Linux (arm64 and x64, linked statically, so one binary runs with glibc and with musl). Windows is not built. Each channel installs the same program ([what a release holds](release.md)):
+
+```sh
+cargo install munus --version 0.1.0-alpha.1   # crates.io: builds it from source
+uvx munus@0.1.0a1 describe                     # PyPI: runs it once; `uv tool install munus==0.1.0a1` keeps it
+npx @munus/munus@0.1.0-alpha.1 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.1` keeps it
+```
+
+Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a1`; the program is the same.
+
+`npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
+
+## Run a server
+
+```sh
+munus serve --data <dir>
+```
+
+It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode, the only mode there is: never expose it. Its first line, `server.ready`, gives the address, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` or `SIGTERM` (Ctrl-C) stops it.
+
+`<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests.
+
+## Start a session
+
+```sh
+munus register --data <dir> [--key <key>] [--role <role>]
+munus session [--key <key>]
+```
+
+`munus register` starts a session: it takes the seat `<role>/<key>` (the role `agent` unless `--role` names another) at the server whose `<dir>` it is given, and keeps the session in a file of its own under `$XDG_STATE_HOME/munus`, else `~/.local/state/munus`. Its key is `--key`, else `MUNUS_KEY`, else the name of the git worktree it runs in, or of its working directory outside one. It reads the server's credential from `<dir>` at each call, and never prints it. `munus session` shows the session at its key from that file alone: its seat, its server, its turn and its unsure acts.
+
+`munus register` does not yet work against `munus serve`: the machine does not yet answer the question a first registration needs, which comes in the next alpha.
+
+## Ask the program
+
+`munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Every command answers in JSON on standard output, and in prose with `--human`.
+
+## Not in this release
+
+- No hooks: the program does not yet start, or follow, a session from an agent's own tool; that comes in a later release.
+- No production mode: a server listens on the loopback address alone, and trusts whoever holds its credential.
+- No Windows build.

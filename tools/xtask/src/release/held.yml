@@ -279,12 +279,13 @@
         {
           "env": {
             "GH_TOKEN": "${{ steps.app.outputs.token }}",
+            "PRERELEASE": "${{ fromJSON(needs.plan.outputs.names).prerelease }}",
             "SHA": "${{ github.sha }}",
             "TAG": "${{ fromJSON(needs.plan.outputs.names).tag }}"
           },
           "id": "release",
           "name": "Make the release as a draft, attach each asset it does not hold, then publish it",
-          "run": "# The bundles checked above, and the sums the signature covers.\nassets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
+          "run": "# The bundles checked above, and the sums the signature covers.\nassets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --prerelease=\"$PRERELEASE\" --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
         }
       ],
       "timeout-minutes": 15
@@ -368,7 +369,7 @@
             "npm_config_registry": "https://registry.npmjs.org/"
           },
           "name": "Stage each platform's package, then the package that chooses, for the owner's approval",
-          "run": "python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance \"$file\"; done < left.txt\n"
+          "run": "python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# npm stages no pre-release without a dist-tag, and `latest` is a\n# release's alone: the tag is the pre-release's word, or `latest`.\ntag=$(python3 -I packaging/package.py npm-tag)\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance --tag \"$tag\" \"$file\"; done < left.txt\n"
         }
       ],
       "timeout-minutes": 15
