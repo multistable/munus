@@ -38,17 +38,7 @@ pub(crate) struct Through {
 /// [`Stopped::Refused`] with `no_session` where none is kept at the key, or the one kept there is
 /// another's; and the refusals and faults of [`key`].
 pub(crate) fn through(world: &World) -> Result<Through, Stopped> {
-    through_at(world, None)
-}
-
-/// Returns the session that a leaf in `world` acts through at the key `given`, where the line
-/// gives one, else at the world's: the one kept there, where it is its own.
-///
-/// # Errors
-///
-/// As [`through`].
-pub(crate) fn through_at(world: &World, given: Option<&str>) -> Result<Through, Stopped> {
-    let key = key(world, given)?;
+    let key = key(world, None)?;
     let none = || Stopped::Refused(Box::new(Refusal::no_session(&key.text)));
     let state = state_directory(world).ok_or_else(none)?;
     let sessions = Sessions::of(&state);

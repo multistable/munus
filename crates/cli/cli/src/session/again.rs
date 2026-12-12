@@ -9,9 +9,10 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
-use super::act::{Sent, Through, send, settled, through_at, token};
+use super::act::{Sent, Through, send, settled, through, token};
 use super::acts::{RELAYED, WORLDLY};
-use super::key::KEY_LONGEST;
+use super::file::{Session, Sessions, state_directory};
+use super::key::{KEY_LONGEST, Key, key};
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
@@ -52,7 +53,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new("Sends an act whose answer was lost again, under its id, byte for byte.")?,
-        Text::new("munus again <id> [--key <key>]")?,
+        Text::new("munus again <id> [--owner <owner>]")?,
         Effect::Act,
         TIMEOUT,
     );
@@ -65,8 +66,8 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "minLength": 1,
                 "maxLength": ARGUMENT
             },
-            "key": {
-                "description": format!("The key the act is kept at, at most {KEY_LONGEST} characters: by default `MUNUS_KEY`, else the worktree's name; `owner` for an act of the space's owner, as `unsure` names it."),
+            "owner": {
+                "description": format!("The space's owner whose act it is, kept in the owner's own file while its answer is lost, as `munus rule`'s `unsure` names it, at most {KEY_LONGEST} characters; with none, the act is the session's at its key."),
                 "type": "string",
                 "minLength": 1,
                 "maxLength": KEY_LONGEST
@@ -119,22 +120,37 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, Vec::new())
 }
 
-/// Sends again the act that the session at the world's key keeps under the id `args` give.
+/// Sends again the act kept under the id `args` give: in the file of the space's owner that
+/// `--owner` names, where it names one, else in the session at the world's key.
 fn sent_again(world: &World, args: &Map<String, Value>) -> Result<wire::Receipt, Stopped> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
-    let Through {
-        sessions,
-        key,
-        session,
-    } = through_at(world, args.get("key").and_then(Value::as_str))?;
-    let kept =
-        (session.unsure.iter().find(|kept| kept.id == id).cloned()).ok_or_else(
-            || match Text::new(&crate::bound::cut(id)) {
-                Ok(id) => Stopped::Refused(Box::new(Refusal::unknown_name(&id))),
-                Err(fault) => Stopped::from(fault),
-            },
-        )?;
+    let (sessions, key, session) = if let Some(owner) = args.get("owner").and_then(Value::as_str) {
+        owned(world, owner)?
+    } else {
+        let Through {
+            sessions,
+            key,
+            session,
+        } = through(world)?;
+        (sessions, key, Some(session))
+    };
+    let kept = (session.as_ref())
+        .and_then(|session| session.unsure.iter().find(|kept| kept.id == id).cloned())
+        .ok_or_else(|| match Text::new(&crate::bound::cut(id)) {
+            Ok(id) => Stopped::Refused(Box::new(Refusal::unknown_name(&id))),
+            Err(fault) => Stopped::from(fault),
+        })?;
+    let session = session.ok_or(Error::Session)?;
     let token = token(&sessions, &session)?;
     let came = send(world, &token, &Sent::Again(kept.clone()));
     settled(world, &sessions, &key, &kept, came)
+}
+
+/// Returns the owners' files of `world`'s state directory, the key `owner`, and the owner's file
+/// kept there, where one is.
+fn owned(world: &World, owner: &str) -> Result<(Sessions, Key, Option<Session>), Stopped> {
+    let key = key(world, Some(owner))?;
+    let owners = Sessions::owners(&state_directory(world).ok_or(Error::Session)?)?;
+    let session = owners.read(key.text.as_str())?;
+    Ok((owners, key, session))
 }

@@ -2,8 +2,8 @@
 //! A session of an agent at its seat: its file in the state directory (`file`), the key it is
 //! found at (`key`), and the leaves `register`, which takes the seat and writes the file, and
 //! `session`, which reads it alone. Both run in their tree's [`crate::World`]. Beside them, `rule`:
-//! the space's owner declares a role, its act kept while unsure in a file of the owner's own at its
-//! key, never an agent's session.
+//! the space's owner declares a role, its act kept while unsure in a file of the owner's own among
+//! the owners' files, apart from every agent's session.
 //!
 //! A leaf never prints the token, and never puts it in the environment: it reads it at each call
 //! from the data directory the session names.

@@ -41,7 +41,7 @@ A fleet's setup declares its role first, as the space's owner, so that every ses
 munus rule agent --data <dir> --eligible any --scope key
 ```
 
-Without it, the first start declares its role for its own principal alone, and every other session's start is refused `not_eligible`. `munus rule` calls as the space's owner, `--owner` (`owner`, as `munus serve` names it by default). Where its answer is lost, it keeps its act in a file of the owner's own, and `munus again <id> --key owner` sends it again.
+Without it, the first start declares its role for its own principal alone, and every other session's start is refused `not_eligible`. `munus rule` calls as the space's owner, `--owner` (`owner`, as `munus serve` names it by default). Where its answer is lost, it keeps its act in a file of the owner's own, apart from every session's, and `munus again <id> --owner owner` sends it again.
 
 ## Ask the program
 

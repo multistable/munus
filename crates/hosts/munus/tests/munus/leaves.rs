@@ -307,21 +307,31 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     assert_eq!(second["fix"], wire::Reason::NotEligible.fix(), "{second}");
 }
 
-/// A `rule` made as `owner` by another principal than the space's owner is refused, and one made
-/// by the owner lands.
+/// A `rule` made as `owner` by another principal than the space's owner is refused, its act kept
+/// apart from that principal's own session, and one made by the owner lands.
 ///
-/// Scenario: a running munus owned by `owner`; `munus rule agent --data data --port <its port>
-/// --eligible any --scope key --owner ana`, then the same line as the owner.
+/// Scenario: a running munus owned by `owner`; `ana` starts a session; then `munus rule agent
+/// --data data --port <its port> --eligible any --scope key --owner ana`, then the same line as the
+/// owner.
 ///
 /// Expected behavior:
 /// - the first is refused `not_holder`, whose fix gives an act made as `owner` up: the plane
 ///   checks who makes an act as `owner` before the rule's own power;
-/// - the second prints its receipt, and no file is kept at either key.
+/// - `ana`'s session is as her start left it;
+/// - the second prints its receipt, and no owner's file is left, for `ana` or for `owner`.
 #[test]
 fn a_rule_by_another_than_the_owner_is_refused() {
     let place = Place::made("no-power");
     let (_running, port) = served(&place);
     let port = port.to_string();
+    let session =
+        |key: &str| std::fs::read(place.path().join(format!("state/sessions/{key}.json")));
+    let started = leaf(
+        &place,
+        "ana",
+        &["register", "--data", "data", "--port", &port],
+    );
+    let before = session("ana").unwrap();
 
     let other = leaf(
         &place,
@@ -330,11 +340,80 @@ fn a_rule_by_another_than_the_owner_is_refused() {
     );
     let owner = leaf(&place, "setup", &rule_of(&port, &["agent"]));
 
+    assert_eq!(started["ok"], true, "{started}");
     assert_eq!(other["error"]["reason"], "not_holder", "{other}");
     assert_eq!(other["fix"], wire::Reason::NotHolder.fix(), "{other}");
+    assert_eq!(session("ana").unwrap(), before);
     assert_eq!(owner["ok"], true, "{owner}");
     for key in ["owner", "ana"] {
-        let file = place.path().join(format!("state/sessions/{key}.json"));
+        let file = place
+            .path()
+            .join(format!("state/owners/sessions/{key}.json"));
         assert!(!file.exists(), "{}", file.display());
+    }
+}
+
+/// The words of the owner's command that a refusal's fix names, as the registry writes it, with
+/// `<role>` as `role`, `<data>` as the test's `data`, and the running munus's `port` after them,
+/// since the test's server is not at the default port.
+fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
+    let fix = refusal["fix"].as_str().unwrap();
+    let line = (fix.split('`').skip(1).step_by(2))
+        .find(|quoted| quoted.starts_with("munus rule "))
+        .unwrap_or_else(|| panic!("no `munus rule` in the fix: {fix}"));
+    let mut words: Vec<String> = (line.split_whitespace().skip(1))
+        .map(|word| match word {
+            "<role>" => role.to_owned(),
+            "<data>" => "data".to_owned(),
+            other => other.to_owned(),
+        })
+        .collect();
+    words.extend(["--port".to_owned(), port.to_owned()]);
+    words
+}
+
+/// The command each fix of the charter names, run as the registry writes it, admits the start it
+/// refused: a fix clears its refusal.
+///
+/// Scenario: a running munus whose charter is empty; `ana` starts a session, which declares `agent`
+/// for her alone; `bo`'s start is refused `not_eligible`, and `cy`'s at `--role desk`
+/// `undeclared`. Each refusal's fix names the owner's `munus rule` line: run with `<role>` filled
+/// (`agent`, then `desk`), `<data>` as `data` and the running munus's port; then each start again.
+///
+/// Expected behavior:
+/// - `bo`'s first start is refused `not_eligible` and `cy`'s `undeclared`;
+/// - each fix's command prints its receipt;
+/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`.
+#[test]
+fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
+    let place = Place::made("fixes");
+    let (_running, port) = served(&place);
+    let port = port.to_string();
+    let start = |key: &str, role: &str| {
+        let words = [
+            "register", "--data", "data", "--port", &port, "--role", role,
+        ];
+        leaf(&place, key, &words)
+    };
+    let first = start("ana", "agent");
+
+    let mut outcomes = Vec::new();
+    for (key, role, reason) in [
+        ("bo", "agent", "not_eligible"),
+        ("cy", "desk", "undeclared"),
+    ] {
+        let refused = start(key, role);
+        assert_eq!(refused["error"]["reason"], reason, "{refused}");
+        let command = fix_s_command(&refused, role, &port);
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        let ruled = leaf(&place, "setup", &words);
+        let admitted = start(key, role);
+        outcomes.push((ruled, admitted));
+    }
+
+    assert_eq!(first["ok"], true, "{first}");
+    for ((ruled, admitted), seat) in outcomes.iter().zip(["agent/bo", "desk/cy"]) {
+        assert_eq!(ruled["ok"], true, "{ruled}");
+        assert_eq!(admitted["result"]["register"]["seat"], seat, "{admitted}");
     }
 }

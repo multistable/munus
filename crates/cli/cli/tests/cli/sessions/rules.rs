@@ -1,30 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The owner's `rule`: the act of the wire's form, made as `owner` and called as the space's owner;
-//! its retry kept first in a file of the owner's own, which lives while its answer is lost and
-//! which `munus again <id> --key owner` settles; and an agent's session at the owner's key, which
-//! is never written.
+//! its retry kept first in a file of the owner's own, among the owners' files apart from every
+//! agent's session, which lives while its answer is lost and which `munus again <id> --owner owner`
+//! settles; an agent's session at the owner's name, never touched; and the same line run again
+//! after a lost answer, which sends the kept act again under its id, as a start's does.
 
-use munus_cli::session::{STATE_DIR, Sessions};
+use munus_cli::session::{STATE_DIR, Session, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, Tree, World};
 use serde_json::{Value, json};
 
 use super::acts::scripted;
 use super::{Failed, KEY, Place, answered};
 
-/// The tree of `place`, its state directory set and `MUNUS_KEY` naming `ana`, calling the server
+/// The tree of `place`, its state directory set and `MUNUS_KEY` naming `key`, calling the server
 /// once a call through the client of munus over HTTP.
-fn tree(place: &Place) -> Result<Tree, Failed> {
+fn tree_at(place: &Place, key: &'static str) -> Result<Tree, Failed> {
     let state = place.state();
     Ok(munus_cli::tree_in(World::new(
         move |name| match name {
             STATE_DIR => Some(state.clone().into_os_string()),
-            "MUNUS_KEY" => Some(KEY.into()),
+            "MUNUS_KEY" => Some(key.into()),
             _ => None,
         },
         Some(place.root().to_path_buf()),
         SystemRandom,
         SystemPlane::trying(std::num::NonZeroU32::MIN),
     ))?)
+}
+
+/// The tree of `place` at `ana`'s key.
+fn tree(place: &Place) -> Result<Tree, Failed> {
+    tree_at(place, KEY)
+}
+
+/// The owner's file of `place` at `owner`, among the owners' files, where one is kept.
+fn owners(place: &Place, owner: &str) -> Result<Option<Session>, Failed> {
+    Ok(Sessions::owners(&place.state())?.read(owner)?)
 }
 
 /// The value of the header `name` of a request `server` heard, and its body as JSON.
@@ -47,7 +58,7 @@ fn heard(server: &scripted::Scripted, name: &str) -> Result<(String, Value), Fai
 /// - it prints the receipt;
 /// - the server hears a `rule` made as `"owner"`, declaring `agent`, then `["eligible","any"]`
 ///   and `["scope","key"]`, from the principal `owner`;
-/// - no file is kept at the key `owner`, and `ana`'s session holds no act.
+/// - no owner's file is kept, and `ana`'s session holds no act.
 #[test]
 fn the_owner_s_rule_is_the_wire_s_form_made_as_the_owner() -> Result<(), Failed> {
     let place = Place::new("rule")?;
@@ -80,23 +91,24 @@ fn the_owner_s_rule_is_the_wire_s_form_made_as_the_owner() -> Result<(), Failed>
         )
     );
     assert_eq!(line["result"]["id"], act["id"], "{line}");
-    assert!(place.kept("owner")?.is_none());
+    assert!(owners(&place, "owner")?.is_none());
     assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 0);
     Ok(())
 }
 
-/// The owner's `rule` whose answer was lost is kept in a file of the owner's own, never an
-/// agent's, and `munus again <id> --key owner` lands it.
+/// The owner's `rule` whose answer was lost is kept in a file of the owner's own, and
+/// `munus again <id> --owner owner` lands it, once.
 ///
 /// Scenario: the client's scripted server, which drops the first act and answers the next with its
 /// receipt; `munus rule agent --data data --port <its port>` in a place whose `MUNUS_KEY` names
 /// `ana`; then the next action it names.
 ///
 /// Expected behavior:
-/// - the rule is refused `unsure`, and its one next action is `munus again <id> --key owner`;
-/// - the file at the key `owner` keeps the act under that id, as the space's owner, with no seat
-///   of an agent; `ana`'s session holds no act;
-/// - `munus again <id> --key owner` prints the receipt of that id, and the owner's file is gone.
+/// - the rule is refused `unsure`, and its one next action is `munus again <id> --owner owner`;
+/// - the owner's file keeps the act under that id, as the space's owner; no agent's session is
+///   kept at `owner`, and `ana`'s session holds no act;
+/// - `munus again <id> --owner owner` prints the receipt of that id; the server heard the same
+///   bytes twice and nothing more, and the owner's file is gone.
 #[test]
 fn a_rule_whose_answer_was_lost_is_kept_in_the_owner_s_own_file() -> Result<(), Failed> {
     let place = Place::new("rule-lost")?;
@@ -110,18 +122,14 @@ fn a_rule_whose_answer_was_lost_is_kept_in_the_owner_s_own_file() -> Result<(), 
         .ok_or("the rule's id")?
         .to_owned();
     let next = lost["next_actions"][0]["command"].clone();
-    let owner = place.kept("owner")?.ok_or("the owner's file")?;
-    let again = answered(&tree, &["again", &id, "--key", "owner"])?;
+    let owner = owners(&place, "owner")?.ok_or("the owner's file")?;
+    let again = answered(&tree, &["again", &id, "--owner", "owner"])?;
 
     assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
-    assert_eq!(next, json!(format!("munus again {id} --key owner")));
+    assert_eq!(next, json!(format!("munus again {id} --owner owner")));
     assert_eq!(
-        (
-            owner.principal.as_str(),
-            owner.seat.as_str(),
-            owner.hold.is_none()
-        ),
-        ("owner", "owner", true)
+        (owner.principal.as_str(), owner.hold.is_none()),
+        ("owner", true)
     );
     assert_eq!(
         owner
@@ -131,32 +139,55 @@ fn a_rule_whose_answer_was_lost_is_kept_in_the_owner_s_own_file() -> Result<(), 
             .collect::<Vec<_>>(),
         [id.as_str()]
     );
+    assert!(place.kept("owner")?.is_none());
     assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 0);
     assert_eq!(again["result"]["id"], json!(id), "{again}");
-    assert!(place.kept("owner")?.is_none());
+    let calls = [server.heard(), server.heard()];
+    assert_eq!(server.rest().len(), 0);
+    assert_eq!(calls[0].body, calls[1].body);
+    assert!(owners(&place, "owner")?.is_none());
     Ok(())
 }
 
-/// An agent's session kept at the owner's key is never written by the owner's `rule`, and nothing
-/// is sent.
+/// An agent's session at the owner's name is apart from the owner's file: the owner's `rule`, its
+/// answer lost and then settled, lands, and the session is as it was throughout.
 ///
-/// Scenario: `ana`'s session written at the key `owner` as well; `munus rule agent --data data`.
+/// Scenario: an agent registered at the key `owner`, its session written there; the client's
+/// scripted server, which drops the first act and answers the next with its receipt; `munus rule
+/// agent --data data --port <its port>`, then `munus again <id> --owner owner`.
 ///
 /// Expected behavior:
-/// - it stops with a fault of the session's file, printing no receipt;
-/// - the session at `owner` is as it was, holding no act.
+/// - the rule is refused `unsure`, the owner's file keeping its act, and the agent's session at
+///   `owner` is as it was, holding no act;
+/// - `again` prints the receipt; the agent's session is still as it was, and no owner's file is
+///   left.
 #[test]
-fn an_agent_s_session_at_the_owner_s_key_is_never_written() -> Result<(), Failed> {
+fn an_agent_s_session_at_the_owner_s_name_is_apart_from_the_owner_s_file() -> Result<(), Failed> {
     let place = Place::new("rule-agent")?;
     let mut agent = place.session(KEY);
     agent.key = "owner".to_owned();
+    agent.seat = "agent/owner".to_owned();
     Sessions::at(&place.state())?.write(&agent, &SystemRandom)?;
+    let before = place.kept("owner")?.ok_or("the agent's session")?.value();
+    let server = scripted::Scripted::start(vec![scripted::Step::Drop, scripted::Step::Receipt]);
+    let port = server.address().port().to_string();
+    let tree = tree(&place)?;
 
-    let line = answered(&tree(&place)?, &["rule", "agent", "--data", "data"]);
+    let lost = answered(&tree, &["rule", "agent", "--data", "data", "--port", &port])?;
+    let between = place.kept("owner")?.ok_or("the agent's session")?.value();
+    let owner = owners(&place, "owner")?.ok_or("the owner's file")?;
+    let id = lost["error"]["details"]["id"]
+        .as_str()
+        .ok_or("the rule's id")?
+        .to_owned();
+    let again = answered(&tree, &["again", &id, "--owner", "owner"])?;
 
-    assert!(line.is_err(), "{line:?}");
-    let kept = place.kept("owner")?.ok_or("the agent's session")?;
-    assert_eq!((kept.seat.as_str(), kept.unsure.len()), ("agent/ana", 0));
+    assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
+    assert_eq!((&between, owner.unsure.len()), (&before, 1));
+    assert_eq!(again["result"]["id"], json!(id), "{again}");
+    let after = place.kept("owner")?.ok_or("the agent's session")?;
+    assert_eq!((after.value(), after.unsure.len()), (before, 0));
+    assert!(owners(&place, "owner")?.is_none());
     Ok(())
 }
 
@@ -189,12 +220,58 @@ fn a_rule_is_sent_to_its_own_line_s_server_whatever_the_owner_s_file_keeps() -> 
     assert_eq!(second["ok"], true, "{second}");
     let (_, act) = heard(&server, "munus-principal")?;
     assert_eq!(act["declared"], json!(["agent"]));
-    let owner = place.kept("owner")?.ok_or("the owner's file")?;
+    let owner = owners(&place, "owner")?.ok_or("the owner's file")?;
     assert_eq!(owner.unsure.len(), 1);
     assert!(
         owner.unsure[0].says.contains("desk"),
         "{}",
         owner.unsure[0].says
     );
+    Ok(())
+}
+
+/// The same line run again after a lost answer sends the kept act again under its id, byte for
+/// byte, for the owner's `rule` and for a session's start alike: the step they share keeps a
+/// retry first and finds it by what the line says.
+///
+/// Scenario: the client's scripted server, which drops the first call and answers the next with
+/// its receipt; `munus rule agent --data data --port <its port>` twice. Then, at the key `once`,
+/// where no session is kept, `munus register --data data` twice, on the place's plane, which loses
+/// the answer of an act naming `once` the first time it hears its id.
+///
+/// Expected behavior:
+/// - each first run is refused `unsure`, and each second prints the receipt of the first's id;
+/// - the scripted server hears the rule twice, the same bytes, and nothing more; the place's plane
+///   is given the start once as never sent, then once again, its same bytes;
+/// - no owner's file is left, and `once`'s session holds no act.
+#[test]
+fn the_same_line_run_again_sends_the_kept_act_again_under_its_id() -> Result<(), Failed> {
+    let place = Place::new("resend")?;
+    let server = scripted::Scripted::start(vec![scripted::Step::Drop, scripted::Step::Receipt]);
+    let port = server.address().port().to_string();
+    let rule = ["rule", "agent", "--data", "data", "--port", &port];
+    let rules = tree(&place)?;
+    let starts = place.tree(&[("MUNUS_KEY", Some("once"))])?;
+    let start = ["register", "--data", "data"];
+
+    let lost = [answered(&rules, &rule)?, answered(&starts, &start)?];
+    let again = [answered(&rules, &rule)?, answered(&starts, &start)?];
+
+    for (lost, again) in lost.iter().zip(&again) {
+        assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
+        let id = &lost["error"]["details"]["id"];
+        assert!(
+            again["result"]["id"] == *id || again["result"]["register"]["hold"].is_string(),
+            "{again}"
+        );
+    }
+    let calls = [server.heard(), server.heard()];
+    assert_eq!(server.rest().len(), 0);
+    assert_eq!(calls[0].body, calls[1].body);
+    let (given, sent_again) = (place.plane.given(), place.plane.again());
+    assert_eq!((given.len(), sent_again.len()), (1, 1));
+    assert_eq!(given[0], sent_again[0]);
+    assert!(owners(&place, "owner")?.is_none());
+    assert_eq!(place.kept("once")?.ok_or("once's session")?.unsure.len(), 0);
     Ok(())
 }

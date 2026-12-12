@@ -6,17 +6,19 @@
 //! to tell the person who runs munus.
 //!
 //! The act's retry is kept before its first attempt, as every act's is ([`super::act`]): in a file
-//! of the owner's own at the key that is its principal, never an agent's session, which lives only
-//! while the act is unsure. A lost answer names `munus again <id> --key <owner>` as what follows,
-//! and the same line run again sends that retry again.
+//! of the owner's own, at its principal among the owners' files of the state directory, apart from
+//! every agent's session, so that none sits where it is kept; the file lives only while the act is
+//! unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and the same
+//! line run again sends that retry again.
 
 use std::num::NonZeroU32;
+use std::path::Path as FilePath;
 
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Receipt, Refusal, Text};
 
 use super::act::{keep, kept_first};
-use super::file::Session;
+use super::file::{Sessions, state_directory};
 use super::kept::says;
 use super::key::{KEY_LONGEST, key};
 use super::register::{Reached, option, reaching};
@@ -49,6 +51,19 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };
+
+impl Sessions {
+    /// Returns the owners' files of `state`, `state/owners/sessions`, made as [`Sessions::at`]
+    /// makes its own: each the file of a space's owner whose act's answer was lost, at the owner's
+    /// principal, apart from every agent's session, so that none sits where it is kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Session`] when it cannot be made.
+    pub fn owners(state: &FilePath) -> Result<Self, Error> {
+        Self::at(&state.join("owners"))
+    }
+}
 
 /// Returns the leaf `rule`, with how it reads its words and runs.
 ///
@@ -140,7 +155,7 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 }
 
 /// Declares the role `args` name, and gives the act's receipt; where its answer was lost, what
-/// follows is `munus again <id> --key <owner>`, which finds it in the owner's own file.
+/// follows is `munus again <id> --owner <owner>`, which finds it in the owner's own file.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let owner = option(&args, "owner", OWNER).to_owned();
     let came = ruled(tree.world(), &args).and_then(|receipt| {
@@ -151,7 +166,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         && let Some(id) = refusal.details().get("id").and_then(Value::as_str)
     {
         let again = NextAction::new(
-            Text::new(&format!("munus again {id} --key {owner}"))?,
+            Text::new(&format!("munus again {id} --owner {owner}"))?,
             Text::new("Send the owner's act again under its id")?,
         );
         return Ok(crate::answer::followed(
@@ -177,27 +192,20 @@ fn rule(args: &Map<String, Value>, id: Text) -> Act {
 }
 
 /// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.
-/// The act's retry is kept first in the owner's own file at its key, made for this line's server,
-/// space and owner, whatever another act kept there names; a file kept there that is an agent's
-/// session is never written, since an agent never declares a role.
+/// The act's retry is kept first in the owner's own file, among the owners' files apart from every
+/// agent's session, made for this line's server, space and owner, whatever another act kept there
+/// names.
 fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
     let owner = option(args, "owner", OWNER);
     let key = key(world, Some(owner))?;
     let reached = Reached::by(world, args)?;
     let file = reached.file(world, (owner, owner, OWNED), None, String::new());
-    let Reached {
-        sessions, token, ..
-    } = reached;
-    let opened = |found: Option<Session>| match found {
-        None => Ok(file.clone()),
-        Some(found) if found.seat == OWNED && found.hold.is_none() => Ok(found),
-        Some(_) => Err(Stopped::Fault(Error::Session)),
-    };
+    let owners = Sessions::owners(&state_directory(world).ok_or(Error::Session)?)?;
     let (receipt, _) = kept_first(
         world,
-        (&sessions, &key, &token),
+        (&owners, &key, &reached.token),
         says(PATH, args),
-        opened,
+        |found| Ok(found.unwrap_or_else(|| file.clone())),
         |says| {
             let act = rule(args, act_id(world.random())?);
             let kept = keep(&file, says, &act, None)?;
