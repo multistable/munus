@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# An adapter of the plane: it imports the identity seam's port, and the
+# suppliers of an issuer's tokens and keys, which enter through it alone
+# (MAP-006).
+[package]
+name = "munus-identity-oidc"
+description = "The identity seam over OIDC: tokens checked by each issuer's keys."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.2"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# A token's signature, RS256 or ES256, checked by aws-lc-rs, the provider the
+# workspace already builds for rustls, with the features rustls takes.
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+# A token's parts and a key's numbers, base64url with no padding.
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+identity.workspace = true
+# An issuer's keys, read from the address its settings pin, over rustls with
+# the platform's roots, as object_store already builds it: no proxy, no
+# redirect followed.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+# The lock each issuer's keys are held under while they are read.
+tokio = { version = "1.54.1", default-features = false, features = ["sync"] }
+
+[dev-dependencies]
+# The runtime the adapter is asked on, and the fixture issuers' servers of
+# keys on the loopback address.
+tokio = { version = "1.54.1", default-features = false, features = ["io-util", "net", "rt", "sync", "time"] }

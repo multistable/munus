@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The start: what a development server serves, made from its settings once
-//! they are read and checked (`super::settings`), or read back from the start
-//! that the leaf's result gives.
+//! The start: what a server serves, made from its settings once they are read
+//! and checked (`super::settings`), or read back from the start that the
+//! leaf's result gives.
 //!
-//! The address is [`LOOPBACK`], and nothing else: the start holds a port and
-//! no address, and the settings' check refuses any other address in
-//! development, the one mode that starts.
+//! In development the address is [`LOOPBACK`], and nothing else, since the
+//! settings' check refuses any other there; production listens where its
+//! settings say. A call's principal is known by development's identity, the
+//! development token and the principal the call states, or by the issuers of
+//! tokens that `oidc` names ([`Identity`]); production takes the second alone.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
@@ -13,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use super::Token;
-use super::settings::{Layers, Settings};
+use super::settings::{Issuer, Kind, Layers, Mode, Settings};
 use crate::Error;
 
 /// The one address a development server listens on: this machine's own, which no other machine reaches.
@@ -39,9 +41,6 @@ pub(crate) const SPACE: &str = "dev";
 
 /// The space's owner when the line names none.
 pub(crate) const OWNER: &str = "owner";
-
-/// The mode a start runs in: development, the only mode there is.
-pub(super) const MODE: &str = "development";
 
 /// What a development server takes its time from.
 ///
@@ -105,9 +104,57 @@ impl Storage {
     }
 }
 
-/// A development server's start: the one space it serves on the loopback
-/// address, its owner, its clock, where it keeps what it serves, and its
-/// development token.
+/// How a server knows a call's principal.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::Identity;
+///
+/// assert_eq!(Identity::Issuers(Vec::new()).kind(), "oidc");
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Identity {
+    /// Development's: a call carries this token, and the principal it states is believed.
+    Development(Token),
+    /// An issuer's token names it, its principal `<prefix>:<sub>`.
+    Issuers(Vec<Issuer>),
+}
+
+impl Identity {
+    /// Returns the identity's kind, as `identity.kind` takes it.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Self::Development(_) => "development",
+            Self::Issuers(_) => "oidc",
+        }
+    }
+
+    /// Writes into `value` what the identity names: the token, or the issuers.
+    pub(super) fn written(&self, value: &mut Map<String, Value>) {
+        match self {
+            Self::Development(token) => value.insert("token".to_owned(), json!(token.as_str())),
+            Self::Issuers(issuers) => value.insert("issuers".to_owned(), issued(issuers)),
+        };
+    }
+}
+
+/// Returns `issuers` as `identity.issuers` writes them.
+fn issued(issuers: &[Issuer]) -> Value {
+    let issuer = |issuer: &Issuer| {
+        json!({
+            "issuer": issuer.issuer,
+            "jwks": issuer.jwks,
+            "audience": issuer.audience,
+            "prefix": issuer.prefix,
+        })
+    };
+    Value::Array(issuers.iter().map(issuer).collect())
+}
+
+/// A server's start: its mode, the address it listens on, the one space it serves, its owner,
+/// its clock, where it keeps what it serves, and how it knows a call's principal.
 ///
 /// # Examples
 ///
@@ -123,12 +170,14 @@ impl Storage {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Serve {
+    mode: Mode,
+    address: Ipv4Addr,
     port: u16,
     clock: Clock,
     space: String,
     owner: String,
     storage: Storage,
-    token: Token,
+    identity: Identity,
 }
 
 impl Serve {
@@ -154,8 +203,9 @@ impl Serve {
         Self::of(&settings, token)
     }
 
-    /// Returns the start that `settings` give, which their check has passed, so that they are
-    /// development's, with the token that `token` makes or keeps for where it stores.
+    /// Returns the start that `settings` give, which their check has passed, with the token that
+    /// `token` makes or keeps for where it stores where its identity is development's, and the
+    /// issuers its settings name where it is `oidc`; a directory keeps its token either way.
     ///
     /// # Errors
     ///
@@ -172,51 +222,96 @@ impl Serve {
             Some("directory") => Storage::Directory(PathBuf::from(text("store.data")?)),
             Some(_) | None => Storage::Memory,
         };
-        let token = token(&storage)?;
+        let identity = match (settings.text("identity.kind"), &storage) {
+            (Some("oidc"), Storage::Memory) => Identity::Issuers(settings.issuers()),
+            // A directory keeps its token whatever the identity, as the lock of its file orders
+            // the starts on it; with an issuer's identity, it lets no call in, and the start
+            // names it nowhere.
+            (Some("oidc"), Storage::Directory(_)) => {
+                token(&storage)?;
+                Identity::Issuers(settings.issuers())
+            }
+            (Some(_) | None, _) => Identity::Development(token(&storage)?),
+        };
         Ok(Self {
+            mode: settings.mode(),
+            address: settings.address(),
             port: settings.port(),
             clock,
             space: text("space")?,
             owner: text("owner")?,
             storage,
-            token,
+            identity,
         })
     }
 
     /// Returns the start that `start`, the leaf's result under `serve`, gives, with `token`, the
-    /// token its run made or kept.
+    /// token its run made or kept where its identity is development's.
     ///
     /// # Errors
     ///
     /// [`Error::Json`] where `start` is not of the result's shape, which the leaf's run never
     /// gives: a fault of the program.
-    pub(super) fn shown(start: &Value, token: Token) -> Result<Self, Error> {
+    pub(super) fn shown(start: &Value, token: Option<Token>) -> Result<Self, Error> {
         let text = |key: &str| {
             (start.get(key).and_then(Value::as_str))
                 .map(str::to_owned)
                 .ok_or(Error::Json)
         };
-        let port = (text("api")?.rsplit_once(':'))
-            .and_then(|(_, port)| port.parse::<u16>().ok())
+        let api = text("api")?;
+        let (address, port) = (api.strip_prefix("http://"))
+            .and_then(|at| at.parse::<SocketAddrV4>().ok())
+            .map(|at| (*at.ip(), at.port()))
             .ok_or(Error::Json)?;
+        let mode = match text("mode")?.as_str() {
+            "production" => Mode::Production,
+            _ => Mode::Development,
+        };
+        let identity = match (token, start.get("issuers")) {
+            (Some(token), _) => Identity::Development(token),
+            (None, Some(issuers)) => Identity::Issuers(
+                (Kind::Issuers.value(issuers).ok_or(Error::Json)?.as_array())
+                    .map_or_else(Vec::new, |issuers| {
+                        issuers.iter().filter_map(Issuer::read).collect()
+                    }),
+            ),
+            (None, None) => return Err(Error::Json),
+        };
         let storage = match text("storage")?.as_str() {
             "directory" => Storage::Directory(PathBuf::from(text("data")?)),
             _ => Storage::Memory,
         };
         Ok(Self {
+            mode,
+            address,
             port,
             clock: Clock::named(&text("clock")?).ok_or(Error::Json)?,
             space: text("space")?,
             owner: text("owner")?,
             storage,
-            token,
+            identity,
         })
     }
 
-    /// Returns the address served: the loopback address, at the start's port.
+    /// Returns the mode it runs in.
+    #[must_use]
+    pub const fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// Returns the address served: the loopback address in development, at the start's port.
     #[must_use]
     pub const fn address(&self) -> SocketAddrV4 {
-        SocketAddrV4::new(LOOPBACK, self.port)
+        SocketAddrV4::new(self.address, self.port)
+    }
+
+    /// Returns the same start, listening at `port`.
+    #[must_use]
+    pub(super) fn at(&self, port: u16) -> Self {
+        Self {
+            port,
+            ..self.clone()
+        }
     }
 
     /// Returns what the server takes its time from.
@@ -243,30 +338,30 @@ impl Serve {
         &self.storage
     }
 
-    /// Returns the development token that every call but a health check carries.
+    /// Returns how it knows a call's principal.
     #[must_use]
-    pub const fn token(&self) -> &Token {
-        &self.token
+    pub const fn identity(&self) -> &Identity {
+        &self.identity
     }
 
     /// Returns the start as a value: its mode, its address, its space and owner, where it keeps
-    /// what it serves, its clock and its token, in that order.
+    /// what it serves, its clock and its token or its issuers, in that order.
     pub(super) fn value(&self) -> Value {
         let mut value = Map::new();
-        value.insert("mode".to_owned(), json!(MODE));
-        value.insert("api".to_owned(), json!(api(self.port)));
+        value.insert("mode".to_owned(), json!(self.mode.word()));
+        value.insert("api".to_owned(), json!(api(self.address())));
         value.insert("space".to_owned(), json!(self.space));
         value.insert("owner".to_owned(), json!(self.owner));
         stored(&mut value, &self.storage);
         value.insert("clock".to_owned(), json!(self.clock.name()));
-        value.insert("token".to_owned(), json!(self.token.as_str()));
+        self.identity.written(&mut value);
         Value::Object(value)
     }
 }
 
-/// Returns the address of the API at `port` of the loopback address, as a client calls it.
-pub(super) fn api(port: u16) -> String {
-    format!("http://{}", SocketAddrV4::new(LOOPBACK, port))
+/// Returns the address of the API at `address`, as a client calls it on this machine.
+pub(super) fn api(address: SocketAddrV4) -> String {
+    format!("http://{address}")
 }
 
 /// Writes into `value` where `storage` keeps what is served: `storage`, and the directory as `data`.
@@ -291,16 +386,17 @@ pub(super) fn result() -> Value {
             "serve": {
                 "type": "object",
                 "properties": {
-                    "mode": { "const": MODE },
-                    "api": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:[0-9]{1,5}$" },
+                    "mode": { "enum": super::settings::MODES },
+                    "api": { "type": "string", "pattern": "^http://[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$" },
                     "space": text,
                     "owner": text,
                     "storage": { "enum": ["memory", "directory"] },
                     "data": text,
                     "clock": { "enum": Clock::NAMES },
-                    "token": { "type": "string", "pattern": Token::PATTERN }
+                    "token": { "type": "string", "pattern": Token::PATTERN },
+                    "issuers": Kind::Issuers.schema()
                 },
-                "required": ["mode", "api", "space", "owner", "storage", "clock", "token"]
+                "required": ["mode", "api", "space", "owner", "storage", "clock"]
             }
         },
         "required": ["serve"]

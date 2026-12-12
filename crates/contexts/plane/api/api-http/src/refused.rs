@@ -9,7 +9,7 @@
 //! `transient`, as a wait the server holds no room for, `busy`; a fault 500.
 
 use hyper::StatusCode;
-use machine::Failed;
+use machine::{Check, Failed, Unidentified};
 use wire::{Refusal, Text};
 
 use crate::bounds::{ECHO, SAID, cut};
@@ -19,8 +19,12 @@ use crate::bounds::{ECHO, SAID, cut};
 pub(crate) enum Refused {
     /// The call names another host than this machine's loopback address.
     ForeignHost,
-    /// The call carries no token, or another than the server's.
+    /// The call carries no token, or another than the server's development token.
     Unauthenticated,
+    /// The call's token failed this check of the identity seam's.
+    Token(Check),
+    /// The keys of the issuer whose `iss` this is could not be read.
+    Keys(String),
     /// No route has the call's path, written as it came.
     UnknownRoute(String),
     /// The route takes another method than the call's, written as it came.
@@ -58,13 +62,13 @@ impl Refused {
     pub(crate) const fn status(&self) -> StatusCode {
         match self {
             Self::ForeignHost => StatusCode::MISDIRECTED_REQUEST,
-            Self::Unauthenticated => StatusCode::UNAUTHORIZED,
+            Self::Unauthenticated | Self::Token(_) => StatusCode::UNAUTHORIZED,
             Self::UnknownRoute(_) | Self::UnknownSpace(_) => StatusCode::NOT_FOUND,
             Self::WrongMethod { .. } => StatusCode::METHOD_NOT_ALLOWED,
             Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Malformed(_) => StatusCode::BAD_REQUEST,
             Self::NotBuilt(_) => StatusCode::NOT_IMPLEMENTED,
-            Self::Unavailable | Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::Busy | Self::Keys(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Fault => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Plane { .. } => StatusCode::CONFLICT,
         }
@@ -76,6 +80,8 @@ impl Refused {
         let refusal = match self {
             Self::ForeignHost => Refusal::foreign_host(),
             Self::Unauthenticated => Refusal::unauthenticated(),
+            Self::Token(check) => echoed(check.word(), ECHO, Refusal::token_refused),
+            Self::Keys(issuer) => echoed(&issuer, ECHO, Refusal::keys_unavailable),
             Self::UnknownRoute(path) => echoed(&path, ECHO, Refusal::unknown_route),
             Self::WrongMethod { method, .. } => echoed(&method, ECHO, Refusal::wrong_method),
             Self::TooLarge(bound) => echoed(&bound.to_string(), ECHO, Refusal::too_large),
@@ -88,6 +94,19 @@ impl Refused {
             Self::Plane { refusal, rule } => return (*refusal, rule),
         };
         (refusal, None)
+    }
+}
+
+impl Refused {
+    /// Returns the refusal of a call the identity seam found no principal for, where its route
+    /// needs one: a principal stated wrong in development is the call's form, as `malformed`.
+    pub(crate) fn unidentified(unidentified: Unidentified) -> Self {
+        match unidentified {
+            Unidentified::Unauthenticated => Self::Unauthenticated,
+            Unidentified::Unstated(said) => Self::Malformed(said),
+            Unidentified::Refused(check) => Self::Token(check),
+            Unidentified::Unavailable(issuer) => Self::Keys(issuer),
+        }
     }
 }
 

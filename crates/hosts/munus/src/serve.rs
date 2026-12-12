@@ -4,9 +4,10 @@
 //! one machine for the one space, made where it is new; the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
-//! call's, said once and then counted while it repeats ([`repeats`]); and `api-http` on
-//! `127.0.0.1` at the start's port, on a runtime of tokio's on several threads, until `SIGINT` or
-//! `SIGTERM`. On the system's clock, a data directory that keeps a time ahead of it is refused
+//! call's, said once and then counted while it repeats ([`repeats`]); the identity seam the
+//! start names, development's over its token or the OIDC adapter over its issuers; and `api-http`
+//! in the start's mode, at its address and port, on a runtime of tokio's on several threads, until
+//! `SIGINT` or `SIGTERM`. On the system's clock, a data directory that keeps a time ahead of it is refused
 //! ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
@@ -26,12 +27,14 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use api_http::{Clock, HeldClock, Mode, Server, Token};
-use cli::serve::{Event, Logs, Serve, Serving, Storage, Why};
+use api_http::{Clock, HeldClock, Mode, Server};
+use cli::serve::settings::Mode as Moded;
+use cli::serve::{Event, Identity, Logs, Serve, Serving, Storage, Why};
 use cli::{Error, Unstarted};
+use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
-use machine::{Failed, Machine, Setting};
+use machine::{Development, Failed, Machine, Setting};
 use store::{Anchor, Ledger};
 use store_embedded::Embedded;
 use tokio::net::TcpListener;
@@ -203,9 +206,13 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         (&space, &repeats),
     );
     let clock = held.map_or(Clock::System, Clock::Held);
-    let token = Token::new(start.token().as_str());
+    let identity = identified(start.identity()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+    let mode = match start.mode() {
+        Moded::Development => Mode::Development,
+        Moded::Production => Mode::Production,
+    };
     let telling = Arc::clone(&repeats);
-    let server = Server::new(listener, machine, token, Mode::Development, clock)
+    let server = Server::new(listener, machine, identity, mode, clock)
         .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
     Ok(Box::new(Listening {
         runtime,
@@ -244,6 +251,30 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
 /// Returns why a start did not come to listen where its bind failed as `kind` says: another
 /// program at the port, which another port clears; or a refusal of the system's own, which no port
 /// named is sure to clear.
+/// Returns the identity seam's adapter that `identity` names: development's, over its token; or
+/// the OIDC adapter over its issuers, on the system's clock.
+///
+/// # Errors
+///
+/// The adapter's words where it cannot be made: an address of keys it cannot read, which the
+/// settings' check has refused before, or a client it could not make.
+fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String> {
+    Ok(match identity {
+        Identity::Development(token) => Arc::new(Development::new(token.as_str())),
+        Identity::Issuers(issuers) => {
+            let issuers = (issuers.iter())
+                .map(|issuer| Issuer {
+                    issuer: issuer.issuer.clone(),
+                    jwks: issuer.jwks.clone(),
+                    audience: issuer.audience.clone(),
+                    prefix: issuer.prefix.clone(),
+                })
+                .collect();
+            Arc::new(Oidc::new(issuers, Box::new(clock::seconds))?)
+        }
+    })
+}
+
 fn unlistened(kind: ErrorKind) -> Unstarted {
     if kind == ErrorKind::AddrInUse {
         Unstarted::Taken

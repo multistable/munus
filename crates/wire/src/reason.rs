@@ -129,6 +129,10 @@ pub enum Reason {
     NoPower,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
+    /// The server did not take the call's token as one that an issuer it trusts made for it.
+    TokenRefused,
+    /// The keys of the token's issuer could not be read, so the server could not check the call's token.
+    KeysUnavailable,
 }
 
 impl Reason {
@@ -185,6 +189,8 @@ impl Reason {
         Self::Undeclared,
         Self::NoPower,
         Self::SettingsRefused,
+        Self::TokenRefused,
+        Self::KeysUnavailable,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -241,6 +247,8 @@ impl Reason {
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
             Self::SettingsRefused => "settings_refused",
+            Self::TokenRefused => "token_refused",
+            Self::KeysUnavailable => "keys_unavailable",
         }
     }
 }
@@ -358,6 +366,8 @@ mod tests {
             Reason::SettingsRefused => {
                 Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
             }
+            Reason::TokenRefused => Refusal::token_refused(&text("audience")),
+            Reason::KeysUnavailable => Refusal::keys_unavailable(&text("platform")),
         }
     }
 
@@ -506,6 +516,8 @@ mod tests {
                 ("undeclared", Code::Refused),
                 ("no_power", Code::Refused),
                 ("settings_refused", Code::Generic),
+                ("token_refused", Code::Unauthenticated),
+                ("keys_unavailable", Code::Transient),
             ]
         );
     }

@@ -23,6 +23,43 @@ impl Refusal {
         Self::new(Reason::Unauthenticated, &[])
     }
 
+    /// Returns the refusal of a call whose token the server did not take as one that an issuer it
+    /// trusts made for it; it declares `check`, the check the token failed, and nothing of the
+    /// token.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::token_refused(&Text::new("audience")?);
+    /// assert_eq!(refusal.code(), Code::Unauthenticated);
+    /// assert_eq!(refusal.details()["check"], "audience");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn token_refused(check: &Text) -> Self {
+        Self::new(Reason::TokenRefused, &[check])
+    }
+
+    /// Returns the refusal of a call whose token's issuer's keys could not be read; it declares
+    /// `issuer`, that issuer's `iss` as the server's settings name it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::keys_unavailable(&Text::new("https://issuer.example")?);
+    /// assert_eq!(refusal.code(), Code::Transient);
+    /// assert_eq!(refusal.details()["issuer"], "https://issuer.example");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn keys_unavailable(issuer: &Text) -> Self {
+        Self::new(Reason::KeysUnavailable, &[issuer])
+    }
+
     /// Returns the refusal of a call that named a host other than `127.0.0.1` or `localhost`; it declares no key.
     ///
     /// # Examples

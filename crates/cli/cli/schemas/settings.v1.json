@@ -10,7 +10,7 @@
         "development",
         "production"
       ],
-      "description": "How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since the identity it needs, an issuer of tokens, is not built yet.",
+      "description": "How the server runs: `development`, on this machine alone; or `production`, which listens where `listen.address` says and knows each call's principal from an issuer's token alone.",
       "default": "development"
     },
     "space": {
@@ -82,10 +82,50 @@
         "kind": {
           "type": "string",
           "enum": [
-            "development"
+            "development",
+            "oidc"
           ],
-          "description": "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows.",
+          "description": "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows; or `oidc`, from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`.",
           "default": "development"
+        },
+        "issuers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "issuer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "jwks": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "audience": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "prefix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9-]*$"
+              }
+            },
+            "required": [
+              "issuer",
+              "jwks",
+              "audience",
+              "prefix"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; and the `prefix` its subjects are named under, of its own."
         }
       },
       "additionalProperties": false

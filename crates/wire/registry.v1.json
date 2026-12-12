@@ -432,6 +432,26 @@
         "source": "Where its value came from: `default`, `mode`, `file`, `environment` or `flag`.",
         "change": "The change that the setting needs."
       }
+    },
+    {
+      "name": "token_refused",
+      "code": "unauthenticated",
+      "message": "The server did not take the call's token as one that an issuer it trusts made for it.",
+      "causes": "The call carries no `Bearer` token, or one that is no JWS (`form`); its header names another algorithm than RS256 and ES256 (`algorithm`); its claims lack `iss`, `sub`, `aud`, `exp` or `iat` (`claims`); its `iss` names no issuer of the server's settings (`issuer`), or its `kid` no key that the issuer publishes (`key`); its signature is not that key's (`signature`); its `aud` is not the audience the settings require of that issuer (`audience`); it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds (`expired`, `early`, `issued`); or the call states another principal in `munus-principal` than its token's (`principal`).",
+      "fix": "Make the call again with a new token from an issuer that the server trusts, minted for the audience its settings name, as `authorization: Bearer <token>`, stating no other principal; `check` names the test it failed.",
+      "details": {
+        "check": "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued` or `principal`."
+      }
+    },
+    {
+      "name": "keys_unavailable",
+      "code": "transient",
+      "message": "The keys of the token's issuer could not be read, so the server could not check the call's token.",
+      "causes": "The address that the server's settings pin for the issuer's keys did not answer within five seconds, answered another status than 200 or a redirect, or gave no key set of at most 64 KiB; and the server has read no keys there since it started, or the last it read are an hour old. It reads them again at most once a minute.",
+      "fix": "Make the same call again after a minute, unchanged; if it is refused again, tell the person who runs the server that it cannot read the keys of the issuer that `issuer` names.",
+      "details": {
+        "issuer": "The `iss` of the issuer whose keys could not be read, as the server's settings name it."
+      }
     }
   ]
 }

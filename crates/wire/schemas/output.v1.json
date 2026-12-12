@@ -1334,6 +1334,66 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "token_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "unauthenticated"
+              },
+              "details": {
+                "properties": {
+                  "check": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "check"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "keys_unavailable"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              },
+              "details": {
+                "properties": {
+                  "issuer": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "issuer"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -1610,6 +1670,16 @@
           "type": "string",
           "const": "settings_refused",
           "description": "The start's settings hold a value that its mode does not serve, or that no setting takes."
+        },
+        {
+          "type": "string",
+          "const": "token_refused",
+          "description": "The server did not take the call's token as one that an issuer it trusts made for it."
+        },
+        {
+          "type": "string",
+          "const": "keys_unavailable",
+          "description": "The keys of the token's issuer could not be read, so the server could not check the call's token."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

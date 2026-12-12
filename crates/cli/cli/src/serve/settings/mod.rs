@@ -24,12 +24,15 @@ mod table;
 mod tests;
 
 use std::ffi::OsString;
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 use wire::{Refusal, Text};
 
-pub use table::{CLOCKS, IDENTITIES, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting};
+pub use table::{
+    CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
+};
 
 /// The mode a server runs in.
 ///
@@ -42,7 +45,8 @@ pub use table::{CLOCKS, IDENTITIES, Kind, LOOPBACK, Line, MODES, SETTINGS, STORE
 pub enum Mode {
     /// On this machine alone, believing the principal each call states.
     Development,
-    /// For a cluster: refused at every start of this version, which builds none of what it needs.
+    /// For a cluster: listening where its settings say, each call's principal named by an
+    /// issuer's token.
     Production,
 }
 
@@ -54,6 +58,48 @@ impl Mode {
             Self::Development => "development",
             Self::Production => "production",
         }
+    }
+}
+
+/// An issuer whose tokens a server takes, as `identity.issuers` names it.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::settings::Issuer;
+///
+/// let issuer = Issuer {
+///     issuer: "reveal-platform".to_owned(),
+///     jwks: "https://api.example/auth/jwks.json".to_owned(),
+///     audience: "munus-dev".to_owned(),
+///     prefix: "cs".to_owned(),
+/// };
+/// assert_eq!(issuer.prefix, "cs");
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issuer {
+    /// Its `iss`, which a token names exactly.
+    pub issuer: String,
+    /// The address of its keys.
+    pub jwks: String,
+    /// The audience its tokens must name.
+    pub audience: String,
+    /// The prefix its subjects are named under.
+    pub prefix: String,
+}
+
+impl Issuer {
+    /// Returns the issuer that `value`, a table of `identity.issuers`, names, where it names
+    /// each of its four.
+    #[must_use]
+    pub fn read(value: &Value) -> Option<Self> {
+        let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
+        Some(Self {
+            issuer: text("issuer")?,
+            jwks: text("jwks")?,
+            audience: text("audience")?,
+            prefix: text("prefix")?,
+        })
     }
 }
 
@@ -188,6 +234,24 @@ impl Settings {
         }
     }
 
+    /// Returns the address the settings listen on.
+    #[must_use]
+    pub fn address(&self) -> Ipv4Addr {
+        (self
+            .text("listen.address")
+            .and_then(|text| text.parse().ok()))
+        .unwrap_or(Ipv4Addr::LOCALHOST)
+    }
+
+    /// Returns the issuers that `identity.issuers` names, in its order; none where it names none.
+    #[must_use]
+    pub fn issuers(&self) -> Vec<Issuer> {
+        let Some(Value::Array(issuers)) = self.value("identity.issuers") else {
+            return Vec::new();
+        };
+        issuers.iter().filter_map(Issuer::read).collect()
+    }
+
     /// Returns the port the settings listen on.
     #[must_use]
     pub fn port(&self) -> u16 {
@@ -197,8 +261,10 @@ impl Settings {
     }
 
     /// Checks the whole against its mode, each rule in the table's order: development listens on
-    /// `127.0.0.1` alone; a store in a directory names it, and one in memory names none; and
-    /// production takes no held clock, no store in memory and no development identity.
+    /// `127.0.0.1` alone; a store in a directory names it, and one in memory names none;
+    /// production takes no held clock, no store in memory and no development identity; `oidc`
+    /// names its issuers, and development's identity none; no two issuers share a prefix or an
+    /// `iss`; and each issuer's keys are read over `https`, or `http` on this machine.
     ///
     /// # Errors
     ///
@@ -231,7 +297,7 @@ impl Settings {
 }
 
 /// Returns each rule's refusal where the settings break it, in the order they are checked.
-fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
+fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 8] {
     let at = |path: &str, change: &str| {
         let source = settings.source(path).unwrap_or(Source::Default);
         Some(refused(path, source, change))
@@ -239,6 +305,7 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
     let production = settings.mode() == Mode::Production;
     let store = settings.text("store.kind");
     let data = settings.value("store.data").is_some();
+    let issuers = settings.issuers();
     [
         (settings.mode() == Mode::Development && settings.text("listen.address") != Some(LOOPBACK))
             .then(|| at("listen.address", "Set it to `127.0.0.1`, or remove it: development listens on this machine's loopback address alone, which no other machine reaches."))
@@ -261,9 +328,67 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
             .then(|| at("store.kind", "Keep the store in a directory, or serve in development: a store in memory loses all it holds at a stop, which development alone allows."))
             .flatten(),
         (production && settings.text("identity.kind") == Some("development"))
-            .then(|| at("identity.kind", "Serve in development: production knows each call's principal through an identity issuer, which this version of munus does not build, and development's identity believes the principal a call states."))
+            .then(|| at("identity.kind", "Set it to `oidc`, naming the issuers in `identity.issuers`, or serve in development: development's identity believes the principal a call states, which production never does."))
             .flatten(),
+        match (settings.text("identity.kind"), issuers.is_empty()) {
+            (Some("oidc"), true) => at(
+                "identity.issuers",
+                "Name the issuers whose tokens `oidc` takes, each a table `[[identity.issuers]]` of `issuer`, `jwks`, `audience` and `prefix`, or set `identity.kind` to `development`.",
+            ),
+            (Some("development"), false) => at(
+                "identity.issuers",
+                "Remove it, or set `identity.kind` to `oidc`: development's identity reads no issuer.",
+            ),
+            _ => None,
+        },
+        twice(&issuers).and_then(|change| at("identity.issuers", &change)),
+        unpinned(&issuers).and_then(|change| at("identity.issuers", &change)),
     ]
+}
+
+/// Returns the change that `issuers` need where two share a prefix, whose subjects would then
+/// name one principal, or an `iss`, whose tokens would then have two prefixes.
+fn twice(issuers: &[Issuer]) -> Option<String> {
+    let mut seen: Vec<&Issuer> = Vec::new();
+    for issuer in issuers {
+        if seen.iter().any(|other| other.prefix == issuer.prefix) {
+            return Some(format!(
+                "Give each issuer a prefix of its own: `{}` is given twice, and the subjects of its two issuers would name one principal.",
+                issuer.prefix
+            ));
+        }
+        if seen.iter().any(|other| other.issuer == issuer.issuer) {
+            return Some(format!(
+                "Name each issuer once: `{}` is named twice, and its tokens would have two prefixes.",
+                issuer.issuer
+            ));
+        }
+        seen.push(issuer);
+    }
+    None
+}
+
+/// Returns the change that the first of `issuers` whose keys' address is not pinned needs: an
+/// address in `https`, or in `http` on this machine's loopback, with no user or password in it.
+fn unpinned(issuers: &[Issuer]) -> Option<String> {
+    let pinned = |jwks: &str| {
+        url::Url::parse(jwks).is_ok_and(|address| {
+            let plain = match address.host() {
+                Some(url::Host::Ipv4(ip)) => ip == Ipv4Addr::LOCALHOST,
+                Some(url::Host::Domain(name)) => name == "localhost",
+                Some(url::Host::Ipv6(_)) | None => false,
+            };
+            let scheme = address.scheme() == "https" && address.host().is_some()
+                || address.scheme() == "http" && plain;
+            scheme && address.username().is_empty() && address.password().is_none()
+        })
+    };
+    (issuers.iter().find(|issuer| !pinned(&issuer.jwks))).map(|issuer| {
+        format!(
+            "Give the issuer `{}` a `jwks` address in `https`, or in `http` on `127.0.0.1` or `localhost`, with no user or password: keys read in plain HTTP from another machine could be anyone's.",
+            issuer.issuer
+        )
+    })
 }
 
 /// Returns the value of `setting`, and its source, from the layers over its default: production's

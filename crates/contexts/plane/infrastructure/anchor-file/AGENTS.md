@@ -1,5 +1,5 @@
 <!-- begin generated line -->
-The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.
+The anchor as a file: the store port's anchor in one file outside what a backup restores, written whole.
 <!-- end generated line -->
 The crate `anchor-file`, an adapter of the plane with no supplier: it imports `store` and `kernel`, and reaches the file system through `std` alone.
 
