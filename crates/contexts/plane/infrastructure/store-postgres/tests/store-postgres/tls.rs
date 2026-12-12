@@ -5,9 +5,9 @@
 //! handshake with its certificate, and relays what follows to that Postgres. The tests' Postgres
 //! itself speaks no TLS, so it is the server that speaks none.
 //!
-//! The suite's places are opened through the server whose certificate the bundle signs
-//! ([`Fixture::verified`]), so that every clause runs over TLS; the store's other tests, the kill
-//! harness's among them, connect without it. Each test, and each factory of the suite, makes a
+//! A step's clauses of the suite run over TLS here in every run, through the server whose
+//! certificate the bundle signs ([`Fixture::verified`]); the whole suite runs so where
+//! `MUNUS_TEST_POSTGRES_TLS` is set (`factory::TLS`). Each test, and each factory over TLS, makes a
 //! fixture of its own.
 
 use std::net::SocketAddr;
@@ -24,7 +24,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_postgres::config::Host;
 use tokio_rustls::TlsAcceptor;
 
-use crate::factory::{connected, emptied, named, runtime, url};
+use crate::factory::{Schemas, connected, emptied, named, runtime, url};
 
 /// A connection's request for TLS: its length, 8, then the code 80877103.
 const SSL_REQUEST: [u8; 8] = [0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f];
@@ -267,4 +267,32 @@ fn a_bundle_that_cannot_be_read_or_holds_no_certificate_is_refused() {
             }
         }
     });
+}
+
+/// A step's clauses of the storage suite hold over TLS, as they do without it.
+///
+/// Scenario: three clauses of the suite's group of a step, each on a factory whose places are
+/// opened over TLS through the server whose certificate the fixture's CA signed for `127.0.0.1`:
+/// spaces are ordered apart, a step lands whole or not at all, and a commit on a moved head is
+/// refused.
+///
+/// Expected behavior:
+/// - each holds.
+#[test]
+fn a_step_s_clauses_hold_over_tls() {
+    use store_suite::Ran;
+    use store_suite::ledger::{self, Clause};
+
+    for (count, clause) in [
+        Clause::SpacesAreOrderedApart,
+        Clause::AStepLandsWholeOrNotAtAll,
+        Clause::ACommitOnAMovedHeadIsRefused,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let factory = Schemas::over_tls(format!("tls step {count}"));
+        let ran = runtime().block_on(ledger::run(clause, &factory));
+        assert_eq!(ran, Ok(Ran::Held), "{clause:?}");
+    }
 }
