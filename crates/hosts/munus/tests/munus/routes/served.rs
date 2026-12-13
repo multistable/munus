@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use api_http::{Bounds, Clock as Clocked, Mode, Server, Token, Unserved};
+use api_http::{Bounds, Clock as Clocked, Mode, Server, Unserved};
 use client::Client;
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
@@ -173,7 +173,7 @@ impl World {
                 Server::new(
                     listener,
                     serving,
-                    Token::new(TOKEN),
+                    std::sync::Arc::new(machine::Development::new(TOKEN)),
                     Mode::Development,
                     Clocked::System,
                 )

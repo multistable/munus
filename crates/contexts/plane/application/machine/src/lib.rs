@@ -29,6 +29,12 @@
 //! ([`Heard`]), and [`Machine::viewed`] and [`Machine::waited`] read and wait so.
 //! A question it has not built stops the act as not built, and writes nothing. [`spell`] holds how
 //! it spells what the store holds, an entry and a fact, as bytes.
+//!
+//! The identity seam's port is the machine's to give the edge, which imports the application
+//! alone: [`Identity`], what a call presents to it ([`Presented`]) and what it answers
+//! ([`Identified`], [`Unidentified`], [`Check`]), and development's adapter ([`Development`]). The
+//! host chooses the adapter, and the edge asks it before any call reaches the machine, which takes
+//! the principal it names.
 
 mod admit;
 mod answer;
@@ -45,6 +51,9 @@ pub mod speak;
 pub mod spell;
 pub mod wait;
 
+pub use identity::{
+    Check, Development, Identified, Identifying, Identity, Presented, Unidentified,
+};
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::Shown;
 pub use ring::{Rung, Unreplied};

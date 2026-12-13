@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use toml::de::{DeTable, DeValue};
 use wire::Refusal;
 
@@ -94,19 +94,23 @@ fn walked(
     Ok(())
 }
 
-/// Returns a TOML value as JSON where it is a text or an integer, the two kinds a setting takes;
-/// none for any other.
+/// Returns a TOML value as JSON where it is a text or an integer, the two kinds a setting takes,
+/// or a list or a table of them, as the issuers are; none for any other.
 fn valued(value: &DeValue<'_>) -> Option<Value> {
     match value {
         DeValue::String(text) => Some(Value::from(text.as_ref())),
         DeValue::Integer(number) => i64::from_str_radix(number.as_str(), number.radix())
             .ok()
             .map(Value::from),
-        DeValue::Float(_)
-        | DeValue::Boolean(_)
-        | DeValue::Datetime(_)
-        | DeValue::Array(_)
-        | DeValue::Table(_) => None,
+        DeValue::Array(values) => (values.iter())
+            .map(|value| valued(value.get_ref()))
+            .collect::<Option<Vec<Value>>>()
+            .map(Value::Array),
+        DeValue::Table(table) => (table.iter())
+            .map(|(key, value)| Some((key.get_ref().to_string(), valued(value.get_ref())?)))
+            .collect::<Option<Map<String, Value>>>()
+            .map(Value::Object),
+        DeValue::Float(_) | DeValue::Boolean(_) | DeValue::Datetime(_) => None,
     }
 }
 

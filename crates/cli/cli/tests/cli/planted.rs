@@ -8,7 +8,9 @@ use munus_cli::{Command, Ran, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
-use crate::census::{CHECKS, Given, census, run};
+use crate::census::{CHECKS, Given, census, census_of, run};
+
+mod next_actions;
 
 /// What a test or a helper of it gives back when a step fails.
 pub type Failed = Box<dyn std::error::Error>;
@@ -102,31 +104,145 @@ fn changed(
     with(again)
 }
 
-/// Returns the checks that find the leaf at `path` of `tree`, each once, in the census's order.
+/// Returns the checks that find the leaf at `path` of `tree`, each once, in the census's order:
+/// the census of that leaf alone, which finds of it what the whole census finds.
 fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
-    let mut checks: Vec<&str> = census(tree)
+    let mut checks: Vec<&str> = census_of(tree, |leaf| leaf == path)
         .into_iter()
-        .filter(|finding| finding.leaf == path)
         .map(|finding| finding.check)
         .collect();
     checks.dedup();
     checks
 }
 
-/// The program's tree passes every check of the census.
+/// The parts the census of the program's tree runs in, each a test of its own, so that each takes
+/// a share of the time.
+const PARTS: usize = 5;
+
+/// Whether the leaf at `path` is in the census's part `part` of `tree`: its place in the tree's
+/// order is `part` past a multiple of [`PARTS`].
+fn in_part(tree: &Tree, path: &str, part: usize) -> bool {
+    (tree.commands().iter())
+        .position(|command| command.leaf().path.as_str() == path)
+        .is_some_and(|place| place % PARTS == part)
+}
+
+/// Returns what the census finds of the program's tree's part `part`, in a world of the test's
+/// own whose plane answers a take with no server, run through the outermost writer, `cli::run`.
+fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
+    let tree = crate::sessions::census_tree()?;
+    Ok(census_of(&tree, |path| in_part(&tree, path, part)))
+}
+
+/// The census's parts take each leaf of the program's tree once, and the census has fourteen
+/// checks: so that the parts, each finding nothing, are the whole census finding nothing.
 ///
-/// Scenario: the census of the program's own tree, in a world of the test's own whose plane answers
-/// a take with no server, run through the outermost writer, `cli::run`.
+/// Scenario: the program's tree, each of its leaves read against each of the [`PARTS`] parts.
 ///
 /// Expected behavior:
-/// - the census finds nothing, `register` and `session` run in a world of the test's own with no
-///   server;
-/// - it has fourteen checks.
+/// - each leaf is in one part, and no other;
+/// - each part holds a leaf;
+/// - the census has fourteen checks.
 #[test]
-fn the_program_s_tree_passes_every_check() -> Result<(), Failed> {
-    let findings = census(&crate::sessions::census_tree()?);
-    assert!(findings.is_empty(), "{findings:#?}");
+fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed> {
+    let tree = crate::sessions::census_tree()?;
+    let paths: Vec<&str> = (tree.commands().iter())
+        .map(|command| command.leaf().path.as_str())
+        .collect();
+
+    for path in &paths {
+        let parts = (0..PARTS)
+            .filter(|part| in_part(&tree, path, *part))
+            .count();
+        assert_eq!(parts, 1, "{path}");
+    }
+    for part in 0..PARTS {
+        assert!(
+            paths.iter().any(|path| in_part(&tree, path, part)),
+            "{part}"
+        );
+    }
     assert_eq!(CHECKS.len(), 14);
+    Ok(())
+}
+
+/// The first part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its first part, every
+/// [`PARTS`]th leaf from the first, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_first_part() -> Result<(), Failed> {
+    let findings = census_part(0)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The second part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its second part, every
+/// [`PARTS`]th leaf from the second, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_second_part() -> Result<(), Failed> {
+    let findings = census_part(1)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The third part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its third part, every
+/// [`PARTS`]th leaf from the third, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_third_part() -> Result<(), Failed> {
+    let findings = census_part(2)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The fourth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its fourth part, every
+/// [`PARTS`]th leaf from the fourth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_fourth_part() -> Result<(), Failed> {
+    let findings = census_part(3)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The fifth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its fifth part, every
+/// [`PARTS`]th leaf from the fifth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Failed> {
+    let findings = census_part(4)?;
+    assert!(findings.is_empty(), "{findings:#?}");
     Ok(())
 }
 
@@ -450,162 +566,55 @@ fn keys_fail_a_leaf_whose_path_begins_with_a_key_of_describe() -> Result<(), Fai
     Ok(())
 }
 
-/// Refuses its name and offers, for the line `munus astray qqq`, the next action that `astray` declares by its name's text.
-fn offering(name: &str, args: Map<String, Value>, offered: Vec<NextAction>) -> Ran {
-    let refusal = Refusal::unknown_name(&Text::new(name)?);
-    Ok((
-        Outcome::Refusal {
-            args: Some(args),
-            refusal,
-        },
-        offered,
-    ))
-}
-
-/// Offers a command that the tree does not have.
-fn astray(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    offering(
-        &name,
-        args,
-        vec![NextAction::new(
-            Text::new("munus clam")?,
-            Text::new("Run a command that is not there")?,
-        )],
-    )
-}
-
-/// Offers no next action.
-fn mute(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    offering(&name, args, Vec::new())
-}
-
-/// Offers a next action that carries the caller's own word.
-fn echo(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    let line = Text::new(&format!("munus describe --help {name}"))?;
-    offering(
-        &name,
-        args,
-        vec![NextAction::new(line, Text::new("Show the help")?)],
-    )
-}
-
-/// Offers a template.
-fn template_offered(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    offering(
-        &name,
-        args,
-        vec![NextAction::new(
-            Text::new("munus describe <name>")?,
-            Text::new("Describe a name")?,
-        )],
-    )
-}
-
-/// Offers a line that sets a variable first.
-fn assigned(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    offering(
-        &name,
-        args,
-        vec![NextAction::new(
-            Text::new("MUNUS_OUTPUT=json munus describe")?,
-            Text::new("List the tree")?,
-        )],
-    )
-}
-
-/// Offers a line that the program refuses for usage.
-fn misused(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
-        return fine(tree, args);
-    };
-    offering(
-        &name,
-        args,
-        vec![NextAction::new(
-            Text::new("munus describe --bogus")?,
-            Text::new("Describe")?,
-        )],
-    )
-}
-
-/// The check `next actions` fails each kind of line that the program does not take.
+/// The check `refusals` fails a leaf that states no line for the reasons it lists, and one that
+/// does not list a reason it states a line for.
 ///
-/// Scenario: a table of six leaves, each planted made right in the program's tree but for its
-/// run, which refuses its name and offers one kind of next action: `astray` a command the
-/// tree does not have; `mute` none; `echo` a line that carries the caller's word;
-/// `offers-template` a line with a placeholder; `assigned` a line that sets a variable first;
-/// and `misused` a line refused for usage. What varies is the leaf.
-///
-/// Expected behavior:
-/// - each leaf is found by `next actions` alone.
-#[test]
-fn next_actions_fail_each_kind_of_line_the_program_does_not_take() -> Result<(), Failed> {
-    for (path, run) in [
-        ("astray", astray as munus_cli::Run),
-        ("mute", mute),
-        ("echo", echo),
-        ("offers-template", template_offered),
-        ("assigned", assigned),
-        ("misused", misused),
-    ] {
-        assert_eq!(
-            failed(&with(planted(path, run)?)?, path),
-            ["next actions"],
-            "{path}"
-        );
-    }
-    Ok(())
-}
-
-/// The check `refusals` fails a leaf whose refusals are not as it lists them.
-///
-/// Scenario: four leaves planted in the program's tree: `unstated`, which lists its reasons
-/// and states no line for any; `unlisted`, which does not list `unknown_name`, though it
-/// states a line for it; `unshared`, which does not list the shared reason `internal_error`;
-/// and `succeeding`, whose one stated line, `munus succeeding` for `unknown_name`, succeeds,
-/// and which states none for the other reasons it lists.
+/// Scenario: two leaves planted in the program's tree: `unstated`, which lists its reasons and
+/// states no line for any; and `unlisted`, which does not list `unknown_name`, though it states a
+/// line for it.
 ///
 /// Expected behavior:
 /// - `unstated` is found by `refusals` alone;
-/// - `unlisted` is found by `refusals` alone;
-/// - `unshared` is found by `refusals` alone;
-/// - `succeeding` is found by `refusals` alone.
+/// - `unlisted` is found by `refusals` alone.
 #[test]
-fn refusals_fail_a_leaf_whose_refusals_are_not_as_it_lists_them() -> Result<(), Failed> {
+fn refusals_fail_a_leaf_that_states_no_line_or_does_not_list_its_reason() -> Result<(), Failed> {
     let unstated = Command::new(
         planted("unstated", fine)?.leaf().clone(),
         munus_cli::tree()?.commands()[0].resolver(),
         fine,
     );
-    assert_eq!(failed(&with(unstated)?, "unstated"), ["refusals"]);
     let unlisted = changed("unlisted", fine, |leaf| {
         leaf.errors
             .retain(|error| error.reason() != &Open::Known(Reason::UnknownName));
     })?;
+
+    assert_eq!(failed(&with(unstated)?, "unstated"), ["refusals"]);
     assert_eq!(failed(&unlisted, "unlisted"), ["refusals"]);
+    Ok(())
+}
+
+/// The check `refusals` fails a leaf that does not list the shared reason, and one whose stated
+/// line succeeds.
+///
+/// Scenario: two leaves planted in the program's tree: `unshared`, which does not list the shared
+/// reason `internal_error`; and `succeeding`, whose one stated line, `munus succeeding` for
+/// `unknown_name`, succeeds, and which states none for the other reasons it lists.
+///
+/// Expected behavior:
+/// - `unshared` is found by `refusals` alone;
+/// - `succeeding` is found by `refusals` alone.
+#[test]
+fn refusals_fail_a_leaf_that_drops_the_shared_reason_or_whose_line_succeeds() -> Result<(), Failed>
+{
     let unshared = changed("unshared", fine, |leaf| {
         leaf.errors
             .retain(|error| error.reason() != &Open::Known(Reason::InternalError));
     })?;
-    assert_eq!(failed(&unshared, "unshared"), ["refusals"]);
     let succeeding = planted("succeeding", shapeless)?;
     let succeeding = Command::new(succeeding.leaf().clone(), succeeding.resolver(), fine)
         .refusing(Reason::UnknownName, Text::new("munus succeeding")?);
+
+    assert_eq!(failed(&unshared, "unshared"), ["refusals"]);
     assert_eq!(failed(&with(succeeding)?, "succeeding"), ["refusals"]);
     Ok(())
 }

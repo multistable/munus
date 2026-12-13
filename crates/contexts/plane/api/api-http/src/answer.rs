@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the server answers, and the headers every answer carries: `munus-mode`, the mode it runs
 //! in; then a call's shape as JSON with 200, health with an empty 200, or a refusal as a problem,
-//! RFC 9457's form, whose status is its line's. A refused call that lacked the token is answered
-//! the one problem, whatever it asked, with `www-authenticate: Bearer`; one of a method its route
+//! RFC 9457's form, whose status is its line's. A refused call that lacked the token, or whose
+//! token the identity seam did not take, is answered with `www-authenticate: Bearer`; one of a method its route
 //! does not take names the method it takes in `Allow`; and a wait refused `busy` is told a pause in
 //! `Retry-After`.
 
@@ -32,9 +32,11 @@ const PAUSE: &str = "1";
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Development: the caller's principal is believed as it states it, and the server serves the
-    /// loopback address alone.
+    /// Development: the server serves the loopback address alone, and a call names it by one of
+    /// the loopback's names.
     Development,
+    /// Production: the server serves the address its host gives it, and a call names any host.
+    Production,
 }
 
 impl Mode {
@@ -43,6 +45,7 @@ impl Mode {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Development => "development",
+            Self::Production => "production",
         }
     }
 }
@@ -69,6 +72,8 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         Refused::WrongMethod { allowed, .. } => Some(*allowed),
         Refused::ForeignHost
         | Refused::Unauthenticated
+        | Refused::Token(_)
+        | Refused::Keys(_)
         | Refused::UnknownRoute(_)
         | Refused::TooLarge(_)
         | Refused::Malformed(_)
@@ -79,7 +84,7 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         | Refused::Fault
         | Refused::Plane { .. } => None,
     };
-    let unauthenticated = refused == Refused::Unauthenticated;
+    let unauthenticated = refused.status() == StatusCode::UNAUTHORIZED;
     let busy = refused == Refused::Busy;
     let (refusal, rule) = refused.refusal();
     let written = Problem::new(refusal, status.as_u16(), rule)

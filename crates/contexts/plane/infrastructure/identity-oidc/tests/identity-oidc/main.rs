@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The OIDC adapter's tests, each against fixture issuers of the two shapes munus is set to trust,
+//! with keys made by the test and served on the loopback address: a platform's (ES256, `iss`
+//! `reveal-platform`, its key set at an address of its own, `aud` `munus-dev`) and an EKS
+//! cluster's (RS256, `iss` an OIDC address, `sub` a service account's). Each check a token fails,
+//! and the reads of an issuer's keys: their floor, their freshness, and the keys kept while a read
+//! fails.
+
+#[cfg(test)]
+mod checks;
+#[cfg(test)]
+mod fixture;
+#[cfg(test)]
+mod keys;

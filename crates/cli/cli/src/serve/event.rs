@@ -16,15 +16,21 @@
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Text};
 
-use super::start::{MODE, api, stored};
-use super::{Clock, PATH, Serve, Storage, Token};
+use super::settings::Mode;
+use super::start::{api, stored};
+use super::{Identity, PATH, Serve};
 use crate::Error;
 
-/// What `server.ready` warns of, in every start: a development server is for this machine alone.
+/// What `server.ready` warns of, in every start in development: a development server is for this
+/// machine alone.
 const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
 
-/// Who a development server takes a caller to be: the principal its call states, believed in development alone.
+/// Who a server with development's identity takes a caller to be: the principal its call states,
+/// believed in development alone.
 const IDENTITY: &str = "stated by the caller: development";
+
+/// Who a server with `oidc` takes a caller to be: the principal an issuer's token names.
+const ISSUED: &str = "named by an issuer's token: oidc";
 
 /// An event of a development server's log.
 ///
@@ -161,40 +167,39 @@ impl Event {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ready {
-    port: u16,
-    space: String,
-    owner: String,
-    storage: Storage,
-    clock: Clock,
-    token: Token,
+    /// The start, at the port it listens on.
+    start: Serve,
 }
 
 impl Ready {
-    /// Returns what `server.ready` says of `serve`, listening on the loopback address at
-    /// `port`: the start's own, or the one the system chose for `0`.
+    /// Returns what `server.ready` says of `serve`, listening at `port`: the start's own, or the
+    /// one the system chose for `0`.
     #[must_use]
     pub fn new(serve: &Serve, port: u16) -> Self {
         Self {
-            port,
-            space: serve.space().to_owned(),
-            owner: serve.owner().to_owned(),
-            storage: serve.storage().clone(),
-            clock: serve.clock(),
-            token: serve.token().clone(),
+            start: serve.at(port),
         }
     }
 
-    /// Writes the event's fields into `value`, in their order.
+    /// Writes the event's fields into `value`, in their order: its warning in development alone,
+    /// and its token or its issuers as its identity has.
     fn fields(&self, value: &mut Map<String, Value>) {
-        value.insert("mode".to_owned(), json!(MODE));
-        value.insert("warning".to_owned(), json!(WARNING));
-        value.insert("api".to_owned(), json!(api(self.port)));
-        value.insert("space".to_owned(), json!(self.space));
-        value.insert("owner".to_owned(), json!(self.owner));
-        stored(value, &self.storage);
-        value.insert("clock".to_owned(), json!(self.clock.name()));
-        value.insert("identity".to_owned(), json!(IDENTITY));
-        value.insert("token".to_owned(), json!(self.token.as_str()));
+        let start = &self.start;
+        value.insert("mode".to_owned(), json!(start.mode().word()));
+        if start.mode() == Mode::Development {
+            value.insert("warning".to_owned(), json!(WARNING));
+        }
+        value.insert("api".to_owned(), json!(api(start.address())));
+        value.insert("space".to_owned(), json!(start.space()));
+        value.insert("owner".to_owned(), json!(start.owner()));
+        stored(value, start.storage());
+        value.insert("clock".to_owned(), json!(start.clock().name()));
+        let identity = match start.identity() {
+            Identity::Development(_) => IDENTITY,
+            Identity::Issuers(_) => ISSUED,
+        };
+        value.insert("identity".to_owned(), json!(identity));
+        start.identity().written(value);
     }
 }
 

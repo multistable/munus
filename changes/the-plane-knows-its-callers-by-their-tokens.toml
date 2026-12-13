@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus config check", "munus config show", "munus-wire", "output.v1", "description.v1", "registry.v1", "munus-api-http", "munus-machine"]
+text = "`munus serve` knows a call's principal through an identity seam: development's adapter, as before, or `identity.kind = \"oidc\"`, whose issuers `identity.issuers` names, each its `iss`, the address of its keys, its audience and its prefix; a call then carries an RS256 or ES256 token that an issuer signed, its principal `<prefix>:<sub>`, and a token refused is `token_refused`, naming the check it failed, or `keys_unavailable` where its issuer's keys cannot be read, two new reasons of the registry; production starts once an issuer is named, listening where `listen.address` says and taking any host."

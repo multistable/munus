@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The identity seam at the edge: what a call presents is handed to the seam whole; the principal
+//! the seam names is the one the machine is asked by; each refusal of an issuer's token is
+//! answered before the route with its status and its check; and a production server takes any
+//! host and says its mode.
+
+use std::sync::{Arc, Mutex};
+
+use machine::{Check, Identified, Identifying, Identity, Presented, Unidentified};
+use munus_api_http::{Clock, Mode};
+use wire::{Open, Reason};
+
+use crate::routes::{ACT, READ, a_seat, answering};
+use crate::served::{Call, QUICK, Served};
+
+/// An adapter of the seam that answers every call one way, and keeps what each presented.
+struct Scripted {
+    /// What it answers.
+    answer: Result<Identified, Unidentified>,
+    /// What each call presented, in order.
+    presented: Mutex<Vec<Presented>>,
+}
+
+impl Identity for Scripted {
+    fn identify<'a>(&'a self, presented: &'a Presented) -> Identifying<'a> {
+        self.presented.lock().unwrap().push(presented.clone());
+        Box::pin(std::future::ready(self.answer.clone()))
+    }
+}
+
+/// Returns a server over a machine that answers every call, in `mode`, whose seam answers
+/// `answer`, and the seam.
+fn served(answer: Result<Identified, Unidentified>, mode: Mode) -> (Served, Arc<Scripted>) {
+    let seam = Arc::new(Scripted {
+        answer,
+        presented: Mutex::new(Vec::new()),
+    });
+    let identity: Arc<dyn Identity> = seam.clone();
+    let served = Served::over(answering(a_seat()), QUICK, Clock::System, (identity, mode));
+    (served, seam)
+}
+
+/// Returns the identity named `principal`.
+fn named(principal: &str) -> Identified {
+    Identified {
+        principal: principal.to_owned(),
+    }
+}
+
+/// The principal the seam names is the one the machine is asked by, whatever the call states; and
+/// the seam is handed each `authorization` and each stated principal, as they came.
+///
+/// Scenario: a server whose seam names every call `cs:operator:7`; a read of `dev` that carries the
+/// served token and states `ana`, then one carrying two `authorization` headers and stating
+/// nothing.
+///
+/// Expected behavior:
+/// - each is answered 200, and the machine is asked each read by `cs:operator:7`;
+/// - the seam was presented one `authorization` and `ana`, then two and none.
+#[test]
+fn the_principal_the_seam_names_is_the_one_the_machine_is_asked_by() {
+    let (served, seam) = served(Ok(named("cs:operator:7")), Mode::Development);
+    let read = served.post("reads", READ);
+
+    let answers = [
+        read.clone().send(),
+        read.clone()
+            .also("authorization", "Bearer another")
+            .without("munus-principal")
+            .send(),
+    ];
+
+    assert_eq!(answers.map(|answer| answer.status), [200, 200]);
+    let principals: Vec<String> = (served.machine.asked().into_iter())
+        .map(|asked| asked.principal)
+        .collect();
+    assert_eq!(principals, ["cs:operator:7", "cs:operator:7"]);
+    let presented = seam.presented.lock().unwrap().clone();
+    assert_eq!(
+        presented.iter().map(Presented::states).collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert_eq!(presented[0].stated(), Ok("ana"));
+    assert_eq!(
+        format!("{:?}", presented[1]),
+        "Presented { authorization: 2, stated: 0 }"
+    );
+}
+
+/// A token the seam refuses is answered `token_refused`, 401, naming its check, before the route
+/// is read; one whose issuer's keys cannot be read `keys_unavailable`, 503, naming the issuer.
+///
+/// Scenario: a server whose seam refuses every call for its audience, and one whose seam cannot
+/// read the keys of `reveal-platform`; each asked an act of `dev`, a read of a space not served,
+/// a path no route has, and health.
+///
+/// Expected behavior:
+/// - each call but health of the first is answered 401, `token_refused` of the code
+///   `unauthenticated`, its `check` `audience`, with `www-authenticate: Bearer`;
+/// - each but health of the second is answered 503, `keys_unavailable` of the code `transient`,
+///   its `issuer` `reveal-platform`;
+/// - health is answered 200 by each; the machine is asked nothing.
+#[test]
+fn a_refused_token_is_answered_before_the_route_with_its_check() {
+    let cases = [
+        (
+            Unidentified::Refused(Check::Audience),
+            401,
+            Reason::TokenRefused,
+            ("check", "audience"),
+        ),
+        (
+            Unidentified::Unavailable("reveal-platform".to_owned()),
+            503,
+            Reason::KeysUnavailable,
+            ("issuer", "reveal-platform"),
+        ),
+    ];
+
+    for (unidentified, status, reason, (key, value)) in cases {
+        let (served, _) = served(Err(unidentified), Mode::Development);
+        let calls: [Call; 3] = [
+            served.post("acts", ACT),
+            served.call("POST", "/v1/spaces/elsewhere/reads", READ),
+            served.call("POST", "/nowhere", ""),
+        ];
+        for call in &calls {
+            let answer = call.send();
+            let problem = answer.problem();
+            assert_eq!(answer.status, status, "{answer:?}");
+            assert_eq!(problem.refusal().reason(), &Open::Known(reason));
+            assert_eq!(problem.refusal().details()[key], value);
+            assert_eq!(
+                answer.header("www-authenticate"),
+                (status == 401).then_some("Bearer")
+            );
+        }
+        assert_eq!(served.call("GET", "/livez", "").send().status, 200);
+        assert_eq!(served.machine.asked(), []);
+    }
+}
+
+/// A production server takes a call naming any host, and says its mode on every answer; a
+/// development server refuses it.
+///
+/// Scenario: a server in production and one in development, each whose seam names every call
+/// `cs:operator:7`; each asked a read of `dev` naming the host `munus.example`, and health.
+///
+/// Expected behavior:
+/// - production answers the read 200 and health 200, each with `munus-mode: production`;
+/// - development answers the read 421, `foreign_host`, with `munus-mode: development`.
+#[test]
+fn a_production_server_takes_any_host_and_says_its_mode() {
+    let (production, _) = served(Ok(named("cs:operator:7")), Mode::Production);
+    let (development, _) = served(Ok(named("cs:operator:7")), Mode::Development);
+    let elsewhere = |served: &Served| served.post("reads", READ).with("host", "munus.example");
+
+    let read = elsewhere(&production).send();
+    let health = production.call("GET", "/livez", "").send();
+    let refused = elsewhere(&development).send();
+
+    assert_eq!((read.status, health.status), (200, 200));
+    for answer in [&read, &health] {
+        assert_eq!(answer.header("munus-mode"), Some("production"));
+    }
+    assert_eq!(refused.status, 421);
+    assert_eq!(
+        refused.problem().refusal().reason(),
+        &Open::Known(Reason::ForeignHost)
+    );
+    assert_eq!(refused.header("munus-mode"), Some("development"));
+}
