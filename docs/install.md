@@ -46,11 +46,11 @@ Without it, the first start declares its role for its own principal alone, and e
 A runtime that serves many keys registers once over all of them. Its role's seats match by prefix, and its holds have no lease, since a runtime that is only rung sends no heartbeat:
 
 ```sh
-munus rule prebind --data <dir> --eligible any --lease none --match prefix --scope key
-munus register --data <dir> --key deals --role prebind
+munus rule review --data <dir> --eligible any --lease none --match prefix --scope key
+munus register --data <dir> --key cases --role review
 ```
 
-The registration of `prebind/deals` covers every seat under it, `prebind/deals/deal-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key deals --role prebind --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
+The registration of `review/cases` covers every seat under it, `review/cases/case-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key cases --role review --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
 
 ## Ask the program
 

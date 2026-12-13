@@ -5,6 +5,6 @@
 {"seat":{"unattended":"18446744073709551615","gated":"0","waiting":["t1","t2"]}}
 {"head":{"items":[{"word":"task","fact":"t1"},{"word":"ending","fact":"t1"},{"word":"a_later_word","fact":"x1"}]}}
 {"head":{"items":[]}}
-{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}
+{"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}
 {"nothing":{}}
 {"message":{"author":"agent/ana","kind":"post"}}

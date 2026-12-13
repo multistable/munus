@@ -25,7 +25,7 @@ written_by_the_library!(Bell, Rung);
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the bells name the hands `h1` and `h9`, both for `t1` at `prebind/d7`, attempts 1 and 4;
+/// - the bells name the hands `h1` and `h9`, both for `t1` at `review/c7`, attempts 1 and 4;
 /// - the replies are `taken`, `refused` and `gone`.
 #[test]
 fn every_valid_bell_and_reply_is_written_back_byte_for_byte() {
@@ -45,7 +45,7 @@ fn every_valid_bell_and_reply_is_written_back_byte_for_byte() {
     let replies: Vec<Reply> = rungs.iter().map(|rung| rung.reply).collect();
     assert_eq!(
         named,
-        [("h1", "t1", "prebind/d7", 1), ("h9", "t1", "prebind/d7", 4)]
+        [("h1", "t1", "review/c7", 1), ("h9", "t1", "review/c7", 4)]
     );
     assert_eq!(bells[1].counts_until.get(), u64::MAX);
     assert_eq!(replies, Reply::ALL);

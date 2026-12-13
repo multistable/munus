@@ -4,4 +4,4 @@ The HTTP API of munus: the routes of its version 1 over a machine, who calls, th
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client` do.
 
-The documentation is at <https://docs.rs/munus-api-http>, and the specification and the guides are in the repository, <https://github.com/reveal-hub/munus>.
+The documentation is at <https://docs.rs/munus-api-http>, and the specification and the guides are in the repository, <https://github.com/raufer/munus>.

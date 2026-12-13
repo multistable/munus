@@ -14,7 +14,7 @@ A runtime opens its registration's door with the signal `door`, sent as its regi
 - `wait` is the seconds a hand waits for a reply. Without it, the card's wait applies, or else 30 seconds, never past 300.
 - `at_once` is how many hands it has outstanding at once, one where it says none.
 
-A registration whose role's seats match by prefix covers its seat and every seat under it, so one door serves them all: the registration of `prebind/deals` is rung a task sent to `prebind/deals/deal-1`, and the bell's `address` says which. Its replicas share the door, each having joined the live incarnation; the [install guide](install.md) says how a runtime registers so.
+A registration whose role's seats match by prefix covers its seat and every seat under it, so one door serves them all: the registration of `review/cases` is rung a task sent to `review/cases/case-1`, and the bell's `address` says which. Its replicas share the door, each having joined the live incarnation; the [install guide](install.md) says how a runtime registers so.
 
 A door opened again stands in place of the one before. The answer says the door as it stands, and how many tasks already waiting under the registration it made due to be handed, which are rung at once. The signal `card` says what the runtime says of itself: its wait, whether a hand repeated is safe, and whether its runtimes share state.
 
@@ -25,7 +25,7 @@ A door at a URL where no bell can ever be rung is refused as it opens, `door_unr
 For each hand the plane records at a door, munus sends a `POST` to the door's URL whose body is the bell as JSON, of the wire's shape `bell`:
 
 ```json
-{"hand": "h1", "task": "t1", "address": "prebind/d7", "attempt": "1", "counts_until": "1800000030"}
+{"hand": "h1", "task": "t1", "address": "review/c7", "attempt": "1", "counts_until": "1800000030"}
 ```
 
 - `hand` is the hand's id. A bell rung again for the same hand names it again, so a door can take it as the bell's own id.

@@ -37,6 +37,9 @@ tokio = { version = "1.54.1", default-features = false, features = ["net", "rt",
 # machine, served by `api-http` on a runtime of tokio's and called through the
 # client. No program ships them.
 [dev-dependencies]
+# A test's token, made by the run in the form an issuer signs, so that no token is written in the
+# source.
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
 client.workspace = true
 kit.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }

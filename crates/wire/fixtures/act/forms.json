@@ -5,7 +5,7 @@
     "valid": [
       "{\"id\":\"r1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
       "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}",
-      "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
+      "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
     ],
     "invalid": [
       {
@@ -17,11 +17,11 @@
         "because": "The one scope the plane reads is `key`."
       },
       {
-        "example": "{\"id\":\"r6\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"lease\",\"90\"]]}",
+        "example": "{\"id\":\"r6\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"lease\",\"90\"]]}",
         "because": "The one lease the plane reads is `none`: a hold of the role never lapses by silence."
       },
       {
-        "example": "{\"id\":\"r7\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"match\",\"interval\"]]}",
+        "example": "{\"id\":\"r7\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"match\",\"interval\"]]}",
         "because": "The plane reads a `match` of `exact` or `prefix`."
       }
     ]
@@ -32,7 +32,7 @@
     "valid": [
       "{\"id\":\"t1\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/bo\"]}",
       "{\"id\":\"t2\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}",
-      "{\"id\":\"t5\",\"act\":\"take\",\"as\":{\"seat\":\"prebind/deals\"},\"declared\":[\"prebind/deals\",[\"incarnation\",\"1\"]]}"
+      "{\"id\":\"t5\",\"act\":\"take\",\"as\":{\"seat\":\"review/cases\"},\"declared\":[\"review/cases\",[\"incarnation\",\"1\"]]}"
     ],
     "invalid": [
       {
@@ -48,7 +48,7 @@
         "because": "A take of a task presents no incarnation: only a take of a seat does."
       },
       {
-        "example": "{\"id\":\"t7\",\"act\":\"take\",\"as\":{\"seat\":\"prebind/deals\"},\"declared\":[\"prebind/deals\",[\"incarnation\",1]]}",
+        "example": "{\"id\":\"t7\",\"act\":\"take\",\"as\":{\"seat\":\"review/cases\"},\"declared\":[\"review/cases\",[\"incarnation\",1]]}",
         "because": "An incarnation is a whole number in a string, as `\"1\"`."
       }
     ]

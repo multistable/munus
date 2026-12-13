@@ -17,13 +17,13 @@ use super::Settings;
 /// use munus_cli::serve::settings::Issuer;
 ///
 /// let issuer = Issuer {
-///     issuer: "reveal-platform".to_owned(),
+///     issuer: "https://platform.example/auth".to_owned(),
 ///     jwks: "https://api.example/auth/jwks.json".to_owned(),
 ///     audience: "munus-dev".to_owned(),
-///     prefix: "cs".to_owned(),
+///     prefix: "pl".to_owned(),
 ///     org: Some("acme".to_owned()),
 /// };
-/// assert_eq!(issuer.prefix, "cs");
+/// assert_eq!(issuer.prefix, "pl");
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issuer {

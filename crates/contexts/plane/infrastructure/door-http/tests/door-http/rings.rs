@@ -11,7 +11,7 @@ use crate::door::Scripted;
 
 /// A bell's bytes, as the wire spells one.
 const BELL: &str =
-    r#"{"hand":"h1","task":"t1","address":"prebind/d7","attempt":"1","counts_until":"1800000030"}"#;
+    r#"{"hand":"h1","task":"t1","address":"review/c7","attempt":"1","counts_until":"1800000030"}"#;
 
 /// A second, enough for a bell to a door on this machine.
 const SECOND: Duration = Duration::from_secs(1);

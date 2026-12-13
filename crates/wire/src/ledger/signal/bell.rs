@@ -27,9 +27,9 @@ use crate::{Natural, Text, expect};
 /// use munus_wire::{Bell, Natural, Text};
 ///
 /// let text = |text: &str| Text::new(text).unwrap();
-/// let bell = Bell::new(text("h1"), text("t1"), text("prebind/d7"), Natural::from(1), Natural::from(1_800_000_030));
+/// let bell = Bell::new(text("h1"), text("t1"), text("review/c7"), Natural::from(1), Natural::from(1_800_000_030));
 /// let line = serde_json::to_string(&bell)?;
-/// assert_eq!(line, r#"{"hand":"h1","task":"t1","address":"prebind/d7","attempt":"1","counts_until":"1800000030"}"#);
+/// assert_eq!(line, r#"{"hand":"h1","task":"t1","address":"review/c7","attempt":"1","counts_until":"1800000030"}"#);
 /// assert_eq!(serde_json::from_str::<Bell>(&line)?, bell);
 /// # Ok::<(), serde_json::Error>(())
 /// ```

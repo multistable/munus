@@ -1,16 +1,16 @@
 [
   {
-    "example": "{\"hand\":\"h1\",\"task\":\"t1\",\"address\":\"prebind/d7\",\"attempt\":\"1\"}",
+    "example": "{\"hand\":\"h1\",\"task\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\"}",
     "because": "A bell names the time by which a reply counts.",
     "rust": "missing field `counts_until`"
   },
   {
-    "example": "{\"hand\":\"h1\",\"task\":\"t1\",\"address\":\"prebind/d7\",\"attempt\":1,\"counts_until\":\"1800000030\"}",
+    "example": "{\"hand\":\"h1\",\"task\":\"t1\",\"address\":\"review/c7\",\"attempt\":1,\"counts_until\":\"1800000030\"}",
     "because": "An attempt travels as a string, never as a JSON number.",
     "rust": "expected a whole number written as a string, not the number `1`"
   },
   {
-    "example": "{\"hand\":\"\",\"task\":\"t1\",\"address\":\"prebind/d7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\"}",
+    "example": "{\"hand\":\"\",\"task\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\"}",
     "because": "A bell names its hand.",
     "rust": "a text is empty, and every text holds at least one character"
   },
