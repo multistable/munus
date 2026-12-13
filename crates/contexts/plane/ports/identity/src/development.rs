@@ -3,6 +3,7 @@
 //! compared by `subtle` in a time that does not depend on where the two differ, and the principal
 //! the call states is believed.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use subtle::ConstantTimeEq;
@@ -70,6 +71,7 @@ impl Identity for Development {
                 .stated()
                 .map(|principal| Identified {
                     principal: principal.to_owned(),
+                    asserted: BTreeMap::new(),
                 })
                 .map_err(Unidentified::Unstated)
         } else {
@@ -81,6 +83,7 @@ impl Identity for Development {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::future::Future;
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
@@ -125,6 +128,7 @@ mod tests {
         };
         let ana = Ok(Identified {
             principal: "ana".to_owned(),
+            asserted: BTreeMap::new(),
         });
 
         for value in [

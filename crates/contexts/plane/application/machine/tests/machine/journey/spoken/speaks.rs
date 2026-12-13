@@ -2,6 +2,8 @@
 //! The machine as a driving adapter reaches it, through `Speak` alone: each call answered as the
 //! machine answers it itself, nothing there as nothing seen, and only its own space served.
 
+use std::collections::BTreeMap;
+
 use munus_machine::{Failed, Speak};
 use wire::{NothingSeen, Read, Seen, Signal, Text};
 
@@ -54,8 +56,13 @@ fn through_speak_a_machine_answers_each_call_as_itself_and_nothing_as_nothing_se
     .unwrap();
     let read_1 = r#"{"as":{"seat":"agent/bo"},"of":{"task":"task-1"}}"#;
 
-    let sent = answered(Speak::act(&world.machine, &who("ana"), &third));
-    let sent_again = answered(world.machine.act(&who("ana"), &third));
+    let sent = answered(Speak::act(
+        &world.machine,
+        &who("ana"),
+        &BTreeMap::new(),
+        &third,
+    ));
+    let sent_again = answered(world.machine.act(&who("ana"), &BTreeMap::new(), &third));
     let pulled = answered(Speak::heard(&world.machine, &who("bo"), &pull));
     let pulled_again = answered(world.machine.heard(&who("bo"), &pull));
     let through = viewed(&world.machine, "bo", read_1);

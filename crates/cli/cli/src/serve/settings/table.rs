@@ -29,7 +29,8 @@ pub enum Kind {
     /// of them in CIDR, as `10.0.0.0/8`.
     Ranges,
     /// The issuers of tokens a server trusts: a list of 1 to [`ISSUERS`] tables, each of
-    /// `issuer`, `jwks`, `audience` and `prefix`, as [`ISSUER`] gives them.
+    /// `issuer`, `jwks`, `audience` and `prefix`, as [`ISSUER`] gives them, and `org` where it is
+    /// named.
     Issuers,
 }
 
@@ -50,6 +51,10 @@ pub const ISSUER: [(&str, usize); 4] = [
     ("prefix", PREFIX),
 ];
 
+/// The key of an issuer's table that may be left out, the organisation its tokens must name, with
+/// the longest text it takes.
+pub const ORG: (&str, usize) = ("org", ARGUMENT);
+
 /// Whether `prefix` is a prefix of an issuer's subjects: a lowercase letter, then lowercase
 /// letters, digits and `-`, so that `<prefix>:<sub>` is read back one way.
 fn prefixed(prefix: &str) -> bool {
@@ -58,15 +63,18 @@ fn prefixed(prefix: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// Returns `value` where it is an issuer's table: each key of [`ISSUER`] and no other, each a text
-/// of 1 to its longest characters, its prefix [`prefixed`].
+/// Returns `value` where it is an issuer's table: each key of [`ISSUER`], and [`ORG`] or not, and
+/// no other, each a text of 1 to its longest characters, its prefix [`prefixed`].
 fn issuer(value: &Value) -> Option<Value> {
     let table = value.as_object()?;
-    let held = table.len() == ISSUER.len()
-        && ISSUER.iter().all(|(key, longest)| {
-            (table.get(*key).and_then(Value::as_str))
-                .is_some_and(|text| (1..=*longest).contains(&text.chars().count()))
-        })
+    let (org, longest) = ORG;
+    let text = |key: &str, longest: usize| {
+        (table.get(key).and_then(Value::as_str))
+            .is_some_and(|text| (1..=longest).contains(&text.chars().count()))
+    };
+    let held = table.len() == ISSUER.len() + usize::from(table.contains_key(org))
+        && ISSUER.iter().all(|(key, longest)| text(key, *longest))
+        && (!table.contains_key(org) || text(org, longest))
         && table
             .get("prefix")
             .and_then(Value::as_str)
@@ -112,7 +120,7 @@ impl Kind {
                 "a list of at most {RANGES} texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8`"
             ),
             Self::Issuers => format!(
-                "a list of 1 to {ISSUERS} tables, each of `issuer`, `jwks`, `audience` and `prefix`, the first two texts of 1 to {ADDRESS} characters, `audience` of 1 to {ARGUMENT}, and `prefix` a lowercase letter then up to {} lowercase letters, digits and `-`",
+                "a list of 1 to {ISSUERS} tables, each of `issuer`, `jwks`, `audience` and `prefix`, and `org` or not, the first two texts of 1 to {ADDRESS} characters, `audience` and `org` of 1 to {ARGUMENT}, and `prefix` a lowercase letter then up to {} lowercase letters, digits and `-`",
                 PREFIX - 1
             ),
         }
@@ -182,8 +190,7 @@ impl Kind {
                 json!({ "type": "string", "minLength": 1, "maxLength": DIRECTORY })
             }
             Self::Issuers => {
-                let properties: Map<String, Value> = ISSUER
-                    .iter()
+                let properties: Map<String, Value> = (ISSUER.iter().chain([&ORG]))
                     .map(|(key, longest)| {
                         let text = if *key == "prefix" {
                             json!({ "type": "string", "minLength": 1, "maxLength": longest, "pattern": "^[a-z][a-z0-9-]*$" })
@@ -352,7 +359,7 @@ pub const SETTINGS: [Setting; 12] = [
         production: None,
         variable: "MUNUS_IDENTITY_ISSUERS",
         line: Line::None,
-        about: "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; and the `prefix` its subjects are named under, of its own.",
+        about: "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; the `prefix` its subjects are named under, of its own; and, for a platform's issuer, which mints the plane's token for people, operators and runs, `org`, the organisation its tokens must name, the space's. A workload's issuer names none, and its tokens assert no run.",
     },
     Setting {
         path: "doors.allow",
