@@ -32,7 +32,7 @@ pub(super) fn registered_world(name_of: &str) -> (World, Id) {
 }
 
 /// Opens `who`'s door on `registration`, with one hand at once and a wait of 30 seconds.
-fn opened(world: &World, who: &str, registration: &Id) {
+pub(super) fn opened(world: &World, who: &str, registration: &Id) {
     let opening = Opening {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),

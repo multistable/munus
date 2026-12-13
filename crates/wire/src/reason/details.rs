@@ -6,6 +6,15 @@
 use super::Reason;
 use crate::Code;
 
+/// The keys that `door_unreachable` declares: the URL the door names, and why no bell is rung there.
+const DOOR_UNREACHABLE: &[(&str, &str)] = &[
+    ("url", "The URL the door names, as it came."),
+    (
+        "why",
+        "Why no bell is ever rung there, in the server's words.",
+    ),
+];
+
 /// The keys of a reason's details, read from the reason.
 /// The keys that `settings_refused` declares: the setting, where its value came from, and the
 /// change it needs.
@@ -57,7 +66,7 @@ impl Reason {
             | Self::KeyUnusable
             | Self::SettingsRefused => Code::Generic,
             Self::Unauthenticated => Code::Unauthenticated,
-            Self::TooLarge | Self::Malformed => Code::InvalidInput,
+            Self::TooLarge | Self::Malformed | Self::DoorUnreachable => Code::InvalidInput,
             Self::IdConflict
             | Self::Pair
             | Self::TurnEnded
@@ -137,6 +146,7 @@ impl Reason {
                 "The key that the worktree's name gives, at which no session can be kept.",
             )],
             Self::SettingsRefused => SETTINGS_REFUSED,
+            Self::DoorUnreachable => DOOR_UNREACHABLE,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

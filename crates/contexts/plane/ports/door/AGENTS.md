@@ -6,6 +6,7 @@ The crate `door`, a port of the plane: it imports nothing of the workspace, and 
 ## Rules
 
 - **The port carries the door's URL, the bell's bytes and the time left, never a type of the wire,** so that what rings a door neither reads nor writes the published spelling: the machine spells the bell and reads the reply. Held by MAP-001.
+- **A door's URL is held to what rings it before the door opens (`door::Door::admits`),** so that a door no bell can reach is refused `door_unreachable`, never charged as one that does not answer. Held by the machine's `tests/machine/courier/rung.rs`.
 - **What rings a door answers the body of an answer of status 200, or why there is none (`door::Unrung`), and never rings again for the hand,** since a door that gives no reply leaves its hand to run out at its wait (§8.4, rules 2 and 8). Held by the machine's `tests/machine/courier/rung.rs`.
 
 ## Language

@@ -21,9 +21,10 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use door::{Door, Rang, Ringing, Unrung};
+use door::{Door, Rang, Ringing};
 use egress::{Egress, Unanswered};
 
+pub use door::Unrung;
 pub use egress::{Caps, Policy, Unread};
 
 /// The door's adapter over HTTP: the guarded outbound call, and the file of the workload's token
@@ -98,6 +99,20 @@ impl DoorHttp {
 impl Door for DoorHttp {
     fn ring<'a>(&'a self, url: &'a str, bell: &'a str, within: Duration) -> Ringing<'a> {
         Box::pin(self.rung(url, bell, within))
+    }
+
+    fn admits(&self, url: &str) -> Result<(), String> {
+        match self.egress.refuses(url).map(unrung) {
+            None => Ok(()),
+            Some(Unrung::Refused(why) | Unrung::Credential(why)) => Err(why),
+            Some(
+                Unrung::Status(_)
+                | Unrung::TimedOut
+                | Unrung::Unreached
+                | Unrung::TooLarge
+                | Unrung::Broken,
+            ) => Err("the door's URL cannot be called".to_owned()),
+        }
     }
 }
 

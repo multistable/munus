@@ -129,6 +129,8 @@ pub enum Reason {
     NoPower,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
+    /// The door names a URL at which the plane never rings a bell.
+    DoorUnreachable,
 }
 
 impl Reason {
@@ -185,6 +187,7 @@ impl Reason {
         Self::Undeclared,
         Self::NoPower,
         Self::SettingsRefused,
+        Self::DoorUnreachable,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -241,6 +244,7 @@ impl Reason {
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
             Self::SettingsRefused => "settings_refused",
+            Self::DoorUnreachable => "door_unreachable",
         }
     }
 }
@@ -357,6 +361,9 @@ mod tests {
             Reason::NoPower => Refusal::no_power(),
             Reason::SettingsRefused => {
                 Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
+            }
+            Reason::DoorUnreachable => {
+                Refusal::door_unreachable(&text("https://door.example/bell"), &text("w"))
             }
         }
     }
@@ -506,6 +513,7 @@ mod tests {
                 ("undeclared", Code::Refused),
                 ("no_power", Code::Refused),
                 ("settings_refused", Code::Generic),
+                ("door_unreachable", Code::InvalidInput),
             ]
         );
     }

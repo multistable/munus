@@ -284,7 +284,7 @@ pub const SETTINGS: [Setting; 11] = [
         production: None,
         variable: "MUNUS_DOORS_TOKEN",
         line: Line::None,
-        about: "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token.",
+        about: "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token.",
     },
 ];
 

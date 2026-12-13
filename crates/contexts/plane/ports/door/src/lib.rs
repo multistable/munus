@@ -9,6 +9,10 @@
 //! credential it could not read. A door that gives no reply is not rung again for the hand: its
 //! wait runs out, as the plane's courier records (§8.4, rules 2 and 8).
 //!
+//! Before a door is opened, the plane asks whether a bell may ever be rung at its URL
+//! ([`Door::admits`]), so that a door no bell can reach is refused as it opens, never charged as a
+//! door that does not answer.
+//!
 //! The port carries bytes and the door's URL, never a type of the wire, so that what rings a door
 //! neither reads nor writes the published spelling.
 
@@ -24,6 +28,13 @@ pub trait Door: Send + Sync {
     /// Rings the door at `url` with `bell`, the bell's bytes, within `within`, and answers what
     /// it said.
     fn ring<'a>(&'a self, url: &'a str, bell: &'a str, within: Duration) -> Ringing<'a>;
+
+    /// Says whether a bell may ever be rung at `url`, as far as can be told without calling it.
+    ///
+    /// # Errors
+    ///
+    /// Words that say why no bell is ever rung there.
+    fn admits(&self, url: &str) -> Result<(), String>;
 }
 
 /// What a door said to a bell.

@@ -109,7 +109,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
-          "description": "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token."
+          "description": "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token."
         }
       },
       "additionalProperties": false

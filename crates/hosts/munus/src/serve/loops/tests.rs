@@ -12,7 +12,7 @@ use std::time::Duration;
 use cli::serve::{Failed as Said, Failure};
 use machine::Failed;
 
-use super::{kept, said};
+use super::{kept, refused, said};
 
 /// A loop that fails is started again after each failure, and each failure is told, the pause
 /// before each start doubling to at most five seconds.
@@ -138,4 +138,80 @@ fn a_store_that_cannot_be_used_is_said_with_its_cause_and_its_code() {
         repeated: 0,
     });
     assert_eq!(notes, expected);
+}
+
+/// A bell refused before it left is said as `bell.refused`, naming the door and why, never the
+/// token; a bell the door did not answer, or answered, is said as nothing.
+///
+/// Scenario: the bell of the hand `h1` at the door of the registration `r1` at
+/// `http://door.example/bell`, refused for the token's file, refused for the door's address, timed
+/// out, and garbled.
+///
+/// Expected behavior:
+/// - the two refusals are said in the space `dev`, of the kind `refused`, each note naming `r1`,
+///   the URL and why;
+/// - the other two are said as nothing.
+#[test]
+fn a_bell_refused_before_it_left_is_said_naming_the_door_and_why() {
+    use door_http::Unrung;
+    use kernel::shape::hand::{Carries, Outstanding};
+    use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
+    use kernel::shape::seats::{Door, Seat};
+    use machine::{Rung, Unreplied};
+
+    let name = |text: &str| Name(text.to_owned());
+    let bell = Outstanding {
+        id: Id("h1".to_owned()),
+        at: Bookmark {
+            generation: Generation(1),
+            revision: Revision(4),
+        },
+        task: Id("t1".to_owned()),
+        key: Seat {
+            space: Space(name("dev")),
+            role: name("agent"),
+            point: name("run/k0"),
+        },
+        door: Door {
+            registration: Id("r1".to_owned()),
+            address: name("http://door.example/bell"),
+            carries: Carries::Bell,
+            wait: Time(30),
+            at_once: 1,
+        },
+        attempt: 1,
+        carries: Carries::Bell,
+        counts_until: Time(30),
+    };
+    let unreplied = |why: Unrung| Rung::Unreplied(Unreplied::Door(why));
+
+    let said = [
+        unreplied(Unrung::Credential(
+            "the token's file `/run/token` cannot be read".to_owned(),
+        )),
+        unreplied(Unrung::Refused(
+            "the door's address 10.0.0.1 is not public".to_owned(),
+        )),
+        unreplied(Unrung::TimedOut),
+        Rung::Unreplied(Unreplied::Garbled),
+    ]
+    .map(|rung| refused("dev", &bell, &rung));
+
+    let note = |why: &str| {
+        Some(Said {
+            space: "dev".to_owned(),
+            kind: Failure::Refused,
+            note: format!("the door of the registration `r1` at `http://door.example/bell`: {why}"),
+            repeated: 0,
+        })
+    };
+    assert_eq!(
+        said,
+        [
+            note("the token's file `/run/token` cannot be read"),
+            note("the door's address 10.0.0.1 is not public"),
+            None,
+            None,
+        ]
+    );
 }

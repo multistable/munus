@@ -127,6 +127,21 @@ impl<R: Resolve> Egress<R> {
         &self.resolver
     }
 
+    /// Returns why a call to `url` is refused before any resolution, where it is: a URL the crate
+    /// does not call, or a host written as an address the policy does not allow; none where only
+    /// a call can tell, as for a name, which may resolve to another address at each call.
+    #[must_use]
+    pub fn refuses(&self, url: &str) -> Option<Unanswered> {
+        let target = match call::Target::read(url) {
+            Ok(target) => target,
+            Err(why) => return Some(why),
+        };
+        match target.host.parse::<IpAddr>() {
+            Ok(address) if !self.policy.allows(address) => Some(Unanswered::Forbidden(address)),
+            Ok(_) | Err(_) => None,
+        }
+    }
+
     /// Posts `body` to `url` with `headers`, within `within`, and returns its answer, of any
     /// status.
     ///

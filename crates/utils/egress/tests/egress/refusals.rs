@@ -161,3 +161,45 @@ fn a_name_that_resolves_to_an_address_that_is_not_public_is_refused_unless_named
     assert_eq!(answered.map(|answer| answer.status), Ok(200));
     assert_eq!(unresolved, Err(Unanswered::Unresolved));
 }
+
+/// What a call to a URL is refused for, before any resolution: a URL the crate does not call, or
+/// a host written as an address the policy does not allow; and nothing for a name, which only a
+/// call can tell.
+///
+/// Scenario: under a policy that names the loopback address, `https://door.example/bell`,
+/// `http://ana@door.example/bell`, `http://10.0.0.1/bell`, `http://[::ffff:0:169.254.169.254]/`,
+/// `http://localhost/bell`, `http://127.0.0.1/bell` and `http://93.184.215.14/bell`.
+///
+/// Expected behavior:
+/// - the first two for their scheme and their user, the next two as forbidden addresses;
+/// - the name, the allowed address and the public one are refused nothing.
+#[test]
+fn a_url_is_refused_before_any_resolution_where_it_can_be() {
+    let egress = Egress::new(Policy::read(&["127.0.0.1"]).unwrap(), Caps::STANDARD);
+    let urls = [
+        "https://door.example/bell",
+        "http://ana@door.example/bell",
+        "http://10.0.0.1/bell",
+        "http://[::ffff:0:169.254.169.254]/",
+        "http://localhost/bell",
+        "http://127.0.0.1/bell",
+        "http://93.184.215.14/bell",
+    ];
+
+    let refused = urls.map(|url| egress.refuses(url));
+
+    assert_eq!(
+        refused,
+        [
+            Some(Unanswered::Scheme("https".to_owned())),
+            Some(Unanswered::Address("a user or a password".to_owned())),
+            Some(Unanswered::Forbidden("10.0.0.1".parse().unwrap())),
+            Some(Unanswered::Forbidden(
+                "::ffff:0:169.254.169.254".parse().unwrap()
+            )),
+            None,
+            None,
+            None,
+        ]
+    );
+}

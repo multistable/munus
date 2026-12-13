@@ -156,7 +156,10 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
     );
-    let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
+    let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let machine = Machine::new(store, anchor, setting)
+        .nudging(seam.clone())
+        .ringing(door.clone());
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -199,7 +202,6 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     let machine = Arc::new(machine);
     let space = start.space().to_owned();
     let repeats = Arc::new(Repeats::new(log));
-    let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
     loops::spawn(
         &runtime,
         (&machine, courier, &seam, held.as_ref()),

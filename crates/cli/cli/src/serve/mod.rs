@@ -208,14 +208,17 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Returns the settings that the line's `args` give in `world`, over their defaults, the file and
-/// the variables, once checked against their mode: what `serve` and `config check` read.
+/// the variables, once checked against their mode, and the workload token's file found readable:
+/// what `serve` and `config check` read.
 ///
 /// # Errors
 ///
-/// `settings_refused`, as [`Settings::layered`] and [`Settings::check`] give it.
+/// `settings_refused`, as [`Settings::layered`], [`Settings::check`] and [`Settings::readable`]
+/// give it.
 pub(crate) fn settled(world: &World, args: &Map<String, Value>) -> Result<Settings, Box<Refusal>> {
     let settings = layered(world, args)?;
     settings.check()?;
+    settings.readable(world.directory())?;
     Ok(settings)
 }
 

@@ -23,6 +23,24 @@ impl Refusal {
         Self::new(Reason::Unauthenticated, &[])
     }
 
+    /// Returns the refusal of a door whose URL is one at which the plane never rings a bell; it
+    /// declares `url`, as it came, and `why`, in the server's words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::door_unreachable(&Text::new("https://door.example/bell")?, &Text::new("not http")?);
+    /// assert_eq!(refusal.code(), Code::InvalidInput);
+    /// assert_eq!(refusal.details()["url"], "https://door.example/bell");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn door_unreachable(url: &Text, why: &Text) -> Self {
+        Self::new(Reason::DoorUnreachable, &[url, why])
+    }
+
     /// Returns the refusal of a call that named a host other than `127.0.0.1` or `localhost`; it declares no key.
     ///
     /// # Examples

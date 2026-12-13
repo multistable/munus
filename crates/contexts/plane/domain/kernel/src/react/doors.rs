@@ -40,6 +40,11 @@ const POOL: &str = "a task whose seat several live doors serve, a pool (§8.4, r
 /// The stop of a pass at a door that pushes.
 const PUSH: &str = "a hand at a door that pushes the task's content (§8.4, rule 2)";
 
+/// The most hands one pass records. What a pass leaves stays due at its time, so the next pass,
+/// which the landing of this one starts at once, hands it in the same order: no amount of work due
+/// at doors makes a pass that cannot be decided.
+pub const HANDS: usize = 32;
+
 /// What a pass has recorded at doors so far, at its time: its entries and the place the next
 /// takes, and each door's hands, each hand it ended, each task it moved and what it served, as
 /// each now stands.
@@ -94,6 +99,14 @@ impl Rung {
     fn touch(&mut self, registration: &Id) {
         if !self.touched.contains(registration) {
             self.touched.push(registration.clone());
+        }
+    }
+
+    /// Names the read of the hands at the door of `registration`, where this pass has not moved
+    /// them, so that it is asked beside the reads of other doors.
+    pub fn read_hands(&self, registration: &Id, round: &mut Round<'_>) {
+        if !self.hands.contains_key(registration) {
+            round.read::<kind::Hands>(registration.clone());
         }
     }
 
@@ -294,8 +307,9 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
 /// the order given, the order of the places that made them, that waits at its seat as the steps
 /// before left it, where the live door that serves its seat may hand it now (`door::when`), the
 /// plane's `hand` stating that door's registrant (§8.4, rules 1, 2, 4 and 9); the task, counted as
-/// handed there; and the hand outstanding at its door. Each door it looks at is touched, so that
-/// what waits under it then falls due as that door can next hand it (`waiting`).
+/// handed there; and the hand outstanding at its door; at most [`HANDS`] of them, the rest left due
+/// for the next pass. Each door it looks at is touched, so that what waits under it then falls due
+/// as that door can next hand it (`waiting`).
 ///
 /// # Errors
 ///
@@ -303,7 +317,11 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
 /// several live doors serve, and for a door that pushes.
 pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     let now = rung.now;
+    let mut recorded = 0;
     for (found, _) in owed {
+        if recorded >= HANDS {
+            break;
+        }
         let found = rung.task(task::id(found)).unwrap_or(found).clone();
         if task::position(&found) != task::Position::Waiting {
             continue;
@@ -347,6 +365,7 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
         });
         rung.put(&registration, hands);
         rung.moved(moved);
+        recorded += 1;
     }
     Ok(rung)
 }

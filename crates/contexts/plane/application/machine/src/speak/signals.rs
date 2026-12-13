@@ -99,6 +99,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// says stops; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
+        if let (Signal::Door(door), Some(ringing)) = (signal, &self.door.0)
+            && let Err(why) = ringing.admits(door.url.as_str())
+        {
+            return Ok(Heard::Refused {
+                refusal: Refusal::door_unreachable(&door.url, &text(&why)?),
+                rule: None,
+            });
+        }
         let hearing = hearing(&self.setting.space, principal, signal)?;
         let mut messages = Messages::new();
         for _ in 0..AGAIN {

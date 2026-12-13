@@ -220,9 +220,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 )));
             }
         }
-        Err(Halt::fault(format!(
-            "the decider gave no output in {ROUNDS} rounds"
-        )))
+        Err(Halt::fault(capped_words()))
+    }
+}
+
+/// The words of a conversation that met the cap of [`ROUNDS`] rounds.
+fn capped_words() -> String {
+    format!("the decider gave no output in {ROUNDS} rounds")
+}
+
+/// Whether `failed` is a conversation's that met the cap of [`ROUNDS`] rounds.
+pub(crate) fn capped(failed: &Failed) -> bool {
+    match failed {
+        Failed::Fault(words) => *words == capped_words(),
+        Failed::NotBuilt(_) | Failed::Store(_) | Failed::Unsure(_) => false,
     }
 }
 

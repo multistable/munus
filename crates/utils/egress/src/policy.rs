@@ -4,7 +4,10 @@
 //! and those that carry an IPv4 address inside IPv6) only where the host's policy names a range
 //! that holds it; and never the address of a cloud's metadata service, whatever the policy names.
 //!
-//! An IPv4 address written inside IPv6 (`::ffff:a.b.c.d`) is read as the IPv4 address it is.
+//! An IPv4 address written inside IPv6 is read as the IPv4 address it is: mapped (`::ffff:a.b.c.d`),
+//! translated (`::ffff:0:a.b.c.d`) and compatible (`::a.b.c.d`). One carried by NAT64
+//! (`64:ff9b::a.b.c.d`) or 6to4 (`2002:aabb:ccdd::`) stays in its range, which no call reaches unless
+//! the policy names it, and is never a metadata service's, whatever the policy names.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -97,12 +100,46 @@ impl Policy {
     /// Whether a call may reach `address`.
     #[must_use]
     pub fn allows(&self, address: IpAddr) -> bool {
-        let address = address.to_canonical();
-        if METADATA.contains(&address) {
+        let address = unwrapped(address);
+        let carried = carried(address).map(IpAddr::V4);
+        if METADATA.contains(&address) || carried.is_some_and(|inner| METADATA.contains(&inner)) {
             return false;
         }
         !special(address) || self.allowed.iter().any(|range| range.contains(&address))
     }
+}
+
+/// Returns `address`, an IPv4 address written inside IPv6 read as the IPv4 address it is: mapped,
+/// translated, or compatible (but `::` and `::1`, which are IPv6's own).
+fn unwrapped(address: IpAddr) -> IpAddr {
+    let IpAddr::V6(v6) = address else {
+        return address;
+    };
+    let inner = IpAddr::V4(last_four(v6));
+    match v6.segments() {
+        [0, 0, 0, 0, 0, 0, 0, 0 | 1] => address,
+        [0, 0, 0, 0, 0, 0 | 0xffff, _, _] | [0, 0, 0, 0, 0xffff, 0, _, _] => inner,
+        _ => address,
+    }
+}
+
+/// Returns the IPv4 address that NAT64's form (`64:ff9b::/96`) or 6to4's (`2002::/16`) of
+/// `address` carries, where it is in one.
+fn carried(address: IpAddr) -> Option<Ipv4Addr> {
+    let IpAddr::V6(v6) = address else {
+        return None;
+    };
+    match v6.segments() {
+        [0x64, 0xff9b, 0, 0, 0, 0, _, _] => Some(last_four(v6)),
+        [0x2002, high, low, ..] => Some(Ipv4Addr::from(u32::from(high) << 16 | u32::from(low))),
+        _ => None,
+    }
+}
+
+/// Returns the IPv4 address that the last four bytes of `address` write.
+fn last_four(address: Ipv6Addr) -> Ipv4Addr {
+    let [.., a, b, c, d] = address.octets();
+    Ipv4Addr::new(a, b, c, d)
 }
 
 /// Whether `address` is of a range that is not public.

@@ -62,3 +62,47 @@ fn a_policy_allows_the_public_addresses_and_what_it_names_never_a_metadata_servi
         Err(Unread("ten".to_owned()))
     );
 }
+
+/// An IPv4 address written inside IPv6, in every form, is read as the address it is, and a
+/// metadata service's in NAT64's or 6to4's form is never reached, whatever the policy names.
+///
+/// Scenario: the metadata service, a private address and a public one, each written compatible
+/// (`::a.b.c.d`) and translated (`::ffff:0:a.b.c.d`); the metadata service in NAT64's form
+/// (`64:ff9b::169.254.169.254`) and 6to4's (`2002:a9fe:a9fe::`); and a private address in NAT64's
+/// form; each asked of the empty policy and of one that names `10.0.0.0/8`, `169.254.0.0/16`,
+/// `64:ff9b::/96` and `2002::/16`.
+///
+/// Expected behavior:
+/// - the metadata service is refused in every form, by both;
+/// - the private address is refused by the empty policy and allowed by the other, in each form;
+/// - the public address is allowed by both.
+#[test]
+fn an_ipv4_address_inside_ipv6_is_read_as_itself_in_every_form() {
+    let addresses = [
+        "::169.254.169.254",
+        "::ffff:0:169.254.169.254",
+        "64:ff9b::169.254.169.254",
+        "2002:a9fe:a9fe::",
+        "::10.0.0.1",
+        "::ffff:0:10.0.0.1",
+        "64:ff9b::10.0.0.1",
+        "::93.184.215.14",
+        "::ffff:0:93.184.215.14",
+    ]
+    .map(|text| text.parse::<IpAddr>().unwrap());
+    let empty = Policy::default();
+    let named =
+        Policy::read(&["10.0.0.0/8", "169.254.0.0/16", "64:ff9b::/96", "2002::/16"]).unwrap();
+
+    let by_empty = addresses.map(|address| empty.allows(address));
+    let by_named = addresses.map(|address| named.allows(address));
+
+    assert_eq!(
+        by_empty,
+        [false, false, false, false, false, false, false, true, true]
+    );
+    assert_eq!(
+        by_named,
+        [false, false, false, false, true, true, true, true, true]
+    );
+}

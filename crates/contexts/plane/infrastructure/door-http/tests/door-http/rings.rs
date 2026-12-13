@@ -198,3 +198,42 @@ fn a_door_the_policy_refuses_is_never_rung() {
     );
     assert_eq!(scripted.bells().len(), 0);
 }
+
+/// A door's URL is admitted unless no bell can ever be rung there: a scheme other than `http`, a
+/// user, or a host written as an address the policy refuses; a name is admitted, to be held to the
+/// policy at each bell.
+///
+/// Scenario: the adapter that may call this machine's loopback address, asked of
+/// `https://door.example/bell`, `http://ana@door.example/bell`, `http://169.254.169.254/latest`,
+/// `http://localhost:9/bell` and `http://127.0.0.1:9/bell`.
+///
+/// Expected behavior:
+/// - the first three are refused, in words naming the scheme, the user or the address;
+/// - the last two are admitted.
+#[test]
+fn a_door_s_url_is_admitted_unless_no_bell_can_ever_be_rung_there() {
+    let door = adapter(None);
+    let urls = [
+        "https://door.example/bell",
+        "http://ana@door.example/bell",
+        "http://169.254.169.254/latest",
+        "http://localhost:9/bell",
+        "http://127.0.0.1:9/bell",
+    ];
+
+    let admitted = urls.map(|url| door.admits(url));
+
+    assert_eq!(
+        admitted,
+        [
+            Err("the door's URL is in `https`, and a bell is rung in `http` alone".to_owned()),
+            Err("the door's URL: a user or a password".to_owned()),
+            Err(
+                "the door's address 169.254.169.254 is not public, and the policy does not allow it"
+                    .to_owned()
+            ),
+            Ok(()),
+            Ok(()),
+        ]
+    );
+}

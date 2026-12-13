@@ -3,7 +3,7 @@
 //! one, the bell the machine spells for a pass's hand, the door's reply taken, and a door that
 //! gives none leaving the hand outstanding; through a door the test scripts.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use door::{Door, Rang, Ringing, Unrung};
@@ -13,6 +13,7 @@ use wire::{DoorKept, Natural, Signal, Signalled, Text};
 
 use super::blocked::{registered_world, sent};
 use super::doors::keyed;
+use crate::journey::wait::bells::Bells;
 use crate::space::{World, answered};
 
 /// The door's URL.
@@ -54,6 +55,13 @@ impl Door for Scripted {
             .unwrap()
             .push((url.to_owned(), bell.to_owned(), within));
         Box::pin(std::future::ready(self.says.clone()))
+    }
+
+    fn admits(&self, url: &str) -> Result<(), String> {
+        match url.strip_prefix("http://") {
+            Some(_) => Ok(()),
+            None => Err("the door's URL is not in `http`".to_owned()),
+        }
     }
 }
 
@@ -205,4 +213,48 @@ fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
         kept,
         Heard::Kept(Signalled::Card(wire::CardKept::new(text(&registration.0))))
     );
+}
+
+/// A door at a URL no bell can reach is refused as it opens, and one that can be reached is kept
+/// and wakes the courier's loop in process, so that what waits under it is rung at once.
+///
+/// Scenario: a machine that rings through a door admitting `http` alone, nudging a seam of the
+/// test's; the runtime opens its door at `https://door.example/bell`, then at the `http` URL
+/// (§8.4, rule 2).
+///
+/// Expected behavior:
+/// - the first is refused `door_unreachable`, naming the URL and why, and nudges nothing;
+/// - the second is kept, and nudges the courier's loop of the space once.
+#[test]
+fn a_door_no_bell_can_reach_is_refused_and_one_kept_wakes_the_loop() {
+    let (world, registration) = registered_world("rung-reached");
+    let bells = Bells::new(world.clock());
+    let ringer: Arc<dyn Door> = Arc::new(Scripted::answering(r#"{"reply":"taken"}"#));
+    let machine = world.nudged(bells.clone()).ringing(ringer);
+    let door = |url: &str| {
+        Signal::Door(wire::Door::new(
+            text(&registration.0),
+            text(url),
+            None,
+            None,
+        ))
+    };
+
+    let refused =
+        answered(machine.heard(&text("runtime"), &door("https://door.example/bell"))).unwrap();
+    let nudged_before = bells.named().len();
+    let kept = answered(machine.heard(&text("runtime"), &door(URL))).unwrap();
+
+    let Heard::Refused { refusal, .. } = refused else {
+        panic!("the door was {refused:?}");
+    };
+    assert_eq!(
+        refusal.reason(),
+        &wire::Open::Known(wire::Reason::DoorUnreachable)
+    );
+    assert_eq!(refusal.details()["url"], "https://door.example/bell");
+    assert_eq!(refusal.details()["why"], "the door's URL is not in `http`");
+    assert_eq!(nudged_before, 0);
+    assert!(matches!(kept, Heard::Kept(Signalled::Door(_))), "{kept:?}");
+    assert_eq!(bells.named().len(), 1);
 }

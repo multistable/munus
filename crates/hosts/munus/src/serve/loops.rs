@@ -15,7 +15,9 @@ use std::time::Duration;
 use api_http::HeldClock;
 use cli::serve::{Event, Failed as Said, Failure};
 use door_http::DoorHttp;
-use machine::{Failed, Machine, Pass, courier, follow};
+use door_http::Unrung;
+use kernel::shape::hand::Outstanding;
+use machine::{Failed, Machine, Pass, Rung, Unreplied, courier, follow};
 use store::Anchor;
 use store_embedded::Embedded;
 use tokio::runtime::Runtime;
@@ -84,7 +86,8 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
 }
 
 /// Rings each bell `pass` leaves at `door`, each on a task of its own on the runtime the caller
-/// runs on, telling `repeats` of each ring that fails, for `space`.
+/// runs on, telling `repeats` of each ring that fails, for `space`, and of each bell refused before
+/// it left, as `bell.refused`, naming the door and why and never the token.
 fn rings<A: Anchor + Send + Sync + 'static>(
     pass: &Pass,
     (machine, door): (&Served<A>, &Arc<DoorHttp>),
@@ -94,10 +97,34 @@ fn rings<A: Anchor + Send + Sync + 'static>(
         let (machine, door) = (Arc::clone(machine), Arc::clone(door));
         let (repeats, space) = (Arc::clone(repeats), space.to_owned());
         drop(tokio::spawn(async move {
-            if let Err(failed) = machine.ring(&*door, &bell).await {
-                told(&repeats, &space, Event::CourierFailed, &failed);
+            match machine.ring(&*door, &bell).await {
+                Ok(rung) => {
+                    if let Some(said) = refused(&space, &bell, &rung) {
+                        repeats.told(Event::BellRefused, said);
+                    }
+                }
+                Err(failed) => told(&repeats, &space, Event::CourierFailed, &failed),
             }
         }));
+    }
+}
+
+/// Returns what `bell.refused` says of `rung`, what came of `bell` in `space`, where the bell was
+/// refused before it left: the door's registration and URL, and why, never the token.
+fn refused(space: &str, bell: &Outstanding, rung: &Rung) -> Option<Said> {
+    match rung {
+        Rung::Unreplied(Unreplied::Door(Unrung::Refused(why) | Unrung::Credential(why))) => {
+            Some(Said {
+                space: space.to_owned(),
+                kind: Failure::Refused,
+                note: format!(
+                    "the door of the registration `{}` at `{}`: {why}",
+                    bell.door.registration.0, bell.door.address.0
+                ),
+                repeated: 0,
+            })
+        }
+        Rung::Replied(_) | Rung::Unreplied(_) => None,
     }
 }
 
