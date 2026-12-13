@@ -1,0 +1,22 @@
+# check=skip=InvalidDefaultArgInFrom
+# SPDX-License-Identifier: Apache-2.0
+# The image of the program `munus`: the static program of each Linux archive
+# of the release, on distroless's static base, running as its `nonroot`
+# user. The job `image` of `.github/workflows/release.yml`, and
+# `.github/workflows/image.yml` on each push to `main`, build it with
+# `docker buildx`, from the context `packaging/package.py image-context`
+# writes, the base and BuildKit pinned in `packaging/release.toml`; no step
+# runs in it, so each platform is built without emulation.
+ARG BASE
+FROM ${BASE}
+ARG TARGETARCH
+ARG SOURCE
+ARG VERSION
+ARG REVISION
+LABEL org.opencontainers.image.source="${SOURCE}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.licenses="Apache-2.0"
+COPY --chmod=0555 munus-${TARGETARCH} /munus
+USER 65532:65532
+ENTRYPOINT ["/munus"]

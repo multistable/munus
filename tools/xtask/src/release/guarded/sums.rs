@@ -21,7 +21,7 @@ const DIGESTS: &str = "digests";
 const UPLOAD: &str = "actions/upload-artifact";
 
 /// The actions the release's workflow uses, each by name up to the `@`.
-pub const ACTIONS: [&str; 9] = [
+pub const ACTIONS: [&str; 10] = [
     "actions/attest",
     "actions/checkout",
     "actions/create-github-app-token",
@@ -29,6 +29,7 @@ pub const ACTIONS: [&str; 9] = [
     "actions/setup-node",
     UPLOAD,
     "astral-sh/setup-uv",
+    "docker/setup-buildx-action",
     "pypa/gh-action-pypi-publish",
     "rust-lang/crates-io-auth-action",
 ];

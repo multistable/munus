@@ -174,6 +174,7 @@ const TREE_READS: [(&str, &str); 49] = [
     ("xtask", ".github/CODEOWNERS"),
     ("xtask", ".github/actions/release-tool/action.yml"),
     ("xtask", ".github/workflows/ci.yml"),
+    ("xtask", ".github/workflows/image.yml"),
     ("xtask", ".github/workflows/release.yml"),
     ("xtask", ".github/workflows/semantic.yml"),
     ("xtask", ".perch"),
