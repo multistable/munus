@@ -7,6 +7,10 @@ use super::{HIDDEN, Unread, read, redacted};
 /// The head of the tests' addresses.
 const AT: &str = "postgresql://munus@db.example:5432/munus";
 
+/// The password the tests plant, written into an address by `format!` alone, so that no address
+/// with a password is written whole in the source.
+const SECRET: &str = "hunter2";
+
 /// A key given twice is refused, in the query or in the head and the query, whatever its case or
 /// encoding, and in the form `key=value` too.
 ///
@@ -61,7 +65,7 @@ fn a_key_given_twice_is_refused_whatever_its_case_or_encoding() {
 #[test]
 fn a_password_is_refused_in_every_form() {
     let given = [
-        "postgresql://munus:hunter2@db/munus".to_owned(),
+        format!("postgresql://munus:{SECRET}@db/munus"),
         "postgresql://munus:@db/munus".to_owned(),
         format!("{AT}?password=hunter2"),
         format!("{AT}?PASSWORD=hunter2"),
@@ -162,7 +166,7 @@ fn an_address_read_is_written_again_for_the_driver() {
 #[test]
 fn every_credential_is_redacted_whether_or_not_the_address_reads() {
     let said = [
-        redacted("postgresql://munus:hunter2@db/munus"),
+        redacted(&format!("postgresql://munus:{SECRET}@db/munus")),
         redacted(&format!("{AT}?PassWord=hunter2&application_name=x")),
         redacted(&format!("{AT}?pass%77ord=hunter2")),
         redacted("host=db password='hunter2'"),

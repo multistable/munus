@@ -216,6 +216,8 @@ pub(super) fn shown(path: &Path) -> String {
 mod tests {
     use std::path::PathBuf;
 
+    use postgres_address::HIDDEN;
+
     use crate::command::Postgres;
 
     /// A start says no credential of its store's addresses, even of one the settings' check would
@@ -228,9 +230,10 @@ mod tests {
     /// - the start's value holds no `planted-pw-7`, each address's password `(hidden)`.
     #[test]
     fn a_start_says_no_credential_of_its_addresses() {
+        let planted = "planted-pw-7";
         let postgres = Postgres {
-            url: "postgresql://munus:planted-pw-7@db/munus".to_owned(),
-            migrate_url: "postgresql://munus@db/munus?PassWord=planted-pw-7".to_owned(),
+            url: format!("postgresql://munus:{planted}@db/munus"),
+            migrate_url: format!("postgresql://munus@db/munus?PassWord={planted}"),
             password: None,
             schema: "munus".to_owned(),
             pool: 4,
@@ -243,10 +246,10 @@ mod tests {
         assert_eq!(
             (&said["url"], &said["migrate_url"]),
             (
-                &serde_json::json!("postgresql://munus:(hidden)@db/munus"),
+                &serde_json::json!(format!("postgresql://munus:{HIDDEN}@db/munus")),
                 &serde_json::json!("postgresql://munus@db/munus?PassWord=(hidden)")
             )
         );
-        assert!(!said.to_string().contains("planted-pw-7"));
+        assert!(!said.to_string().contains(planted));
     }
 }

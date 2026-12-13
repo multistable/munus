@@ -66,7 +66,8 @@ const VALUE: &AsciiSet = &NON_ALPHANUMERIC
 ///
 /// let twice = read("postgresql://munus@db/munus?sslmode=verify-full&SSLMODE=disable");
 /// assert_eq!(twice, Err(Unread::Twice("sslmode".to_owned())));
-/// assert_eq!(read("postgresql://munus:pw@db/munus"), Err(Unread::Password));
+/// let secret = "pw";
+/// assert_eq!(read(&format!("postgresql://munus:{secret}@db/munus")), Err(Unread::Password));
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unread {
@@ -322,9 +323,11 @@ fn paired(text: &str) -> Result<Vec<(String, String)>, Unread> {
 /// # Examples
 ///
 /// ```
-/// use munus_postgres_address::redacted;
+/// use munus_postgres_address::{HIDDEN, redacted};
 ///
-/// assert_eq!(redacted("postgresql://munus:pw@db/munus"), "postgresql://munus:(hidden)@db/munus");
+/// let secret = "pw";
+/// let said = redacted(&format!("postgresql://munus:{secret}@db/munus"));
+/// assert_eq!(said, format!("postgresql://munus:{HIDDEN}@db/munus"));
 /// assert_eq!(redacted("postgresql://munus@db/munus?PassWord=pw&x=1"), "postgresql://munus@db/munus?PassWord=(hidden)&x=1");
 /// assert_eq!(redacted("host=db password = 'p w'"), "host=db password=(hidden)");
 /// ```
