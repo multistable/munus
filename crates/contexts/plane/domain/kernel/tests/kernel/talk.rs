@@ -291,6 +291,8 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
     );
     world.put::<kind::OpenTurn>((Id("ana's hold".to_owned()), ana), None);
     world.put::<kind::Door>(Id("bo's hold".to_owned()), None);
+    world.put::<kind::Card>(Id("bo's hold".to_owned()), None);
+    world.put::<kind::Keyed>((Id("bo's hold".to_owned()), seat("agent", "bo")), None);
     world.put::<kind::Revision>((), at(5));
     world.put::<kind::Made>((name("message"), 1), Id("message-1".to_owned()));
     world.put::<kind::Made>((name("task"), 1), Id("task-1".to_owned()));

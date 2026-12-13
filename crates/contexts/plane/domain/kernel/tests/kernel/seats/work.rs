@@ -127,7 +127,7 @@ fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
             "Principal",
             "Entry",
             "Chain Role Holders Rules Measure Holders Revision Made Made",
-            "OpenTurn Role Door",
+            "OpenTurn Role Door Card Keyed",
             "Signal Worked"
         ]
     );

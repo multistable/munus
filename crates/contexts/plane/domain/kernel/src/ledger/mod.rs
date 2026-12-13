@@ -24,4 +24,4 @@ pub mod order;
 pub mod signal;
 pub mod state;
 
-pub use state::{State, apply, heard, reacted};
+pub use state::{State, apply, heard, reacted, replied};

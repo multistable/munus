@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The state of a space, folded from its verdicts and its signals: the ledger, each fact at its
 //! last value, the roles declared, what each seat's head has been served, each budget's numbers,
-//! what each measure over a window was appended, each signal's last value, each turn, and each
-//! clause an act put.
+//! what each measure over a window was appended, each signal's last value, each turn, each
+//! clause an act put, and each registration's door and card and the hands at its door.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::{task, turn};
-use crate::shape::ask::{Heard, Reacted, Verdict};
+use crate::shape::ask::{Heard, Reacted, Replied, Verdict};
+use crate::shape::hand::{Ended, Hands};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
     Time, Window,
 };
 use crate::shape::rules::{Clause, Scope};
-use crate::shape::seats::{Hold, Offer, Role, Seat};
+use crate::shape::seats::{Card, Door, Hold, Offer, Role, Seat};
 use crate::shape::turn::{Head, Served, Turn};
 
 /// One amount appended to a group of a measure over a window, at the time of its step.
@@ -56,6 +57,15 @@ pub struct State {
     pub offers: BTreeSet<Offer>,
     /// Each clause an act put, by its scope and its name: an owner's lines (§6.7).
     pub clauses: BTreeMap<(Scope, Name), Clause>,
+    /// Each door opened, by its registration (§3.4, §8.4).
+    pub doors: BTreeMap<Id, Door>,
+    /// Each card given, by its registration (§8.4, §12).
+    pub cards: BTreeMap<Id, Card>,
+    /// The hands at each door, by its registration, where a step moved them (§8.4): no fact.
+    pub hands: BTreeMap<Id, Hands>,
+    /// The last hand that ended at each door's key, by its registration and the key (§8.4, rules
+    /// 2 and 9): no fact.
+    pub keyed: BTreeMap<(Id, Seat), Ended>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -128,6 +138,25 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 let furthest = turn::furthest(state.cursors.get(&at).copied(), *position);
                 state.cursors.insert(at, furthest);
             }
+            Signalled::Door {
+                door,
+                wakes,
+                kept: _,
+            } => {
+                state.doors.insert(door.registration.clone(), door.clone());
+                for (task, at) in wakes {
+                    if state.dues.contains_key(task) {
+                        state.dues.insert(task.clone(), *at);
+                    }
+                }
+            }
+            Signalled::Card {
+                registration,
+                card,
+                kept: _,
+            } => {
+                state.cards.insert(registration.clone(), *card);
+            }
         }
     }
     state
@@ -140,7 +169,34 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
 #[must_use]
 pub fn reacted(mut state: State, reacted: &Reacted) -> State {
     state = followed(state, &reacted.due, &reacted.facts, &reacted.heads);
+    state = rung(state, &reacted.doors, &reacted.ended);
     carried(state, &reacted.budgets)
+}
+
+/// Returns `state` with what the decider of a door's reply decided folded in, as a pass's is
+/// (§8.4): its entries appended in order, each fact they move put at its new value, what they
+/// serve appended to each head, each budget put at its new numbers, and the door's hands and the
+/// hand it ended put. A refused reply moves nothing, which its decider holds to.
+#[must_use]
+pub fn replied(mut state: State, replied: &Replied) -> State {
+    state = followed(state, &replied.entries, &replied.facts, &replied.heads);
+    state = rung(state, replied.door.as_slice(), replied.ended.as_slice());
+    carried(state, &replied.budgets)
+}
+
+/// Returns `state` with each door's hands of `doors` put at their new value, and each hand of
+/// `ended` put as the last ended at its door's key.
+fn rung(mut state: State, doors: &[(Id, Hands)], ended: &[Ended]) -> State {
+    for (registration, hands) in doors {
+        state.hands.insert(registration.clone(), hands.clone());
+    }
+    for hand in ended {
+        state.keyed.insert(
+            (hand.door.registration.clone(), hand.key.clone()),
+            hand.clone(),
+        );
+    }
+    state
 }
 
 /// Returns `state` with each budget of `budgets` put at its new numbers (§1.5).
@@ -286,6 +342,17 @@ pub fn due(state: &State, at: Time) -> Vec<Fact> {
         .filter(|(_, due)| **due <= at)
         .filter_map(|(id, _)| state.facts.get(id))
         .cloned()
+        .collect()
+}
+
+/// Returns each door of `state` at which a hand's wait has run out by `at`, by its registration,
+/// with its hands, in the order of their registrations: as a store's read by due time finds the
+/// hands it keeps of each door, by when they next fall due (`seats::door::due`; §8.2, step 8).
+#[must_use]
+pub fn run_out(state: &State, at: Time) -> Vec<(Id, Hands)> {
+    (state.hands.iter())
+        .filter(|(_, hands)| crate::seats::door::due(hands).is_some_and(|due| due <= at))
+        .map(|(id, hands)| (id.clone(), hands.clone()))
         .collect()
 }
 

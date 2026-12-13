@@ -90,7 +90,9 @@ pub fn window(window: Window, now: Time) -> Result<(), Error> {
     Ok(())
 }
 
-/// Returns the rows of each region each fact of a step covers, in the order of the facts.
+/// Returns the rows of each region each fact of a step covers or is found within, in the order of
+/// the facts: what a read by overlap of regions finds it by. What a fact is within is no region
+/// a hold began at, and a store counts only what it covers there.
 ///
 /// # Errors
 ///
@@ -100,7 +102,10 @@ pub fn regions(step: &Step) -> Result<Vec<Vec<Cover>>, Error> {
     step.facts
         .iter()
         .map(|fact| {
-            let rows: Result<Vec<_>, Error> = fact.keys.regions.iter().map(cover::cover).collect();
+            let rows: Result<Vec<_>, Error> = (fact.keys.regions.iter())
+                .chain(&fact.keys.within)
+                .map(cover::cover)
+                .collect();
             Ok(rows?.into_iter().flatten().collect())
         })
         .collect()

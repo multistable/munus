@@ -2,9 +2,10 @@
 //! The kernel's questions, each answered from the store's reads at the conversation's head, from
 //! the anchor, or from the space's own value (§8.1, step 2). Each read pins its head
 //! ([`Asking::pin`]). An answer the machine gives by construction is one no act or signal it
-//! takes can change yet: nothing it takes revokes, offers or opens a door. A question of a kind it
+//! takes can change yet: nothing it takes revokes or offers. A question of a kind it
 //! has not built is left unanswered, and said so.
 
+mod doors;
 mod holds;
 mod reads;
 mod rules;
@@ -14,7 +15,7 @@ use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time, Window,
+    Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
 };
 use kernel::shape::parties::Attributes;
 use kernel::shape::rules::{Clause, Scope};
@@ -86,18 +87,17 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Shown(id) => self.shown(asking, id, known).await?,
             Question::OpenTurn(key) => self.open_turn(asking, key, known).await?,
             Question::Cursor(key) => self.cursor(asking, key, known).await?,
-            Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
+            Question::Door(id) => self.door_value(Signal::Door, id, known).await?,
+            Question::Card(id) => self.door_value(Signal::Card, id, known).await?,
+            Question::Hands(id) => self.hands(asking, id, known).await?,
+            Question::Keyed(key) => self.keyed(asking, key, known).await?,
+            Question::RunOut(at) => self.run_out(asking, *at, known).await?,
+            Question::Under(region) => self.under(asking, region, known).await?,
             Question::Signal(key) => self.last_value(key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
-            Question::Due(at) => {
-                let due = self.facts(asking, store::By::Due(*at)).await?;
-                known.put::<kind::Due>(*at, due);
-            }
-            Question::Entries(id) => {
-                let entries = self.entries(asking, id).await?;
-                known.put::<kind::Entries>(id.clone(), entries);
-            }
+            Question::Due(at) => self.due(asking, *at, known).await?,
+            Question::Entries(id) => self.entries_under(asking, id, known).await?,
             Question::Made(key) => {
                 let id = made(asking, &self.setting.space, key);
                 known.put::<kind::Made>(key.clone(), id);
@@ -110,7 +110,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Waiting(_)
             | Question::Budget(_)
             | Question::Meter(_)
-            | Question::Hands(_)
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)

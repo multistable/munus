@@ -122,6 +122,7 @@ macro_rules! cases {
 
 mod act;
 mod envelope;
+mod hand;
 mod ledger;
 mod machine;
 mod parties;

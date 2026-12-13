@@ -29,16 +29,27 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
             message,
             to,
             history,
-        })
-        | Task::Waiting(Waiting {
+        }) => (id, envelope, message, to, None, history),
+        Task::Waiting(Waiting {
             id,
             envelope,
             message,
             to,
             taken_on: _,
-            aside: _,
+            aside,
             history,
-        }) => (id, envelope, message, to, None, history),
+        }) => {
+            return Ok(Task::Closed(Closed {
+                id,
+                envelope,
+                message,
+                to,
+                ended: now,
+                ending,
+                aside,
+                history,
+            }));
+        }
         Task::Taken(Taken {
             id,
             envelope,
@@ -73,6 +84,7 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
         to,
         ended: now,
         ending,
+        aside: None,
         history,
     }))
 }

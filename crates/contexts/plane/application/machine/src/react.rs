@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's pass through the store (§8.2): the store's time, a conversation with the kernel's
 //! `React` over the space read by its due time at one head, and what it records committed as one
-//! step. The machine decides nothing: what has fallen due, in what order and to what end, is the
-//! kernel's; the pass reads the space's due list through the ledger at the head it pins
-//! ([`store::By::Due`]), and the store's list across the spaces ([`store::Courier::due`]) is what a
-//! loop of passes reads to find the spaces it passes over.
+//! step, with what it moved at doors beside its facts (`spell::door`). The machine decides
+//! nothing: what has fallen due, in what order and to what end, is the kernel's; the pass reads
+//! the space's due list through the ledger at the head it pins ([`store::By::Due`]), and the
+//! store's list across the spaces ([`store::Courier::due`]) is what a loop of passes reads to find
+//! the spaces it passes over.
 //!
 //! The pass acts for no principal: its conversation is read as the space's owner, whom no
 //! question of `React` asks after.
 
 use kernel::react::React;
 use kernel::shape::ask::{Answers, Reacted};
+use kernel::shape::hand::{Ended, Hands};
+use kernel::shape::ledger::Id;
 use store::{Anchor, Beside, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
 use crate::machine::{Failed, Machine, Pass};
+use crate::spell;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Passes over the space once, as the courier: the kernel's `React` decides what has fallen
@@ -98,6 +102,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         step.heads.clone_from(&reacted.heads);
         step.values = rests(known);
+        step.facts.extend(rows(&reacted.doors, &reacted.ended));
         Ok(step)
     }
+}
+
+/// Returns the rows a step writes of what it moved at doors: each door's hands, then each hand it
+/// ended, the last at its key (`spell::door`).
+pub(crate) fn rows(doors: &[(Id, Hands)], ended: &[Ended]) -> Vec<store::Fact> {
+    (doors.iter())
+        .map(|(registration, hands)| spell::door::hands(registration, hands))
+        .chain(ended.iter().map(spell::door::ended))
+        .collect()
 }

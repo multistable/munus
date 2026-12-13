@@ -21,6 +21,8 @@ use store_suite::Point as Lost;
 use crate::moving::{Point, Shared};
 use crate::space::{Store, World, agent, answered, declare, lines, send};
 
+mod blocked;
+mod doors;
 mod woken;
 
 /// The second space's name.

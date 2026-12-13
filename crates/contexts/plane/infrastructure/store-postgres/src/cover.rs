@@ -14,7 +14,6 @@ use store::Error;
 use store::kept::cover::{Cover, Seek, seeks};
 use tokio_postgres::types::{ToSql, Type};
 
-use crate::Postgres;
 use crate::flight::Parameters;
 
 /// The facts found by one search: the head of every statement of a read by overlap.
@@ -379,9 +378,10 @@ impl Columns {
 }
 
 /// Returns the statements that write what a step's facts cover, a statement for each kind of
-/// region a fact covers: a commit's, and an import's or a restore's for each space.
+/// region a fact covers, each text in the schema `sql` writes it in: a commit's, an import's or a
+/// restore's for each space, and the sixth migration's (`schema::within`).
 pub(crate) fn written<'a>(
-    store: &Postgres,
+    sql: impl Fn(&str) -> String,
     space: &'a Vec<u8>,
     covers: &'a Columns,
 ) -> Vec<(String, Parameters<'a>)> {
@@ -389,7 +389,7 @@ pub(crate) fn written<'a>(
     for (text, points) in [(SEATS, &covers.seats), (PREFIXES, &covers.prefixes)] {
         if !points.fact.is_empty() {
             statements.push((
-                store.sql(text),
+                sql(text),
                 vec![
                     (space as &(dyn ToSql + Sync), Type::BYTEA),
                     (&points.fact, Type::BYTEA_ARRAY),
@@ -404,7 +404,7 @@ pub(crate) fn written<'a>(
     let intervals = &covers.intervals;
     if !intervals.fact.is_empty() {
         statements.push((
-            store.sql(INTERVALS),
+            sql(INTERVALS),
             vec![
                 (space as &(dyn ToSql + Sync), Type::BYTEA),
                 (&intervals.fact, Type::BYTEA_ARRAY),
@@ -418,7 +418,7 @@ pub(crate) fn written<'a>(
     }
     if !covers.every.0.is_empty() {
         statements.push((
-            store.sql(EVERY),
+            sql(EVERY),
             vec![
                 (space as &(dyn ToSql + Sync), Type::BYTEA),
                 (&covers.every.0, Type::BYTEA_ARRAY),

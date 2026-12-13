@@ -19,10 +19,15 @@
 //! ([`cursor`]), which holds a blank as a role's does. A heartbeat's value is the time it came
 //! ([`beat`]), kept under its hold's id.
 //!
+//! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time; a
+//! store written in spelling 1 is still read ([`first`]), and nothing writes it.
+//!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
 //! edge that this spelling does not round-trip through.
 
+pub mod door;
+pub mod first;
 mod spelling;
 
 use kernel::saying::{task, turn as turned};
@@ -37,12 +42,47 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes and the only one it reads.
-pub const SPELLING: u64 = 1;
+/// The number of the spelling this module writes. It reads it and spelling 1, the one before it
+/// ([`first`]).
+pub const SPELLING: u64 = 2;
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotSpelled(pub &'static str);
+
+/// Returns the kind of the value `bytes` hold, as the spelling writes it right after its number,
+/// without reading the value: what a read that keeps one kind of what it finds, as the holds by
+/// overlap of regions beside the tasks waiting within them, sorts by first. None where the bytes
+/// do not open as the spelling writes them, which a full read then refuses.
+#[must_use]
+pub fn kind(bytes: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let rest = text.strip_prefix("{\"spelling\":")?;
+    let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    let rest = rest.strip_prefix(",\"")?;
+    rest.split_once('"').map(|(kind, _)| kind)
+}
+
+/// Returns each hold the rows `written` hold, read back, where a read by overlap of regions found
+/// them beside other facts, the tasks waiting within a region among them: a row whose kind the
+/// spelling names as another is left unread ([`kind`]); one whose kind cannot be told is read, and
+/// refused.
+///
+/// # Errors
+///
+/// An [`Unread`] where a row that may be a hold is no fact of a spelled kind.
+pub fn holds(written: &[&[u8]]) -> Result<Vec<Hold>, Unread> {
+    let mut holds = Vec::new();
+    for bytes in written {
+        if kind(bytes).is_some_and(|kind| kind != "hold") {
+            continue;
+        }
+        if let Fact::Hold(hold) = read_fact(bytes)? {
+            holds.push(hold);
+        }
+    }
+    Ok(holds)
+}
 
 /// Returns the bytes of `entry`, in the spelling [`SPELLING`].
 #[must_use]
@@ -240,7 +280,7 @@ const fn held(hold: &Hold) -> &Id {
 }
 
 /// The bytes of `value` under `kind`, with the spelling's number.
-fn written(kind: &str, value: Value) -> Vec<u8> {
+pub(crate) fn written(kind: &str, value: Value) -> Vec<u8> {
     let mut object = Map::new();
     object.insert("spelling".to_owned(), Value::from(SPELLING));
     object.insert(kind.to_owned(), value);
@@ -249,7 +289,7 @@ fn written(kind: &str, value: Value) -> Vec<u8> {
 
 /// The object `bytes` hold, once its spelling's number is [`SPELLING`] and it holds one value
 /// beside it.
-fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
+pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|error| Unread(format!("bytes that are no JSON: {error}")))?;
     let Value::Object(object) = value else {
@@ -257,11 +297,13 @@ fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     };
     match object.get("spelling").and_then(Value::as_u64) {
         Some(SPELLING) if object.len() == 2 => Ok(object),
-        Some(SPELLING) => Err(Unread(
+        Some(first::FIRST) if object.len() == 2 => Ok(first::upgraded(object)),
+        Some(SPELLING | first::FIRST) => Err(Unread(
             "a spelling that holds other than one value".to_owned(),
         )),
         Some(other) => Err(Unread(format!(
-            "the spelling {other}, where {SPELLING} is read"
+            "the spelling {other}, where {} and {SPELLING} are read",
+            first::FIRST
         ))),
         None => Err(Unread("bytes that name no spelling".to_owned())),
     }

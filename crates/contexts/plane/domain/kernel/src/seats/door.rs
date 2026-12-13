@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A registration's door and card (§3.4, §8.4): the two signals that open a door and describe
+//! what runs at it, which change no fact and take no revision; and the door's own clauses, its
+//! wait, the hands it may have outstanding and when a key is tried again (rules 2, 4 and 9).
+
+use alloc::vec::Vec;
+
+use crate::saying::task;
+use crate::seats::region::covers;
+use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
+use crate::shape::ledger::{Fact, Id, Kept, Name, Signalled, Time};
+use crate::shape::parties::Credential;
+use crate::shape::seats::{Card, Door, Region, Seat};
+use crate::shape::task::Task;
+
+/// The wait a door has where neither it nor its card states one (§8.4, rule 2).
+pub const WAIT: Time = Time(30);
+
+/// The ceiling on a stated wait, which the grammar publishes (§6.7, §8.4).
+pub const CEILING: Time = Time(300);
+
+/// How long a key waits before its first retry, which doubles with each attempt (§8.4, rule 9).
+pub const RETRY: Time = Time(60);
+
+/// The longest a key waits between two attempts (§8.4, rule 9).
+pub const LONGEST: Time = Time(3600);
+
+/// The line on how long a task taken at a door stays unfetched before the plane takes it back
+/// (§4.4, §6.7; §8.2, step 9).
+pub const UNFETCHED: Time = Time(86_400);
+
+/// A door as its registrant opens it: with its credential, on a registration, where it is
+/// reached and what its hands carry, and the wait and the hands at once it states, where it
+/// states them (§3.4, §8.4).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Opening {
+    /// The credential it is sent with.
+    pub credential: Credential,
+    /// The registration.
+    pub registration: Id,
+    /// Where it is reached.
+    pub address: Name,
+    /// What its hands carry.
+    pub carries: Carries,
+    /// The wait it states, where it states one.
+    pub wait: Option<Time>,
+    /// How many hands it has outstanding at once, where it states it.
+    pub at_once: Option<u32>,
+}
+
+/// A card as its registrant gives it: with its credential, on a registration (§8.4, §12).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Carding {
+    /// The credential it is sent with.
+    pub credential: Credential,
+    /// The registration.
+    pub registration: Id,
+    /// What the card says.
+    pub card: Card,
+}
+
+/// A door's reply to a hand, as the plane hears it (§8.4, rule 2): the door, by its registration,
+/// the task the hand named, and the reply, none where it is none of the three.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Replying {
+    /// The door's registration.
+    pub door: Id,
+    /// The task the hand named.
+    pub task: Id,
+    /// The reply, where it is one.
+    pub answer: Option<Reply>,
+}
+
+/// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
+/// one: its wait its own, else its card's, else [`WAIT`], and never past [`CEILING`]; one hand
+/// outstanding at once where it states no other number (§8.4, rules 2 and 4).
+#[must_use]
+pub fn door(opening: &Opening, card: Option<&Card>) -> Door {
+    let wait = opening
+        .wait
+        .or_else(|| card.and_then(|card| card.wait))
+        .unwrap_or(WAIT)
+        .min(CEILING);
+    Door {
+        registration: opening.registration.clone(),
+        address: opening.address.clone(),
+        carries: opening.carries,
+        wait,
+        at_once: opening.at_once.unwrap_or(1),
+    }
+}
+
+/// Returns what the plane keeps of `door` opened at `now`, with the tasks waiting under it that it
+/// `wakes`, each with when it falls due (§8.4, rule 2).
+#[must_use]
+pub fn opened(door: Door, wakes: Vec<(Id, Time)>, now: Time) -> Signalled {
+    Signalled::Door {
+        door,
+        wakes,
+        kept: Kept { at: now, due: None },
+    }
+}
+
+/// Returns what the plane keeps of `carding` at `now`.
+#[must_use]
+pub fn described(carding: &Carding, now: Time) -> Signalled {
+    Signalled::Card {
+        registration: carding.registration.clone(),
+        card: carding.card,
+        kept: Kept { at: now, due: None },
+    }
+}
+
+/// Returns `hand` ended at `ended` by `reply`, or unanswered where none came (§8.4, rule 2).
+#[must_use]
+pub fn ended(hand: &Outstanding, ended: Time, reply: Option<Reply>) -> Ended {
+    Ended {
+        id: hand.id.clone(),
+        task: hand.task.clone(),
+        key: hand.key.clone(),
+        door: hand.door.clone(),
+        attempt: hand.attempt,
+        carries: hand.carries,
+        ended,
+        reply,
+    }
+}
+
+/// When the next attempt at a key may be made, by the last hand that ended there (§8.4, rules 2
+/// and 9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The first of an attempt, at once: none ended there, or the last had a reply that leaves
+    /// the key open.
+    First,
+    /// Attempt `n`, once `at` has come: the last went unanswered, and its key waits a minute
+    /// after its wait ran out, doubling with each attempt, to an hour (rule 9).
+    Again {
+        /// The attempt.
+        n: u32,
+        /// When it may be made.
+        at: Time,
+    },
+    /// Never: the door said `gone` at the key, for the registration's life (rule 2).
+    Never,
+}
+
+/// Returns when the next attempt at a key may be made, after `last`, the last hand that ended
+/// there, where one did (§8.4, rules 2 and 9).
+#[must_use]
+pub fn next(last: Option<&Ended>) -> Next {
+    let Some(last) = last else {
+        return Next::First;
+    };
+    match last.reply {
+        Some(Reply::Gone) => Next::Never,
+        Some(Reply::Taken | Reply::Refused) => Next::First,
+        None => {
+            let doubled = 1_u64
+                .checked_shl(last.attempt.saturating_sub(1))
+                .map_or(LONGEST.0, |times| RETRY.0.saturating_mul(times));
+            Next::Again {
+                n: last.attempt.saturating_add(1),
+                at: Time(last.ended.0.saturating_add(doubled.min(LONGEST.0))),
+            }
+        }
+    }
+}
+
+/// Returns when a door's `hands` next fall due: the earliest time by which a reply to one of them
+/// counts, after which its wait has run out; none where none is outstanding (§8.2, step 8).
+#[must_use]
+pub fn due(hands: &Hands) -> Option<Time> {
+    hands.outstanding.iter().map(|hand| hand.counts_until).min()
+}
+
+/// Returns the seat whose head is told that a registration covering `region` is unreached (§4.6,
+/// §8.4, rule 8): the seat it covers, or, for a prefix, the seat its prefix names; none for an
+/// interval or a whole role, which name no seat.
+#[must_use]
+pub fn told(region: &Region) -> Option<Seat> {
+    match region {
+        Region::Seat(seat) => Some(seat.clone()),
+        Region::Prefix {
+            space,
+            role,
+            prefix,
+        } => Some(Seat {
+            space: space.clone(),
+            role: role.clone(),
+            point: prefix.clone(),
+        }),
+        Region::Interval {
+            space: _,
+            role: _,
+            within: _,
+            from: _,
+            to: _,
+        }
+        | Region::All { space: _, role: _ } => None,
+    }
+}
+
+/// Returns when a task waiting at `key` may next be handed at `door`, whose hands are `hands` and
+/// whose last hand ended at the key is `last`, at `now`; none where it never may (§8.4, rules 2, 4
+/// and 9): once its key's hand outstanding there runs out, where one is, a reply ending it sooner;
+/// never after `gone` at the key; else once its key's next attempt is due and, where the door has
+/// its hands at once outstanding, once the first of them runs out.
+#[must_use]
+pub fn when(
+    door: &Door,
+    hands: &Hands,
+    key: &Seat,
+    last: Option<&Ended>,
+    now: Time,
+) -> Option<Time> {
+    if let Some(busy) = hands.outstanding.iter().find(|hand| hand.key == *key) {
+        return Some(busy.counts_until);
+    }
+    let base = match next(last) {
+        Next::Never => return None,
+        Next::First => now,
+        Next::Again { n: _, at } => at.max(now),
+    };
+    let full = hands.outstanding.len() >= usize::try_from(door.at_once).unwrap_or(usize::MAX);
+    Some(if full {
+        base.max(due(hands).unwrap_or(base))
+    } else {
+        base
+    })
+}
+
+/// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,
+/// not set aside, at a seat the region covers (§8.4).
+#[must_use]
+pub fn under<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<Task> {
+    facts
+        .filter_map(task::of)
+        .filter(|found| task::position(found) == task::Position::Waiting)
+        .filter(|found| covers(region, task::to(found)))
+        .cloned()
+        .collect()
+}

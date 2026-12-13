@@ -16,6 +16,7 @@
 //! decider of its own ([`owner::OwnerProject`]): every task of its scope at the grade of the
 //! envelope, and the `owner` seat's head.
 
+mod door;
 mod gated;
 pub mod owner;
 
@@ -78,6 +79,8 @@ pub enum Thing {
     Gated(Id),
     /// A set, with its tally: what was served to it, which is its head (§4.6, §4.7).
     Set(Id),
+    /// A registration's door, with its hands, by the registration (§8.4).
+    Door(Id),
 }
 
 /// What a reader sees of a thing.
@@ -130,6 +133,13 @@ pub enum Seen {
     Gated(crate::shape::act::Gated),
     /// A set, in its position, with its tally (§4.7).
     Set(crate::shape::saying::Set),
+    /// A door, with its hands (§8.4).
+    Door {
+        /// The door.
+        door: crate::shape::seats::Door,
+        /// Its hands.
+        hands: crate::shape::hand::Hands,
+    },
 }
 
 /// The decider of a read (§8.3).
@@ -206,6 +216,7 @@ impl Decider for Project {
             Thing::Set(id) => {
                 round.read::<kind::Set>(id.clone());
             }
+            Thing::Door(registration) => door::reads(registration, round),
             Thing::Seat(seat) => {
                 round.read::<kind::Holders>(seat.clone());
                 round.read::<kind::Role>(seat.role.clone());
@@ -270,6 +281,7 @@ impl Decider for Project {
                     Ok(Seen::Set(found.clone()))
                 }
             },
+            Thing::Door(registration) => door::seen(registration, &attending, round),
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))

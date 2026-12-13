@@ -41,3 +41,7 @@ serde_json = { version = "1.0.154", default-features = false, features = ["std",
 store-embedded.workspace = true
 # The storage suite's wrapper, which loses the answer to a commit.
 store-suite.workspace = true
+# The doors' simulation draws its schedules of faults from strategies, so that
+# a failure shrinks to the shortest schedule that breaks a property; the clock
+# and the door it rings are the tests' own.
+proptest = { version = "1", default-features = false, features = ["std"] }

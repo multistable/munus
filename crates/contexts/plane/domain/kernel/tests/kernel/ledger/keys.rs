@@ -120,8 +120,17 @@ const fn keys_of(
     Keys {
         parties,
         regions,
+        within: Vec::new(),
         due,
         counts,
+    }
+}
+
+/// `keys`, found within the seat `seat`, as a waiting task is (§8.4).
+fn within(seat: &Seat, keys: Keys) -> Keys {
+    Keys {
+        within: vec![at(seat.clone())],
+        ..keys
     }
 }
 
@@ -161,7 +170,7 @@ fn ended(world: &World, id: &Id) -> bool {
 /// - `task-1`, waiting and then taken, by ana's and bo's seats, due at its fortnight's deadline,
 ///   counting in `unattended` at bo and at bo and ana's principal, itself once, and in `repeats`
 ///   from ana to bo, `message-1` once, each since 0, when it started, and not since 50, when it
-///   was taken;
+///   was taken; and, waiting, found within bo's seat (§8.4);
 /// - `task-1` completed by its parties alone: no due time and no count.
 #[test]
 fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
@@ -219,7 +228,13 @@ fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
         )
     );
     assert_eq!(message, keys_of(owed.clone(), Vec::new(), None, Vec::new()));
-    assert_eq!(waiting, open);
+    assert_eq!(
+        waiting,
+        Keys {
+            within: vec![at(seat("agent", "bo"))],
+            ..open.clone()
+        }
+    );
     assert_eq!(taken, open);
     assert_eq!(closed, keys_of(owed, Vec::new(), None, Vec::new()));
     assert_eq!(
@@ -321,7 +336,7 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
 /// Expected behavior:
 /// - `task-1` is keyed by cy's and `review/space`'s seats, due at 1000, counting in
 ///   `unattended` at `review/space` and there at cy's principal, itself once, and in `repeats`
-///   from cy there, `message-1` once, each since 0;
+///   from cy there, `message-1` once, each since 0, and found within `review/space`;
 /// - `set-1` by cy's seat, due at 1000, counting in nothing;
 /// - closed, by cy's seat alone, due at no time.
 #[test]
@@ -354,20 +369,23 @@ fn a_copy_under_a_set_and_its_set_are_each_due_at_the_set_s_deadline() {
 
     assert_eq!(
         copy,
-        keys_of(
-            vec![party("cy"), review.clone()],
-            Vec::new(),
-            Some(Time(1_000)),
-            [
-                count("unattended", &review, "cy", "task-1", 0),
-                vec![repeat(
-                    &seat("agent", "cy"),
-                    &seat("review", "space"),
-                    "message-1",
-                    0,
-                )],
-            ]
-            .concat()
+        within(
+            &seat("review", "space"),
+            keys_of(
+                vec![party("cy"), review.clone()],
+                Vec::new(),
+                Some(Time(1_000)),
+                [
+                    count("unattended", &review, "cy", "task-1", 0),
+                    vec![repeat(
+                        &seat("agent", "cy"),
+                        &seat("review", "space"),
+                        "message-1",
+                        0,
+                    )],
+                ]
+                .concat()
+            )
         )
     );
     assert_eq!(

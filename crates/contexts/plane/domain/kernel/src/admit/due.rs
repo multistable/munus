@@ -163,6 +163,8 @@ impl Fallen {
             due: self.due,
             heads: self.served,
             budgets: self.budgets,
+            doors: Vec::new(),
+            ended: Vec::new(),
         }
     }
 

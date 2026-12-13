@@ -18,6 +18,7 @@ pub mod act;
 pub mod ask;
 pub mod envelope;
 pub mod hand;
+pub mod heard;
 pub mod ledger;
 pub mod machine;
 pub mod parties;

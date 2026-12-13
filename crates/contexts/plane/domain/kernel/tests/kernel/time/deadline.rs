@@ -84,6 +84,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             to: waiting.to.clone(),
             ended: Time(10),
             ending,
+            aside: None,
             history: waiting.history.clone(),
         })
     });

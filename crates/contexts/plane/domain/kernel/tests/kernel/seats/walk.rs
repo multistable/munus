@@ -252,6 +252,15 @@ impl Walk {
         }
     }
 
+    /// Every live hold of the walk that covers `seat`.
+    fn covering(&self, seat: &Seat) -> Vec<Hold> {
+        self.live()
+            .into_iter()
+            .filter(|live| region::covers(&live.region, seat))
+            .map(|live| Hold::Live(live.clone()))
+            .collect()
+    }
+
     /// Puts the answer to `question`, read from the space, into `known`.
     fn answer(&self, question: &Question, known: &mut Answers) {
         match question {
@@ -267,6 +276,7 @@ impl Walk {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
             Question::Hold(id) => known.put::<kind::Hold>(id.clone(), self.hold(id)),
+            Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
             Question::Begun(place) => known.put::<kind::Begun>(
                 place.clone(),
                 self.begun.get(place).copied().unwrap_or_default(),
@@ -274,13 +284,7 @@ impl Walk {
             Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
             Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
             Question::Holders(seat) => {
-                let covering = self
-                    .live()
-                    .into_iter()
-                    .filter(|live| region::covers(&live.region, seat))
-                    .map(|live| Hold::Live(live.clone()))
-                    .collect();
-                known.put::<kind::Holders>(seat.clone(), covering);
+                known.put::<kind::Holders>(seat.clone(), self.covering(seat));
             }
             Question::Overlapping(place) => {
                 known.put::<kind::Overlapping>(place.clone(), self.overlapping(place));
@@ -323,8 +327,11 @@ impl Walk {
             | Question::Cursor(_)
             | Question::Due(_)
             | Question::Entries(_)
-            | Question::Door(_)
+            | Question::Card(_)
             | Question::Hands(_)
+            | Question::Keyed(_)
+            | Question::Under(_)
+            | Question::RunOut(_)
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
