@@ -98,7 +98,7 @@ impl Rung {
     }
 
     /// Marks the door of `registration` touched.
-    fn touch(&mut self, registration: &Id) {
+    pub(super) fn touch(&mut self, registration: &Id) {
         if !self.touched.contains(registration) {
             self.touched.push(registration.clone());
         }

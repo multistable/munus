@@ -29,6 +29,7 @@
 //! built; a task several doors serve, and one at a door that pushes; and a hand whose wait ran out
 //! at a door whose registration covers no seat with a head.
 
+mod closed;
 mod doors;
 mod gated;
 mod holds;
@@ -127,6 +128,7 @@ impl Decider for React {
         let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
         let started = gated::slept(started, &capped);
         let rung = doors::Rung::new(started.order, now);
+        let rung = closed::ended(rung, &owed, &fallen, round)?;
         let rung = doors::ran_out(rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
         let woken = rung.woken();

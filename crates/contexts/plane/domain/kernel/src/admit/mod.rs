@@ -139,12 +139,9 @@ impl Decider for Admit {
         if let Some(first) = recorded {
             return entry::retry::checks(made, principal, first, round);
         }
-        let verdict = woken(
-            decided(made, principal, now, round)?,
-            &made.space,
-            now,
-            round,
-        )?;
+        let verdict = decided(made, principal, now, round)?;
+        let verdict = woken(verdict, &made.space, now, round)?;
+        let verdict = crate::doors::queue::moved(verdict, now, round)?;
         written(&verdict, round)?;
         keyed_alike(made, principal, &verdict)?;
         Ok(verdict)

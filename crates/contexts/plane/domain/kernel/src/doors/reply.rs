@@ -10,9 +10,13 @@
 //! or the take is refused `not_holder` and nothing moves; `refused` and `gone` are the plane's
 //! `end`, the task refused with the reason `declined` or `gone`, and `gone` retires the key at that
 //! door for the registration's life, which the hand ended there keeps (§8.4, rule 2). A task so
-//! ended frees its place, which wakes what is gated at its seat (`rules::room`).
+//! ended frees its place, which wakes what is gated at its seat (`rules::room`). What waits under
+//! the door falls due again by the hand's end: the task first at each key, in the order of the
+//! key's head, when the door may hand it, and each behind it never until it is first there (§8.4,
+//! rule 4), so that a reply moves no task that waits behind another.
 
 use alloc::vec;
+use alloc::vec::Vec;
 
 use crate::admit::entry::{derived, repeated};
 use crate::admit::task::{Order, ended, ends};
@@ -21,11 +25,11 @@ use crate::seats::door::{self, Replying};
 use crate::seats::region;
 use crate::shape::ask::{Decider, NotBuilt, Replied, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::hand::{Hands, Outstanding, Reply};
+use crate::shape::hand::{Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Digest, Effect, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Reaction, Refusal, Values};
 use crate::shape::parties::Author;
-use crate::shape::seats::{Hold, Holder};
+use crate::shape::seats::{Hold, Holder, Seat};
 use crate::shape::task::{Ending, Reason, Task};
 
 /// The decider of a door's reply to a hand (§8.4).
@@ -46,9 +50,14 @@ impl Decider for Receive {
         if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(replying.door.clone())
             && let Some(waiting) = round.read::<kind::Under>(live.region.clone())
         {
-            for found in waiting {
+            let waiting: Vec<Task> = (waiting.iter())
+                .filter(|found| *task::id(found) != replying.task)
+                .cloned()
+                .collect();
+            for found in &waiting {
                 round.read::<kind::Keyed>((replying.door.clone(), task::to(found).clone()));
             }
+            heads(&waiting, round);
         }
         let Some(Some(found)) = round.read::<kind::Task>(replying.task.clone()) else {
             return;
@@ -136,35 +145,139 @@ fn rekeyed(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Replied, Stop> {
-    let registration = &replying.door;
+    let hands = (replied.door.as_ref()).map_or_else(Hands::default, |(_, hands)| hands.clone());
+    let stepped: Vec<Task> = (replied.facts.iter().filter_map(task::of))
+        .cloned()
+        .collect();
+    let moved = due_again(
+        &replying.door,
+        (&hands, replied.ended.as_ref()),
+        &stepped,
+        now,
+        round,
+    )?;
+    replied.facts.extend(moved.into_iter().map(Fact::Task));
+    Ok(replied)
+}
+
+/// Returns each task waiting under the door of `registration`, as `stepped`, the tasks the step
+/// moved, leave it, whose due time changes: the door's hands being `hands` and `ended` the hand
+/// just ended at its key, the first task at each key, in the order of the key's head, falls due
+/// when that door may next hand it, and each behind it at its own clock alone ([`firsts`]; §8.2,
+/// step 10; §8.4, rule 4). They are found by one read, by overlap of regions; none where the door
+/// is not open or its registration not live.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the door, its registration, what waits under it, a key's head or the last
+/// hand at a key is not known.
+pub(crate) fn due_again(
+    registration: &Id,
+    (hands, ended): (&Hands, Option<&Ended>),
+    stepped: &[Task],
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<Task>, Stop> {
     let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
-        return Ok(replied);
+        return Ok(Vec::new());
     };
     let live = match round.need::<kind::Hold>(registration.clone())? {
         Some(Hold::Live(live)) => live.clone(),
-        Some(Hold::Ended(_)) | None => return Ok(replied),
+        Some(Hold::Ended(_)) | None => return Ok(Vec::new()),
     };
-    let hands = (replied.door.as_ref()).map_or_else(Hands::default, |(_, hands)| hands.clone());
-    let waiting = round.need::<kind::Under>(live.region.clone())?.clone();
+    let waiting: Vec<Task> = (round.need::<kind::Under>(live.region.clone())?.iter())
+        .map(|found| {
+            (stepped.iter())
+                .find(|was| task::id(was) == task::id(found))
+                .unwrap_or(found)
+        })
+        .filter(|found| task::position(found) == task::Position::Waiting)
+        .cloned()
+        .collect();
+    let firsts = firsts(&waiting, round)?;
+    let mut moved = Vec::new();
     for found in waiting {
         let key = task::to(&found).clone();
-        if task::id(&found) == &replying.task {
-            continue;
-        }
-        let last = match &replied.ended {
-            Some(ended) if ended.key == key => Some(ended.clone()),
-            Some(_) | None => round
-                .need::<kind::Keyed>((registration.clone(), key.clone()))?
-                .clone(),
+        let when = if firsts.contains(task::id(&found)) {
+            let last = match ended {
+                Some(ended) if ended.key == key => Some(ended.clone()),
+                Some(_) | None => round
+                    .need::<kind::Keyed>((registration.clone(), key.clone()))?
+                    .clone(),
+            };
+            door::when(&opened, hands, &key, last.as_ref(), now)
+        } else {
+            None
         };
-        let when = door::when(&opened, &hands, &key, last.as_ref(), now);
-        if task::history(&found).hands.next != when {
-            let mut found = found;
-            task::parts_mut(&mut found).1.hands.next = when;
-            replied.facts.push(Fact::Task(found));
+        moved.extend(rekeyed_to(found, when));
+    }
+    Ok(moved)
+}
+
+/// Returns `found` due at `when` where that is not when it was due: a task whose due time a door's
+/// hands moved, to be written.
+pub(crate) fn rekeyed_to(mut found: Task, when: Option<Time>) -> Option<Task> {
+    if task::history(&found).hands.next == when {
+        return None;
+    }
+    task::parts_mut(&mut found).1.hands.next = when;
+    Some(found)
+}
+
+/// Names the head of each key at which more than one of `waiting` waits: what [`firsts`] orders
+/// them by.
+pub(crate) fn heads(waiting: &[Task], round: &mut Round<'_>) {
+    for key in crowded(waiting) {
+        round.read::<kind::Head>(key.clone());
+    }
+}
+
+/// Returns the first task waiting at each key among `waiting`, in the order of the key's head
+/// (`door::first`): the one a door may hand next there. Each behind it falls due once it is first
+/// there, which the end of the hand before it makes so (§8.4, rule 4), so that nothing behind is
+/// moved at each hand. A key at which one task alone waits reads no head.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the head of a key at which more than one task waits is not known.
+pub(crate) fn firsts(waiting: &[Task], round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
+    heads(waiting, round);
+    let mut firsts = Vec::new();
+    for key in keys(waiting) {
+        let at: Vec<&Task> = (waiting.iter())
+            .filter(|found| task::to(found) == key)
+            .collect();
+        let first = match at.as_slice() {
+            [one] => Some(*one),
+            _ => door::first(&at, round.need::<kind::Head>(key.clone())?),
+        };
+        firsts.extend(first.map(|found| task::id(found).clone()));
+    }
+    Ok(firsts)
+}
+
+/// Returns each key at which one of `waiting` waits, once, in the order met.
+fn keys(waiting: &[Task]) -> Vec<&Seat> {
+    let mut keys: Vec<&Seat> = Vec::new();
+    for key in waiting.iter().map(task::to) {
+        if !keys.contains(&key) {
+            keys.push(key);
         }
     }
-    Ok(replied)
+    keys
+}
+
+/// Returns each key at which more than one of `waiting` waits, once.
+fn crowded(waiting: &[Task]) -> Vec<&Seat> {
+    (keys(waiting).into_iter())
+        .filter(|key| {
+            waiting
+                .iter()
+                .filter(|found| task::to(found) == *key)
+                .count()
+                > 1
+        })
+        .collect()
 }
 
 /// Returns the door's `hands` with `hand` no longer outstanding, and records in `replied` the
