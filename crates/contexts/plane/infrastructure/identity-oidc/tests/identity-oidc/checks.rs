@@ -142,7 +142,7 @@ fn a_token_of_another_algorithm_is_refused_before_any_key_is_read() {
 /// text or among a list; a token naming none is refused `claims`.
 ///
 /// Scenario: the platform's issuer, which requires `munus-dev`, and its tokens whose `aud` is
-/// `munus-prod`, `munus`, `munus-dev ` with a space, a list of `reveal-api` and `munus-prod`, a
+/// `munus-prod`, `munus`, `munus-dev ` with a space, a list of `another-api` and `munus-prod`, a
 /// list holding `munus-dev`, and none; then the cluster's, which requires `munus`, with a list of
 /// `munus-dev`.
 ///
@@ -161,12 +161,12 @@ fn a_token_for_another_audience_is_refused() {
         json!("munus-prod"),
         json!("munus"),
         json!("munus-dev "),
-        json!(["reveal-api", "munus-prod"]),
+        json!(["another-api", "munus-prod"]),
     ] {
         assert_eq!(adapter.identify(&aud(other)), refused(Check::Audience));
     }
     assert_eq!(
-        adapter.identify(&aud(json!(["reveal-api", "munus-dev"]))),
+        adapter.identify(&aud(json!(["another-api", "munus-dev"]))),
         Ok(principal("pl:operator:7"))
     );
     let unnamed = platform.changed("operator:7", |claims| {
