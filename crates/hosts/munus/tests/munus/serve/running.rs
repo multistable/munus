@@ -191,13 +191,18 @@ impl Running {
     /// none where its standard output did not close within [`WITHIN`] of its last write, or its
     /// process did not end within [`WITHIN`] after.
     pub fn signalled(&mut self, name: &str) -> Option<ExitStatus> {
+        self.signal(name);
+        self.ended()
+    }
+
+    /// Sends the server the signal `name`, as `kill -<name>` does, and returns at once.
+    pub fn signal(&self, name: &str) {
         let sent = Command::new("kill")
             .arg(format!("-{name}"))
             .arg(self.child.id().to_string())
             .status()
             .unwrap();
         assert!(sent.success());
-        self.ended()
     }
 
     /// Returns how the server ended, once its standard output and its standard error closed and

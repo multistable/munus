@@ -18,7 +18,10 @@
 //! - `/v1/clock`, where the clock is held ([`HeldClock`]): a `wire::Advance`, answered
 //!   `wire::Advanced` once the courier's loop has passed at the time the clock holds;
 //!
-//! and `GET /livez` and `GET /readyz`, which answer an empty 200 without a token.
+//! and, without a token, `GET /livez`, which answers an empty 200 at once and asks the machine
+//! nothing; and `GET /readyz`, an empty 200 where the machine reads its anchor and its store
+//! within [`Bounds::ready_time`], and `unavailable`, 503, where it does not, or once the server
+//! was stopped to drain ([`Stop`]).
 //!
 //! In development a call names `127.0.0.1` or `localhost` as its host, with any port, or is
 //! refused `foreign_host`, 421. Then every call but health is let in by the seam, from its
@@ -45,6 +48,7 @@ mod bounds;
 mod call;
 mod caller;
 mod clock;
+mod race;
 mod refused;
 mod route;
 mod server;
@@ -53,4 +57,4 @@ mod wait;
 pub use answer::Mode;
 pub use bounds::Bounds;
 pub use clock::{Clock, HeldClock};
-pub use server::{Server, Unserved};
+pub use server::{Server, Stop, Unserved};

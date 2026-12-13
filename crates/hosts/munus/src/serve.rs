@@ -30,7 +30,7 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use api_http::{Clock, HeldClock, Mode, Server};
+use api_http::{Clock, HeldClock, Mode, Server, Stop};
 use cli::serve::settings::Mode as Moded;
 use cli::serve::{
     Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
@@ -188,8 +188,10 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     server: Server<Machine<S, A>>,
     /// The port its listener holds.
     port: u16,
-    /// The signals that stop it, `SIGINT` and `SIGTERM`.
+    /// The signals that stop it, `SIGINT` at once and `SIGTERM` after a drain.
     signals: (Signal, Signal),
+    /// How long a drain serves on, its readiness failing, before it accepts no more.
+    drain: Duration,
     /// The failures told to the log, whose counts are written at the stop.
     repeats: Arc<Repeats>,
     /// Where the store is kept, held while the server stands.
@@ -279,6 +281,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         server,
         port,
         signals,
+        drain: start.drain(),
         repeats,
         _place: place,
     }))
@@ -294,12 +297,18 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
             runtime,
             server,
             signals: (mut interrupt, mut terminate),
+            drain,
             repeats,
             ..
         } = *self;
         let mut why = None;
         let ran = runtime.block_on(server.run(async {
-            why = Some(stopped(&mut interrupt, &mut terminate).await);
+            let stopped = stopped(&mut interrupt, &mut terminate).await;
+            why = Some(stopped);
+            match stopped {
+                Why::Interrupted => Stop::Now,
+                Why::Terminated => Stop::Draining(drain),
+            }
         }));
         runtime.shutdown_timeout(ENDING);
         repeats.ended();

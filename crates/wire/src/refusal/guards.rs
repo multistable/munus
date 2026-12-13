@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The constructors of the plane's refusals by a guard of §6.7, which names itself as the
+//! problem's `rule`, and of a send of several whose line or copies it cannot take (§4.7).
+
+use super::Refusal;
+use crate::Reason;
+
+/// The constructors of the plane's refusals by the guards and of a send's shape, one for each reason.
+impl Refusal {
+    /// Returns the plane's refusal for `rate`: a message would pass the rate, the limit on what one principal says within an hour; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `rate`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::rate().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn rate() -> Self {
+        Self::new(Reason::Rate, &[])
+    }
+
+    /// Returns the plane's refusal for `burst`: a message would pass the burst, the limit on what one principal says within a minute; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `burst`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::burst().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn burst() -> Self {
+        Self::new(Reason::Burst, &[])
+    }
+
+    /// Returns the plane's refusal for `hops`: the send would open a task deeper in a chain of sends than the line on hops allows; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `hops`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::hops().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn hops() -> Self {
+        Self::new(Reason::Hops, &[])
+    }
+
+    /// Returns the plane's refusal for `cap`: the send would pass the cap of gated tasks at an address it names; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `open tasks`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::cap().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn cap() -> Self {
+        Self::new(Reason::Cap, &[])
+    }
+
+    /// Returns the plane's refusal for `share`: the send would pass its principal's share of the cap of gated tasks at an address it names; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `open tasks`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::share().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn share() -> Self {
+        Self::new(Reason::Share, &[])
+    }
+
+    /// Returns the plane's refusal for `selection_cap`: the selection names more seats than the line on selections allows; it declares no key.
+    ///
+    /// The guard that refused travels beside the refusal, by its name in
+    /// §6.7, `selections`, as a problem's `rule`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::selection_cap().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn selection_cap() -> Self {
+        Self::new(Reason::SelectionCap, &[])
+    }
+
+    /// Returns the plane's refusal for `selection_repeats`: the selection names a seat more than once; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::selection_repeats().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn selection_repeats() -> Self {
+        Self::new(Reason::SelectionRepeats, &[])
+    }
+
+    /// Returns the plane's refusal for `line_below_one`: the send's line asks for fewer than one copy to close its set; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::line_below_one().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn line_below_one() -> Self {
+        Self::new(Reason::LineBelowOne, &[])
+    }
+
+    /// Returns the plane's refusal for `line_over_one_copy`: the send states a line over a single task; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::line_over_one_copy().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn line_over_one_copy() -> Self {
+        Self::new(Reason::LineOverOneCopy, &[])
+    }
+
+    /// Returns the plane's refusal for `line_past_copies`: the send's line asks for more tasks than the send opens; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::line_past_copies().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn line_past_copies() -> Self {
+        Self::new(Reason::LinePastCopies, &[])
+    }
+
+    /// Returns the plane's refusal for `more_copies_than_places`: the send asks for more copies at one seat than the seat has places; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::more_copies_than_places().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn more_copies_than_places() -> Self {
+        Self::new(Reason::MoreCopiesThanPlaces, &[])
+    }
+}

@@ -11,6 +11,7 @@
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
@@ -101,6 +102,7 @@ pub struct Serve {
     mode: Mode,
     address: Ipv4Addr,
     port: u16,
+    drain: u64,
     clock: Clock,
     space: String,
     owner: String,
@@ -212,6 +214,7 @@ impl Serve {
             mode: settings.mode(),
             address: settings.address(),
             port: settings.port(),
+            drain: settings.drain(),
             clock,
             space: text("space")?,
             owner: text("owner")?,
@@ -248,10 +251,12 @@ impl Serve {
         };
         let identity = Identity::shown(start, token)?;
         let storage = store::read(start)?;
+        let drain = (start.get("drain").and_then(Value::as_u64)).ok_or(Error::Json)?;
         Ok(Self {
             mode,
             address,
             port,
+            drain,
             clock: Clock::named(&text("clock")?).ok_or(Error::Json)?,
             space: text("space")?,
             owner: text("owner")?,
@@ -259,6 +264,12 @@ impl Serve {
             identity,
             doors: (start.get("doors").and_then(Doors::read)).ok_or(Error::Json)?,
         })
+    }
+
+    /// Returns how long it serves on, its readiness failing, once `SIGTERM` stops it.
+    #[must_use]
+    pub const fn drain(&self) -> Duration {
+        Duration::from_secs(self.drain)
     }
 
     /// Returns the mode it runs in.
@@ -324,6 +335,7 @@ impl Serve {
         let mut value = Map::new();
         value.insert("mode".to_owned(), json!(self.mode.word()));
         value.insert("api".to_owned(), json!(api(self.address())));
+        value.insert("drain".to_owned(), json!(self.drain));
         value.insert("space".to_owned(), json!(self.space));
         value.insert("owner".to_owned(), json!(self.owner));
         stored(&mut value, &self.storage);
@@ -350,6 +362,7 @@ pub(super) fn result() -> Value {
                 "properties": {
                     "mode": { "enum": super::settings::MODES },
                     "api": { "type": "string", "pattern": "^http://[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$" },
+                    "drain": { "type": "integer", "minimum": 0, "maximum": 120 },
                     "space": text,
                     "owner": text,
                     "storage": { "enum": Storage::NAMES },
@@ -367,7 +380,7 @@ pub(super) fn result() -> Value {
                         "required": ["allow"]
                     }
                 },
-                "required": ["mode", "api", "space", "owner", "storage", "clock", "doors"]
+                "required": ["mode", "api", "drain", "space", "owner", "storage", "clock", "doors"]
             }
         },
         "required": ["serve"]
@@ -416,6 +429,7 @@ mod tests {
             json!({
                 "mode": "development",
                 "api": "http://127.0.0.1:7117",
+                "drain": 0,
                 "space": "dev",
                 "owner": "owner",
                 "storage": "memory",

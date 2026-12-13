@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An anchor in memory that two machines share, which lets another writer in before an advance
-//! where one is armed, or refuses the next advance with an error armed.
+//! where one is armed, or refuses the next advance, or the next read, with an error armed.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -16,6 +16,7 @@ pub struct Shared {
     anchor: Arc<MemoryAnchor>,
     before: BeforeAdvance,
     refusing: Arc<Mutex<Option<Error>>>,
+    unread: Arc<Mutex<Option<Error>>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -30,6 +31,11 @@ impl Shared {
         *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
     }
 
+    /// Arms the next read to be refused with `error`.
+    pub fn refuse_read(&self, error: Error) {
+        *self.unread.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+
     /// Arms the next advance to be refused with `error`, moving nothing.
     pub fn refuse(&self, error: Error) {
         *self.refusing.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
@@ -38,7 +44,16 @@ impl Shared {
 
 impl Anchor for Shared {
     fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.anchor.read()
+        let refused = (self.unread.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let anchor = Arc::clone(&self.anchor);
+        async move {
+            match refused {
+                Some(error) => Err(error),
+                None => anchor.read().await,
+            }
+        }
     }
 
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {

@@ -58,6 +58,10 @@ fn members_in_the_schema() -> Vec<(String, String)> {
 
 /// A refusal made by each reason's constructor, by a match that the
 /// compiler holds whole.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, by a match the compiler holds whole"
+)]
 fn made(reason: Reason) -> Refusal {
     match reason {
         Reason::UnknownCommand => Refusal::unknown_command(&text("c")),
@@ -116,6 +120,43 @@ fn made(reason: Reason) -> Refusal {
         Reason::SchemaUnmigrated => Refusal::schema_unmigrated(&text("5"), &text("6")),
         Reason::DatabaseRefused => Refusal::database_refused(&text("c")),
         Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
+        Reason::Rate => Refusal::rate(),
+        Reason::Burst => Refusal::burst(),
+        Reason::Hops => Refusal::hops(),
+        Reason::Cap => Refusal::cap(),
+        Reason::Share => Refusal::share(),
+        Reason::SelectionCap => Refusal::selection_cap(),
+        Reason::SelectionRepeats => Refusal::selection_repeats(),
+        Reason::LineBelowOne => Refusal::line_below_one(),
+        Reason::LineOverOneCopy => Refusal::line_over_one_copy(),
+        Reason::LinePastCopies => Refusal::line_past_copies(),
+        Reason::MoreCopiesThanPlaces => Refusal::more_copies_than_places(),
+        Reason::Full => Refusal::full(&[text("runtime")]),
+        Reason::Gated => Refusal::gated(),
+        Reason::Taken => Refusal::taken(),
+        Reason::Revoked => Refusal::revoked(),
+        Reason::OneCopyEach => Refusal::one_copy_each(),
+        Reason::NotARegistration => Refusal::not_a_registration(),
+        Reason::CapacityEnded => Refusal::capacity_ended(&[text("hold-2")]),
+        Reason::NoSuchFact => Refusal::no_such_fact(),
+        Reason::NoChange => Refusal::no_change(),
+        Reason::NoOffer => Refusal::no_offer(),
+        Reason::CancelTheRoot => Refusal::cancel_the_root(),
+        Reason::NotSetAside => Refusal::not_set_aside(),
+        Reason::ReasonClass => Refusal::reason_class(),
+        Reason::AnswerACopy => Refusal::answer_a_copy(),
+        Reason::NotAnAsk => Refusal::not_an_ask(),
+        Reason::NotAsked => Refusal::not_asked(),
+        Reason::NotDistinct => Refusal::not_distinct(),
+        Reason::TurnUnnamed => Refusal::turn_unnamed(),
+        Reason::ParentWithoutTurn => Refusal::parent_without_turn(),
+        Reason::NotFetched => Refusal::not_fetched(),
+        Reason::ParentUnnamed => Refusal::parent_unnamed(),
+        Reason::OverBudget => Refusal::over_budget(&text("4")),
+        Reason::Overrun => Refusal::overrun(),
+        Reason::BudgetWithoutTask => Refusal::budget_without_task(),
+        Reason::UndeclaredMeter => Refusal::undeclared_meter(),
+        Reason::NegativeCost => Refusal::negative_cost(),
     }
 }
 
@@ -211,6 +252,10 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
 ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
 ///   `superseded` the code `refused`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pair for each reason of the registry, in its order"
+)]
 #[test]
 fn each_reason_has_its_one_code() {
     let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -272,6 +317,43 @@ fn each_reason_has_its_one_code() {
             ("schema_unmigrated", Code::Generic),
             ("database_refused", Code::Generic),
             ("anchor_unmatched", Code::Generic),
+            ("rate", Code::Refused),
+            ("burst", Code::Refused),
+            ("hops", Code::Refused),
+            ("cap", Code::Refused),
+            ("share", Code::Refused),
+            ("selection_cap", Code::Refused),
+            ("selection_repeats", Code::InvalidInput),
+            ("line_below_one", Code::InvalidInput),
+            ("line_over_one_copy", Code::InvalidInput),
+            ("line_past_copies", Code::InvalidInput),
+            ("more_copies_than_places", Code::InvalidInput),
+            ("full", Code::Refused),
+            ("gated", Code::Refused),
+            ("taken", Code::Refused),
+            ("revoked", Code::Refused),
+            ("one_copy_each", Code::Refused),
+            ("not_a_registration", Code::Refused),
+            ("capacity_ended", Code::Refused),
+            ("no_such_fact", Code::Refused),
+            ("no_change", Code::Refused),
+            ("no_offer", Code::Refused),
+            ("cancel_the_root", Code::Refused),
+            ("not_set_aside", Code::Refused),
+            ("reason_class", Code::InvalidInput),
+            ("answer_a_copy", Code::Refused),
+            ("not_an_ask", Code::Refused),
+            ("not_asked", Code::Refused),
+            ("not_distinct", Code::Refused),
+            ("turn_unnamed", Code::Refused),
+            ("parent_without_turn", Code::InvalidInput),
+            ("not_fetched", Code::Refused),
+            ("parent_unnamed", Code::Refused),
+            ("over_budget", Code::Refused),
+            ("overrun", Code::Refused),
+            ("budget_without_task", Code::InvalidInput),
+            ("undeclared_meter", Code::Refused),
+            ("negative_cost", Code::InvalidInput),
         ]
     );
 }
@@ -285,7 +367,8 @@ fn each_reason_has_its_one_code() {
 /// Expected behavior:
 /// - the refusal's details hold its reason's declared keys, in their order, then
 ///   those its constructor names beyond them, `recorded` for `id_conflict`
-///   and `nearest` for `undeclared` alone, and no other;
+///   `nearest` for `undeclared` and `capacity_ended`, and `holders` for `full` alone, and no
+///   other;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -297,8 +380,11 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         if *reason == Reason::IdConflict {
             carried.push("recorded");
         }
-        if *reason == Reason::Undeclared {
+        if matches!(*reason, Reason::Undeclared | Reason::CapacityEnded) {
             carried.push("nearest");
+        }
+        if *reason == Reason::Full {
+            carried.push("holders");
         }
         assert_eq!(keys, carried, "{reason:?}");
         assert_eq!(refusal.code(), reason.code());

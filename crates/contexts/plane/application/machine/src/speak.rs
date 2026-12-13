@@ -43,7 +43,7 @@ use kernel::acts::{Made, Stated, Taking};
 use kernel::shape::ledger::{Digest, Id, Name, Outcome, Space};
 use kernel::shape::machine::{self, Referred, Values};
 use kernel::shape::parties::{Attributes, Credential, Principal};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Holder, Seat};
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text};
 
@@ -248,7 +248,7 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
 /// with the declared names nearest the one it gave; and `superseded` a take's that presents an
 /// incarnation a new start replaced (§3.3).
-const REASONS: [Reasoned; 16] = [
+const REASONS: [Reasoned; 53] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -265,22 +265,129 @@ const REASONS: [Reasoned; 16] = [
     ("undeclared", undeclared),
     ("no_power", |_| Ok(Refusal::no_power())),
     ("superseded", |_| Ok(Refusal::superseded())),
+    ("rate", |_| Ok(Refusal::rate())),
+    ("burst", |_| Ok(Refusal::burst())),
+    ("hops", |_| Ok(Refusal::hops())),
+    ("cap", |_| Ok(Refusal::cap())),
+    ("share", |_| Ok(Refusal::share())),
+    ("selection_cap", |_| Ok(Refusal::selection_cap())),
+    ("selection_repeats", |_| Ok(Refusal::selection_repeats())),
+    ("line_below_one", |_| Ok(Refusal::line_below_one())),
+    ("line_over_one_copy", |_| Ok(Refusal::line_over_one_copy())),
+    ("line_past_copies", |_| Ok(Refusal::line_past_copies())),
+    ("more_copies_than_places", |_| {
+        Ok(Refusal::more_copies_than_places())
+    }),
+    ("full", full),
+    ("gated", |_| Ok(Refusal::gated())),
+    ("taken", |_| Ok(Refusal::taken())),
+    ("revoked", |_| Ok(Refusal::revoked())),
+    ("one_copy_each", |_| Ok(Refusal::one_copy_each())),
+    ("not_a_registration", |_| Ok(Refusal::not_a_registration())),
+    ("capacity_ended", capacity_ended),
+    ("no_such_fact", |_| Ok(Refusal::no_such_fact())),
+    ("no_change", |_| Ok(Refusal::no_change())),
+    ("no_offer", |_| Ok(Refusal::no_offer())),
+    ("cancel_the_root", |_| Ok(Refusal::cancel_the_root())),
+    ("not_set_aside", |_| Ok(Refusal::not_set_aside())),
+    ("reason_class", |_| Ok(Refusal::reason_class())),
+    ("answer_a_copy", |_| Ok(Refusal::answer_a_copy())),
+    ("not_an_ask", |_| Ok(Refusal::not_an_ask())),
+    ("not_asked", |_| Ok(Refusal::not_asked())),
+    ("not_distinct", |_| Ok(Refusal::not_distinct())),
+    ("turn_unnamed", |_| Ok(Refusal::turn_unnamed())),
+    (
+        "parent_without_turn",
+        |_| Ok(Refusal::parent_without_turn()),
+    ),
+    ("not_fetched", |_| Ok(Refusal::not_fetched())),
+    ("parent_unnamed", |_| Ok(Refusal::parent_unnamed())),
+    ("over_budget", over_budget),
+    ("overrun", |_| Ok(Refusal::overrun())),
+    (
+        "budget_without_task",
+        |_| Ok(Refusal::budget_without_task()),
+    ),
+    ("undeclared_meter", |_| Ok(Refusal::undeclared_meter())),
+    ("negative_cost", |_| Ok(Refusal::negative_cost())),
 ];
+
+/// Returns whether the wire's registry holds a reason for the kernel's refusal code `code`: each
+/// code the plane answers in the wire's words; any other stops as not built.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_machine::speak::worded("burst"));
+/// assert!(!munus_machine::speak::worded("plan_ended"));
+/// ```
+#[must_use]
+pub fn worded(code: &str) -> bool {
+    REASONS.iter().any(|(known, _)| *known == code)
+}
 
 /// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
 /// the kernel's refusal carries (§8.1), nearest first; none where it carries none.
 fn undeclared(values: &Values) -> Result<Refusal, Failed> {
+    Ok(Refusal::undeclared(&named(values)?))
+}
+
+/// Returns the refusal `capacity_ended`, with the capacities its author holds at the seat it acts
+/// as, nearest the one it named first, which the kernel's refusal carries (§8.1); none where it
+/// carries none.
+fn capacity_ended(values: &Values) -> Result<Refusal, Failed> {
+    Ok(Refusal::capacity_ended(&named(values)?))
+}
+
+/// Returns the names `values` carries as the nearest of a lookup that missed, each a text, nearest
+/// first; none where it carries none.
+fn named(values: &Values) -> Result<Vec<Text>, Failed> {
     let nearest = match values {
         Values::Nearest(names) => names.as_slice(),
         Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => &[],
     };
-    let named = (nearest.iter())
+    (nearest.iter())
         .map(|name| {
             Text::new(&name.0)
                 .map_err(|error| Failed::Fault(format!("a nearest name `{}`: {error}", name.0)))
         })
+        .collect()
+}
+
+/// Returns the refusal `full`, naming who holds the seat's places, which the kernel's refusal
+/// carries as its role's `listed` lets the taker read (§3.3): a principal by its name, the agent's
+/// seat of a binding as `<role>/<key>`.
+fn full(values: &Values) -> Result<Refusal, Failed> {
+    let holders = match values {
+        Values::Holders(holders) => holders.as_slice(),
+        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Left(_) => &[],
+    };
+    let named = (holders.iter())
+        .map(|holder| {
+            let said = match holder {
+                Holder::Principal(principal) => principal.0.0.clone(),
+                Holder::Seat(seat) => format!("{}/{}", seat.role.0, seat.point.0),
+            };
+            Text::new(&said).map_err(|error| Failed::Fault(format!("a holder `{said}`: {error}")))
+        })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Refusal::undeclared(&named))
+    Ok(Refusal::full(&named))
+}
+
+/// Returns the refusal `over_budget`, saying what is left of the budget the send would draw on,
+/// which the kernel's refusal carries (§1.5).
+fn over_budget(values: &Values) -> Result<Refusal, Failed> {
+    match values {
+        Values::Left(left) => Text::new(&left.0.to_string())
+            .map(|left| Refusal::over_budget(&left))
+            .map_err(|error| Failed::Fault(format!("what is left `{}`: {error}", left.0))),
+        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Holders(_) => {
+            Err(Failed::Fault(
+                "the kernel refused a send `over_budget` that says nothing of what is left"
+                    .to_owned(),
+            ))
+        }
+    }
 }
 
 /// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which

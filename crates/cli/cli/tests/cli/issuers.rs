@@ -260,7 +260,7 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 /// munus.toml`, whose run makes the start and serves nothing.
 ///
 /// Expected behavior:
-/// - its result's start is, whole: the mode `production`, the API at `http://0.0.0.0:0`, the space
+/// - its result's start is, whole: the mode `production`, the API at `http://0.0.0.0:0`, production's drain of 5 seconds, the space
 ///   `dev`, the owner `pl:operator:7`, the storage `directory` at the data given, the clock `system`, and
 ///   the issuers as the file names them, the second's organisation `acme` too, and its doors,
 ///   production's, which reach no address that is not public;
@@ -281,6 +281,7 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
         json!({
             "mode": "production",
             "api": "http://0.0.0.0:0",
+            "drain": 5,
             "space": "dev",
             "owner": "pl:operator:7",
             "storage": "directory",

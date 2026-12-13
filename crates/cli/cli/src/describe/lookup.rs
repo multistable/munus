@@ -285,6 +285,34 @@ mod tests {
             "undeclared",
             "no_power",
             "superseded",
+            "rate",
+            "burst",
+            "hops",
+            "cap",
+            "share",
+            "selection_cap",
+            "full",
+            "gated",
+            "taken",
+            "revoked",
+            "one_copy_each",
+            "not_a_registration",
+            "capacity_ended",
+            "no_such_fact",
+            "no_change",
+            "no_offer",
+            "cancel_the_root",
+            "not_set_aside",
+            "answer_a_copy",
+            "not_an_ask",
+            "not_asked",
+            "not_distinct",
+            "turn_unnamed",
+            "not_fetched",
+            "parent_unnamed",
+            "over_budget",
+            "overrun",
+            "undeclared_meter",
         ]
         .map(|reason| format!("munus describe reason {reason}"))
         .to_vec()
@@ -300,10 +328,11 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, and its next actions describe its sixteen reasons,
-    ///   `id_conflict`, `pair`, `turn_ended`, `repeat`, `not_holder`, `not_custodian`,
-    ///   `not_owed`, `no_such_turn`, `not_held`, `fetch_unnamed`, `built_in`, `closed`,
-    ///   `not_eligible`, `undeclared`, `no_power` and `superseded`;
+    /// - `refused` is described as a code, and its next actions describe its 44 reasons, in the
+    ///   registry's order: `id_conflict`, `pair`, `turn_ended`, `repeat`, `not_holder`,
+    ///   `not_custodian`, `not_owed`, `no_such_turn`, `not_held`, `fetch_unnamed`, `built_in`,
+    ///   `closed`, `not_eligible`, `undeclared`, `no_power`, `superseded`, then the guards' and the
+    ///   other refusals of an act the kernel gives, from `rate` to `undeclared_meter`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]
@@ -338,7 +367,7 @@ mod tests {
     ///   `munus describe leaf grant`;
     /// - `refused` is described as a leaf, and its last next action is
     ///   `munus describe code refused`;
-    /// - `code refused` is described as a code, and its next actions describe its sixteen reasons,
+    /// - `code refused` is described as a code, and its next actions describe its 44 reasons,
     ///   then `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {

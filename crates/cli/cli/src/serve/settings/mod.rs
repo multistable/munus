@@ -263,6 +263,13 @@ impl Settings {
         issuers.iter().filter_map(Issuer::read).collect()
     }
 
+    /// Returns how many seconds a server stopped by `SIGTERM` serves on: `listen.drain`, `0`
+    /// where none could be read, which the table's default never leaves.
+    #[must_use]
+    pub fn drain(&self) -> u64 {
+        (self.value("listen.drain").and_then(Value::as_u64)).unwrap_or_default()
+    }
+
     /// Returns the port the settings listen on.
     #[must_use]
     pub fn port(&self) -> u16 {
