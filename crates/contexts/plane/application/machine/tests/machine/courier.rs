@@ -33,6 +33,7 @@ mod queued;
 mod reported;
 mod retried;
 mod rung;
+mod served;
 mod woken;
 
 /// The second space's name.

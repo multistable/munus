@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use crate::saying::task;
 use crate::seats::region::covers;
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
-use crate::shape::ledger::{Fact, Id, Kept, Name, Signalled, Time};
+use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat};
 use crate::shape::task::Task;
@@ -173,10 +173,53 @@ pub fn next(last: Option<&Ended>) -> Next {
 }
 
 /// Returns when a door's `hands` next fall due: the earliest time by which a reply to one of them
-/// counts, after which its wait has run out; none where none is outstanding (§8.2, step 8).
+/// counts, after which its wait has run out (§8.2, step 8); and, where its queue holds a task and
+/// the door has room for another hand, at once, since the first joined it, so that the courier
+/// hands it (step 10). None where neither is.
 #[must_use]
 pub fn due(hands: &Hands) -> Option<Time> {
-    hands.outstanding.iter().map(|hand| hand.counts_until).min()
+    let ran_out = hands.outstanding.iter().map(|hand| hand.counts_until).min();
+    let queued = (hands.queue.iter())
+        .map(|queued| queued.since)
+        .min()
+        .filter(|_| roomy(hands));
+    [ran_out, queued].into_iter().flatten().min()
+}
+
+/// Returns whether a door whose hands are `hands` has room for another hand, as its hands
+/// outstanding say what the door had at once when each was made: always where none is.
+#[must_use]
+pub fn roomy(hands: &Hands) -> bool {
+    hands.outstanding.first().is_none_or(|hand| {
+        hands.outstanding.len() < usize::try_from(hand.door.at_once).unwrap_or(usize::MAX)
+    })
+}
+
+/// Where a key of a door stands for its next hand (§8.4, rules 2, 4 and 9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// A hand of a task there is outstanding.
+    Busy,
+    /// The door said `gone` there: it hands nothing more at the key.
+    Gone,
+    /// Its next attempt waits until then.
+    Again(Time),
+    /// Its next attempt is due: the task first there may be handed once the door has room.
+    Ready,
+}
+
+/// Returns where the key `key` of a door whose hands are `hands`, and whose last hand ended there
+/// is `last`, stands at `now`.
+#[must_use]
+pub fn standing(hands: &Hands, key: &Seat, last: Option<&Ended>, now: Time) -> Standing {
+    if hands.outstanding.iter().any(|hand| hand.key == *key) {
+        return Standing::Busy;
+    }
+    match next(last) {
+        Next::Never => Standing::Gone,
+        Next::Again { n: _, at } if at > now => Standing::Again(at),
+        Next::Again { n: _, at: _ } | Next::First => Standing::Ready,
+    }
 }
 
 /// Returns the seat whose head is told that a registration covering `region` is unreached (§4.6,
@@ -237,11 +280,16 @@ pub fn when(
 
 /// Returns the first of `waiting`, tasks waiting at one key of a door, in the order of that key's
 /// `head` (§4.6; §8.4, rule 4): the one the head served first, a task's opening or its start, by
-/// the first place it holds there; where the head served none of them, the first by id. A door
-/// hands a key's tasks one at a time, in that order, so only the first there may be handed next,
-/// and each behind it falls due once it is first.
+/// the first place it holds there; after those, one the head has not served yet, as a task a step
+/// starts is served by that step, by the place of the entry that made it, as `made` says, then by
+/// id. A door hands a key's tasks one at a time, in that order, so only the first there may be
+/// handed next, and each behind it falls due once it is first.
 #[must_use]
-pub fn first<'a>(waiting: &[&'a Task], head: &[Served]) -> Option<&'a Task> {
+pub fn first<'a>(
+    waiting: &[&'a Task],
+    head: &[Served],
+    made: &[(Id, (Bookmark, usize))],
+) -> Option<&'a Task> {
     let mut places: BTreeMap<&Id, usize> = BTreeMap::new();
     for (place, item) in head.iter().enumerate() {
         if item.word == Item::Task {
@@ -250,7 +298,14 @@ pub fn first<'a>(waiting: &[&'a Task], head: &[Served]) -> Option<&'a Task> {
     }
     (waiting.iter().copied()).min_by_key(|found| {
         let id = task::id(found);
-        (places.get(id).copied().unwrap_or(usize::MAX), id.clone())
+        let made = (made.iter())
+            .find(|(was, _)| was == id)
+            .map(|(_, made)| *made);
+        (
+            places.get(id).copied().unwrap_or(usize::MAX),
+            made,
+            id.clone(),
+        )
     })
 }
 

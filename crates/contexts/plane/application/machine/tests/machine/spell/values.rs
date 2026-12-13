@@ -259,6 +259,7 @@ fn history() -> Box<History> {
                 revision: Revision(7),
             }),
         },
+        said: Some(Digest("said".to_owned())),
     })
 }
 

@@ -9,6 +9,7 @@
 
 use alloc::vec::Vec;
 
+use super::queue::requeue;
 use crate::saying::task;
 use crate::seats::door;
 use crate::shape::act::Act;
@@ -23,7 +24,7 @@ use crate::shape::task::Task;
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the door's hands, or what `reply::due_again` rests on, are not known.
+/// [`Stop::Ask`] where the door's hands, or what `queue::requeue` rests on, are not known.
 pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<Verdict, Stop> {
     let Ok(act) = &verdict.act else {
         return Ok(verdict);
@@ -61,9 +62,10 @@ pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
         let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
             .cloned()
             .collect();
-        let moved =
-            super::reply::due_again(&registration, (&hands, Some(&last)), &stepped, now, round)?;
-        for waiting in moved {
+        let keys = [last.key.clone()];
+        let ended = [last];
+        let requeued = requeue(&registration, (hands, &ended), &keys, &stepped, now, round)?;
+        for waiting in requeued.moved {
             if !(verdict.facts.iter())
                 .any(|fact| task::of(fact).is_some_and(|was| task::id(was) == task::id(&waiting)))
             {
@@ -71,8 +73,8 @@ pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             }
         }
         verdict.doors.retain(|(door, _)| *door != registration);
-        verdict.doors.push((registration, hands));
-        verdict.ended.push(last);
+        verdict.doors.push((registration, requeued.hands));
+        verdict.ended.extend(ended);
     }
     Ok(verdict)
 }

@@ -83,8 +83,8 @@ pub enum Reply {
 
 /// What the plane keeps of a door's hands (§8.4, rules 4 and 8): those outstanding, in the order
 /// they were made, at most one at each key; whether the door is unreached, which an unanswered
-/// hand makes it and any reply ends; and how often its status changed, which counts the plane's
-/// `change status` entries on it.
+/// hand makes it and any reply ends; how often its status changed, which counts the plane's
+/// `change status` entries on it; and its queue, the tasks it may hand next, one at each key.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Hands {
     /// The hands outstanding, in the order they were made.
@@ -93,4 +93,26 @@ pub struct Hands {
     pub unreached: bool,
     /// How often its status changed.
     pub changes: u32,
+    /// The door's queue: the task first at each key whose next attempt is due and which no hand
+    /// holds, held back only by how many hands the door has at once, oldest first, by the place of
+    /// the entry that made it. A task in it is due at no time of its own: the door is, at once,
+    /// while it has room (`seats::door::due`). It is scheduling alone, which no reading shows.
+    pub queue: Vec<Queued>,
+}
+
+/// A task in a door's queue: the task, its key, the place of the entry that made it and its place
+/// among that entry's effects, which order the queue as the courier orders what it hands, and
+/// since when it waits there.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Queued {
+    /// The task.
+    pub task: Id,
+    /// The key it waits at.
+    pub key: Seat,
+    /// The place of the entry that made it.
+    pub made: Bookmark,
+    /// Its place among that entry's effects.
+    pub effect: u32,
+    /// When it joined the queue.
+    pub since: Time,
 }

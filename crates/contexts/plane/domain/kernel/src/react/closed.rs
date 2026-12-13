@@ -19,8 +19,8 @@ use crate::shape::task::Task;
 
 /// Returns `rung` with each of `owed` that `fallen` closed by its deadline as the pass left it, so
 /// that no later step at a door reads it as waiting at its seat; and, for each that waited at its
-/// seat with a due time at a door, the first there, each door that serves the seat touched, so
-/// that what waits under it falls due again, the holders of every such seat asked together.
+/// seat with a due time at a door, the first there, its key touched at each door that serves it,
+/// so that the next first there is keyed again, the holders of every such seat asked together.
 ///
 /// # Errors
 ///
@@ -44,8 +44,10 @@ pub fn ended(
             seats.push(task::to(found).clone());
         }
     }
-    for door in serving(&seats, round)? {
-        rung.touch(&door);
+    for (door, keys) in serving(&seats, round)? {
+        for key in keys {
+            rung.touch_key(&door, &key);
+        }
     }
     Ok(rung)
 }

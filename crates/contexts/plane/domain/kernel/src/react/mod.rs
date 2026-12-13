@@ -131,13 +131,8 @@ impl Decider for React {
         let rung = doors::Rung::new(started.order, now);
         let rung = closed::ended(rung, &owed, &fallen, round)?;
         let rung = doors::ran_out(rung, round)?;
-        let rung = waiting::rekeyed(rung, round)?;
-        let woken = rung.woken();
         let mut placed = Vec::new();
-        for found in (owed.into_iter().chain(&started.tasks))
-            .chain(&fallen.returned)
-            .chain(&woken)
-        {
+        for found in (owed.into_iter().chain(&started.tasks)).chain(&fallen.returned) {
             let place = tasks::made(found, round)?;
             let found = tasks::stepped(&fallen, task::id(found)).unwrap_or(found);
             if !placed
@@ -152,8 +147,11 @@ impl Decider for React {
             .map(|(at, (_, found))| (found, at))
             .collect();
         let rung = unfetched::taken_back(&placed, rung, round)?;
-        let rung = doors::handed(&placed, rung, round)?;
-        let rung = waiting::rekeyed(rung, round)?;
+        let rung = waiting::queued(&placed, rung, round)?;
+        let due: Vec<_> = (round.need::<kind::RunOut>(now)?.iter())
+            .map(|(registration, _)| registration.clone())
+            .collect();
+        let rung = waiting::drained(rung, (&placed, &due), round)?;
         let mut reacted = fallen.reacted();
         reacted.due.extend(started.entries);
         (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The doors at a send's addresses (§8.4): a task a send opens at a seat that a live door serves
-//! falls due when that door may first hand it, which the courier does at that pass (§8.2, step
-//! 10): at once where the door is free; later where its key or the door is busy, or its key waits
-//! to be tried again; and at its own clock alone where the door said `gone` at that key (rule 2). A card at the address that says what
+//! The doors at a send's addresses (§8.4): a task a send opens at a seat that a live door serves is
+//! keyed at it, as `doors::queue` keeps a door's queue: first at a key whose next attempt is due
+//! and which no hand there holds, it joins the door's queue, which the courier hands from at its
+//! next pass (§8.2, step 10); first at a key that waits to be tried again, it falls due then;
+//! behind another at its key, at a key with a hand outstanding, or where the door said `gone`
+//! there (rule 2), it holds no due time of its own. A card at the address that says what
 //! runs at its registration may be woken stops the send as not built: a wake is not.
 
 use alloc::vec::Vec;
 
 use crate::saying::task;
-use crate::seats::door;
+use crate::seats::door::{self, Standing};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Time};
+use crate::shape::hand::{Hands, Queued};
+use crate::shape::ledger::{Bookmark, Fact, Id, Time};
 use crate::shape::seats::{Hold, Seat, Waking};
 use crate::shape::task::Task;
 
@@ -28,8 +31,18 @@ pub fn reads(to: &Seat, holders: &[Hold], round: &mut Round<'_>) {
     }
 }
 
-/// Returns each of `addresses` that a live door serves, with when a task opened there may first be
-/// handed: the earliest of its doors (`door::when`), none at a key where each said `gone`.
+/// How a task a send opens at an address is keyed at its doors.
+#[derive(Clone, Debug)]
+pub enum Served {
+    /// One live door serves it: its registration, its hands, and where its key stands.
+    Door(Id, Hands, Standing),
+    /// Several do, a pool's: when the first of them may hand it (`door::when`), which the courier's
+    /// pass meets and holds as not built.
+    Pool(Option<Time>),
+}
+
+/// Returns each of `addresses` that a live door serves, with how a task opened there is keyed at
+/// it (§8.4, rules 2, 4 and 9).
 ///
 /// # Errors
 ///
@@ -39,10 +52,11 @@ pub fn served(
     addresses: &[Seat],
     now: Time,
     round: &mut Round<'_>,
-) -> Result<Vec<(Seat, Option<Time>)>, Stop> {
-    let mut served: Vec<(Seat, Option<Time>)> = Vec::new();
+) -> Result<Vec<(Seat, Served)>, Stop> {
+    let mut served: Vec<(Seat, Served)> = Vec::new();
     for to in addresses {
         let holders = round.need::<kind::Holders>(to.clone())?;
+        let mut doors = Vec::new();
         for registration in holders.iter().filter_map(super::registration) {
             let card = round.need::<kind::Card>(registration.clone())?;
             if card.is_some_and(|card| card.waking != Waking::Not) {
@@ -53,28 +67,94 @@ pub fn served(
             let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
                 continue;
             };
-            let hands = round.need::<kind::Hands>(registration.clone())?;
-            let last = round.need::<kind::Keyed>((registration.clone(), to.clone()))?;
-            let when = door::when(&opened, hands, to, last.as_ref(), now);
-            match served.iter_mut().find(|(seat, _)| seat == to) {
-                Some((_, was)) => *was = [*was, when].into_iter().flatten().min(),
-                None => served.push((to.clone(), when)),
+            let hands = round.need::<kind::Hands>(registration.clone())?.clone();
+            let last = round
+                .need::<kind::Keyed>((registration.clone(), to.clone()))?
+                .clone();
+            doors.push((registration.clone(), opened, hands, last));
+        }
+        match doors.as_slice() {
+            [] => {}
+            [(registration, _, hands, last)] => {
+                let standing = door::standing(hands, to, last.as_ref(), now);
+                served.push((
+                    to.clone(),
+                    Served::Door(registration.clone(), hands.clone(), standing),
+                ));
+            }
+            [_, _, ..] => {
+                let when = (doors.iter())
+                    .filter_map(|(_, opened, hands, last)| {
+                        door::when(opened, hands, to, last.as_ref(), now)
+                    })
+                    .min();
+                served.push((to.clone(), Served::Pool(when)));
             }
         }
     }
     Ok(served)
 }
 
-/// Returns `verdict` with each task it opens waiting at a seat of `served` due to be handed when
-/// its door may first hand it.
+/// Returns `verdict` with each task it opens waiting at an address of `served` keyed at its door
+/// at `now`: the first at a key whose next attempt is due, and which no hand there holds, joins the
+/// door's queue, in the order of its place among the send's effects, and holds no due time; one at
+/// a key whose next attempt is still to come holds that attempt's time; one behind another at its
+/// key, or at a key with a hand outstanding, or where the door said `gone`, holds none.
 #[must_use]
-pub fn handed(mut verdict: Verdict, served: &[(Seat, Option<Time>)]) -> Verdict {
+pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Verdict {
+    let made = verdict.act.as_ref().ok().map(|entry| {
+        let place = Bookmark {
+            generation: entry.generation,
+            revision: entry.revision,
+        };
+        (place, entry.effects.clone())
+    });
+    let mut doors: Vec<(Id, Hands)> = Vec::new();
     for fact in &mut verdict.facts {
-        if let Fact::Task(found @ Task::Waiting(_)) = fact
-            && let Some((_, when)) = served.iter().find(|(seat, _)| seat == task::to(found))
-        {
-            task::parts_mut(found).1.hands.next = *when;
-        }
+        let Fact::Task(found @ Task::Waiting(_)) = fact else {
+            continue;
+        };
+        let Some((to, how)) = served.iter().find(|(seat, _)| seat == task::to(found)) else {
+            continue;
+        };
+        let when = match how {
+            Served::Pool(when) => *when,
+            Served::Door(_, _, Standing::Again(at)) => Some(*at),
+            Served::Door(_, _, Standing::Busy | Standing::Gone) => None,
+            Served::Door(registration, hands, Standing::Ready) => {
+                let at = if let Some(at) = doors.iter().position(|(door, _)| door == registration) {
+                    at
+                } else {
+                    doors.push((registration.clone(), hands.clone()));
+                    doors.len().saturating_sub(1)
+                };
+                if let (Some((_, hands)), Some((place, effects))) =
+                    (doors.get_mut(at), made.as_ref())
+                    && !hands.queue.iter().any(|queued| queued.key == *to)
+                {
+                    let effect = effects
+                        .iter()
+                        .position(|effect| effect.fact == *task::id(found));
+                    hands.queue.push(Queued {
+                        task: task::id(found).clone(),
+                        key: to.clone(),
+                        made: *place,
+                        effect: effect
+                            .and_then(|at| u32::try_from(at).ok())
+                            .unwrap_or(u32::MAX),
+                        since: now,
+                    });
+                }
+                None
+            }
+        };
+        task::parts_mut(found).1.hands.next = when;
     }
+    for (_, hands) in &mut doors {
+        hands
+            .queue
+            .sort_by_key(|queued| (queued.made, queued.effect));
+    }
+    verdict.doors.extend(doors);
     verdict
 }

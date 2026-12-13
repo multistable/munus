@@ -393,9 +393,9 @@ pub(crate) fn measure(guard: Guard) -> Measure {
 /// Returns each group a task counts in, with what it counts there once and since when (§1.4,
 /// §6.7): while it is unattended, in `unattended`, and while it reads as gated, in `gated`, each at
 /// its address and at its address and the principal that sent it (`caps`); and while it is either,
-/// where its sender is a seat and `message` is its message, in `repeats` by [`group`], its message
-/// once whatever its copies: a task gated at a cap counts for the repeats guard (§6.7). Each count
-/// runs since it started.
+/// where its sender is a seat, in `repeats` by [`group`], by what its message said as the task
+/// keeps it, else as `message`, its message, says, its message once whatever its copies: a task
+/// gated at a cap counts for the repeats guard (§6.7). Each count runs since it started.
 #[must_use]
 pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
     let envelope = task::envelope(task);
@@ -421,8 +421,12 @@ pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
     if gated {
         counts.extend(at(Guard::Gated));
     }
-    let said = message.filter(|message| message.id == *task::message(task));
-    if let (true, Some(Party::Seat(from)), Some(message)) = (
+    let said = (task::history(task).said.as_ref()).or_else(|| {
+        message
+            .filter(|message| message.id == *task::message(task))
+            .map(|message| &message.content)
+    });
+    if let (true, Some(Party::Seat(from)), Some(content)) = (
         task::unattended(task) || gated,
         task::sender(envelope),
         said,
@@ -430,8 +434,8 @@ pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
         let about = envelope.about.as_ref().map(|about| &about.fact);
         counts.push(Counts {
             measure: repeats(),
-            group: group(from, to, &message.content, about),
-            once: message.id.clone(),
+            group: group(from, to, content, about),
+            once: task::message(task).clone(),
             since,
         });
     }

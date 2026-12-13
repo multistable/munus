@@ -153,6 +153,7 @@ fn replying(waiting: Waiting) -> Answers {
             }],
             unreached: false,
             changes: 0,
+            queue: Vec::new(),
         },
     );
     world.put::<kind::Hold>(Id("hold-2".to_owned()), None);
