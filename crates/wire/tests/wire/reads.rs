@@ -33,6 +33,7 @@ fn seen_key(seen: &Seen) -> &str {
         Seen::Task(_) => Seen::TASK,
         Seen::Seat(_) => Seen::SEAT,
         Seen::Head(_) => Seen::HEAD,
+        Seen::Hold(_) => Seen::HOLD,
         Seen::Nothing(_) => Seen::NOTHING,
         Seen::Unknown(key, _) => key.as_str(),
         _ => "a kind that this test does not name",
@@ -147,7 +148,7 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the things read are, in order, a task, a head, a seat, a message, a set,
-///   a seat and the key `budget`, kept with its value;
+///   a seat, the key `budget`, kept with its value, and a hold;
 /// - one read names a seat as its capacity, and the others none;
 /// - the sixth read is made as the owner, and each other as a seat.
 #[test]
@@ -161,24 +162,33 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
             Thing::Set(_) => Thing::SET,
             Thing::Seat(_) => Thing::SEAT,
             Thing::Head(_) => Thing::HEAD,
+            Thing::Hold(_) => Thing::HOLD,
             Thing::Unknown(key, _) => key.as_str(),
             _ => "a thing that this test does not name",
         })
         .collect();
     assert_eq!(
         things,
-        ["task", "head", "seat", "message", "set", "seat", "budget"]
+        [
+            "task", "head", "seat", "message", "set", "seat", "budget", "hold"
+        ]
     );
     let capacities: Vec<bool> = reads
         .iter()
         .map(|read| matches!(read.capacity, Some(Capacity::Seat(_))))
         .collect();
-    assert_eq!(capacities, [false, false, false, false, true, false, false]);
+    assert_eq!(
+        capacities,
+        [false, false, false, false, true, false, false, false]
+    );
     let owners: Vec<bool> = reads
         .iter()
         .map(|read| read.made_as == MadeAs::Owner)
         .collect();
-    assert_eq!(owners, [false, false, false, false, false, true, false]);
+    assert_eq!(
+        owners,
+        [false, false, false, false, false, true, false, false]
+    );
 }
 
 /// Every valid thing seen is written back byte for byte, and each of its forms is there.
@@ -187,13 +197,14 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// line: a task waiting and unattended; a task completed by attention; one
 /// expired, which has no detail; one whose position, ending and detail are
 /// members this version does not know; a seat at the largest count of 64 bits;
-/// a head with a word this version does not know; an empty head; nothing there;
-/// and a message, a thing seen this version does not know (§4.5, §4.6, §8.3, §13).
+/// a head with a word this version does not know; an empty head; a live hold of a
+/// prefix at its first incarnation; nothing there; and a message, a thing seen
+/// this version does not know (§3.3, §4.5, §4.6, §8.3, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - what is seen is, in order, four tasks, a seat, two heads, nothing and the key
-///   `message`, kept with its value;
+/// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing and the
+///   key `message`, kept with its value;
 /// - the tasks' positions are `waiting`, `closed`, `closed` and the text
 ///   `a_later_position`; their endings none, `completed`, `expired` and the text
 ///   `a_later_ending`; their details none, `attention`, none and the text
@@ -201,7 +212,8 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// - the seat's unattended tasks read 18446744073709551615, and the tasks that wait for a holder
 ///   are `t1` and `t2`;
 /// - the first head's words are `task`, `ending` and the text `a_later_word`,
-///   and the second head is empty.
+///   and the second head is empty;
+/// - the hold is of `prebind/deals` and every seat under it, live, at incarnation 1.
 #[test]
 fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there() {
     let seen: Vec<Seen> = written_back(SEEN_VALID).unwrap();
@@ -209,7 +221,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
     assert_eq!(
         keys,
         [
-            "task", "task", "task", "task", "seat", "head", "head", "nothing", "message"
+            "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message"
         ]
     );
     let tasks: Vec<_> = seen
@@ -257,6 +269,9 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         heads,
         [vec!["task", "ending", "a_later_word"], Vec::<&str>::new()]
     );
+    assert!(seen.iter().any(|seen| matches!(seen, Seen::Hold(hold)
+        if hold.seat.as_str() == "prebind/deals" && hold.prefix && hold.live
+            && hold.incarnation.get() == 1)));
 }
 
 /// Every valid answer of a wait is written back byte for byte, and each of its forms is there.
@@ -536,9 +551,55 @@ fn nothing_there_enters_what_is_seen_as_no_break() {
     let seen: Seen = serde_json::from_str(line).unwrap();
 
     assert_eq!(added, Vec::<String>::new());
-    assert_eq!(before["anyOf"][0]["oneOf"].as_array().unwrap().len(), 3);
+    assert_eq!(before["anyOf"][0]["oneOf"].as_array().unwrap().len(), 4);
     let left = &before["anyOf"][1]["propertyNames"]["not"]["enum"];
     assert!(!left.as_array().unwrap().contains(&json!("nothing")));
     assert!(matches!(seen, Seen::Nothing(_)));
     assert_eq!(serde_json::to_string(&seen).unwrap(), line);
+}
+
+/// A hold enters what is read and what is seen as no break, and a client of the version before reads either as a thing it does not know.
+///
+/// Scenario: the schemas that the types of what is read and what is seen derive, each against
+/// itself with the member `hold` taken out and its key left out of the catch-all, as a client of
+/// the version before it was added reads them; and the lines `{"hold":"hold-1"}`, a thing read,
+/// and `{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}`, a thing
+/// seen, read by this version (§3.3, §8.3).
+///
+/// Expected behavior:
+/// - each schema before `hold` against the derived one: no break;
+/// - the version before's catch-all admits the key `hold`, so that its client reads either line
+///   as a thing it does not know;
+/// - this version reads the lines as a hold, and writes each back as it came.
+#[test]
+fn a_hold_enters_what_is_read_and_what_is_seen_as_no_break() {
+    let before_hold = |name: &str, sum: &[&str]| {
+        let derived = derived::schema(name).unwrap();
+        let mut before = derived.clone();
+        let at = sum.iter().fold(&mut before, |value, key| &mut value[*key]);
+        let members = at["anyOf"][0]["oneOf"].as_array_mut().unwrap();
+        members.retain(|member| member["required"] != json!(["hold"]));
+        let known = at["anyOf"][1]["propertyNames"]["not"]["enum"]
+            .as_array_mut()
+            .unwrap();
+        known.retain(|key| key != "hold");
+        let left = at["anyOf"][1]["propertyNames"]["not"]["enum"].clone();
+        (breaks(&before, &derived), left)
+    };
+    let thing = r#"{"hold":"hold-1"}"#;
+    let held = r#"{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}"#;
+
+    let (read, read_left) = before_hold("read", &["$defs", "Thing"]);
+    let (seen, seen_left) = before_hold("seen", &[]);
+    let read_line: Thing = serde_json::from_str(thing).unwrap();
+    let seen_line: Seen = serde_json::from_str(held).unwrap();
+
+    assert_eq!((read, seen), (Vec::<String>::new(), Vec::<String>::new()));
+    for left in [&read_left, &seen_left] {
+        assert!(!left.as_array().unwrap().contains(&json!("hold")));
+    }
+    assert!(matches!(&read_line, Thing::Hold(id) if id.as_str() == "hold-1"));
+    assert!(matches!(&seen_line, Seen::Hold(seen) if seen.incarnation.get() == 1));
+    assert_eq!(serde_json::to_string(&read_line).unwrap(), thing);
+    assert_eq!(serde_json::to_string(&seen_line).unwrap(), held);
 }

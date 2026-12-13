@@ -135,6 +135,8 @@ pub enum Reason {
     TokenRefused,
     /// The keys of the token's issuer could not be read, so the server could not check the call's token.
     KeysUnavailable,
+    /// The take presents an incarnation of its registration that a new start has replaced.
+    Superseded,
 }
 
 impl Reason {
@@ -194,6 +196,7 @@ impl Reason {
         Self::DoorUnreachable,
         Self::TokenRefused,
         Self::KeysUnavailable,
+        Self::Superseded,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -253,6 +256,7 @@ impl Reason {
             Self::DoorUnreachable => "door_unreachable",
             Self::TokenRefused => "token_refused",
             Self::KeysUnavailable => "keys_unavailable",
+            Self::Superseded => "superseded",
         }
     }
 }

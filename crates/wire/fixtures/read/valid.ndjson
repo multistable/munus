@@ -5,3 +5,4 @@
 {"as":{"seat":"agent/ana"},"capacity":{"seat":"lock/r"},"of":{"set":"s1"}}
 {"as":"owner","of":{"seat":"agent/bo"}}
 {"as":{"seat":"agent/bo"},"of":{"budget":{"task":"t1","meter":"money"}}}
+{"as":{"seat":"prebind/deals"},"of":{"hold":"hold-1"}}

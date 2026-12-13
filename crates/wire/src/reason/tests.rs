@@ -111,6 +111,7 @@ fn made(reason: Reason) -> Refusal {
         }
         Reason::TokenRefused => Refusal::token_refused(&text("audience")),
         Reason::KeysUnavailable => Refusal::keys_unavailable(&text("platform")),
+        Reason::Superseded => Refusal::superseded(),
     }
 }
 
@@ -204,8 +205,8 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `store_unopened` and `volume_full` the code `generic`; and a leaf's
 ///   `no_session` the code `not_found`, `not_running` the code `generic`,
 ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
-///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared` and `no_power` the
-///   code `refused`.
+///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
+///   `superseded` the code `refused`.
 #[test]
 fn each_reason_has_its_one_code() {
     let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -262,6 +263,7 @@ fn each_reason_has_its_one_code() {
             ("door_unreachable", Code::InvalidInput),
             ("token_refused", Code::Unauthenticated),
             ("keys_unavailable", Code::Transient),
+            ("superseded", Code::Refused),
         ]
     );
 }

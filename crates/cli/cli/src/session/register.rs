@@ -2,7 +2,8 @@
 //! The leaf `register`: a session's start at its key. It reads the server's token
 //! from its data directory, takes the seat `<role>/<key>` in its own name as the principal
 //! `<key>` under a new act's id, which starts the registration anew and fences any earlier one at
-//! the key (`spec:276`), and writes the session's file: a new turn nonce, no turn named or open,
+//! the key (`spec:276`), or, with `--incarnation`, joins the live one as a replica does; and writes
+//! the session's file: a new turn nonce, no turn named or open,
 //! and the acts an earlier session at the key left unsure, kept for the next start to settle. A
 //! second start at the same key so repoints the seat to itself. The take's retry is kept before
 //! its first attempt, as every act's is ([`super::act`]).
@@ -32,11 +33,12 @@ const ROLE: &str = "agent";
 /// The reasons that only a running server relays, a lost answer gives, or a worktree's name
 /// gives, which no line that `cli::run` runs in the census's one world can provoke: the plane's
 /// refusals of the take, an answer lost, and a key at which no session can be kept.
-const UNPROVOKED: [Reason; 7] = [
+const UNPROVOKED: [Reason; 8] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
     Reason::Undeclared,
+    Reason::Superseded,
     Reason::Unauthenticated,
     Reason::Unsure,
     Reason::KeyUnusable,
@@ -60,7 +62,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             "Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.",
         )?,
         Text::new(
-            "munus register --data <data> [--key <key>] [--role <role>] [--port <port>] [--space <space>]",
+            "munus register --data <data> [--key <key>] [--role <role>] [--incarnation <incarnation>] [--port <port>] [--space <space>]",
         )?,
         Effect::Act,
         TIMEOUT,
@@ -70,6 +72,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     for example in [
         "munus register --data data",
         "munus register --data data --key bo --role agent --port 7117 --space dev",
+        "munus register --data data --key deals --role prebind --incarnation 1",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -107,6 +110,12 @@ fn parameters() -> Value {
                 "minLength": 1,
                 "maxLength": ARGUMENT,
                 "default": ROLE
+            },
+            "incarnation": {
+                "description": "The live incarnation of the registration at the seat, which a replica presents to join it, sharing its door; not given, the take starts the registration anew, which fences every runtime of the one it replaces. A replica reads it from the registration with `munus read hold <hold>`.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": u64::MAX
             }
         },
         "required": ["data"],
@@ -295,6 +304,10 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
                 MadeAs::Seat(Text::new(&seat)?),
             );
             act.declared = vec![json!(seat)];
+            if let Some(incarnation) = args.get("incarnation").and_then(Value::as_u64) {
+                act.declared
+                    .push(json!(["incarnation", incarnation.to_string()]));
+            }
             let kept = keep(&start, says, &act, Some(start.value()))?;
             Ok((act, kept))
         },

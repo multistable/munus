@@ -233,6 +233,21 @@ impl Refusal {
         Self::new(Reason::NotEligible, &[])
     }
 
+    /// Returns the plane's refusal of a take that presents an incarnation of its registration that
+    /// a new start has replaced: the runtime that made it is fenced, and must stop (§3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::superseded().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn superseded() -> Self {
+        Self::new(Reason::Superseded, &[])
+    }
+
     /// Returns the plane's refusal of an act that names a role, or a seat of one, that the space
     /// does not declare, with `nearest`: the declared names nearest the one it gave, nearest first,
     /// a list. The reason declares no key, so a reader of any version reads the refusal: `nearest`

@@ -135,6 +135,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
         Reason::TokenRefused => call::TOKEN_REFUSED_MESSAGE,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_MESSAGE,
+        Reason::Superseded => charter::SUPERSEDED_MESSAGE,
     }
 }
 
@@ -236,6 +237,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE,
         Reason::TokenRefused => call::TOKEN_REFUSED,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE,
+        Reason::Superseded => charter::SUPERSEDED,
     }
 }
 
@@ -362,6 +364,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE_FIX,
         Reason::TokenRefused => call::TOKEN_REFUSED_FIX,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_FIX,
+        Reason::Superseded => charter::SUPERSEDED_FIX,
     }
 }
 

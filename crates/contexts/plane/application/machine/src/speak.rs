@@ -246,8 +246,9 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
-/// with the declared names nearest the one it gave.
-const REASONS: [Reasoned; 15] = [
+/// with the declared names nearest the one it gave; and `superseded` a take's that presents an
+/// incarnation a new start replaced (§3.3).
+const REASONS: [Reasoned; 16] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -263,6 +264,7 @@ const REASONS: [Reasoned; 15] = [
     ("not_eligible", |_| Ok(Refusal::not_eligible())),
     ("undeclared", undeclared),
     ("no_power", |_| Ok(Refusal::no_power())),
+    ("superseded", |_| Ok(Refusal::superseded())),
 ];
 
 /// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
