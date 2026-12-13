@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use postgres_address::redacted;
 use serde_json::{Map, Value, json};
 
 use super::settings::Settings;
@@ -92,8 +93,8 @@ impl Postgres {
     /// Returns it as a start's value writes it.
     fn value(&self) -> Value {
         let mut value = Map::new();
-        value.insert("url".to_owned(), json!(self.url));
-        value.insert("migrate_url".to_owned(), json!(self.migrate_url));
+        value.insert("url".to_owned(), json!(redacted(&self.url)));
+        value.insert("migrate_url".to_owned(), json!(redacted(&self.migrate_url)));
         match &self.password {
             Some(Password::File(file)) => {
                 value.insert("password_file".to_owned(), json!(shown(file)));
@@ -209,4 +210,43 @@ pub(super) fn read(start: &Value) -> Result<Storage, Error> {
 /// Returns `path` as a text, each byte it cannot spell replaced.
 pub(super) fn shown(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use crate::command::Postgres;
+
+    /// A start says no credential of its store's addresses, even of one the settings' check would
+    /// have refused.
+    ///
+    /// Scenario: a store on Postgres whose `url` holds the password `planted-pw-7` in its user's
+    /// part, and whose `migrate_url` holds it as `?PassWord=`.
+    ///
+    /// Expected behavior:
+    /// - the start's value holds no `planted-pw-7`, each address's password `(hidden)`.
+    #[test]
+    fn a_start_says_no_credential_of_its_addresses() {
+        let postgres = Postgres {
+            url: "postgresql://munus:planted-pw-7@db/munus".to_owned(),
+            migrate_url: "postgresql://munus@db/munus?PassWord=planted-pw-7".to_owned(),
+            password: None,
+            schema: "munus".to_owned(),
+            pool: 4,
+            timeout: 5,
+            data: PathBuf::from("/var/lib/munus"),
+        };
+
+        let said = postgres.value();
+
+        assert_eq!(
+            (&said["url"], &said["migrate_url"]),
+            (
+                &serde_json::json!("postgresql://munus:(hidden)@db/munus"),
+                &serde_json::json!("postgresql://munus@db/munus?PassWord=(hidden)")
+            )
+        );
+        assert!(!said.to_string().contains("planted-pw-7"));
+    }
 }

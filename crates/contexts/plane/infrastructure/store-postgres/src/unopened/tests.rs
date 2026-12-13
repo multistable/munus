@@ -155,9 +155,9 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
              page a power cut tears is written again whole",
             "the database holds no schema `s`, and the store is kept in a schema it is given, \
              which it never makes",
-            "the schema `s` holds the relation `t`, and `Schema::new` takes a schema that holds \
-             nothing",
-            "the schema `s` holds no store, and `Schema::at` opens one that `Schema::new` made",
+            "the schema `s` holds the relation `t`, which is not the store's, and the store is \
+             made only in a schema that holds nothing",
+            "the schema `s` holds no store yet, which a migration makes there",
             "the schema holds the store's tables at version 1, and the store reads version 2",
             "the store or the anchor could not be reached, did not answer, or was busy",
         ]

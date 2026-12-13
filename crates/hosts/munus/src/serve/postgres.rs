@@ -10,10 +10,13 @@
 //! the store; or the environment's `MUNUS_STORE_PASSWORD`, once, here. No refusal says it.
 
 use std::num::NonZeroUsize;
+use std::path::Path;
 use std::time::Duration;
 
 use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
 use cli::{Database, Error, Unstarted};
+use kernel::shape::ledger::{Id, Revision, Space};
+use store::{Anchor, Ledger};
 use store_postgres::{Connect, Migration, Password, Postgres as Handle, Schema, Unopened};
 
 /// Returns how to connect to the database at `url`, as `postgres` says: its password, how many
@@ -67,6 +70,48 @@ pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Err
     let store = place.pooled().await.map_err(unopened)?;
     let courier = place.open().await.map_err(unopened)?;
     Ok((place, store, courier))
+}
+
+/// Returns whether the store `store` has served the space `space`: whether its ledger holds an
+/// entry of it.
+///
+/// # Errors
+///
+/// [`Error::Database`] with [`Database::Refused`] where the store's ledger cannot be read.
+pub async fn entered(store: &Handle, space: &Space) -> Result<bool, Error> {
+    let read = (store.read(space, store::By::Fact(Id(String::new()))).await).map_err(|error| {
+        Error::Database(Database::Refused(format!(
+            "the store's ledger could not be read: {error}"
+        )))
+    })?;
+    Ok(read.head.revision != Revision(0))
+}
+
+/// Returns the error of a start whose anchor, in the data directory `data`, holds nothing of the
+/// space `space`, which its store has served: such an anchor, as one made again over a lost volume
+/// is, cannot say which revisions the store has issued, and the start never serves from it.
+#[must_use]
+pub fn unanchored(space: &Space, data: &Path) -> Error {
+    Error::Database(Database::Unanchored {
+        space: space.0.0.clone(),
+        data: data.display().to_string(),
+    })
+}
+
+/// Holds that the anchor `anchor`, in the data directory `data`, holds the space `space`, which
+/// its store has served.
+///
+/// # Errors
+///
+/// [`unanchored`]'s error where it holds nothing of the space; [`Unstarted::Unopened`] where it
+/// cannot be read.
+pub async fn anchored<A: Anchor>(anchor: &A, space: &Space, data: &Path) -> Result<(), Error> {
+    let held = (anchor.read().await).map_err(|_| Error::Unstarted(Unstarted::Unopened))?;
+    if held.generations.contains_key(space) {
+        Ok(())
+    } else {
+        Err(unanchored(space, data))
+    }
 }
 
 /// Makes or moves forward the store on Postgres that `postgres` names, through its address for
@@ -148,6 +193,7 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
         | Unopened::Unmade { .. }
         | Unopened::Version { .. }
         | Unopened::Password { .. }
+        | Unopened::Unread { .. }
         | Unopened::Rights { .. } => Database::Refused(unopened.words()),
         // jscpd:ignore-end
     };

@@ -135,7 +135,7 @@ pub const SETTINGS: [Setting; 20] = [
         production: None,
         variable: "MUNUS_STORE_URL",
         line: Line::None,
-        about: "The address of the database a store on Postgres is kept in, `postgresql://<user>@<host>:<port>/<database>`, with no password, and with its TLS in its query, `sslmode=verify-full&sslrootcert=<bundle>`, where `store.ca` names no bundle; production refuses one that speaks no TLS, or a weaker one. Named where `store.kind` is `postgres`, and only there.",
+        about: "The address of the database a store on Postgres is kept in, `postgresql://<user>@<host>:<port>/<database>`, with no password in any form, and with its TLS in its query, `sslmode=verify-full&sslrootcert=<bundle>`, where `store.ca` names no bundle; each key given once, after decoding and case, and only keys the store reads; production refuses one that does not verify its server against a bundle. Named where `store.kind` is `postgres`, and only there.",
     },
     Setting {
         path: "store.ca",

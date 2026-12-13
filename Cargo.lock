@@ -1328,6 +1328,7 @@ version = "0.0.2"
 dependencies = [
  "jsonschema",
  "munus-client",
+ "munus-postgres-address",
  "munus-wire",
  "serde_json",
  "toml",
@@ -1417,6 +1418,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-postgres-address"
+version = "0.0.2"
+dependencies = [
+ "percent-encoding",
+]
+
+[[package]]
 name = "munus-store"
 version = "0.0.2"
 dependencies = [
@@ -1438,6 +1446,7 @@ name = "munus-store-postgres"
 version = "0.0.2"
 dependencies = [
  "munus-kernel",
+ "munus-postgres-address",
  "munus-store",
  "munus-store-suite",
  "percent-encoding",

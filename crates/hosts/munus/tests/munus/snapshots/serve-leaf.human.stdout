@@ -225,6 +225,10 @@ result:
         fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.
       -
         code: generic
+        reason: anchor_unmatched
+        fix: Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.
+      -
+        code: generic
         reason: internal_error
         fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -

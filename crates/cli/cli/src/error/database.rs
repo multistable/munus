@@ -31,6 +31,13 @@ pub enum Database {
     },
     /// The database refuses what the store needs of it, or holds what the store does not take.
     Refused(String),
+    /// The anchor in the data directory holds nothing of a space the store has served.
+    Unanchored {
+        /// The space.
+        space: String,
+        /// The data directory that keeps the anchor.
+        data: String,
+    },
 }
 
 impl fmt::Display for Database {
@@ -55,6 +62,10 @@ impl fmt::Display for Database {
                 formatter,
                 "the store's database refused what the store needs of it: {cause}"
             ),
+            Self::Unanchored { space, data } => write!(
+                formatter,
+                "the anchor in `{data}` holds nothing of the space `{space}`, which the store on Postgres has served: name in `store.data` the directory that kept its anchor, or restore it from its backup"
+            ),
         }
     }
 }
@@ -71,6 +82,9 @@ impl Database {
                 Refusal::schema_unmigrated(&text(&holds)?, &text(&reads.to_string())?)
             }
             Self::Refused(cause) => Refusal::database_refused(&text(cause)?),
+            Self::Unanchored { space, data } => {
+                Refusal::anchor_unmatched(&text(space)?, &text(data)?)
+            }
         })
     }
 }

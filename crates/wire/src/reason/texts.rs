@@ -132,6 +132,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_MESSAGE,
         Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_MESSAGE,
         Reason::DatabaseRefused => start::DATABASE_REFUSED_MESSAGE,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_MESSAGE,
     }
 }
 
@@ -237,6 +238,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::StoreUntrusted => start::STORE_UNTRUSTED,
         Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED,
         Reason::DatabaseRefused => start::DATABASE_REFUSED,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED,
     }
 }
 
@@ -367,6 +369,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
         Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_FIX,
         Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
     }
 }
 

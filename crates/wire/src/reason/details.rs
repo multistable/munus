@@ -73,6 +73,18 @@ const DATABASE_REFUSED: &[(&str, &str)] = &[(
     "What the store found, in words: the server, its settings, the schema, the user's rights or the password.",
 )];
 
+/// The keys that `anchor_unmatched` declares: the space and the data directory.
+const ANCHOR_UNMATCHED: &[(&str, &str)] = &[
+    (
+        "space",
+        "The space that the store has served and the anchor holds nothing of.",
+    ),
+    (
+        "data",
+        "The data directory that keeps the anchor, as `store.data` names it.",
+    ),
+];
+
 /// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
@@ -115,7 +127,8 @@ impl Reason {
             | Self::SettingsRefused
             | Self::StoreUntrusted
             | Self::SchemaUnmigrated
-            | Self::DatabaseRefused => Code::Generic,
+            | Self::DatabaseRefused
+            | Self::AnchorUnmatched => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed | Self::DoorUnreachable => Code::InvalidInput,
             Self::IdConflict
@@ -197,6 +210,7 @@ impl Reason {
             Self::StoreUntrusted => STORE_UNTRUSTED,
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
             Self::DatabaseRefused => DATABASE_REFUSED,
+            Self::AnchorUnmatched => ANCHOR_UNMATCHED,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

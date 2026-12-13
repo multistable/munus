@@ -298,19 +298,19 @@ pub(crate) async fn connection(shared: &Shared) -> Result<Client, Unopened> {
 }
 
 /// Returns why a schema whose table `version` was not found holds no store: the database holds
-/// no such schema, or it holds no store.
+/// no such schema; it holds what is not the store's, which no migration takes; or it holds
+/// nothing, which a migration makes the store in.
 async fn unmade(client: &Client, shared: &Shared) -> Unopened {
     let named: [(&(dyn ToSql + Sync), Type); 1] = [(&shared.name, Type::TEXT)];
-    match client.query_typed_one(HELD, &named).await {
-        Ok(row) => match opened::<bool>(&row, 0) {
-            Ok(true) => Unopened::Unmade {
-                schema: shared.name.clone(),
-            },
-            Ok(false) => Unopened::Missing {
-                schema: shared.name.clone(),
-            },
-            Err(refused) => refused,
-        },
-        Err(failure) => Unopened::Store(fault(failure)),
+    let held = match client.query_typed_one(HELD, &named).await {
+        Ok(row) => (opened::<bool>(&row, 0), opened::<Option<String>>(&row, 1)),
+        Err(failure) => return Unopened::Store(fault(failure)),
+    };
+    let schema = shared.name.clone();
+    match held {
+        (Ok(false), _) => Unopened::Missing { schema },
+        (Ok(true), Ok(Some(found))) => Unopened::Holds { schema, found },
+        (Ok(true), Ok(None)) => Unopened::Unmade { schema },
+        (Err(refused), _) | (_, Err(refused)) => refused,
     }
 }

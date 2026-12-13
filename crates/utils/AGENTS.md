@@ -12,6 +12,7 @@ The row `utils`. Its crates import nothing of the workspace; every row may impor
 
 <!-- begin generated map -->
 - [`egress/`](egress/AGENTS.md): the outbound call to an address that a user registered, guarded against a forged address.
+- [`postgres-address/`](postgres-address/AGENTS.md): the address of a Postgres database, read one way: its keys decoded, each given once, each one the store reads, and no password in it.
 <!-- end generated map -->
 
 ## Pointers

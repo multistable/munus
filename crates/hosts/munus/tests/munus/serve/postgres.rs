@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use self::relay::Relay;
 use self::sql::Database;
 use super::missing;
-use super::running::Running;
+use super::running::{RULE, Running, act, dev};
 
 /// The version of the store the program reads.
 const READS: i64 = 6;
@@ -199,13 +199,15 @@ fn two_migrations_at_once_make_the_store_once() {
     );
 }
 
-/// A server on a schema not migrated, on a server it cannot trust, or as a user that lacks its
-/// rights, prints its one refusal and serves nothing; `munus migrate` refuses the last two alike.
+/// A server on a schema not migrated, on a server it cannot trust, as a user that lacks its
+/// rights, or on a schema that holds a table not the store's, prints its one refusal and serves
+/// nothing; `munus migrate` refuses the last three alike.
 ///
 /// Scenario: development settings of a store on Postgres: an empty schema served directly; a
 /// schema served over the tests' TLS server with the bundle of a CA that signed nothing it
-/// presents; and a migrated schema served as a role of the test's own that may log in and holds no
-/// right; each started with `munus serve`, and the last two migrated too.
+/// presents; a migrated schema served as a role of the test's own that may log in and holds no
+/// right; and a schema that holds the table `elsewhere` alone, served directly; each started with
+/// `munus serve`, and the last three migrated too.
 ///
 /// Expected behavior:
 /// - the first is refused `schema_unmigrated`, holding `none` and reading `6`, its note naming
@@ -214,6 +216,8 @@ fn two_migrations_at_once_make_the_store_once() {
 ///   the certificate;
 /// - the third is refused `database_refused` by the start and by the migration, its cause naming
 ///   `USAGE`;
+/// - the fourth is refused `database_refused` by the start and by the migration, its cause naming
+///   the relation `elsewhere`;
 /// - each start exits 1, and each migration 1.
 #[test]
 fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
@@ -223,10 +227,11 @@ fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
         named("untrusted"),
         named("unpermitted"),
     );
-    let role = named("role");
-    for schema in [&unmigrated, &untrusted, &unpermitted] {
+    let (stranger, role) = (named("stranger"), named("role"));
+    for schema in [&unmigrated, &untrusted, &unpermitted, &stranger] {
         emptied(&database, schema);
     }
+    database.ask(&format!("CREATE TABLE {stranger}.elsewhere (kept integer)"));
     database.ask(&format!(
         "DROP ROLE IF EXISTS {role}; CREATE ROLE {role} LOGIN"
     ));
@@ -251,6 +256,7 @@ fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
             Some(relay.other.as_path()),
         ),
         ("unpermitted", &as_role, &unpermitted, None),
+        ("stranger", &direct, &stranger, None),
     ] {
         let (folder, data) = folders(word);
         settings(&folder, &data, (url, schema, ca), "");
@@ -272,6 +278,10 @@ fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
     let expected = [
         ("store_untrusted", "certificate"),
         ("database_refused", "`USAGE`"),
+        (
+            "database_refused",
+            "the relation `elsewhere`, which is not the store's",
+        ),
     ];
     for (((code, refusal, _), (migrated, said)), (reason, cause)) in cases.iter().zip(expected) {
         assert_eq!(
@@ -292,4 +302,51 @@ fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
             "{said}"
         );
     }
+}
+
+/// A start whose data directory was lost, over a store on Postgres that has served, is refused
+/// `anchor_unmatched`, naming the space and the directory, and makes no anchor there.
+///
+/// Scenario: an empty schema, migrated; a server in development on it, its owner's rule of
+/// `agent` committed, then stopped by `SIGTERM`; its data directory removed, as a lost volume
+/// loses it; then `munus serve` again on the same settings.
+///
+/// Expected behavior:
+/// - the second start exits 1 with one line, refused `anchor_unmatched`, its details the space
+///   `dev` and the data directory; its fix names `store.data`, and an empty schema to begin anew;
+/// - the data directory holds no anchor: the start made none beside the store that served.
+#[test]
+fn a_start_over_a_store_that_served_with_its_data_directory_lost_names_the_anchor() {
+    let database = Database::tests();
+    let schema = named("lost");
+    emptied(&database, &schema);
+    let (folder, data) = folders("lost");
+    let url = database.address(&database.user, "");
+    settings(&folder, &data, (&url, &schema, None), "");
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    let mut running = Running::start_in(&folder, &["--config", "munus.toml"]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    assert_eq!(
+        running.signalled("TERM").and_then(|status| status.code()),
+        Some(0)
+    );
+    std::fs::remove_dir_all(&data).unwrap();
+
+    let (code, refusal, _) = refused(&folder);
+
+    assert_eq!(
+        (code, &refusal["error"]["reason"]),
+        (Some(1), &json!("anchor_unmatched")),
+        "{refusal}"
+    );
+    assert_eq!(
+        refusal["error"]["details"],
+        json!({ "space": "dev", "data": data.display().to_string() })
+    );
+    let fix = refusal["fix"].as_str().unwrap();
+    assert!(
+        fix.contains("`store.data`") && fix.contains("empty schema"),
+        "{fix}"
+    );
+    assert!(!data.join("anchor").exists());
 }

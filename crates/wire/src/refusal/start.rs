@@ -3,8 +3,8 @@
 //! its port, its data directory, its store, the volume the directory is on, and its settings;
 //! and of those `munus migrate` shares with it, of the store's database.
 //!
-//! Each but the settings', `store_untrusted`, `schema_unmigrated` and `database_refused` declares
-//! no key: what the start met is the program's note to say, in its own words, and each fix is the
+//! Each but the settings', `store_untrusted`, `schema_unmigrated`, `database_refused` and
+//! `anchor_unmatched` declares no key: what the start met is the program's note to say, in its own words, and each fix is the
 //! one change that clears every case of its reason. A refused setting declares which, where its
 //! value came from and the change it needs, since each setting has a change of its own; a store
 //! that is not trusted, or whose database refuses, declares what the store found, since its causes
@@ -152,5 +152,23 @@ impl Refusal {
     #[must_use]
     pub fn database_refused(cause: &Text) -> Self {
         Self::new(Reason::DatabaseRefused, &[cause])
+    }
+
+    /// Returns the refusal of a start whose anchor holds nothing of the space that its store on
+    /// Postgres has served; it declares `space` and `data`, the directory that keeps the anchor.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::anchor_unmatched(&Text::new("dev")?, &Text::new("/var/lib/munus")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["data"], "/var/lib/munus");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn anchor_unmatched(space: &Text, data: &Text) -> Self {
+        Self::new(Reason::AnchorUnmatched, &[space, data])
     }
 }

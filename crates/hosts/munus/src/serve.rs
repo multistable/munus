@@ -48,7 +48,7 @@ use tokio::runtime::Runtime;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use self::clock::Hands;
-use self::kept::{Locked, Place, SystemDisk};
+use self::kept::{Absent, Locked, Place, SystemDisk};
 use self::loops::Kept;
 use self::repeats::Repeats;
 use self::seam::Seam;
@@ -99,8 +99,17 @@ impl cli::serve::Server for Composed {
                 listening(runtime, start, composing, log, bound)
             }
             Storage::Postgres(postgres) => {
-                let (anchor, lock) = kept::anchored(&SystemDisk, &postgres.data, lock)?;
                 let (place, store, courier) = runtime.block_on(postgres::served(postgres))?;
+                let entered = runtime.block_on(postgres::entered(&store, &space))?;
+                let absent = if entered {
+                    Absent::Refused(postgres::unanchored(&space, &postgres.data))
+                } else {
+                    Absent::Made
+                };
+                let (anchor, lock) = kept::anchored(&SystemDisk, &postgres.data, lock, absent)?;
+                if entered {
+                    runtime.block_on(postgres::anchored(&anchor, &space, &postgres.data))?;
+                }
                 let handles = (store, courier, Box::new(place) as Box<dyn Send>);
                 let composing = (handles, anchor, Some(lock), held, seam);
                 listening(runtime, start, composing, log, bound)

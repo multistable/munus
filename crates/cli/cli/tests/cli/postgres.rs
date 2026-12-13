@@ -70,7 +70,7 @@ fn cases() -> Vec<Case> {
         refused: None,
     };
     let tls = "`store.ca`";
-    vec![
+    let mut cases = vec![
         passing("development", DEVELOPMENT.to_owned()),
         passing("ca", production(PLAIN, "ca = \"/etc/ca.pem\"\n")),
         passing("verified", production(VERIFIED, "")),
@@ -138,6 +138,70 @@ fn cases() -> Vec<Case> {
             format!("clock = \"held\"\n{DEVELOPMENT}"),
             ("clock", "file", "database's clock"),
         ),
+    ];
+    cases.extend(addressed());
+    cases
+}
+
+/// Returns the cases of an address read one way, as the store reads it: a key given twice, after
+/// decoding and case, in either address; a password in its query; a key the store does not read;
+/// and a key with no value.
+fn addressed() -> Vec<Case> {
+    vec![
+        refused(
+            "doubled",
+            production(&format!("{VERIFIED}&sslmode=disable"), ""),
+            ("store.url", "file", "`sslmode` once"),
+        ),
+        refused(
+            "cased",
+            production(&format!("{VERIFIED}&SSLMODE=disable"), ""),
+            ("store.url", "file", "`sslmode` once"),
+        ),
+        refused(
+            "encoded",
+            production(&format!("{VERIFIED}&ssl%6Dode=disable"), ""),
+            ("store.url", "file", "`sslmode` once"),
+        ),
+        refused(
+            "scheme",
+            production(
+                &format!(
+                    "{}&sslmode=disable",
+                    VERIFIED.replace("postgresql://", "postgres://")
+                ),
+                "",
+            ),
+            ("store.url", "file", "`sslmode` once"),
+        ),
+        refused(
+            "direct twice",
+            production(
+                VERIFIED,
+                &format!("migrate_url = \"{VERIFIED}&sslmode=disable\"\n"),
+            ),
+            ("store.migrate_url", "file", "`sslmode` once"),
+        ),
+        refused(
+            "query password",
+            DEVELOPMENT.replace("/munus\"", "/munus?password=secret\""),
+            ("store.url", "file", "MUNUS_STORE_PASSWORD"),
+        ),
+        refused(
+            "cased password",
+            DEVELOPMENT.replace("/munus\"", "/munus?PassWord=secret\""),
+            ("store.url", "file", "MUNUS_STORE_PASSWORD"),
+        ),
+        refused(
+            "unknown",
+            DEVELOPMENT.replace("/munus\"", "/munus?sslcert=client.pem\""),
+            ("store.url", "file", "`sslcert`"),
+        ),
+        refused(
+            "malformed",
+            DEVELOPMENT.replace("/munus\"", "/munus?sslmode\""),
+            ("store.url", "file", "does not read"),
+        ),
     ]
 }
 
@@ -194,8 +258,11 @@ fn said(case: &Case) -> Result<Vec<String>, Failed> {
 /// production with a direct address for migrations in plain text; no address; an address under a
 /// store in a directory; an address with a password; a password written in the file; a password
 /// in the environment beside a password file; a password file this server cannot read; the
-/// bundle named twice; no data directory; and a held clock. Then `serve`, `config check` and
-/// `migrate`, each with `--config munus.toml`.
+/// bundle named twice; no data directory; a held clock; then, in production, `sslmode` given
+/// `verify-full` and again `disable`, the second written as is, in capitals and encoded, under
+/// `postgres://`, and in `store.migrate_url` alone; a password as the key `password`, and as
+/// `PassWord`; the key `sslcert`, which the store does not read; and a key with no value. Then
+/// `serve`, `config check` and `migrate`, each with `--config munus.toml`.
 ///
 /// Expected behavior:
 /// - the first three pass `serve` and `config check`, and `migrate` in the tree's own world, which
@@ -203,7 +270,9 @@ fn said(case: &Case) -> Result<Vec<String>, Failed> {
 /// - each other is `settings_refused` by all three, from `file`, or from `default` where the
 ///   setting is missing, naming its setting with its own change: `store.url` three times,
 ///   `store.migrate_url`, `store.url` three times, `store.password`, `store.password_file` twice,
-///   `store.url`, `store.data` and `clock`.
+///   `store.url`, `store.data`, `clock`, `store.url` four times, `store.migrate_url`, and
+///   `store.url` four times, the change naming the key given twice, the password, the key unread
+///   and the address that does not read.
 #[test]
 fn each_rule_of_a_store_on_postgres_refuses_its_case_through_serve_check_and_migrate()
 -> Result<(), Failed> {
@@ -223,41 +292,70 @@ fn each_rule_of_a_store_on_postgres_refuses_its_case_through_serve_check_and_mig
     Ok(())
 }
 
-/// `config show` never shows a store's password, and the start never says one.
+/// A password planted in any form is never printed: `config show` redacts it, and every refusal
+/// leaves it out.
 ///
-/// Scenario: development settings of a store on Postgres, its password `hunter-two-secret` in
-/// `MUNUS_STORE_PASSWORD`; `munus config show`, then `munus serve`, each with `--config
-/// munus.toml`.
+/// Scenario: development settings of a store on Postgres, the password `planted-pw-7` given in
+/// `MUNUS_STORE_PASSWORD`; then in the address's user's part, as `?password=`, as `?PASSWORD=` and
+/// as `?pass%77ord=`. For each, `config show`, `config check`, `serve` and `migrate`, each with
+/// `--config munus.toml`.
 ///
 /// Expected behavior:
-/// - `config show` gives `store.password` as `(hidden)`, from `environment`;
-/// - neither answer holds the password, and the start says it is given in `MUNUS_STORE_PASSWORD`.
+/// - no answer of any holds `planted-pw-7`;
+/// - `config show` gives the password of the environment as `(hidden)`, and the start says it is
+///   given in `MUNUS_STORE_PASSWORD`;
+/// - each address holding the password is refused `settings_refused` by `config check`.
 #[test]
-fn neither_config_show_nor_the_start_says_the_store_s_password() -> Result<(), Failed> {
-    let folder = fresh("postgres-hidden")?;
-    let data = folder.join("kept").to_string_lossy().into_owned();
-    std::fs::write(
-        folder.join("munus.toml"),
-        DEVELOPMENT.replace("{data}", &data),
-    )?;
-    let tree = tree(&folder, &[("MUNUS_STORE_PASSWORD", "hunter-two-secret")])?;
+fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
+    let planted = "planted-pw-7";
+    let address = "postgresql://munus@db.example:5432/munus";
+    let forms = [
+        address.to_owned(),
+        address.replace("munus@", &format!("munus:{planted}@")),
+        format!("{address}?password={planted}"),
+        format!("{address}?PASSWORD={planted}"),
+        format!("{address}?pass%77ord={planted}"),
+    ];
+    let mut printed = Vec::new();
+    let mut checked = Vec::new();
+    for (count, url) in forms.iter().enumerate() {
+        let folder = fresh(&format!("postgres-planted-{count}"))?;
+        let data = folder.join("kept").to_string_lossy().into_owned();
+        let text = format!("[store]\nkind = \"postgres\"\ndata = \"{data}\"\nurl = \"{url}\"\n");
+        std::fs::write(folder.join("munus.toml"), text)?;
+        let tree = tree(&folder, &[("MUNUS_STORE_PASSWORD", planted)])?;
+        for leaf in ["config show", "config check", "serve", "migrate"] {
+            let mut words: Vec<&str> = leaf.split(' ').collect();
+            words.extend(["--config", "munus.toml"]);
+            let answer = answered(&tree, &words).unwrap_or(Value::Null);
+            if leaf == "config check" {
+                checked.push(answer["error"]["reason"].clone());
+            }
+            printed.push(answer);
+        }
+    }
 
-    let shown = answered(&tree, &["config", "show", "--config", "munus.toml"])?;
-    let started = answered(&tree, &["serve", "--config", "munus.toml"])?;
-
-    assert_eq!(
-        shown["result"]["config"]["store.password"],
-        json!({ "value": "(hidden)", "source": "environment" })
-    );
-    for answer in [&shown, &started] {
-        assert!(
-            !answer.to_string().contains("hunter-two-secret"),
-            "{answer}"
-        );
+    for answer in &printed {
+        assert!(!answer.to_string().contains(planted), "{answer}");
     }
     assert_eq!(
-        started["result"]["serve"]["postgres"]["password"],
+        printed[0]["result"]["config"]["store.password"],
+        json!({ "value": "(hidden)", "source": "environment" })
+    );
+    assert_eq!(
+        printed[2]["result"]["serve"]["postgres"]["password"],
         json!("MUNUS_STORE_PASSWORD")
+    );
+    let refused = json!("settings_refused");
+    assert_eq!(
+        checked,
+        [
+            Value::Null,
+            refused.clone(),
+            refused.clone(),
+            refused.clone(),
+            refused
+        ]
     );
     Ok(())
 }

@@ -115,6 +115,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::StoreUntrusted => Refusal::store_untrusted(&text("c")),
         Reason::SchemaUnmigrated => Refusal::schema_unmigrated(&text("5"), &text("6")),
         Reason::DatabaseRefused => Refusal::database_refused(&text("c")),
+        Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
     }
 }
 
@@ -270,6 +271,7 @@ fn each_reason_has_its_one_code() {
             ("store_untrusted", Code::Generic),
             ("schema_unmigrated", Code::Generic),
             ("database_refused", Code::Generic),
+            ("anchor_unmatched", Code::Generic),
         ]
     );
 }

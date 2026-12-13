@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rules a store on Postgres's settings are held to: its address named, with no password in
-//! it, and its TLS named once; a password given in the environment or a file, not both; the
-//! settings of a store on Postgres named for one alone; a held clock refused, since the database
-//! keeps the store's; and, in production, TLS as `verify-full` on each address, never a weaker
-//! mode or plain text.
+//! The rules a store on Postgres's settings are held to: its address named, and read as the store
+//! reads it, through `postgres_address`: each key once, after decoding and case, only keys the
+//! store reads, and no password in any form; its TLS named once; a password given in the
+//! environment or a file, not both; the settings of a store on Postgres named for one alone; a
+//! held clock refused, since the database keeps the store's; and, in production, each address
+//! verifying its server against a bundle, never a weaker mode or plain text.
 
-use super::kind::SCHEMES;
+use postgres_address::Unread;
+
 use super::{Mode, Settings, Source};
 
 /// The settings a store on Postgres alone reads.
@@ -77,32 +79,24 @@ pub(super) fn broken(settings: &Settings) -> Option<(&'static str, String)> {
     })
 }
 
-/// Returns the change that `address`, a setting's address of the database, needs: none where it
-/// holds no password, names its TLS once, and, in production, speaks TLS as `verify-full`.
+/// Returns the change that `address`, a setting's address of the database, needs, as
+/// `postgres_address::read` reads it, the one reading the store makes of it too: none where it
+/// reads, holding no password, giving each key once and naming only keys the store reads; names
+/// its TLS once; and, in production, verifies its server against a bundle.
 fn addressed(settings: &Settings, address: &str) -> Option<String> {
-    let rest = SCHEMES
-        .iter()
-        .find_map(|scheme| address.strip_prefix(scheme))
-        .unwrap_or(address);
-    let authority = rest.split(['/', '?']).next().unwrap_or_default();
-    if let Some((user, _)) = authority.rsplit_once('@')
-        && user.contains(':')
-    {
-        return Some("Remove the password from the address, and give it in `MUNUS_STORE_PASSWORD` or in the file that `store.password_file` names: the start and `munus config show` say the address.".to_owned());
-    }
-    let query = rest.split_once('?').map_or("", |(_, query)| query);
-    let named = |key: &str| {
-        (query.split('&'))
-            .filter_map(|pair| pair.split_once('=').or(Some((pair, ""))))
-            .find(|(named, _)| *named == key)
-            .map(|(_, value)| value)
+    let read = match postgres_address::read(address) {
+        Ok(read) => read,
+        Err(Unread::Password) => return Some("Remove the password from the address, and give it in `MUNUS_STORE_PASSWORD` or in the file that `store.password_file` names: an address is said where a password must not be.".to_owned()),
+        Err(Unread::Twice(key)) => return Some(format!("Give `{key}` once in the address: it is given twice, after decoding and case, and each key is read once.")),
+        Err(Unread::Unknown(key)) => return Some(format!("Remove `{key}` from the address: the store reads no such key.")),
+        Err(Unread::Malformed(_)) => return Some("Write the address `postgresql://<user>@<host>:<port>/<database>`, each key of its query `key=value` once: as given, it does not read.".to_owned()),
     };
-    let tls = named("sslmode").is_some() || named("sslrootcert").is_some();
+    let (mode, bundle) = (read.get("sslmode"), read.get("sslrootcert"));
     let ca = settings.value("store.ca").is_some();
-    if ca && tls {
+    if ca && (mode.is_some() || bundle.is_some()) {
         return Some("Name the server's CA bundle once: in `store.ca`, or in the address's `sslrootcert` beside `sslmode=verify-full`, not both.".to_owned());
     }
-    let verified = ca || named("sslmode") == Some("verify-full");
+    let verified = ca || (mode == Some("verify-full") && bundle.is_some());
     (settings.mode() == Mode::Production && !verified).then(|| {
         "Name the server's CA bundle in `store.ca`, or `sslmode=verify-full&sslrootcert=<bundle>` in the address: production speaks to its database over TLS alone, its server verified, since what crosses a network in plain text can be read and changed on the way.".to_owned()
     })

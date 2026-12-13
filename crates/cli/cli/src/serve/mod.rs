@@ -86,7 +86,7 @@ pub(crate) const PATH: &str = "serve";
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 7] = [
+pub const UNSTARTED: [Reason; 8] = [
     Reason::PortTaken,
     Reason::DataUnusable,
     Reason::VolumeFull,
@@ -94,6 +94,7 @@ pub const UNSTARTED: [Reason; 7] = [
     Reason::StoreUntrusted,
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,
+    Reason::AnchorUnmatched,
 ];
 
 /// The reasons of [`UNSTARTED`] that the leaf names unprovoked and states no line for, since no
@@ -102,13 +103,14 @@ pub const UNSTARTED: [Reason; 7] = [
 /// nothing; `volume_full` comes of a full volume or quota, which no line can make. The program's
 /// tests give the first, the second and the store's, and the tests of the file system's seam
 /// `volume_full`; `data_unusable` has a line of its own.
-const UNPROVOKED: [Reason; 6] = [
+const UNPROVOKED: [Reason; 7] = [
     Reason::PortTaken,
     Reason::VolumeFull,
     Reason::StoreUnopened,
     Reason::StoreUntrusted,
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,
+    Reason::AnchorUnmatched,
 ];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it

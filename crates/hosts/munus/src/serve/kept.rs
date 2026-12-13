@@ -104,13 +104,22 @@ pub struct Locked(
     pub Option<Opened>,
 );
 
-/// Returns the anchor kept in `directory` beside a store on Postgres, made where the directory
-/// holds none, through `disk`, with the directory's lock on its file `lock`, which its caller holds
-/// until it has made the space.
+/// What a start does where the data directory beside a store on Postgres holds no anchor.
+pub enum Absent {
+    /// Makes one, holding nothing: the store has served nothing.
+    Made,
+    /// Refuses with this error, making none: the store has served, and an anchor made now would
+    /// hold nothing of the revisions it issued.
+    Refused(Error),
+}
+
+/// Returns the anchor kept in `directory` beside a store on Postgres, where the directory holds
+/// none made or refused as `absent` says, through `disk`, with the directory's lock on its file
+/// `lock`, which its caller holds until it has made the space.
 ///
 /// # Errors
 ///
-/// [`Unstarted::Full`] where the anchor's making failed for a full volume or quota;
+/// The error of [`Absent::Refused`] where the directory holds no anchor; [`Unstarted::Full`] where the anchor's making failed for a full volume or quota;
 /// [`Unstarted::Version`] where it is at another version than this program reads; and otherwise
 /// [`Unstarted::Unopened`], where the lock's file cannot be locked, or the anchor cannot be made
 /// or opened.
@@ -118,13 +127,15 @@ pub fn anchored<D: Disk>(
     disk: &D,
     directory: &Path,
     lock: &str,
+    absent: Absent,
 ) -> Result<(D::Anchor, Locked), Error> {
     let lock = disk.lock(&directory.join(lock)).map_err(unopened)?;
     let anchor = directory.join(ANCHOR);
-    let anchor = match disk.holds(&anchor) {
-        Ok(true) => disk.anchor_at(&anchor).map_err(named)?,
-        Ok(false) => disk.anchor_made(&anchor).map_err(named)?,
-        Err(_) => return Err(unopened(())),
+    let anchor = match (disk.holds(&anchor), absent) {
+        (Ok(true), _) => disk.anchor_at(&anchor).map_err(named)?,
+        (Ok(false), Absent::Made) => disk.anchor_made(&anchor).map_err(named)?,
+        (Ok(false), Absent::Refused(error)) => return Err(error),
+        (Err(_), _) => return Err(unopened(())),
     };
     Ok((anchor, lock))
 }

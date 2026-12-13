@@ -745,6 +745,17 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: anchor_unmatched
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -990,6 +1001,10 @@ result:
               type: string
               const: database_refused
               description: The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
+            -
+              type: string
+              const: anchor_unmatched
+              description: The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -1772,6 +1787,21 @@ result:
                   details:
                     required:
                       - cause
+            -
+              if:
+                properties:
+                  name:
+                    const: anchor_unmatched
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - space
+                      - data
         CodeEntry:
           type: object
           properties:

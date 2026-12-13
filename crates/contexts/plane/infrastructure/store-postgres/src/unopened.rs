@@ -107,6 +107,12 @@ pub enum Unopened {
         /// What the handshake found.
         cause: String,
     },
+    /// The address does not read: it gives a key twice, names one the store does not read, holds a
+    /// password, or is in neither form.
+    Unread {
+        /// Why, as a sentence that names the key, and no value.
+        why: String,
+    },
     /// The file of the password given apart from the address cannot be read, or holds none.
     Password {
         /// The file's path.
@@ -156,18 +162,17 @@ impl Unopened {
                  given, which it never makes"
             ),
             Self::Holds { schema, found } => format!(
-                "the schema `{schema}` holds {found}, and `Schema::new` takes a schema that holds \
-                 nothing"
+                "the schema `{schema}` holds {found}, which is not the store's, and the store is \
+                 made only in a schema that holds nothing"
             ),
-            Self::Unmade { schema } => format!(
-                "the schema `{schema}` holds no store, and `Schema::at` opens one that \
-                 `Schema::new` made"
-            ),
+            Self::Unmade { schema } => {
+                format!("the schema `{schema}` holds no store yet, which a migration makes there")
+            }
             Self::Version { holds, reads } => format!(
                 "the schema holds the store's tables at version {holds}, and the store reads \
                  version {reads}"
             ),
-            Self::Address { why } => why.clone(),
+            Self::Address { why } | Self::Unread { why } => why.clone(),
             Self::Roots { bundle, why } => format!(
                 "the CA bundle `{bundle}` that `sslrootcert` names cannot be read: {why}; the \
                  store verifies its server against that bundle's certificates alone"
@@ -217,6 +222,7 @@ impl From<Unopened> for Error {
             | Unopened::Roots { .. }
             | Unopened::Untrusted { .. }
             | Unopened::Password { .. }
+            | Unopened::Unread { .. }
             | Unopened::Rights { .. } => Self::Unavailable,
         }
     }

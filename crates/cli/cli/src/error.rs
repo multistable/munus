@@ -445,13 +445,15 @@ mod tests {
     /// store found, and a migration asked in a world with no composition is a fault.
     ///
     /// Scenario: a server the store cannot trust; a schema with no store, and one at version 5,
-    /// where the program reads 6; a database that refuses; and a migration with no composition.
+    /// where the program reads 6; a database that refuses; an anchor that holds nothing of a space
+    /// its store has served; and a migration with no composition.
     ///
     /// Expected behavior:
     /// - the first is `store_untrusted`, its `cause` the store's words;
     /// - the next two are `schema_unmigrated`, holding `none` and `5`, reading `6`, their notes
     ///   naming `munus migrate`;
     /// - the database's refusal is `database_refused`, its `cause` the store's words;
+    /// - the anchor's is `anchor_unmatched`, naming the space and the data directory;
     /// - the migration with no composition is a fault.
     #[test]
     fn each_refusal_of_a_store_on_postgres_has_its_own_reason_and_says_what_was_found() {
@@ -470,6 +472,10 @@ mod tests {
             details(unmigrated(None)),
             details(unmigrated(Some(5))),
             details(Error::Database(Database::Refused("no `USAGE`".to_owned()))),
+            details(Error::Database(Database::Unanchored {
+                space: "dev".to_owned(),
+                data: "/var/lib/munus".to_owned(),
+            })),
         ];
 
         let known = |reason| wire::Open::Known(reason);
@@ -491,6 +497,10 @@ mod tests {
                 (
                     known(wire::Reason::DatabaseRefused),
                     serde_json::json!({ "cause": "no `USAGE`" })
+                ),
+                (
+                    known(wire::Reason::AnchorUnmatched),
+                    serde_json::json!({ "space": "dev", "data": "/var/lib/munus" })
                 ),
             ]
         );

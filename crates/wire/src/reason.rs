@@ -143,6 +143,8 @@ pub enum Reason {
     SchemaUnmigrated,
     /// The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
     DatabaseRefused,
+    /// The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
+    AnchorUnmatched,
 }
 
 impl Reason {
@@ -206,6 +208,7 @@ impl Reason {
         Self::StoreUntrusted,
         Self::SchemaUnmigrated,
         Self::DatabaseRefused,
+        Self::AnchorUnmatched,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -269,6 +272,7 @@ impl Reason {
             Self::StoreUntrusted => "store_untrusted",
             Self::SchemaUnmigrated => "schema_unmigrated",
             Self::DatabaseRefused => "database_refused",
+            Self::AnchorUnmatched => "anchor_unmatched",
         }
     }
 }

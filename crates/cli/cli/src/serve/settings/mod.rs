@@ -288,13 +288,17 @@ impl Settings {
 
     /// Returns each setting, its value or null, and where it came from, by its path, in the
     /// table's order: what `munus config show` prints. A secret's value is never shown: it is
-    /// [`HIDDEN`] where it is set.
+    /// [`HIDDEN`] where it is set; and an address of a database is shown with every credential in
+    /// it redacted, as it may hold one before the check refuses it.
     #[must_use]
     pub fn shown(&self) -> Value {
         let shown: Map<String, Value> = (self.values.iter())
             .map(|(setting, value, source)| {
                 let value = match (setting.kind, value) {
                     (Kind::Secret, Some(_)) => Value::from(HIDDEN),
+                    (Kind::Database, Some(Value::String(address))) => {
+                        Value::from(postgres_address::redacted(address))
+                    }
                     (_, value) => value.clone().unwrap_or(Value::Null),
                 };
                 let held = json!({ "value": value, "source": source.word() });
