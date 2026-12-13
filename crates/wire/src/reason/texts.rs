@@ -6,6 +6,7 @@
 //! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
 //! is the message's and the causes' to say.
 
+mod call;
 mod charter;
 
 use super::Reason;
@@ -103,9 +104,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
-        Reason::PortTaken => {
-            "The server could not listen at the port that its start names on `127.0.0.1`."
-        }
+        Reason::PortTaken => start::PORT_TAKEN_MESSAGE,
         Reason::DataUnusable => {
             "The start cannot serve the data directory that `--data` names, as the directory stands."
         }
@@ -134,6 +133,8 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NoPower => "The principal has no power to make the act.",
         Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
         Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
+        Reason::TokenRefused => call::TOKEN_REFUSED_MESSAGE,
+        Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_MESSAGE,
     }
 }
 
@@ -233,6 +234,8 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoPower => charter::NO_POWER,
         Reason::SettingsRefused => start::SETTINGS_REFUSED,
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE,
+        Reason::TokenRefused => call::TOKEN_REFUSED,
+        Reason::KeysUnavailable => call::KEYS_UNAVAILABLE,
     }
 }
 
@@ -357,46 +360,18 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
         }
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE_FIX,
+        Reason::TokenRefused => call::TOKEN_REFUSED_FIX,
+        Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_FIX,
     }
-}
-
-/// The usual causes of the HTTP API's reasons, the refusals of a call before or around the plane,
-/// each named for its reason, so that [`causes`] keeps one line for each.
-mod call {
-    /// The usual causes of `unauthenticated`.
-    pub(super) const UNAUTHENTICATED: &str = "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.";
-    /// The usual causes of `foreign_host`.
-    pub(super) const FOREIGN_HOST: &str = "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`.";
-    /// The usual causes of `unknown_route`.
-    pub(super) const UNKNOWN_ROUTE: &str = "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.";
-    /// The usual causes of `wrong_method`.
-    pub(super) const WRONG_METHOD: &str = "The call was a `GET` of a route that takes `POST`, or of another method than the route takes.";
-    /// The usual causes of `too_large`.
-    pub(super) const TOO_LARGE: &str = "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.";
-    /// The usual causes of `malformed`.
-    pub(super) const MALFORMED: &str = "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.";
-    /// The usual causes of `unknown_space`.
-    pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
-    /// The usual causes of `not_built`.
-    pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
-    /// What `unavailable` says.
-    pub(super) const UNAVAILABLE_MESSAGE: &str =
-        "The plane's store did not answer, and what was asked may or may not have been done.";
-    /// The usual causes of `unavailable`.
-    pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
-    /// The usual causes of `busy`.
-    pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.";
-    /// The usual causes of `door_unreachable`.
-    pub(super) const DOOR_UNREACHABLE: &str = "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.";
-    /// What to do about `door_unreachable`.
-    pub(super) const DOOR_UNREACHABLE_FIX: &str = "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.";
 }
 
 /// The usual causes of the reasons a server's start gives where it does not come to listen, each
 /// named for its reason, so that [`causes`] keeps one line for each.
 mod start {
+    /// What `port_taken` says.
+    pub(super) const PORT_TAKEN_MESSAGE: &str = "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.";
     /// The usual causes of `port_taken`.
-    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.";
+    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given.";
     /// The usual causes of `data_unusable`.
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
@@ -405,7 +380,7 @@ mod start {
     pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
         "The start's settings hold a value that its mode does not serve, or that no setting takes.";
     /// The usual causes of `settings_refused`.
-    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; or `doors.token` names a file this server cannot read, or one that holds no token.";
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; or `doors.token` names a file this server cannot read, or one that holds no token.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

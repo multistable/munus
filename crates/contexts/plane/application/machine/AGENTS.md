@@ -1,7 +1,7 @@
 <!-- begin generated line -->
 The machine admits an act and makes a read through a store, deciding nothing.
 <!-- end generated line -->
-The crate `machine`, the plane's first of `application`: it imports `kernel`, `store`, `wire` and `serde_json`; its tests alone the embedded store and the storage suite.
+The crate `machine`, of the plane's `application`: it imports `kernel`, `store`, `identity`, `wire`, `serde_json`; its tests also the embedded store and the storage suite.
 
 ## Rules
 

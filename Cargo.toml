@@ -14,11 +14,13 @@ members = [
     "crates/contexts/plane/api/api-http",
     "crates/contexts/plane/application/machine",
     "crates/contexts/plane/infrastructure/anchor-file",
+    "crates/contexts/plane/infrastructure/identity-oidc",
     "crates/contexts/plane/infrastructure/anchor-object",
     "crates/contexts/plane/infrastructure/door-http",
     "crates/contexts/plane/infrastructure/store-embedded",
     "crates/contexts/plane/infrastructure/store-postgres",
     "crates/contexts/plane/ports/door",
+    "crates/contexts/plane/ports/identity",
     "crates/contexts/plane/ports/store",
     "crates/contexts/plane/ports/store-suite",
     "crates/contexts/plane/domain/kernel",
@@ -57,6 +59,8 @@ client = { package = "munus-client", path = "crates/cli/client", version = "0.1.
 door = { package = "munus-door", path = "crates/contexts/plane/ports/door", version = "0.0.2" }
 door-http = { package = "munus-door-http", path = "crates/contexts/plane/infrastructure/door-http", version = "0.0.2" }
 egress = { package = "munus-egress", path = "crates/utils/egress", version = "0.0.2" }
+identity = { package = "munus-identity", path = "crates/contexts/plane/ports/identity", version = "0.0.2" }
+identity-oidc = { package = "munus-identity-oidc", path = "crates/contexts/plane/infrastructure/identity-oidc", version = "0.0.2" }
 kit = { package = "munus-kit", path = "crates/cli/kit", version = "0.0.2" }
 kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.2" }
 machine = { package = "munus-machine", path = "crates/contexts/plane/application/machine", version = "0.0.2" }
