@@ -34,7 +34,7 @@ pub const CRATE: &str = "munus-anchor-object";
 const VERSITYGW: Kind = Kind {
     word: "objects",
     server: "versitygw",
-    needs: CRATE,
+    needs: &[CRATE],
     variable: VARIABLE,
     pin: "versitygw",
     repository: "versity/versitygw",

@@ -107,6 +107,21 @@ pub enum Unopened {
         /// What the handshake found.
         cause: String,
     },
+    /// The file of the password given apart from the address cannot be read, or holds none.
+    Password {
+        /// The file's path.
+        file: String,
+        /// Why it gives no password.
+        why: String,
+    },
+    /// The user the address names lacks a right on the schema, or on a table of the store's
+    /// there, that the store needs to serve it or to migrate it.
+    Rights {
+        /// The schema's name.
+        schema: String,
+        /// What it lacks, as a phrase that names the right and where.
+        lacks: String,
+    },
 }
 
 impl Unopened {
@@ -162,6 +177,15 @@ impl Unopened {
                  certificate chain against the CA bundle `{bundle}` alone, and its name against \
                  the host the address names"
             ),
+            Self::Password { file, why } => format!(
+                "the password file `{file}` gives no password: {why}; it is read at each new \
+                 connection"
+            ),
+            Self::Rights { schema, lacks } => format!(
+                "the user the address names lacks {lacks} on the schema `{schema}`, which the \
+                 store needs; the store never grants itself a right: ask whoever runs the \
+                 database to grant it"
+            ),
         }
     }
 }
@@ -191,7 +215,9 @@ impl From<Unopened> for Error {
             | Unopened::Holds { .. }
             | Unopened::Address { .. }
             | Unopened::Roots { .. }
-            | Unopened::Untrusted { .. } => Self::Unavailable,
+            | Unopened::Untrusted { .. }
+            | Unopened::Password { .. }
+            | Unopened::Rights { .. } => Self::Unavailable,
         }
     }
 }

@@ -13,6 +13,10 @@ use std::fmt;
 
 use wire::Refusal;
 
+mod database;
+
+pub use database::Database;
+
 /// What stopped the program before it had an output to print.
 ///
 /// Each member is a condition, and its message names no value.
@@ -48,6 +52,12 @@ pub enum Error {
     /// reason of its port, its data directory or its store, or a fault of the program where no
     /// change of the line clears it; the message says what it met.
     Unstarted(Unstarted),
+    /// A migration of a store on Postgres was asked in a world that holds no composition of the
+    /// program's to migrate it: a test's, or the tree's own.
+    Unmigrated,
+    /// A store on Postgres refused a start or a migration, for what the store found in its
+    /// database, which the message says in the store's words.
+    Database(Database),
     /// The identity seam's adapter that the start names could not be made: the adapter's words,
     /// which name the issuer and why. The settings' check refuses every issuer that the adapter
     /// would, so what is left is a fault, as a client that could not be made.
@@ -237,6 +247,10 @@ impl fmt::Display for Error {
             Self::Random => formatter.write_str("the system gave no random bytes"),
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
+            Self::Database(why) => write!(formatter, "{why}"),
+            Self::Unmigrated => formatter.write_str(
+                "a store on Postgres was to be migrated in a world that holds no composition of the program's to migrate it",
+            ),
             Self::Unidentified(why) => write!(
                 formatter,
                 "the adapter of the issuers that `identity.issuers` names could not be made: {why}"
@@ -297,8 +311,10 @@ impl Error {
             Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
                 Some(Refusal::store_unopened())
             }
+            Self::Database(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
             | Self::Unidentified(_)
+            | Self::Unmigrated
             | Self::Wire(_)
             | Self::Json
             | Self::Thread
@@ -423,5 +439,62 @@ mod tests {
             ]
         );
         assert_eq!(refused(Error::Write), None);
+    }
+
+    /// Each refusal of a store on Postgres is refused with its own reason, which names what the
+    /// store found, and a migration asked in a world with no composition is a fault.
+    ///
+    /// Scenario: a server the store cannot trust; a schema with no store, and one at version 5,
+    /// where the program reads 6; a database that refuses; and a migration with no composition.
+    ///
+    /// Expected behavior:
+    /// - the first is `store_untrusted`, its `cause` the store's words;
+    /// - the next two are `schema_unmigrated`, holding `none` and `5`, reading `6`, their notes
+    ///   naming `munus migrate`;
+    /// - the database's refusal is `database_refused`, its `cause` the store's words;
+    /// - the migration with no composition is a fault.
+    #[test]
+    fn each_refusal_of_a_store_on_postgres_has_its_own_reason_and_says_what_was_found() {
+        use super::Database;
+        let details = |error: Error| {
+            let refusal = error.refusal().unwrap();
+            (
+                refusal.reason().clone(),
+                serde_json::to_value(refusal.details()).unwrap(),
+            )
+        };
+        let unmigrated = |holds| Error::Database(Database::Unmigrated { holds, reads: 6 });
+
+        let found = [
+            details(Error::Database(Database::Untrusted("no TLS".to_owned()))),
+            details(unmigrated(None)),
+            details(unmigrated(Some(5))),
+            details(Error::Database(Database::Refused("no `USAGE`".to_owned()))),
+        ];
+
+        let known = |reason| wire::Open::Known(reason);
+        assert_eq!(
+            found,
+            [
+                (
+                    known(wire::Reason::StoreUntrusted),
+                    serde_json::json!({ "cause": "no TLS" })
+                ),
+                (
+                    known(wire::Reason::SchemaUnmigrated),
+                    serde_json::json!({ "holds": "none", "reads": "6" })
+                ),
+                (
+                    known(wire::Reason::SchemaUnmigrated),
+                    serde_json::json!({ "holds": "5", "reads": "6" })
+                ),
+                (
+                    known(wire::Reason::DatabaseRefused),
+                    serde_json::json!({ "cause": "no `USAGE`" })
+                ),
+            ]
+        );
+        assert!(unmigrated(None).to_string().contains("munus migrate"));
+        assert_eq!(refused(Error::Unmigrated), None);
     }
 }

@@ -6,9 +6,11 @@ use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
 
 use crate::Error;
 
+mod migrating;
 mod random;
 mod world;
 
+pub use migrating::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use random::{Random, SystemRandom, act_id};
 pub(crate) use random::{digits, drawn, nonce};
 pub use world::{Call, Plane, SystemPlane, Unanswered, World};

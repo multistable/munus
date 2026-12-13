@@ -47,6 +47,32 @@ const STORE_UNTRUSTED: &[(&str, &str)] = &[(
     "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake.",
 )];
 
+/// The keys that `invalid_setting` declares: which setting, its value and what it takes.
+const INVALID_SETTING: &[(&str, &str)] = &[
+    (
+        "setting",
+        "The setting, as it is named, such as `MUNUS_OUTPUT`.",
+    ),
+    ("value", "The value, as it was set."),
+    ("expected", "The values that the setting takes."),
+];
+
+/// The keys that `schema_unmigrated` declares: the version the schema holds and the one this
+/// program reads.
+const SCHEMA_UNMIGRATED: &[(&str, &str)] = &[
+    (
+        "holds",
+        "The version of the store the schema holds, or `none` where it holds no store.",
+    ),
+    ("reads", "The version of the store this `munus` reads."),
+];
+
+/// The key that `database_refused` declares: what the store found.
+const DATABASE_REFUSED: &[(&str, &str)] = &[(
+    "cause",
+    "What the store found, in words: the server, its settings, the schema, the user's rights or the password.",
+)];
+
 /// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
@@ -87,7 +113,9 @@ impl Reason {
             | Self::TokenUnreadable
             | Self::KeyUnusable
             | Self::SettingsRefused
-            | Self::StoreUntrusted => Code::Generic,
+            | Self::StoreUntrusted
+            | Self::SchemaUnmigrated
+            | Self::DatabaseRefused => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed | Self::DoorUnreachable => Code::InvalidInput,
             Self::IdConflict
@@ -135,14 +163,7 @@ impl Reason {
                 "The form that the command takes, as its template writes it.",
             )],
             Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
-            Self::InvalidSetting => &[
-                (
-                    "setting",
-                    "The setting, as it is named, such as `MUNUS_OUTPUT`.",
-                ),
-                ("value", "The value, as it was set."),
-                ("expected", "The values that the setting takes."),
-            ],
+            Self::InvalidSetting => INVALID_SETTING,
             Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
             Self::WrongMethod => &[("method", "The method of the call, as it came.")],
             Self::TooLarge => &[(
@@ -174,6 +195,8 @@ impl Reason {
             Self::TokenRefused => TOKEN_REFUSED,
             Self::KeysUnavailable => KEYS_UNAVAILABLE,
             Self::StoreUntrusted => STORE_UNTRUSTED,
+            Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
+            Self::DatabaseRefused => DATABASE_REFUSED,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

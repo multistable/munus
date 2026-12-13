@@ -1482,6 +1482,71 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "schema_unmigrated"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {
+                  "holds": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reads": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "holds",
+                  "reads"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "database_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {
+                  "cause": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "cause"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -1783,6 +1848,16 @@
           "type": "string",
           "const": "store_untrusted",
           "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
+        },
+        {
+          "type": "string",
+          "const": "schema_unmigrated",
+          "description": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."
+        },
+        {
+          "type": "string",
+          "const": "database_refused",
+          "description": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

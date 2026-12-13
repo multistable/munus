@@ -113,6 +113,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::KeysUnavailable => Refusal::keys_unavailable(&text("platform")),
         Reason::Superseded => Refusal::superseded(),
         Reason::StoreUntrusted => Refusal::store_untrusted(&text("c")),
+        Reason::SchemaUnmigrated => Refusal::schema_unmigrated(&text("5"), &text("6")),
+        Reason::DatabaseRefused => Refusal::database_refused(&text("c")),
     }
 }
 
@@ -266,6 +268,8 @@ fn each_reason_has_its_one_code() {
             ("keys_unavailable", Code::Transient),
             ("superseded", Code::Refused),
             ("store_untrusted", Code::Generic),
+            ("schema_unmigrated", Code::Generic),
+            ("database_refused", Code::Generic),
         ]
     );
 }

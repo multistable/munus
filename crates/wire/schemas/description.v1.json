@@ -1144,6 +1144,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "schema_unmigrated"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "database_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
         }
       ]
     },
@@ -1445,6 +1483,16 @@
           "type": "string",
           "const": "store_untrusted",
           "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
+        },
+        {
+          "type": "string",
+          "const": "schema_unmigrated",
+          "description": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."
+        },
+        {
+          "type": "string",
+          "const": "database_refused",
+          "description": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -2672,6 +2720,55 @@
             "properties": {
               "name": {
                 "const": "store_untrusted"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "cause"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "schema_unmigrated"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "holds",
+                  "reads"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "database_refused"
               }
             },
             "required": [

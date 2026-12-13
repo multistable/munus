@@ -8,12 +8,13 @@ use std::ffi::OsString;
 use std::fmt;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{Class, Client, Failure, Retry, Server, Transport};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Waited};
 
+use super::migrating::Migrating;
 use super::random::{Random, SystemRandom};
 
 /// Where an act is taken: the server, by its URL, the token it lets a call in by, the principal
@@ -232,6 +233,8 @@ struct Held {
     /// The time now, in seconds since the Unix epoch, as the ledger of a server on the system's
     /// clock counts it.
     seconds: Box<Seconds>,
+    /// The program's composition, where the program gave it one: what migrates a store.
+    server: OnceLock<&'static dyn Migrating>,
 }
 
 /// The time now, in seconds since the Unix epoch.
@@ -295,7 +298,23 @@ impl World {
             random: Box::new(random),
             plane: Box::new(plane),
             seconds: Box::new(seconds),
+            server: OnceLock::new(),
         }))
+    }
+
+    /// Returns the same world, holding `server`, the program's composition, which migrates a
+    /// store: the first one given stands.
+    #[must_use]
+    pub fn serving(self, server: &'static dyn Migrating) -> Self {
+        let _first = self.0.server.set(server);
+        self
+    }
+
+    /// Returns the program's composition, where the program gave the world one: none in a world a
+    /// test or the tree made.
+    #[must_use]
+    pub fn server(&self) -> Option<&'static dyn Migrating> {
+        self.0.server.get().copied()
     }
 
     /// Returns the process's own world: its environment, its working directory, the system's

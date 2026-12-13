@@ -62,16 +62,70 @@
           "type": "string",
           "enum": [
             "memory",
-            "directory"
+            "directory",
+            "postgres"
           ],
-          "description": "Where what is served is kept: in `memory`, lost at a stop, which development alone allows; or in the `directory` that `store.data` names. The line's `--data` sets it to `directory`.",
+          "description": "Where what is served is kept: in `memory`, lost at a stop, which development alone allows; in the `directory` that `store.data` names; or on `postgres`, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps. The line's `--data` sets it to `directory`.",
           "default": "memory"
         },
         "data": {
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
-          "description": "The directory that keeps the store and the development token, made when it is missing; named where `store.kind` is `directory`, and only there."
+          "description": "The directory that keeps the store, or beside a store on Postgres its anchor, and the development token, or the start's lock where calls are known by issuers' tokens, made when it is missing; named where `store.kind` is `directory` or `postgres`, and only there."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^postgres(ql)?://",
+          "description": "The address of the database a store on Postgres is kept in, `postgresql://<user>@<host>:<port>/<database>`, with no password, and with its TLS in its query, `sslmode=verify-full&sslrootcert=<bundle>`, where `store.ca` names no bundle; production refuses one that speaks no TLS, or a weaker one. Named where `store.kind` is `postgres`, and only there."
+        },
+        "ca": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The CA bundle, PEM, that the server's certificate is verified against, its roots alone: the store then speaks TLS as `verify-full`, as if the address named `sslmode=verify-full&sslrootcert=` with it, which it must then not name itself."
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The password of the user the address names, given in the environment alone, never in a file or on the line, and never shown: `munus config show` and the start say only that it is set."
+        },
+        "password_file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The file that holds the password, read again at each new connection, so that a password rotated there needs no restart; named in place of `store.password`."
+        },
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The schema the store is kept in, which the database holds and the store never makes: `munus migrate` makes the store's tables there.",
+          "default": "munus"
+        },
+        "pool": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "How many connections the server holds to the database for its calls, beside one for its courier's loop.",
+          "default": 8
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "How many seconds a connection to the database is waited for, its settings and the store's version read back, before the start or the call that asked for it is refused.",
+          "default": 10
+        },
+        "migrate_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^postgres(ql)?://",
+          "description": "The address `munus migrate` uses, the database's own where `store.url` goes through a pooler, since a migration holds a lock of its session's; `store.url` where it names none. Held to the same rules as `store.url`."
         }
       },
       "additionalProperties": false

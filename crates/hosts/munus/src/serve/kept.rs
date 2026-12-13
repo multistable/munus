@@ -21,7 +21,7 @@ use std::fs::File as Opened;
 use std::io;
 use std::path::Path;
 
-use cli::serve::{FILE, Storage};
+use cli::serve::Storage;
 use cli::{Error, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
 use store::{Anchor, Anchored, MemoryAnchor};
@@ -78,7 +78,7 @@ pub fn memory(name: &str, hands: Hands) -> Result<(Place, MemoryAnchor), Error> 
 pub const fn unserved(storage: &Storage, step: Unstarted) -> Unstarted {
     match storage {
         Storage::Memory => Unstarted::Unrun,
-        Storage::Directory(_) => step,
+        Storage::Directory(_) | Storage::Postgres(_) => step,
     }
 }
 
@@ -104,9 +104,34 @@ pub struct Locked(
     pub Option<Opened>,
 );
 
-/// Returns the store and the anchor kept in `directory`, on `hands`, each made where the
-/// directory holds neither, through `disk`, with the directory's lock, which its caller holds
+/// Returns the anchor kept in `directory` beside a store on Postgres, made where the directory
+/// holds none, through `disk`, with the directory's lock on its file `lock`, which its caller holds
 /// until it has made the space.
+///
+/// # Errors
+///
+/// [`Unstarted::Full`] where the anchor's making failed for a full volume or quota;
+/// [`Unstarted::Version`] where it is at another version than this program reads; and otherwise
+/// [`Unstarted::Unopened`], where the lock's file cannot be locked, or the anchor cannot be made
+/// or opened.
+pub fn anchored<D: Disk>(
+    disk: &D,
+    directory: &Path,
+    lock: &str,
+) -> Result<(D::Anchor, Locked), Error> {
+    let lock = disk.lock(&directory.join(lock)).map_err(unopened)?;
+    let anchor = directory.join(ANCHOR);
+    let anchor = match disk.holds(&anchor) {
+        Ok(true) => disk.anchor_at(&anchor).map_err(named)?,
+        Ok(false) => disk.anchor_made(&anchor).map_err(named)?,
+        Err(_) => return Err(unopened(())),
+    };
+    Ok((anchor, lock))
+}
+
+/// Returns the store and the anchor kept in `directory`, on `hands`, each made where the
+/// directory holds neither, through `disk`, with the directory's lock on its file `lock`, which its
+/// caller holds until it has made the space.
 ///
 /// # Errors
 ///
@@ -118,9 +143,10 @@ pub struct Locked(
 pub async fn directory<D: Disk>(
     disk: &D,
     directory: &Path,
+    lock: &str,
     hands: Hands,
 ) -> Result<(Place, D::Anchor, Locked), Error> {
-    let lock = disk.lock(&directory.join(FILE)).map_err(unopened)?;
+    let lock = disk.lock(&directory.join(lock)).map_err(unopened)?;
     let (ledger, anchor) = (directory.join(LEDGER), directory.join(ANCHOR));
     let anchor = match (disk.holds(&anchor), disk.holds(&ledger)) {
         (Ok(true), _) => disk.anchor_at(&anchor).map_err(named)?,

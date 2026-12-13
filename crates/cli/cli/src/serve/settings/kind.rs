@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kinds of value a setting takes ([`Kind`]): what each takes, how it reads a value of a file,
+//! a variable or the line, and its schema.
+
+use std::net::{IpAddr, Ipv4Addr};
+
+use serde_json::{Map, Value, json};
+
+use crate::bound::{ARGUMENT, DIRECTORY};
+
+/// The kind of value a setting takes, which reads a value of a file, a variable or an option.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// One of these words.
+    Word(&'static [&'static str]),
+    /// A port: an integer from 0 to 65,535.
+    Port,
+    /// An IPv4 address, written as `127.0.0.1`.
+    Address,
+    /// A name: a text of 1 to [`ARGUMENT`] characters.
+    Name,
+    /// A directory: a path of 1 to [`DIRECTORY`] characters.
+    Directory,
+    /// A file: a path of 1 to [`DIRECTORY`] characters.
+    File,
+    /// Ranges of addresses: a list of at most 32 texts, each an IPv4 or IPv6 address, or a range
+    /// of them in CIDR, as `10.0.0.0/8`.
+    Ranges,
+    /// The issuers of tokens a server trusts: a list of 1 to [`ISSUERS`] tables, each of
+    /// `issuer`, `jwks`, `audience` and `prefix`, as [`ISSUER`] gives them.
+    Issuers,
+    /// The address of a database on Postgres: `postgresql://` or `postgres://`, then up to
+    /// [`DIRECTORY`] characters in all.
+    Database,
+    /// A secret: a text of 1 to [`DIRECTORY`] characters, which nothing shows.
+    Secret,
+    /// An integer from the first to the second, each included.
+    Between(u64, u64),
+}
+
+/// The beginnings an address of a database on Postgres takes.
+pub const SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
+
+/// The most issuers a server trusts.
+pub const ISSUERS: usize = 8;
+
+/// The longest `iss` and key set's address, in characters.
+const ADDRESS: usize = 1_024;
+
+/// The longest prefix, in characters.
+const PREFIX: usize = 32;
+
+/// The keys of an issuer's table, each with the longest text it takes.
+pub const ISSUER: [(&str, usize); 4] = [
+    ("issuer", ADDRESS),
+    ("jwks", ADDRESS),
+    ("audience", ARGUMENT),
+    ("prefix", PREFIX),
+];
+
+/// Whether `prefix` is a prefix of an issuer's subjects: a lowercase letter, then lowercase
+/// letters, digits and `-`, so that `<prefix>:<sub>` is read back one way.
+fn prefixed(prefix: &str) -> bool {
+    let mut bytes = prefix.bytes();
+    bytes.next().is_some_and(|first| first.is_ascii_lowercase())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Returns `value` where it is an issuer's table: each key of [`ISSUER`] and no other, each a text
+/// of 1 to its longest characters, its prefix [`prefixed`].
+fn issuer(value: &Value) -> Option<Value> {
+    let table = value.as_object()?;
+    let held = table.len() == ISSUER.len()
+        && ISSUER.iter().all(|(key, longest)| {
+            (table.get(*key).and_then(Value::as_str))
+                .is_some_and(|text| (1..=*longest).contains(&text.chars().count()))
+        })
+        && table
+            .get("prefix")
+            .and_then(Value::as_str)
+            .is_some_and(prefixed);
+    held.then(|| value.clone())
+}
+
+/// The most ranges a setting of ranges names.
+pub const RANGES: usize = 32;
+
+/// Whether `text` is an IPv4 or IPv6 address, or a range of them in CIDR.
+fn ranged(text: &str) -> bool {
+    let (address, length) = match text.split_once('/') {
+        Some((address, length)) => (address, Some(length)),
+        None => (text, None),
+    };
+    let most = match address.parse::<IpAddr>() {
+        Ok(IpAddr::V4(_)) => 32,
+        Ok(IpAddr::V6(_)) => 128,
+        Err(_) => return false,
+    };
+    length.is_none_or(|length| {
+        !length.starts_with('+') && length.parse::<u8>().is_ok_and(|length| length <= most)
+    })
+}
+
+impl Kind {
+    /// Returns what the kind takes, as a refusal's change says it, as ``one of `system`, `held` ``.
+    #[must_use]
+    pub fn takes(self) -> String {
+        match self {
+            Self::Word(words) => format!(
+                "one of {}",
+                (words.iter().map(|word| format!("`{word}`")))
+                    .collect::<Vec<String>>()
+                    .join(", ")
+            ),
+            Self::Port => "an integer from 0 to 65535".to_owned(),
+            Self::Address => "an IPv4 address, as `127.0.0.1`".to_owned(),
+            Self::Name => format!("a text of 1 to {ARGUMENT} characters"),
+            Self::Directory | Self::File => format!("a path of 1 to {DIRECTORY} characters"),
+            Self::Ranges => format!(
+                "a list of at most {RANGES} texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8`"
+            ),
+            Self::Issuers => format!(
+                "a list of 1 to {ISSUERS} tables, each of `issuer`, `jwks`, `audience` and `prefix`, the first two texts of 1 to {ADDRESS} characters, `audience` of 1 to {ARGUMENT}, and `prefix` a lowercase letter then up to {} lowercase letters, digits and `-`",
+                PREFIX - 1
+            ),
+            Self::Database => format!(
+                "an address of 1 to {DIRECTORY} characters that begins `postgresql://` or `postgres://`"
+            ),
+            Self::Secret => format!("a text of 1 to {DIRECTORY} characters"),
+            Self::Between(least, most) => format!("an integer from {least} to {most}"),
+        }
+    }
+
+    /// Returns the value that `text` gives, as a variable or a default writes it, or none where
+    /// the kind does not take it.
+    #[must_use]
+    pub fn text(self, text: &str) -> Option<Value> {
+        match self {
+            Self::Port => text.parse::<u16>().ok().map(Value::from),
+            Self::Between(..) => {
+                (text.parse::<u64>().ok()).and_then(|number| self.value(&Value::from(number)))
+            }
+            Self::Ranges | Self::Issuers => serde_json::from_str(text)
+                .ok()
+                .and_then(|value| self.value(&value)),
+            Self::Word(_)
+            | Self::Address
+            | Self::Name
+            | Self::Directory
+            | Self::File
+            | Self::Database
+            | Self::Secret => self.value(&Value::from(text)),
+        }
+    }
+
+    /// Returns `value`, a value of a file or of the line, where the kind takes it, or none.
+    #[must_use]
+    pub fn value(self, value: &Value) -> Option<Value> {
+        let counted = |most: usize| {
+            value
+                .as_str()
+                .filter(|text| (1..=most).contains(&text.chars().count()))
+                .map(Value::from)
+        };
+        match self {
+            Self::Word(words) => value
+                .as_str()
+                .filter(|text| words.contains(text))
+                .map(Value::from),
+            Self::Port => value
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .map(Value::from),
+            Self::Address => value
+                .as_str()
+                .filter(|text| text.parse::<Ipv4Addr>().is_ok())
+                .map(Value::from),
+            Self::Name => counted(ARGUMENT),
+            Self::Directory | Self::File | Self::Secret => counted(DIRECTORY),
+            Self::Database => counted(DIRECTORY).filter(|address| {
+                (address.as_str())
+                    .is_some_and(|address| SCHEMES.iter().any(|scheme| address.starts_with(scheme)))
+            }),
+            Self::Between(least, most) => value
+                .as_u64()
+                .filter(|number| (least..=most).contains(number))
+                .map(Value::from),
+            Self::Ranges => value
+                .as_array()
+                .filter(|ranges| ranges.len() <= RANGES)
+                .filter(|ranges| (ranges.iter()).all(|range| range.as_str().is_some_and(ranged)))
+                .map(|_| value.clone()),
+            Self::Issuers => value
+                .as_array()
+                .filter(|issuers| (1..=ISSUERS).contains(&issuers.len()))
+                .and_then(|issuers| issuers.iter().map(issuer).collect::<Option<Vec<_>>>())
+                .map(Value::Array),
+        }
+    }
+
+    /// Returns the kind's schema, as JSON Schema writes it, its description aside.
+    #[must_use]
+    pub fn schema(self) -> Value {
+        match self {
+            Self::Word(words) => json!({ "type": "string", "enum": words }),
+            Self::Port => json!({ "type": "integer", "minimum": 0, "maximum": u16::MAX }),
+            Self::Address => json!({ "type": "string", "format": "ipv4" }),
+            Self::Name => json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT }),
+            Self::Directory | Self::File | Self::Secret => {
+                json!({ "type": "string", "minLength": 1, "maxLength": DIRECTORY })
+            }
+            Self::Database => json!({
+                "type": "string",
+                "minLength": 1,
+                "maxLength": DIRECTORY,
+                "pattern": "^postgres(ql)?://"
+            }),
+            Self::Between(least, most) => {
+                json!({ "type": "integer", "minimum": least, "maximum": most })
+            }
+            Self::Issuers => {
+                let properties: Map<String, Value> = ISSUER
+                    .iter()
+                    .map(|(key, longest)| {
+                        let text = if *key == "prefix" {
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest, "pattern": "^[a-z][a-z0-9-]*$" })
+                        } else {
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest })
+                        };
+                        ((*key).to_owned(), text)
+                    })
+                    .collect();
+                json!({
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": ISSUERS,
+                    "items": {
+                        "type": "object",
+                        "properties": properties,
+                        "required": ISSUER.map(|(key, _)| key),
+                        "additionalProperties": false
+                    }
+                })
+            }
+            Self::Ranges => json!({
+                "type": "array",
+                "maxItems": RANGES,
+                "items": { "type": "string", "minLength": 1 }
+            }),
+        }
+    }
+}

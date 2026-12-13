@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A throwaway Postgres for the tests of the store on Postgres, which no test starts itself.
+//! A throwaway Postgres for the tests of the store on Postgres, and of the program that serves
+//! and migrates a store on it, which no test starts itself.
 //!
-//! Where the tests the stage runs hold those of `munus-store-postgres` and the caller has not set
+//! Where the tests the stage runs hold those of `munus-store-postgres` or `munus` and the caller
+//! has not set
 //! [`VARIABLE`], the stage starts a container of the image the tool pins, by its digest, published
 //! on the loopback address alone with trust for every connection, waits until its server answers
 //! over TCP, and gives the tests its address in [`VARIABLE`]; it removes the container once the
@@ -22,11 +24,15 @@ pub const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
 /// The crate whose tests need a Postgres.
 pub const CRATE: &str = "munus-store-postgres";
 
+/// The crates whose tests need a Postgres: the store's, and the program's, which serves and
+/// migrates a store on it.
+const NEEDS: &[&str] = &[CRATE, "munus"];
+
 /// The server, as the stage starts it.
 const POSTGRES: Kind = Kind {
     word: "postgres",
     server: "Postgres",
-    needs: CRATE,
+    needs: NEEDS,
     variable: VARIABLE,
     pin: "postgres",
     repository: "postgres",

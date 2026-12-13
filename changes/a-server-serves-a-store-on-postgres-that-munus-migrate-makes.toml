@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus migrate", "munus config check", "munus config show", "registry.v1", "description.v1", "output.v1", "munus-wire", "munus-store-postgres", "munus-cli"]
+text = "`munus serve` keeps its store on Postgres with `store.kind = \"postgres\"`, its address in `store.url`, its CA bundle in `store.ca`, its password in `MUNUS_STORE_PASSWORD` or a file read again at each connection, its schema, pool and timeout, and its anchor in `store.data`; production refuses an address that speaks no TLS as `verify-full`; a start checks the server, its TLS, the schema's version and its user's rights, refused as `store_untrusted`, `schema_unmigrated` or `database_refused`; and the new leaf `munus migrate`, with `--plan`, makes or moves the store forward under an advisory lock on `store.migrate_url`, never making a database, a role or an extension, nor moving a store back; a start known by issuers' tokens keeps an empty `lock` in its directory in place of a development token."

@@ -1280,10 +1280,14 @@ dependencies = [
  "munus-machine",
  "munus-store",
  "munus-store-embedded",
+ "munus-store-postgres",
  "munus-store-suite",
  "munus-wire",
+ "rcgen",
+ "rustls",
  "serde_json",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]
