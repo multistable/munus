@@ -3,7 +3,8 @@
 //! revisions that made them, as an act records a task's end at its deadline on its way
 //! (`admit::task::fallen::expire`). A task is made by the entry under its source's act whose
 //! effects name it, and two that one entry made follow the order of its effects (§1.1, §1.2). A
-//! task a hold's end returned in the same pass expires as that end left it.
+//! task a hold's end returned in the same pass expires as that end left it, and each step after
+//! reads a task as these steps left it (`stepped`).
 
 use alloc::vec::Vec;
 
@@ -11,8 +12,8 @@ use crate::admit::due::Fallen;
 use crate::admit::task::fallen::expire;
 use crate::saying::joined::{self, Clock};
 use crate::saying::{ending, task};
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
-use crate::shape::ledger::{Bookmark, Time};
+use crate::shape::ask::{Fault, Held, Round, Stop, kind};
+use crate::shape::ledger::{Bookmark, Id, Time};
 use crate::shape::task::Task;
 
 /// The words of a gated act whose expiry has come, which a pass has not built.
@@ -26,10 +27,6 @@ pub const SETS: &str =
 const QUESTION: &str = "a question whose time to reply has come: `unanswered` served to the \
                         task's address, and its clock run again from that time (§5; §8.2, step 3)";
 
-/// The words of a task gated at a cap, which a pass has not built.
-const GATED: &str = "the start of a task gated at a cap, wherever a place is free (§6.7; §8.2, \
-                     step 7)";
-
 /// Names the reads that the end of `found` at its deadline rests on: the entries under the act
 /// that made it, which order it, and the budget it carries on each meter.
 pub fn reads(found: &Task, round: &mut Round<'_>) {
@@ -39,28 +36,25 @@ pub fn reads(found: &Task, round: &mut Round<'_>) {
     }
 }
 
-/// Stops a pass over the due tasks `owed` that would record what it has not built: a task gated
-/// at a cap, which starts at step 7; a question whose time to reply has come (step 3); and a copy
+/// Returns the due tasks among `owed` whose reactions a pass has built, and holds each other in
+/// `held`, in the order given: a task whose question's time to reply has come (step 3), and a copy
 /// under a line, whose deadline is its set's (steps 5 and 6).
-///
-/// # Errors
-///
-/// [`Stop::NotBuilt`] for the first of those among `owed`.
-pub fn stops(owed: &[&Task], now: Time) -> Result<(), Stop> {
-    for found in owed {
-        match found {
-            Task::Gated(_) => return Err(not_built(GATED)),
-            Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {}
-        }
-        match joined::clock(found, now) {
-            Clock::RanOut(_) => return Err(not_built(QUESTION)),
-            Clock::Runs | Clock::Stopped => {}
-        }
-        if task::history(found).set.is_some() {
-            return Err(not_built(SETS));
-        }
-    }
-    Ok(())
+pub fn built<'t>(owed: Vec<&'t Task>, now: Time, held: &mut Vec<Held>) -> Vec<&'t Task> {
+    owed.into_iter()
+        .filter(|found| {
+            let words = match joined::clock(found, now) {
+                Clock::RanOut(_) => Some(QUESTION),
+                Clock::Runs | Clock::Stopped => task::history(found).set.is_some().then_some(SETS),
+            };
+            words.inspect(|words| {
+                held.push(Held {
+                    fact: task::id(found).clone(),
+                    words,
+                });
+            });
+            words.is_none()
+        })
+        .collect()
 }
 
 /// Returns what fell due after `fallen` on the due tasks `owed`: each task's end at its deadline,
@@ -116,7 +110,12 @@ pub fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usize), St
         )))
 }
 
-/// The stop of a pass at what it has not built, in `words`.
-pub(super) const fn not_built(words: &'static str) -> Stop {
-    Stop::NotBuilt(NotBuilt(words))
+/// Returns the task `id` as the steps before this one left it, where they moved it: a hold's end
+/// returned it, or its deadline closed it.
+pub(super) fn stepped<'f>(fallen: &'f Fallen, id: &Id) -> Option<&'f Task> {
+    let expired = (fallen.expired.iter())
+        .rev()
+        .filter_map(task::of)
+        .find(|found| task::id(found) == id);
+    expired.or_else(|| fallen.task(id))
 }

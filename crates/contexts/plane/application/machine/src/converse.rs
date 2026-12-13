@@ -5,12 +5,13 @@
 //! reads the time again and starts anew from an empty table, so that nothing is decided on
 //! answers read at two heads, or at a time from before the head it reads. A question
 //! the machine has not built is left unanswered; a round whose every question is such stops the
-//! act as not built, naming them.
+//! act as not built, naming them. The courier's pass may leave facts out of what is answered as
+//! due, to decide again without what it holds (`react`).
 
 use std::collections::BTreeMap;
 
 use kernel::shape::ask::{Answers, Asked, Decider, Question, decide};
-use kernel::shape::ledger::{Bookmark, Name, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Space, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
@@ -91,6 +92,8 @@ pub(crate) struct Asking<'a> {
     /// The clauses of the charter the store holds for the space, once a question read them: one
     /// read of each for the conversation, at its one head, whatever questions need them.
     pub(crate) charter: Option<Vec<Clause>>,
+    /// The facts left out of what is answered as due: what the courier's pass holds.
+    pub(crate) left: Vec<Id>,
 }
 
 impl Asking<'_> {
@@ -136,7 +139,7 @@ pub(crate) enum Conversed<'a, O> {
         /// The output.
         output: O,
         /// What it was read at.
-        asking: Asking<'a>,
+        asking: Box<Asking<'a>>,
         /// The answers it was decided on.
         known: Box<Answers>,
     },
@@ -164,10 +167,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(match self.rounds::<D>(happened, &mut asking).await? {
             Rounds::Gave(output, known) => Conversed::Gave {
                 output,
-                asking,
+                asking: Box::new(asking),
                 known,
             },
-            Rounds::Stopped(what) => Conversed::Stopped(what),
+            Rounds::Stopped(what, _) => Conversed::Stopped(what),
         })
     }
 
@@ -189,11 +192,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             pinned: None,
             handed: BTreeMap::new(),
             charter: None,
+            left: Vec::new(),
         })
     }
 
     /// The rounds of one conversation, from an empty table.
-    async fn rounds<D: Decider>(
+    pub(crate) async fn rounds<D: Decider>(
         &self,
         happened: &D::Happened,
         asking: &mut Asking<'_>,
@@ -204,7 +208,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .map_err(|fault| Halt::fault(fault.0.to_owned()))?;
             let questions = match asked {
                 Asked::Output(output) => return Ok(Rounds::Gave(output, Box::new(known))),
-                Asked::NotBuilt(what) => return Ok(Rounds::Stopped(what.0.to_owned())),
+                Asked::NotBuilt(what) => {
+                    return Ok(Rounds::Stopped(what.0.to_owned(), Vec::new()));
+                }
                 Asked::Questions(questions) => questions,
             };
             let mut unanswered = Vec::new();
@@ -214,10 +220,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }
             }
             if unanswered.len() == questions.len() {
-                return Ok(Rounds::Stopped(format!(
+                let words = format!(
                     "the machine answers no question `{}`",
                     unanswered.join("`, `")
-                )));
+                );
+                return Ok(Rounds::Stopped(words, questions));
             }
         }
         Err(Halt::fault(capped_words()))
@@ -239,11 +246,12 @@ pub(crate) fn capped(failed: &Failed) -> bool {
 
 /// What the rounds of one conversation came to.
 #[derive(Debug)]
-enum Rounds<O> {
+pub(crate) enum Rounds<O> {
     /// The output, and the answers it was decided on.
     Gave(O, Box<Answers>),
-    /// The words of what was not built.
-    Stopped(String),
+    /// The words of what was not built, and the questions of the last round where the machine
+    /// answered none of them; none where the decider stopped at a check.
+    Stopped(String, Vec<Question>),
 }
 
 /// The name of a question's kind.

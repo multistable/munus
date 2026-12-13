@@ -156,6 +156,7 @@ impl Logs for Log {
                 self.awaited(|state| state.stopped.take(), Err(Error::Unread))
             }
             Event::CourierFailed(_)
+            | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
             | Event::BellRefused(_)
             | Event::CallFailed(_)

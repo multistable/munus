@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A loop kept running, polled with no runtime: a run that ends is a failure, told and started
-//! again after a pause that doubles; and a failure as an event of the log says it, a store that
-//! cannot be used by its cause and its database's own code.
+//! again after a pause that doubles; a failure as an event of the log says it, a store that
+//! cannot be used by its cause and its database's own code; and what a pass held is said a line
+//! for each reaction not built.
 
 use std::cell::RefCell;
 use std::future::Future;
@@ -12,7 +13,7 @@ use std::time::Duration;
 use cli::serve::{Failed as Said, Failure};
 use machine::Failed;
 
-use super::{kept, refused, said};
+use super::{holds, kept, refused, said};
 
 /// A loop that fails is started again after each failure, and each failure is told, the pause
 /// before each start doubling to at most five seconds.
@@ -214,4 +215,57 @@ fn a_bell_refused_before_it_left_is_said_naming_the_door_and_why() {
             None,
         ]
     );
+}
+
+/// What a pass held is said as `courier.held`, a line for each reaction not built that it met, in
+/// the order it first met each, naming the first fact held there, how many more, and the kernel's
+/// words, which name the step; a pass that held nothing is said as nothing.
+///
+/// Scenario: a pass in `dev` that held `t1` at a pool, `h1` at the end of its source, and `t2`
+/// and `t3` at a pool; a quiet pass.
+///
+/// Expected behavior:
+/// - the first is said as two lines, both of the kind `not_built` in `dev`: `t1` and 2 more at
+///   the pool's words, then `h1` alone at the source's;
+/// - the quiet pass is said as nothing.
+#[test]
+fn what_a_pass_held_is_said_a_line_for_each_reaction_not_built() {
+    use kernel::shape::ask::Held;
+    use kernel::shape::ledger::Id;
+    use machine::Pass;
+
+    let pool = "a task whose seat several live doors serve, a pool (§8.4, rule 2)";
+    let source = "the end of a hold at the end of its source (§5; §8.2, step 1)";
+    let held = |fact: &str, words: &'static str| Held {
+        fact: Id(fact.to_owned()),
+        words,
+    };
+    let pass = Pass::Held(vec![
+        held("t1", pool),
+        held("h1", source),
+        held("t2", pool),
+        held("t3", pool),
+    ]);
+
+    let said = holds("dev", &pass);
+    let quiet = holds("dev", &Pass::Quiet);
+
+    let line = |note: String| Said {
+        space: "dev".to_owned(),
+        kind: Failure::NotBuilt,
+        note,
+        repeated: 0,
+    };
+    assert_eq!(
+        said,
+        [
+            line(format!(
+                "the pass held `t1` and 2 more at what is not built, left due, and went on: {pool}"
+            )),
+            line(format!(
+                "the pass held `h1` at what is not built, left due, and went on: {source}"
+            )),
+        ]
+    );
+    assert_eq!(quiet, []);
 }
