@@ -217,6 +217,10 @@ impl World {
                 let waiting = munus_kernel::seats::door::under(state.facts.values(), region);
                 known.put::<kind::Under>(region.clone(), waiting);
             }
+            Question::Capped(region) => {
+                let capped = munus_kernel::rules::room::capped(state.facts.values(), region);
+                known.put::<kind::Capped>(region.clone(), capped);
+            }
             Question::RunOut(at) => {
                 known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
             }

@@ -14,8 +14,9 @@
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
 //! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
 //! of tasks, in the order of the revisions that made them; step 7, the start of tasks gated at a
-//! cap, in the order of their opening (`gated`); and, at doors that ring a bell, step 8, the hands
-//! whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
+//! cap, in the order of their opening, those due and those where a deadline brought room
+//! (`rules::room`), each due one it does not start asleep again (`gated`); and, at doors that ring
+//! a bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
 //! yet: no task is taken at a door that pushes, and no door is woken. A pass with nothing due
 //! records nothing.
 //!
@@ -70,7 +71,13 @@ impl Decider for React {
             match fact {
                 Fact::Hold(Hold::Live(live)) => holds::reads(live, now, round),
                 Fact::Task(found) if gated::waits(found, now) => {}
-                Fact::Task(found) => tasks::reads(found, round),
+                Fact::Task(found) => {
+                    tasks::reads(found, round);
+                    if task::unattended(found) && crate::time::deadline::come(found, now).is_some()
+                    {
+                        crate::rules::room::reads(task::to(found), now, round);
+                    }
+                }
                 Fact::Hold(Hold::Ended(_))
                 | Fact::Role(_)
                 | Fact::Message(_)
@@ -116,7 +123,9 @@ impl Decider for React {
         let fallen = holds::ended(lives, &Fallen::default(), (at, now), round, &mut held)?;
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
         let order = Order(fallen.after(at));
-        let started = gated::started(space, &capped, &fallen, order, now, round, &mut held)?;
+        let met = gated::met(&capped, &owed, &fallen, now, round)?;
+        let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
+        let started = gated::slept(started, &capped);
         let rung = doors::Rung::new(started.order, now);
         let rung = doors::ran_out(rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
@@ -145,6 +154,7 @@ impl Decider for React {
         let mut reacted = fallen.reacted();
         reacted.due.extend(started.entries);
         (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
+        (reacted.facts).extend(started.slept.into_iter().map(Fact::Task));
         reacted.heads.extend(started.served);
         reacted.due.extend(rung.entries());
         reacted.heads.extend(rung.heads());

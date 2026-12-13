@@ -296,7 +296,9 @@ pub const fn message_of(fact: &Fact) -> Option<&Message> {
 }
 
 /// Returns `task`, opened waiting, as one that waits at a cap of its address instead and has not
-/// started (§4.5, §6.7): what it holds is its own, and it is served to nobody until it starts.
+/// started (§4.5, §6.7): what it holds is its own, and it is served to nobody until it starts. It
+/// sleeps, never due before its deadline until a step frees a place at its address (`rules::room`):
+/// its address, or its principal's share, has none at its opening.
 ///
 /// # Errors
 ///
@@ -310,13 +312,16 @@ pub fn gated(task: Task) -> Result<Task, Fault> {
             to,
             taken_on: None,
             aside: None,
-            history,
+            mut history,
         }) => Ok(Task::Gated(Gated {
             id,
             envelope,
             message,
             to,
-            history,
+            history: {
+                history.hands.next = None;
+                history
+            },
         })),
         Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
             Err(Fault("a task gated at a cap that was not just opened"))
@@ -325,7 +330,8 @@ pub fn gated(task: Task) -> Result<Task, Fault> {
 }
 
 /// Returns `task`, gated at a cap of its address, started: it waits at its seat with the plane, as
-/// a send opens one, what it holds its own (§6.7; §8.2, step 7).
+/// a send opens one, what it holds its own (§6.7; §8.2, step 7), the time it was woken at no
+/// longer its own.
 ///
 /// # Errors
 ///
@@ -337,7 +343,7 @@ pub fn started(task: Task) -> Result<Task, Fault> {
             envelope,
             message,
             to,
-            history,
+            mut history,
         }) => Ok(Task::Waiting(Waiting {
             id,
             envelope,
@@ -345,7 +351,10 @@ pub fn started(task: Task) -> Result<Task, Fault> {
             to,
             taken_on: None,
             aside: None,
-            history,
+            history: {
+                history.hands.next = None;
+                history
+            },
         })),
         Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
             Err(Fault("a task started at the courier that was not gated"))
