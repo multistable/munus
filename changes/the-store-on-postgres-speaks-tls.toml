@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-store-postgres", "munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "The store on Postgres connects over TLS where its address names `sslmode=verify-full`, as libpq names it: the server's certificate chain is verified against the certificates of the CA bundle that `sslrootcert` names, its only roots, and its name against the host the address names; a server that speaks no TLS is refused. An address with no `sslmode`, or `sslmode=disable`, connects without TLS; a weaker mode, `verify-full` with no bundle and the bundle `system` are refused. The registry gains `store_untrusted`, for a start whose store's server cannot be trusted as its address asks."

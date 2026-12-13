@@ -17,14 +17,13 @@
 //! takes no setting of its own and prepares no statement, so a transaction pooler may stand
 //! between the store and the server.
 
-use std::str::FromStr;
 use std::sync::Arc;
 
 use store::Error;
 use tokio::runtime::Handle;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
-use tokio_postgres::{Client, Config, Row};
+use tokio_postgres::{Client, Row};
 
 use crate::Postgres;
 use crate::fault::fault;
@@ -158,9 +157,10 @@ impl Schema {
 /// runtime the caller runs on.
 fn shared(url: &str, schema: &str) -> Result<Shared, Unopened> {
     let runtime = Handle::try_current().map_err(|_| Unopened::Runtime)?;
-    let config = Config::from_str(url).map_err(|failure| Unopened::Store(fault(failure)))?;
+    let (config, transport) = crate::handle::tls::read(url)?;
     Ok(Shared {
         config,
+        transport,
         name: schema.to_owned(),
         quoted: quoted(schema),
         runtime,

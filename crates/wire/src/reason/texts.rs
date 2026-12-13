@@ -127,15 +127,14 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         }
         Reason::Closed => "What the act is on has ended.",
         Reason::NotEligible => "The role does not admit the principal that would take its seat.",
-        Reason::Undeclared => {
-            "The act names a role, or a seat of one, that the space does not declare."
-        }
+        Reason::Undeclared => charter::UNDECLARED_MESSAGE,
         Reason::NoPower => "The principal has no power to make the act.",
         Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
         Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
         Reason::TokenRefused => call::TOKEN_REFUSED_MESSAGE,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_MESSAGE,
         Reason::Superseded => charter::SUPERSEDED_MESSAGE,
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED_MESSAGE,
     }
 }
 
@@ -238,6 +237,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::TokenRefused => call::TOKEN_REFUSED,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE,
         Reason::Superseded => charter::SUPERSEDED,
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED,
     }
 }
 
@@ -365,6 +365,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::TokenRefused => call::TOKEN_REFUSED_FIX,
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_FIX,
         Reason::Superseded => charter::SUPERSEDED_FIX,
+        Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
     }
 }
 
@@ -379,6 +380,12 @@ mod start {
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
     pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
+    /// What `store_untrusted` says.
+    pub(super) const STORE_UNTRUSTED_MESSAGE: &str = "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.";
+    /// The usual causes of `store_untrusted`.
+    pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
+    /// What `store_untrusted` asks.
+    pub(super) const STORE_UNTRUSTED_FIX: &str = "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.";
     /// What `settings_refused` says.
     pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
         "The start's settings hold a value that its mode does not serve, or that no setting takes.";

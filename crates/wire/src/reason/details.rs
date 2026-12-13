@@ -41,6 +41,12 @@ const KEYS_UNAVAILABLE: &[(&str, &str)] = &[(
     "The `iss` of the issuer whose keys could not be read, as the server's settings name it.",
 )];
 
+/// The key that `store_untrusted` declares: what the store found.
+const STORE_UNTRUSTED: &[(&str, &str)] = &[(
+    "cause",
+    "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake.",
+)];
+
 /// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
@@ -80,7 +86,8 @@ impl Reason {
             | Self::NotRunning
             | Self::TokenUnreadable
             | Self::KeyUnusable
-            | Self::SettingsRefused => Code::Generic,
+            | Self::SettingsRefused
+            | Self::StoreUntrusted => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed | Self::DoorUnreachable => Code::InvalidInput,
             Self::IdConflict
@@ -166,6 +173,7 @@ impl Reason {
             Self::DoorUnreachable => DOOR_UNREACHABLE,
             Self::TokenRefused => TOKEN_REFUSED,
             Self::KeysUnavailable => KEYS_UNAVAILABLE,
+            Self::StoreUntrusted => STORE_UNTRUSTED,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError
