@@ -165,7 +165,7 @@ impl Paired {
             stated,
         };
         let kernel = answered(machine_of(&self.kernel).admit(&principal(who), &made, &content));
-        let wired = answered(machine_of(&self.wired).act(&text(who), &act));
+        let wired = answered(machine_of(&self.wired).act(&text(who), &BTreeMap::new(), &act));
         let in_process = match kernel {
             Ok(machine::Admission::Landed { .. } | machine::Admission::Retried { .. }) => {
                 Answer::Done(())

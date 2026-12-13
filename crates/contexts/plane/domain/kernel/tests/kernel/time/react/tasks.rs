@@ -154,14 +154,16 @@ fn a_registration_that_lapses_as_its_task_s_deadline_passes_returns_it_before_it
 }
 
 /// A pass names every read it can at once: the revision and what is due; then each due hold's
-/// role and the entries under the act that made each due task; then what each hold's lease reads;
-/// then the tasks held under each hold whose end has come, together; and it decides.
+/// role and the entries under the act that made each due task, with the count of tasks gated at the
+/// seat of each unattended one whose deadline has come, whose place its end frees; then what each
+/// hold's lease reads; then the tasks held under each hold whose end has come, together; and it
+/// decides.
 ///
 /// Scenario: under a lease of 10 that work breaks, ana and bo registered at 0; ana sent bo
 /// `task-1` with a deadline of 10 and bo took it; the courier passes at 12 (§8.2).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Revision Due RunOut`, then `Role Entries`, then `Worked
+/// - its rounds are, by kind, `Revision Due RunOut`, then `Role Entries Measure`, then `Worked
 ///   Worked`, then `Sourced Sourced`.
 #[test]
 fn a_pass_names_every_read_it_can_at_once() {
@@ -180,7 +182,7 @@ fn a_pass_names_every_read_it_can_at_once() {
         crate::talk::kinds(&rounds),
         [
             "Revision Due RunOut",
-            "Role Entries",
+            "Role Entries Measure",
             "Worked Worked",
             "Sourced Sourced"
         ]

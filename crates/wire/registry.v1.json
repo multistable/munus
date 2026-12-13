@@ -448,10 +448,10 @@
       "name": "token_refused",
       "code": "unauthenticated",
       "message": "The server did not take the call's token as one that an issuer it trusts made for it.",
-      "causes": "The call carries no `Bearer` token, or one that is no JWS (`form`); its header names another algorithm than RS256 and ES256, or its `kid` names a key of the other kind (`algorithm`); its claims lack `iss`, `sub`, `aud`, `exp` or `iat` (`claims`); its `iss` names no issuer of the server's settings (`issuer`), or its `kid` no key that the issuer publishes, or one it began to publish within the last minute, since the server reads an issuer's keys at most once a minute (`key`); its signature is not that key's (`signature`); its `aud` is not the audience the settings require of that issuer (`audience`); it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds (`expired`, `early`, `issued`); or the call states another principal in `munus-principal` than its token's (`principal`).",
-      "fix": "Make the call again with a new token from a trusted issuer, for the audience its settings name, as `authorization: Bearer <token>`, stating no other principal; where `check` is `key`, wait a minute first: keys are read once a minute.",
+      "causes": "The call carries no `Bearer` token, or one that is no JWS (`form`); its header names another algorithm than RS256 and ES256, or its `kid` names a key of the other kind (`algorithm`); its claims lack `iss`, `sub`, `aud`, `exp` or `iat`, or hold an `org`, `principal_kind` or `run` that is no text or an empty one, or a platform's names no `principal_kind` of `user`, `operator` and `agent`, or another than its `sub` is written under (`claims`); its `iss` names no issuer of the server's settings (`issuer`), or its `kid` no key that the issuer publishes, or one it began to publish within the last minute, since the server reads an issuer's keys at most once a minute (`key`); its signature is not that key's (`signature`); its `aud` is not the audience the settings require of that issuer (`audience`); it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds (`expired`, `early`, `issued`); a platform's `org` is not the organisation the settings require of that issuer (`org`); an agent's asserts no `run`, or a person's or an operator's asserts one (`run`); or the call states another principal in `munus-principal` than its token's (`principal`).",
+      "fix": "Call again with a trusted issuer's new token, of the audience and organisation its settings name, an agent's with its run, as `authorization: Bearer <token>`, stating no other principal; for `key`, wait a minute: keys are read once a minute.",
       "details": {
-        "check": "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued` or `principal`."
+        "check": "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued`, `org`, `run` or `principal`."
       }
     },
     {
@@ -471,6 +471,16 @@
       "causes": "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).",
       "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
       "details": {}
+    },
+    {
+      "name": "store_untrusted",
+      "code": "generic",
+      "message": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.",
+      "causes": "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.",
+      "fix": "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.",
+      "details": {
+        "cause": "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake."
+      }
     }
   ]
 }

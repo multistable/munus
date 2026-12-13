@@ -3,10 +3,14 @@
 //!
 //! An adapter of `identity::Identity`, it verifies a call's bearer token against the keys its
 //! issuer publishes, and names its principal `<prefix>:<sub>`, so that no two issuers' subjects
-//! name one principal.
+//! name one principal, and the run it acts in where the token asserts one.
+//!
 //! Each issuer is the server's settings' ([`Issuer`]): its `iss`, matched exactly; the address of
-//! its key set, pinned, never found from the token; the audience it must name; and its prefix. A
-//! token is taken only where each check holds, in this order ([`identity::Check`]):
+//! its key set, pinned, never found from the token; the audience it must name; its prefix; and,
+//! for a platform's issuer, which mints the plane's token for people, operators and runs, the
+//! organisation its tokens must name. A workload's issuer, such as a cluster's, names none, and
+//! its tokens assert nothing. A token is taken only where each check holds, in this order
+//! ([`identity::Check`]):
 //!
 //! 1. it is a JWS of three parts, base64url, its header and claims JSON objects, with no `crit`;
 //! 2. its header names RS256 or ES256, and no other algorithm: not `none`, and no HMAC, so a
@@ -15,11 +19,18 @@
 //! 4. its `kid` names a key of that issuer's set, of the kind its algorithm takes;
 //! 5. its signature is that key's;
 //! 6. its `sub` is a text that is not empty, its `exp` and `iat` and any `nbf` whole seconds,
-//!    and its `aud` a text or a list of texts;
+//!    its `aud` a text or a list of texts, and any `org`, `principal_kind` or `run` a text that
+//!    is not empty; a platform's token names its kind in `principal_kind`, `user`, `operator` or
+//!    `agent`, the one its `sub` is written under as `<kind>:<id>`;
 //! 7. its `aud` names the issuer's audience, exactly;
 //! 8. its `exp` has not passed, its `nbf` has come and its `iat` is not ahead of the server's
 //!    clock, each within [`LEEWAY`];
-//! 9. a principal the call states in `munus-principal`, if it states one, is its token's.
+//! 9. a platform's token names the issuer's organisation in `org`, exactly;
+//! 10. a platform's token asserts a `run` where its kind is `agent`, and only there;
+//! 11. a principal the call states in `munus-principal`, if it states one, is its token's.
+//!
+//! The `run` an agent's token asserts is asserted for the call under that name, the attribute the
+//! plane's guards count by; the token a platform mints is `docs/tokens.md`'s.
 //!
 //! An issuer's keys are read at its first token, and again once they are [`FRESH`] old, or when a
 //! token names a `kid` they do not hold; never twice within [`FLOOR`], whatever asks, so that a
@@ -78,6 +89,10 @@ pub struct Issuer {
     pub audience: String,
     /// The prefix its subjects are named under: a token's principal is `<prefix>:<sub>`.
     pub prefix: String,
+    /// The organisation its tokens must name in `org`, the space's, where it is a platform's, which
+    /// mints the plane's token, each naming its kind and an agent's its run; none for a workload's
+    /// issuer, whose tokens assert nothing.
+    pub org: Option<String>,
 }
 
 /// The clock the adapter reads: whole seconds since the Unix epoch, the host's to give.
@@ -148,15 +163,19 @@ impl Oidc {
             .await
             .map_err(|()| Unidentified::Unavailable(issuer.issuer.clone()))?
             .ok_or(refused(Check::Key))?;
-        let claims = token.verified(&key).map_err(refused)?;
+        let claims = (token.verified(&key, issuer.org.as_deref())).map_err(refused)?;
         claims
             .hold(&issuer.audience, (self.clock)())
             .map_err(refused)?;
+        let asserted = claims.asserted(issuer.org.as_deref()).map_err(refused)?;
         let principal = format!("{}:{}", issuer.prefix, claims.subject);
         if presented.states() && presented.stated() != Ok(principal.as_str()) {
             return Err(refused(Check::Principal));
         }
-        Ok(Identified { principal })
+        Ok(Identified {
+            principal,
+            asserted,
+        })
     }
 }
 

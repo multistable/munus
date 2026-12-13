@@ -3,10 +3,13 @@
 //! written as the wire writes it, with the mode on every answer; nothing there as an answer;
 //! health without a token; and the principal and the space as a call states them.
 
+use std::collections::BTreeMap;
+
 use machine::{Acted, Heard};
 use wire::{Act, Natural, NothingSeen, PullKept, Receipt, SeatSeen, Seen, Signalled, Text};
 
-use crate::served::{Asked, QUICK, Scripted, Served};
+use crate::scripted::{Asked, Scripted};
+use crate::served::{QUICK, Served};
 
 /// Ana's send to `agent/bo`, as the wire carries it.
 pub const ACT: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
@@ -71,6 +74,7 @@ fn an_act_a_signal_and_a_read_answer_what_the_machine_answers_as_the_wire_writes
     let asked = |call, value: &str| Asked {
         call,
         principal: "ana".to_owned(),
+        asserted: BTreeMap::new(),
         value: value.to_owned(),
     };
     assert_eq!(

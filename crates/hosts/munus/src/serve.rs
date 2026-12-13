@@ -279,17 +279,23 @@ fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String>
     Ok(match identity {
         Identity::Development(token) => Arc::new(Development::new(token.as_str())),
         Identity::Issuers(issuers) => {
-            let issuers = (issuers.iter())
-                .map(|issuer| Issuer {
-                    issuer: issuer.issuer.clone(),
-                    jwks: issuer.jwks.clone(),
-                    audience: issuer.audience.clone(),
-                    prefix: issuer.prefix.clone(),
-                })
-                .collect();
-            Arc::new(Oidc::new(issuers, Box::new(clock::seconds))?)
+            Arc::new(Oidc::new(trusted(issuers), Box::new(clock::seconds))?)
         }
     })
+}
+
+/// Returns the adapter's issuers that `issuers`, as the settings name them, are: each its `iss`,
+/// the address of its keys, its audience, its prefix and the organisation its tokens must name.
+fn trusted(issuers: &[cli::serve::settings::Issuer]) -> Vec<Issuer> {
+    (issuers.iter())
+        .map(|issuer| Issuer {
+            issuer: issuer.issuer.clone(),
+            jwks: issuer.jwks.clone(),
+            audience: issuer.audience.clone(),
+            prefix: issuer.prefix.clone(),
+            org: issuer.org.clone(),
+        })
+        .collect()
 }
 
 /// Returns why a start did not come to listen where its bind failed as `kind` says: another

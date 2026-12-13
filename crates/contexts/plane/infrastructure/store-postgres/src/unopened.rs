@@ -86,6 +86,27 @@ pub enum Unopened {
         /// The version the store reads: the number of its migrations.
         reads: i64,
     },
+    /// The address names TLS that the store does not speak: it speaks `verify-full` alone, or
+    /// none.
+    Address {
+        /// Why, as a sentence that names the change.
+        why: String,
+    },
+    /// The CA bundle the address names cannot be read, or holds no certificate.
+    Roots {
+        /// The bundle's path, as the address names it.
+        bundle: String,
+        /// Why it cannot be read.
+        why: String,
+    },
+    /// The server could not be trusted: it speaks no TLS, or its certificate does not verify
+    /// against the bundle's roots for the host the address names.
+    Untrusted {
+        /// The bundle's path, as the address names it.
+        bundle: String,
+        /// What the handshake found.
+        cause: String,
+    },
 }
 
 impl Unopened {
@@ -131,6 +152,16 @@ impl Unopened {
                 "the schema holds the store's tables at version {holds}, and the store reads \
                  version {reads}"
             ),
+            Self::Address { why } => why.clone(),
+            Self::Roots { bundle, why } => format!(
+                "the CA bundle `{bundle}` that `sslrootcert` names cannot be read: {why}; the \
+                 store verifies its server against that bundle's certificates alone"
+            ),
+            Self::Untrusted { bundle, cause } => format!(
+                "the server could not be trusted: {cause}; the store verifies the server's \
+                 certificate chain against the CA bundle `{bundle}` alone, and its name against \
+                 the host the address names"
+            ),
         }
     }
 }
@@ -157,7 +188,10 @@ impl From<Unopened> for Error {
             | Unopened::SynchronousCommit { .. }
             | Unopened::FullPageWrites { .. }
             | Unopened::Missing { .. }
-            | Unopened::Holds { .. } => Self::Unavailable,
+            | Unopened::Holds { .. }
+            | Unopened::Address { .. }
+            | Unopened::Roots { .. }
+            | Unopened::Untrusted { .. } => Self::Unavailable,
         }
     }
 }

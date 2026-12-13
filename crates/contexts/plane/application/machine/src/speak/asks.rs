@@ -2,6 +2,7 @@
 //! What a driving adapter asks of a machine, in the wire's words alone: [`Speak`], which every
 //! machine speaks, so that an adapter is generic over it and names no kernel type and no port.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
@@ -21,10 +22,12 @@ pub trait Speak: Send + Sync {
     /// Returns whether it serves the space named `space`, as a route names it.
     fn serves_named(&self, space: &Text) -> bool;
 
-    /// Admits `act`, made by the principal named `principal`, as [`Machine::act`] does.
+    /// Admits `act`, made by the principal named `principal`, for which the identity seam asserts
+    /// `asserted`, by name, as [`Machine::act`] does.
     fn act(
         &self,
         principal: &Text,
+        asserted: &BTreeMap<String, String>,
         act: &Act,
     ) -> impl Future<Output = Result<Acted, Failed>> + Send;
 
@@ -66,9 +69,10 @@ where
     fn act(
         &self,
         principal: &Text,
+        asserted: &BTreeMap<String, String>,
         act: &Act,
     ) -> impl Future<Output = Result<Acted, Failed>> + Send {
-        Self::act(self, principal, act)
+        Self::act(self, principal, asserted, act)
     }
 
     fn heard(

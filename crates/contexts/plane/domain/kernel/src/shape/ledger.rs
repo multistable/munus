@@ -362,8 +362,9 @@ pub struct Keys {
     /// The regions it covers, where it is a hold.
     pub regions: Vec<Region>,
     /// The regions it is found within, which it covers nothing of: a task's seat, while it waits
-    /// there to be handed at a door that a hold covering it opens (§8.4). A read by overlap of
-    /// regions finds it, and no hold begun at a region counts it.
+    /// there to be handed at a door that a hold covering it opens (§8.4), or while it is gated at
+    /// a cap there, for a step that frees a place to wake (§6.7). A read by overlap of regions
+    /// finds it, and no hold begun at a region counts it.
     pub within: Vec<Region>,
     /// When it next falls due, or none: the step makes, moves or removes the fact's one due
     /// time by it, whatever signals moved it before.

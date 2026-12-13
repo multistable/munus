@@ -9,7 +9,8 @@
 //! made as the task's seat under the door's registration, which must still be live and cover it,
 //! or the take is refused `not_holder` and nothing moves; `refused` and `gone` are the plane's
 //! `end`, the task refused with the reason `declined` or `gone`, and `gone` retires the key at that
-//! door for the registration's life, which the hand ended there keeps (§8.4, rule 2).
+//! door for the registration's life, which the hand ended there keeps (§8.4, rule 2). A task so
+//! ended frees its place, which wakes what is gated at its seat (`rules::room`).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -36,7 +37,7 @@ impl Decider for Receive {
     type Happened = Replying;
     type Output = Replied;
 
-    fn reads(replying: &Replying, _now: Time, round: &mut Round<'_>) {
+    fn reads(replying: &Replying, now: Time, round: &mut Round<'_>) {
         if replying.answer.is_none() {
             return;
         }
@@ -53,6 +54,9 @@ impl Decider for Receive {
         let Some(Some(found)) = round.read::<kind::Task>(replying.task.clone()) else {
             return;
         };
+        if replying.answer != Some(Reply::Taken) && task::unattended(found) {
+            crate::rules::room::reads(task::to(found), now, round);
+        }
         round.read::<kind::Copies>(task::message(found).clone());
         for meter in ending::budgeted(found) {
             round.read::<kind::Budget>((task::id(found).clone(), meter));
@@ -64,7 +68,10 @@ impl Decider for Receive {
         if replied.refused.is_some() || replied.entries.is_empty() {
             return Ok(replied);
         }
-        rekeyed(replying, replied, now, round)
+        let mut replied = rekeyed(replying, replied, now, round)?;
+        let freed = crate::rules::room::freed(&replied.facts, round)?;
+        replied.facts = crate::rules::room::woken(&freed, replied.facts, now, round)?;
+        Ok(replied)
     }
 }
 

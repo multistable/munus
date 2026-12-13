@@ -45,10 +45,12 @@ pub struct With<'a> {
 ///   deadline, a copy's under a set being its set's, which no `amend` moves (§4.7), the time to
 ///   reply by of a question that stops its clock (§4.3, §5), while it waits at its seat and is not
 ///   set aside, when the courier next hands it at a door (§8.2, step 10), and, while a holder
-///   that took it at a door has it, the line on its staying unfetched (§8.2, step 9); a task gated at a cap, from its
-///   opening, since it starts wherever a place is free (§6.7; §8.2, step 7); and what it counts
-///   in, by [`guards::counts`]; and, while it waits at its seat and is not set aside, found
-///   within that seat, where a door opened over it finds it (§8.4);
+///   that took it at a door has it, the line on its staying unfetched (§8.2, step 9); a task gated
+///   at a cap, at its deadline and, while a step that freed a place at its seat has woken it, at
+///   once, never while it sleeps, so that the courier reads it only once room may have come for
+///   it (§6.7; §8.2, step 7; `rules::room`); and what it counts in, by [`guards::counts`]; and,
+///   while it waits at its seat and is not set aside, found within that seat, where a door opened
+///   over it finds it (§8.4), as one gated there is, where a step that frees a place finds it;
 /// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
 ///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
@@ -127,7 +129,10 @@ fn owed(task: &Task, message: Option<&Message>) -> Keys {
     let envelope = task::envelope(task);
     let reply = task::history(task).pause.reply.map(|open| open.by);
     let due = match task {
-        Task::Gated(_) => Some(envelope.lifetime.started),
+        Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next]
+            .into_iter()
+            .flatten()
+            .min(),
         Task::Waiting(waiting) => [
             task::deadline(envelope),
             reply,
@@ -171,9 +176,8 @@ fn owed(task: &Task, message: Option<&Message>) -> Keys {
     };
     let within = match task {
         Task::Waiting(waiting) if waiting.aside.is_none() => vec![Region::Seat(waiting.to.clone())],
-        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
-            Vec::new()
-        }
+        Task::Gated(gated) => vec![Region::Seat(gated.to.clone())],
+        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => Vec::new(),
     };
     Keys {
         parties: parties(envelope),

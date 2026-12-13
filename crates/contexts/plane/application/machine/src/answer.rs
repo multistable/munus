@@ -11,13 +11,13 @@ mod reads;
 mod rules;
 mod turns;
 
+use doors::Within;
 use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
 use kernel::shape::ledger::{
     Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
 };
-use kernel::shape::parties::Attributes;
 use kernel::shape::rules::{Clause, Scope};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::{Hold, Role};
@@ -44,7 +44,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         match question {
             Question::Principal(credential) => known.put::<kind::Principal>(
                 credential.clone(),
-                (asking.acting.clone(), Attributes::new()),
+                (asking.acting.clone(), asking.asserted.clone()),
             ),
             Question::Entry(key) => self.entry(asking, key, known).await?,
             Question::Owner(scope) => known.put::<kind::Owner>(scope.clone(), self.owner(scope)),
@@ -92,7 +92,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Hands(id) => self.hands(asking, id, known).await?,
             Question::Keyed(key) => self.keyed(asking, key, known).await?,
             Question::RunOut(at) => self.run_out(asking, *at, known).await?,
-            Question::Under(region) => self.under(asking, region, known).await?,
+            Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
+            Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
             Question::Signal(key) => self.last_value(key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,

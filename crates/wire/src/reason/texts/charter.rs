@@ -11,6 +11,10 @@ pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the princip
 /// What to do about `not_eligible`.
 pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus that the role does not admit this principal; the space's owner opens it with `munus rule <role> --data <data> --eligible any --scope key`.";
 
+/// The message of `undeclared`.
+pub(super) const UNDECLARED_MESSAGE: &str =
+    "The act names a role, or a seat of one, that the space does not declare.";
+
 /// The usual causes of `undeclared`.
 pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limits name a role that is not declared. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
 

@@ -331,6 +331,7 @@ impl Walk {
             | Question::Hands(_)
             | Question::Keyed(_)
             | Question::Under(_)
+            | Question::Capped(_)
             | Question::RunOut(_)
             | Question::Live(_)
             | Question::Nearest(_)

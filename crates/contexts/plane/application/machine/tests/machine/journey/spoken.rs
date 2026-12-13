@@ -26,6 +26,8 @@ mod speaks;
 mod waits;
 mod walk;
 
+use std::collections::BTreeMap;
+
 use kernel::acts::{Canceling, Made, Releasing, Stated};
 use kernel::saying::on::{Refuse, Report};
 use kernel::seats::end::Release;
@@ -54,7 +56,7 @@ pub fn who(who: &str) -> Text {
 
 /// What the machine answers the act `line` carries, made by `by`, through `world`'s machine.
 pub fn spoken(world: &World, by: &str, line: &str) -> Result<Acted, Failed> {
-    answered(world.machine.act(&who(by), &act(line)))
+    answered(world.machine.act(&who(by), &BTreeMap::new(), &act(line)))
 }
 
 /// Admits by hand, through `world`'s machine, the kernel's act that `line` is read as: `stated`

@@ -16,7 +16,7 @@ use kernel::shape::ask::{Answers, Replied};
 use store::{Anchor, Beside, Ledger};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::spell::door::rows;
 
@@ -45,7 +45,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Decides the reply once, from the store's time, and commits what it records.
     async fn replied(&self, replying: &Replying) -> Result<Replied, Halt> {
         let now = self.store.time().await?;
-        match (self.converse::<Receive>(replying, &self.setting.owner, now)).await? {
+        match (self.converse::<Receive>(replying, &self.setting.owner, &UNASSERTED, now)).await? {
             Conversed::Gave {
                 output,
                 mut asking,

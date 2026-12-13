@@ -21,6 +21,7 @@ use super::Settings;
 ///     jwks: "https://api.example/auth/jwks.json".to_owned(),
 ///     audience: "munus-dev".to_owned(),
 ///     prefix: "cs".to_owned(),
+///     org: Some("acme".to_owned()),
 /// };
 /// assert_eq!(issuer.prefix, "cs");
 /// ```
@@ -34,11 +35,14 @@ pub struct Issuer {
     pub audience: String,
     /// The prefix its subjects are named under.
     pub prefix: String,
+    /// The organisation its tokens must name in `org`, for a platform's issuer, which mints the
+    /// plane's token; none for a workload's.
+    pub org: Option<String>,
 }
 
 impl Issuer {
     /// Returns the issuer that `value`, a table of `identity.issuers`, names, where it names
-    /// each of its four.
+    /// each of its four, and its organisation where it names one.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
@@ -47,6 +51,7 @@ impl Issuer {
             jwks: text("jwks")?,
             audience: text("audience")?,
             prefix: text("prefix")?,
+            org: text("org"),
         })
     }
 }

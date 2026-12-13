@@ -13,6 +13,7 @@
 //! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
 //! holds no clock it is no route.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -67,6 +68,8 @@ enum Admitted {
         call: Call,
         /// The principal it states.
         principal: Text,
+        /// The attributes the identity seam asserts for it, by name.
+        asserted: BTreeMap<String, String>,
     },
 }
 
@@ -88,19 +91,22 @@ impl<M: Speak> Serving<M> {
                 Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time).await,
                 Err(refused) => Err(refused),
             },
-            Ok(Admitted::Call { call, principal }) => {
-                match body::whole(&head, body, &self.bounds).await? {
-                    Ok(bytes) => {
-                        let called = Called {
-                            call,
-                            principal: &principal,
-                            query: head.uri.query(),
-                        };
-                        self.called(called, &bytes).await
-                    }
-                    Err(refused) => Err(refused),
+            Ok(Admitted::Call {
+                call,
+                principal,
+                asserted,
+            }) => match body::whole(&head, body, &self.bounds).await? {
+                Ok(bytes) => {
+                    let called = Called {
+                        call,
+                        principal: &principal,
+                        asserted: &asserted,
+                        query: head.uri.query(),
+                    };
+                    self.called(called, &bytes).await
                 }
-            }
+                Err(refused) => Err(refused),
+            },
             Err(refused) => {
                 body::read_off(&head, body, &self.bounds).await?;
                 Err(refused)
@@ -154,15 +160,19 @@ impl<M: Speak> Serving<M> {
             (Route::Clock, None) => return Err(Refused::UnknownRoute(path.to_owned())),
             (Route::Call { space, call }, _) => (space, call),
         };
-        let principal = identified.map_err(Refused::Malformed)?;
-        let principal = Text::new(&principal.principal).map_err(|_| Refused::Fault)?;
+        let identified = identified.map_err(Refused::Malformed)?;
+        let principal = Text::new(&identified.principal).map_err(|_| Refused::Fault)?;
         let served = (route::decoded(space))
             .and_then(|name| Text::new(&name).ok())
             .is_some_and(|name| self.machine.serves_named(&name));
         if !served {
             return Err(Refused::UnknownSpace(space.to_owned()));
         }
-        Ok(Admitted::Call { call, principal })
+        Ok(Admitted::Call {
+            call,
+            principal,
+            asserted: identified.asserted,
+        })
     }
 
     /// Returns what the machine answers `called`, whose body is `bytes`, written as the wire writes
@@ -174,7 +184,7 @@ impl<M: Speak> Serving<M> {
                 let act: Act = shaped(serde_json::from_slice(bytes))?;
                 match self
                     .machine
-                    .act(principal, &act)
+                    .act(principal, called.asserted, &act)
                     .await
                     .map_err(|f| self.failed(f))?
                 {
@@ -232,6 +242,8 @@ struct Called<'a> {
     call: Call,
     /// The principal it states.
     principal: &'a Text,
+    /// The attributes the identity seam asserts for it, by name, which an act carries.
+    asserted: &'a BTreeMap<String, String>,
     /// Its route's query, which gives a wait's length.
     query: Option<&'a str>,
 }
