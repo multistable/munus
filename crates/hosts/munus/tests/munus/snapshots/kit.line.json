@@ -359,21 +359,21 @@
     ]
   },
   "machine_floor": {
-    "passed": 155,
+    "passed": 164,
     "of": 2901,
     "first_rung": {
       "vectors": {
-        "passed": 123,
+        "passed": 130,
         "of": 730
       },
       "scenarios": {
-        "passed": 106,
+        "passed": 112,
         "of": 403
       }
     }
   },
   "kernel_floor": {
-    "passed": 1352,
+    "passed": 1370,
     "of": 2901
   }
 }

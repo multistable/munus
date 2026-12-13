@@ -2,7 +2,8 @@
 //! The server's two loops, the space's follower and the courier's loop, each kept running: a loop
 //! that fails is told to the log, `follower.failed` or `courier.failed`, and started again
 //! after a pause that doubles at each failure, to at most [`LONGEST`]; a space's pass that fails
-//! within the courier's loop is told too, and the loop goes on. Each failure is told through
+//! within the courier's loop is told too, and the loop goes on; and what a pass held at a reaction
+//! not built is told as `courier.held`, a line for each such reaction. Each failure is told through
 //! [`Repeats`], which says it once and then counts it while it repeats, and whose ticks run
 //! beside the loops. The courier's reports tell the held clock each pass's time, and each bell a
 //! landed pass leaves to ring is rung at its door on a task of its own, so that no door holds the
@@ -72,7 +73,12 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
                     }
                     for passed in passes.spaces {
                         match passed.pass {
-                            Ok(pass) => rings(&pass, (&machine, &door), (&repeats, &space)),
+                            Ok(pass) => {
+                                for said in holds(&space, &pass) {
+                                    repeats.told(Event::CourierHeld, said);
+                                }
+                                rings(&pass, (&machine, &door), (&repeats, &space));
+                            }
                             Err(failed) => told(&repeats, &space, Event::CourierFailed, &failed),
                         }
                     }
@@ -83,6 +89,36 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
         move |failed| told(&logged.0, &logged.1, Event::CourierFailed, &failed),
         tokio::time::sleep,
     )));
+}
+
+/// Returns what `courier.held` says of what `pass` held in `space`: a line for each reaction not
+/// built that it met, in the order it first met each, naming the first fact held there and how
+/// many more, in the kernel's words of what is not built, which name its step.
+fn holds(space: &str, pass: &Pass) -> Vec<Said> {
+    let mut each: Vec<(&str, &str, usize)> = Vec::new();
+    for held in pass.held() {
+        match each.iter_mut().find(|(words, _, _)| *words == held.words) {
+            Some((_, _, count)) => *count = count.saturating_add(1),
+            None => each.push((held.words, held.fact.0.as_str(), 1)),
+        }
+    }
+    (each.into_iter())
+        .map(|(words, first, count)| {
+            let more = match count.saturating_sub(1) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            Said {
+                space: space.to_owned(),
+                kind: Failure::NotBuilt,
+                note: format!(
+                    "the pass held `{first}`{more} at what is not built, left due, and went on: \
+                     {words}"
+                ),
+                repeated: 0,
+            }
+        })
+        .collect()
 }
 
 /// Rings each bell `pass` leaves at `door`, each on a task of its own on the runtime the caller

@@ -3,8 +3,9 @@
 //! and then at the time the step made due; a due time it knew has it pass at that time, before the
 //! interval; a lost nudge is made good by its read at the interval; the follower and the loop each
 //! take the one nudge of a step; each time round it passes each space once, read on from where
-//! each call stopped; and a space stuck at what is not built, even at an item due at the time its
-//! round began, is passed once each time round, the loop waiting for what falls due after it. The
+//! each call stopped; and a space whose pass holds what is not built, even an item due at the time
+//! its round began, is passed once each time round, the loop waiting for what falls due after it
+//! and never going round again for what it holds. The
 //! seam is the tests' own, over the store's clock, which the test moves; the loop is polled by
 //! hand, and each poll runs it until it waits.
 
@@ -20,7 +21,7 @@ use kernel::shape::task::{By, Ending};
 use munus_machine::courier::{self, Passes, SPACES};
 use munus_machine::{Failed, Machine, follow};
 
-use super::{NOT_BUILT, PLAY, Play, by, pair, played, take, told, two_at};
+use super::{HELD, LANDED_HELD, PLAY, Play, by, pair, played, take, told, two_at};
 use crate::journey::wait::bells::Bells;
 use crate::journey::wait::{self, Told, act, follows, held, message, poll, reading, sent, task_1};
 use crate::moving::Shared;
@@ -287,17 +288,18 @@ fn one_step_s_nudge_reaches_both_the_follower_and_the_loop() {
 }
 
 /// Each time round, the loop passes each space once, its calls read on from where each stopped,
-/// though a stuck space's items stand both before and after where the first call stopped.
+/// though the items a space's pass holds stand both before and after where the first call stopped.
 ///
-/// Scenario: `play` is stuck at what is not built, its holds of a prefix ending at 3, and its task
+/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
+/// commit, and its task
 /// is due at 8; `work`'s task is due at 5; and as many spaces as fill a call of the loop with
 /// `play` (`courier::SPACES` less one) each hold one registration whose term ends it at 3; the
 /// loop runs over every space's machine, from 10, on the tests' seam (§8.2).
 ///
 /// Expected behavior:
 /// - the loop reports two calls, and then waits;
-/// - the first passes as many spaces as a call holds, `play` first and stopped, and stops short
-///   of the list's end;
+/// - the first passes as many spaces as a call holds, `play` first, holding its holds and landing
+///   the rest, and stops short of the list's end;
 /// - the second lands `work` alone, and reads past `play`'s task;
 /// - each space is passed once.
 #[test]
@@ -332,22 +334,23 @@ fn each_time_round_the_loop_passes_each_space_once() {
     every.sort();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].spaces.len(), SPACES);
-    assert_eq!(told(&calls[0])[0], pair(PLAY, NOT_BUILT));
+    assert_eq!(told(&calls[0])[0], pair(PLAY, LANDED_HELD));
     assert!(calls[0].more.is_some());
     assert_eq!(told(&calls[1]), [pair("work", "landed")]);
     assert_eq!(named, every);
 }
 
-/// A space stuck at what is not built is passed once each time round, and the loop waits for what
-/// falls due after the time it began, not for what the stuck space still holds.
+/// A space whose pass holds what is not built is passed once each time round, and the loop waits
+/// for what falls due after the time it began, not for what the space's pass still holds: a held
+/// fact is never passed again in a loop of its own.
 ///
-/// Scenario: `play` is stuck at what is not built, its holds of a prefix ending at 3, and its task
-/// is due at 8; `work`'s task is due at 5; the loop runs over the two from 4 on the tests' seam;
-/// then the clock moves to 5 (§8.2).
+/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
+/// commit, and its task is due at 8; `work`'s task is due at 5; the loop runs over the two from 4
+/// on the tests' seam; then the clock moves to 5 (§8.2).
 ///
 /// Expected behavior:
-/// - at 4 the loop passes `play` once, stopped, and waits, though `play`'s holds stay due;
-/// - at 5 it lands `work` and passes `play` once more, stopped.
+/// - at 4 the loop passes `play` once, holding its holds, and waits, though they stay due;
+/// - at 5 it lands `work` and passes `play` once more, holding them again.
 #[test]
 fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_comes_after() {
     let (world, play) = two_at("stuck", Play::Stuck, 5, 8);
@@ -368,22 +371,23 @@ fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_come
     waits(loop_.as_mut());
     let at_5 = reports.since();
 
-    assert_eq!(at_4, [vec![pair(PLAY, NOT_BUILT)]]);
-    assert_eq!(at_5, [vec![pair(PLAY, NOT_BUILT), pair("work", "landed")]]);
+    assert_eq!(at_4, [vec![pair(PLAY, HELD)]]);
+    assert_eq!(at_5, [vec![pair(PLAY, HELD), pair("work", "landed")]]);
 }
 
-/// A space stuck at an item due exactly at the time a round began is passed once, and the loop
-/// waits for what falls due after that time rather than going round again at once.
+/// A space whose pass holds an item due exactly at the time a round began is passed once, and the
+/// loop waits for what falls due after that time rather than going round again at once.
 ///
-/// Scenario: `play` is stuck at what is not built, its holds of a prefix ending at 3, and its task
-/// is due at 8; `work`'s task is due at 5; the loop runs over the two from 3, the time `play`'s
-/// holds fall due, on the tests' seam; then the clock moves to 4, and to 5 (§8.2).
+/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
+/// commit, and its task is due at 8; `work`'s task is due at 5; the loop runs over the two from 3,
+/// the time `play`'s holds fall due, on the tests' seam; then the clock moves to 4, and to 5
+/// (§8.2).
 ///
 /// Expected behavior:
-/// - at 3 the loop passes `play` once, stopped, and waits, though `play`'s holds are due at the
+/// - at 3 the loop passes `play` once, holding its holds, and waits, though they are due at the
 ///   time the round began;
 /// - at 4 it waits, passing nothing;
-/// - at 5 it lands `work` and passes `play` once more, stopped.
+/// - at 5 it lands `work` and passes `play` once more, holding them again.
 #[test]
 fn a_space_stuck_at_an_item_due_at_the_round_s_time_is_passed_once_and_the_loop_waits() {
     let (world, play) = two_at("stuck at its time", Play::Stuck, 5, 8);
@@ -407,7 +411,7 @@ fn a_space_stuck_at_an_item_due_at_the_round_s_time_is_passed_once_and_the_loop_
     waits(loop_.as_mut());
     let at_5 = reports.since();
 
-    assert_eq!(at_3, [vec![pair(PLAY, NOT_BUILT)]]);
+    assert_eq!(at_3, [vec![pair(PLAY, HELD)]]);
     assert_eq!(at_4, Vec::<Vec<_>>::new());
-    assert_eq!(at_5, [vec![pair(PLAY, NOT_BUILT), pair("work", "landed")]]);
+    assert_eq!(at_5, [vec![pair(PLAY, HELD), pair("work", "landed")]]);
 }

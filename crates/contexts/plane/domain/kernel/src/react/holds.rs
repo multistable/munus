@@ -10,7 +10,7 @@ use core::slice;
 use crate::admit::due::{self, Fallen};
 use crate::admit::task::covered;
 use crate::seats::region;
-use crate::shape::ask::{NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Time};
 use crate::shape::seats::{Hold, Live};
 
@@ -24,40 +24,40 @@ pub fn reads(live: &Live, now: Time, round: &mut Round<'_>) {
     due::sourced(role, live, now, round);
 }
 
-/// Stops a pass that would end a hold at the end of its source (§5), which the model does not
-/// record: a hold the kernel makes names no source.
-///
-/// # Errors
-///
-/// [`Stop::NotBuilt`] where a live hold among `lives` names a source.
-pub fn stops(lives: &[&Live]) -> Result<(), Stop> {
-    if lives.iter().any(|live| live.source.is_some()) {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "the end of a hold at the end of its source (§5; §8.2, step 1), which the model \
-             does not record",
-        )));
-    }
-    Ok(())
-}
+/// The words of the end of a hold at the end of its source, which a pass has not built.
+const SOURCE: &str = "the end of a hold at the end of its source (§5; §8.2, step 1), which the model does not record";
 
 /// Returns what fell due after `fallen` on the live holds `lives`, brought up to date in the order
 /// of the takes that began them ([`due::taken`]) and again while a pass records an end, until none
 /// is left, by `covered::brought`, as an act's step 4 brings its own (§8.1, step 4; §8.2, step 1):
 /// a registration's end leaves its seat unattended, and a hold that seat holds whose lease
 /// presence breaks lapses at the same pass, before the deadline of a task held under it. Its
-/// entries take the places after `at` (§1.1).
+/// entries take the places after `at` (§1.1). A hold the step has not built is held in `held` and
+/// the rest are brought without it: one that names a source (§5), which a hold the kernel makes
+/// never does; and one whose way to its end, brought alone, meets what is not built.
 ///
 /// # Errors
 ///
-/// As `covered::brought`; and [`Stop::Fault`] for a hold whose role is not declared, and for one
-/// whose role has neither a lease nor a term, which falls due at no time.
+/// As `covered::brought`, where the holds it has built meet what is not built only together; and
+/// [`Stop::Fault`] for a hold whose role is not declared, and for one whose role has neither a
+/// lease nor a term, which falls due at no time.
 pub fn ended(
     mut lives: Vec<&Live>,
-    fallen: Fallen,
-    at: Bookmark,
-    now: Time,
+    fallen: &Fallen,
+    (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
+    held: &mut Vec<Held>,
 ) -> Result<Fallen, Stop> {
+    lives.retain(|live| {
+        let sourced = live.source.is_some();
+        if sourced {
+            held.push(Held {
+                fact: live.id.clone(),
+                words: SOURCE,
+            });
+        }
+        !sourced
+    });
     lives.sort_by_key(|live| due::taken(live));
     for live in &lives {
         let role = due::declared(live, "a hold whose role is not declared", round)?;
@@ -65,5 +65,20 @@ pub fn ended(
             return Err(super::no_time());
         }
     }
-    covered::brought(&lives, fallen, at, now, round)
+    match covered::brought(&lives, fallen.clone(), at, now, round) {
+        Err(Stop::NotBuilt(_)) => {}
+        brought => return brought,
+    }
+    let mut built = Vec::with_capacity(lives.len());
+    for live in lives {
+        match covered::brought(&[live], fallen.clone(), at, now, round) {
+            Ok(_) => built.push(live),
+            Err(Stop::NotBuilt(NotBuilt(words))) => held.push(Held {
+                fact: live.id.clone(),
+                words,
+            }),
+            Err(stop) => return Err(stop),
+        }
+    }
+    covered::brought(&built, fallen.clone(), at, now, round)
 }

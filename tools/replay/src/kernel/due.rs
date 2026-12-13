@@ -41,7 +41,8 @@ pub fn time(space: &Kernel, step: &Map<String, Value>) -> Option<Built<(Kernel, 
 
 /// Takes the courier's pass, `{"do": "courier"}`: what the kernel's `React` records of what has
 /// fallen due by the space's time, folded into its state, and its observation; none for any other
-/// step. A pass the kernel has not built is not built, in its words.
+/// step. A pass the kernel has not built is not built, in its words, and so is one that held a
+/// fact at what it has not built, in the words of the first: the vector states the whole pass.
 ///
 /// # Errors
 ///
@@ -59,6 +60,12 @@ pub fn courier(
     let mut handed = Handed::new();
     Some(
         converse::<React>(&space.start.space, space, &mut handed).and_then(|pass| match pass {
+            Built::Answered(reacted) if !reacted.held.is_empty() => Ok(Built::NotBuilt(
+                (reacted.held.iter())
+                    .map(|held| format!("courier: {}", held.words))
+                    .next()
+                    .unwrap_or_default(),
+            )),
             Built::Answered(reacted) => {
                 let observed = observe::reacted(&reacted, &space.state)?;
                 let mut space = space.clone();

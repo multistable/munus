@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the courier's pass has not built (§8.2, steps 2, 3, 5, 6 and 7, and the end of a hold's
-//! source): each, where it has fallen due, stops the whole pass as not built before anything is
-//! decided, so that no pass is recorded in part.
+//! What the courier's pass has not built (§8.2, steps 2, 3, 5 and 6, and the end of a hold's
+//! source): each, where it has fallen due, holds its fact, which the pass records nothing of and
+//! names, and the rest of the pass is decided without it, so that no reaction is recorded in part
+//! and no fact stops the whole pass.
 
 use munus_kernel::acts::Stated;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::saying::{ClosingRule, Rest};
 use munus_kernel::shape::seats::Hold;
-use munus_kernel::shape::task::{Gated, Reply, Task};
+use munus_kernel::shape::task::{Reply, Task};
 
 use super::{leased, registration};
 use crate::saying::acts::sets::under;
@@ -48,42 +49,30 @@ fn copied(mut found: Task) -> Task {
     found
 }
 
-/// `found` gated at a cap of its address.
-fn capped(found: Task) -> Task {
-    match found {
-        Task::Waiting(waiting) => Task::Gated(Gated {
-            id: waiting.id,
-            envelope: waiting.envelope,
-            message: waiting.message,
-            to: waiting.to,
-            history: waiting.history,
-        }),
-        other @ (Task::Gated(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_)) => other,
-    }
-}
-
 /// `found` as it is.
 const fn kept(found: Task) -> Task {
     found
 }
 
-/// Each reaction a pass has not built stops it whole where it has fallen due, beside the ends of
-/// holds and of tasks it has built, and the pass records nothing.
+/// Each reaction a pass has not built holds its fact where it has fallen due, and the pass records
+/// the reactions it has built beside it.
 ///
 /// Scenario: under a lease of 10 that work breaks, ana and bo registered at 0, and ana sent bo
 /// `task-1` with a deadline of 5; the courier passes at 100,000, past every end, where also: a
 /// question on `task-1` waits since 0 for a reply by 3 (§5, step 3); `task-1` is a copy under a
-/// line (steps 5 and 6); `task-1` is gated at a cap (§6.7, step 7); ana's registration names a
-/// source (§5, step 1); a send of ana's that a charter's clause gates waits, past its expiry of 24
-/// hours (§5, step 2). And, in a space where cy sent `review/space` two copies under a line, whose
-/// copies are then taken out of the state so that the set alone falls due, the courier passes past
-/// their set's deadline of 1,000 (§4.7, step 5). What varies is the reaction.
+/// line (steps 5 and 6); ana's registration names a source (§5, step 1); a send of ana's that a
+/// charter's clause gates waits, past its expiry of 24 hours (§5, step 2). And, in a space where cy
+/// sent `review/space` two copies under a line, whose copies are then taken out of the state so
+/// that the set alone falls due, the courier passes past their set's deadline of 1,000 (§4.7, step
+/// 5). What varies is the reaction.
 ///
 /// Expected behavior:
-/// - each pass stops as not built, in words that name its step, and the ledger
-///   holds no more entries than before it.
+/// - each pass holds one fact, the one whose reaction is not built, in words that name its step;
+/// - no entry it records names that fact, which stands in the state as it stood;
+/// - in each space but the set's, it records the ends it has built beside it: the ledger holds
+///   more entries than before it.
 #[test]
-fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
+fn each_reaction_a_pass_has_not_built_holds_its_fact_and_the_rest_of_the_pass_lands() {
     let mut sourced = sent(kept);
     let ana = registration(&sourced, "ana");
     if let Some(Fact::Hold(Hold::Live(live))) = sourced.state.facts.get_mut(&ana) {
@@ -94,26 +83,45 @@ fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
     let mut waits = send(&seat("agent", "bo"), Vec::new());
     waits.content = Digest("y".to_owned());
     gated.must("ana", Some(seat("agent", "ana")), Stated::Send(waits));
+    let waiting = (gated.state.facts.iter())
+        .find_map(|(id, fact)| matches!(fact, Fact::Gated(_)).then(|| id.clone()))
+        .expect("a gated act");
     let mut set = under(ClosingRule::One, Rest::Cancel);
     for copy in ["task-1", "task-2"] {
         set.state.facts.remove(&Id(copy.to_owned()));
     }
+    let lined = (set.state.facts.iter())
+        .find_map(|(id, fact)| matches!(fact, Fact::Set(_)).then(|| id.clone()))
+        .expect("a set");
     let cases = [
-        (sent(asked), "step 3"),
-        (sent(copied), "steps 5 and 6"),
-        (sent(capped), "step 7"),
-        (sourced, "its source"),
-        (gated, "step 2"),
-        (set, "steps 5 and 6"),
+        (sent(asked), one(), "step 3", true),
+        (sent(copied), one(), "steps 5 and 6", true),
+        (sourced, ana, "its source", true),
+        (gated, waiting, "step 2", true),
+        (set, lined, "steps 5 and 6", false),
     ];
-    for (mut world, words) in cases {
+    for (mut world, fact, words, beside) in cases {
         let before = world.state.entries.len();
+        let stood = world.state.facts.get(&fact).cloned();
         world.now = Time(100_000);
 
-        let stopped = world.react().expect_err("a pass not built");
+        let reacted = world
+            .react()
+            .expect("a pass that holds what it has not built");
 
-        assert!(stopped.0.contains(words), "{words}: {stopped:?}");
-        assert_eq!(world.state.entries.len(), before, "{words}");
+        assert_eq!(reacted.held.len(), 1, "{words}: {:?}", reacted.held);
+        assert_eq!(reacted.held[0].fact, fact, "{words}");
+        assert!(
+            reacted.held[0].words.contains(words),
+            "{words}: {:?}",
+            reacted.held
+        );
+        let named = |entry: &munus_kernel::shape::ledger::Entry| {
+            entry.effects.iter().any(|effect| effect.fact == fact)
+        };
+        assert!(!reacted.due.iter().any(named), "{words}: {:?}", reacted.due);
+        assert_eq!(world.state.facts.get(&fact), stood.as_ref(), "{words}");
+        assert_eq!(world.state.entries.len() > before, beside, "{words}");
     }
 }
 
