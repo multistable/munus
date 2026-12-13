@@ -102,7 +102,12 @@ fn unstarted<A: Anchor + Send + Sync + 'static>(
         .unwrap();
     let (place, _) = kept::memory(name, Hands::System).unwrap();
     let seam = Seam::new(&[Space(Name(start.space().to_owned()))], start.clock());
-    let composing = (place, anchor, None, None, seam);
+    let handles = (
+        place.open().unwrap(),
+        place.open().unwrap(),
+        Box::new(place) as Box<dyn Send>,
+    );
+    let composing = (handles, anchor, None, None, seam);
     listening(runtime, &start, composing, Arc::new(Unkept), bind).err()
 }
 

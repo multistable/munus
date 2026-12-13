@@ -8,6 +8,7 @@
 
 mod call;
 mod charter;
+mod start;
 
 use super::Reason;
 
@@ -105,15 +106,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
         Reason::PortTaken => start::PORT_TAKEN_MESSAGE,
-        Reason::DataUnusable => {
-            "The start cannot serve the data directory that `--data` names, as the directory stands."
-        }
-        Reason::StoreUnopened => {
-            "The start could not open the store or the anchor that its data directory keeps, or make its space there."
-        }
-        Reason::VolumeFull => {
-            "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there."
-        }
+        Reason::DataUnusable => start::DATA_UNUSABLE_MESSAGE,
+        Reason::StoreUnopened => start::STORE_UNOPENED_MESSAGE,
+        Reason::VolumeFull => start::VOLUME_FULL_MESSAGE,
         Reason::NoSession => {
             "No session is kept at the command's key, so it knows no server or seat to call."
         }
@@ -135,6 +130,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_MESSAGE,
         Reason::Superseded => charter::SUPERSEDED_MESSAGE,
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_MESSAGE,
+        Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_MESSAGE,
+        Reason::DatabaseRefused => start::DATABASE_REFUSED_MESSAGE,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_MESSAGE,
     }
 }
 
@@ -238,6 +236,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE,
         Reason::Superseded => charter::SUPERSEDED,
         Reason::StoreUntrusted => start::STORE_UNTRUSTED,
+        Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED,
+        Reason::DatabaseRefused => start::DATABASE_REFUSED,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED,
     }
 }
 
@@ -366,33 +367,10 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_FIX,
         Reason::Superseded => charter::SUPERSEDED_FIX,
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
+        Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_FIX,
+        Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
+        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
     }
-}
-
-/// The usual causes of the reasons a server's start gives where it does not come to listen, each
-/// named for its reason, so that [`causes`] keeps one line for each.
-mod start {
-    /// What `port_taken` says.
-    pub(super) const PORT_TAKEN_MESSAGE: &str = "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.";
-    /// The usual causes of `port_taken`.
-    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given.";
-    /// The usual causes of `data_unusable`.
-    pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
-    /// The usual causes of `volume_full`.
-    pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
-    /// What `store_untrusted` says.
-    pub(super) const STORE_UNTRUSTED_MESSAGE: &str = "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.";
-    /// The usual causes of `store_untrusted`.
-    pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
-    /// What `store_untrusted` asks.
-    pub(super) const STORE_UNTRUSTED_FIX: &str = "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.";
-    /// What `settings_refused` says.
-    pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
-        "The start's settings hold a value that its mode does not serve, or that no setting takes.";
-    /// The usual causes of `settings_refused`.
-    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; or `doors.token` names a file this server cannot read, or one that holds no token.";
-    /// The usual causes of `store_unopened`.
-    pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }
 
 /// The usual causes of the reasons a leaf gives about its session, before or around a call: no

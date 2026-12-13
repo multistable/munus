@@ -1375,6 +1375,106 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "schema_unmigrated"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "holds": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reads": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "holds",
+              "reads"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "database_refused"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "cause"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "anchor_unmatched"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "space": {
+                "type": "string",
+                "minLength": 1
+              },
+              "data": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "space",
+              "data"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -1678,6 +1778,21 @@
           "type": "string",
           "const": "store_untrusted",
           "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
+        },
+        {
+          "type": "string",
+          "const": "schema_unmigrated",
+          "description": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."
+        },
+        {
+          "type": "string",
+          "const": "database_refused",
+          "description": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take."
+        },
+        {
+          "type": "string",
+          "const": "anchor_unmatched",
+          "description": "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

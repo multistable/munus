@@ -76,9 +76,40 @@ result:
               enum:
                 - memory
                 - directory
+                - postgres
             data:
               type: string
               minLength: 1
+            postgres:
+              type: object
+              properties:
+                url:
+                  type: string
+                  minLength: 1
+                migrate_url:
+                  type: string
+                  minLength: 1
+                password_file:
+                  type: string
+                  minLength: 1
+                password:
+                  const: MUNUS_STORE_PASSWORD
+                schema:
+                  type: string
+                  minLength: 1
+                pool:
+                  type: integer
+                  minimum: 1
+                timeout:
+                  type: integer
+                  minimum: 1
+              required:
+                - url
+                - migrate_url
+                - schema
+                - pool
+                - timeout
+              additionalProperties: false
             clock:
               enum:
                 - system
@@ -180,6 +211,22 @@ result:
         code: generic
         reason: store_unopened
         fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.
+      -
+        code: generic
+        reason: store_untrusted
+        fix: Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.
+      -
+        code: generic
+        reason: schema_unmigrated
+        fix: Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.
+      -
+        code: generic
+        reason: database_refused
+        fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.
+      -
+        code: generic
+        reason: anchor_unmatched
+        fix: Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.
       -
         code: generic
         reason: internal_error

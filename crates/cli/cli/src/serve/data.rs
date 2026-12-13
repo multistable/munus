@@ -54,6 +54,49 @@ use crate::{Error, Unkept};
 /// The file of the data directory that keeps the token.
 pub const FILE: &str = "token";
 
+/// The file of the data directory that orders the starts on it where a call is known by an
+/// issuer's token, and no development token is kept: it holds nothing.
+pub const LOCK: &str = "lock";
+
+/// Makes `directory` where it is missing, and the file [`LOCK`] in it, empty, with the mode `0600`,
+/// where it is missing; a start known by issuers' tokens locks that file in place of a token's,
+/// so that it keeps no credential, and the file names what it is for.
+///
+/// # Errors
+///
+/// [`Error::Kept`] as [`Token::kept`] gives it: the directory is none, lets group or others write
+/// to it, or is another user's; a step failed, or the volume is full; or [`LOCK`] is a link, no
+/// regular file, another user's, open to group or others, or unreadable to this user.
+/// [`Error::Random`] when a draft's name cannot be drawn.
+pub fn locked(directory: &Path) -> Result<(), Error> {
+    let files = &SystemFiles;
+    let found = prepared(files, directory)?;
+    look::closed(&found).map_err(Error::Kept)?;
+    let draft = Draft::made(files, directory)?;
+    let user = draft.owner()?;
+    look::owned(&found, user).map_err(Error::Kept)?;
+    let file = directory.join(LOCK);
+    match fs::symlink_metadata(&file) {
+        Ok(seen) => {
+            let seen = Look::of(&seen, files.owner(&file, &seen));
+            look::opened(&seen, user, || {
+                let opened = File::open(&file).map_err(|_| Error::Kept(Unkept::Unreadable))?;
+                let held = opened
+                    .metadata()
+                    .map_err(|_| Error::Kept(Unkept::Unreadable))?;
+                let look = Look::of(&held, files.owner(&file, &held));
+                Ok((opened, look))
+            })
+            .map(drop)
+        }
+        Err(lost) if lost.kind() == io::ErrorKind::NotFound => match draft.link(directory, &file) {
+            Ok(()) | Err(Error::Kept(Unkept::Taken)) => Ok(()),
+            Err(failed) => Err(failed),
+        },
+        Err(_) => Err(Error::Kept(Unkept::Unreadable)),
+    }
+}
+
 impl Token {
     /// Returns the token kept in `directory`: the one its file [`FILE`] holds, or one made
     /// and kept there with the mode `0600` where nothing is at that path, the directory made
@@ -233,6 +276,30 @@ impl<'f> Draft<'f> {
         self.files
             .write(&mut self.file, &format!("{}\n", token.as_str()))
             .map_err(|failed| refused(&failed))?;
+        self.linked(&opened, file)
+    }
+
+    /// Links the draft, empty, at `file`, in `directory`, and has the directory flushed: the
+    /// data directory's lock, which holds nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Draft::keep`].
+    fn link(&self, directory: &Path, file: &Path) -> Result<(), Error> {
+        let opened = self
+            .files
+            .open_directory(directory)
+            .map_err(|failed| refused(&failed))?;
+        self.linked(&opened, file)
+    }
+
+    /// Links the draft at `file`, in the directory `opened`, which then holds it whole, and has
+    /// the directory flushed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Draft::keep`].
+    fn linked(&self, opened: &File, file: &Path) -> Result<(), Error> {
         self.files.link(&self.path, file).map_err(|failed| {
             if failed.kind() == io::ErrorKind::AlreadyExists {
                 Error::Kept(Unkept::Taken)
@@ -240,7 +307,7 @@ impl<'f> Draft<'f> {
                 refused(&failed)
             }
         })?;
-        self.files.flush(&opened).map_err(|failed| refused(&failed))
+        self.files.flush(opened).map_err(|failed| refused(&failed))
     }
 }
 
