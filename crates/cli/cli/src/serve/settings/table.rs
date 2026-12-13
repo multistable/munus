@@ -6,7 +6,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 
@@ -28,6 +28,50 @@ pub enum Kind {
     /// Ranges of addresses: a list of at most 32 texts, each an IPv4 or IPv6 address, or a range
     /// of them in CIDR, as `10.0.0.0/8`.
     Ranges,
+    /// The issuers of tokens a server trusts: a list of 1 to [`ISSUERS`] tables, each of
+    /// `issuer`, `jwks`, `audience` and `prefix`, as [`ISSUER`] gives them.
+    Issuers,
+}
+
+/// The most issuers a server trusts.
+pub const ISSUERS: usize = 8;
+
+/// The longest `iss` and key set's address, in characters.
+const ADDRESS: usize = 1_024;
+
+/// The longest prefix, in characters.
+const PREFIX: usize = 32;
+
+/// The keys of an issuer's table, each with the longest text it takes.
+pub const ISSUER: [(&str, usize); 4] = [
+    ("issuer", ADDRESS),
+    ("jwks", ADDRESS),
+    ("audience", ARGUMENT),
+    ("prefix", PREFIX),
+];
+
+/// Whether `prefix` is a prefix of an issuer's subjects: a lowercase letter, then lowercase
+/// letters, digits and `-`, so that `<prefix>:<sub>` is read back one way.
+fn prefixed(prefix: &str) -> bool {
+    let mut bytes = prefix.bytes();
+    bytes.next().is_some_and(|first| first.is_ascii_lowercase())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Returns `value` where it is an issuer's table: each key of [`ISSUER`] and no other, each a text
+/// of 1 to its longest characters, its prefix [`prefixed`].
+fn issuer(value: &Value) -> Option<Value> {
+    let table = value.as_object()?;
+    let held = table.len() == ISSUER.len()
+        && ISSUER.iter().all(|(key, longest)| {
+            (table.get(*key).and_then(Value::as_str))
+                .is_some_and(|text| (1..=*longest).contains(&text.chars().count()))
+        })
+        && table
+            .get("prefix")
+            .and_then(Value::as_str)
+            .is_some_and(prefixed);
+    held.then(|| value.clone())
 }
 
 /// The most ranges a setting of ranges names.
@@ -67,6 +111,10 @@ impl Kind {
             Self::Ranges => format!(
                 "a list of at most {RANGES} texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8`"
             ),
+            Self::Issuers => format!(
+                "a list of 1 to {ISSUERS} tables, each of `issuer`, `jwks`, `audience` and `prefix`, the first two texts of 1 to {ADDRESS} characters, `audience` of 1 to {ARGUMENT}, and `prefix` a lowercase letter then up to {} lowercase letters, digits and `-`",
+                PREFIX - 1
+            ),
         }
     }
 
@@ -76,7 +124,7 @@ impl Kind {
     pub fn text(self, text: &str) -> Option<Value> {
         match self {
             Self::Port => text.parse::<u16>().ok().map(Value::from),
-            Self::Ranges => serde_json::from_str(text)
+            Self::Ranges | Self::Issuers => serde_json::from_str(text)
                 .ok()
                 .and_then(|value| self.value(&value)),
             Self::Word(_) | Self::Address | Self::Name | Self::Directory | Self::File => {
@@ -114,6 +162,11 @@ impl Kind {
                 .filter(|ranges| ranges.len() <= RANGES)
                 .filter(|ranges| (ranges.iter()).all(|range| range.as_str().is_some_and(ranged)))
                 .map(|_| value.clone()),
+            Self::Issuers => value
+                .as_array()
+                .filter(|issuers| (1..=ISSUERS).contains(&issuers.len()))
+                .and_then(|issuers| issuers.iter().map(issuer).collect::<Option<Vec<_>>>())
+                .map(Value::Array),
         }
     }
 
@@ -127,6 +180,30 @@ impl Kind {
             Self::Name => json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT }),
             Self::Directory | Self::File => {
                 json!({ "type": "string", "minLength": 1, "maxLength": DIRECTORY })
+            }
+            Self::Issuers => {
+                let properties: Map<String, Value> = ISSUER
+                    .iter()
+                    .map(|(key, longest)| {
+                        let text = if *key == "prefix" {
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest, "pattern": "^[a-z][a-z0-9-]*$" })
+                        } else {
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest })
+                        };
+                        ((*key).to_owned(), text)
+                    })
+                    .collect();
+                json!({
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": ISSUERS,
+                    "items": {
+                        "type": "object",
+                        "properties": properties,
+                        "required": ISSUER.map(|(key, _)| key),
+                        "additionalProperties": false
+                    }
+                })
             }
             Self::Ranges => json!({
                 "type": "array",
@@ -179,14 +256,14 @@ pub const CLOCKS: &[&str] = &["system", "held"];
 pub const STORES: &[&str] = &["memory", "directory"];
 
 /// The words of `identity.kind`.
-pub const IDENTITIES: &[&str] = &["development"];
+pub const IDENTITIES: &[&str] = &["development", "oidc"];
 
 /// The one address development listens on.
 pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 11] = [
+pub const SETTINGS: [Setting; 12] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -194,7 +271,7 @@ pub const SETTINGS: [Setting; 11] = [
         production: None,
         variable: "MUNUS_MODE",
         line: Line::Takes("mode"),
-        about: "How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since the identity it needs, an issuer of tokens, is not built yet.",
+        about: "How the server runs: `development`, on this machine alone; or `production`, which listens where `listen.address` says and knows each call's principal from an issuer's token alone.",
     },
     Setting {
         path: "listen.address",
@@ -230,7 +307,7 @@ pub const SETTINGS: [Setting; 11] = [
         production: None,
         variable: "MUNUS_OWNER",
         line: Line::Takes("owner"),
-        about: "The principal who owns the space.",
+        about: "The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`.",
     },
     Setting {
         path: "clock",
@@ -266,7 +343,16 @@ pub const SETTINGS: [Setting; 11] = [
         production: None,
         variable: "MUNUS_IDENTITY_KIND",
         line: Line::None,
-        about: "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows.",
+        about: "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows; or `oidc`, from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`.",
+    },
+    Setting {
+        path: "identity.issuers",
+        kind: Kind::Issuers,
+        default: None,
+        production: None,
+        variable: "MUNUS_IDENTITY_ISSUERS",
+        line: Line::None,
+        about: "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; and the `prefix` its subjects are named under, of its own.",
     },
     Setting {
         path: "doors.allow",

@@ -3,13 +3,14 @@
 //! space, in that order; then its body, read within its bounds and as its route's shape; then the
 //! machine's answer, through `Speak`, written as the wire writes it.
 //!
-//! The host comes first, for every call. Health answers without a token; every other call needs
-//! it, so that a call that lacks it learns nothing more, whatever its path. A call answered before
+//! The host comes first, for every call of a development server. Health answers without a token;
+//! every other call is let in by the identity seam, so that a call it refuses learns nothing more,
+//! whatever its path. A call answered before
 //! its body is read, health or a refusal, has its body read off first (`body::read_off`).
 //!
 //! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
-//! token and no principal, as it moves the server's time and is no one's act; where the server
+//! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
 //! holds no clock it is no route.
 
 use std::sync::Arc;
@@ -18,27 +19,27 @@ use std::time::Duration;
 use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
-use machine::{Acted, Failed, Heard, Speak};
+use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
 use tokio::sync::Semaphore;
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
 use crate::body::{self, Cut};
 use crate::bounds::Bounds;
-use crate::caller::{self, Token};
+use crate::caller;
 use crate::clock::{Clock, FURTHEST, HeldClock};
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
 use crate::wait;
 
-/// What every connection of a server shares: the machine it asks, the token it lets calls in by,
+/// What every connection of a server shares: the machine it asks, the seam it lets calls in by,
 /// the mode it states, the clock it holds, the bounds it holds callers to, and the waits' share of
 /// the connections.
 pub(crate) struct Serving<M> {
     /// The machine, which every call is asked of.
     pub(crate) machine: Arc<M>,
-    /// The token a call is let in by.
-    pub(crate) token: Token,
+    /// The identity seam's adapter, which every call but health is let in by.
+    pub(crate) identity: Arc<dyn Identity>,
     /// The mode every answer states.
     pub(crate) mode: Mode,
     /// The clock the store reads, held or the system's.
@@ -78,7 +79,7 @@ impl<M: Speak> Serving<M> {
     /// connection is then closed with no answer.
     pub(crate) async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
-        let answered = match self.admitted(&head) {
+        let answered = match self.admitted(&head).await {
             Ok(Admitted::Health) => {
                 body::read_off(&head, body, &self.bounds).await?;
                 return Ok(answer::healthy(self.mode));
@@ -111,10 +112,13 @@ impl<M: Speak> Serving<M> {
         })
     }
 
-    /// Takes the head `head`: its host, health, its token, its route and method, its principal
-    /// and its space, in that order; the held clock's route, no principal and no space.
-    fn admitted(&self, head: &Parts) -> Result<Admitted, Refused> {
-        if !caller::names_us(head) {
+    /// Takes the head `head`: its host in development, health, what it presents to the identity
+    /// seam, its route and method, its principal and its space, in that order; the held clock's
+    /// route, no principal and no space. A call the seam refuses is refused before its route is
+    /// read, but for a principal stated wrong in development, which only a route that takes one
+    /// refuses, as a fault of its form.
+    async fn admitted(&self, head: &Parts) -> Result<Admitted, Refused> {
+        if self.mode == Mode::Development && !caller::names_us(head) {
             return Err(Refused::ForeignHost);
         }
         let path = head.uri.path();
@@ -122,9 +126,15 @@ impl<M: Speak> Serving<M> {
         if route == Some(Route::Health) && head.method == Method::GET {
             return Ok(Admitted::Health);
         }
-        if !self.token.lets_in(&head.headers) {
-            return Err(Refused::Unauthenticated);
-        }
+        let identified = match self
+            .identity
+            .identify(&caller::presented(&head.headers))
+            .await
+        {
+            Err(Unidentified::Unstated(said)) => Err(said),
+            Err(unidentified) => return Err(Refused::unidentified(unidentified)),
+            Ok(identified) => Ok(identified),
+        };
         let holding = match &self.clock {
             Clock::Held(clock) => Some(clock),
             Clock::System => None,
@@ -144,7 +154,8 @@ impl<M: Speak> Serving<M> {
             (Route::Clock, None) => return Err(Refused::UnknownRoute(path.to_owned())),
             (Route::Call { space, call }, _) => (space, call),
         };
-        let principal = caller::principal(&head.headers).map_err(Refused::Malformed)?;
+        let principal = identified.map_err(Refused::Malformed)?;
+        let principal = Text::new(&principal.principal).map_err(|_| Refused::Fault)?;
         let served = (route::decoded(space))
             .and_then(|name| Text::new(&name).ok())
             .is_some_and(|name| self.machine.serves_named(&name));

@@ -16,7 +16,7 @@ use std::time::Duration;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use machine::{Failed, Speak};
+use machine::{Failed, Identity, Speak};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -26,24 +26,27 @@ use tokio::task::JoinSet;
 use crate::answer::Mode;
 use crate::bounds::Bounds;
 use crate::call::{Serving, answered};
-use crate::caller::Token;
 
 /// How long the server waits after its listener fails to accept a connection, as when the
 /// process has no file left to open, before it tries again.
 const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
-/// machine it asks, the token it lets a call in by, the mode every answer states and the clock the
-/// store reads; and the bounds it holds callers to, [`Bounds::STANDARD`] unless a test gives others.
+/// machine it asks, the identity seam's adapter it lets a call in by, the mode every answer states
+/// and the clock the store reads; and the bounds it holds callers to, [`Bounds::STANDARD`] unless a test gives others.
 ///
 /// # Examples
 ///
 /// ```no_run
 /// # async fn serve<M: machine::Speak + 'static>(machine: std::sync::Arc<M>) -> Result<(), munus_api_http::Unserved> {
-/// use munus_api_http::{Clock, Mode, Server, Token};
+/// use std::sync::Arc;
+///
+/// use machine::Development;
+/// use munus_api_http::{Clock, Mode, Server};
 ///
 /// let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(munus_api_http::Unserved::Unaddressed)?;
-/// let server = Server::new(listener, machine, Token::new("dev_0123"), Mode::Development, Clock::System);
+/// let identity = Arc::new(Development::new("dev_0123"));
+/// let server = Server::new(listener, machine, identity, Mode::Development, Clock::System);
 /// server.run(std::future::pending()).await
 /// # }
 /// ```
@@ -84,13 +87,13 @@ impl std::error::Error for Unserved {}
 
 impl<M: Speak + 'static> Server<M> {
     /// Returns the server that accepts calls on `listener` and asks `machine` each, letting a call
-    /// in by `token`, stating `mode` on every answer, serving the held clock's route where `clock`
+    /// in by `identity`, stating `mode` on every answer, serving the held clock's route where `clock`
     /// is held, within [`Bounds::STANDARD`].
     #[must_use]
     pub fn new(
         listener: TcpListener,
         machine: Arc<M>,
-        token: Token,
+        identity: Arc<dyn Identity>,
         mode: Mode,
         clock: Clock,
     ) -> Self {
@@ -98,7 +101,7 @@ impl<M: Speak + 'static> Server<M> {
             listener,
             serving: Serving {
                 machine,
-                token,
+                identity,
                 mode,
                 clock,
                 bounds: Bounds::STANDARD,
@@ -131,10 +134,13 @@ impl<M: Speak + 'static> Server<M> {
     ///
     /// # Errors
     ///
-    /// An [`Unserved`] where its listener is not on `127.0.0.1`, or its address cannot be read;
-    /// it then serves nothing.
+    /// An [`Unserved`] where it serves in development and its listener is not on `127.0.0.1`, or
+    /// where its listener's address cannot be read; it then serves nothing.
     pub async fn run(self, stop: impl Future<Output = ()>) -> Result<(), Unserved> {
-        loopback(self.listener.local_addr().map_err(Unserved::Unaddressed)?)?;
+        served_at(
+            self.serving.mode,
+            self.listener.local_addr().map_err(Unserved::Unaddressed)?,
+        )?;
         let serving = Arc::new(self.serving);
         let slots = Arc::new(Semaphore::new(serving.bounds.connections));
         let mut connections = JoinSet::new();
@@ -160,15 +166,15 @@ impl<M: Speak + 'static> Server<M> {
     }
 }
 
-/// Says that `at`, a listener's address, is on `127.0.0.1`, the one address a server in
-/// development serves.
+/// Says that `at`, a listener's address, is one a server in `mode` serves: `127.0.0.1` alone in
+/// development; any in production, whose host gives the address its settings name.
 ///
 /// # Errors
 ///
-/// [`Unserved::NotLoopback`] for any other address, IPv6's loopback and the rest of `127.0.0.0/8`
-/// among them.
-fn loopback(at: SocketAddr) -> Result<(), Unserved> {
-    if at.ip() == Ipv4Addr::LOCALHOST {
+/// [`Unserved::NotLoopback`] in development for any other address, IPv6's loopback and the rest of
+/// `127.0.0.0/8` among them.
+fn served_at(mode: Mode, at: SocketAddr) -> Result<(), Unserved> {
+    if mode == Mode::Production || at.ip() == Ipv4Addr::LOCALHOST {
         Ok(())
     } else {
         Err(Unserved::NotLoopback(at))
@@ -216,9 +222,9 @@ async fn connection<M: Speak + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Unserved, loopback};
+    use super::{Mode, Unserved, served_at};
 
-    /// A server serves a listener on `127.0.0.1` alone.
+    /// A server in development serves a listener on `127.0.0.1` alone.
     ///
     /// Scenario: listeners' addresses: `127.0.0.1` on two ports, every address, another of
     /// `127.0.0.0/8`, IPv6's loopback and every IPv6 address.
@@ -229,11 +235,33 @@ mod tests {
     #[test]
     fn a_server_serves_a_listener_on_127_0_0_1_alone() {
         let at = |text: &str| text.parse().unwrap();
+        let loopback = |at| served_at(Mode::Development, at);
         let served = ["127.0.0.1:0", "127.0.0.1:7117"].map(|text| loopback(at(text)).is_ok());
         let refused = ["0.0.0.0:7117", "127.0.0.2:7117", "[::1]:7117", "[::]:7117"]
             .map(|text| matches!(loopback(at(text)), Err(Unserved::NotLoopback(named)) if named == at(text)));
 
         assert_eq!(served, [true, true]);
         assert_eq!(refused, [true; 4]);
+    }
+
+    /// A server in production serves a listener on any address its host gives it.
+    ///
+    /// Scenario: the same listeners' addresses, served in production.
+    ///
+    /// Expected behavior:
+    /// - each is served.
+    #[test]
+    fn a_production_server_serves_a_listener_on_any_address() {
+        let addresses = [
+            "127.0.0.1:7117",
+            "0.0.0.0:7117",
+            "10.0.4.7:7117",
+            "[::]:7117",
+        ];
+
+        let served =
+            addresses.map(|text| served_at(Mode::Production, text.parse().unwrap()).is_ok());
+
+        assert_eq!(served, [true; 4]);
     }
 }

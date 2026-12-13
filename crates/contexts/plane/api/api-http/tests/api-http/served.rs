@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use machine::{Acted, Failed, Heard, Speak};
-use munus_api_http::{Bounds, Clock, Mode, Server, Token, Unserved};
+use machine::{Acted, Development, Failed, Heard, Identity, Speak};
+use munus_api_http::{Bounds, Clock, Mode, Server, Unserved};
 use tokio::sync::{Notify, oneshot};
 use wire::{Act, Problem, Read, Seen, Signal, Text, Waited};
 
@@ -227,6 +227,9 @@ pub enum Holds {
     Held,
 }
 
+/// The seam a server lets a call in by, and the mode it serves in.
+pub type Seam = (Arc<dyn Identity>, Mode);
+
 /// A server running on a thread of its own, on a runtime of one thread of its own, until it is
 /// stopped; its runtime stands until the test ends, so that a task the run left behind would
 /// still hold what it held.
@@ -254,6 +257,12 @@ impl Served {
 
     /// Starts a server over `machine` on a port of `127.0.0.1`, within `bounds`, on `clock`.
     pub fn clocked(machine: Scripted, bounds: Bounds, clock: Clock) -> Self {
+        let development = Arc::new(Development::new(TOKEN));
+        Self::over(machine, bounds, clock, (development, Mode::Development))
+    }
+
+    /// Starts a server as [`Served::clocked`] does, letting a call in by `identity`, in `mode`.
+    pub fn over(machine: Scripted, bounds: Bounds, clock: Clock, (identity, mode): Seam) -> Self {
         let listening = Listening::bind("127.0.0.1:0").unwrap();
         let address = listening.local_addr().unwrap();
         listening.set_nonblocking(true).unwrap();
@@ -269,18 +278,12 @@ impl Served {
                 .unwrap();
             let run = runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
-                Server::new(
-                    listener,
-                    serving,
-                    Token::new(TOKEN),
-                    Mode::Development,
-                    clock,
-                )
-                .bounded(bounds)
-                .run(async {
-                    let _stopped = stopped.await;
-                })
-                .await
+                Server::new(listener, serving, identity, mode, clock)
+                    .bounded(bounds)
+                    .run(async {
+                        let _stopped = stopped.await;
+                    })
+                    .await
             });
             let _told = tell.send(run);
             let _ended = ending.recv();
