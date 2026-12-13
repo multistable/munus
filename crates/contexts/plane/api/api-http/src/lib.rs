@@ -2,9 +2,10 @@
 //! The HTTP API of munus: the routes of its version 1 over a machine, who calls, the problem form
 //! and the bounds. A driving adapter: it adapts HTTP to the machine's calls, and decides nothing.
 //!
-//! A [`Server`] is one value, made of what its host gives it: a listener on `127.0.0.1`, a machine
-//! that speaks the wire ([`machine::Speak`]), the [`Token`] a call is let in by, the [`Mode`] every
-//! answer states in `munus-mode`, and the [`Clock`] the store reads. It serves, each `POST`:
+//! A [`Server`] is one value, made of what its host gives it: a listener, on `127.0.0.1` in
+//! development; a machine that speaks the wire ([`machine::Speak`]); the identity seam's adapter
+//! that a call is let in by ([`machine::Identity`]); the [`Mode`] every answer states in
+//! `munus-mode`; and the [`Clock`] the store reads. It serves, each `POST`:
 //!
 //! - `/v1/spaces/{space}/acts`: a `wire::Act`, answered with its `wire::Receipt`;
 //! - `/v1/spaces/{space}/signals`: a `wire::Signal`, answered with what munus kept, a
@@ -19,11 +20,14 @@
 //!
 //! and `GET /livez` and `GET /readyz`, which answer an empty 200 without a token.
 //!
-//! A call names `127.0.0.1` or `localhost` as its host, with any port, or is refused
-//! `foreign_host`, 421; then every call but health carries `authorization: Bearer <token>`, or is
-//! refused `unauthenticated`, 401, the one answer whatever it asked; then its route, its method,
-//! its principal, stated in `munus-principal` and believed in development alone, and its space,
-//! but for the held clock's, which is no one's act; then its body, read within the [`Bounds`]. A
+//! In development a call names `127.0.0.1` or `localhost` as its host, with any port, or is
+//! refused `foreign_host`, 421. Then every call but health is let in by the seam, from its
+//! `authorization` and the principal it states in `munus-principal`, or is refused whatever it
+//! asked: development's adapter refuses one without the server's token `unauthenticated`, 401; an
+//! issuer's, a token that fails a check `token_refused`, 401, naming the check, and one whose
+//! issuer's keys cannot be read `keys_unavailable`, 503. Then its route, its method, its principal,
+//! the one the seam names, and its space, but for the held clock's, which is no one's act; a
+//! principal stated wrong in development is refused `malformed` there; then its body, read within the [`Bounds`]. A
 //! call answered before its body is read has its body read off first, to twice the bound, so that
 //! its caller reads the answer and not a reset. Waits hold at most `Bounds::waits` of the
 //! connections, so that the rest stay for the calls answered at once; a wait past that share is
@@ -48,6 +52,5 @@ mod wait;
 
 pub use answer::Mode;
 pub use bounds::Bounds;
-pub use caller::Token;
 pub use clock::{Clock, HeldClock};
 pub use server::{Server, Unserved};

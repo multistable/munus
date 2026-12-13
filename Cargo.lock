@@ -1193,6 +1193,7 @@ dependencies = [
  "munus-cli",
  "munus-client",
  "munus-door-http",
+ "munus-identity-oidc",
  "munus-kernel",
  "munus-kit",
  "munus-machine",
@@ -1233,7 +1234,6 @@ dependencies = [
  "munus-machine",
  "munus-wire",
  "serde_json",
- "subtle",
  "tokio",
 ]
 
@@ -1246,6 +1246,7 @@ dependencies = [
  "munus-wire",
  "serde_json",
  "toml",
+ "url",
 ]
 
 [[package]]
@@ -1286,6 +1287,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-identity"
+version = "0.0.2"
+dependencies = [
+ "subtle",
+]
+
+[[package]]
+name = "munus-identity-oidc"
+version = "0.0.2"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "munus-identity",
+ "reqwest",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "munus-kernel"
 version = "0.0.2"
 
@@ -1301,6 +1321,7 @@ name = "munus-machine"
 version = "0.0.2"
 dependencies = [
  "munus-door",
+ "munus-identity",
  "munus-kernel",
  "munus-store",
  "munus-store-embedded",

@@ -107,11 +107,17 @@ impl Running {
 
     /// Starts `munus serve` followed by `words`, as they are, in `folder`, with no variable.
     pub fn start_in(folder: &Path, words: &[&str]) -> Self {
+        Self::start_with(folder, words, &[])
+    }
+
+    /// Starts `munus serve` followed by `words`, as they are, in `folder`, with `variables` alone.
+    pub fn start_with(folder: &Path, words: &[&str], variables: &[(&str, &str)]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
             .arg("serve")
             .args(words)
             .current_dir(folder)
             .env_clear()
+            .envs(variables.iter().copied())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()

@@ -4,13 +4,15 @@
 //! program's own, in both forms; a start in memory and on a directory, listening where its ready
 //! line says (`started`); an act through the client, kept across a kill (`restarted`); a stop by
 //! a signal, which lets a held wait go (`stopped`); the held clock (`held`); a runtime's
-//! registration of a prefix, rung at a door on this machine (`regions`); and a wait on the
-//! system's clock, answered past its seconds and within a second after (`waited`). Then the token
+//! registration of a prefix, rung at a door on this machine (`regions`); a wait on the system's
+//! clock, answered past its seconds and within a second after (`waited`); and a start in
+//! production, let in by its issuers alone (`production`). Then the token
 //! that starts of the program keep in one directory, however they race there or are killed. Each
 //! server a test starts listens on `127.0.0.1` at a port the system chooses, and is killed when
 //! the test ends.
 
 mod held;
+mod production;
 mod refused;
 mod regions;
 mod repeated;

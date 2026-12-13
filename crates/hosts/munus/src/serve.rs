@@ -4,11 +4,12 @@
 //! one machine for the one space, made where it is new; the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
-//! call's, said once and then counted while it repeats ([`repeats`]); the door's adapter over
-//! HTTP that rings each bell a pass leaves, under the policy and with the token the start's
-//! settings name; and `api-http` on `127.0.0.1` at the start's port, on a runtime of tokio's on
-//! several threads, until `SIGINT` or `SIGTERM`. On the system's clock, a data directory that
-//! keeps a time ahead of it is refused ([`clock::ahead`]).
+//! call's, said once and then counted while it repeats ([`repeats`]); the identity seam the
+//! start names, development's over its token or the OIDC adapter over its issuers; the door's
+//! adapter over HTTP that rings each bell a pass leaves, under the policy and with the token the
+//! start's settings name; and `api-http` in the start's mode, at its address and port, on a
+//! runtime of tokio's on several threads, until `SIGINT` or `SIGTERM`. On the system's clock, a
+//! data directory that keeps a time ahead of it is refused ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
@@ -27,13 +28,15 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use api_http::{Clock, HeldClock, Mode, Server, Token};
-use cli::serve::{Doors, Event, Logs, Serve, Serving, Storage, Why};
+use api_http::{Clock, HeldClock, Mode, Server};
+use cli::serve::settings::Mode as Moded;
+use cli::serve::{Doors, Event, Identity, Logs, Serve, Serving, Storage, Why};
 use cli::{Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Unread};
+use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
-use machine::{Failed, Machine, Setting};
+use machine::{Development, Failed, Machine, Setting};
 use store::{Anchor, Ledger};
 use store_embedded::Embedded;
 use tokio::net::TcpListener;
@@ -208,9 +211,13 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         (&space, &repeats, &door),
     );
     let clock = held.map_or(Clock::System, Clock::Held);
-    let token = Token::new(start.token().as_str());
+    let identity = identified(start.identity()).map_err(Error::Unidentified)?;
+    let mode = match start.mode() {
+        Moded::Development => Mode::Development,
+        Moded::Production => Mode::Production,
+    };
     let telling = Arc::clone(&repeats);
-    let server = Server::new(listener, machine, token, Mode::Development, clock)
+    let server = Server::new(listener, machine, identity, mode, clock)
         .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
     Ok(Box::new(Listening {
         runtime,
@@ -259,6 +266,30 @@ fn rung(doors: &Doors) -> Result<DoorHttp, Unread> {
         Caps::STANDARD,
         doors.token.clone(),
     ))
+}
+
+/// Returns the identity seam's adapter that `identity` names: development's, over its token; or
+/// the OIDC adapter over its issuers, on the system's clock.
+///
+/// # Errors
+///
+/// The OIDC adapter's words, naming the issuer and why, where it cannot be made: a prefix or an
+/// address of keys that the settings' check has refused before, or a client it could not make.
+fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String> {
+    Ok(match identity {
+        Identity::Development(token) => Arc::new(Development::new(token.as_str())),
+        Identity::Issuers(issuers) => {
+            let issuers = (issuers.iter())
+                .map(|issuer| Issuer {
+                    issuer: issuer.issuer.clone(),
+                    jwks: issuer.jwks.clone(),
+                    audience: issuer.audience.clone(),
+                    prefix: issuer.prefix.clone(),
+                })
+                .collect();
+            Arc::new(Oidc::new(issuers, Box::new(clock::seconds))?)
+        }
+    })
 }
 
 /// Returns why a start did not come to listen where its bind failed as `kind` says: another

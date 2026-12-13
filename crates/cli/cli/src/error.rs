@@ -25,7 +25,7 @@ use wire::Refusal;
 ///     "a leaf's thread ended without giving what it ran to",
 /// );
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// A text or a line that the program made is one that the wire refuses.
     Wire(wire::Error),
@@ -48,6 +48,10 @@ pub enum Error {
     /// reason of its port, its data directory or its store, or a fault of the program where no
     /// change of the line clears it; the message says what it met.
     Unstarted(Unstarted),
+    /// The identity seam's adapter that the start names could not be made: the adapter's words,
+    /// which name the issuer and why. The settings' check refuses every issuer that the adapter
+    /// would, so what is left is a fault, as a client that could not be made.
+    Unidentified(String),
     /// A development server's log was not read: once the server stopped, what the log still
     /// held, `server.stopped` among it, was not written within its bound.
     Unread,
@@ -146,7 +150,7 @@ impl fmt::Display for Unkept {
     }
 }
 
-/// Why a development server's start did not come to listen, each with the change that clears it.
+/// Why a server's start did not come to listen, each with the change that clears it.
 ///
 /// Each is refused with the reason of what it met, [`Error::refusal`] says which, and its note
 /// says the change; but [`Unstarted::Unbound`] and [`Unstarted::Unrun`], which no change of the
@@ -160,10 +164,11 @@ impl fmt::Display for Unkept {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unstarted {
-    /// Another program listens at the port that `--port` names on `127.0.0.1`.
+    /// Another program listens at the port that the start names, on the address it listens on:
+    /// `127.0.0.1` in development, `listen.address` in production.
     Taken,
-    /// The system refused to let the start listen on `127.0.0.1`, and did not say that the port
-    /// is in use.
+    /// The system refused to let the start listen at its address and port, and did not say that
+    /// the port is in use.
     Unbound,
     /// The data directory holds a store or an anchor that the start cannot open, or one of the
     /// two without the other, which the start never makes again beside it.
@@ -188,10 +193,10 @@ impl fmt::Display for Unstarted {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Taken => {
-                "another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses"
+                "another program listens at the port that the start names, on the address it listens on: stop it, or name another port with `--port`, `0` for one the system chooses"
             }
             Self::Unbound => {
-                "the system refused to let this start listen on 127.0.0.1 at the port that `--port` names, and did not say that the port is in use"
+                "the system refused to let this start listen at the address and the port that it names, and did not say that the port is in use"
             }
             Self::Unopened => {
                 "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
@@ -232,6 +237,10 @@ impl fmt::Display for Error {
             Self::Random => formatter.write_str("the system gave no random bytes"),
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
+            Self::Unidentified(why) => write!(
+                formatter,
+                "the adapter of the issuers that `identity.issuers` names could not be made: {why}"
+            ),
             Self::Unread => formatter.write_str(
                 "the server's log was not read, so what it held when the server stopped was not written",
             ),
@@ -289,6 +298,7 @@ impl Error {
                 Some(Refusal::store_unopened())
             }
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
+            | Self::Unidentified(_)
             | Self::Wire(_)
             | Self::Json
             | Self::Thread
