@@ -18,18 +18,23 @@
 //! the first two check through the same check, so none takes what another refuses.
 
 mod file;
+mod issuers;
 pub mod schema;
 mod table;
 #[cfg(test)]
 mod tests;
 
 use std::ffi::OsString;
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 use wire::{Refusal, Text};
 
-pub use table::{CLOCKS, IDENTITIES, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting};
+pub use issuers::Issuer;
+pub use table::{
+    CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
+};
 
 /// The mode a server runs in.
 ///
@@ -42,7 +47,8 @@ pub use table::{CLOCKS, IDENTITIES, Kind, LOOPBACK, Line, MODES, SETTINGS, STORE
 pub enum Mode {
     /// On this machine alone, believing the principal each call states.
     Development,
-    /// For a cluster: refused at every start of this version, which builds none of what it needs.
+    /// For a cluster: listening where its settings say, each call's principal named by an
+    /// issuer's token.
     Production,
 }
 
@@ -221,6 +227,24 @@ impl Settings {
         }
     }
 
+    /// Returns the address the settings listen on.
+    #[must_use]
+    pub fn address(&self) -> Ipv4Addr {
+        (self
+            .text("listen.address")
+            .and_then(|text| text.parse().ok()))
+        .unwrap_or(Ipv4Addr::LOCALHOST)
+    }
+
+    /// Returns the issuers that `identity.issuers` names, in its order; none where it names none.
+    #[must_use]
+    pub fn issuers(&self) -> Vec<Issuer> {
+        let Some(Value::Array(issuers)) = self.value("identity.issuers") else {
+            return Vec::new();
+        };
+        issuers.iter().filter_map(Issuer::read).collect()
+    }
+
     /// Returns the port the settings listen on.
     #[must_use]
     pub fn port(&self) -> u16 {
@@ -230,8 +254,11 @@ impl Settings {
     }
 
     /// Checks the whole against its mode, each rule in the table's order: development listens on
-    /// `127.0.0.1` alone; a store in a directory names it, and one in memory names none; and
-    /// production takes no held clock, no store in memory and no development identity.
+    /// `127.0.0.1` alone; a store in a directory names it, and one in memory names none;
+    /// production takes no held clock, no store in memory and no development identity; `oidc`
+    /// names its issuers, and development's identity none; no two issuers share a prefix or an
+    /// `iss`; each issuer's keys are read over `https`, or `http` on this machine; and with `oidc`
+    /// the owner is a principal an issuer's token names.
     ///
     /// # Errors
     ///
@@ -264,7 +291,7 @@ impl Settings {
 }
 
 /// Returns each rule's refusal where the settings break it, in the order they are checked.
-fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
+fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 9] {
     let at = |path: &str, change: &str| {
         let source = settings.source(path).unwrap_or(Source::Default);
         Some(refused(path, source, change))
@@ -272,6 +299,7 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
     let production = settings.mode() == Mode::Production;
     let store = settings.text("store.kind");
     let data = settings.value("store.data").is_some();
+    let issuers = settings.issuers();
     [
         (settings.mode() == Mode::Development && settings.text("listen.address") != Some(LOOPBACK))
             .then(|| at("listen.address", "Set it to `127.0.0.1`, or remove it: development listens on this machine's loopback address alone, which no other machine reaches."))
@@ -294,8 +322,22 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 5] {
             .then(|| at("store.kind", "Keep the store in a directory, or serve in development: a store in memory loses all it holds at a stop, which development alone allows."))
             .flatten(),
         (production && settings.text("identity.kind") == Some("development"))
-            .then(|| at("identity.kind", "Serve in development: production knows each call's principal through an identity issuer, which this version of munus does not build, and development's identity believes the principal a call states."))
+            .then(|| at("identity.kind", "Set it to `oidc`, naming the issuers in `identity.issuers`, or serve in development: development's identity believes the principal a call states, which production never does."))
             .flatten(),
+        match (settings.text("identity.kind"), issuers.is_empty()) {
+            (Some("oidc"), true) => at(
+                "identity.issuers",
+                "Name the issuers whose tokens `oidc` takes, each a table `[[identity.issuers]]` of `issuer`, `jwks`, `audience` and `prefix`, or set `identity.kind` to `development`.",
+            ),
+            (Some("development"), false) => at(
+                "identity.issuers",
+                "Remove it, or set `identity.kind` to `oidc`: development's identity reads no issuer.",
+            ),
+            _ => None,
+        },
+        issuers::twice(&issuers).and_then(|change| at("identity.issuers", &change)),
+        issuers::unpinned(&issuers).and_then(|change| at("identity.issuers", &change)),
+        issuers::unnamed(settings, &issuers).and_then(|change| at("owner", &change)),
     ]
 }
 

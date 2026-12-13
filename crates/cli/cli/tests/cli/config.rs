@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::planted::Failed;
 
 /// Returns a fresh folder for the case `name`, under the target's folder for tests.
-fn fresh(name: &str) -> Result<PathBuf, Failed> {
+pub(crate) fn fresh(name: &str) -> Result<PathBuf, Failed> {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("config-{name}"));
     if folder.exists() {
         std::fs::remove_dir_all(&folder)?;
@@ -23,7 +23,7 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 
 /// Returns the program's tree in a world whose working directory is `directory` and whose
 /// variables are `variables`.
-fn tree(directory: &Path, variables: &[(&str, &str)]) -> Result<Tree, Failed> {
+pub(crate) fn tree(directory: &Path, variables: &[(&str, &str)]) -> Result<Tree, Failed> {
     let variables: Vec<(String, OsString)> = (variables.iter())
         .map(|(name, value)| ((*name).to_owned(), OsString::from(*value)))
         .collect();
@@ -41,7 +41,7 @@ fn tree(directory: &Path, variables: &[(&str, &str)]) -> Result<Tree, Failed> {
 }
 
 /// Returns what `tree` answers `words`, as the output's JSON.
-fn answered(tree: &Tree, words: &[&str]) -> Result<Value, Failed> {
+pub(crate) fn answered(tree: &Tree, words: &[&str]) -> Result<Value, Failed> {
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     let answered = munus_cli::answer(tree, &words, &Settings::default(), &SystemClock)?;
     Ok(serde_json::to_value(answered.output())?)

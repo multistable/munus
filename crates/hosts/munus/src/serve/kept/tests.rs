@@ -263,7 +263,7 @@ fn each_step_answers_what_failed_as_what_it_calls_names_it() {
         .map(|(holds, step, fails, _)| kept(*holds, *step, *fails))
         .collect();
 
-    let expected: Vec<Option<Error>> = cases.iter().map(|case| case.3).collect();
+    let expected: Vec<Option<Error>> = cases.iter().map(|case| case.3.clone()).collect();
     assert_eq!(came, expected);
 }
 

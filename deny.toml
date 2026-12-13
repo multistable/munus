@@ -76,7 +76,8 @@ deny = [
     { crate = "postgres-types", wrappers = ["tokio-postgres"], reason = "MAP-006: Postgres" },
     { crate = "object_store", wrappers = ["munus-anchor-object"], reason = "MAP-006: an object store" },
     # The object store's HTTP client enters through its client alone, so that no crate goes round it.
-    { crate = "reqwest", wrappers = ["object_store"], reason = "MAP-006: an object store" },
+    # An issuer's keys are read through it too, by the OIDC adapter alone.
+    { crate = "reqwest", wrappers = ["object_store", "munus-identity-oidc"], reason = "MAP-006: an object store; an issuer's keys" },
     # A call to an address that a user registered goes through the door's
     # adapter alone, which reaches it through `egress`, so that no crate calls
     # one round the defence against a forged address.

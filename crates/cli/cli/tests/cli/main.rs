@@ -2,11 +2,13 @@
 //! The command tree against its contract: the census of every leaf, the
 //! cases each of its checks must fail, the faults of the program, the words
 //! against the specification's table, the time limit on the system's clock,
-//! and the leaf `serve`: its options, its token and its events.
+//! and the leaf `serve`: its options, its token and its events, its settings
+//! and the issuers it trusts.
 
 mod census;
 mod config;
 mod faults;
+mod issuers;
 mod planted;
 mod serve;
 mod sessions;
