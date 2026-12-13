@@ -9,7 +9,13 @@ result:
         description: Describes a command of the tree, a reason, a code or a word of the specification.
       -
         path: serve
-        description: Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.
+        description: Serves one space on `127.0.0.1` until `SIGINT` or `SIGTERM`, its settings read from `--config`, `MUNUS_*` and the line; `--data` keeps its token and what it serves.
+      -
+        path: config check
+        description: Checks a server's settings as `munus serve` reads and checks them, with no server: passed, or refused as `serve` would refuse them.
+      -
+        path: config show
+        description: Shows each setting of a server as `munus serve` reads it, and where its value came from: default, mode, file, environment or line.
       -
         path: register
         description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.
@@ -63,6 +69,10 @@ next:
     Describe `describe`: its form, its options and its refusals
   munus describe serve
     Describe `serve`: its form, its options and its refusals
+  munus describe config check
+    Describe `config check`: its form, its options and its refusals
+  munus describe config show
+    Describe `config show`: its form, its options and its refusals
   munus describe register
     Describe `register`: its form, its options and its refusals
   munus describe session

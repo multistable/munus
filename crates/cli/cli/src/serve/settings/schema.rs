@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The settings file's schema, and the settings' reference page, each written from the one table,
+//! so that neither can name a setting the table lacks: `cargo xtask gen` writes them to
+//! `crates/cli/cli/schemas/settings.v1.json` and `docs/settings.md`, and holds them to the table.
+
+use std::fmt::Write as _;
+
+use serde_json::{Map, Value, json};
+
+use super::table::{Line, SETTINGS, Setting, tables};
+
+/// Returns the JSON Schema of the settings file: each setting at its path, with its kind, its
+/// default and what it says, and no key that the table does not hold, at any depth.
+///
+/// # Examples
+///
+/// ```
+/// let schema = munus_cli::serve::settings::schema::schema();
+/// assert_eq!(schema["properties"]["listen"]["properties"]["port"]["default"], 7117);
+/// assert_eq!(schema["additionalProperties"], false);
+/// ```
+#[must_use]
+pub fn schema() -> Value {
+    let mut top = Map::new();
+    for setting in SETTINGS
+        .iter()
+        .filter(|setting| !setting.path.contains('.'))
+    {
+        top.insert(setting.path.to_owned(), property(setting));
+    }
+    for table in tables() {
+        let mut inner = Map::new();
+        for setting in &SETTINGS {
+            if let Some((_, key)) = setting
+                .path
+                .split_once('.')
+                .filter(|(within, _)| *within == table)
+            {
+                inner.insert(key.to_owned(), property(setting));
+            }
+        }
+        top.insert(
+            table.to_owned(),
+            json!({ "type": "object", "properties": inner, "additionalProperties": false }),
+        );
+    }
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "munus settings",
+        "description": "The settings file of `munus serve`, read strictly: a key that no setting names is refused. Generated from the settings' table; edit that, never this file.",
+        "type": "object",
+        "properties": top,
+        "additionalProperties": false
+    })
+}
+
+/// Returns the schema of one setting: its kind's, with what it says and its default.
+fn property(setting: &Setting) -> Value {
+    let mut property = setting.kind.schema();
+    if let Value::Object(fields) = &mut property {
+        fields.insert("description".to_owned(), Value::from(setting.about));
+        if let Some(default) = setting.default.and_then(|text| setting.kind.text(text)) {
+            fields.insert("default".to_owned(), default);
+        }
+    }
+    property
+}
+
+/// Returns the settings' reference page, as Markdown.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_cli::serve::settings::schema::page().contains("| `listen.port` |"));
+/// ```
+#[must_use]
+pub fn page() -> String {
+    let mut page = String::from(INTRODUCTION);
+    page.push_str(
+        "| Setting | Takes | Default | Production's default | Variable | Option | What it says |\n",
+    );
+    page.push_str("|---|---|---|---|---|---|---|\n");
+    for setting in &SETTINGS {
+        let shown =
+            |text: Option<&str>| text.map_or_else(|| "none".to_owned(), |text| format!("`{text}`"));
+        let option = match setting.line {
+            Line::None => "none".to_owned(),
+            Line::Takes(option) => format!("`--{option}`"),
+            Line::Implied(option, value) => format!("`--{option}` gives `{value}`"),
+        };
+        let _ = writeln!(
+            page,
+            "| `{}` | {} | {} | {} | `{}` | {option} | {} |",
+            setting.path,
+            setting.kind.takes(),
+            shown(setting.default),
+            shown(setting.production),
+            setting.variable,
+            setting.about,
+        );
+    }
+    page.push_str(CLOSING);
+    page
+}
+
+/// What the page says before its table.
+const INTRODUCTION: &str = "# Settings
+
+Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is its charter, never a setting. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
+
+A start reads each setting in layers, each over the one before:
+
+1. its default;
+2. its mode's own, where production's differs;
+3. the TOML file that `--config` names;
+4. its variable;
+5. its option on the line.
+
+The file is read strictly: a key that no setting names, or a value of another kind than its setting takes, is refused. The whole is then checked against its mode:
+
+- development listens on `127.0.0.1` alone;
+- a store in a directory names it, and a store in memory names none;
+- production takes no held clock, no store in memory, and no development identity. This version builds none of what production needs, so every production start is refused.
+
+Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
+
+";
+
+/// What the page says after its table.
+const CLOSING: &str = "
+A file that sets every setting at its default in development:
+
+```toml
+mode = \"development\"
+space = \"dev\"
+owner = \"owner\"
+clock = \"system\"
+
+[listen]
+address = \"127.0.0.1\"
+port = 7117
+
+[store]
+kind = \"memory\"
+
+[identity]
+kind = \"development\"
+```
+";

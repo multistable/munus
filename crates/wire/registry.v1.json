@@ -420,6 +420,18 @@
       "causes": "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.",
       "fix": "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.",
       "details": {}
+    },
+    {
+      "name": "settings_refused",
+      "code": "generic",
+      "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
+      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states.",
+      "fix": "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.",
+      "details": {
+        "setting": "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",
+        "source": "Where its value came from: `default`, `mode`, `file`, `environment` or `flag`.",
+        "change": "The change that the setting needs."
+      }
     }
   ]
 }

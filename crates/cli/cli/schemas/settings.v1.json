@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "munus settings",
+  "description": "The settings file of `munus serve`, read strictly: a key that no setting names is refused. Generated from the settings' table; edit that, never this file.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "development",
+        "production"
+      ],
+      "description": "How the server runs: `development`, on this machine alone, believing the principal each call states; or `production`, which this version refuses at every start, since the identity it needs, an issuer of tokens, is not built yet.",
+      "default": "development"
+    },
+    "space": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The one space served.",
+      "default": "dev"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The principal who owns the space.",
+      "default": "owner"
+    },
+    "clock": {
+      "type": "string",
+      "enum": [
+        "system",
+        "held"
+      ],
+      "description": "What the server takes its time from: the system's clock, or `held`, one that only a call moves, which development alone allows.",
+      "default": "system"
+    },
+    "listen": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "format": "ipv4",
+          "description": "The IPv4 address the server listens on. Development listens on `127.0.0.1` alone, which no other machine reaches.",
+          "default": "127.0.0.1"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port the server listens on; `0` lets the system choose one, which `server.ready` gives.",
+          "default": 7117
+        }
+      },
+      "additionalProperties": false
+    },
+    "store": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "memory",
+            "directory"
+          ],
+          "description": "Where what is served is kept: in `memory`, lost at a stop, which development alone allows; or in the `directory` that `store.data` names. The line's `--data` sets it to `directory`.",
+          "default": "memory"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The directory that keeps the store and the development token, made when it is missing; named where `store.kind` is `directory`, and only there."
+        }
+      },
+      "additionalProperties": false
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "development"
+          ],
+          "description": "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows.",
+          "default": "development"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
