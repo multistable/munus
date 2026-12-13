@@ -43,6 +43,15 @@ munus rule agent --data <dir> --eligible any --scope key
 
 Without it, the first start declares its role for its own principal alone, and every other session's start is refused `not_eligible`. `munus rule` calls as the space's owner, `--owner` (`owner`, as `munus serve` names it by default). Where its answer is lost, it keeps its act in a file of the owner's own, apart from every session's, and `munus again <id> --owner owner` sends it again.
 
+A runtime that serves many keys registers once over all of them. Its role's seats match by prefix, and its holds have no lease, since a runtime that is only rung sends no heartbeat:
+
+```sh
+munus rule prebind --data <dir> --eligible any --lease none --match prefix --scope key
+munus register --data <dir> --key deals --role prebind
+```
+
+The registration of `prebind/deals` covers every seat under it, `prebind/deals/deal-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key deals --role prebind --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
+
 ## Ask the program
 
 `munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Every command answers in JSON on standard output, and in prose with `--human`.

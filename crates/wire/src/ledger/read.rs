@@ -114,7 +114,7 @@ impl Read {
     }
 }
 
-/// What a read names: a task, a message or a set by its id, or a seat or the head of one (§8.3; §13, the reads).
+/// What a read names: a task, a message, a set or a hold by its id, or a seat or the head of one (§8.3; §13, the reads).
 ///
 /// On the wire it is an object of one key, which names what is read, whose
 /// value is its id or its seat. A later version may name another thing: this
@@ -144,6 +144,8 @@ pub enum Thing {
     Seat(Text),
     /// What a seat's head has been served (§4.6).
     Head(Text),
+    /// A hold its reader holds, by its id: a replica learns the live incarnation so (§3.3).
+    Hold(Text),
     /// A thing that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -159,22 +161,31 @@ impl Thing {
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head.
     pub const HEAD: &'static str = "head";
+    /// The key of a hold.
+    pub const HOLD: &'static str = "hold";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 5] =
-        [Self::TASK, Self::MESSAGE, Self::SET, Self::SEAT, Self::HEAD];
+    pub const KEYS: [&'static str; 6] = [
+        Self::TASK,
+        Self::MESSAGE,
+        Self::SET,
+        Self::SEAT,
+        Self::HEAD,
+        Self::HOLD,
+    ];
 }
 
 crate::open::keyed_sum!(
     Thing,
     Things,
     "a thing read, which is a JSON object of one key",
-    "a thing read holds one key, `task`, `message`, `set`, `seat` or `head`",
-    "What a read names: an object of one key, `task`, `message` or `set` with its id, or `seat` or `head` with its seat.",
+    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head` or `hold`",
+    "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat` or `head` with its seat.",
     [
         Task(Text) = TASK,
         Message(Text) = MESSAGE,
         Set(Text) = SET,
         Seat(Text) = SEAT,
         Head(Text) = HEAD,
+        Hold(Text) = HOLD,
     ]
 );

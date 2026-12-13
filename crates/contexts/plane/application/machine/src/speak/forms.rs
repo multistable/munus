@@ -2,14 +2,16 @@
 //! What an act states, as the wire's `declared` carries it, read as the kernel's `Stated`: each
 //! value it states, in the act's own order, then each pair of a name and its value, in the order of
 //! the names, each name once (§1.1). A fact the act names is the pair of its kind and its id, as
-//! `["task","t1"]`; a time is the ledger's, in seconds, as a whole number in a string.
+//! `["task","t1"]`; a time is the ledger's, in seconds, as a whole number in a string, and so is an
+//! incarnation. A take of a seat of a role matched by `prefix` covers that seat and every seat
+//! under its point (§3.1): one registration, so, covers every key under it.
 //!
 //! The forms the machine reads, one for each act of the first fleet's journeys:
 //!
 //! | Act | Its values | Its pairs |
 //! |---|---|---|
-//! | `rule` | the role it declares | `eligible`, which is `any`, and `scope`, which is `key`, each where it states one |
-//! | `take` | the seat it takes; or none | none; or `task` |
+//! | `rule` | the role it declares | `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one |
+//! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
 //! | `send`, which carries its content | the seat it is to | `deadline` and `turn`, each where it states one |
 //! | `answer` | none | `task` |
 //! | `attend` | the turn it ends | none |
@@ -32,8 +34,8 @@ use kernel::saying::send::{Addressed, Send};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Digest, Id, Name, Space, Time};
-use kernel::shape::seats::{Eligible, Seat};
+use kernel::shape::ledger::{Digest, Generation, Id, Name, Space, Time};
+use kernel::shape::seats::{Eligible, Match, Seat};
 use serde_json::Value;
 use wire::{Act, ActName, Natural, Open, Text};
 
@@ -50,12 +52,12 @@ type Reading = (
 const READ: [Reading; 9] = [
     (
         ActName::Rule,
-        "the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one",
+        "the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
         rule,
     ),
     (
         ActName::Take,
-        "the seat it takes, or the pair `task` alone",
+        "the seat it takes, then `incarnation`, the live one a replica presents, where it states one; or the pair `task` alone",
         take,
     ),
     (
@@ -219,14 +221,19 @@ impl<'a> Said<'a> {
             .ok_or_else(|| self.unread())
     }
 
-    /// Returns the time of the pair `name`, the ledger's in seconds, where it states one.
-    fn time(&self, name: &str) -> Result<Option<Time>, Failed> {
+    /// Returns the whole number of the pair `name`, in a string, where it states one.
+    fn whole(&self, name: &str) -> Result<Option<u64>, Failed> {
         match self.pairs.iter().find(|(named, _)| *named == name) {
             None => Ok(None),
             Some((_, value)) => serde_json::from_value::<Natural>((*value).clone())
-                .map(|natural| Some(Time(natural.get())))
+                .map(|natural| Some(natural.get()))
                 .map_err(|_| self.unread()),
         }
+    }
+
+    /// Returns the time of the pair `name`, the ledger's in seconds, where it states one.
+    fn time(&self, name: &str) -> Result<Option<Time>, Failed> {
+        Ok(self.whole(name)?.map(Time))
     }
 }
 
@@ -256,14 +263,25 @@ fn seat_of(said: &Said<'_>, value: &str) -> Result<Seat, Failed> {
         .and_then(|text| seat(said.space, &text))
 }
 
-/// Reads a `rule`: the owner's declaration of a role, an agent's where its scope is `key`.
+/// Reads a `rule`: the owner's declaration of a role, an agent's where its scope is `key`, with
+/// no lease where it says `none`, whose regions match by `prefix` where it says so (§3.1, §3.2).
 fn rule(said: &Said<'_>) -> Result<Stated, Failed> {
-    let [role] = said.shaped(1..=1, &["eligible", "scope"])? else {
+    let [role] = said.shaped(1..=1, &["eligible", "lease", "match", "scope"])? else {
         return Err(said.unread());
     };
     let eligible = match said.text("eligible")? {
         None => None,
         Some("any") => Some(Eligible::Any),
+        Some(_) => return Err(said.unread()),
+    };
+    match said.text("lease")? {
+        None | Some("none") => {}
+        Some(_) => return Err(said.unread()),
+    }
+    let matching = match said.text("match")? {
+        None => None,
+        Some("exact") => Some(Match::Exact),
+        Some("prefix") => Some(Match::Prefix),
         Some(_) => return Err(said.unread()),
     };
     let keys = match said.text("scope")? {
@@ -281,20 +299,21 @@ fn rule(said: &Said<'_>) -> Result<Stated, Failed> {
             lease: None,
             term: None,
             delay: None,
-            matching: None,
+            matching,
             keepalive: None,
         },
     }))
 }
 
-/// Reads a `take`: of a seat, by its address, or of a task, by the pair `task`.
+/// Reads a `take`: of a seat, by its address, presenting the incarnation `incarnation` names
+/// where it states one, as a replica joins the live one (§3.3); or of a task, by the pair `task`.
 fn take(said: &Said<'_>) -> Result<Stated, Failed> {
-    match said.shaped(0..=1, &["task"])? {
-        [seat] if said.pairs.is_empty() => Ok(Stated::Take(Taking::Seat(Take {
+    match said.shaped(0..=1, &["incarnation", "task"])? {
+        [seat] if said.text("task")?.is_none() => Ok(Stated::Take(Taking::Seat(Take {
             seat: seat_of(said, seat)?,
-            incarnation: None,
+            incarnation: said.whole("incarnation")?.map(Generation),
         }))),
-        [] => Ok(Stated::Take(Taking::Task(said.fact("task")?))),
+        [] if said.pairs.len() == 1 => Ok(Stated::Take(Taking::Task(said.fact("task")?))),
         _ => Err(said.unread()),
     }
 }

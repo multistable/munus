@@ -463,6 +463,14 @@
       "details": {
         "issuer": "The `iss` of the issuer whose keys could not be read, as the server's settings name it."
       }
+    },
+    {
+      "name": "superseded",
+      "code": "refused",
+      "message": "The take presents an incarnation of its registration that a new start has replaced.",
+      "causes": "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).",
+      "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+      "details": {}
     }
   ]
 }

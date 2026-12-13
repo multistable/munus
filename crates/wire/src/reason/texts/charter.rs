@@ -23,6 +23,17 @@ pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declare
 /// What to do about `no_power`.
 pub(super) const NO_POWER_FIX: &str = "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.";
 
+/// The message of `superseded`.
+pub(super) const SUPERSEDED_MESSAGE: &str =
+    "The take presents an incarnation of its registration that a new start has replaced.";
+
+/// The usual causes of `superseded`.
+pub(super) const SUPERSEDED: &str = "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).";
+
+/// What to do about `superseded`: the replaced runtime stops for good, and nothing in it leads it
+/// back under the live incarnation.
+pub(super) const SUPERSEDED_FIX: &str = "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.";
+
 #[cfg(test)]
 mod tests {
     use crate::Reason;
@@ -71,5 +82,35 @@ mod tests {
             "{}",
             Reason::Undeclared.fix()
         );
+    }
+
+    /// `superseded`'s fix never leads the replaced runtime back: it gives the act up, tells the
+    /// person who runs munus, and names no command and no incarnation to present, since a
+    /// fenced runtime must not come back under the live incarnation (§3.3).
+    ///
+    /// Scenario: the fix of `superseded`.
+    ///
+    /// Expected behavior:
+    /// - it begins `Give the act up, and tell the person who runs munus`, and says the runtime
+    ///   must stop;
+    /// - it quotes no command, and never says to read or present an incarnation, nor to register.
+    #[test]
+    fn superseded_s_fix_never_leads_the_replaced_runtime_back() {
+        let fix = Reason::Superseded.fix();
+
+        assert!(
+            fix.starts_with("Give the act up, and tell the person who runs munus"),
+            "{fix}"
+        );
+        assert!(fix.contains("must stop"), "{fix}");
+        for way_back in [
+            "`",
+            "munus register",
+            "munus read",
+            "present",
+            "--incarnation",
+        ] {
+            assert!(!fix.contains(way_back), "{way_back}: {fix}");
+        }
     }
 }

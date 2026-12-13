@@ -97,7 +97,8 @@ impl Reason {
             | Self::Closed
             | Self::NotEligible
             | Self::Undeclared
-            | Self::NoPower => Code::Refused,
+            | Self::NoPower
+            | Self::Superseded => Code::Refused,
         }
     }
 
@@ -190,7 +191,8 @@ impl Reason {
             | Self::Closed
             | Self::NotEligible
             | Self::Undeclared
-            | Self::NoPower => &[],
+            | Self::NoPower
+            | Self::Superseded => &[],
             // jscpd:ignore-end
         }
     }

@@ -39,3 +39,5 @@ next:
     Describe a reason of this code
   munus describe reason no_power
     Describe a reason of this code
+  munus describe reason superseded
+    Describe a reason of this code

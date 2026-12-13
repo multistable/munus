@@ -116,13 +116,13 @@ fn cursor() -> Result<Command, Error> {
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, the session's seat, or its head.", "enum": ["task", "seat", "head"] },
-        "id": text("The task's id, for a read of a task."),
+        "thing": { "description": "What is read: a task, the session's seat, its head, or a hold its principal holds, whose incarnation a replica presents to join it.", "enum": ["task", "seat", "head", "hold"] },
+        "id": text("The task's id, for a read of a task; the hold's, for a read of a hold."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
     });
     declared(
         "read",
-        "Reads a task, the session's seat or its head; `--as owner` reads as the scope's owner.",
+        "Reads a task, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>]",
         (properties, &["thing"]),
         (wire::SEEN_SCHEMA, READS),
@@ -130,6 +130,7 @@ fn read() -> Result<Command, Error> {
             "munus read task task-1",
             "munus read seat",
             "munus read head --as owner",
+            "munus read hold hold-1",
         ],
         &[
             (Reason::Unavailable, "munus read task task-lost"),
@@ -176,12 +177,12 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
     }
 }
 
-/// Reads what `read` reads: `task <id>`, `seat` or `head`.
+/// Reads what `read` reads: `task <id>`, `hold <id>`, `seat` or `head`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
-        ["task", id] => Ok(Map::from_iter([
-            thing("task"),
+        [one @ ("task" | "hold"), id] => Ok(Map::from_iter([
+            thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
         [one @ ("seat" | "head")] => Ok(Map::from_iter([thing(one)])),
@@ -281,6 +282,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
     let seat = text(&session.seat)?;
     let of = match arg(args, "thing").as_str() {
         "task" => Thing::Task(text(&arg(args, "id"))?),
+        "hold" => Thing::Hold(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
         _ => Thing::Seat(seat.clone()),
     };

@@ -1322,6 +1322,29 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "superseded"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -1615,6 +1638,11 @@
           "type": "string",
           "const": "keys_unavailable",
           "description": "The keys of the token's issuer could not be read, so the server could not check the call's token."
+        },
+        {
+          "type": "string",
+          "const": "superseded",
+          "description": "The take presents an incarnation of its registration that a new start has replaced."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
