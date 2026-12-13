@@ -6,3 +6,7 @@
 {"pull":{"as":{"seat":"agent/bo"},"at":"desk/r","turn":"u1","tasks":["t1"]}}
 {"pull":{"as":{"seat":"owner"},"turn":"u1","tasks":["t1"]}}
 {"cursor":{"as":{"seat":"owner"},"task":"t1"}}
+{"door":{"registration":"r1","url":"http://door.example/bell","wait":"30","at_once":"2"}}
+{"door":{"registration":"r1","url":"http://door.example/bell"}}
+{"card":{"registration":"r1","wait":"60","repeat_safe":true,"shared_state":true}}
+{"card":{"registration":"r1"}}

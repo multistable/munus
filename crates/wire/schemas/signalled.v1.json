@@ -1,5 +1,5 @@
 {
-  "description": "What a signal is answered with: an object of one key, `pull` or `cursor`, as the signal it answers.",
+  "description": "What a signal is answered with: an object of one key, `pull`, `cursor`, `door` or `card`, as the signal it answers.",
   "anyOf": [
     {
       "oneOf": [
@@ -26,6 +26,30 @@
             "cursor"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "door": {
+              "$ref": "#/$defs/DoorKept"
+            }
+          },
+          "required": [
+            "door"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/CardKept"
+            }
+          },
+          "required": [
+            "card"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -38,7 +62,9 @@
         "not": {
           "enum": [
             "pull",
-            "cursor"
+            "cursor",
+            "door",
+            "card"
           ]
         }
       }
@@ -121,6 +147,61 @@
         }
       },
       "description": "What a cursor kept: the position on the seat's head that munus holds as shown through, for the reporter's registration at that seat, once the cursor is kept (§4.6)."
+    },
+    "DoorKept": {
+      "type": "object",
+      "properties": {
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registration whose door it is."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the plane rings it."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds a hand waits for a reply."
+        },
+        "at_once": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many hands it has outstanding at once, at most."
+        },
+        "woken": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many tasks waiting under the registration it made due to be handed."
+        }
+      },
+      "required": [
+        "registration",
+        "url",
+        "wait",
+        "at_once",
+        "woken"
+      ],
+      "description": "What munus kept of a door: the door as it stands, its wait and its hands at once as the plane settled them, and how many tasks waiting under its registration it made due to be handed (§8.4, rule 2)."
+    },
+    "CardKept": {
+      "type": "object",
+      "properties": {
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registration whose card it is."
+        }
+      },
+      "required": [
+        "registration"
+      ],
+      "description": "What munus kept of a card: the registration whose card it is."
     }
   }
 }

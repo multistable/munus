@@ -1,5 +1,5 @@
 {
-  "description": "What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an object of one key, `pull` or `cursor`.",
+  "description": "What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an object of one key, `pull`, `cursor`, `door` or `card`.",
   "anyOf": [
     {
       "oneOf": [
@@ -26,6 +26,30 @@
             "cursor"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "door": {
+              "$ref": "#/$defs/Door"
+            }
+          },
+          "required": [
+            "door"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/Card"
+            }
+          },
+          "required": [
+            "card"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -38,7 +62,9 @@
         "not": {
           "enum": [
             "pull",
-            "cursor"
+            "cursor",
+            "door",
+            "card"
           ]
         }
       }
@@ -112,6 +138,66 @@
         "task"
       ],
       "description": "A cursor shown through, made as an agent's seat: its runtime reports that it has shown the task it names to its agent, after the showing (§4.6)."
+    },
+    "Door": {
+      "type": "object",
+      "properties": {
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registration whose door it is, by its id."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the plane rings it."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds a hand waits for a reply, where the door states them."
+        },
+        "at_once": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many hands it has outstanding at once, at most, where the door states it."
+        }
+      },
+      "required": [
+        "registration",
+        "url"
+      ],
+      "description": "A door opened on a registration: the URL the plane rings it at, with the wait for a reply and the hands at once it states (§3.4; §8.4, rules 2 and 4)."
+    },
+    "Card": {
+      "type": "object",
+      "properties": {
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registration whose card it is, by its id."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds its door waits for a reply, where the card states them."
+        },
+        "repeat_safe": {
+          "type": "boolean",
+          "description": "Whether a hand repeated is safe (§8.4, rule 9)."
+        },
+        "shared_state": {
+          "type": "boolean",
+          "description": "Whether its runtimes share state."
+        }
+      },
+      "required": [
+        "registration"
+      ],
+      "description": "A registration's card: what its runtime says of itself (§8.4, §12): the wait its door states for a reply, whether a hand repeated is safe, and whether its runtimes share state."
     }
   }
 }

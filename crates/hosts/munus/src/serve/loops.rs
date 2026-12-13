@@ -4,7 +4,9 @@
 //! after a pause that doubles at each failure, to at most [`LONGEST`]; a space's pass that fails
 //! within the courier's loop is told too, and the loop goes on. Each failure is told through
 //! [`Repeats`], which says it once and then counts it while it repeats, and whose ticks run
-//! beside the loops. The courier's reports tell the held clock each pass's time.
+//! beside the loops. The courier's reports tell the held clock each pass's time, and each bell a
+//! landed pass leaves to ring is rung at its door on a task of its own, so that no door holds the
+//! loop back; a ring that fails is told as the courier's (§8.4, rule 1).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -12,7 +14,8 @@ use std::time::Duration;
 
 use api_http::HeldClock;
 use cli::serve::{Event, Failed as Said, Failure};
-use machine::{Failed, Machine, courier, follow};
+use door_http::DoorHttp;
+use machine::{Failed, Machine, Pass, courier, follow};
 use store::Anchor;
 use store_embedded::Embedded;
 use tokio::runtime::Runtime;
@@ -32,11 +35,12 @@ type Served<A> = Arc<Machine<Embedded<Hands>, A>>;
 
 /// Spawns on `runtime` the follower of the space `machine` serves and the courier's loop over
 /// `courier`, a handle of the same store, both on `seam`, telling `held` each pass's time where
-/// the clock is held; each failure told to `repeats` for `space`, whose ticks are spawned too.
+/// the clock is held, and ringing each bell a pass leaves at `door`; each failure told to
+/// `repeats` for `space`, whose ticks are spawned too.
 pub fn spawn<A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     (machine, courier, seam, held): (&Served<A>, Embedded<Hands>, &Seam, Option<&Arc<HeldClock>>),
-    (space, repeats): (&str, &Arc<Repeats>),
+    (space, repeats, door): (&str, &Arc<Repeats>, &Arc<DoorHttp>),
 ) {
     drop(runtime.spawn(ticking(Arc::clone(repeats), tokio::time::sleep)));
     let following = (Arc::clone(machine), seam.clone());
@@ -51,11 +55,13 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
     )));
     let passing = (Arc::new(courier), Arc::clone(machine), seam.clone());
     let reporting = (held.cloned(), Arc::clone(repeats), space.to_owned());
+    let ringing = Arc::clone(door);
     let logged = (Arc::clone(repeats), space.to_owned());
     drop(runtime.spawn(kept(
         move || {
             let (store, machine, seam) = passing.clone();
             let (held, repeats, space) = reporting.clone();
+            let door = Arc::clone(&ringing);
             async move {
                 let machines = [&*machine];
                 courier::run(&*store, &machines, &seam, |passes| {
@@ -63,8 +69,9 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
                         held.reported(passes.at.0);
                     }
                     for passed in passes.spaces {
-                        if let Err(failed) = passed.pass {
-                            told(&repeats, &space, Event::CourierFailed, &failed);
+                        match passed.pass {
+                            Ok(pass) => rings(&pass, (&machine, &door), (&repeats, &space)),
+                            Err(failed) => told(&repeats, &space, Event::CourierFailed, &failed),
                         }
                     }
                 })
@@ -74,6 +81,24 @@ pub fn spawn<A: Anchor + Send + Sync + 'static>(
         move |failed| told(&logged.0, &logged.1, Event::CourierFailed, &failed),
         tokio::time::sleep,
     )));
+}
+
+/// Rings each bell `pass` leaves at `door`, each on a task of its own on the runtime the caller
+/// runs on, telling `repeats` of each ring that fails, for `space`.
+fn rings<A: Anchor + Send + Sync + 'static>(
+    pass: &Pass,
+    (machine, door): (&Served<A>, &Arc<DoorHttp>),
+    (repeats, space): (&Arc<Repeats>, &str),
+) {
+    for bell in pass.bells() {
+        let (machine, door) = (Arc::clone(machine), Arc::clone(door));
+        let (repeats, space) = (Arc::clone(repeats), space.to_owned());
+        drop(tokio::spawn(async move {
+            if let Err(failed) = machine.ring(&*door, &bell).await {
+                told(&repeats, &space, Event::CourierFailed, &failed);
+            }
+        }));
+    }
 }
 
 /// Runs what `run` starts, again each time it ends, which it does only on a failure: tells

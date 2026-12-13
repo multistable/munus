@@ -1,0 +1,24 @@
+<!-- begin generated line -->
+The outbound call to an address that a user registered, guarded against a forged address.
+<!-- end generated line -->
+The crate `egress`, of the row `utils`: it imports nothing of the workspace. Only `door-http` depends on it (`deny.toml`), so no adapter calls a registered address round it.
+
+## Rules
+
+- **An address that is not public is called only where the host's `Policy` names a range that holds it; a cloud's metadata service never, whatever the policy names,** so that a user who registers a door cannot make the server call inside its own network or read an instance's credentials. Held by `src/policy.rs`'s tests and `tests/egress/refusals.rs`.
+- **A host is resolved once for each call, and the connection is made to the address that was checked,** so that a name whose answer changes between the check and the connection (DNS rebinding) reaches nothing it was not allowed. Held by `tests/egress/answers.rs`.
+- **A redirect is the call's answer, and its `Location` is never followed.** Held by `tests/egress/answers.rs`.
+- **Every call is capped: the time to connect, the whole call by the time it is given, the size of the answer's body, and the calls at once,** so that no address registered can hold the server's time, memory or connections. Held by `tests/egress/caps.rs`.
+- **Only `http` is called; `https` waits for the signer that comes before production,** and a URL that names a user or a password is refused. Held by `tests/egress/refusals.rs`.
+
+## Commands
+
+```sh
+cargo nextest run -p munus-egress   # every test, against servers on 127.0.0.1
+cargo test --doc -p munus-egress    # the examples
+```
+
+## Pointers
+
+- [The row `utils`](../AGENTS.md)
+- [The door's adapter over HTTP](../../contexts/plane/infrastructure/door-http/AGENTS.md), its one user

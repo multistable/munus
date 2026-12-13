@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# The door's adapter over HTTP: the one crate that calls a registered address,
+# through `egress` alone.
+[package]
+name = "munus-door-http"
+description = "The door's adapter over HTTP: a bell rung as a POST of JSON, with the workload's token and the body's digest, through the guarded outbound call."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.2"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The `Content-Digest` of a bell's body, RFC 9530's `sha-256` in base64.
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+door.workspace = true
+egress.workspace = true
+# SHA-256, as the wire hashes its digests.
+hmac-sha256 = { version = "1.1.15", default-features = false }
+
+[dev-dependencies]
+# The tests' runtime.
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time"] }

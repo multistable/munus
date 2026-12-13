@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the machine writes of a door (§8.4). A door's and a card's values are their signals',
-//! kept beside the ledger under the registration's id ([`door`], [`card`]). What the plane keeps
+//! kept beside the ledger under the registration's id ([`door()`], [`card`]). What the plane keeps
 //! of a door between its calls is no fact, and is written in a step beside its facts, as rows of
 //! the facts' table under keys of the machine's making, each holding a blank as a role's does: the
 //! door's hands under `hands <registration>`, due when the earliest of them runs out, which is how
@@ -23,7 +23,7 @@ pub fn door(door: &Door) -> Vec<u8> {
     written("door", door.put())
 }
 
-/// Reads a door back from the bytes [`door`] wrote.
+/// Reads a door back from the bytes [`door()`] wrote.
 ///
 /// # Errors
 ///

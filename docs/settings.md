@@ -29,6 +29,8 @@ Each refusal is `settings_refused`, which names the setting, where its value cam
 | `store.kind` | one of `memory`, `directory` | `memory` | none | `MUNUS_STORE_KIND` | `--data` gives `directory` | Where what is served is kept: in `memory`, lost at a stop, which development alone allows; or in the `directory` that `store.data` names. The line's `--data` sets it to `directory`. |
 | `store.data` | a path of 1 to 4096 characters | none | none | `MUNUS_STORE_DATA` | `--data` | The directory that keeps the store and the development token, made when it is missing; named where `store.kind` is `directory`, and only there. |
 | `identity.kind` | one of `development` | `development` | none | `MUNUS_IDENTITY_KIND` | none | How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows. |
+| `doors.allow` | a list of at most 32 texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8` | `["127.0.0.1"]` | `[]` | `MUNUS_DOORS_ALLOW` | none | The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names. |
+| `doors.token` | a path of 1 to 4096 characters | none | none | `MUNUS_DOORS_TOKEN` | none | The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. |
 
 A file that sets every setting at its default in development:
 

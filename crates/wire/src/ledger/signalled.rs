@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows, or the position a cursor leaves.
+//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows, the position a cursor leaves, or a door or a card as it stands.
+
+mod door;
+
+pub use door::{CardKept, DoorKept};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,9 +11,9 @@ use serde_json::Value;
 
 use crate::{Content, Natural, Text, Unknown, expect};
 
-/// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds.
+/// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds; of a door or a card, what stands.
 ///
-/// On the wire it is an object of one key, `pull` or `cursor`, as the signal
+/// On the wire it is an object of one key, `pull`, `cursor`, `door` or `card`, as the signal
 /// it answers. There is no answer of nothing: a pull whose turn holds nothing
 /// shows an empty list. A later version may answer another signal: this one
 /// keeps a key it does not know, as an [`Unknown<Signalled>`], with its value
@@ -38,6 +42,10 @@ pub enum Signalled {
     Pull(PullKept),
     /// What a cursor kept: the position munus holds (§4.6).
     Cursor(CursorKept),
+    /// What a door kept: the door as it stands (§8.4).
+    Door(DoorKept),
+    /// What a card kept: the registration whose card it is (§8.4).
+    Card(CardKept),
     /// An answer that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -47,17 +55,26 @@ impl Signalled {
     pub const PULL: &'static str = "pull";
     /// The key of a cursor's answer.
     pub const CURSOR: &'static str = "cursor";
+    /// The key of a door's answer.
+    pub const DOOR: &'static str = "door";
+    /// The key of a card's answer.
+    pub const CARD: &'static str = "card";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 2] = [Self::PULL, Self::CURSOR];
+    pub const KEYS: [&'static str; 4] = [Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
 }
 
 crate::open::keyed_sum!(
     Signalled,
     Answers,
     "what a signal is answered with, which is a JSON object of one key",
-    "what a signal is answered with holds one key, `pull` or `cursor`",
-    "What a signal is answered with: an object of one key, `pull` or `cursor`, as the signal it answers.",
-    [Pull(PullKept) = PULL, Cursor(CursorKept) = CURSOR]
+    "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`",
+    "What a signal is answered with: an object of one key, `pull`, `cursor`, `door` or `card`, as the signal it answers.",
+    [
+        Pull(PullKept) = PULL,
+        Cursor(CursorKept) = CURSOR,
+        Door(DoorKept) = DOOR,
+        Card(CardKept) = CARD
+    ]
 );
 
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).

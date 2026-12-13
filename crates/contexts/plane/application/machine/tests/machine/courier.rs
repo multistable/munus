@@ -5,7 +5,8 @@
 //! read on from where the last stopped; a store whose list does not read on, which ends the call
 //! as a fault; and a pass whose commit's answer is lost, or whose head another writer moved,
 //! which records nothing twice. The clock is the test's own. The loop run on the seam, and what
-//! starts its passes, is in `courier/woken.rs`.
+//! starts its passes, is in `courier/woken.rs`; a bell rung through the door's port, in
+//! `courier/rung.rs`.
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Stated, Taking};
@@ -23,6 +24,7 @@ use crate::space::{Store, World, agent, answered, declare, lines, send};
 
 mod blocked;
 mod doors;
+mod rung;
 mod woken;
 
 /// The second space's name.

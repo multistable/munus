@@ -6,5 +6,9 @@
   {
     "example": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\",\"through\":\"12\"}}",
     "written_back": "{\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\"}}"
+  },
+  {
+    "example": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"push\":true}}",
+    "written_back": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\"}}"
   }
 ]

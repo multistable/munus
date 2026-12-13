@@ -129,6 +129,51 @@ pub struct Serve {
     owner: String,
     storage: Storage,
     token: Token,
+    doors: Doors,
+}
+
+/// How a server rings a registration's door: the addresses that are not public which a bell may
+/// reach, and the file of the token each bell carries, where there is one.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::Doors;
+///
+/// let doors = Doors { allow: vec!["127.0.0.1".to_owned()], token: None };
+/// assert_eq!(doors.allow, ["127.0.0.1"]);
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Doors {
+    /// The ranges, each an address or a range in CIDR, as `doors.allow` names them.
+    pub allow: Vec<String>,
+    /// The file of the workload's token, as `doors.token` names it.
+    pub token: Option<PathBuf>,
+}
+
+impl Doors {
+    /// Returns the doors as the start's value writes them: `allow`, and `token` where there is
+    /// one.
+    fn value(&self) -> Value {
+        let mut value = Map::new();
+        value.insert("allow".to_owned(), json!(self.allow));
+        if let Some(token) = &self.token {
+            value.insert("token".to_owned(), json!(shown(token)));
+        }
+        Value::Object(value)
+    }
+
+    /// Returns the doors that `value`, as the start's value writes them, gives.
+    fn read(value: &Value) -> Option<Self> {
+        let allow = (value.get("allow")?.as_array()?.iter())
+            .map(|range| range.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
+        let token = match value.get("token") {
+            Some(token) => Some(PathBuf::from(token.as_str()?)),
+            None => None,
+        };
+        Some(Self { allow, token })
+    }
 }
 
 impl Serve {
@@ -180,6 +225,10 @@ impl Serve {
             owner: text("owner")?,
             storage,
             token,
+            doors: Doors {
+                allow: settings.allowed(),
+                token: settings.text("doors.token").map(PathBuf::from),
+            },
         })
     }
 
@@ -210,6 +259,7 @@ impl Serve {
             owner: text("owner")?,
             storage,
             token,
+            doors: (start.get("doors").and_then(Doors::read)).ok_or(Error::Json)?,
         })
     }
 
@@ -249,8 +299,14 @@ impl Serve {
         &self.token
     }
 
+    /// Returns how it rings a registration's door.
+    #[must_use]
+    pub const fn doors(&self) -> &Doors {
+        &self.doors
+    }
+
     /// Returns the start as a value: its mode, its address, its space and owner, where it keeps
-    /// what it serves, its clock and its token, in that order.
+    /// what it serves, its clock, its token and how it rings doors, in that order.
     pub(super) fn value(&self) -> Value {
         let mut value = Map::new();
         value.insert("mode".to_owned(), json!(MODE));
@@ -260,6 +316,7 @@ impl Serve {
         stored(&mut value, &self.storage);
         value.insert("clock".to_owned(), json!(self.clock.name()));
         value.insert("token".to_owned(), json!(self.token.as_str()));
+        value.insert("doors".to_owned(), self.doors.value());
         Value::Object(value)
     }
 }
@@ -277,9 +334,9 @@ pub(super) fn stored(value: &mut Map<String, Value>, storage: &Storage) {
     }
 }
 
-/// Returns `directory` as a text, each byte it cannot spell replaced.
-fn shown(directory: &Path) -> String {
-    directory.to_string_lossy().into_owned()
+/// Returns `path` as a text, each byte it cannot spell replaced.
+fn shown(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// Returns the schema of the leaf's result: the start, under the key `serve`.
@@ -298,9 +355,17 @@ pub(super) fn result() -> Value {
                     "storage": { "enum": ["memory", "directory"] },
                     "data": text,
                     "clock": { "enum": Clock::NAMES },
-                    "token": { "type": "string", "pattern": Token::PATTERN }
+                    "token": { "type": "string", "pattern": Token::PATTERN },
+                    "doors": {
+                        "type": "object",
+                        "properties": {
+                            "allow": { "type": "array", "items": text },
+                            "token": text
+                        },
+                        "required": ["allow"]
+                    }
                 },
-                "required": ["mode", "api", "space", "owner", "storage", "clock", "token"]
+                "required": ["mode", "api", "space", "owner", "storage", "clock", "token", "doors"]
             }
         },
         "required": ["serve"]
@@ -339,7 +404,7 @@ mod tests {
     /// Expected behavior:
     /// - the start's value is asserted whole: the mode `development`, the API at
     ///   `http://127.0.0.1:7117`, the space `dev`, the owner `owner`, the storage `memory`,
-    ///   the clock `system` and the token;
+    ///   the clock `system`, the token, and doors that may reach `127.0.0.1` with no token;
     /// - its token was asked for in memory.
     #[test]
     fn a_line_with_no_option_starts_the_defaults_on_the_loopback_address() {
@@ -353,7 +418,8 @@ mod tests {
                 "owner": "owner",
                 "storage": "memory",
                 "clock": "system",
-                "token": TOKEN
+                "token": TOKEN,
+                "doors": { "allow": ["127.0.0.1"] }
             })
         );
         assert_eq!(asked, Storage::Memory);

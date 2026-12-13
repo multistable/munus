@@ -188,6 +188,17 @@ impl Settings {
         }
     }
 
+    /// Returns the ranges of addresses that are not public which a door's bell may reach, as
+    /// `doors.allow` names them, in its order.
+    #[must_use]
+    pub fn allowed(&self) -> Vec<String> {
+        (self.value("doors.allow").and_then(Value::as_array)).map_or_else(Vec::new, |ranges| {
+            (ranges.iter().filter_map(Value::as_str))
+                .map(str::to_owned)
+                .collect()
+        })
+    }
+
     /// Returns the port the settings listen on.
     #[must_use]
     pub fn port(&self) -> u16 {

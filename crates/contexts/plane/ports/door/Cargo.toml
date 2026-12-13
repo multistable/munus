@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# A port of the plane: it imports nothing of the workspace, and no third-party
+# crate.
+[package]
+name = "munus-door"
+description = "The door's port: what the plane asks of what rings a registration's door with a bell, and what it was answered."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.2"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]

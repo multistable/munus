@@ -6,6 +6,7 @@ The layer `ports` of the plane: it imports `domain` and `utils`; a suite or a fa
 ## Map
 
 <!-- begin generated map -->
+- [`door/`](door/AGENTS.md): the door's port: what the plane asks of what rings a registration's door (§8.4).
 - [`store/`](store/AGENTS.md): the store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.
 - [`store-suite/`](store-suite/AGENTS.md): the storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.
 <!-- end generated map -->

@@ -1,5 +1,5 @@
 <!-- begin generated line -->
-The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.
+The store on Postgres: the store's port kept in a schema of a database, the one crate that reaches Postgres.
 <!-- end generated line -->
 The crate `store-postgres`, an adapter of the plane: it imports `store`, `kernel` and Postgres's driver, which enters through it alone (MAP-006).
 

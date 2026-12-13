@@ -2,12 +2,12 @@
   {
     "example": "{}",
     "because": "A signal holds one key, which names it.",
-    "rust": "a signal holds one key, `pull` or `cursor`"
+    "rust": "a signal holds one key, `pull`, `cursor`, `door` or `card`"
   },
   {
     "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]},\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\"}}",
     "because": "A signal is one signal, and holds one key.",
-    "rust": "a signal holds one key, `pull` or `cursor`"
+    "rust": "a signal holds one key, `pull`, `cursor`, `door` or `card`"
   },
   {
     "example": "[\"pull\"]",
@@ -83,5 +83,20 @@
     "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"at\":null,\"turn\":\"u1\",\"tasks\":[\"t1\"]}}",
     "because": "The seat a pull's tasks are at, where it is present, is never null.",
     "rust": "expected a text, not `null`"
+  },
+  {
+    "example": "{\"door\":{\"registration\":\"r1\"}}",
+    "because": "A door names the URL the plane rings it at.",
+    "rust": "missing field `url`"
+  },
+  {
+    "example": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"wait\":30}}",
+    "because": "A wait travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `30`"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"repeat_safe\":\"yes\"}}",
+    "because": "Whether a hand repeated is safe is true or false.",
+    "rust": "invalid type: string \"yes\", expected a boolean"
   }
 ]
