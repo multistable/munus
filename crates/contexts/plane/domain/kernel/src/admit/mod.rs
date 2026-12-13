@@ -20,7 +20,7 @@
 //!
 //! A signal has a decider of its own, a file each, whose `Happened` is the signal as the section
 //! that builds it makes it and whose output is a `Heard`: [`beat`] for a heartbeat, [`pull`] for
-//! a pull, [`cursor`] for a cursor.
+//! a pull, [`cursor`] for a cursor; a door's and a card's are in [`crate::doors`].
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
 //! not built ([`NotBuilt`](crate::shape::ask::NotBuilt)), and never passes it: so a vector is out
@@ -33,7 +33,7 @@ mod cost;
 pub mod cursor;
 mod custody;
 pub(crate) mod due;
-mod entry;
+pub(crate) mod entry;
 mod hold;
 pub mod nearest;
 mod owed;

@@ -187,7 +187,7 @@ fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_
             "Principal",
             "Entry",
             "Chain Role Holders Rules Measure Measure Holders Holders Revision Made Made",
-            "Made Digest OpenTurn Door Door"
+            "Made Digest OpenTurn Door Card Keyed Door Card Keyed"
         ]
     );
 }
@@ -504,8 +504,8 @@ fn each_address_of_a_selection_is_given_the_budget_and_the_send_draws_their_sum(
 /// Scenario: in a space of the agents ana, bo, cy and di, where ana sent `x` to di, ana sends `x`
 /// to a selection of no seats; to the selection of `agent/bo` and `agent/cy` in two copies, in the
 /// capacity of `hold-9`, and about `task-1`; under a charter's clause that gates a send on an
-/// approval, to the same selection; and, that clause gone and cy's registration given a door, to
-/// the selection of `agent/bo` and `agent/cy` (§4.7, §5, §8.4, rule 7; the reference model's send
+/// approval, to the same selection; and, that clause gone and cy's registration given a card
+/// that says it may be woken, to the selection of `agent/bo` and `agent/cy` (§4.7, §5, §8.4, rule 7; the reference model's send
 /// to a selection takes none of these).
 ///
 /// Expected behavior:
@@ -549,7 +549,15 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
     }];
     let gated = by(&mut world, "ana", with(|_| {}));
     world.charter = Vec::new();
-    world.doors = vec![id("hold-3")];
+    world.state.cards.insert(
+        id("hold-3"),
+        munus_kernel::shape::seats::Card {
+            repeat_safe: false,
+            shared_state: false,
+            wait: None,
+            waking: munus_kernel::shape::seats::Waking::WhenAsked,
+        },
+    );
     let woken = by(&mut world, "ana", with(|_| {}));
 
     let stopped = |what: &'static str| Err(NotBuilt(what));
@@ -572,6 +580,6 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
     );
     assert_eq!(
         woken,
-        stopped("a wake, where a registration at the address has a door")
+        stopped("a wake, where a registration's card at the address says it may be woken")
     );
 }

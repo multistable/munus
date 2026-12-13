@@ -47,6 +47,21 @@ const MUST_PASS: [&str; 1] = [
 /// A vector that passes here leaves this list.
 const KNOWN: [(&str, usize, &str); 0] = [];
 
+/// The vectors of the floor too long to replay through the machine within the time a test may
+/// take, each with its steps: the kernel's floor holds them, and the doors' simulation runs their
+/// kind through the machine (`machine/tests/machine/courier/doors.rs`). A vector that grows past
+/// that time joins this list, and one replayed fast enough leaves it.
+const LONG: [(&str, usize); 2] = [
+    (
+        "test_door__test_a_bell_that_nobody_answers_is_charged_to_the_door_and_the_door_rings_again",
+        968,
+    ),
+    (
+        "test_door__test_an_unanswered_key_is_tried_again_after_a_minute_doubling_to_an_hour",
+        2972,
+    ),
+];
+
 /// The text of the file at `path`; none where it cannot be read.
 fn text(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
@@ -96,13 +111,14 @@ fn kit(name: &str) -> Vector {
     form::read(&text(&vectors().join(format!("{name}.jsonl")))).unwrap()
 }
 
-/// The names of the floor's part `part`, but those [`KNOWN`] names.
+/// The names of the floor's part `part`, but those [`KNOWN`] and [`LONG`] name.
 fn part(names: &[String], part: usize) -> Vec<String> {
     names
         .iter()
         .skip(part)
         .step_by(PARTS)
         .filter(|name| !KNOWN.iter().any(|(known, _, _)| known == name))
+        .filter(|name| !LONG.iter().any(|(long, _)| long == name))
         .cloned()
         .collect()
 }

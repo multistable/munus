@@ -226,7 +226,7 @@ impl Writes {
                 ],
             ));
         }
-        statements.extend(cover::written(store, space, &facts.covers));
+        statements.extend(cover::written(|text| store.sql(text), space, &facts.covers));
         statements
     }
 

@@ -23,9 +23,11 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Signalled, Time};
+use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Time};
 use crate::shape::machine::{Receipt, Refusal};
 use crate::shape::turn::{Served, Turn};
+
+pub use crate::shape::heard::{Heard, Reacted, Replied};
 
 /// One kind of question: what it names, what answers it, and where the table keeps it.
 pub trait Kind {
@@ -232,10 +234,23 @@ questions! {
     /// clause 3): the entry that made a fact is one of those under its source's act, the one whose
     /// effects name it (§1.2).
     Entries, entries: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Entry>;
-    /// A registration's door and card (§3.1, §8.4).
-    Door, door: crate::shape::ledger::Id => Option<(crate::shape::seats::Door, crate::shape::seats::Card)>;
-    /// The hands at a registration's door (§8.2, §8.4).
-    Hands, hands: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::hand::Hand>;
+    /// A registration's door, where one was opened on it (§3.4, §8.4).
+    Door, door: crate::shape::ledger::Id => Option<crate::shape::seats::Door>;
+    /// A registration's card, where it gave one (§8.4, §12).
+    Card, card: crate::shape::ledger::Id => Option<crate::shape::seats::Card>;
+    /// What the plane keeps of the hands at a registration's door (§8.2, §8.4): none outstanding
+    /// and reached, where it keeps nothing.
+    Hands, hands: crate::shape::ledger::Id => crate::shape::hand::Hands;
+    /// The last hand that ended at a registration's door at a key, where one did (§8.4, rules 2
+    /// and 9): what the next attempt there, and whether there is one, rest on.
+    Keyed, keyed: (crate::shape::ledger::Id, crate::shape::seats::Seat) => Option<crate::shape::hand::Ended>;
+    /// Each task waiting under a region, not set aside, found within a seat the region covers,
+    /// as the store's read by overlap of regions finds it (§8.4).
+    Under, under: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::task::Task>;
+    /// Each door at which a hand's wait has run out by a time, by its registration, with its
+    /// hands, as the store's read by due time finds them (§8.2, step 8).
+    RunOut, run_out: crate::shape::ledger::Time
+        => alloc::vec::Vec<(crate::shape::ledger::Id, crate::shape::hand::Hands)>;
     /// Whether a registration's runtime is live, where its engine can say; none where it
     /// cannot (§12, seam).
     Live, live: crate::shape::ledger::Id => Option<bool>;
@@ -395,43 +410,6 @@ pub fn decide<D: Decider>(
         Err(Stop::NotBuilt(what)) => Ok(Asked::NotBuilt(what)),
         Err(Stop::Fault(fault)) => Err(fault),
     }
-}
-
-/// **heard**: what a decider of a signal decided: what the plane kept of the signal, or its
-/// refusal, and what followed on its way, the plane's entries that fell due or that it made true,
-/// as a pull sets aside a task at its line, with the facts they move and what they serve. It holds
-/// everything decided, so that folding it computes nothing; a signal takes no revision, and each
-/// entry that followed takes its own (§1.3, §4.5, §9, clause 7).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Heard {
-    /// What the plane kept of the signal, its last value for what it names; nothing, where the
-    /// plane hears it and keeps nothing of it, as the model drops a heartbeat whose role does not
-    /// keep its lease alive by one or whose principal neither took the hold nor attends the seat
-    /// that holds it, and then nothing follows; or its refusal.
-    pub kept: Result<Option<Signalled>, Refusal>,
-    /// The plane's own entries that followed on its way: those that fell due, which stay when it
-    /// is refused, then those it made true, a pull's `set aside` of each task at its line.
-    pub due: Vec<Entry>,
-    /// Each fact those entries make or move, at its new value.
-    pub facts: Vec<Fact>,
-    /// What they serve to each seat's head, in order (§4.6).
-    pub heads: Vec<Served>,
-}
-
-/// **reacted**: what the courier's decider decided at one time: the plane's own entries that fell
-/// due by it, in §8.2's order, each fact they make or move, what they serve and what they move of
-/// each budget. It holds everything decided, so that folding it computes nothing; it has no act, so
-/// nothing is refused (§8.2).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Reacted {
-    /// The plane's entries, in the order of their revisions.
-    pub due: Vec<Entry>,
-    /// Each fact they make or move, at its new value.
-    pub facts: Vec<Fact>,
-    /// What they serve to each seat's head, in order (§4.6).
-    pub heads: Vec<Served>,
-    /// What they move of each budget, at its new numbers (§1.5).
-    pub budgets: Vec<Carried>,
 }
 
 /// What a decider of an act decided: what fell due on the way, the take the act lands first, and

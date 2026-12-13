@@ -109,6 +109,7 @@ fn f(written: &[u8]) -> Fact {
                     role: lock,
                 },
             ],
+            within: Vec::new(),
             due: Some(Time(30)),
             counts: vec![Counts {
                 measure: Measure {

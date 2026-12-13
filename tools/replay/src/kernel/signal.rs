@@ -58,7 +58,7 @@ pub fn step(
 /// Returns the space a signal `D` heard leaves, the fold of what was heard by the kernel's own
 /// `ledger::heard`, and its observation: `ok`, or `refused` with its refusal, and the entries that
 /// fell due on its way.
-fn heard<D: Decider<Output = Heard>>(
+pub(crate) fn heard<D: Decider<Output = Heard>>(
     space: &Kernel,
     happened: &D::Happened,
     name: &str,

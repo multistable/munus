@@ -14,6 +14,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::admit::task::covered;
+use crate::doors::released;
 use crate::parties::acting;
 use crate::parties::capacity::InCapacity;
 use crate::saying::custody;
@@ -34,7 +35,8 @@ const NONE: &str = "an end by an act of a hold that does not exist";
 
 /// Names every read a release or a revoke needs: the chain at the seat it is made as and that
 /// seat's role, the scope's owner, the hold and its role, with what its end rests on, the tasks
-/// held under it, which its end returns, and the revision.
+/// held under it, which its end returns, its door and what waits under it, which its end moves,
+/// and the revision.
 pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_>) {
     due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
@@ -45,6 +47,9 @@ pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_
         }
     }
     round.read::<kind::Sourced>(hold.clone());
+    if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(hold.clone()) {
+        released::reads(live, round);
+    }
     round.read::<kind::Revision>(());
 }
 
@@ -199,13 +204,14 @@ fn current(
 }
 
 /// The verdict of an act that ends the live hold `live` at its entry, as `ending` says: the
-/// entry names the hold, the hold is put ended, and each task held under it is back with the plane
-/// at its seat (§3.3, rule 5).
+/// entry names the hold, the hold is put ended, each task held under it is back with the plane at
+/// its seat (§3.3, rule 5), and, where it is a registration with a door, each task waiting under
+/// its region falls due as no door of its own serves it (§8.4, `doors::released`).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the tasks held under it are not known; [`Stop::Fault`] for one that no
-/// holder has in hand.
+/// [`Stop::Ask`] where the tasks held under it, its door or what waits under it are not known;
+/// [`Stop::Fault`] for one that no holder has in hand.
 fn ended(
     made: &Made,
     author: Author,
@@ -217,12 +223,10 @@ fn ended(
 ) -> Result<Verdict, Stop> {
     let held = round.need::<kind::Sourced>(live.id.clone())?;
     let mut facts = vec![Fact::Hold(end::ended(live, now, ending))];
-    facts.extend(
-        custody::returned(held, now)
-            .map_err(Stop::Fault)?
-            .into_iter()
-            .map(Fact::Task),
-    );
+    let returned = custody::returned(held, now).map_err(Stop::Fault)?;
+    let behind = released::moved(live, &returned, now, round)?;
+    facts.extend(returned.into_iter().map(Fact::Task));
+    facts.extend(behind.into_iter().map(Fact::Task));
     Ok(admitted(
         entry(made, author, at, now, &[&live.id]),
         facts,

@@ -12,6 +12,8 @@ use kernel::shape::turn::{self, By, Ended, Fetched, Head, Turn};
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
 mod clause;
+mod first;
+mod kind;
 mod values;
 
 use values::{ana, entries, holds, id, keys, message, principal, role, seat, tasks};
@@ -144,7 +146,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where {SPELLING} is read",
+            "the spelling {}, where 1 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -278,18 +280,18 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 1 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 2 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled; against the bytes kept beside the test
-/// in `spell/spelling-1.txt`, one value a line.
+/// in `spell/spelling-2.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_one_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-1.txt").lines().collect();
+fn spelling_two_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-2.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }

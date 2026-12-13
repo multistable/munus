@@ -83,9 +83,11 @@ impl Decider for OwnerProject {
                 }
                 Some(found) => task_seen(found, now, round),
             },
-            Thing::Message(_) | Thing::Set(_) | Thing::Hold(_) | Thing::Turn(..) => {
-                Err(Stop::NotBuilt(NotBuilt(UNSEEN)))
-            }
+            Thing::Message(_)
+            | Thing::Set(_)
+            | Thing::Hold(_)
+            | Thing::Turn(..)
+            | Thing::Door(_) => Err(Stop::NotBuilt(NotBuilt(UNSEEN))),
             Thing::Seat(_) | Thing::Head(_) | Thing::Budget(..) | Thing::Gated(_) => {
                 Err(Stop::NotBuilt(NotBuilt(ELSE)))
             }
@@ -106,6 +108,7 @@ fn owner_head(read: &OwnerRead) -> Option<&Seat> {
         | Thing::Budget(..)
         | Thing::Turn(..)
         | Thing::Gated(_)
-        | Thing::Set(_) => None,
+        | Thing::Set(_)
+        | Thing::Door(_) => None,
     }
 }

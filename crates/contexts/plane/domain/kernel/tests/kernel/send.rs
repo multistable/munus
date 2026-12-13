@@ -62,7 +62,8 @@ pub fn send() -> munus_kernel::acts::Made {
 ///
 /// Expected behavior:
 /// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Rules`,
-///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn` and `Door`;
+///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn`, `Door`, `Card` and
+///   `Keyed`;
 /// - its entry is admitted at revision 6, by ana as `agent/ana`, a `send` stating `agent/bo`,
 ///   whose effects are `message-1` and `task-1`;
 /// - it makes the message `message-1` to bo, and the task `task-1` waiting at bo, whose
@@ -79,7 +80,7 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
             "Principal",
             "Entry",
             "Chain Role Holders Rules Measure Holders Revision Made Made",
-            "OpenTurn Door"
+            "OpenTurn Door Card Keyed"
         ]
     );
     assert_eq!(
@@ -259,10 +260,10 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
         ),
         (
             with(|world| {
-                world.put::<kind::Door>(Id("bo's hold".to_owned()), Some(door()));
+                world.put::<kind::Card>(Id("bo's hold".to_owned()), Some(card()));
             }),
             send(),
-            "a wake, where a registration at the address has a door",
+            "a wake, where a registration's card at the address says it may be woken",
         ),
     ]
 }
@@ -317,22 +318,14 @@ fn to_nobody() -> munus_kernel::acts::Made {
     act
 }
 
-/// A door and a card at bo's registration.
-fn door() -> (
-    munus_kernel::shape::seats::Door,
-    munus_kernel::shape::seats::Card,
-) {
-    (
-        munus_kernel::shape::seats::Door {
-            registration: Id("bo's hold".to_owned()),
-            address: name("bo's door"),
-        },
-        munus_kernel::shape::seats::Card {
-            repeat_safe: false,
-            shared_state: false,
-            wait: Time(30),
-        },
-    )
+/// A card at bo's registration that says what runs at it may be woken where a send asks.
+fn card() -> munus_kernel::shape::seats::Card {
+    munus_kernel::shape::seats::Card {
+        repeat_safe: false,
+        shared_state: false,
+        wait: None,
+        waking: munus_kernel::shape::seats::Waking::WhenAsked,
+    }
 }
 
 /// A refused send's verdict carries nothing of its own.

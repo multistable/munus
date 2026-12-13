@@ -60,7 +60,7 @@ pub fn courier(
     Some(
         converse::<React>(&space.start.space, space, &mut handed).and_then(|pass| match pass {
             Built::Answered(reacted) => {
-                let observed = observe::reacted(&reacted)?;
+                let observed = observe::reacted(&reacted, &space.state)?;
                 let mut space = space.clone();
                 space.state = ledger::reacted(space.state, &reacted);
                 Ok(Built::Answered((space, observed)))

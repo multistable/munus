@@ -218,6 +218,7 @@ const fn shows(seen: &Seen) -> Shows<'_> {
         | Seen::Head(_)
         | Seen::Seat { .. }
         | Seen::Hold { .. }
+        | Seen::Door { .. }
         | Seen::Nothing => Shows::Else,
     }
 }

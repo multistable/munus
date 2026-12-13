@@ -39,6 +39,7 @@
 
 pub mod abstraction;
 pub mod answer;
+pub mod door;
 pub mod due;
 pub mod observe;
 pub mod reader;
@@ -243,6 +244,9 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
     }
     fn gated(&self, gated: &Value) -> Result<Built<Value>, Fault> {
         self.seen("gated", id(gated).map(Thing::Gated))
+    }
+    fn door(&self, door: &Value) -> Result<Built<Value>, Fault> {
+        self.seen("door", id(door).map(Thing::Door))
     }
     fn budget(&self, budget: &Value, meter: &Value) -> Result<Built<Value>, Fault> {
         let meter = meter.as_str().map(|named| Meter(Name(named.to_owned())));
@@ -468,7 +472,7 @@ impl Driver for KernelDriver {
         if let Some(passed) = due::courier(&space, input) {
             return passed;
         }
-        if let Some(heard) = signal::step(&space, input) {
+        if let Some(heard) = signal::step(&space, input).or_else(|| door::step(&space, input)) {
             return heard.map(issued);
         }
         if let Some(shown) = resource::step(&space, input) {

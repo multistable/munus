@@ -95,14 +95,6 @@ pub fn answer(
     Ok(())
 }
 
-/// The entries recorded under `id`, of whichever author, in the order of the ledger.
-fn recorded_under(space: &Kernel, id: &Id) -> Vec<Entry> {
-    (space.state.entries.iter())
-        .filter(|entry| entry.id == *id)
-        .cloned()
-        .collect()
-}
-
 /// Answers `question` from `space` into `into`, as [`answer`] does.
 ///
 /// # Errors
@@ -122,13 +114,7 @@ fn answered(
         ),
         Question::Entry(key) => into.put::<kind::Entry>(key.clone(), recorded(space, key)),
         Question::Owner(scope) => into.put::<kind::Owner>(scope.clone(), owner(space, scope)),
-        Question::Chain(key) => {
-            let (principal, seat, capacity) = key;
-            into.put::<kind::Chain>(
-                key.clone(),
-                chain(space, principal, seat, capacity.as_ref()),
-            );
-        }
+        Question::Chain(key) => into.put::<kind::Chain>(key.clone(), chain(space, key)),
         Question::Hold(id) => into.put::<kind::Hold>(id.clone(), hold(space, id).cloned()),
         Question::Begun(at) => into.put::<kind::Begun>(at.clone(), begun(space, at)),
         Question::Revoked(key) => into.put::<kind::Revoked>(key.clone(), false),
@@ -173,11 +159,18 @@ fn answered(
         Question::Turn(key) => into.put::<kind::Turn>(key.clone(), state.turns.get(key).cloned()),
         Question::Shown(id) => into.put::<kind::Shown>(id.clone(), shown(space, id)),
         Question::Cursor(key) => into.put::<kind::Cursor>(key.clone(), cursor(space, key)),
-        Question::Door(id) => into.put::<kind::Door>(id.clone(), None),
+        Question::Door(_)
+        | Question::Card(_)
+        | Question::Hands(_)
+        | Question::Keyed(_)
+        | Question::Under(_)
+        | Question::RunOut(_) => doors::answer(space, question, into),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),
         Question::Due(at) => into.put::<kind::Due>(*at, ledger::state::due(state, *at)),
-        Question::Entries(id) => into.put::<kind::Entries>(id.clone(), recorded_under(space, id)),
+        Question::Entries(id) => {
+            into.put::<kind::Entries>(id.clone(), facts::recorded_under(space, id));
+        }
         Question::Made(key) => {
             into.put::<kind::Made>(key.clone(), made(space, handed, &key.0, key.1));
         }
@@ -185,7 +178,6 @@ fn answered(
         | Question::Authorization(_)
         | Question::Members(_)
         | Question::Grant(_)
-        | Question::Hands(_)
         | Question::Live(_)
         | Question::Nearest(_)
         | Question::Condition(_)
@@ -252,10 +244,9 @@ fn owner(space: &Kernel, scope: &Scope) -> Option<Principal> {
 /// seat, and the live binding the seat holds that is the hold named, or is of the seat named (§2).
 fn chain(
     space: &Kernel,
-    principal: &Principal,
-    seat: &Seat,
-    capacity: Option<&Capacity>,
+    (principal, seat, capacity): &(Principal, Seat, Option<Capacity>),
 ) -> Option<Chain> {
+    let capacity = capacity.as_ref();
     let holder = Holder::Seat(seat.clone());
     let binding = capacity.and_then(|capacity| {
         let mut held = holds(space)
@@ -489,6 +480,7 @@ fn head(space: &Kernel) -> Bookmark {
 }
 
 pub mod counted;
+pub mod doors;
 pub mod facts;
 pub mod gated;
 #[cfg(test)]

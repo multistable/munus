@@ -473,7 +473,7 @@ fn redrive(
         let roles = round.need::<kind::Roles>(())?;
         return Ok(missed("undeclared", nearest(&Name(id.0.clone()), roles)));
     }
-    let Some(redriven) = custody::redriven(found.clone()) else {
+    let Some(redriven) = custody::redriven(found.clone(), now) else {
         return Ok(refused("not_set_aside", None));
     };
     order = Order(fallen.after(order.0));

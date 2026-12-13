@@ -306,8 +306,21 @@ pub struct Card {
     pub repeat_safe: bool,
     /// Whether its runtimes share state; a pool needs them not to (§3.4).
     pub shared_state: bool,
-    /// The wait its door states for a reply (§8.4, rule 2).
-    pub wait: Time,
+    /// The wait its door states for a reply (§8.4, rule 2), where it states one.
+    pub wait: Option<Time>,
+    /// Whether what runs at its door may be woken, and by what (§8.4, §12).
+    pub waking: Waking,
+}
+
+/// Whether what runs at a registration's door may be woken, as its card says (§8.4, §12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Waking {
+    /// It is never woken.
+    Not,
+    /// It may be woken where a send asks for a wake.
+    WhenAsked,
+    /// It is woken by each arrival at its seat.
+    OnArrival,
 }
 
 /// **door**: how the plane reaches a runtime; only a registration has one (§3.4).
@@ -317,6 +330,13 @@ pub struct Door {
     pub registration: Id,
     /// Where it is reached.
     pub address: Name,
+    /// What its hands carry: a bell, or the task's content (§8.4, rules 1 and 2).
+    pub carries: crate::shape::hand::Carries,
+    /// How long a hand waits for a reply, as the door opened with it: its own, else its card's,
+    /// else thirty seconds, under the published ceiling (§8.4, rule 2).
+    pub wait: Time,
+    /// How many hands it has outstanding at once, at most (§8.4, rule 4).
+    pub at_once: u32,
 }
 
 /// **offer**: what one party makes to another, which moves nothing until it is taken (§3.3,

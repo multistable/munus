@@ -115,6 +115,9 @@ pub struct Closed {
     pub ended: Time,
     /// How it ended.
     pub ending: Ending,
+    /// When the plane set it aside, where it was set aside when it ended: it reads as set aside
+    /// still (§4.5).
+    pub aside: Option<Time>,
     /// What it holds whatever its position.
     pub history: Box<History>,
 }
@@ -149,6 +152,23 @@ pub struct History {
     /// The set it is a copy under, where its send stated a line: the copy is then owed to the
     /// plane, which holds the set, and its own deadline is never read (§4.7).
     pub set: Option<Id>,
+    /// How it stands at doors (§8.4).
+    pub hands: Handing,
+}
+
+/// How a task stands at doors (§8.4): how often the plane handed it to each door's registrant,
+/// which counts towards neither of its lines (rule 2), and, while it waits at its seat, when the
+/// courier next hands it: from its opening where a door served its seat, again when a hand's wait
+/// ran out, by rule 9, and never while a hand of it is outstanding (§8.2, step 10).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Handing {
+    /// Each registrant it was handed to, once, in the order of their names, with how often.
+    pub counts: Vec<(Principal, u32)>,
+    /// When the courier next hands it, where it does.
+    pub next: Option<Time>,
+    /// The place of the take its holder made at a door, while that holder has it: the order in
+    /// which the plane takes back what was never fetched (§8.2, step 9).
+    pub taken: Option<crate::shape::ledger::Bookmark>,
 }
 
 /// How a task's clock stops for its custodian's questions: one pause exists, and no general one

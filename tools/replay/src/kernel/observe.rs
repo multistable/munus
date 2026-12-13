@@ -7,12 +7,13 @@
 //! its doors. It reads as it stands at a task's opening, which is what the model gives, until the
 //! input that moves it is built and gives it state.
 
+use kernel::ledger::State;
 use kernel::ledger::budget;
 use kernel::project::Seen;
 use kernel::saying;
 use kernel::saying::task;
 use kernel::shape::act::Act;
-use kernel::shape::ask::{Heard, Reacted, Verdict};
+use kernel::shape::ask::{Heard, Reacted, Replied, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
 use kernel::shape::machine::{Referred, Values};
@@ -93,18 +94,49 @@ pub fn heard(heard: &Heard) -> Result<Observation, Fault> {
     })
 }
 
-/// Returns the observation the courier's pass gives (§8.2): `ok`, and the entries it recorded.
+/// Returns the observation the courier's pass over `before` gives (§8.2): `ok`, and the entries it
+/// recorded. An entry at a door names a fact the pass need not move, a task a hand's run-out
+/// leaves where it is and a registration whose door's status changes, and so is read off `before`.
 ///
 /// # Errors
 ///
-/// A [`Fault`] for an entry whose effect names a fact the pass does not carry.
-pub fn reacted(reacted: &Reacted) -> Result<Observation, Fault> {
+/// A [`Fault`] for an entry whose effect names a fact neither the pass nor `before` carries.
+pub fn reacted(reacted: &Reacted, before: &State) -> Result<Observation, Fault> {
     Ok(Observation {
         outcome: "ok".to_owned(),
         refusal: None,
         receipt: None,
-        entries: followed(&reacted.due, &reacted.facts)?,
+        entries: followed(&reacted.due, &carried(&reacted.facts, before))?,
     })
+}
+
+/// Returns the observation a door's reply to a hand gives (§8.4): `ok`, and the entries it
+/// recorded, each effect read as [`reacted`] reads one; or `refused` with the refusal of the take
+/// it made, and no entry.
+///
+/// # Errors
+///
+/// As [`reacted`].
+pub fn replied(replied: &Replied, before: &State) -> Result<Observation, Fault> {
+    let refusal = replied
+        .refused
+        .as_ref()
+        .map(|refusal| json!({"code": refusal.code.0}));
+    Ok(Observation {
+        outcome: if refusal.is_some() { "refused" } else { "ok" }.to_owned(),
+        refusal,
+        receipt: None,
+        entries: followed(&replied.entries, &carried(&replied.facts, before))?,
+    })
+}
+
+/// Returns `facts`, then each fact of `before`, for the kinds of the effects of entries.
+fn carried(facts: &[Fact], before: &State) -> Vec<Fact> {
+    facts
+        .iter()
+        .cloned()
+        .chain(before.facts.values().cloned())
+        .collect()
 }
 
 /// The plane's entries `due` as the kit writes them, each effect's kind read off `facts`.
@@ -286,7 +318,8 @@ pub fn set_seen(seen: &Seen) -> Result<Value, Fault> {
         | Seen::Message(_)
         | Seen::Budget(_)
         | Seen::Turn { .. }
-        | Seen::Gated(_) => Err(Fault("a set's head read of what is no set".to_owned())),
+        | Seen::Gated(_)
+        | Seen::Door { .. } => Err(Fault("a set's head read of what is no set".to_owned())),
     }
 }
 
@@ -324,6 +357,14 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
                 .iter()
                 .map(|fetched| fetched.task.0.clone())
                 .collect::<Vec<_>>(),
+        }),
+        Seen::Door { door, hands } => json!({
+            "state": if hands.unreached { "unreached" } else { "present" },
+            "outstanding": (hands.outstanding.iter())
+                .map(|hand| json!([hand.task.0, hand.attempt]))
+                .collect::<Vec<_>>(),
+            "wait": door.wait.0,
+            "push": door.carries == kernel::shape::hand::Carries::Push,
         }),
         Seen::Budget(carried) => json!({
             "amount": carried.budget.amount.0,

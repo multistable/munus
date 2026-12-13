@@ -36,6 +36,7 @@ use crate::shape::task::Task;
 
 pub mod approval;
 pub mod ask;
+mod doors;
 mod gated;
 mod joined;
 mod lent;
@@ -85,7 +86,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     }
     let holders: Vec<_> = apart(&send.to, rules)
         .iter()
-        .map(|to| round.read::<kind::Holders>(to.clone()))
+        .map(|to| (to, round.read::<kind::Holders>(to.clone())))
         .collect();
     round.read::<kind::Revision>(());
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
@@ -98,13 +99,10 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         round.read::<kind::OpenTurn>((made_under.id.clone(), seat.clone()));
         lent::lent(made, seat, chain, round);
     }
-    for registration in holders
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(registration)
-    {
-        round.read::<kind::Door>(registration.clone());
+    for (to, holders) in holders {
+        if let Some(holders) = holders {
+            doors::reads(to, holders, round);
+        }
     }
 }
 
@@ -335,19 +333,13 @@ fn decided(
         verdict.measures = messages::counted(&counting);
         return Ok(verdict);
     }
-    for to in said::addresses(&send.to) {
-        let holders = round.need::<kind::Holders>(to.clone())?;
-        for registration in holders.iter().filter_map(registration) {
-            if round.need::<kind::Door>(registration.clone())?.is_some() {
-                return not_built("a wake, where a registration at the address has a door");
-            }
-        }
-    }
+    let served = doors::served(said::addresses(&send.to), now, round)?;
     let author = acting.author(&lent);
     let at = fallen.after(*round.need::<kind::Revision>(())?);
     let under = (parent, given, drawn);
     let by = (seat, author);
-    let mut verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
+    let verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
+    let mut verdict = doors::handed(verdict, &served);
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

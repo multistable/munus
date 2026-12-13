@@ -96,7 +96,7 @@ pub fn expired(
 /// # Errors
 ///
 /// [`Stop::Ask`] where the entries are not known; [`Stop::Fault`] where none names it.
-fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usize), Stop> {
+pub fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usize), Stop> {
     let id = task::id(found);
     let entries = round.need::<kind::Entries>(task::envelope(found).source.act.clone())?;
     entries
