@@ -1,0 +1,334 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The client of munus over its HTTP API: an act, a signal or a read at a time, each a `POST` under
+`/v1/spaces/<space>/`, sending one of the wire's shapes and answered with another, or with the
+wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.REFUSALS`).
+
+**Whether an act was recorded.** An act carries the id its author made before it was first sent,
+and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
+recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
+`Client.again` sends again under its id. The verdict is over every attempt, as the Rust client's
+(`crates/cli/client`):
+
+- a receipt that names the act's id and digest: recorded;
+- a problem of 400 to 499 whose reason is `id_conflict`: not recorded;
+- 401, any other problem of 400 to 499, or 501: not recorded where no attempt before it may have
+  landed, else unsure;
+- any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
+  no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
+  doubles, until it is sure or the client's deadline passes, unsure.
+
+A read and a signal are sent again so too, and fail `errors.Unreachable` at the deadline.
+
+The token is read from the callable the caller gives at every attempt, so that an issuer's token
+is fresh; in development the principal is stated in `munus-principal`, which the server believes
+there alone. The client keeps nothing between calls, and holds no state of its own beside what it
+was made with.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+from . import digest
+from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
+from .reasons import REFUSALS
+from .retry import Retry
+from .wire.receipt import Receipt
+from .wire.seen import Seen
+from .wire.signalled import CardKept, DoorKept, PullKept, Signalled
+
+#: What a call answers in, as its `accept` header states: its shape, or a problem.
+ACCEPTED = "application/json, application/problem+json"
+
+
+def refusal(problem: dict[str, Any]) -> Refused:
+    """The exception `problem` raises: the refusal of its reason, a `Refused` where the registry
+    does not know it."""
+    return REFUSALS.get(problem.get("reason", ""), Refused)(problem)
+
+
+def made_as(seat: str) -> str | dict[str, str]:
+    """What an act or a read is made as: `owner`, for the scope's owner, or an agent's seat."""
+    return "owner" if seat == "owner" else {"seat": seat}
+
+
+class _NoAnswer(Exception):
+    """No whole answer came: `sent` where the request may have reached the server."""
+
+    def __init__(self, why: str, sent: bool) -> None:
+        super().__init__(why)
+        self.why = why
+        self.sent = sent
+
+
+class Client:
+    """A client of one munus server, in one space, as one principal.
+
+    `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
+    at every attempt; `principal` is stated in development, and left out where the token says who
+    calls. `timeout` bounds one attempt, and `deadline` every attempt of one call.
+    """
+
+    def __init__(
+        self,
+        server: str,
+        token: Callable[[], str],
+        *,
+        principal: str | None = None,
+        space: str = "dev",
+        timeout: float = 10.0,
+        deadline: float = 10.0,
+        pause: float = 0.05,
+        longest: float = 1.0,
+    ) -> None:
+        parts = urlsplit(server)
+        if parts.scheme != "http" or not parts.hostname or not parts.port:
+            raise ValueError(f"a server is `http://<host>:<port>`, not `{server}`")
+        self.server = server
+        self.token = token
+        self.principal = principal
+        self.space = space
+        self.timeout = timeout
+        self.deadline = deadline
+        self.pause = pause
+        self.longest = longest
+        self._host = parts.hostname
+        self._port = parts.port
+
+    # Acts.
+
+    def act(self, act: dict[str, Any]) -> Receipt:
+        """Sends `act`, as the wire spells it, and answers its receipt. An act with no `id` is given
+        one first, which every attempt sends."""
+        if "id" not in act:
+            act = {"id": "c-" + uuid.uuid4().hex, **act}
+        body = json.dumps(act, separators=(",", ":"), ensure_ascii=False).encode()
+        retry = Retry(self.server, self.space, self.principal, act["id"], digest.of(act), body)
+        return self.again(retry)
+
+    def again(self, retry: Retry) -> Receipt:
+        """Sends `retry` again, byte for byte, and answers the act's receipt."""
+        if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
+            raise ValueError("a retry is sent again only to its own server, space and principal")
+        landed = False
+        pause = self.pause
+        ends = time.monotonic() + self.deadline
+        while True:
+            try:
+                status, problem, answer = self._attempt("acts", retry.body)
+            except _NoAnswer as missing:
+                landed = landed or missing.sent
+                why = missing.why
+            else:
+                if status == 200 and isinstance(answer, dict) and problem is None:
+                    if answer.get("id") == retry.id and answer.get("digest") == retry.digest:
+                        return answer  # type: ignore[return-value]
+                    landed, why = True, "a receipt of another act"
+                elif status == 401:
+                    if landed:
+                        raise Unsure(retry, "401 after an attempt that may have landed")
+                    raise Unauthenticated("the server did not take the call's token")
+                elif problem is not None:
+                    reason, code = problem.get("reason"), problem.get("code")
+                    if 400 <= status < 500 and reason == "id_conflict":
+                        raise refusal(problem)
+                    if (400 <= status < 500 or status == 501) and code != "transient":
+                        if landed:
+                            raise Unsure(retry, f"`{reason}` after an attempt that may have landed")
+                        raise refusal(problem)
+                    landed, why = True, f"`{reason}`"
+                else:
+                    landed, why = True, f"an answer of status {status} that is not a receipt"
+            if time.monotonic() + pause > ends:
+                raise Unsure(retry, why)
+            time.sleep(pause)
+            pause = min(pause * 2, self.longest)
+
+    def send(
+        self,
+        as_: str,
+        to: str,
+        content: Any,
+        *,
+        deadline: int | None = None,
+        turn: str | None = None,
+        id: str | None = None,
+    ) -> Receipt:
+        """Sends `content` to the seat `to`, made as `as_`, with a deadline, an instant of the
+        ledger's time in seconds, and a turn, its name or `none`, where given (§4.2, §10)."""
+        declared: list[Any] = [to]
+        if deadline is not None:
+            declared.append(["deadline", str(deadline)])
+        if turn is not None:
+            declared.append(["turn", turn])
+        return self.act(self._act("send", as_, declared, id, content=content))
+
+    def answer(self, as_: str, task: str, content: Any, *, id: str | None = None) -> Receipt:
+        """Answers `task` with `content`, made as `as_` (§4.3)."""
+        return self.act(self._act("answer", as_, [["task", task]], id, content=content))
+
+    def refuse(self, as_: str, task: str, *, reason: str | None = None, id: str | None = None) -> Receipt:
+        """Refuses `task`, made as `as_`, giving `reason`, `declined`, `failed` or `gone`, where given
+        (§4.5)."""
+        declared: list[Any] = [["reason", reason]] if reason is not None else []
+        return self.act(self._act("refuse", as_, [*declared, ["task", task]], id))
+
+    def release(
+        self, as_: str, *, task: str | None = None, hold: str | None = None, id: str | None = None
+    ) -> Receipt:
+        """Gives back `task`, or ends the hold `hold`, made as `as_`: one of the two (§4.4, §3.3)."""
+        if (task is None) == (hold is None):
+            raise ValueError("a release names a task or a hold, one of the two")
+        named = ["task", task] if task is not None else ["hold", hold]
+        return self.act(self._act("release", as_, [named], id))
+
+    def take(self, as_: str, task: str, *, id: str | None = None) -> Receipt:
+        """Takes `task` into custody, made as `as_` (§4.4)."""
+        return self.act(self._act("take", as_, [["task", task]], id))
+
+    def register(self, seat: str, *, incarnation: int | None = None, id: str | None = None) -> Receipt:
+        """Takes `seat` as its principal's registration, made as that seat, presenting the live
+        `incarnation` where a replica joins it (§3.3)."""
+        declared: list[Any] = [seat]
+        if incarnation is not None:
+            declared.append(["incarnation", str(incarnation)])
+        return self.act(self._act("take", seat, declared, id))
+
+    def attend(self, as_: str, turn: str, *, id: str | None = None) -> Receipt:
+        """Ends the turn `turn`, made as `as_` (§4.6)."""
+        return self.act(self._act("attend", as_, [turn], id))
+
+    # Signals.
+
+    def signal(self, signal: dict[str, Any]) -> Signalled:
+        """Sends `signal`, as the wire spells it, and answers what was kept."""
+        return self._call("signals", signal)  # type: ignore[return-value]
+
+    def pull(self, as_: str, turn: str, tasks: list[str], *, at: str | None = None) -> PullKept:
+        """Fetches `tasks` into the turn `turn`, made as `as_`, at the seat `at` where they are not
+        at `as_` (§4.6)."""
+        pull: dict[str, Any] = {"as": made_as(as_), "turn": turn, "tasks": tasks}
+        if at is not None:
+            pull["at"] = at
+        return self.signal({"pull": pull})["pull"]  # type: ignore[typeddict-item]
+
+    def door(
+        self, registration: str, url: str, *, wait: int | None = None, at_once: int | None = None
+    ) -> DoorKept:
+        """Opens the door of `registration` at `url`, with its wait and its hands at once where
+        given (§3.4, §8.4)."""
+        door: dict[str, Any] = {"registration": registration, "url": url}
+        if wait is not None:
+            door["wait"] = str(wait)
+        if at_once is not None:
+            door["at_once"] = str(at_once)
+        return self.signal({"door": door})["door"]  # type: ignore[typeddict-item]
+
+    def card(
+        self,
+        registration: str,
+        *,
+        wait: int | None = None,
+        repeat_safe: bool | None = None,
+        shared_state: bool | None = None,
+    ) -> CardKept:
+        """States the card of `registration`: what its runtime says of itself (§8.4, §12)."""
+        card: dict[str, Any] = {"registration": registration}
+        if wait is not None:
+            card["wait"] = str(wait)
+        if repeat_safe is not None:
+            card["repeat_safe"] = repeat_safe
+        if shared_state is not None:
+            card["shared_state"] = shared_state
+        return self.signal({"card": card})["card"]  # type: ignore[typeddict-item]
+
+    # Reads.
+
+    def read(self, as_: str, of: dict[str, str]) -> Seen:
+        """Reads `of`, a thing as the wire names it, made as `as_` (§8.3)."""
+        return self._call("reads", {"as": made_as(as_), "of": of})  # type: ignore[return-value]
+
+    def read_task(self, as_: str, task: str) -> Seen:
+        """Reads the task `task`, made as `as_`."""
+        return self.read(as_, {"task": task})
+
+    def read_hold(self, as_: str, hold: str) -> Seen:
+        """Reads the hold `hold`, made as `as_`: a replica learns the live incarnation so (§3.3)."""
+        return self.read(as_, {"hold": hold})
+
+    # The calls.
+
+    @staticmethod
+    def _act(word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
+        """The act `word`, made as `as_`, stating `declared`, with its content where it has one."""
+        act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
+        return {"id": id, **act} if id is not None else act
+
+    def _call(self, route: str, shape: dict[str, Any]) -> Any:
+        """Sends `shape` on `route`, again while no answer comes, and answers what came."""
+        body = json.dumps(shape, separators=(",", ":"), ensure_ascii=False).encode()
+        pause = self.pause
+        ends = time.monotonic() + self.deadline
+        while True:
+            try:
+                status, problem, answer = self._attempt(route, body)
+            except _NoAnswer as missing:
+                why = missing.why
+            else:
+                if status == 200 and problem is None and answer is not None:
+                    return answer
+                if status == 401:
+                    raise Unauthenticated("the server did not take the call's token")
+                if problem is None:
+                    if status < 500:
+                        raise NotTheShape(status, json.dumps(answer).encode())
+                    why = f"an answer of status {status} that is not a problem"
+                elif (status < 500 and problem.get("code") != "transient") or status == 501:
+                    raise refusal(problem)
+                else:
+                    why = f"`{problem.get('reason')}`"
+            if time.monotonic() + pause > ends:
+                raise Unreachable(why)
+            time.sleep(pause)
+            pause = min(pause * 2, self.longest)
+
+    def _attempt(self, route: str, body: bytes) -> tuple[int, dict[str, Any] | None, Any]:
+        """One attempt: its status, and the problem or the answer it carries."""
+        path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
+        headers = {
+            "authorization": f"Bearer {self.token()}",
+            "content-type": "application/json",
+            "accept": ACCEPTED,
+        }
+        if self.principal is not None:
+            headers["munus-principal"] = self.principal
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
+        try:
+            try:
+                connection.connect()
+            except OSError as error:
+                raise _NoAnswer(f"no connection: {error}", sent=False) from error
+            try:
+                connection.request("POST", path, body=body, headers=headers)
+                response = connection.getresponse()
+                answered = response.read()
+            except (OSError, http.client.HTTPException) as error:
+                raise _NoAnswer(f"no whole answer: {error}", sent=True) from error
+        finally:
+            connection.close()
+        kind = response.getheader("content-type", "")
+        try:
+            value = json.loads(answered) if answered else None
+        except ValueError:
+            return response.status, None, None
+        if kind.startswith("application/problem+json") and isinstance(value, dict):
+            if value.get("status") == response.status:
+                return response.status, value, None
+            return response.status, None, value
+        return response.status, None, value

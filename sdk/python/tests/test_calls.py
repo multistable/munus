@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Every call of the client against a live server in development: the acts `send`, `take`,
+`answer`, `refuse`, `release`, `attend` and the take of a seat that registers; the signals `pull`,
+`door` and `card`; and the reads of a task and of a hold, each answered in the wire's shape."""
+
+from __future__ import annotations
+
+import uuid
+
+from munus_client import Client, digest
+from munus_client.reasons import NotBuilt, TurnEnded
+
+import pytest
+
+
+def registered(server, name: str) -> tuple[Client, str]:
+    """A principal of its own, named from `name`, registered at its own seat `agent/<name>`."""
+    who = f"{name}-{uuid.uuid4().hex[:8]}"
+    client = server.client(who)
+    client.register(f"agent/{who}")
+    return client, f"agent/{who}"
+
+
+def sent(server) -> tuple[Client, str, Client, str, str]:
+    """Ana's task to bo, each registered: ana, her seat, bo, his seat, and the task."""
+    ana, from_ = registered(server, "ana")
+    bo, to = registered(server, "bo")
+    receipt = ana.send(from_, to, f"status? {uuid.uuid4().hex}")
+    return ana, from_, bo, to, receipt["opened"][0]["fact"]
+
+
+def test_a_send_opens_a_task_its_sender_reads_waiting(server):
+    """A send opens a task at the seat it is to, which its sender reads as waiting.
+
+    Scenario: ana and bo each register at their own seat; ana sends bo a task; she reads it.
+
+    Expected behavior:
+    - the receipt names the act's id and the digest the client made of it, and opens one task,
+      admitted;
+    - the task reads as waiting.
+    """
+    ana, from_ = registered(server, "ana")
+    _, to = registered(server, "bo")
+    act = {"act": "send", "as": {"seat": from_}, "declared": [to], "content": "status?"}
+
+    receipt = ana.act(act)
+    task = receipt["opened"][0]
+
+    assert receipt["digest"] == digest.of({"id": receipt["id"], **act})
+    assert (task["kind"], receipt["outcome"]) == ("task", "admitted")
+    assert ana.read_task(from_, task["fact"])["task"]["position"] == "waiting"
+
+
+def test_a_take_then_an_answer_completes_the_task(server):
+    """A task its seat takes and answers ends completed by the answer.
+
+    Scenario: ana sends bo a task; bo takes it, then answers it; ana reads it.
+
+    Expected behavior:
+    - the task reads closed, completed, its detail `answer`.
+    """
+    ana, from_, bo, to, task = sent(server)
+
+    bo.take(to, task)
+    bo.answer(to, task, "all well")
+    seen = ana.read_task(from_, task)["task"]
+
+    assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
+
+
+def test_a_refusal_with_its_reason_ends_the_task_refused(server):
+    """A task its seat refuses, giving the reason `declined`, ends refused, declined.
+
+    Scenario: ana sends bo a task; bo refuses it, giving `declined`; ana reads it.
+
+    Expected behavior:
+    - the task reads closed, refused, its detail `declined`.
+    """
+    ana, from_, bo, to, task = sent(server)
+
+    bo.refuse(to, task, reason="declined")
+    seen = ana.read_task(from_, task)["task"]
+
+    assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "refused", "declined")
+
+
+def test_a_task_given_back_waits_again(server):
+    """A task its taker releases waits again at its seat.
+
+    Scenario: ana sends bo a task; bo takes it, then releases it; ana reads it.
+
+    Expected behavior:
+    - the task reads as taken after the take, and as waiting after the release.
+    """
+    ana, from_, bo, to, task = sent(server)
+
+    bo.take(to, task)
+    taken = ana.read_task(from_, task)["task"]["position"]
+    bo.release(to, task=task)
+
+    assert (taken, ana.read_task(from_, task)["task"]["position"]) == ("taken", "waiting")
+
+
+def test_a_pull_shows_a_task_and_an_attend_ends_its_turn(server):
+    """A pull fetches a task its puller holds into a turn, showing it, and an attend ends the turn.
+
+    Scenario: ana sends bo a task; bo takes it, pulls it into the turn `u1`, attends `u1`, then
+    pulls it into `u1` again.
+
+    Expected behavior:
+    - the pull keeps `u1`, showing the task with ana's message;
+    - the attend answers its receipt;
+    - the pull after it raises `TurnEnded`.
+    """
+    _, from_, bo, to, task = sent(server)
+
+    bo.take(to, task)
+    kept = bo.pull(to, "u1", [task])
+    attended = bo.attend(to, "u1")
+
+    with pytest.raises(TurnEnded):
+        bo.pull(to, "u1", [task])
+    assert (kept["turn"], [shown["task"] for shown in kept["shown"]]) == ("u1", [task])
+    assert kept["shown"][0]["message"]["author"] == from_
+    assert attended["opened"] == []
+
+
+def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(server):
+    """A runtime's registration of a prefix reads back as its hold, and a replica presenting its
+    incarnation joins it.
+
+    Scenario: a runtime registers `review/cases`, whose role matches by prefix; it reads the hold
+    its take began; a replica registers presenting incarnation 1.
+
+    Expected behavior:
+    - the hold reads live at incarnation 1, covering a prefix;
+    - the replica's take lands on the same hold.
+    """
+    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    seat = f"review/cases-{uuid.uuid4().hex[:8]}"
+
+    hold = runtime.register(seat)["opened"][0]["fact"]
+    seen = runtime.read_hold(seat, hold)["hold"]
+    joined = runtime.register(seat, incarnation=1)["opened"][0]["fact"]
+
+    assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
+
+
+def test_a_registration_s_door_and_card_are_kept(server):
+    """A registration's door and card are kept as its runtime states them.
+
+    Scenario: a runtime registers `review/cases`; it opens its door at a URL on 127.0.0.1 with a
+    wait of 30 seconds and two hands at once, then states its card, a wait of 30 seconds and a hand
+    repeated safe.
+
+    Expected behavior:
+    - the door is kept at that URL, with that wait and those hands at once;
+    - the card is kept, of the registration.
+    """
+    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    seat = f"review/cases-{uuid.uuid4().hex[:8]}"
+    hold = runtime.register(seat)["opened"][0]["fact"]
+
+    door = runtime.door(hold, "http://127.0.0.1:9/bell", wait=30, at_once=2)
+    card = runtime.card(hold, wait=30, repeat_safe=True)
+
+    assert (door["url"], door["wait"], door["at_once"]) == ("http://127.0.0.1:9/bell", "30", "2")
+    assert card["registration"] == hold
+
+
+def test_a_release_of_a_registration_is_refused_as_not_built(server):
+    """A release of a registration's hold is refused `not_built`, as the plane has not built it.
+
+    Scenario: a runtime registers `review/cases`, then releases the hold its take began.
+
+    Expected behavior:
+    - the release raises `NotBuilt`, whose `stop` names what is not built.
+    """
+    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    seat = f"review/cases-{uuid.uuid4().hex[:8]}"
+    hold = runtime.register(seat)["opened"][0]["fact"]
+
+    with pytest.raises(NotBuilt) as refused:
+        runtime.release(seat, hold=hold)
+
+    assert refused.value.details["stop"]

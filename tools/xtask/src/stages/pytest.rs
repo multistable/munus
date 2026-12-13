@@ -5,7 +5,10 @@
 //! The model's environment, its report and Hypothesis's examples are kept
 //! under the target directory, so that a run writes nothing into the tree.
 //! The stage runs when the change touches a file under the model's folder,
-//! and no other model's suite runs for it.
+//! and no other model's suite runs for it. A client under `sdk/` runs its
+//! suite as a model does, and also when the change touches `crates/`: its
+//! models are generated from the wire's schemas there, and its tests call
+//! the program built from them.
 //!
 //! A suite that skips or deselects a test fails its stage, whatever skipped
 //! it: the count that pytest's last line gives of what ran is held against
@@ -24,7 +27,7 @@ pub mod held;
 
 use std::path::Path;
 
-use crate::context::Context;
+use crate::context::{Context, SDK};
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
@@ -175,7 +178,9 @@ impl Stage for Pytest {
     }
 
     fn decide(&self, context: &Context) -> Decision {
-        if context.change.touches(&format!("{}/", self.model)) {
+        let touched = context.change.touches(&format!("{}/", self.model))
+            || (self.model.starts_with(&format!("{SDK}/")) && context.change.touches("crates/"));
+        if touched {
             Decision::Run
         } else {
             Decision::Skip(
