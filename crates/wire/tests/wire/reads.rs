@@ -213,7 +213,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 ///   are `t1` and `t2`;
 /// - the first head's words are `task`, `ending` and the text `a_later_word`,
 ///   and the second head is empty;
-/// - the hold is of `prebind/deals` and every seat under it, live, at incarnation 1.
+/// - the hold is of `review/cases` and every seat under it, live, at incarnation 1.
 #[test]
 fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there() {
     let seen: Vec<Seen> = written_back(SEEN_VALID).unwrap();
@@ -270,7 +270,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         [vec!["task", "ending", "a_later_word"], Vec::<&str>::new()]
     );
     assert!(seen.iter().any(|seen| matches!(seen, Seen::Hold(hold)
-        if hold.seat.as_str() == "prebind/deals" && hold.prefix && hold.live
+        if hold.seat.as_str() == "review/cases" && hold.prefix && hold.live
             && hold.incarnation.get() == 1)));
 }
 
@@ -563,7 +563,7 @@ fn nothing_there_enters_what_is_seen_as_no_break() {
 /// Scenario: the schemas that the types of what is read and what is seen derive, each against
 /// itself with the member `hold` taken out and its key left out of the catch-all, as a client of
 /// the version before it was added reads them; and the lines `{"hold":"hold-1"}`, a thing read,
-/// and `{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}`, a thing
+/// and `{"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}`, a thing
 /// seen, read by this version (§3.3, §8.3).
 ///
 /// Expected behavior:
@@ -587,7 +587,7 @@ fn a_hold_enters_what_is_read_and_what_is_seen_as_no_break() {
         (breaks(&before, &derived), left)
     };
     let thing = r#"{"hold":"hold-1"}"#;
-    let held = r#"{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}"#;
+    let held = r#"{"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}"#;
 
     let (read, read_left) = before_hold("read", &["$defs", "Thing"]);
     let (seen, seen_left) = before_hold("seen", &[]);

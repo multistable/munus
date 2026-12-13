@@ -90,16 +90,16 @@ fn the_run_the_seam_asserts_reaches_the_act() {
 /// The principal the seam names is the one the machine is asked by, whatever the call states; and
 /// the seam is handed each `authorization` and each stated principal, as they came.
 ///
-/// Scenario: a server whose seam names every call `cs:operator:7`; a read of `dev` that carries the
+/// Scenario: a server whose seam names every call `pl:operator:7`; a read of `dev` that carries the
 /// served token and states `ana`, then one carrying two `authorization` headers and stating
 /// nothing.
 ///
 /// Expected behavior:
-/// - each is answered 200, and the machine is asked each read by `cs:operator:7`;
+/// - each is answered 200, and the machine is asked each read by `pl:operator:7`;
 /// - the seam was presented one `authorization` and `ana`, then two and none.
 #[test]
 fn the_principal_the_seam_names_is_the_one_the_machine_is_asked_by() {
-    let (served, seam) = served(Ok(named("cs:operator:7")), Mode::Development);
+    let (served, seam) = served(Ok(named("pl:operator:7")), Mode::Development);
     let read = served.post("reads", READ);
 
     let answers = [
@@ -114,7 +114,7 @@ fn the_principal_the_seam_names_is_the_one_the_machine_is_asked_by() {
     let principals: Vec<String> = (served.machine.asked().into_iter())
         .map(|asked| asked.principal)
         .collect();
-    assert_eq!(principals, ["cs:operator:7", "cs:operator:7"]);
+    assert_eq!(principals, ["pl:operator:7", "pl:operator:7"]);
     let presented = seam.presented.lock().unwrap().clone();
     assert_eq!(
         presented.iter().map(Presented::states).collect::<Vec<_>>(),
@@ -131,14 +131,14 @@ fn the_principal_the_seam_names_is_the_one_the_machine_is_asked_by() {
 /// is read; one whose issuer's keys cannot be read `keys_unavailable`, 503, naming the issuer.
 ///
 /// Scenario: a server whose seam refuses every call for its audience, and one whose seam cannot
-/// read the keys of `reveal-platform`; each asked an act of `dev`, a read of a space not served,
+/// read the keys of `https://platform.example/auth`; each asked an act of `dev`, a read of a space not served,
 /// a path no route has, and health.
 ///
 /// Expected behavior:
 /// - each call but health of the first is answered 401, `token_refused` of the code
 ///   `unauthenticated`, its `check` `audience`, with `www-authenticate: Bearer`;
 /// - each but health of the second is answered 503, `keys_unavailable` of the code `transient`,
-///   its `issuer` `reveal-platform`;
+///   its `issuer` `https://platform.example/auth`;
 /// - health is answered 200 by each; the machine is asked nothing.
 #[test]
 fn a_refused_token_is_answered_before_the_route_with_its_check() {
@@ -150,10 +150,10 @@ fn a_refused_token_is_answered_before_the_route_with_its_check() {
             ("check", "audience"),
         ),
         (
-            Unidentified::Unavailable("reveal-platform".to_owned()),
+            Unidentified::Unavailable("https://platform.example/auth".to_owned()),
             503,
             Reason::KeysUnavailable,
-            ("issuer", "reveal-platform"),
+            ("issuer", "https://platform.example/auth"),
         ),
     ];
 
@@ -184,15 +184,15 @@ fn a_refused_token_is_answered_before_the_route_with_its_check() {
 /// development server refuses it.
 ///
 /// Scenario: a server in production and one in development, each whose seam names every call
-/// `cs:operator:7`; each asked a read of `dev` naming the host `munus.example`, and health.
+/// `pl:operator:7`; each asked a read of `dev` naming the host `munus.example`, and health.
 ///
 /// Expected behavior:
 /// - production answers the read 200 and health 200, each with `munus-mode: production`;
 /// - development answers the read 421, `foreign_host`, with `munus-mode: development`.
 #[test]
 fn a_production_server_takes_any_host_and_says_its_mode() {
-    let (production, _) = served(Ok(named("cs:operator:7")), Mode::Production);
-    let (development, _) = served(Ok(named("cs:operator:7")), Mode::Development);
+    let (production, _) = served(Ok(named("pl:operator:7")), Mode::Production);
+    let (development, _) = served(Ok(named("pl:operator:7")), Mode::Development);
     let elsewhere = |served: &Served| served.post("reads", READ).with("host", "munus.example");
 
     let read = elsewhere(&production).send();

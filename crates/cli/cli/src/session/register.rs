@@ -72,7 +72,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     for example in [
         "munus register --data data",
         "munus register --data data --key bo --role agent --port 7117 --space dev",
-        "munus register --data data --key deals --role prebind --incarnation 1",
+        "munus register --data data --key cases --role review --incarnation 1",
     ] {
         leaf.examples.push(Text::new(example)?);
     }

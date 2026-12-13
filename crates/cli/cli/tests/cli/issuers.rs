@@ -9,7 +9,7 @@ use crate::config::{answered, fresh, tree};
 use crate::planted::Failed;
 
 /// The platform's issuer, as a file names it.
-const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n";
+const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"https://platform.example/auth\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"pl\"\n";
 
 /// A platform's issuer that mints the plane's token, as a file names it, with the organisation its
 /// tokens must name.
@@ -20,10 +20,10 @@ const CLUSTER: &str = "[[identity.issuers]]\nissuer = \"https://oidc.eks.eu-west
 
 /// A production start in a directory of the case's folder, before its identity, its owner a
 /// principal that the platform's tokens name.
-const PRODUCTION: &str = "mode = \"production\"\nowner = \"cs:operator:7\"\n[store]\nkind = \"directory\"\ndata = \"{data}\"\n";
+const PRODUCTION: &str = "mode = \"production\"\nowner = \"pl:operator:7\"\n[store]\nkind = \"directory\"\ndata = \"{data}\"\n";
 
 /// The owner that the production start names.
-const OWNER: &str = "owner = \"cs:operator:7\"\n";
+const OWNER: &str = "owner = \"pl:operator:7\"\n";
 
 /// Returns `PLATFORM` with `from` written as `to`.
 fn platform(from: &str, to: &str) -> String {
@@ -73,7 +73,7 @@ const OIDC: &str = "[identity]\nkind = \"oidc\"\n";
 fn passing() -> Vec<Case> {
     let wide = format!("{PRODUCTION}{OIDC}");
     let local = platform("https://api.example", "http://127.0.0.1:8080");
-    let variable = r#"[{"issuer":"reveal-platform","jwks":"https://api.example/auth/jwks.json","audience":"munus-dev","prefix":"cs"}]"#;
+    let variable = r#"[{"issuer":"https://platform.example/auth","jwks":"https://api.example/auth/jwks.json","audience":"munus-dev","prefix":"pl"}]"#;
     vec![
         (
             "platform",
@@ -112,7 +112,7 @@ fn refusing() -> Vec<Case> {
     let wide = format!("{PRODUCTION}{OIDC}");
     let file = "settings_refused identity.issuers from file";
     let changed = |name, text: String, word| (name, format!("{wide}{text}"), vec![], word, file);
-    let other = CLUSTER.replace("\"eks\"", "\"cs\"");
+    let other = CLUSTER.replace("\"eks\"", "\"pl\"");
     vec![
         (
             "development",
@@ -138,12 +138,12 @@ fn refusing() -> Vec<Case> {
         changed(
             "prefix",
             format!("{PLATFORM}{other}"),
-            "`cs` is given twice",
+            "`pl` is given twice",
         ),
         changed(
             "twice",
-            format!("{PLATFORM}{}", platform("\"cs\"", "\"cs2\"")),
-            "`reveal-platform` is named twice",
+            format!("{PLATFORM}{}", platform("\"pl\"", "\"pl2\"")),
+            "`https://platform.example/auth` is named twice",
         ),
         changed(
             "plain",
@@ -160,8 +160,8 @@ fn refusing() -> Vec<Case> {
             platform("https://api.example/auth/jwks.json", "jwks"),
             "in `https`",
         ),
-        changed("capitals", platform("\"cs\"", "\"CS\""), "lowercase letter"),
-        changed("colon", platform("\"cs\"", "\"c:s\""), "lowercase letter"),
+        changed("capitals", platform("\"pl\"", "\"PL\""), "lowercase letter"),
+        changed("colon", platform("\"pl\"", "\"p:l\""), "lowercase letter"),
         changed(
             "org",
             format!("{PLATFORM}{}", MINTING.replace("\"acme\"", "\"\"")),
@@ -175,7 +175,7 @@ fn refusing() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases of the owner under `oidc`: the default `owner`, which no token names; `cs:`,
+/// Returns the cases of the owner under `oidc`: the default `owner`, which no token names; `pl:`,
 /// with no subject; and `eks:operator:7`, under no issuer the file names.
 fn owners() -> Vec<Case> {
     let unowned = format!("{}{OIDC}{PLATFORM}", PRODUCTION.replace(OWNER, ""));
@@ -186,15 +186,15 @@ fn owners() -> Vec<Case> {
             "unowned",
             unowned.clone(),
             vec![],
-            "under `cs:`",
+            "under `pl:`",
             "settings_refused owner from default",
         ),
-        ("subjectless", owned("cs:"), vec![], "under `cs:`", file),
+        ("subjectless", owned("pl:"), vec![], "under `pl:`", file),
         (
             "elsewhere",
             owned("eks:operator:7"),
             vec![],
-            "under `cs:`",
+            "under `pl:`",
             file,
         ),
     ]
@@ -211,7 +211,7 @@ fn owners() -> Vec<Case> {
 /// of one prefix; one issuer named twice; keys in `http` on another machine; keys at an address
 /// with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
 /// key no issuer takes; a minting issuer's organisation that is empty; and with `oidc`, an owner
-/// that is the default, `cs:`, and `eks:operator:7`.
+/// that is the default, `pl:`, and `eks:operator:7`.
 ///
 /// Expected behavior:
 /// - the two verdicts of each case are the same;
@@ -219,7 +219,7 @@ fn owners() -> Vec<Case> {
 /// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
 ///   then from `file` six times, each with its own change; then from `file` four times, as no
 ///   value of the kind the setting takes; then `owner` from `default`, then from `file` twice, each
-///   naming the prefix `cs:` it must be under.
+///   naming the prefix `pl:` it must be under.
 #[test]
 fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() -> Result<(), Failed>
 {
@@ -261,7 +261,7 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 ///
 /// Expected behavior:
 /// - its result's start is, whole: the mode `production`, the API at `http://0.0.0.0:0`, the space
-///   `dev`, the owner `cs:operator:7`, the storage `directory` at the data given, the clock `system`, and
+///   `dev`, the owner `pl:operator:7`, the storage `directory` at the data given, the clock `system`, and
 ///   the issuers as the file names them, the second's organisation `acme` too, and its doors,
 ///   production's, which reach no address that is not public;
 /// - the directory keeps an empty `lock`, and no `token`.
@@ -282,15 +282,15 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
             "mode": "production",
             "api": "http://0.0.0.0:0",
             "space": "dev",
-            "owner": "cs:operator:7",
+            "owner": "pl:operator:7",
             "storage": "directory",
             "data": data,
             "clock": "system",
             "issuers": [{
-                "issuer": "reveal-platform",
+                "issuer": "https://platform.example/auth",
                 "jwks": "https://api.example/auth/jwks.json",
                 "audience": "munus-dev",
-                "prefix": "cs",
+                "prefix": "pl",
             }, {
                 "issuer": "https://platform.example",
                 "jwks": "https://platform.example/keys",

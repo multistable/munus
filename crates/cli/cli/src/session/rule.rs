@@ -86,7 +86,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in [
         "munus rule agent --data data --eligible any --scope key",
-        "munus rule prebind --data data --eligible any --lease none --match prefix --scope key",
+        "munus rule review --data data --eligible any --lease none --match prefix --scope key",
         "munus rule agent --data data --owner owner --port 7117 --space dev",
     ] {
         leaf.examples.push(Text::new(example)?);

@@ -17,8 +17,8 @@ use wire::{MadeAs, Open, Read, Reason, Seen, Signal, Text, Thing};
 
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
-/// The owner's rule of `prebind`: any principal eligible, no lease, matched by prefix, a key's.
-const PREBIND: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["prebind",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
+/// The owner's rule of `review`: any principal eligible, no lease, matched by prefix, a key's.
+const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["review",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
 
 /// A door on `127.0.0.1` that answers every bell `{"reply":"taken"}` and tells each bell's body,
 /// until it is dropped.
@@ -116,29 +116,29 @@ fn answered(stream: &TcpStream) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
-/// The runtime's take of `prebind/deals` under the id `id`, presenting `incarnation` where given.
+/// The runtime's take of `review/cases` under the id `id`, presenting `incarnation` where given.
 fn take(id: &str, incarnation: Option<&str>) -> wire::Act {
     let presented =
         incarnation.map_or_else(String::new, |at| format!(r#",["incarnation","{at}"]"#));
     act(&format!(
-        r#"{{"id":"{id}","act":"take","as":{{"seat":"prebind/deals"}},"declared":["prebind/deals"{presented}]}}"#
+        r#"{{"id":"{id}","act":"take","as":{{"seat":"review/cases"}},"declared":["review/cases"{presented}]}}"#
     ))
 }
 
-/// Ana's send to `prebind/deals/<key>` under the id `id`, and the task it opened.
+/// Ana's send to `review/cases/<key>` under the id `id`, and the task it opened.
 fn sent(running: &Running, id: &str, key: &str) -> String {
     let send = format!(
-        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["prebind/deals/{key}"],"content":"{key}"}}"#
+        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["review/cases/{key}"],"content":"{key}"}}"#
     );
     let receipt = running.client("ana").act(&dev(), &act(&send)).unwrap();
     receipt.opened[0].fact.as_str().to_owned()
 }
 
-/// The incarnation of the hold `hold`, as the runtime reads it at `prebind/deals`, with whether
+/// The incarnation of the hold `hold`, as the runtime reads it at `review/cases`, with whether
 /// it covers a prefix.
 fn read(running: &Running, hold: &str) -> (u64, bool) {
     let read = Read::new(
-        MadeAs::Seat(Text::new("prebind/deals").unwrap()),
+        MadeAs::Seat(Text::new("review/cases").unwrap()),
         Thing::Hold(Text::new(hold).unwrap()),
     );
     let seen = running.client("runtime").read(&dev(), &read).unwrap();
@@ -173,16 +173,16 @@ fn reason(failure: &Failure) -> Option<Open<Reason>> {
 ///
 /// Scenario: the built program in memory, whose development settings let a bell reach
 /// `127.0.0.1`; a door there that answers each bell `taken`. The owner declares `agent` and
-/// `prebind`, whose seats match by prefix and whose holds have no lease; ana registers; the
-/// runtime takes `prebind/deals`; ana sends a task to `prebind/deals/deal-1`; the runtime opens
-/// its door at that URL; once the bell comes, ana sends a task to `prebind/deals/deal-2`. Then
+/// `review`, whose seats match by prefix and whose holds have no lease; ana registers; the
+/// runtime takes `review/cases`; ana sends a task to `review/cases/case-1`; the runtime opens
+/// its door at that URL; once the bell comes, ana sends a task to `review/cases/case-2`. Then
 /// the runtime reads its hold, and ana reads it too; a replica takes the seat presenting that
 /// incarnation; a take
 /// presents none; a take presents the first incarnation; and the runtime releases its hold
 /// (§3.1, §3.3, §3.4, §8.4).
 ///
 /// Expected behavior:
-/// - the door is rung the task at `deal-1`, then the one at `deal-2`;
+/// - the door is rung the task at `case-1`, then the one at `case-2`;
 /// - the hold reads incarnation 1, a prefix, and still 1 once the replica joined; ana's read of
 ///   it, as `agent/ana`, sees nothing, as a read of an id that names nothing does;
 /// - the take that presents none lands on the same hold, which reads incarnation 2, and the take
@@ -193,7 +193,7 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     let mut door = Door::open();
     let running = Running::start(&["--port", "0"]);
     running.client("owner").act(&dev(), &act(RULE)).unwrap();
-    running.client("owner").act(&dev(), &act(PREBIND)).unwrap();
+    running.client("owner").act(&dev(), &act(REVIEW)).unwrap();
     running
         .client("ana")
         .act(&dev(), &registration("ana"))
@@ -202,7 +202,7 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     let receipt = runtime.act(&dev(), &take("r1", None)).unwrap();
     let hold = receipt.opened[0].fact.as_str().to_owned();
 
-    let before = sent(&running, "a1", "deal-1");
+    let before = sent(&running, "a1", "case-1");
     let opening = format!(
         r#"{{"door":{{"registration":"{hold}","url":"{}"}}}}"#,
         door.url()
@@ -210,7 +210,7 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     let signal: Signal = serde_json::from_str(&opening).unwrap();
     runtime.signal(&dev(), &signal).unwrap();
     let first = door.rung(1);
-    let after = sent(&running, "a2", "deal-2");
+    let after = sent(&running, "a2", "case-2");
     let both = door.rung(2);
     let started = read(&running, &hold);
     let stranger = Read::new(
@@ -224,7 +224,7 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     let renewed = read(&running, &hold);
     let former = runtime.act(&dev(), &take("r4", Some("1")));
     let release = format!(
-        r#"{{"id":"r5","act":"release","as":{{"seat":"prebind/deals"}},"declared":[["hold","{hold}"]]}}"#
+        r#"{{"id":"r5","act":"release","as":{{"seat":"review/cases"}},"declared":[["hold","{hold}"]]}}"#
     );
     let released = runtime.act(&dev(), &act(&release));
 
