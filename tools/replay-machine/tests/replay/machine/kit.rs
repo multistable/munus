@@ -21,8 +21,10 @@ use replay::replay::{Replayed, vector};
 
 use super::MachineDriver;
 
+mod later;
+
 /// The parts the floor is replayed in.
-const PARTS: usize = 32;
+const PARTS: usize = 48;
 
 /// The file that names each vector of the floor that passes through the machine, from the
 /// workspace's root.
