@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The check `next actions` against leaves planted in the program's tree, each refusing its name
+//! and offering one kind of line the program does not take: a command the tree does not have,
+//! none, the caller's word, a placeholder, a variable set first, and a line refused for usage; two
+//! leaves to a test, so that each takes a share of the time.
+
+use munus_cli::{Ran, Tree};
+use serde_json::{Map, Value};
+use wire::{NextAction, Outcome, Refusal, Text};
+
+use super::{Failed, failed, fine, planted, with};
+
+/// Refuses its name and offers, for the line `munus astray qqq`, the next action that `astray` declares by its name's text.
+fn offering(name: &str, args: Map<String, Value>, offered: Vec<NextAction>) -> Ran {
+    let refusal = Refusal::unknown_name(&Text::new(name)?);
+    Ok((
+        Outcome::Refusal {
+            args: Some(args),
+            refusal,
+        },
+        offered,
+    ))
+}
+
+/// Offers a command that the tree does not have.
+fn astray(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    offering(
+        &name,
+        args,
+        vec![NextAction::new(
+            Text::new("munus clam")?,
+            Text::new("Run a command that is not there")?,
+        )],
+    )
+}
+
+/// Offers no next action.
+fn mute(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    offering(&name, args, Vec::new())
+}
+
+/// Offers a next action that carries the caller's own word.
+fn echo(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    let line = Text::new(&format!("munus describe --help {name}"))?;
+    offering(
+        &name,
+        args,
+        vec![NextAction::new(line, Text::new("Show the help")?)],
+    )
+}
+
+/// Offers a template.
+fn template_offered(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    offering(
+        &name,
+        args,
+        vec![NextAction::new(
+            Text::new("munus describe <name>")?,
+            Text::new("Describe a name")?,
+        )],
+    )
+}
+
+/// Offers a line that sets a variable first.
+fn assigned(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    offering(
+        &name,
+        args,
+        vec![NextAction::new(
+            Text::new("MUNUS_OUTPUT=json munus describe")?,
+            Text::new("List the tree")?,
+        )],
+    )
+}
+
+/// Offers a line that the program refuses for usage.
+fn misused(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let Some(name) = args.get("name").and_then(Value::as_str).map(str::to_owned) else {
+        return fine(tree, args);
+    };
+    offering(
+        &name,
+        args,
+        vec![NextAction::new(
+            Text::new("munus describe --bogus")?,
+            Text::new("Describe")?,
+        )],
+    )
+}
+
+/// Returns the checks that find each leaf of `leaves`, each planted with its run, by its path.
+fn found_by(leaves: &[(&str, munus_cli::Run)]) -> Result<Vec<Vec<&'static str>>, Failed> {
+    leaves
+        .iter()
+        .map(|(path, run)| Ok(failed(&with(planted(path, *run)?)?, path)))
+        .collect()
+}
+
+/// The check `next actions` fails a leaf that offers a command the tree does not have, and one
+/// that offers none.
+///
+/// Scenario: two leaves, each planted made right in the program's tree but for its run, which
+/// refuses its name and offers one kind of next action: `astray` a command the tree does not
+/// have, and `mute` none.
+///
+/// Expected behavior:
+/// - each leaf is found by `next actions` alone.
+#[test]
+fn next_actions_fail_a_line_of_no_command_and_no_line_at_all() -> Result<(), Failed> {
+    let found = found_by(&[("astray", astray as munus_cli::Run), ("mute", mute)])?;
+
+    assert_eq!(found, [["next actions"]; 2]);
+    Ok(())
+}
+
+/// The check `next actions` fails a leaf that offers a line carrying the caller's word, and one
+/// that offers a line with a placeholder.
+///
+/// Scenario: two leaves, each planted made right in the program's tree but for its run, which
+/// refuses its name and offers one kind of next action: `echo` a line that carries the caller's
+/// word, and `offers-template` a line with a placeholder.
+///
+/// Expected behavior:
+/// - each leaf is found by `next actions` alone.
+#[test]
+fn next_actions_fail_a_line_that_echoes_the_caller_or_holds_a_placeholder() -> Result<(), Failed> {
+    let found = found_by(&[
+        ("echo", echo as munus_cli::Run),
+        ("offers-template", template_offered),
+    ])?;
+
+    assert_eq!(found, [["next actions"]; 2]);
+    Ok(())
+}
+
+/// The check `next actions` fails a leaf that offers a line setting a variable first, and one
+/// that offers a line refused for usage.
+///
+/// Scenario: two leaves, each planted made right in the program's tree but for its run, which
+/// refuses its name and offers one kind of next action: `assigned` a line that sets a variable
+/// first, and `misused` a line refused for usage.
+///
+/// Expected behavior:
+/// - each leaf is found by `next actions` alone.
+#[test]
+fn next_actions_fail_a_line_that_sets_a_variable_or_is_refused_for_usage() -> Result<(), Failed> {
+    let found = found_by(&[
+        ("assigned", assigned as munus_cli::Run),
+        ("misused", misused),
+    ])?;
+
+    assert_eq!(found, [["next actions"]; 2]);
+    Ok(())
+}

@@ -11,7 +11,8 @@
 //! replayer's tests of a waiting act's count and of a cancel of a message with copies.
 //!
 //! The floor is replayed in [`PARTS`] parts, each a test of its own in `parts`, so that each is
-//! timed alone.
+//! timed alone: the shares that `replay::floor::shares` gives by the vectors' sizes, each about one
+//! share of the time, a vector too long to share standing alone. Each vector is in one part.
 
 mod parts;
 
@@ -189,7 +190,7 @@ fn vectors() -> std::path::PathBuf {
 
 /// How many parts the floor is replayed in, each in a test of its own, so that each takes a share
 /// of the time.
-const PARTS: usize = 24;
+const PARTS: usize = 32;
 
 /// What a part of the floor came to: the vectors that did not pass, each answer from the keys
 /// that was not the driver's, and whether any question was answered both ways.
@@ -211,10 +212,25 @@ const AGREED: Agreed = Agreed {
     asked: true,
 };
 
-/// Replays the vectors of the floor whose place in `spec/passed.txt` is `part` past a multiple of
-/// [`PARTS`] on the agreeing driver, and says what it came to.
-fn agree_over(part: usize) -> Agreed {
+/// The floor's names, in its order, each with its vector's weight: the size of its file, which
+/// grows with its steps and with what each step expects.
+fn weighed() -> Vec<(String, usize)> {
     let floor = std::fs::read_to_string(floor_file()).unwrap_or_default();
+    (floor::names(&floor).into_iter())
+        .map(|(_, name)| {
+            let path = vectors().join(format!("{name}.jsonl"));
+            let size = std::fs::read_to_string(&path).unwrap_or_default().len();
+            (name, size)
+        })
+        .collect()
+}
+
+/// Replays the vectors of the floor's share `part` of [`PARTS`], as `floor::shares` gives them,
+/// on the agreeing driver, and says what it came to.
+fn agree_over(part: usize) -> Agreed {
+    let share = (floor::shares(&weighed(), PARTS).into_iter())
+        .nth(part)
+        .unwrap_or_default();
     let mut agreeing = Agreeing {
         driver: KernelDriver,
         transcript: Transcript::listening(),
@@ -223,7 +239,7 @@ fn agree_over(part: usize) -> Agreed {
         differences: Vec::new(),
     };
     let mut failed = Vec::new();
-    for (_, name) in floor::names(&floor).into_iter().skip(part).step_by(PARTS) {
+    for name in share {
         let path = vectors().join(format!("{name}.jsonl"));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let replayed = form::read(&text).map(|read| vector(&mut agreeing, &read));
@@ -236,4 +252,27 @@ fn agree_over(part: usize) -> Agreed {
         differences: agreeing.differences,
         asked: agreeing.asked.values().sum::<usize>() > 0,
     }
+}
+
+/// The parts hold every vector of the floor, each once, and none is empty.
+///
+/// Scenario: the floor's names, each weighed by its vector's steps, in [`PARTS`] shares as
+/// `floor::shares` gives them.
+///
+/// Expected behavior:
+/// - there are [`PARTS`] shares, none empty;
+/// - together they hold each name of the floor once, and no other.
+#[test]
+fn the_parts_hold_each_vector_of_the_floor_once() {
+    let weighed = weighed();
+    let shares = floor::shares(&weighed, PARTS);
+    let mut held: Vec<&String> = shares.iter().flatten().collect();
+    let mut named: Vec<&String> = weighed.iter().map(|(name, _)| name).collect();
+    held.sort();
+    named.sort();
+
+    assert_eq!(shares.len(), PARTS);
+    assert!(shares.iter().all(|share| !share.is_empty()));
+    assert!(named.len() > 1_000, "{}", named.len());
+    assert_eq!(held, named);
 }
