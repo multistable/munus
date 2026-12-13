@@ -16,14 +16,17 @@
 //! and answered together; each is the driver's typed call on the unnamed statement, so no
 //! statement is prepared and no setting of the session is taken, and a transaction pooler may
 //! stand between the store and the server. No advisory lock, no lock of the session and no
-//! `LISTEN` is taken. TLS is not built: a place connects as its address says, without it.
+//! `LISTEN` is taken. A place connects over TLS where its address names `sslmode=verify-full`,
+//! the server verified against the certificates of the CA bundle `sslrootcert` names alone, and
+//! its name against the address's host; with no `sslmode`, or `disable`, it connects without
+//! (`handle::tls`).
 //!
 //! | Module | What it holds |
 //! |---|---|
 //! | `schema` | the place, its opening and the handles opened on it |
 //! | `unopened` | why a place was not opened, and the settings every connection is held to |
 //! | `migration` | the migrations, the schema's version, and a schema's name in a statement |
-//! | `handle` | a handle, how its connection is opened, and again once lost, what a store lacks, and the store's time |
+//! | `handle` | a handle, how its connection is opened, over TLS or not (`handle::tls`), and again once lost, what a store lacks, and the store's time |
 //! | `ledger` | the group of a step: the reads, the read of a measure and the store's time |
 //! | `commit` | the one write, in two flights |
 //! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |

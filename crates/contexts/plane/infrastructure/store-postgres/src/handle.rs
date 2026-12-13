@@ -30,6 +30,10 @@ use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
 
+pub(crate) mod tls;
+
+use tls::{Transport, untrusted};
+
 use crate::fault::{column, fault};
 use crate::migration::{version, written};
 use crate::unopened::{Settings, Unopened, opened, settled};
@@ -85,6 +89,8 @@ const TIME: &str = "WITH now AS (
 pub(crate) struct Shared {
     /// How a connection is made.
     pub(crate) config: Config,
+    /// What a connection speaks over: TLS, verified, or none.
+    pub(crate) transport: Transport,
     /// The schema's name, as it was given.
     pub(crate) name: String,
     /// The schema's name as an identifier in a statement's text.
@@ -195,16 +201,29 @@ impl Store for Postgres {
 /// Returns a connection to the database, its task running on the place's runtime, once its
 /// settings are read back as the store needs them.
 pub(crate) async fn connect(shared: &Shared) -> Result<Client, Unopened> {
-    let (client, connection) = shared
-        .config
-        .connect(NoTls)
-        .await
-        .map_err(|failure| Unopened::Store(fault(failure)))?;
-    drop(shared.runtime.spawn(async move {
-        // The connection ends when its client is dropped, or with the failure that ends it,
-        // which each call of the client answers in its place.
-        drop(connection.await);
-    }));
+    // The connection's task ends when its client is dropped, or with the failure that ends it,
+    // which each call of the client answers in its place.
+    let client = match &shared.transport {
+        Transport::Plain => {
+            let (client, connection) = (shared.config.connect(NoTls).await)
+                .map_err(|failure| Unopened::Store(fault(failure)))?;
+            drop(shared.runtime.spawn(async move { drop(connection.await) }));
+            client
+        }
+        Transport::Verified(verifying) => {
+            let refused = |failure: tokio_postgres::Error| match untrusted(&failure) {
+                Some(cause) => Unopened::Untrusted {
+                    bundle: verifying.bundle.clone(),
+                    cause,
+                },
+                None => Unopened::Store(fault(failure)),
+            };
+            let (client, connection) =
+                (shared.config.connect(verifying.clone()).await).map_err(refused)?;
+            drop(shared.runtime.spawn(async move { drop(connection.await) }));
+            client
+        }
+    };
     let found = client
         .query_typed_one(SETTINGS, &[])
         .await

@@ -112,6 +112,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::TokenRefused => Refusal::token_refused(&text("audience")),
         Reason::KeysUnavailable => Refusal::keys_unavailable(&text("platform")),
         Reason::Superseded => Refusal::superseded(),
+        Reason::StoreUntrusted => Refusal::store_untrusted(&text("c")),
     }
 }
 
@@ -264,6 +265,7 @@ fn each_reason_has_its_one_code() {
             ("token_refused", Code::Unauthenticated),
             ("keys_unavailable", Code::Transient),
             ("superseded", Code::Refused),
+            ("store_untrusted", Code::Generic),
         ]
     );
 }
