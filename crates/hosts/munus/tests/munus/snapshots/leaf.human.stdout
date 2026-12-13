@@ -1467,7 +1467,7 @@ result:
             -
               type: string
               const: taken
-              description: The take is of a task that another holds.
+              description: The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at.
             -
               type: string
               const: revoked

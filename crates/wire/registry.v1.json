@@ -621,9 +621,9 @@
     {
       "name": "taken",
       "code": "refused",
-      "message": "The take is of a task that another holds.",
+      "message": "The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at.",
       "causes": "The task is in another's custody, or its author holds neither the task nor a seat the take lands at, so no take of it lands (§3.3, §4.4).",
-      "fix": "Give the take up: the task is another's.",
+      "fix": "Give the take up, and leave the task to whoever holds it or its seat.",
       "details": {}
     },
     {
@@ -655,7 +655,7 @@
       "code": "refused",
       "message": "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
       "causes": "The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.",
-      "fix": "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists.",
+      "fix": "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.",
       "details": {}
     },
     {

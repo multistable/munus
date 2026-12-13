@@ -171,7 +171,7 @@ pub enum Reason {
     Full,
     /// The act is on a task that waits at a cap.
     Gated,
-    /// The take is of a task that another holds.
+    /// The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at.
     Taken,
     /// The take's principal is revoked in the space.
     Revoked,

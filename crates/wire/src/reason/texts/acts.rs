@@ -25,13 +25,14 @@ pub(super) const GATED: &str = "The task was opened past the cap of unattended t
 pub(super) const GATED_FIX: &str = "Wait until the task starts, which a read of it shows as `waiting`, then make the act again; or give it up.";
 
 /// The message of `taken`.
-pub(super) const TAKEN_MESSAGE: &str = "The take is of a task that another holds.";
+pub(super) const TAKEN_MESSAGE: &str = "The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at.";
 
 /// The usual causes of `taken`.
 pub(super) const TAKEN: &str = "The task is in another's custody, or its author holds neither the task nor a seat the take lands at, so no take of it lands (§3.3, §4.4).";
 
 /// What to do about `taken`.
-pub(super) const TAKEN_FIX: &str = "Give the take up: the task is another's.";
+pub(super) const TAKEN_FIX: &str =
+    "Give the take up, and leave the task to whoever holds it or its seat.";
 
 /// The message of `revoked`.
 pub(super) const REVOKED_MESSAGE: &str = "The take's principal is revoked in the space.";
@@ -72,7 +73,7 @@ pub(super) const CAPACITY_ENDED_MESSAGE: &str =
 pub(super) const CAPACITY_ENDED: &str = "The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.";
 
 /// What to do about `capacity_ended`.
-pub(super) const CAPACITY_ENDED_FIX: &str = "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists.";
+pub(super) const CAPACITY_ENDED_FIX: &str = "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.";
 
 /// The message of `no_such_fact`.
 pub(super) const NO_SUCH_FACT_MESSAGE: &str =
