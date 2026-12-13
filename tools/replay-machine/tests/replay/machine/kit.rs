@@ -6,9 +6,10 @@
 //! both ways by [`MACHINE`], a file written the way the floor is: a vector it names that no longer
 //! passes fails its part, and so does one that passes and that it does not name, until it is
 //! written in. `SNAPSHOTS=overwrite cargo nextest run -p replay-machine machine::kit` writes it again from
-//! the machine, on purpose; `cargo xtask verify` never does. The floor is replayed in twelve
-//! parts, every twelfth vector a part, so that each test is quick. The journey of one message from
-//! its send to its ending must pass.
+//! the machine, on purpose; `cargo xtask verify` never does. The floor is replayed in [`PARTS`]
+//! parts, the shares that `replay::floor::shares` gives by the vectors' sizes, so that each test is
+//! quick; each vector but those [`KNOWN`] and [`LONG`] name is in one part. The journey of one
+//! message from its send to its ending must pass.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use replay::replay::{Replayed, vector};
 use super::MachineDriver;
 
 /// The parts the floor is replayed in.
-const PARTS: usize = 12;
+const PARTS: usize = 32;
 
 /// The file that names each vector of the floor that passes through the machine, from the
 /// workspace's root.
@@ -111,16 +112,23 @@ fn kit(name: &str) -> Vector {
     form::read(&text(&vectors().join(format!("{name}.jsonl")))).unwrap()
 }
 
-/// The names of the floor's part `part`, but those [`KNOWN`] and [`LONG`] name.
-fn part(names: &[String], part: usize) -> Vec<String> {
-    names
-        .iter()
-        .skip(part)
-        .step_by(PARTS)
+/// Returns the floor's shares, as `floor::shares` gives them in [`PARTS`] parts by the vectors'
+/// steps, the lines of their files, of `names` but those [`KNOWN`] and [`LONG`] name.
+fn shares(names: &[String]) -> Vec<Vec<String>> {
+    let weighed: Vec<(String, usize)> = (names.iter())
         .filter(|name| !KNOWN.iter().any(|(known, _, _)| known == name))
         .filter(|name| !LONG.iter().any(|(long, _)| long == name))
-        .cloned()
-        .collect()
+        .map(|name| {
+            let size = text(&vectors().join(format!("{name}.jsonl"))).len();
+            (name.clone(), size)
+        })
+        .collect();
+    floor::shares(&weighed, PARTS)
+}
+
+/// The names of the floor's part `part`, its share of [`shares`].
+fn part(names: &[String], part: usize) -> Vec<String> {
+    shares(names).into_iter().nth(part).unwrap_or_default()
 }
 
 /// What came of each vector of the floor's part `part` through the machine that breaks the kit: a
@@ -153,8 +161,8 @@ fn wrong(part: usize) -> Vec<String> {
 
 /// The floor's first part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the first of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's first share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -166,8 +174,8 @@ fn the_floor_s_part_1_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's second part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the second of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's second share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -179,8 +187,8 @@ fn the_floor_s_part_2_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's third part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the third of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's third share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -192,8 +200,8 @@ fn the_floor_s_part_3_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's fourth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the fourth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's fourth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -205,8 +213,8 @@ fn the_floor_s_part_4_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's fifth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the fifth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's fifth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -218,8 +226,8 @@ fn the_floor_s_part_5_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's sixth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the sixth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's sixth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -231,8 +239,8 @@ fn the_floor_s_part_6_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's seventh part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the seventh of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's seventh share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -244,8 +252,8 @@ fn the_floor_s_part_7_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's eighth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the eighth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's eighth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -257,8 +265,8 @@ fn the_floor_s_part_8_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's ninth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the ninth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's ninth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -270,8 +278,8 @@ fn the_floor_s_part_9_through_the_machine_fails_nothing_and_passes_what_is_named
 
 /// The floor's tenth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the tenth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's tenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -283,8 +291,8 @@ fn the_floor_s_part_10_through_the_machine_fails_nothing_and_passes_what_is_name
 
 /// The floor's eleventh part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the eleventh of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's eleventh share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -296,8 +304,8 @@ fn the_floor_s_part_11_through_the_machine_fails_nothing_and_passes_what_is_name
 
 /// The floor's twelfth part through the machine fails nothing, and passes what [`MACHINE`] names.
 ///
-/// Scenario: the twelfth of every twelve vectors of `spec/passed.txt`, each replayed through the
-/// machine, but those [`KNOWN`] names.
+/// Scenario: the vectors of the floor's twelfth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - each passes, or stops where the machine has not built what it asks;
@@ -305,6 +313,292 @@ fn the_floor_s_part_11_through_the_machine_fails_nothing_and_passes_what_is_name
 #[test]
 fn the_floor_s_part_12_through_the_machine_fails_nothing_and_passes_what_is_named() {
     assert_eq!(wrong(11), Vec::<String>::new());
+}
+
+/// The floor's thirteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's thirteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_13_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(12), Vec::<String>::new());
+}
+
+/// The floor's fourteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's fourteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_14_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(13), Vec::<String>::new());
+}
+
+/// The floor's fifteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's fifteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_15_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(14), Vec::<String>::new());
+}
+
+/// The floor's sixteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's sixteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_16_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(15), Vec::<String>::new());
+}
+
+/// The floor's seventeenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's seventeenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_17_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(16), Vec::<String>::new());
+}
+
+/// The floor's eighteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's eighteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_18_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(17), Vec::<String>::new());
+}
+
+/// The floor's nineteenth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's nineteenth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_19_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(18), Vec::<String>::new());
+}
+
+/// The floor's twentieth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twentieth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_20_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(19), Vec::<String>::new());
+}
+
+/// The floor's twenty-first part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-first share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_21_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(20), Vec::<String>::new());
+}
+
+/// The floor's twenty-second part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-second share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_22_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(21), Vec::<String>::new());
+}
+
+/// The floor's twenty-third part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-third share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_23_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(22), Vec::<String>::new());
+}
+
+/// The floor's twenty-fourth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-fourth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_24_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(23), Vec::<String>::new());
+}
+
+/// The floor's twenty-fifth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-fifth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_25_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(24), Vec::<String>::new());
+}
+
+/// The floor's twenty-sixth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-sixth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_26_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(25), Vec::<String>::new());
+}
+
+/// The floor's twenty-seventh part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-seventh share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_27_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(26), Vec::<String>::new());
+}
+
+/// The floor's twenty-eighth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-eighth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_28_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(27), Vec::<String>::new());
+}
+
+/// The floor's twenty-ninth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's twenty-ninth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_29_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(28), Vec::<String>::new());
+}
+
+/// The floor's thirtieth part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's thirtieth share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_30_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(29), Vec::<String>::new());
+}
+
+/// The floor's thirty-first part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's thirty-first share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_31_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(30), Vec::<String>::new());
+}
+
+/// The floor's thirty-second part through the machine fails nothing, and passes what [`MACHINE`] names.
+///
+/// Scenario: the vectors of the floor's thirty-second share, as `floor::shares` parts `spec/passed.txt`
+/// by the vectors' sizes, each replayed through the machine, but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks;
+/// - each that passes is named in [`MACHINE`], and each that it names passes.
+#[test]
+fn the_floor_s_part_32_through_the_machine_fails_nothing_and_passes_what_is_named() {
+    assert_eq!(wrong(31), Vec::<String>::new());
+}
+
+/// The parts hold every vector of the floor once, but those [`KNOWN`] and [`LONG`] name, which
+/// none holds.
+///
+/// Scenario: the floor's names, in [`PARTS`] shares as `floor::shares` gives them by the
+/// vectors' steps, of all but those [`KNOWN`] and [`LONG`] name.
+///
+/// Expected behavior:
+/// - there are [`PARTS`] shares, none empty;
+/// - together with those [`KNOWN`] and [`LONG`] name, they hold each name of the floor once, and
+///   no other.
+#[test]
+fn the_parts_hold_each_vector_of_the_floor_once_but_the_known_and_the_long() {
+    let names = floor();
+    let shares = shares(&names);
+    let set_aside = (KNOWN.iter().map(|(name, _, _)| (*name).to_owned()))
+        .chain(LONG.iter().map(|(name, _)| (*name).to_owned()));
+    let mut held: Vec<String> = shares.iter().flatten().cloned().chain(set_aside).collect();
+    let mut floored = names;
+    held.sort();
+    floored.sort();
+
+    assert_eq!(shares.len(), PARTS);
+    assert!(shares.iter().all(|share| !share.is_empty()));
+    assert_eq!(held, floored);
 }
 
 /// The vectors the floor holds that the store refuses fail through the machine as [`KNOWN`] says.
