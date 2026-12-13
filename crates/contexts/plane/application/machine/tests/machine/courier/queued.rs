@@ -19,13 +19,15 @@ use crate::space::{World, answered, lines};
 /// How many bells the cost of one is read over, at one key.
 const BELLS: usize = 4;
 
-/// Where the tasks are sent, under the door.
+/// Where the tasks are sent, under the door, and when it opens.
 #[derive(Clone, Copy, Debug)]
 enum Keys {
-    /// All to one key.
+    /// All to one key, the door open.
     One,
-    /// Each to a key of its own.
+    /// Each to a key of its own, the door open.
     Each,
+    /// To this many keys in turn, before the door opens over them.
+    Backlog(usize),
 }
 
 /// The key the `n`th task is sent to, as `keys` says.
@@ -33,12 +35,14 @@ fn key(n: usize, keys: Keys) -> Seat {
     match keys {
         Keys::One => at("run/k0"),
         Keys::Each => at(&format!("run/k{n}")),
+        Keys::Backlog(over) => at(&format!("run/k{}", n % over)),
     }
 }
 
 /// What ringing `bells` bells cost the store, after `waiting` tasks were sent, to one key of a
-/// door that has one hand at once or each to a key of its own as `keys` says, and the first was
-/// rung: for each bell, the door's `taken` to the hand outstanding, then the courier's pass that
+/// door that has one hand at once, each to a key of its own, or to keys in turn before the door
+/// opens, as `keys` says, and the first was rung: for each bell, the door's `taken` to the hand
+/// outstanding, then the courier's pass that
 /// rings the next, at the time 0; the reads at a head they made, the ids of the facts they read by
 /// id, and the tasks rung in order.
 fn cost(waiting: usize, keys: Keys, bells: usize) -> (usize, Vec<Id>, Vec<Id>) {
@@ -46,10 +50,16 @@ fn cost(waiting: usize, keys: Keys, bells: usize) -> (usize, Vec<Id>, Vec<Id>) {
     world.act("owner", None, declared()).unwrap();
     world.act("ana", None, register("ana")).unwrap();
     let registration = registered(world.act("runtime", None, register("run")));
-    opened(&world, "runtime", &registration);
+    let backlog = matches!(keys, Keys::Backlog(_));
+    if !backlog {
+        opened(&world, "runtime", &registration);
+    }
     let tasks: Vec<Id> = (0..waiting)
         .map(|n| sent(&mut world, key(n, keys), &format!("work {n}")))
         .collect();
+    if backlog {
+        opened(&world, "runtime", &registration);
+    }
     world.at(0);
     let mut rung_now = world.react().unwrap().bells();
     let store = world.machine.store();
@@ -133,4 +143,29 @@ fn a_bell_costs_the_same_reads_whatever_keys_wait_behind_it_and_reads_no_message
     for read in &messages {
         assert_eq!(read.len(), 1, "{read:?}");
     }
+}
+
+/// A door opened over a backlog builds its queue at its first pass, and then a bell costs the store
+/// the same reads with 200 keys behind it, three tasks at each, as with 20 and as with 5.
+///
+/// Scenario: the runtime registered at `agent/run`, its door not yet open; ana sends three tasks to
+/// each of 5 keys under it, in turn, and, in spaces of their own, to each of 20 and of 200; the
+/// runtime opens its door, one hand at once; the courier passes at 0 and rings the first; then,
+/// four times, the door says `taken` to it and the courier passes and rings the next (§8.4, rules
+/// 2 and 4).
+///
+/// Expected behavior:
+/// - each rings the first five tasks, in the order sent;
+/// - the four bells cost as many reads at a head, and as many reads of a fact by its id, with 200
+///   keys behind them as with 20 and with 5.
+#[test]
+fn a_door_opened_over_a_backlog_rings_each_bell_at_the_same_cost() {
+    let counts: Vec<(usize, usize)> = [5, 20, 200]
+        .map(|over| {
+            let (read, by_id, _) = cost(3 * over, Keys::Backlog(over), BELLS);
+            (read, by_id.len())
+        })
+        .into();
+
+    assert_eq!(counts, [counts[0]; 3]);
 }

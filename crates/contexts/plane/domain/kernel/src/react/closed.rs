@@ -19,8 +19,9 @@ use crate::shape::task::Task;
 
 /// Returns `rung` with each of `owed` that `fallen` closed by its deadline as the pass left it, so
 /// that no later step at a door reads it as waiting at its seat; and, for each that waited at its
-/// seat with a due time at a door, the first there, its key touched at each door that serves it,
-/// so that the next first there is keyed again, the holders of every such seat asked together.
+/// seat, its key touched at each door that serves it, so that its entry leaves the door's queue
+/// where the queue held it, and the next first there is keyed again (`waiting`), the holders of
+/// every such seat asked together.
 ///
 /// # Errors
 ///
@@ -39,8 +40,7 @@ pub fn ended(
             continue;
         };
         rung.moved(after.clone());
-        let first = task::history(found).hands.next.is_some();
-        if task::position(found) == task::Position::Waiting && first {
+        if task::position(found) == task::Position::Waiting && !seats.contains(task::to(found)) {
             seats.push(task::to(found).clone());
         }
     }

@@ -32,13 +32,13 @@ use crate::shape::ledger::{Bookmark, Fact, Id, Time};
 use crate::shape::seats::{Hold, Holder, Region, Seat};
 use crate::shape::task::Task;
 
-/// Returns `verdict` with each key from which its act took a task that waited there with a due time
-/// at a door, the first there, closing it, taking it or setting it aside, keyed again at each door
-/// that serves the key (`requeue`): the tasks the act moved as it left them. A task first at a
-/// key whose door queues it holds no due time, and leaves its queue where the courier meets it.
-/// A door whose hands the act moved already, a hand of a task it took ended there (`taken`), was
-/// keyed again with them, and is left as that left it. A task with no such due time waited behind
-/// another, or at a seat no door serves, and moves nothing there.
+/// Returns `verdict` with each key from which its act took a task first there at a door, closing
+/// it, taking it or setting it aside, keyed again at each door that serves the key (`requeue`): the
+/// task's entry leaves the door's queue in the act's own step, the next first there joins it where
+/// it may, and the tasks the act moved stand as it left them. A task is first at its key where the
+/// door's queue holds it, or where it held the time of its key's next attempt. A door whose hands
+/// the act moved already, a hand of a task it took ended there (`taken`), is keyed again from them.
+/// A task behind another at its key, or at a seat no door serves, moves nothing there.
 ///
 /// # Errors
 ///
@@ -51,7 +51,79 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
     let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
         .cloned()
         .collect();
-    let left: Vec<&Task> = (stepped.iter())
+    let left = left(&stepped);
+    asked(&verdict, round);
+    let mut gone: Vec<(Id, Seat, bool)> = Vec::new();
+    for found in left {
+        let Some(was) = round.need::<kind::Task>(task::id(found).clone())? else {
+            continue;
+        };
+        if task::position(was) == task::Position::Waiting {
+            let due = task::history(was).hands.next.is_some();
+            gone.push((task::id(was).clone(), task::to(was).clone(), due));
+        }
+    }
+    let mut keys: Vec<Seat> = Vec::new();
+    for (_, key, _) in &gone {
+        if !keys.contains(key) {
+            keys.push(key.clone());
+        }
+    }
+    let doors = serving(&keys, round)?;
+    for (registration, _) in &doors {
+        if !verdict.doors.iter().any(|(door, _)| door == registration) {
+            round.read::<kind::Hands>(registration.clone());
+        }
+    }
+    let ended = verdict.ended.clone();
+    for (registration, served) in doors {
+        let at = (verdict.doors.iter()).position(|(door, _)| *door == registration);
+        let hands = match at.and_then(|at| verdict.doors.get(at)) {
+            Some((_, hands)) => hands.clone(),
+            None => round.need::<kind::Hands>(registration.clone())?.clone(),
+        };
+        let first = |key: &Seat| {
+            (gone.iter()).any(|(id, was, due)| {
+                was == key && (*due || hands.queue.iter().any(|queued| queued.task == *id))
+            })
+        };
+        let rekey: Vec<Seat> = served.into_iter().filter(|key| first(key)).collect();
+        if rekey.is_empty() {
+            continue;
+        }
+        let requeued = requeue(&registration, (hands, &ended), &rekey, &stepped, now, round)?;
+        for waiting in requeued.moved {
+            if !(stepped.iter()).any(|was| task::id(was) == task::id(&waiting)) {
+                verdict.facts.push(Fact::Task(waiting));
+            }
+        }
+        match at.and_then(|at| verdict.doors.get_mut(at)) {
+            Some((_, hands)) => *hands = requeued.hands,
+            None => verdict.doors.push((registration, requeued.hands)),
+        }
+    }
+    Ok(verdict)
+}
+
+/// Names the reads [`moved`] rests on that `verdict` shows already: each task the act takes out of
+/// waiting, as it stood, and the holders of its seat; so that an act asks them beside its own last
+/// reads, before a door's hands it ends a hand at.
+pub fn asked(verdict: &Verdict, round: &mut Round<'_>) {
+    if verdict.act.is_err() || verdict.retried {
+        return;
+    }
+    let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
+        .cloned()
+        .collect();
+    for found in left(&stepped) {
+        round.read::<kind::Task>(task::id(found).clone());
+        round.read::<kind::Holders>(task::to(found).clone());
+    }
+}
+
+/// Returns the tasks of `stepped` that no longer wait: taken, worked on, closed or set aside.
+fn left(stepped: &[Task]) -> Vec<&Task> {
+    (stepped.iter())
         .filter(|found| {
             matches!(
                 task::position(found),
@@ -61,39 +133,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
                     | task::Position::SetAside
             )
         })
-        .collect();
-    for found in &left {
-        round.read::<kind::Task>(task::id(found).clone());
-    }
-    let mut keys: Vec<Seat> = Vec::new();
-    for found in left {
-        let Some(was) = round.need::<kind::Task>(task::id(found).clone())? else {
-            continue;
-        };
-        let first = task::history(was).hands.next.is_some();
-        if task::position(was) == task::Position::Waiting
-            && first
-            && !keys.contains(task::to(found))
-        {
-            keys.push(task::to(found).clone());
-        }
-    }
-    let mut doors = serving(&keys, round)?;
-    doors.retain(|(registration, _)| !verdict.doors.iter().any(|(door, _)| door == registration));
-    for (registration, _) in &doors {
-        round.read::<kind::Hands>(registration.clone());
-    }
-    for (registration, served) in doors {
-        let hands = round.need::<kind::Hands>(registration.clone())?.clone();
-        let requeued = requeue(&registration, (hands, &[]), &served, &stepped, now, round)?;
-        for waiting in requeued.moved {
-            if !(stepped.iter()).any(|was| task::id(was) == task::id(&waiting)) {
-                verdict.facts.push(Fact::Task(waiting));
-            }
-        }
-        verdict.doors.push((registration, requeued.hands));
-    }
-    Ok(verdict)
+        .collect()
 }
 
 /// Returns each registration whose door may serve one of `keys`, once, with the keys it serves
@@ -254,20 +294,25 @@ fn waiting_at(keys: &[Seat], stepped: &[Task], round: &mut Round<'_>) -> Result<
             let found = (stepped.iter())
                 .find(|was| task::id(was) == task::id(found))
                 .unwrap_or(found);
-            let waits = task::position(found) == task::Position::Waiting && task::to(found) == key;
-            if waits && !waiting.iter().any(|was| task::id(was) == task::id(found)) {
+            if waits_at(found, key) && !waiting.iter().any(|was| task::id(was) == task::id(found)) {
                 waiting.push(found.clone());
             }
         }
     }
     for found in stepped {
-        let at_key = keys.contains(task::to(found));
-        let waits = task::position(found) == task::Position::Waiting;
-        if at_key && waits && !waiting.iter().any(|was| task::id(was) == task::id(found)) {
+        let waits = keys.iter().any(|key| waits_at(found, key));
+        if waits && !waiting.iter().any(|was| task::id(was) == task::id(found)) {
             waiting.push(found.clone());
         }
     }
     Ok(waiting)
+}
+
+/// Whether `found` waits at `key` to be handed there: it waits at its seat, `key`, and is not set
+/// aside, so that a door may queue it and hand it (§4.5; §8.4, rule 4).
+#[must_use]
+pub fn waits_at(found: &Task, key: &Seat) -> bool {
+    task::position(found) == task::Position::Waiting && task::to(found) == key
 }
 
 /// Returns each of `joining` as it joins its door's queue at `now`, by the place of the entry that

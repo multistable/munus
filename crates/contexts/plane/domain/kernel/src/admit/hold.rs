@@ -227,10 +227,12 @@ fn ended(
     let behind = released::moved(live, &returned, now, round)?;
     facts.extend(returned.into_iter().map(Fact::Task));
     facts.extend(behind.into_iter().map(Fact::Task));
-    Ok(admitted(
+    let mut verdict = admitted(
         entry(made, author, at, now, &[&live.id]),
         facts,
         Vec::new(),
         None,
-    ))
+    );
+    verdict.doors.extend(released::emptied(live, round)?);
+    Ok(verdict)
 }

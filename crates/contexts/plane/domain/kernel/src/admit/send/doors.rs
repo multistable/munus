@@ -99,7 +99,8 @@ pub fn served(
 /// at `now`: the first at a key whose next attempt is due, and which no hand there holds, joins the
 /// door's queue, in the order of its place among the send's effects, and holds no due time; one at
 /// a key whose next attempt is still to come holds that attempt's time; one behind another at its
-/// key, or at a key with a hand outstanding, or where the door said `gone`, holds none.
+/// key, or at a key with a hand outstanding, or where the door said `gone`, holds none. A door's
+/// hands are written only where a task joins its queue.
 #[must_use]
 pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Verdict {
     let made = verdict.act.as_ref().ok().map(|entry| {
@@ -122,20 +123,15 @@ pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Ver
             Served::Door(_, _, Standing::Again(at)) => Some(*at),
             Served::Door(_, _, Standing::Busy | Standing::Gone) => None,
             Served::Door(registration, hands, Standing::Ready) => {
-                let at = if let Some(at) = doors.iter().position(|(door, _)| door == registration) {
-                    at
-                } else {
-                    doors.push((registration.clone(), hands.clone()));
-                    doors.len().saturating_sub(1)
-                };
-                if let (Some((_, hands)), Some((place, effects))) =
-                    (doors.get_mut(at), made.as_ref())
-                    && !hands.queue.iter().any(|queued| queued.key == *to)
-                {
+                let queued = (doors.iter())
+                    .find(|(door, _)| door == registration)
+                    .map_or(hands, |(_, hands)| hands);
+                let joins = !queued.queue.iter().any(|queued| queued.key == *to);
+                if let (true, Some((place, effects))) = (joins, made.as_ref()) {
                     let effect = effects
                         .iter()
                         .position(|effect| effect.fact == *task::id(found));
-                    hands.queue.push(Queued {
+                    let joined = Queued {
                         task: task::id(found).clone(),
                         key: to.clone(),
                         made: *place,
@@ -143,7 +139,16 @@ pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Ver
                             .and_then(|at| u32::try_from(at).ok())
                             .unwrap_or(u32::MAX),
                         since: now,
-                    });
+                    };
+                    if let Some((_, hands)) =
+                        doors.iter_mut().find(|(door, _)| door == registration)
+                    {
+                        hands.queue.push(joined);
+                    } else {
+                        let mut hands = hands.clone();
+                        hands.queue.push(joined);
+                        doors.push((registration.clone(), hands));
+                    }
                 }
                 None
             }

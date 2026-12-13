@@ -166,23 +166,30 @@ fn a_cancel_at_a_busy_door_over_two_hundred_keys_is_decided() {
     assert_eq!(rung, [&tasks[..1], &tasks[2..]].concat());
 }
 
-/// A deadline that closes the first task at each of 40 keys in one pass, while their door is busy,
-/// is one pass: the doors that serve the seats it closed tasks at are found together, so that the
-/// pass is decided whatever the number of keys, and every task ends.
-///
-/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends a task to
-/// `agent/run/k0`, then one to each of 40 more keys under it, each with a deadline of 5; the
-/// courier passes at 0 and rings the first, so that the door is busy and each of the 40 waits first
-/// at its key; it passes again at 5 (§8.2, step 4; §8.4, rule 4).
-///
-/// Expected behavior:
-/// - the pass at 5 is decided, and rings nothing;
-/// - each of the 40 ends as expired.
-#[test]
-fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
-    let (mut world, _) = door_world("prefixed-expired", 1);
+/// What a deadline that closes the first task at each of `keys` keys in one pass, while their door
+/// is busy, leaves.
+struct Expired {
+    /// The world after.
+    world: World,
+    /// The task sent first to each key, which it closes.
+    expiring: Vec<Id>,
+    /// The task sent second to each key, which it leaves first there.
+    behind: Vec<Id>,
+    /// How many bells the pass at its time rang.
+    at_deadline: usize,
+    /// The tasks rung after, the door saying `taken` to each bell, pass after pass at 5, until a
+    /// pass rings nothing.
+    rung: Vec<Id>,
+    /// What the first bell after cost the store: the reads at a head, and the facts read by id.
+    after: (usize, usize),
+}
+
+/// What a deadline that closes the first task at each of `keys` keys in one pass, while their door
+/// is busy, leaves ([`Expired`]).
+fn expired_at(keys: usize) -> Expired {
+    let (mut world, registration) = door_world(&format!("prefixed-expired-{keys}"), 1);
     let first = sent(&mut world, at("run/k0"), "first");
-    let expiring: Vec<Id> = (1..=40)
+    let expiring: Vec<Id> = (1..=keys)
         .map(|n| {
             let Stated::Send(stated) = send(at(&format!("run/k{n}")), &format!("work {n}")) else {
                 panic!("a send");
@@ -196,17 +203,108 @@ fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
             )
         })
         .collect();
-    world.at(0);
-    let rung: Vec<Id> = (world.react().unwrap().bells().into_iter())
-        .map(|bell| bell.task)
+    let behind: Vec<Id> = (1..=keys)
+        .map(|n| sent(&mut world, at(&format!("run/k{n}")), &format!("more {n}")))
         .collect();
-
+    world.at(0);
+    let mut bells = world.react().unwrap().bells();
+    assert_eq!(
+        (bells.iter()).map(|bell| &bell.task).collect::<Vec<_>>(),
+        [&first]
+    );
     world.at(5);
-    let at_deadline = world.react().expect("the pass at 5 is decided").bells();
-
-    assert_eq!(rung, [first]);
-    assert_eq!(at_deadline, []);
-    for id in &expiring {
-        assert_eq!(ending(&world, id), Some(Ending::Expired), "{id:?}");
+    let at_deadline = world
+        .react()
+        .expect("the pass at 5 is decided")
+        .bells()
+        .len();
+    let store = world.machine.store();
+    let (reads, _) = (store.reads(), store.facts_read());
+    let mut after = None;
+    let mut rung = Vec::new();
+    while let Some(bell) = bells.pop() {
+        reply(&world, &registration, &bell, Reply::Taken);
+        if bell.task != first {
+            rung.push(bell.task);
+        }
+        bells = world.react().unwrap().bells();
+        after = after.or_else(|| Some((store.reads() - reads, store.facts_read().len())));
     }
+    Expired {
+        world,
+        expiring,
+        behind,
+        at_deadline,
+        rung,
+        after: after.unwrap_or_default(),
+    }
+}
+
+/// How each task sent first to a key in `expired` ended, where it has.
+fn endings(expired: &Expired) -> Vec<Option<Ending>> {
+    (expired.expiring.iter())
+        .map(|id| ending(&expired.world, id))
+        .collect()
+}
+
+/// A deadline that closes the first task at each of 4 keys in one pass, while their door is busy,
+/// takes each out of the door's queue in that pass: every task behind is rung, in the order sent.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends a task to
+/// `agent/run/k0`, then one to each of 4 more keys under it, each with a deadline of 5, then a
+/// second to each of those, with none; the courier passes at 0 and rings the first, so that the
+/// door is busy and each of the 4 waits first at its key, queued; it passes again at 5; then the
+/// door says `taken` to each bell, and the courier passes, at 5, until a pass rings nothing (§8.2,
+/// steps 4 and 10; §8.4, rule 4).
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 4 ends as expired;
+/// - each second task is rung, once, in the order sent.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_four_keys_leaves_the_door_draining() {
+    let expired = expired_at(4);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 4]);
+    assert_eq!(expired.rung, expired.behind);
+}
+
+/// The same at 40 keys, in one pass: the doors that serve the seats it closed tasks at are found
+/// together, so that the pass is decided whatever the number of keys.
+///
+/// Scenario: as above, over 40 keys.
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 40 ends as expired;
+/// - each second task is rung, once, in the order sent.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
+    let expired = expired_at(40);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 40]);
+    assert_eq!(expired.rung, expired.behind);
+}
+
+/// The same at 200 keys; and the pass at the deadline takes each task it closes out of the door's
+/// queue, so that the first bell after costs the store as much as at 4 keys.
+///
+/// Scenario: as above, over 200 keys, and over 4.
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 200 ends as expired;
+/// - each second task is rung, once, in the order sent;
+/// - the first bell after costs as many reads at a head, and of a fact by its id, as at 4 keys.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_two_hundred_keys_leaves_the_door_draining() {
+    let expired = expired_at(200);
+    let few = expired_at(4);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 200]);
+    assert_eq!(expired.rung, expired.behind);
+    assert_eq!(expired.after, few.after);
 }

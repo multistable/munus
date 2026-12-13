@@ -3,26 +3,48 @@
 //! task due to be handed at it falls due when another live door that serves its seat may hand it,
 //! where one does, and else at its own clock alone, so that nothing waits due at a time already
 //! past behind a door that has gone (§8.2, step 10). The tasks are found by one read, by overlap of
-//! regions; a task the ending returns to its seat is the returning step's own.
+//! regions; a task the ending returns to its seat is the returning step's own. The door's queue
+//! goes with it ([`emptied`]), so that a door that hands no more falls due no more.
 
 use alloc::vec::Vec;
 
 use crate::saying::task;
 use crate::seats::door;
 use crate::shape::ask::{Round, Stop, kind};
+use crate::shape::hand::Hands;
 use crate::shape::ledger::{Id, Time};
 use crate::shape::seats::{Hold, Holder, Live, Seat};
 use crate::shape::task::Task;
 
 /// Names the reads that the end of `live` rests on, where it is a registration: its door, and
-/// what waits under its region.
+/// what waits under its region and the door's hands.
 pub fn reads(live: &Live, round: &mut Round<'_>) {
     if !registrant(&live.holder) {
         return;
     }
     if let Some(Some(_)) = round.read::<kind::Door>(live.id.clone()) {
         round.read::<kind::Under>(live.region.clone());
+        round.read::<kind::Hands>(live.id.clone());
     }
+}
+
+/// Returns the hands of the door of `live`, a registration whose end the step records, with its
+/// queue emptied, where it queued a task: a door that hands no more keeps no queue, and falls due
+/// no more but where a hand it made is outstanding.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the door or its hands are not known.
+pub fn emptied(live: &Live, round: &mut Round<'_>) -> Result<Option<(Id, Hands)>, Stop> {
+    if !registrant(&live.holder) || round.need::<kind::Door>(live.id.clone())?.is_none() {
+        return Ok(None);
+    }
+    let mut hands = round.need::<kind::Hands>(live.id.clone())?.clone();
+    if hands.queue.is_empty() {
+        return Ok(None);
+    }
+    hands.queue.clear();
+    Ok(Some((live.id.clone(), hands)))
 }
 
 /// Returns each task waiting under the region of `live`, a registration whose end the step

@@ -5,7 +5,9 @@
 //! joined it again meanwhile.
 
 use kernel::acts::{Canceling, Releasing, Stated};
+use kernel::project::{Seen, Thing};
 use kernel::saying::send::Send;
+use kernel::saying::task::Position;
 use kernel::seats::door::RETRY;
 use kernel::shape::hand::{Outstanding, Reply};
 use kernel::shape::ledger::{Id, Time};
@@ -144,4 +146,51 @@ fn a_key_whose_hand_ran_out_rejoins_the_queue_in_its_place() {
     }
 
     assert_eq!(rung, [0, 1, 2, 0, 3].map(|n| tasks[n].clone()));
+}
+
+/// A task set aside at the line of releases while its door's queue holds it leaves the queue, and
+/// is never served as ready: the next task at its key is served in its place.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends one task to each
+/// of `run/k0` to `run/k3`, then a second to `run/k1`; the courier rings the first, so that the
+/// door is busy and the task at `run/k1` waits first there, queued; the runtime gives that task
+/// back twelve times, the twelfth meeting the line of releases, which sets it aside; then the door
+/// says `taken` to each bell, and the courier passes, at 0, until a pass rings nothing (§4.5;
+/// §8.4, rule 4).
+///
+/// Expected behavior:
+/// - the task given back is set aside, and never rung;
+/// - the bells ring the tasks at `run/k0`, `run/k2` and `run/k3`, then the second at `run/k1`.
+#[test]
+fn a_task_set_aside_is_never_served_as_ready() {
+    let (mut world, registration) = door_world("served-aside", 1);
+    let mut tasks: Vec<Id> = (0..4)
+        .map(|n| sent(&mut world, &format!("run/k{n}"), &format!("work {n}"), None))
+        .collect();
+    tasks.push(sent(&mut world, "run/k1", "more", None));
+    let mut rung = Vec::new();
+
+    let first = next(&world, 0).expect("a first bell");
+    for _ in 0..12 {
+        let release = Stated::Release(Releasing::Task(tasks[1].clone()));
+        world.act("runtime", Some(at("run/k1")), release).unwrap();
+    }
+    let aside = position(&world, &tasks[1]);
+    reply(&world, &registration, &first, Reply::Taken);
+    rung.push(first.task);
+    while let Some(bell) = next(&world, 0) {
+        reply(&world, &registration, &bell, Reply::Taken);
+        rung.push(bell.task);
+    }
+
+    assert_eq!(aside, Position::SetAside);
+    assert_eq!(rung, [0, 2, 3, 4].map(|n| tasks[n].clone()));
+}
+
+/// Where the task `id` stands, as ana, its sender, reads it.
+fn position(world: &World, id: &Id) -> Position {
+    match world.read("ana", at("ana"), Thing::Task(id.clone())) {
+        Ok(Seen::Task { position, .. }) => position,
+        other => panic!("the task did not read: {other:?}"),
+    }
 }
