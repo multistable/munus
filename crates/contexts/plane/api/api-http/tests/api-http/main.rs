@@ -2,7 +2,7 @@
 //! The HTTP API's tests, each against a server on the loopback address over a scripted machine,
 //! which answers fixed values of the wire through `Speak`, called with the standard library's
 //! sockets byte for byte: each route and its answer; who calls, its host, its token and its
-//! principal; each problem, its status against its line's; the bounds on a caller; a stop; and a
+//! principal; the identity seam, the principal it names and its refusals, and production's hosts; each problem, its status against its line's; the bounds on a caller; a stop; and a
 //! wait, its length, its caller leaving, and the waits' share of the connections; and the held
 //! clock's route.
 
@@ -16,6 +16,8 @@ mod clock;
 mod problems;
 #[cfg(test)]
 mod routes;
+#[cfg(test)]
+mod seam;
 #[cfg(test)]
 mod served;
 #[cfg(test)]

@@ -119,7 +119,7 @@ fn a_start_at_a_port_that_is_taken_prints_its_one_refusal() {
     assert_eq!(status.and_then(|status| status.code()), Some(1));
     assert_eq!(
         second.err(),
-        "note: `munus serve` did not start: another program listens at the port that `--port` names on 127.0.0.1: stop it, or name another port with `--port`, `0` for one the system chooses.\n"
+        "note: `munus serve` did not start: another program listens at the port that the start names, on the address it listens on: stop it, or name another port with `--port`, `0` for one the system chooses.\n"
     );
 }
 

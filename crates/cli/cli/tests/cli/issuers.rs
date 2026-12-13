@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The issuers a server trusts, through `serve` and `config check` alike: production starts with an
+//! issuer and is refused without one; each rule of `identity.issuers` refuses its case naming the
+//! change; and a production start's result says its issuers and no token.
+
+use serde_json::{Value, json};
+
+use crate::config::{answered, fresh, tree};
+use crate::planted::Failed;
+
+/// The platform's issuer, as a file names it.
+const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n";
+
+/// An EKS cluster's issuer, as a file names it.
+const CLUSTER: &str = "[[identity.issuers]]\nissuer = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE\"\njwks = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys\"\naudience = \"munus\"\nprefix = \"eks\"\n";
+
+/// A production start in a directory of the case's folder, before its identity, its owner a
+/// principal that the platform's tokens name.
+const PRODUCTION: &str = "mode = \"production\"\nowner = \"cs:operator:7\"\n[store]\nkind = \"directory\"\ndata = \"{data}\"\n";
+
+/// The owner that the production start names.
+const OWNER: &str = "owner = \"cs:operator:7\"\n";
+
+/// Returns `PLATFORM` with `from` written as `to`.
+fn platform(from: &str, to: &str) -> String {
+    PLATFORM.replace(from, to)
+}
+
+/// Returns the verdict of an answer: `passed`, or the refused setting, its source and a word of
+/// its change, where it holds `word`.
+fn verdict(answer: &Value, word: &str) -> String {
+    if answer.get("ok") == Some(&Value::Bool(true)) {
+        return "passed".to_owned();
+    }
+    let at = |pointer: &str| {
+        (answer.pointer(pointer).and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let change = at("/error/details/change");
+    format!(
+        "{} {} from {}{}",
+        at("/error/reason"),
+        at("/error/details/setting"),
+        at("/error/details/source"),
+        if change.contains(word) {
+            ""
+        } else {
+            ", another change"
+        }
+    )
+}
+
+/// A case: its name, its settings file, its variables, a word of the change it is refused with,
+/// and its verdict.
+type Case = (
+    &'static str,
+    String,
+    Vec<(&'static str, &'static str)>,
+    &'static str,
+    &'static str,
+);
+
+/// The identity of `oidc`, as a file names it.
+const OIDC: &str = "[identity]\nkind = \"oidc\"\n";
+
+/// Returns the cases that pass: production with the platform's issuer, with it and a cluster's,
+/// development with keys on the loopback in `http`, and production with the issuers in a variable.
+fn passing() -> Vec<Case> {
+    let wide = format!("{PRODUCTION}{OIDC}");
+    let local = platform("https://api.example", "http://127.0.0.1:8080");
+    let variable = r#"[{"issuer":"reveal-platform","jwks":"https://api.example/auth/jwks.json","audience":"munus-dev","prefix":"cs"}]"#;
+    vec![
+        (
+            "platform",
+            format!("{wide}{PLATFORM}"),
+            vec![],
+            "",
+            "passed",
+        ),
+        (
+            "both",
+            format!("{wide}{PLATFORM}{CLUSTER}"),
+            vec![],
+            "",
+            "passed",
+        ),
+        (
+            "loopback",
+            format!("{OWNER}{OIDC}{local}"),
+            vec![],
+            "",
+            "passed",
+        ),
+        (
+            "variable",
+            wide,
+            vec![("MUNUS_IDENTITY_ISSUERS", variable)],
+            "",
+            "passed",
+        ),
+    ]
+}
+
+/// Returns the cases each rule refuses, in the order of the test's scenario, each with a word of
+/// its change.
+fn refusing() -> Vec<Case> {
+    let wide = format!("{PRODUCTION}{OIDC}");
+    let file = "settings_refused identity.issuers from file";
+    let changed = |name, text: String, word| (name, format!("{wide}{text}"), vec![], word, file);
+    let other = CLUSTER.replace("\"eks\"", "\"cs\"");
+    vec![
+        (
+            "development",
+            PRODUCTION.to_owned(),
+            vec![],
+            "`oidc`",
+            "settings_refused identity.kind from default",
+        ),
+        (
+            "none",
+            wide.clone(),
+            vec![],
+            "Name the issuers",
+            "settings_refused identity.issuers from default",
+        ),
+        (
+            "unread",
+            PLATFORM.to_owned(),
+            vec![],
+            "reads no issuer",
+            file,
+        ),
+        changed(
+            "prefix",
+            format!("{PLATFORM}{other}"),
+            "`cs` is given twice",
+        ),
+        changed(
+            "twice",
+            format!("{PLATFORM}{}", platform("\"cs\"", "\"cs2\"")),
+            "`reveal-platform` is named twice",
+        ),
+        changed(
+            "plain",
+            platform("https://api.example", "http://api.example"),
+            "in `https`",
+        ),
+        changed(
+            "user",
+            platform("https://api", "https://reader@api"),
+            "no user or password",
+        ),
+        changed(
+            "nowhere",
+            platform("https://api.example/auth/jwks.json", "jwks"),
+            "in `https`",
+        ),
+        changed("capitals", platform("\"cs\"", "\"CS\""), "lowercase letter"),
+        changed("colon", platform("\"cs\"", "\"c:s\""), "lowercase letter"),
+        changed(
+            "algorithms",
+            format!("{PLATFORM}algorithms = \"HS256\"\n"),
+            "each of `issuer`, `jwks`, `audience` and `prefix`",
+        ),
+    ]
+}
+
+/// Returns the cases of the owner under `oidc`: the default `owner`, which no token names; `cs:`,
+/// with no subject; and `eks:operator:7`, under no issuer the file names.
+fn owners() -> Vec<Case> {
+    let unowned = format!("{}{OIDC}{PLATFORM}", PRODUCTION.replace(OWNER, ""));
+    let owned = |owner: &str| unowned.replacen('\n', &format!("\nowner = \"{owner}\"\n"), 1);
+    let file = "settings_refused owner from file";
+    vec![
+        (
+            "unowned",
+            unowned.clone(),
+            vec![],
+            "under `cs:`",
+            "settings_refused owner from default",
+        ),
+        ("subjectless", owned("cs:"), vec![], "under `cs:`", file),
+        (
+            "elsewhere",
+            owned("eks:operator:7"),
+            vec![],
+            "under `cs:`",
+            file,
+        ),
+    ]
+}
+
+/// Each rule of the issuers refuses its case, through `serve` and `config check` alike, naming the
+/// setting, its source and its change; production starts once an issuer is named.
+///
+/// Scenario: in a folder of its own, each case's file and variables, then `munus serve --config
+/// munus.toml` and `munus config check --config munus.toml`. The cases: production with
+/// the platform's issuer; with it and a cluster's; development with an issuer's keys on the
+/// loopback in `http`; production with the issuers in `MUNUS_IDENTITY_ISSUERS`; production with
+/// development's identity; `oidc` naming no issuer; development's identity naming one; two issuers
+/// of one prefix; one issuer named twice; keys in `http` on another machine; keys at an address
+/// with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
+/// key no issuer takes; and with `oidc`, an owner that is the default, `cs:`, and `eks:operator:7`.
+///
+/// Expected behavior:
+/// - the two verdicts of each case are the same;
+/// - the first four pass;
+/// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
+///   then from `file` six times, each with its own change; then from `file` three times, as no
+///   value of the kind the setting takes; then `owner` from `default`, then from `file` twice, each
+///   naming the prefix `cs:` it must be under.
+#[test]
+fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() -> Result<(), Failed>
+{
+    let cases: Vec<Case> = (passing().into_iter())
+        .chain(refusing())
+        .chain(owners())
+        .collect();
+    let mut verdicts = Vec::new();
+    for (name, text, variables, word, _) in &cases {
+        let folder = fresh(&format!("issuers-{name}"))?;
+        let data = folder.join("kept").to_string_lossy().into_owned();
+        std::fs::write(folder.join("munus.toml"), text.replace("{data}", &data))?;
+        let tree = tree(&folder, variables)?;
+        let served = verdict(
+            &answered(&tree, &["serve", "--config", "munus.toml"])?,
+            word,
+        );
+        let checked = verdict(
+            &answered(&tree, &["config", "check", "--config", "munus.toml"])?,
+            word,
+        );
+        assert_eq!(served, checked, "{name}");
+        verdicts.push(served);
+    }
+
+    let expected: Vec<&str> = cases.iter().map(|(_, _, _, _, verdict)| *verdict).collect();
+    assert_eq!(verdicts, expected);
+    Ok(())
+}
+
+/// A production start with an issuer gives, as its result, its mode, its address and its issuers,
+/// and no token, though its directory keeps one, whose file's lock orders the starts on it.
+///
+/// Scenario: a file of production listening on `0.0.0.0` at a port the system chooses, a store in
+/// a directory of the case's folder, and the platform's issuer; then `munus serve --config
+/// munus.toml`, whose run makes the start and serves nothing.
+///
+/// Expected behavior:
+/// - its result's start is, whole: the mode `production`, the API at `http://0.0.0.0:0`, the space
+///   `dev`, the owner `cs:operator:7`, the storage `directory` at the data given, the clock `system`, and
+///   the issuer as the file names it;
+/// - the directory keeps a `token`, which the result does not name.
+#[test]
+fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
+    let folder = fresh("issuers-start")?;
+    let data = folder.join("kept").to_string_lossy().into_owned();
+    let text = format!("{PRODUCTION}[listen]\nport = 0\n[identity]\nkind = \"oidc\"\n{PLATFORM}");
+    std::fs::write(folder.join("munus.toml"), text.replace("{data}", &data))?;
+    let tree = tree(&folder, &[])?;
+
+    let started = answered(&tree, &["serve", "--config", "munus.toml"])?;
+
+    assert_eq!(
+        started["result"]["serve"],
+        json!({
+            "mode": "production",
+            "api": "http://0.0.0.0:0",
+            "space": "dev",
+            "owner": "cs:operator:7",
+            "storage": "directory",
+            "data": data,
+            "clock": "system",
+            "issuers": [{
+                "issuer": "reveal-platform",
+                "jwks": "https://api.example/auth/jwks.json",
+                "audience": "munus-dev",
+                "prefix": "cs",
+            }],
+        }),
+        "{started}"
+    );
+    let kept = std::fs::read_to_string(folder.join("kept/token"))?;
+    assert!(!started.to_string().contains(kept.trim_end()), "{started}");
+    Ok(())
+}

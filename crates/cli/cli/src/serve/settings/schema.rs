@@ -120,7 +120,10 @@ The file is read strictly: a key that no setting names, or a value of another ki
 
 - development listens on `127.0.0.1` alone;
 - a store in a directory names it, and a store in memory names none;
-- production takes no held clock, no store in memory, and no development identity. This version builds none of what production needs, so every production start is refused.
+- production takes no held clock, no store in memory, and no development identity: its identity is `oidc`;
+- `oidc` names its issuers, and development's identity names none; no two issuers share a prefix or an `iss`; each issuer's keys are read over `https`, or `http` on `127.0.0.1` or `localhost`; and with `oidc` the owner is a principal an issuer's token names, `<prefix>:<sub>`.
+
+With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. The keys are read through no proxy, whatever the environment says. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
 
 Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
 
@@ -145,5 +148,31 @@ kind = \"memory\"
 
 [identity]
 kind = \"development\"
+```
+
+A file of production, trusting two issuers, one whose `iss` is no address, its owner a principal that the first's tokens name:
+
+```toml
+mode = \"production\"
+owner = \"app:operator:7\"
+
+[store]
+kind = \"directory\"
+data = \"/var/lib/munus\"
+
+[identity]
+kind = \"oidc\"
+
+[[identity.issuers]]
+issuer = \"platform\"
+jwks = \"https://platform.example/auth/jwks.json\"
+audience = \"munus-prod\"
+prefix = \"app\"
+
+[[identity.issuers]]
+issuer = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE\"
+jwks = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys\"
+audience = \"munus\"
+prefix = \"eks\"
 ```
 ";

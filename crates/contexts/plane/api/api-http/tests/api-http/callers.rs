@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use munus_api_http::Token;
+use machine::Development;
 use wire::{Open, Reason};
 
 use crate::routes::{ACT, READ, a_seat, answering};
@@ -107,7 +107,7 @@ fn the_token_is_in_no_answer_and_no_debug() {
     ];
 
     let answers: Vec<_> = calls.iter().map(Call::send).collect();
-    let debug = format!("{:?}", Token::new(TOKEN));
+    let debug = format!("{:?}", Development::new(TOKEN));
 
     let mut seen = String::new();
     for answer in &answers {
@@ -115,7 +115,7 @@ fn the_token_is_in_no_answer_and_no_debug() {
     }
     assert!(!seen.contains(TOKEN), "{seen}");
     assert!(!seen.contains(TOKEN.trim_start_matches("dev_")), "{seen}");
-    assert_eq!(debug, "Token(…)");
+    assert_eq!(debug, "Development(…)");
 }
 
 /// A call that names another host than the loopback's is refused `foreign_host`, 421, before its

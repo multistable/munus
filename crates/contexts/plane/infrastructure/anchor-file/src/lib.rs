@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.
+//! The anchor as a file: the store port's anchor in one file outside what a backup restores, written whole.
 //!
 //! [`FileAnchor`] keeps what the port's [`store::Anchor`] holds in one file, at a path its host
 //! gives, which must lie outside whatever copies the store's files: the anchor cannot see where a

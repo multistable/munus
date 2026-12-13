@@ -20,6 +20,9 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 workspace = true
 
 [dependencies]
+# The identity seam's port, whose types the machine gives the edge: an `api`
+# crate imports the application alone.
+identity.workspace = true
 kernel.workspace = true
 store.workspace = true
 # The published language, which the machine reads an act in and answers it in.

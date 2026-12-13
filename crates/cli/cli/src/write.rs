@@ -155,7 +155,8 @@ fn answered(
     clock: &dyn Clock,
     streams: &mut Streams<'_>,
 ) -> Result<Answered, u8> {
-    tree.and_then(|tree| answer(tree, words, settings, clock))
+    (tree.clone())
+        .and_then(|tree| answer(tree, words, settings, clock))
         .map_err(|fault| faulted(tree, words, settings, streams, fault))
 }
 
@@ -164,7 +165,7 @@ fn printed(answered: &Answered, streams: &mut Streams<'_>) -> u8 {
     match print(answered, streams) {
         Ok(()) => answered.output().exit_class().number(),
         Err(fault) => {
-            note(streams, fault);
+            note(streams, &fault);
             ExitClass::Generic.number()
         }
     }
@@ -180,17 +181,16 @@ fn faulted(
     streams: &mut Streams<'_>,
     fault: Error,
 ) -> u8 {
-    let refusal = fault.refusal();
-    let lead = if refusal.is_some() {
+    let lead = if fault.clone().refusal().is_some() {
         UNSTARTED
     } else {
         FAULTED
     };
-    noted(streams, lead, fault);
-    match refused(tree, words, settings, refusal) {
+    noted(streams, lead, &fault);
+    match refused(tree, words, settings, fault.refusal()) {
         Ok(answered) => printed(&answered, streams),
         Err(also) => {
-            note(streams, also);
+            note(streams, &also);
             ExitClass::Generic.number()
         }
     }
@@ -208,7 +208,7 @@ fn served(
     (server, out): (&dyn Server, (Box<dyn Write + Send>, Colour)),
     streams: &mut Streams<'_>,
 ) -> u8 {
-    let answered = match answered(tree, words, settings, clock, streams) {
+    let answered = match answered(tree.clone(), words, settings, clock, streams) {
         Ok(answered) => answered,
         Err(status) => return status,
     };
@@ -233,7 +233,7 @@ fn served(
         // stream, could wait on it as long, so the status alone says the log was cut.
         Err(Error::Unread) => ExitClass::Generic.number(),
         Err(fault) => {
-            note(streams, fault);
+            note(streams, &fault);
             ExitClass::Generic.number()
         }
     }
@@ -247,13 +247,13 @@ const FAULTED: &str = "`munus` stopped on a fault of its own";
 const UNSTARTED: &str = "`munus serve` did not start";
 
 /// Writes the note of `fault`, a fault of the program, on standard error.
-fn note(streams: &mut Streams<'_>, fault: Error) {
+fn note(streams: &mut Streams<'_>, fault: &Error) {
     noted(streams, FAULTED, fault);
 }
 
 /// Writes `lead`, then the text of `fault`, as one note on standard error; a note that cannot be
 /// written has no reader left.
-fn noted(streams: &mut Streams<'_>, lead: &str, fault: Error) {
+fn noted(streams: &mut Streams<'_>, lead: &str, fault: &Error) {
     let _ = writeln!(streams.stderr.0, "note: {lead}: {fault}.");
 }
 
@@ -326,7 +326,7 @@ pub fn main(
     let tree = tree_in(World::system());
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
-        tree.as_ref().map_err(|fault| *fault),
+        tree.as_ref().map_err(Clone::clone),
         (&words, &settings, clock),
         (server, (out, stdout_colour)),
         &mut streams,

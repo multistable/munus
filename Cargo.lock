@@ -429,7 +429,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1192,6 +1192,7 @@ dependencies = [
  "munus-api-http",
  "munus-cli",
  "munus-client",
+ "munus-identity-oidc",
  "munus-kernel",
  "munus-kit",
  "munus-machine",
@@ -1232,7 +1233,6 @@ dependencies = [
  "munus-machine",
  "munus-wire",
  "serde_json",
- "subtle",
  "tokio",
 ]
 
@@ -1245,6 +1245,7 @@ dependencies = [
  "munus-wire",
  "serde_json",
  "toml",
+ "url",
 ]
 
 [[package]]
@@ -1255,6 +1256,25 @@ dependencies = [
  "hyper-util",
  "munus-wire",
  "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "munus-identity"
+version = "0.0.2"
+dependencies = [
+ "subtle",
+]
+
+[[package]]
+name = "munus-identity-oidc"
+version = "0.0.2"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "munus-identity",
+ "reqwest",
  "serde_json",
  "tokio",
 ]
@@ -1274,6 +1294,7 @@ dependencies = [
 name = "munus-machine"
 version = "0.0.2"
 dependencies = [
+ "munus-identity",
  "munus-kernel",
  "munus-store",
  "munus-store-embedded",

@@ -6,7 +6,6 @@
 use super::Reason;
 use crate::Code;
 
-/// The keys of a reason's details, read from the reason.
 /// The keys that `settings_refused` declares: the setting, where its value came from, and the
 /// change it needs.
 const SETTINGS_REFUSED: &[(&str, &str)] = &[
@@ -21,6 +20,19 @@ const SETTINGS_REFUSED: &[(&str, &str)] = &[
     ("change", "The change that the setting needs."),
 ];
 
+/// The key that `token_refused` declares: the check the token failed, never the token.
+const TOKEN_REFUSED: &[(&str, &str)] = &[(
+    "check",
+    "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued` or `principal`.",
+)];
+
+/// The key that `keys_unavailable` declares: the issuer whose keys could not be read.
+const KEYS_UNAVAILABLE: &[(&str, &str)] = &[(
+    "issuer",
+    "The `iss` of the issuer whose keys could not be read, as the server's settings name it.",
+)];
+
+/// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
     ///
@@ -45,7 +57,11 @@ impl Reason {
             Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace | Self::NoSession => {
                 Code::NotFound
             }
-            Self::TimedOut | Self::Unavailable | Self::Busy | Self::Unsure => Code::Transient,
+            Self::TimedOut
+            | Self::Unavailable
+            | Self::Busy
+            | Self::Unsure
+            | Self::KeysUnavailable => Code::Transient,
             Self::InternalError
             | Self::NotBuilt
             | Self::PortTaken
@@ -56,7 +72,7 @@ impl Reason {
             | Self::TokenUnreadable
             | Self::KeyUnusable
             | Self::SettingsRefused => Code::Generic,
-            Self::Unauthenticated => Code::Unauthenticated,
+            Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
             Self::TooLarge | Self::Malformed => Code::InvalidInput,
             Self::IdConflict
             | Self::Pair
@@ -137,6 +153,8 @@ impl Reason {
                 "The key that the worktree's name gives, at which no session can be kept.",
             )],
             Self::SettingsRefused => SETTINGS_REFUSED,
+            Self::TokenRefused => TOKEN_REFUSED,
+            Self::KeysUnavailable => KEYS_UNAVAILABLE,
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError

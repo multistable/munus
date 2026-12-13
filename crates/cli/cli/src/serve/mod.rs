@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The leaf `serve`: a development server's start, checked, with its token;
+//! The leaf `serve`: a server's start, checked, with its token or its issuers;
 //! what serves it, the program's [`Server`]; and the events that the server's
 //! log is made of.
 //!
 //! In development, a server listens on `127.0.0.1` alone: no option names
-//! another address, so [`LOOPBACK`] is the only one a start can hold, and a
-//! line that tries to name one is refused by the reader as an option the leaf
-//! does not take. It serves one space, which `--space` names once; a second
+//! another address, a line that tries to name one is refused by the reader as
+//! an option the leaf does not take, and the settings' check refuses any other
+//! that a file or a variable gives. In production it listens where
+//! `listen.address` says, and knows each call's principal from a token that an
+//! issuer of `identity.issuers` signed (`identity.kind = "oidc"`), which
+//! development may use too. It serves one space, which `--space` names once; a second
 //! `--space` is refused as a form the leaf does not take. The port is 7117
 //! unless `--port` gives another, and `0` lets the system choose one. The
 //! clock is the system's, or, with `--clock held`, one that only a call moves,
-//! which development alone allows, and development is the only mode there is.
+//! which development alone allows.
 //!
-//! The leaf's run reads the start from what the line gives and makes its
-//! development token ([`Token`]): with `--data`, a directory of
+//! The leaf's run reads the start from its settings and, with development's
+//! identity, makes its development token ([`Token`]): with `--data`, a directory of
 //! up to [`DIRECTORY`] characters, the token kept in that directory,
 //! made and kept there whole with the mode `0600` when it has none, and
 //! reused only from a directory and a file that the start's user owns and
@@ -55,7 +58,7 @@ pub use event::{Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
-pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
+pub use start::{Clock, Identity, LOOPBACK, PORT, Serve, Storage};
 pub(crate) use start::{OWNER, SPACE};
 pub use token::Token;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
@@ -107,7 +110,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Serves one space on `127.0.0.1` until `SIGINT` or `SIGTERM`, its settings read from `--config`, `MUNUS_*` and the line; `--data` keeps its token and what it serves.",
+            "Serves one space until `SIGINT` or `SIGTERM`, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps what it serves.",
         )?,
         Text::new(&format!("munus serve {OPTIONS}"))?,
         Effect::Read,
@@ -148,7 +151,7 @@ pub(crate) fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "mode": {
-                "description": "`development`, on this machine alone, or `production`, which this version refuses at every start.",
+                "description": "`development`, on this machine alone, or `production`, which listens where `listen.address` says and knows a call's principal by an issuer's token alone.",
                 "type": "string",
                 "enum": MODES,
                 "default": Mode::Development.word()
@@ -160,7 +163,7 @@ pub(crate) fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "port": {
-                "description": "The port on `127.0.0.1`, the one address served; `0` lets the system choose one.",
+                "description": "The port listened on, on `127.0.0.1` in development; `0` lets the system choose one.",
                 "type": "integer",
                 "minimum": 0,
                 "maximum": u16::MAX,
@@ -235,8 +238,8 @@ pub(crate) fn layered(world: &World, args: &Map<String, Value>) -> Result<Settin
 }
 
 /// Returns the start that `answered` gives where it is the leaf's own result: its arguments, and
-/// the token its run made or kept, as the result carries it. None for any other answer: another
-/// leaf's, a refusal, or the leaf's help.
+/// the token its run made or kept where its identity is development's, or its issuers, as the
+/// result carries them. None for any other answer: another leaf's, a refusal, or the leaf's help.
 ///
 /// # Errors
 ///
@@ -255,10 +258,10 @@ pub(crate) fn started(answered: &Answered) -> Result<Option<Serve>, Error> {
     let Some(start) = result.get("serve") else {
         return Ok(None);
     };
-    let Some(token) = start.get("token") else {
-        return Ok(None);
+    let token = match start.get("token") {
+        Some(token) => Some(token.as_str().and_then(Token::read).ok_or(Error::Json)?),
+        None => None,
     };
-    let token = token.as_str().and_then(Token::read).ok_or(Error::Json)?;
     Serve::shown(start, token).map(Some)
 }
 
