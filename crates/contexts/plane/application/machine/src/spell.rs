@@ -56,11 +56,27 @@ pub struct NotSpelled(pub &'static str);
 /// do not open as the spelling writes them, which a full read then refuses.
 #[must_use]
 pub fn kind(bytes: &[u8]) -> Option<&str> {
+    opened(bytes).map(|(kind, _)| kind)
+}
+
+/// Returns the case of the value `bytes` hold, where the value is one of a sum's cases, as the
+/// spelling writes it right after its kind, without reading the value: what a read by overlap of
+/// regions that keeps the tasks of one position, among those waiting or gated within a region,
+/// sorts by first. None where the bytes do not open as the spelling writes a case.
+#[must_use]
+pub fn case(bytes: &[u8]) -> Option<&str> {
+    let (_, rest) = opened(bytes)?;
+    let rest = rest.strip_prefix(":{\"")?;
+    rest.split_once('"').map(|(case, _)| case)
+}
+
+/// Returns the kind the spelling writes right after its number in `bytes`, and what follows it.
+fn opened(bytes: &[u8]) -> Option<(&str, &str)> {
     let text = std::str::from_utf8(bytes).ok()?;
     let rest = text.strip_prefix("{\"spelling\":")?;
     let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
     let rest = rest.strip_prefix(",\"")?;
-    rest.split_once('"').map(|(kind, _)| kind)
+    rest.split_once('"')
 }
 
 /// Returns each hold the rows `written` hold, read back, where a read by overlap of regions found
@@ -141,7 +157,15 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
 ///
 /// An [`Unread`] where the bytes are no fact of a spelled kind in the spelling [`SPELLING`].
 pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
-    let object = object(bytes)?;
+    fact_in(&object(bytes)?)
+}
+
+/// Reads a fact back from the object [`fact`] wrote, once read from its bytes ([`object`]).
+///
+/// # Errors
+///
+/// An [`Unread`] where the object holds no fact of a spelled kind.
+pub(crate) fn fact_in(object: &Map<String, Value>) -> Result<Fact, Unread> {
     if let Some(role) = object.get("role") {
         return Spelling::get(role).map(Fact::Role);
     }

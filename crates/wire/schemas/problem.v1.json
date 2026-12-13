@@ -1345,6 +1345,36 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "store_untrusted"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "cause"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -1643,6 +1673,11 @@
           "type": "string",
           "const": "superseded",
           "description": "The take presents an incarnation of its registration that a new start has replaced."
+        },
+        {
+          "type": "string",
+          "const": "store_untrusted",
+          "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

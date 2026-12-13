@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: Apache-2.0
+//! TLS: what the address says of it, and how a connection verifies its server.
+//!
+//! The address names TLS as libpq does, in its query: `sslmode=verify-full`, with `sslrootcert`
+//! naming a PEM bundle of CA certificates; or `sslmode=disable`, or no `sslmode`, for none. The
+//! store speaks TLS as `verify-full` alone: the server's certificate chain is verified against the
+//! bundle's own certificates, the only roots, never the system's or any built in, and its name
+//! against the host the address names. A weaker mode (`allow`, `prefer`, `require`, `verify-ca`),
+//! `verify-full` with no bundle, the bundle `system`, and TLS named in the address's other form,
+//! `key=value`, are each refused, since each would trust a server that the store cannot check as
+//! `verify-full` does.
+//!
+//! A connection with TLS asks for it and requires it: a server that speaks none is refused, never
+//! spoken to in plain. The handshake is rustls's, through the provider the workspace already
+//! builds, aws-lc-rs. Channel binding is not offered: SCRAM is spoken without it.
+
+use std::fmt;
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+
+use percent_encoding::percent_decode_str;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::{ClientConfig, RootCertStore};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
+use tokio_postgres::{Config, Socket};
+use tokio_rustls::TlsConnector;
+
+use crate::unopened::Unopened;
+
+/// What a connection speaks to its server over.
+#[derive(Clone)]
+pub(crate) enum Transport {
+    /// No TLS, as the address names none, or names `sslmode=disable`.
+    Plain,
+    /// TLS, required, the server verified as `verify-full` against the bundle's roots alone.
+    Verified(Verifying),
+}
+
+impl fmt::Debug for Transport {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Plain => formatter.write_str("Plain"),
+            Self::Verified(verifying) => {
+                write!(formatter, "Verified({})", verifying.bundle)
+            }
+        }
+    }
+}
+
+/// The TLS of a connection that verifies its server: rustls's configuration, its roots the
+/// bundle's alone, and the bundle's path, which a refusal names.
+#[derive(Clone)]
+pub(crate) struct Verifying {
+    /// rustls's configuration of a client.
+    config: Arc<ClientConfig>,
+    /// The bundle's path, as the address names it.
+    pub(crate) bundle: String,
+}
+
+/// Returns the address `url` with its TLS read out of it, as the driver reads an address, and
+/// what a connection speaks over.
+///
+/// # Errors
+///
+/// [`Unopened::Address`] where the address names TLS the store does not speak: a mode but
+/// `verify-full` or `disable`, `verify-full` with no bundle, the bundle `system`, or TLS in the
+/// form `key=value`; [`Unopened::Roots`] where the bundle cannot be read or holds no certificate;
+/// [`Unopened::Store`] where the driver refuses the rest of the address.
+pub(crate) fn read(url: &str) -> Result<(Config, Transport), Unopened> {
+    let (rest, mode, bundle) = split(url)?;
+    let mut config: Config = rest
+        .parse()
+        .map_err(|failure| Unopened::Store(crate::fault::fault(failure)))?;
+    let transport = match (mode.as_deref(), bundle) {
+        (None | Some("disable"), None) => Transport::Plain,
+        (None | Some("disable"), Some(_)) => {
+            return Err(address(
+                "the address names `sslrootcert` with no TLS: name `sslmode=verify-full` beside it, so that the server is verified against that bundle",
+            ));
+        }
+        (Some("verify-full"), Some(bundle)) if bundle == "system" => {
+            return Err(address(
+                "the address names `sslrootcert=system`, the system's roots, and the store trusts the roots of the CA bundle it is given alone: name that bundle's path",
+            ));
+        }
+        (Some("verify-full"), Some(bundle)) => {
+            let pem = std::fs::read(&bundle).map_err(|failure| Unopened::Roots {
+                bundle: bundle.clone(),
+                why: failure.to_string(),
+            })?;
+            config.ssl_mode(tokio_postgres::config::SslMode::Require);
+            Transport::Verified(Verifying::of(&pem, bundle)?)
+        }
+        (Some("verify-full"), None) => {
+            return Err(address(
+                "the address names `sslmode=verify-full` with no `sslrootcert`: name the CA bundle the server's certificate is verified against",
+            ));
+        }
+        (Some(mode), _) => {
+            return Err(address(&format!(
+                "the address names `sslmode={mode}`, and the store speaks TLS as `verify-full` alone, which verifies the server's certificate chain and its name: name `sslmode=verify-full`, with the server's CA bundle in `sslrootcert`"
+            )));
+        }
+    };
+    Ok((config, transport))
+}
+
+/// Returns the refusal of an address that names TLS the store does not speak, for `why`.
+fn address(why: &str) -> Unopened {
+    Unopened::Address {
+        why: why.to_owned(),
+    }
+}
+
+/// Returns `url` without its `sslmode` and `sslrootcert`, and their values, decoded: read from the
+/// query of an address of the form `postgresql://…`.
+fn split(url: &str) -> Result<(String, Option<String>, Option<String>), Unopened> {
+    let uri = url.starts_with("postgresql://") || url.starts_with("postgres://");
+    if !uri {
+        if url.contains("sslmode") || url.contains("sslrootcert") {
+            return Err(address(
+                "the address names TLS in the form `key=value`: name it in the form `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`",
+            ));
+        }
+        return Ok((url.to_owned(), None, None));
+    }
+    let Some((head, query)) = url.split_once('?') else {
+        return Ok((url.to_owned(), None, None));
+    };
+    let (mut mode, mut bundle, mut kept) = (None, None, Vec::new());
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let decoded = || percent_decode_str(value).decode_utf8_lossy().into_owned();
+        match key {
+            "sslmode" => mode = Some(decoded()),
+            "sslrootcert" => bundle = Some(decoded()),
+            _ => kept.push(pair),
+        }
+    }
+    let rest = if kept.is_empty() {
+        head.to_owned()
+    } else {
+        format!("{head}?{}", kept.join("&"))
+    };
+    Ok((rest, mode, bundle))
+}
+
+impl Verifying {
+    /// Returns the TLS that verifies a server against the certificates of the PEM bundle `pem`,
+    /// read from `bundle`, as its only roots.
+    ///
+    /// # Errors
+    ///
+    /// [`Unopened::Roots`] where the bundle holds no certificate, or one that is not read as one.
+    pub(crate) fn of(pem: &[u8], bundle: String) -> Result<Self, Unopened> {
+        let roots = roots(pem).map_err(|why| Unopened::Roots {
+            bundle: bundle.clone(),
+            why,
+        })?;
+        let config = ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(|failure| Unopened::Roots {
+            bundle: bundle.clone(),
+            why: failure.to_string(),
+        })?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        Ok(Self {
+            config: Arc::new(config),
+            bundle,
+        })
+    }
+}
+
+/// Returns the roots that the PEM bundle `pem` holds, its certificates and no other.
+///
+/// # Errors
+///
+/// Why, where the bundle holds no certificate, or one that is not read as one.
+pub(crate) fn roots(pem: &[u8]) -> Result<RootCertStore, String> {
+    let mut roots = RootCertStore::empty();
+    for certificate in CertificateDer::pem_slice_iter(pem) {
+        let certificate = certificate.map_err(|failure| failure.to_string())?;
+        roots
+            .add(certificate)
+            .map_err(|failure| failure.to_string())?;
+    }
+    if roots.is_empty() {
+        return Err("it holds no certificate".to_owned());
+    }
+    Ok(roots)
+}
+
+impl MakeTlsConnect<Socket> for Verifying {
+    type Stream = Stream;
+    type TlsConnect = Connecting;
+    type Error = io::Error;
+
+    fn make_tls_connect(&mut self, domain: &str) -> Result<Connecting, io::Error> {
+        let name = ServerName::try_from(domain.to_owned())
+            .map_err(|failure| io::Error::new(io::ErrorKind::InvalidInput, failure))?;
+        Ok(Connecting {
+            connector: TlsConnector::from(Arc::clone(&self.config)),
+            name,
+        })
+    }
+}
+
+/// One connection's handshake: the connector, and the name its server's certificate must hold.
+pub(crate) struct Connecting {
+    /// rustls's connector.
+    connector: TlsConnector,
+    /// The host the address names, which the certificate must be for.
+    name: ServerName<'static>,
+}
+
+impl TlsConnect<Socket> for Connecting {
+    type Stream = Stream;
+    type Error = io::Error;
+    type Future = Pin<Box<dyn Future<Output = io::Result<Stream>> + Send>>;
+
+    fn connect(self, socket: Socket) -> Self::Future {
+        Box::pin(async move {
+            let stream = self.connector.connect(self.name, socket).await?;
+            Ok(Stream(stream))
+        })
+    }
+}
+
+/// A connection's stream once its handshake verified the server.
+pub(crate) struct Stream(tokio_rustls::client::TlsStream<Socket>);
+
+impl AsyncRead for Stream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(context, buffer)
+    }
+}
+
+impl AsyncWrite for Stream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(context, bytes)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(context)
+    }
+}
+
+impl TlsStream for Stream {
+    fn channel_binding(&self) -> ChannelBinding {
+        ChannelBinding::none()
+    }
+}
+
+/// Returns why a connection that asked for TLS failed, where TLS is why: the server speaks none,
+/// or its certificate did not verify; none where the failure is another's.
+pub(crate) fn untrusted(failure: &tokio_postgres::Error) -> Option<String> {
+    let mut source = std::error::Error::source(failure);
+    while let Some(cause) = source {
+        // An error of input and output holds rustls's refusal as its own, which its `source`
+        // passes over: it is read through `get_ref`.
+        let held = (cause.downcast_ref::<io::Error>())
+            .and_then(io::Error::get_ref)
+            .and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        if let Some(rustls) = held.or_else(|| cause.downcast_ref::<rustls::Error>()) {
+            return Some(said(rustls));
+        }
+        if cause.to_string().contains("does not support TLS") {
+            return Some("the server speaks no TLS".to_owned());
+        }
+        source = cause.source();
+    }
+    None
+}
+
+/// Returns what rustls's refusal of a handshake means for the store, in words: its three causes
+/// that a person mends, and rustls's own words for any other.
+fn said(error: &rustls::Error) -> String {
+    use rustls::CertificateError::{
+        Expired, ExpiredContext, NotValidForName, NotValidForNameContext, NotValidYet,
+        NotValidYetContext, UnknownIssuer,
+    };
+    use rustls::Error::InvalidCertificate;
+    if matches!(error, InvalidCertificate(UnknownIssuer)) {
+        "its certificate chains to no certificate of the CA bundle".to_owned()
+    } else if matches!(
+        error,
+        InvalidCertificate(NotValidForName | NotValidForNameContext { .. })
+    ) {
+        "its certificate is not for the host the address names".to_owned()
+    } else if matches!(
+        error,
+        InvalidCertificate(
+            Expired | ExpiredContext { .. } | NotValidYet | NotValidYetContext { .. }
+        )
+    ) {
+        "its certificate is outside the time it is valid in".to_owned()
+    } else {
+        format!("its handshake failed: {error}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
+
+    use super::{Transport, read, roots};
+    use crate::unopened::Unopened;
+
+    /// Returns the PEM of a CA of its own.
+    fn authority() -> String {
+        let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params
+            .self_signed(&KeyPair::generate().unwrap())
+            .unwrap()
+            .pem()
+    }
+
+    /// The roots are the bundle's certificates, and no other: none of the system's, none built in.
+    ///
+    /// Scenario: a bundle of two CAs made by the test; then a bundle that holds text alone.
+    ///
+    /// Expected behavior:
+    /// - the first's roots are two, the bundle's;
+    /// - the second is refused, as holding no certificate.
+    #[test]
+    fn the_roots_are_the_bundle_s_certificates_alone() {
+        let bundle = format!("{}{}", authority(), authority());
+
+        assert_eq!(roots(bundle.as_bytes()).unwrap().len(), 2);
+        assert_eq!(
+            roots(b"no certificate here\n").err().as_deref(),
+            Some("it holds no certificate")
+        );
+    }
+
+    /// An address names TLS the store speaks, or is refused before any file is read: no
+    /// `sslmode`, or `disable`, is no TLS; a weaker mode, `verify-full` with no bundle, the
+    /// bundle `system`, a bundle with no TLS, and TLS in the form `key=value`, are each refused.
+    ///
+    /// Scenario: the address `postgresql://munus@127.0.0.1:5432/munus` with no query, with
+    /// `sslmode=disable` and `application_name=munus`, and then with each of: `sslmode=require`,
+    /// `sslmode=prefer`, `sslmode=verify-ca`, `sslmode=allow`, `sslmode=verify-full` alone,
+    /// `sslmode=verify-full&sslrootcert=system`, `sslrootcert=ca.pem` alone; and the address
+    /// `host=127.0.0.1 sslmode=verify-full`.
+    ///
+    /// Expected behavior:
+    /// - the first two are no TLS, the second keeping `application_name`;
+    /// - each other is `Unopened::Address`, its words naming, in order, `sslmode=require`,
+    ///   `sslmode=prefer`, `sslmode=verify-ca`, `sslmode=allow`, the missing `sslrootcert`,
+    ///   `sslrootcert=system`, `sslrootcert` with no TLS, and the form `key=value`.
+    #[test]
+    fn an_address_names_tls_the_store_speaks_or_is_refused() {
+        let at = "postgresql://munus@127.0.0.1:5432/munus";
+        let plain = |url: &str| matches!(read(url), Ok((_, Transport::Plain)));
+        let (kept, _) = read(&format!("{at}?sslmode=disable&application_name=munus")).unwrap();
+        let refused = [
+            ("?sslmode=require", "`sslmode=require`"),
+            ("?sslmode=prefer", "`sslmode=prefer`"),
+            ("?sslmode=verify-ca", "`sslmode=verify-ca`"),
+            ("?sslmode=allow", "`sslmode=allow`"),
+            ("?sslmode=verify-full", "no `sslrootcert`"),
+            (
+                "?sslmode=verify-full&sslrootcert=system",
+                "`sslrootcert=system`",
+            ),
+            ("?sslrootcert=ca.pem", "with no TLS"),
+        ];
+
+        assert!(plain(at));
+        assert_eq!(kept.get_application_name(), Some("munus"));
+        for (query, words) in refused {
+            let Err(Unopened::Address { why }) = read(&format!("{at}{query}")) else {
+                panic!("{query}");
+            };
+            assert!(why.contains(words), "{query}: {why}");
+        }
+        let Err(Unopened::Address { why }) = read("host=127.0.0.1 sslmode=verify-full") else {
+            panic!("key=value");
+        };
+        assert!(why.contains("key=value"), "{why}");
+    }
+}

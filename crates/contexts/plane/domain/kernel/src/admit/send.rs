@@ -51,13 +51,15 @@ mod under;
 /// built in, the holds of each address, the revision and the ids it makes; then, from those
 /// answers, the turn its registration has open at the seat, what its capacity needs, the door of
 /// each registration at each address, and what `ahead` names; and, for a send about a fact to one
-/// seat, what `joined` needs.
+/// seat, what `joined` needs, and the count of tasks gated at the seat it is made as, which a join
+/// made as a task's address may free a place at (`rules::room`).
 pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
     };
     if let (Some(about), Addressed::Seat(_)) = (&send.about, &send.to) {
         joined::reads(made, about, principal, round);
+        crate::rules::room::reads(seat, now, round);
     }
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
     let held = round.read::<kind::Role>(seat.role.clone());

@@ -137,6 +137,8 @@ pub enum Reason {
     KeysUnavailable,
     /// The take presents an incarnation of its registration that a new start has replaced.
     Superseded,
+    /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.
+    StoreUntrusted,
 }
 
 impl Reason {
@@ -197,6 +199,7 @@ impl Reason {
         Self::TokenRefused,
         Self::KeysUnavailable,
         Self::Superseded,
+        Self::StoreUntrusted,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -257,6 +260,7 @@ impl Reason {
             Self::TokenRefused => "token_refused",
             Self::KeysUnavailable => "keys_unavailable",
             Self::Superseded => "superseded",
+            Self::StoreUntrusted => "store_untrusted",
         }
     }
 }
