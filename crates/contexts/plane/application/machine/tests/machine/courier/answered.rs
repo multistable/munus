@@ -85,7 +85,7 @@ fn task(world: &World, id: &Id) -> Task {
 }
 
 /// How the task `id` ended, where it has.
-fn ending(world: &World, id: &Id) -> Option<Ending> {
+pub(super) fn ending(world: &World, id: &Id) -> Option<Ending> {
     match task(world, id) {
         Task::Closed(closed) => Some(closed.ending),
         Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => None,
@@ -106,7 +106,7 @@ fn released_mid_call(world: &mut World, registration: &Id) -> (Id, Outstanding, 
 }
 
 /// The task a send `stated` by ana opened.
-fn opened(world: &mut World, stated: Stated) -> Id {
+pub(super) fn opened(world: &mut World, stated: Stated) -> Id {
     match world.act("ana", Some(at("ana")), stated) {
         Ok(Admission::Landed { verdict, .. }) => match verdict.receipt.map(|got| got.refers) {
             Some(Referred::One(task)) => task,

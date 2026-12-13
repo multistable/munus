@@ -9,13 +9,15 @@
 
 use kernel::acts::{Canceling, Stated};
 use kernel::saying::on::Report;
+use kernel::saying::send::Send;
 use kernel::shape::hand::Reply;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::task::Ending;
 
-use super::answered::{door_world, reply};
+use super::answered::{door_world, ending, opened, reply};
 use super::blocked::sent;
 use super::doors::at;
-use crate::space::World;
+use crate::space::{World, send};
 
 /// One task sent by ana to each of `keys` keys under `agent/run`, in order.
 fn one_at_each(world: &mut World, keys: usize) -> Vec<Id> {
@@ -170,4 +172,49 @@ fn a_cancel_at_a_busy_door_over_two_hundred_keys_is_decided() {
     let (tasks, rung) = canceled_while_busy(200, 2);
 
     assert_eq!(rung, [tasks[0].clone(), tasks[2].clone()]);
+}
+
+/// A deadline that closes the first task at each of 40 keys in one pass, while their door is busy,
+/// is one pass: the doors that serve the seats it closed tasks at are found together, so that the
+/// pass is decided whatever the number of keys, and every task ends.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends a task to
+/// `agent/run/k0`, then one to each of 40 more keys under it, each with a deadline of 5; the
+/// courier passes at 0 and rings the first, so that the door is busy and each of the 40 waits first
+/// at its key; it passes again at 5 (§8.2, step 4; §8.4, rule 4).
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 40 ends as expired.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
+    let (mut world, _) = door_world("prefixed-expired", 1);
+    let first = sent(&mut world, at("run/k0"), "first");
+    let expiring: Vec<Id> = (1..=40)
+        .map(|n| {
+            let Stated::Send(stated) = send(at(&format!("run/k{n}")), &format!("work {n}")) else {
+                panic!("a send");
+            };
+            opened(
+                &mut world,
+                Stated::Send(Send {
+                    deadline: Some(Time(5)),
+                    ..stated
+                }),
+            )
+        })
+        .collect();
+    world.at(0);
+    let rung: Vec<Id> = (world.react().unwrap().bells().into_iter())
+        .map(|bell| bell.task)
+        .collect();
+
+    world.at(5);
+    let at_deadline = world.react().expect("the pass at 5 is decided").bells();
+
+    assert_eq!(rung, [first]);
+    assert_eq!(at_deadline, []);
+    for id in &expiring {
+        assert_eq!(ending(&world, id), Some(Ending::Expired), "{id:?}");
+    }
 }
