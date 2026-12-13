@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A door of a prefix over many keys (§3.1; §8.4, rules 3 and 4): an act that moves a task waiting
-//! there re-keys what waits under the door in as many rounds whatever the number of keys, so that
-//! a report landing its take the instant the door says `taken`, and a sender's cancel of a task
-//! first at its key while the door is busy, are each decided at 16 keys, at 40 and at 200, and the
-//! tasks behind are rung in the order sent: every one at 16 keys, and the first at more, since a
-//! door of few hands at once moves the first task at every key at each bell, so that draining a
-//! door over many keys whole is its own queue's matter.
+//! there re-keys what waits under the door in as many rounds whatever the number of keys, and the
+//! door keeps what its capacity holds back in its own queue, handing the next from it at each
+//! bell, so that a report landing its take the instant the door says `taken`, and a sender's cancel
+//! of a task first at its key while the door is busy, are each decided at 16 keys, at 40 and at
+//! 200, and every task behind is rung, in the order sent.
 
 use kernel::acts::{Canceling, Stated};
 use kernel::saying::on::Report;
+use kernel::saying::send::Send;
 use kernel::shape::hand::Reply;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::task::Ending;
 
-use super::answered::{door_world, reply};
+use super::answered::{door_world, ending, opened, reply};
 use super::blocked::sent;
 use super::doors::at;
-use crate::space::World;
+use crate::space::{World, send};
 
 /// One task sent by ana to each of `keys` keys under `agent/run`, in order.
 fn one_at_each(world: &mut World, keys: usize) -> Vec<Id> {
@@ -26,14 +27,14 @@ fn one_at_each(world: &mut World, keys: usize) -> Vec<Id> {
 
 /// The tasks rung at a door of `at_once` hands at once over `keys` keys, one task at each, pass after
 /// pass at the time 0, the runtime reporting each complete the instant its door says `taken`, so
-/// that the report lands its take before the plane takes the reply, which comes right after; at
-/// most `passes` passes, or until one rings nothing; and the tasks sent.
-fn reported_at_once(keys: usize, at_once: u32, passes: usize) -> (Vec<Id>, Vec<Id>) {
+/// that the report lands its take before the plane takes the reply, which comes right after, until
+/// a pass rings nothing; and the tasks sent.
+fn reported_at_once(keys: usize, at_once: u32) -> (Vec<Id>, Vec<Id>) {
     let (mut world, registration) = door_world(&format!("prefixed-reported-{keys}"), at_once);
     let tasks = one_at_each(&mut world, keys);
     world.at(0);
     let mut rung = Vec::new();
-    for _ in 0..passes {
+    loop {
         let bells = world.react().unwrap().bells();
         if bells.is_empty() {
             break;
@@ -55,9 +56,9 @@ fn reported_at_once(keys: usize, at_once: u32, passes: usize) -> (Vec<Id>, Vec<I
 
 /// The tasks rung at a door of one hand at once over `keys` keys, one task at each, after the
 /// first is rung and ana cancels the second, first at its key and held back by the busy door: the
-/// door saying `taken` to each bell, pass after pass at the time 0, until `bells` are rung or a
-/// pass rings nothing; and the tasks sent.
-fn canceled_while_busy(keys: usize, bells_at_most: usize) -> (Vec<Id>, Vec<Id>) {
+/// door saying `taken` to each bell, pass after pass at the time 0, until a pass rings nothing; and
+/// the tasks sent.
+fn canceled_while_busy(keys: usize) -> (Vec<Id>, Vec<Id>) {
     let (mut world, registration) = door_world(&format!("prefixed-canceled-{keys}"), 1);
     let tasks = one_at_each(&mut world, keys);
     world.at(0);
@@ -70,9 +71,6 @@ fn canceled_while_busy(keys: usize, bells_at_most: usize) -> (Vec<Id>, Vec<Id>) 
     while let Some(bell) = bells.pop() {
         reply(&world, &registration, &bell, Reply::Taken);
         rung.push(bell.task);
-        if rung.len() == bells_at_most {
-            break;
-        }
         bells = world.react().unwrap().bells();
     }
     (tasks, rung)
@@ -90,7 +88,7 @@ fn canceled_while_busy(keys: usize, bells_at_most: usize) -> (Vec<Id>, Vec<Id>) 
 /// - every task is rung, once, in the order sent.
 #[test]
 fn reports_at_once_at_sixteen_keys_are_each_decided() {
-    let (tasks, rung) = reported_at_once(16, 16, usize::MAX);
+    let (tasks, rung) = reported_at_once(16, 16);
 
     assert_eq!(rung, tasks);
 }
@@ -103,25 +101,23 @@ fn reports_at_once_at_sixteen_keys_are_each_decided() {
 /// - every report is decided, and every task rung, in the order sent.
 #[test]
 fn reports_at_once_at_forty_keys_are_each_decided() {
-    let (tasks, rung) = reported_at_once(40, 16, usize::MAX);
+    let (tasks, rung) = reported_at_once(40, 16);
 
     assert_eq!(rung, tasks);
 }
 
-/// The same at 200 keys, at a door of two hands at once, over its first two passes: a door over
-/// this many keys moves the first task at every key at each bell, so that draining it whole is
-/// another matter, its own queue's.
+/// The same at 200 keys, at a door of two hands at once, drained whole: the door hands the next
+/// from its own queue at each bell.
 ///
-/// Scenario: as above, over 200 keys, at a door of two hands at once, the courier passing twice.
+/// Scenario: as above, over 200 keys, at a door of two hands at once.
 ///
 /// Expected behavior:
-/// - every report is decided;
-/// - the two passes ring the first four tasks, in the order sent.
+/// - every report is decided, and every task rung, in the order sent.
 #[test]
 fn reports_at_once_at_two_hundred_keys_are_each_decided() {
-    let (tasks, rung) = reported_at_once(200, 2, 2);
+    let (tasks, rung) = reported_at_once(200, 2);
 
-    assert_eq!(rung, tasks[..4]);
+    assert_eq!(rung, tasks);
 }
 
 /// At a busy door over 16 keys, a sender's cancel of a task first at its key is decided, and every
@@ -137,37 +133,178 @@ fn reports_at_once_at_two_hundred_keys_are_each_decided() {
 /// - every task but the second is rung, once, in the order sent.
 #[test]
 fn a_cancel_at_a_busy_door_over_sixteen_keys_is_decided() {
-    let (tasks, rung) = canceled_while_busy(16, usize::MAX);
+    let (tasks, rung) = canceled_while_busy(16);
 
     assert_eq!(rung, [&tasks[..1], &tasks[2..]].concat());
 }
 
-/// The same at 40 keys, over the first eight bells: at one hand at once, each bell moves the first
-/// task at every key, so that draining a door over many keys whole is its own queue's matter.
+/// The same at 40 keys.
 ///
-/// Scenario: as above, over 40 keys, until eight tasks are rung.
+/// Scenario: as above, over 40 keys.
 ///
 /// Expected behavior:
 /// - the cancel is decided;
-/// - the first task, then the third to the ninth, are rung, in that order.
+/// - every task but the second is rung, once, in the order sent.
 #[test]
 fn a_cancel_at_a_busy_door_over_forty_keys_is_decided() {
-    let (tasks, rung) = canceled_while_busy(40, 8);
+    let (tasks, rung) = canceled_while_busy(40);
 
-    assert_eq!(rung, [&tasks[..1], &tasks[2..9]].concat());
+    assert_eq!(rung, [&tasks[..1], &tasks[2..]].concat());
 }
 
-/// The same at 200 keys, over the first two bells: a door over this many keys moves the first
-/// task at every key at each bell, so that draining it whole is another matter, its own queue's.
+/// The same at 200 keys, drained whole: the door hands the next from its own queue at each bell.
 ///
-/// Scenario: as above, over 200 keys, until two tasks are rung.
+/// Scenario: as above, over 200 keys.
 ///
 /// Expected behavior:
 /// - the cancel is decided;
-/// - the first and the third tasks are rung, in that order.
+/// - every task but the second is rung, once, in the order sent.
 #[test]
 fn a_cancel_at_a_busy_door_over_two_hundred_keys_is_decided() {
-    let (tasks, rung) = canceled_while_busy(200, 2);
+    let (tasks, rung) = canceled_while_busy(200);
 
-    assert_eq!(rung, [tasks[0].clone(), tasks[2].clone()]);
+    assert_eq!(rung, [&tasks[..1], &tasks[2..]].concat());
+}
+
+/// What a deadline that closes the first task at each of `keys` keys in one pass, while their door
+/// is busy, leaves.
+struct Expired {
+    /// The world after.
+    world: World,
+    /// The task sent first to each key, which it closes.
+    expiring: Vec<Id>,
+    /// The task sent second to each key, which it leaves first there.
+    behind: Vec<Id>,
+    /// How many bells the pass at its time rang.
+    at_deadline: usize,
+    /// The tasks rung after, the door saying `taken` to each bell, pass after pass at 5, until a
+    /// pass rings nothing.
+    rung: Vec<Id>,
+    /// What the first bell after cost the store: the reads at a head, and the facts read by id.
+    after: (usize, usize),
+}
+
+/// What a deadline that closes the first task at each of `keys` keys in one pass, while their door
+/// is busy, leaves ([`Expired`]).
+fn expired_at(keys: usize) -> Expired {
+    let (mut world, registration) = door_world(&format!("prefixed-expired-{keys}"), 1);
+    let first = sent(&mut world, at("run/k0"), "first");
+    let expiring: Vec<Id> = (1..=keys)
+        .map(|n| {
+            let Stated::Send(stated) = send(at(&format!("run/k{n}")), &format!("work {n}")) else {
+                panic!("a send");
+            };
+            opened(
+                &mut world,
+                Stated::Send(Send {
+                    deadline: Some(Time(5)),
+                    ..stated
+                }),
+            )
+        })
+        .collect();
+    let behind: Vec<Id> = (1..=keys)
+        .map(|n| sent(&mut world, at(&format!("run/k{n}")), &format!("more {n}")))
+        .collect();
+    world.at(0);
+    let mut bells = world.react().unwrap().bells();
+    assert_eq!(
+        (bells.iter()).map(|bell| &bell.task).collect::<Vec<_>>(),
+        [&first]
+    );
+    world.at(5);
+    let at_deadline = world
+        .react()
+        .expect("the pass at 5 is decided")
+        .bells()
+        .len();
+    let store = world.machine.store();
+    let (reads, _) = (store.reads(), store.facts_read());
+    let mut after = None;
+    let mut rung = Vec::new();
+    while let Some(bell) = bells.pop() {
+        reply(&world, &registration, &bell, Reply::Taken);
+        if bell.task != first {
+            rung.push(bell.task);
+        }
+        bells = world.react().unwrap().bells();
+        after = after.or_else(|| Some((store.reads() - reads, store.facts_read().len())));
+    }
+    Expired {
+        world,
+        expiring,
+        behind,
+        at_deadline,
+        rung,
+        after: after.unwrap_or_default(),
+    }
+}
+
+/// How each task sent first to a key in `expired` ended, where it has.
+fn endings(expired: &Expired) -> Vec<Option<Ending>> {
+    (expired.expiring.iter())
+        .map(|id| ending(&expired.world, id))
+        .collect()
+}
+
+/// A deadline that closes the first task at each of 4 keys in one pass, while their door is busy,
+/// takes each out of the door's queue in that pass: every task behind is rung, in the order sent.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends a task to
+/// `agent/run/k0`, then one to each of 4 more keys under it, each with a deadline of 5, then a
+/// second to each of those, with none; the courier passes at 0 and rings the first, so that the
+/// door is busy and each of the 4 waits first at its key, queued; it passes again at 5; then the
+/// door says `taken` to each bell, and the courier passes, at 5, until a pass rings nothing (§8.2,
+/// steps 4 and 10; §8.4, rule 4).
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 4 ends as expired;
+/// - each second task is rung, once, in the order sent.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_four_keys_leaves_the_door_draining() {
+    let expired = expired_at(4);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 4]);
+    assert_eq!(expired.rung, expired.behind);
+}
+
+/// The same at 40 keys, in one pass: the doors that serve the seats it closed tasks at are found
+/// together, so that the pass is decided whatever the number of keys.
+///
+/// Scenario: as above, over 40 keys.
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 40 ends as expired;
+/// - each second task is rung, once, in the order sent.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
+    let expired = expired_at(40);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 40]);
+    assert_eq!(expired.rung, expired.behind);
+}
+
+/// The same at 200 keys; and the pass at the deadline takes each task it closes out of the door's
+/// queue, so that the first bell after costs the store as much as at 4 keys.
+///
+/// Scenario: as above, over 200 keys, and over 4.
+///
+/// Expected behavior:
+/// - the pass at 5 is decided, and rings nothing;
+/// - each of the 200 ends as expired;
+/// - each second task is rung, once, in the order sent;
+/// - the first bell after costs as many reads at a head, and of a fact by its id, as at 4 keys.
+#[test]
+fn a_deadline_that_closes_the_first_task_at_two_hundred_keys_leaves_the_door_draining() {
+    let expired = expired_at(200);
+    let few = expired_at(4);
+
+    assert_eq!(expired.at_deadline, 0);
+    assert_eq!(endings(&expired), [Some(Ending::Expired); 200]);
+    assert_eq!(expired.rung, expired.behind);
+    assert_eq!(expired.after, few.after);
 }

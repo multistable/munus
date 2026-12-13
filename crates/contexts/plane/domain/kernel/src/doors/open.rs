@@ -7,7 +7,9 @@
 //! pushes the task's content stops as not built: what a push carries and charges is not. A door
 //! opened wakes each task waiting under its registration's region, found by one read by overlap
 //! of regions: it falls due when the door may first hand it, so the courier's next pass hands it
-//! (§8.4, rule 2).
+//! (§8.4, rule 2). That pass keys each woken task's key, so that a door opened over a backlog
+//! builds its queue there once, and writes each woken task again, so that it falls due by its own
+//! clock from then on (`react::waiting`).
 
 use alloc::vec::Vec;
 

@@ -26,7 +26,7 @@ The crate `machine`, of the plane's `application`: it imports `kernel`, `store`,
 - **Only `src/speak.rs` and its folder speak the wire,** so no adapter names a kernel type. Held by `tests/machine/journey/spoken.rs`.
 - **The machine answers an act only once the store answers its commit,** which a store does only once the step is durable (§8.1, step 6); a commit whose answer is lost is answered unsure.
 - **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`, read back by kind and case.
-- **One value has one spelling, and spelling 1 does not change under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against `tests/machine/spell/spelling-1.txt`.
+- **One value has one spelling, which never changes under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against each `spell/spelling-<n>.txt`.
 - **A fact of a kind the machine does not spell is refused by its kind,** so that whoever spells one stops as not built and writes nothing. Held by `tests/machine/spell.rs`.
 
 ## Language

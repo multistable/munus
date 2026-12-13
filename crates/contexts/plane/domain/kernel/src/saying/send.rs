@@ -266,6 +266,7 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
                 ..Pause::default()
             },
             set: by.set,
+            said: Some(send.content.clone()),
             ..History::default()
         }),
     });

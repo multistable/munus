@@ -124,11 +124,15 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
     }
 }
 
-/// The keys of a task whose message is `message`.
-fn owed(task: &Task, message: Option<&Message>) -> Keys {
+/// Returns when `task` falls due by its own clock, as its keys say (§8.2): at its deadline, at the
+/// time its reply is owed by, at its key's next attempt at a door while it waits and is not set
+/// aside, and, while it is in hand, when its hand at a door is left unfetched; none once it is
+/// closed.
+#[must_use]
+pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
     let envelope = task::envelope(task);
     let reply = task::history(task).pause.reply.map(|open| open.by);
-    let due = match task {
+    match task {
         Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next]
             .into_iter()
             .flatten()
@@ -173,7 +177,13 @@ fn owed(task: &Task, message: Option<&Message>) -> Keys {
         .flatten()
         .min(),
         Task::Closed(_) => None,
-    };
+    }
+}
+
+/// The keys of a task whose message is `message`.
+fn owed(task: &Task, message: Option<&Message>) -> Keys {
+    let envelope = task::envelope(task);
+    let due = due(task);
     let within = match task {
         Task::Waiting(waiting) if waiting.aside.is_none() => vec![Region::Seat(waiting.to.clone())],
         Task::Gated(gated) => vec![Region::Seat(gated.to.clone())],

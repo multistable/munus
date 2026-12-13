@@ -61,6 +61,7 @@ fields!(task::History {
     pause,
     set,
     hands,
+    said,
 });
 fields!(task::Handing {
     counts,

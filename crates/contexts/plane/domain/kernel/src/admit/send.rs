@@ -341,7 +341,7 @@ fn decided(
     let under = (parent, given, drawn);
     let by = (seat, author);
     let verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
-    let mut verdict = doors::handed(verdict, &served);
+    let mut verdict = doors::handed(verdict, &served, now);
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
     Ok(verdict)

@@ -27,12 +27,14 @@ mod answered;
 mod blocked;
 mod capped;
 mod doors;
+mod left;
 mod many;
 mod prefixed;
 mod queued;
 mod reported;
 mod retried;
 mod rung;
+mod served;
 mod woken;
 
 /// The second space's name.

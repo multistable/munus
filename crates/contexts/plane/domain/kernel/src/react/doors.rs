@@ -18,11 +18,11 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::admit::entry::{derived, reaction, repeated};
+use crate::admit::entry::{derived, reaction};
 use crate::admit::task::Order;
 use crate::doors::reply::status;
 use crate::saying::task;
-use crate::seats::door::{self, Next};
+use crate::seats::door;
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding};
@@ -66,8 +66,11 @@ pub struct Rung {
     /// What it serves to each seat's head, in order (§4.6).
     served: Vec<Served>,
     /// Each door whose hands it moved, or that it looked to hand at, by its registration, in the
-    /// order it first did: what waits under each falls due again by what it now holds.
+    /// order it first did: the courier hands from each one's queue.
     touched: Vec<Id>,
+    /// Each key at a door, by its registration, where what stands changed: each is keyed again
+    /// (`queue::requeue`).
+    keys: Vec<(Id, Seat)>,
     /// Each fact it held at what is not built, in order.
     held: Vec<Held>,
 }
@@ -87,8 +90,26 @@ impl Rung {
             tasks: Vec::new(),
             served: Vec::new(),
             touched: Vec::new(),
+            keys: Vec::new(),
             held: Vec::new(),
         }
+    }
+
+    /// Marks the key `key` at the door of `registration` touched, and the door with it.
+    pub(super) fn touch_key(&mut self, registration: &Id, key: &Seat) {
+        self.touch(registration);
+        if !(self.keys.iter()).any(|(door, at)| door == registration && at == key) {
+            self.keys.push((registration.clone(), key.clone()));
+        }
+    }
+
+    /// Returns each key touched at the door of `registration`, and forgets them.
+    pub(super) fn take_keys(&mut self, registration: &Id) -> Vec<Seat> {
+        let (taken, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut self.keys)
+            .into_iter()
+            .partition(|(door, _)| door == registration);
+        self.keys = kept;
+        taken.into_iter().map(|(_, key)| key).collect()
     }
 
     /// Returns each door it touched, by its registration, in order.
@@ -167,21 +188,6 @@ impl Rung {
         self.served.clone()
     }
 
-    /// Returns each task it moved that waits at its seat and may be handed now.
-    #[must_use]
-    pub fn woken(&self) -> Vec<Task> {
-        (self.tasks.iter())
-            .filter(|found| task::position(found) == task::Position::Waiting)
-            .filter(|found| {
-                task::history(found)
-                    .hands
-                    .next
-                    .is_some_and(|next| next <= self.now)
-            })
-            .cloned()
-            .collect()
-    }
-
     /// Returns each fact it held, in order.
     #[must_use]
     pub fn held(&self) -> Vec<Held> {
@@ -189,11 +195,17 @@ impl Rung {
     }
 
     /// Holds the fact `fact` at what is not built, in `words`.
-    fn hold(&mut self, fact: &Id, words: &'static str) {
+    pub(super) fn hold(&mut self, fact: &Id, words: &'static str) {
         self.held.push(Held {
             fact: fact.clone(),
             words,
         });
+    }
+
+    /// Returns each task it moved, at its new value.
+    #[must_use]
+    pub fn tasks(&self) -> Vec<Task> {
+        self.tasks.clone()
     }
 
     /// Returns each task it moved, as a fact.
@@ -203,7 +215,7 @@ impl Rung {
     }
 
     /// Puts a door's hands at their new value.
-    fn put(&mut self, registration: &Id, hands: Hands) {
+    pub(super) fn put(&mut self, registration: &Id, hands: Hands) {
         self.touch(registration);
         if !self.moved.contains(registration) {
             self.moved.push(registration.clone());
@@ -326,78 +338,9 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
             rung.served.push(told);
         }
         rung.put(&registration, hands);
+        rung.touch_key(&registration, &hand.key);
         let ended = door::ended(&hand, hand.counts_until, None);
         rung.end(ended);
-    }
-    Ok(rung)
-}
-
-/// Returns `rung` with step 10 at its time recorded after what it holds: for each of `owed`, in
-/// the order given, the order of the places that made them, that waits at its seat as the steps
-/// before left it, where the live door that serves its seat may hand it now (`door::when`), the
-/// plane's `hand` stating that door's registrant (§8.4, rules 1, 2, 4 and 9); the task, counted as
-/// handed there; and the hand outstanding at its door; at most [`HANDS`] of them, the rest left due
-/// for the next pass. Each door it looks at is touched, so that what waits under it then falls due
-/// as that door can next hand it (`waiting`). A task several live doors serve, a pool's, and one
-/// at a door that pushes, are held, and nothing is recorded of them.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where an answer it rests on is not known.
-pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
-    let now = rung.now;
-    let mut recorded = 0;
-    for (found, _) in owed {
-        if recorded >= HANDS {
-            break;
-        }
-        let found = rung.task(task::id(found)).unwrap_or(found).clone();
-        if task::position(&found) != task::Position::Waiting {
-            continue;
-        }
-        let seat = task::to(&found).clone();
-        let (door, principal) = match serving(&seat, round) {
-            Ok(Some(serving)) => serving,
-            Ok(None) => continue,
-            Err(Stop::NotBuilt(NotBuilt(words))) => {
-                rung.hold(task::id(&found), words);
-                continue;
-            }
-            Err(stop) => return Err(stop),
-        };
-        let registration = door.registration.clone();
-        rung.touch(&registration);
-        let hands = rung.hands_of(&registration, round)?;
-        let last = rung.last(&registration, &seat, round)?;
-        if door::when(&door, &hands, &seat, last.as_ref(), now).is_none_or(|at| at > now) {
-            continue;
-        }
-        let attempt = match door::next(last.as_ref()) {
-            Next::Again { n, at: _ } => n,
-            Next::First | Next::Never => 1,
-        };
-        let mut moved = found.clone();
-        let handing = &mut task::parts_mut(&mut moved).1.hands;
-        let count = counted(&mut handing.counts, &principal);
-        handing.next = None;
-        let (place, id) = rung.record(|at, now| {
-            let named = named(&principal.0.0);
-            repeated(Reaction::Hand, named, (at, now), &[task::id(&found)], count)
-        });
-        let mut hands = hands;
-        hands.outstanding.push(Outstanding {
-            id,
-            at: place,
-            task: task::id(&found).clone(),
-            key: seat,
-            door: door.clone(),
-            attempt,
-            carries: door.carries,
-            counts_until: Time(now.0.saturating_add(door.wait.0)),
-        });
-        rung.put(&registration, hands);
-        rung.moved(moved);
-        recorded += 1;
     }
     Ok(rung)
 }
@@ -408,7 +351,10 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
 ///
 /// [`Stop::Ask`] where the holders of the seat or a door is not known; [`Stop::NotBuilt`] where
 /// several live doors serve it, a pool, or the one that does pushes.
-fn serving(seat: &Seat, round: &mut Round<'_>) -> Result<Option<(Door, Principal)>, Stop> {
+pub(super) fn serving(
+    seat: &Seat,
+    round: &mut Round<'_>,
+) -> Result<Option<(Door, Principal)>, Stop> {
     let holders = round.need::<kind::Holders>(seat.clone())?;
     let mut serving: Vec<(Door, Principal)> = Vec::new();
     for (registration, principal) in holders.iter().filter_map(registration) {
@@ -460,7 +406,7 @@ fn registration(hold: &Hold) -> Option<(&Id, &Principal)> {
 
 /// Adds one to `principal`'s count among `counts`, kept in the order of their names, and returns
 /// it.
-fn counted(counts: &mut Vec<(Principal, u32)>, principal: &Principal) -> u32 {
+pub(super) fn counted(counts: &mut Vec<(Principal, u32)>, principal: &Principal) -> u32 {
     match counts.binary_search_by(|(named, _)| named.cmp(principal)) {
         Ok(at) => counts.get_mut(at).map_or(1, |(_, count)| {
             *count = count.saturating_add(1);
@@ -492,7 +438,7 @@ fn unknown(hand: &Outstanding, at: Bookmark, now: Time) -> Entry {
 }
 
 /// What states one name alone.
-fn named(name: &str) -> Declared {
+pub(super) fn named(name: &str) -> Declared {
     Declared {
         said: alloc::vec![Said::Name(Name(name.into()))],
         ..Declared::default()

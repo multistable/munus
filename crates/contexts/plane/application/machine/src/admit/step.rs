@@ -171,9 +171,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(spelled)
     }
 
-    /// What a fact's keys read besides the fact: for a hold, its role; for a task, its message.
-    /// Each is the step's own where the step makes or moves it (`made`), else the one the kernel
-    /// was answered, else the store's.
+    /// What a fact's keys read besides the fact: for a hold, its role; for a task that does not
+    /// keep what its message said, kept before tasks kept it, its message; a task that keeps it
+    /// reads nothing more. Each is the step's own where the step makes or moves it (`made`), else
+    /// the one the kernel was answered, else the store's.
     async fn with(
         &self,
         fact: &Fact,
@@ -196,6 +197,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     message: None,
                 })
             }
+            Fact::Task(found) if task::history(found).said.is_some() => Ok(Alongside {
+                role: None,
+                message: None,
+            }),
             Fact::Task(found) => {
                 let id = task::message(found);
                 let message = match made.iter().find_map(|made| message_of(made, id)) {

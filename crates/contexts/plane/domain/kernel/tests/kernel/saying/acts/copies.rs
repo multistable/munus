@@ -132,7 +132,8 @@ fn one_principal_takes_one_copy_however_its_take_lands() {
 ///   and `Revision`, then `Copies` with the reads of the holds of the task's seat, `Role` and
 ///   `Held`, the holds `agent/ana` holds, and `Measure`, the count of tasks gated at the task's
 ///   seat, where the take frees a place; and last `Hands`, the hands at the door of the hold the
-///   take is made under, where a hand of the task it takes would end (§8.4, rule 4).
+///   take is made under, where a hand of the task it takes would end, beside `Holders`, the holds
+///   of the task's seat, at whose door its entry would leave the door's queue (§8.4, rule 4).
 #[test]
 fn a_take_of_a_copy_nobody_holds_names_its_message_s_copies_in_its_first_half() {
     let world = pooled();
@@ -150,7 +151,7 @@ fn a_take_of_a_copy_nobody_holds_names_its_message_s_copies_in_its_first_half() 
             "Entry",
             "Chain Role Holders Task Revision",
             "Copies Role Held Measure",
-            "Hands"
+            "Holders Hands"
         ]
     );
 }

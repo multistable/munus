@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Generation, Id, Meter, Name, Revision, Time};
+use crate::shape::ledger::{Digest, Generation, Id, Meter, Name, Revision, Time};
 use crate::shape::parties::{Principal, Runtime};
 use crate::shape::seats::Seat;
 
@@ -154,6 +154,10 @@ pub struct History {
     pub set: Option<Id>,
     /// How it stands at doors (§8.4).
     pub hands: Handing,
+    /// What its message said, by the digest of its content, kept with the task so that the keys
+    /// it is found by never read its message: the content its count in `repeats` is grouped by
+    /// (§6.7). None for a task kept before it kept this, whose keys read its message.
+    pub said: Option<Digest>,
 }
 
 /// How a task stands at doors (§8.4): how often the plane handed it to each door's registrant,

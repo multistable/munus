@@ -12,7 +12,7 @@ use crate::admit::due::Fallen;
 use crate::admit::task::fallen::expire;
 use crate::saying::joined::{self, Clock};
 use crate::saying::{ending, task};
-use crate::shape::ask::{Fault, Held, Round, Stop, kind};
+use crate::shape::ask::{Held, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Id, Time};
 use crate::shape::task::Task;
 
@@ -84,31 +84,7 @@ pub fn expired(
     Ok(fallen)
 }
 
-/// Returns where `found` was made: the place of the entry under its source's act whose effects
-/// name it, and its place among those effects (§1.1).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the entries are not known; [`Stop::Fault`] where none names it.
-pub fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usize), Stop> {
-    let id = task::id(found);
-    let entries = round.need::<kind::Entries>(task::envelope(found).source.act.clone())?;
-    entries
-        .iter()
-        .find_map(|entry| {
-            let place = entry.effects.iter().position(|effect| effect.fact == *id)?;
-            Some((
-                Bookmark {
-                    generation: entry.generation,
-                    revision: entry.revision,
-                },
-                place,
-            ))
-        })
-        .ok_or(Stop::Fault(Fault(
-            "a task that no entry under its source's act made",
-        )))
-}
+pub(crate) use crate::doors::queue::made;
 
 /// Returns the task `id` as the steps before this one left it, where they moved it: a hold's end
 /// returned it, or its deadline closed it.
