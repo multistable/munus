@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The routes of the API's version 1, by path, each with the one method it takes: the four calls
 //! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`; the held clock,
-//! `POST /v1/clock`, a route only where the server holds one; and health, `GET /livez` and
-//! `GET /readyz`. A match on the path's segments; no router.
+//! `POST /v1/clock`, a route only where the server holds one; and health, `GET /livez`, whether
+//! the server lives, and `GET /readyz`, whether it is ready. A match on the path's segments; no
+//! router.
 
 use hyper::Method;
 
@@ -22,8 +23,10 @@ pub(crate) enum Call {
 /// What a path names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Route<'a> {
-    /// Whether the server lives, or is ready: `/livez` or `/readyz`.
-    Health,
+    /// Whether the server lives: `/livez`, answered without asking the machine.
+    Live,
+    /// Whether the server is ready: `/readyz`, answered once the machine's anchor and store do.
+    Ready,
     /// The held clock, `/v1/clock`: a route only where the server holds one.
     Clock,
     /// A call on the space whose segment of the path is `space`, as it came.
@@ -39,7 +42,7 @@ impl Route<'_> {
     /// Returns the one method the route takes.
     pub(crate) const fn method(self) -> Method {
         match self {
-            Self::Health => Method::GET,
+            Self::Live | Self::Ready => Method::GET,
             Self::Clock | Self::Call { .. } => Method::POST,
         }
     }
@@ -47,7 +50,7 @@ impl Route<'_> {
     /// Returns the one method the route takes, as `Allow` names it.
     pub(crate) const fn allowed(self) -> &'static str {
         match self {
-            Self::Health => "GET",
+            Self::Live | Self::Ready => "GET",
             Self::Clock | Self::Call { .. } => "POST",
         }
     }
@@ -57,7 +60,8 @@ impl Route<'_> {
 pub(crate) fn route(path: &str) -> Option<Route<'_>> {
     let segments: Vec<&str> = path.strip_prefix('/')?.split('/').collect();
     match segments.as_slice() {
-        ["livez" | "readyz"] => Some(Route::Health),
+        ["livez"] => Some(Route::Live),
+        ["readyz"] => Some(Route::Ready),
         ["v1", "clock"] => Some(Route::Clock),
         ["v1", "spaces", space, call] if !space.is_empty() => {
             let call = match *call {
@@ -103,7 +107,7 @@ mod tests {
     /// segment too long.
     ///
     /// Expected behavior:
-    /// - `/livez` and `/readyz` name health, and `/v1/clock` the held clock;
+    /// - `/livez` names liveness, `/readyz` readiness, and `/v1/clock` the held clock;
     /// - the four calls name their call on `dev`;
     /// - every other names none.
     #[test]
@@ -134,8 +138,8 @@ mod tests {
         assert_eq!(
             named,
             [
-                Some(Route::Health),
-                Some(Route::Health),
+                Some(Route::Live),
+                Some(Route::Ready),
                 Some(Route::Clock),
                 on_dev(Call::Act),
                 on_dev(Call::Signal),

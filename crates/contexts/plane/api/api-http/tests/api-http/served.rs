@@ -10,7 +10,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use machine::{Development, Identity};
-use munus_api_http::{Bounds, Clock, Mode, Server, Unserved};
+use munus_api_http::{Bounds, Clock, Mode, Server, Stop, Unserved};
 use tokio::sync::oneshot;
 use wire::Problem;
 
@@ -29,7 +29,8 @@ pub const ANA: &str = "ana";
 const ANSWERED: Duration = Duration::from_secs(3);
 
 /// The bounds a test holds its server to: a body of 1 KiB, a quarter of a second to send a head
-/// or a body, eight connections, six of them for waits, and a second for a pass of the clock.
+/// or a body, eight connections, six of them for waits, a second for a pass of the clock, a
+/// quarter of a second for readiness, and a second for a drain's calls in flight to end.
 pub const QUICK: Bounds = Bounds {
     body: 1_024,
     head: 16_384,
@@ -39,6 +40,8 @@ pub const QUICK: Bounds = Bounds {
     connections: 8,
     waits: 6,
     pass_time: Duration::from_secs(1),
+    ready_time: Duration::from_millis(250),
+    drain_time: Duration::from_secs(1),
 };
 
 /// The seam a server lets a call in by, and the mode it serves in.
@@ -52,8 +55,8 @@ pub struct Served {
     pub address: SocketAddr,
     /// The machine it asks.
     pub machine: Arc<Scripted>,
-    /// What stops it.
-    stop: Option<oneshot::Sender<()>>,
+    /// What stops it, and how.
+    stop: Option<oneshot::Sender<Stop>>,
     /// What its run returned, once it has.
     ran: Receiver<Result<(), Unserved>>,
     /// What lets its runtime end.
@@ -81,7 +84,7 @@ impl Served {
         let address = listening.local_addr().unwrap();
         listening.set_nonblocking(true).unwrap();
         let machine = Arc::new(machine);
-        let (stop, stopped) = oneshot::channel::<()>();
+        let (stop, stopped) = oneshot::channel::<Stop>();
         let (tell, ran) = channel();
         let (end, ending) = channel::<()>();
         let serving = Arc::clone(&machine);
@@ -94,9 +97,7 @@ impl Served {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 Server::new(listener, serving, identity, mode, clock)
                     .bounded(bounds)
-                    .run(async {
-                        let _stopped = stopped.await;
-                    })
+                    .run(async { stopped.await.unwrap_or(Stop::Now) })
                     .await
             });
             let _told = tell.send(run);
@@ -112,12 +113,22 @@ impl Served {
         }
     }
 
-    /// Stops the server, and returns what its run returned; its runtime stands until the server
-    /// is dropped.
+    /// Stops the server now, and returns what its run returned; its runtime stands until the
+    /// server is dropped.
     pub fn stop(&mut self) -> Result<(), Unserved> {
-        if let Some(stop) = self.stop.take() {
-            let _sent = stop.send(());
+        self.stopping(Stop::Now);
+        self.ran.recv_timeout(ANSWERED).unwrap()
+    }
+
+    /// Stops the server as `stop` says, and returns at once, its run going on.
+    pub fn stopping(&mut self, stop: Stop) {
+        if let Some(stopping) = self.stop.take() {
+            let _sent = stopping.send(stop);
         }
+    }
+
+    /// Returns what the server's run returned, once it has.
+    pub fn ran(&self) -> Result<(), Unserved> {
         self.ran.recv_timeout(ANSWERED).unwrap()
     }
 
@@ -150,9 +161,7 @@ impl Served {
 
 impl Drop for Served {
     fn drop(&mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _sent = stop.send(());
-        }
+        self.stopping(Stop::Now);
         let _sent = self.end.send(());
         if let Some(thread) = self.thread.take() {
             let _joined = thread.join();

@@ -51,6 +51,13 @@
           "maximum": 65535,
           "description": "The port the server listens on; `0` lets the system choose one, which `server.ready` gives.",
           "default": 7117
+        },
+        "drain": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120,
+          "description": "How many seconds a server stopped by `SIGTERM` serves on, its `/readyz` failing, so that whoever sends it calls stops first; then it accepts no more, lets every wait go, and lets each other call in flight end within ten seconds. `SIGINT` stops it at once.",
+          "default": 0
         }
       },
       "additionalProperties": false

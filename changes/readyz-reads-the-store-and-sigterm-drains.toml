@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus config check", "munus config show", "output.v1", "munus-api-http", "munus-machine", "munus-cli"]
+text = "`/readyz` answers 200 only once the machine reads its anchor and its store within a second, and `unavailable`, 503, otherwise, while `/livez` still answers at once and asks the machine nothing; `SIGTERM` now fails `/readyz` first and serves on for the new setting `listen.drain`, 5 seconds in production and none in development, then accepts no more, lets every wait go and lets each other call in flight end within ten seconds, while `SIGINT` still stops at once; the start's result says `drain`; `Speak` gains `ready`, and `Server::run` takes a `Stop`."

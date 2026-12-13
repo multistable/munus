@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A scripted machine: it answers each call with a fixed value of the wire, holds a wait where it
-//! is told to, and tells the test what it was asked, by whom, and what the seam asserted.
+//! is told to, takes as long over an act as it is told to, answers readiness as it is told to and
+//! counts each time it is asked, and tells the test what it was asked, by whom, and what the seam
+//! asserted.
 
 use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use machine::{Acted, Failed, Heard, Speak};
 use tokio::sync::Notify;
@@ -67,6 +70,18 @@ impl Drop for Holding<'_> {
     }
 }
 
+/// How a scripted machine answers readiness: what it answers, after how long, and how many times
+/// it was asked.
+#[derive(Debug, Default)]
+pub struct Readiness {
+    /// What it answers: ready where it holds none, else the failure it holds.
+    pub failed: Mutex<Option<Failed>>,
+    /// How long it takes to answer.
+    pub takes: Mutex<Duration>,
+    /// How many times it was asked.
+    pub asked: AtomicUsize,
+}
+
 /// A machine that answers each call with a fixed value, and keeps what it was asked.
 #[derive(Debug)]
 pub struct Scripted {
@@ -82,6 +97,10 @@ pub struct Scripted {
     pub holds: bool,
     /// The waits it holds.
     pub waits: Waits,
+    /// How long it takes over an act before it answers.
+    pub acting: Duration,
+    /// How it answers readiness.
+    pub readiness: Readiness,
     /// Each call asked, in order.
     pub asked: Mutex<Vec<Asked>>,
 }
@@ -110,8 +129,15 @@ impl Scripted {
             waited: Ok(Waited::Nothing),
             holds: false,
             waits: Waits::default(),
+            acting: Duration::ZERO,
+            readiness: Readiness::default(),
             asked: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The same machine, taking `acting` over each act before it answers.
+    pub fn acting(self, acting: Duration) -> Self {
+        Self { acting, ..self }
     }
 
     /// The same machine, answering a wait `waited`, at once or, where it `holds`, once notified.
@@ -163,7 +189,13 @@ impl Speak for Scripted {
             asserted,
             serde_json::to_string(act).unwrap(),
         );
-        ready(self.acted.clone())
+        let (acted, acting) = (self.acted.clone(), self.acting);
+        async move {
+            if !acting.is_zero() {
+                tokio::time::sleep(acting).await;
+            }
+            acted
+        }
     }
 
     fn heard(
@@ -211,6 +243,18 @@ impl Speak for Scripted {
             }
             holding.answered = true;
             self.waited.clone()
+        }
+    }
+
+    fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send {
+        self.readiness.asked.fetch_add(1, Ordering::SeqCst);
+        let failed = self.readiness.failed.lock().unwrap().clone();
+        let takes = *self.readiness.takes.lock().unwrap();
+        async move {
+            if !takes.is_zero() {
+                tokio::time::sleep(takes).await;
+            }
+            failed.map_or(Ok(()), Err)
         }
     }
 }

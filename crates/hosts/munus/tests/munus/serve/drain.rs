@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Readiness and a drain, of the built program: `/readyz` answers 200 while the store and the
+//! anchor answer, and a server stopped by `SIGTERM` fails it first, serving on for `listen.drain`,
+//! so that a call in flight still gets its answer; then it stops.
+
+use std::io::{Read as _, Write as _};
+use std::net::TcpStream;
+use std::path::PathBuf;
+
+use super::held::moved;
+use super::running::{RULE, Running, WITHIN, act, dev, registration};
+
+/// Ana's send to `agent/bo`, which opens `task-1`.
+const SEND: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
+
+/// Returns the status line the server at `running`'s address answers `GET path` with; `refused`
+/// where it takes no connection.
+pub fn status(running: &Running, path: &str) -> String {
+    let address = running.address();
+    let Ok(mut stream) = TcpStream::connect(address) else {
+        return "refused".to_owned();
+    };
+    let head = format!(
+        "GET {path} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\n\r\n",
+        address.port()
+    );
+    stream.set_read_timeout(Some(WITHIN)).unwrap();
+    let mut answer = String::new();
+    if stream.write_all(head.as_bytes()).is_err() || stream.read_to_string(&mut answer).is_err() {
+        return "refused".to_owned();
+    }
+    answer.lines().next().unwrap_or_default().to_owned()
+}
+
+/// Says whether `holds` comes to hold within [`WITHIN`], looked at every few hundredths of a
+/// second.
+pub fn eventually(holds: impl Fn() -> bool) -> bool {
+    let (_kept, pause) = std::sync::mpsc::channel::<()>();
+    for _ in 0..100 {
+        if holds() {
+            return true;
+        }
+        let _paused = pause.recv_timeout(std::time::Duration::from_millis(30));
+    }
+    holds()
+}
+
+/// A server stopped by `SIGTERM` fails its readiness first and serves on for `listen.drain`, so
+/// that a call in flight gets its answer; then it accepts no more, and its process ends.
+///
+/// Scenario: the built program in memory with `--clock held`, its `listen.drain` a second from
+/// `MUNUS_LISTEN_DRAIN`, where the owner declared `agent`, ana and bo registered and ana sent bo
+/// `status?`. `/readyz` is asked, and the time the clock holds read by a move to `0`; ana holds a
+/// wait of ten seconds on `task-1`; the server is sent `SIGTERM`; then, while it serves on,
+/// `/readyz` and `/livez` are asked, and the clock is moved eleven seconds on.
+///
+/// Expected behavior:
+/// - `/readyz` is answered 200 before the signal, then comes to be answered 503 after it, while
+///   `/livez` is still answered 200;
+/// - the move is answered 200, and the wait, in flight at the signal, is answered 200, past its
+///   deadline;
+/// - the server's last line is `server.stopped`, why `terminated`, its process ends with `0`, and
+///   it then takes no connection.
+#[test]
+fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let words = ["--port", "0", "--clock", "held"];
+    let mut running = Running::start_with(&folder, &words, &[("MUNUS_LISTEN_DRAIN", "1")]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    for who in ["ana", "bo"] {
+        running.client(who).act(&dev(), &registration(who)).unwrap();
+    }
+    running.client("ana").act(&dev(), &act(SEND)).unwrap();
+    let address = running.address();
+    let before = status(&running, "/readyz");
+    let now = moved(&running, 0).1.unwrap();
+    let mut wait = waiting(&running);
+
+    running.signal("TERM");
+    let unready = eventually(|| status(&running, "/readyz").contains(" 503 "));
+    let lived = status(&running, "/livez");
+    let after = moved(&running, now + 11);
+    let mut answer = String::new();
+    wait.read_to_string(&mut answer).unwrap();
+    let ended = running.ended();
+    let out = running.out_once(|_| false);
+
+    assert_eq!(before, "HTTP/1.1 200 OK");
+    assert!(unready, "`/readyz` was never answered 503 after the signal");
+    assert_eq!(lived, "HTTP/1.1 200 OK");
+    assert_eq!(after, (200, Some(now + 11)));
+    assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+    assert_eq!(
+        out.lines().last(),
+        Some(r#"{"event":"server.stopped","why":"terminated"}"#)
+    );
+    assert_eq!(ended.and_then(|status| status.code()), Some(0));
+    assert!(TcpStream::connect(address).is_err());
+}
+
+/// Returns a connection on which ana holds a wait of ten seconds on `task-1`, its call sent whole.
+fn waiting(running: &Running) -> TcpStream {
+    let address = running.address();
+    let token = running.ready().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body = r#"{"as":{"seat":"agent/ana"},"of":{"task":"task-1"}}"#;
+    let mut stream = TcpStream::connect(address).unwrap();
+    let call = format!(
+        "POST /v1/spaces/dev/waits?seconds=10 HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {token}\r\nmunus-principal: ana\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        address.port(),
+        body.len()
+    );
+    stream.write_all(call.as_bytes()).unwrap();
+    stream.set_read_timeout(Some(WITHIN)).unwrap();
+    stream
+}

@@ -13,6 +13,7 @@
 //! the test ends.
 
 mod capped;
+mod drain;
 mod held;
 mod postgres;
 mod production;

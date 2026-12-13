@@ -45,6 +45,12 @@ pub struct Bounds {
     /// time moved to: past it, the move is answered `unavailable`, the clock left moved, so that a
     /// courier that does not pass holds no connection for longer.
     pub pass_time: Duration,
+    /// The longest `/readyz` waits for the machine to read its anchor and its store: past it, the
+    /// server is not ready, answered `unavailable`.
+    pub ready_time: Duration,
+    /// The longest a server stopped to drain waits, once it accepts no more, for the calls in
+    /// flight to end: past it, it drops them.
+    pub drain_time: Duration,
 }
 
 impl Bounds {
@@ -67,6 +73,11 @@ impl Bounds {
     /// - `pass_time`, 10 s: the courier's loop passes as soon as a move nudges it, in
     ///   milliseconds; a move outside the waits' share holds its connection no longer than a
     ///   head's time.
+    /// - `ready_time`, 1 s: reading the anchor and the space's head takes milliseconds; a store
+    ///   that takes longer is one calls should not be sent to.
+    /// - `drain_time`, 10 s: a call answered at once ends in milliseconds, and a commit within
+    ///   its store's own bound; together with the time a drain serves on, a stop ends well within
+    ///   the 30 s an orchestrator gives by default.
     pub const STANDARD: Self = Self {
         body: wire::BODY_BOUND,
         head: 16_384,
@@ -76,6 +87,8 @@ impl Bounds {
         connections: 128,
         waits: 96,
         pass_time: Duration::from_secs(10),
+        ready_time: Duration::from_secs(1),
+        drain_time: Duration::from_secs(10),
     };
 }
 
