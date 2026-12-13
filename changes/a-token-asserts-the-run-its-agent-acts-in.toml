@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus config check", "munus config show", "registry.v1", "munus-identity", "munus-identity-oidc", "munus-machine", "munus-api-http"]
+text = "An issuer's token asserts the run its agent acts in by its claim `run`, which the act carries to the kernel as the attribute `run`; an issuer of `identity.issuers` may name the `org` its tokens must name; and a token is refused, `token_refused`, with the check `org` where it names another organisation or none, `run` where an agent's asserts no run, and `claims` where either is no text, as `docs/tokens.md` states."

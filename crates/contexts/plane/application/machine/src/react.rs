@@ -17,7 +17,7 @@ use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, capped, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, UNASSERTED, capped, overtaken};
 use crate::machine::{Failed, Machine, Pass};
 use crate::spell;
 
@@ -95,7 +95,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let now = self.store.time().await?;
         let space = self.setting.space.clone();
         match self
-            .converse::<React>(&space, &self.setting.owner, now)
+            .converse::<React>(&space, &self.setting.owner, &UNASSERTED, now)
             .await?
         {
             Conversed::Gave {

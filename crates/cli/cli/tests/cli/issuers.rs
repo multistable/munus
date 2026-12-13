@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use crate::config::{answered, fresh, tree};
 use crate::planted::Failed;
 
-/// The platform's issuer, as a file names it.
-const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n";
+/// The platform's issuer, as a file names it, with the organisation its tokens must name.
+const PLATFORM: &str = "[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"https://api.example/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\norg = \"acme\"\n";
 
 /// An EKS cluster's issuer, as a file names it.
 const CLUSTER: &str = "[[identity.issuers]]\nissuer = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE\"\njwks = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys\"\naudience = \"munus\"\nprefix = \"eks\"\n";
@@ -65,7 +65,8 @@ type Case = (
 const OIDC: &str = "[identity]\nkind = \"oidc\"\n";
 
 /// Returns the cases that pass: production with the platform's issuer, with it and a cluster's,
-/// development with keys on the loopback in `http`, and production with the issuers in a variable.
+/// development with keys on the loopback in `http`, and production with the issuers in a variable,
+/// naming no organisation.
 fn passing() -> Vec<Case> {
     let wide = format!("{PRODUCTION}{OIDC}");
     let local = platform("https://api.example", "http://127.0.0.1:8080");
@@ -159,6 +160,11 @@ fn refusing() -> Vec<Case> {
         changed("capitals", platform("\"cs\"", "\"CS\""), "lowercase letter"),
         changed("colon", platform("\"cs\"", "\"c:s\""), "lowercase letter"),
         changed(
+            "org",
+            platform("\"acme\"", "\"\""),
+            "`audience` and `org` of 1 to",
+        ),
+        changed(
             "algorithms",
             format!("{PLATFORM}algorithms = \"HS256\"\n"),
             "each of `issuer`, `jwks`, `audience` and `prefix`",
@@ -201,13 +207,13 @@ fn owners() -> Vec<Case> {
 /// development's identity; `oidc` naming no issuer; development's identity naming one; two issuers
 /// of one prefix; one issuer named twice; keys in `http` on another machine; keys at an address
 /// with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
-/// key no issuer takes; and with `oidc`, an owner that is the default, `cs:`, and `eks:operator:7`.
+/// key no issuer takes; an organisation that is empty; and with `oidc`, an owner that is the default, `cs:`, and `eks:operator:7`.
 ///
 /// Expected behavior:
 /// - the two verdicts of each case are the same;
 /// - the first four pass;
 /// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
-///   then from `file` six times, each with its own change; then from `file` three times, as no
+///   then from `file` six times, each with its own change; then from `file` four times, as no
 ///   value of the kind the setting takes; then `owner` from `default`, then from `file` twice, each
 ///   naming the prefix `cs:` it must be under.
 #[test]
@@ -250,7 +256,7 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 /// Expected behavior:
 /// - its result's start is, whole: the mode `production`, the API at `http://0.0.0.0:0`, the space
 ///   `dev`, the owner `cs:operator:7`, the storage `directory` at the data given, the clock `system`, and
-///   the issuer as the file names it, and its doors, production's, which reach no address that is
+///   the issuer as the file names it, its organisation `acme` too, and its doors, production's, which reach no address that is
 ///   not public;
 /// - the directory keeps a `token`, which the result does not name.
 #[test]
@@ -278,6 +284,7 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
                 "jwks": "https://api.example/auth/jwks.json",
                 "audience": "munus-dev",
                 "prefix": "cs",
+                "org": "acme",
             }],
             "doors": { "allow": [] },
         }),

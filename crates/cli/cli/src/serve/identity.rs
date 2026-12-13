@@ -48,12 +48,16 @@ impl Identity {
 /// Returns `issuers` as `identity.issuers` writes them.
 fn issued(issuers: &[Issuer]) -> Value {
     let issuer = |issuer: &Issuer| {
-        json!({
+        let mut written = json!({
             "issuer": issuer.issuer,
             "jwks": issuer.jwks,
             "audience": issuer.audience,
             "prefix": issuer.prefix,
-        })
+        });
+        if let (Some(org), Some(table)) = (&issuer.org, written.as_object_mut()) {
+            table.insert("org".to_owned(), json!(org));
+        }
+        written
     };
     Value::Array(issuers.iter().map(issuer).collect())
 }

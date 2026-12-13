@@ -2,6 +2,8 @@
 //! Each route through the client answers as the machine does in process; nothing there reaches
 //! the client as an answer; and a hidden thing is answered as a missing one, byte for byte.
 
+use std::collections::BTreeMap;
+
 use machine::Speak;
 use wire::{AgentSeat, Fact, FactKind, MadeAs, Pull, Read, Seen, Signal, Signalled, Text, Thing};
 
@@ -72,8 +74,8 @@ fn each_route_through_the_client_answers_as_the_machine_does_in_process() {
     let machine = &*world.machine;
     let (ana_text, bo_text) = (text("ana"), text("bo"));
     let again = [
-        answered(Speak::act(machine, &ana_text, &act(SEND))),
-        answered(Speak::act(machine, &bo_text, &act(TAKE))),
+        answered(Speak::act(machine, &ana_text, &BTreeMap::new(), &act(SEND))),
+        answered(Speak::act(machine, &bo_text, &BTreeMap::new(), &act(TAKE))),
     ];
     let heard_again = answered(Speak::heard(machine, &bo_text, &pull));
     let in_process = reads.map(|read| answered(Speak::viewed(machine, &bo_text, &read)).unwrap());

@@ -12,20 +12,39 @@
 //! is durable (§8.1, step 6); a store with no failover gives no more than that.
 
 pub(crate) mod step;
+#[cfg(test)]
+mod tests;
 
 use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::shape::ask::Verdict;
-use kernel::shape::parties::Principal;
+use kernel::shape::parties::{Attributes, Principal};
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
 use crate::machine::{Admission, Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Admits the act `made`, made by `acting`, whose content is `content`: the kernel decides
-    /// it, and its verdict is committed as one step; a refusal is counted, and what fell due on
-    /// its way, where anything did, is committed alone.
+    /// Admits the act `made`, made by `acting`, for which the identity seam asserts nothing,
+    /// whose content is `content`, as [`Machine::admit_asserted`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::admit_asserted`].
+    pub async fn admit(
+        &self,
+        acting: &Principal,
+        made: &Made,
+        content: &[u8],
+    ) -> Result<Admission, Failed> {
+        self.admit_asserted(acting, &Attributes::new(), made, content)
+            .await
+    }
+
+    /// Admits the act `made`, made by `acting`, for which the identity seam asserts `asserted`,
+    /// whose content is `content`: the kernel decides it, answered `asserted` as the attributes of
+    /// who acts, and its verdict is committed as one step; a refusal is counted, and what fell due
+    /// on its way, where anything did, is committed alone.
     ///
     /// # Errors
     ///
@@ -36,9 +55,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// serve; the store's error, where a call fails, and its `unavailable` where the head moves
     /// under 64 decisions in a row, the act written by none of them; and unsure, where the commit
     /// was made and not answered.
-    pub async fn admit(
+    pub async fn admit_asserted(
         &self,
         acting: &Principal,
+        asserted: &Attributes,
         made: &Made,
         content: &[u8],
     ) -> Result<Admission, Failed> {
@@ -49,7 +69,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             )));
         }
         for _ in 0..AGAIN {
-            match self.decide(acting, made, content).await {
+            match self.decide(acting, asserted, made, content).await {
                 Ok(admission) => return Ok(admission),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -62,11 +82,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn decide(
         &self,
         acting: &Principal,
+        asserted: &Attributes,
         made: &Made,
         content: &[u8],
     ) -> Result<Admission, Halt> {
         let now = self.store.time().await?;
-        match self.converse::<Admit>(made, acting, now).await? {
+        match self.converse::<Admit>(made, acting, asserted, now).await? {
             Conversed::Gave {
                 output,
                 mut asking,

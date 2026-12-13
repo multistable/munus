@@ -7,7 +7,8 @@ use machine::{Acted, Failed, Heard};
 use wire::{Open, Problem, Reason, Refusal, Text};
 
 use crate::routes::{ACT, PULL, READ, a_seat, answering};
-use crate::served::{Answer, Call, QUICK, Scripted, Served};
+use crate::scripted::Scripted;
+use crate::served::{Answer, Call, QUICK, Served};
 
 /// The status of `answer` and the reason of its problem, which says that same status.
 fn refused(answer: &Answer) -> (u16, Open<Reason>) {

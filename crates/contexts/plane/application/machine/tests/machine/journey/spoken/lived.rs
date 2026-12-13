@@ -6,6 +6,8 @@
 
 mod aside;
 
+use std::collections::BTreeMap;
+
 use store_suite::Point as Lost;
 
 use super::moved::{acting, field, lands, position};
@@ -245,7 +247,7 @@ fn a_task_canceled_while_a_pull_reads_is_not_shown_whichever_read_it_lands_befor
         world.machine.store().arm(Point::Read(read), move || {
             let cancel =
                 serde_json::from_str(&acting("ana", "m1", "cancel", "task-1", "")).unwrap();
-            let canceled = answered(another.act(&who("ana"), &cancel));
+            let canceled = answered(another.act(&who("ana"), &BTreeMap::new(), &cancel));
             assert!(
                 matches!(canceled, Ok(munus_machine::Acted::Receipt(_))),
                 "{canceled:?}"

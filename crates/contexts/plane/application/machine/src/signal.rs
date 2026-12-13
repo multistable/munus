@@ -44,7 +44,7 @@ use kernel::shape::turn::Head;
 use store::{Anchor, Beside, Keep, Ledger, TurnOver};
 
 use crate::admit::step::recorded;
-use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::spell;
 
@@ -85,7 +85,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         happened: &D::Happened,
     ) -> Result<Decided<'a>, Halt> {
         let now = self.store.time().await?;
-        match self.converse::<D>(happened, acting, now).await? {
+        match self
+            .converse::<D>(happened, acting, &UNASSERTED, now)
+            .await?
+        {
             Conversed::Gave {
                 output: heard,
                 asking,

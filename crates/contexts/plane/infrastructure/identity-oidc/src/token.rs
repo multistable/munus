@@ -3,6 +3,8 @@
 //! and its key, its claims for its issuer before its signature is checked, and for the rest only
 //! after.
 
+use std::collections::BTreeMap;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity::Check;
@@ -38,7 +40,19 @@ pub(crate) struct Claims {
     issued: u64,
     /// When it is valid from, where it says.
     from: Option<u64>,
+    /// The organisation it names, where it names one.
+    org: Option<String>,
+    /// The kind of principal it is, where it says: `agent` for one acting in a run.
+    kind: Option<String>,
+    /// The run it asserts, where it asserts one.
+    run: Option<String>,
 }
+
+/// The kind of principal whose token must assert the run it acts in.
+const AGENT: &str = "agent";
+
+/// The claim a token asserts the run it acts in by, and the attribute it is asserted under.
+const RUN: &str = "run";
 
 impl Token {
     /// Returns the token that `bytes` write.
@@ -107,6 +121,11 @@ impl Token {
             return Err(Check::Signature);
         }
         let time = |name: &str| self.claims.get(name).map(Value::as_u64);
+        let text = |name: &str| match self.claims.get(name) {
+            None => Ok(None),
+            Some(Value::String(text)) if !text.is_empty() => Ok(Some(text.clone())),
+            Some(_) => Err(Check::Claims),
+        };
         let subject = (self.claims.get("sub").and_then(Value::as_str))
             .filter(|subject| !subject.is_empty())
             .ok_or(Check::Claims)?;
@@ -127,6 +146,9 @@ impl Token {
             from: time("nbf")
                 .map(|from| from.ok_or(Check::Claims))
                 .transpose()?,
+            org: text("org")?,
+            kind: text("principal_kind")?,
+            run: text(RUN)?,
         })
     }
 }
@@ -159,6 +181,27 @@ impl Claims {
     }
 }
 
+impl Claims {
+    /// Returns the attributes the claims assert, the run under `run` where they assert one, once
+    /// they name `org`, where it is some, and an agent's assert the run it acts in.
+    ///
+    /// # Errors
+    ///
+    /// [`Check::Org`] where `org` is some and the claims name another or none; [`Check::Run`]
+    /// where they are an agent's and assert no run.
+    pub(crate) fn asserted(&self, org: Option<&str>) -> Result<BTreeMap<String, String>, Check> {
+        if org.is_some_and(|org| self.org.as_deref() != Some(org)) {
+            return Err(Check::Org);
+        }
+        if self.kind.as_deref() == Some(AGENT) && self.run.is_none() {
+            return Err(Check::Run);
+        }
+        Ok((self.run.iter())
+            .map(|run| (RUN.to_owned(), run.clone()))
+            .collect())
+    }
+}
+
 /// Returns the JSON object that `part`, base64url with no padding, writes.
 fn object(part: &[u8]) -> Result<Map<String, Value>, Check> {
     let bytes = URL_SAFE_NO_PAD.decode(part).map_err(|_| Check::Form)?;
@@ -182,6 +225,9 @@ mod tests {
             expires: 2_000,
             issued: 1_000,
             from,
+            org: None,
+            kind: None,
+            run: None,
         }
     }
 

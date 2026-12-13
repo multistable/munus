@@ -3,6 +3,7 @@
 //! loopback address that counts its reads and can be made to fail, and the tokens it signs; and
 //! the adapter over them, on a clock the test moves.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -25,6 +26,9 @@ pub const START: u64 = 1_800_000_000;
 
 /// The platform's `iss`.
 pub const PLATFORM: &str = "reveal-platform";
+
+/// The organisation the platform's issuer is set to require, the space's.
+pub const ORG: &str = "acme";
 
 /// An EKS cluster's `iss`, as AWS's documentation writes one.
 pub const CLUSTER: &str =
@@ -249,9 +253,11 @@ pub struct Fixture {
 
 impl Fixture {
     /// Returns the platform's shape: ES256, `iss` `reveal-platform`, its key set at
-    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`.
+    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`, requiring the `org` [`ORG`].
     pub fn platform() -> Self {
-        Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs")
+        let mut platform = Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs");
+        platform.issuer.org = Some(ORG.to_owned());
+        platform
     }
 
     /// Returns an EKS cluster's shape: RS256, `iss` an OIDC address, its key set at
@@ -271,6 +277,7 @@ impl Fixture {
                 jwks: keys.address(path),
                 audience: audience.to_owned(),
                 prefix: prefix.to_owned(),
+                org: None,
             },
             signer,
             kid,
@@ -284,7 +291,8 @@ impl Fixture {
     }
 
     /// Returns the claims of a token of it for `sub`, as its issuer writes them, issued at
-    /// [`START`] for an hour.
+    /// [`START`] for an hour: the platform's in [`ORG`], its `principal_kind` the kind `sub` is
+    /// written under, `user`, `operator` or `agent`.
     pub fn claims(&self, sub: &str) -> Value {
         let mut claims = json!({
             "iss": self.issuer.issuer, "sub": sub,
@@ -293,7 +301,8 @@ impl Fixture {
         if self.issuer.issuer == PLATFORM {
             claims["aud"] = json!(self.issuer.audience);
             claims["auth_time"] = json!(START);
-            claims["principal_kind"] = json!("operator");
+            claims["org"] = json!(ORG);
+            claims["principal_kind"] = json!(sub.split_once(':').map_or(sub, |(kind, _)| kind));
         } else {
             claims["aud"] = json!([self.issuer.audience]);
             claims["nbf"] = json!(START);
@@ -306,6 +315,11 @@ impl Fixture {
     /// Returns its token for `sub`, as it issues one.
     pub fn token(&self, sub: &str) -> String {
         signed(&self.signer, &self.header(), &self.claims(sub))
+    }
+
+    /// Returns its token for `sub`, acting in the run `run`, as it issues one.
+    pub fn run_token(&self, sub: &str, run: &str) -> String {
+        self.changed(sub, |claims| claims["run"] = json!(run))
     }
 
     /// Returns its token for `sub`, issued `seconds` past [`START`] for an hour.
@@ -383,9 +397,18 @@ impl Adapter {
     }
 }
 
-/// Returns the identity named `principal`.
+/// Returns the identity named `principal`, for which nothing is asserted.
 pub fn principal(principal: &str) -> Identified {
     Identified {
         principal: principal.to_owned(),
+        asserted: BTreeMap::new(),
+    }
+}
+
+/// Returns the identity named `principal`, for which the run `run` is asserted.
+pub fn in_run(principal: &str, run: &str) -> Identified {
+    Identified {
+        principal: principal.to_owned(),
+        asserted: BTreeMap::from([("run".to_owned(), run.to_owned())]),
     }
 }

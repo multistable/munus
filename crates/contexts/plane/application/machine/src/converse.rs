@@ -11,11 +11,15 @@ use std::collections::BTreeMap;
 
 use kernel::shape::ask::{Answers, Asked, Decider, Question, decide};
 use kernel::shape::ledger::{Bookmark, Name, Space, Time};
-use kernel::shape::parties::Principal;
+use kernel::shape::parties::{Attributes, Principal};
 use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
 
 use crate::machine::{Failed, Machine};
+
+/// The attributes asserted for a conversation the seam asserts nothing for: a read's, a signal's
+/// and each of the plane's own steps.
+pub(crate) static UNASSERTED: Attributes = Attributes::new();
 
 /// The most rounds a decider is given in one conversation.
 pub(crate) const ROUNDS: usize = 16;
@@ -80,6 +84,9 @@ impl From<store::Error> for Halt {
 pub(crate) struct Asking<'a> {
     /// The principal that acts or reads.
     pub(crate) acting: &'a Principal,
+    /// The attributes the identity seam asserts for the act, by name; none for a read, a signal
+    /// and the plane's own steps (§2, §6.7).
+    pub(crate) asserted: &'a Attributes,
     /// The store's time.
     pub(crate) now: Time,
     /// The anchor as it stood.
@@ -145,8 +152,8 @@ pub(crate) enum Conversed<'a, O> {
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Converses with the decider `D` over `happened`, as `acting`, at `now`, from an empty
-    /// table and the anchor as it stands.
+    /// Converses with the decider `D` over `happened`, as `acting`, for which the seam asserts
+    /// `asserted`, at `now`, from an empty table and the anchor as it stands.
     ///
     /// # Errors
     ///
@@ -158,9 +165,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         happened: &D::Happened,
         acting: &'a Principal,
+        asserted: &'a Attributes,
         now: Time,
     ) -> Result<Conversed<'a, D::Output>, Halt> {
-        let mut asking = self.asking(acting, now).await?;
+        let mut asking = self.asking(acting, asserted, now).await?;
         Ok(match self.rounds::<D>(happened, &mut asking).await? {
             Rounds::Gave(output, known) => Conversed::Gave {
                 output,
@@ -171,8 +179,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         })
     }
 
-    /// What a conversation as `acting` at `now` reads at, before its first read: the anchor as it
-    /// stands, and nothing pinned or handed.
+    /// What a conversation as `acting`, for which the seam asserts `asserted`, at `now` reads at,
+    /// before its first read: the anchor as it stands, and nothing pinned or handed.
     ///
     /// # Errors
     ///
@@ -180,10 +188,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     pub(crate) async fn asking<'a>(
         &self,
         acting: &'a Principal,
+        asserted: &'a Attributes,
         now: Time,
     ) -> Result<Asking<'a>, Halt> {
         Ok(Asking {
             acting,
+            asserted,
             now,
             anchored: self.anchor.read().await?,
             pinned: None,

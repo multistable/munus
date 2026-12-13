@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The identity seam at the edge: what a call presents is handed to the seam whole; the principal
-//! the seam names is the one the machine is asked by; each refusal of an issuer's token is
+//! the seam names is the one the machine is asked by, and what it asserts the act carries; each refusal of an issuer's token is
 //! answered before the route with its status and its check; and a production server takes any
 //! host and says its mode.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use machine::{Check, Identified, Identifying, Identity, Presented, Unidentified};
@@ -40,11 +41,50 @@ fn served(answer: Result<Identified, Unidentified>, mode: Mode) -> (Served, Arc<
     (served, seam)
 }
 
-/// Returns the identity named `principal`.
+/// Returns the identity named `principal`, for which nothing is asserted.
 fn named(principal: &str) -> Identified {
     Identified {
         principal: principal.to_owned(),
+        asserted: BTreeMap::new(),
     }
+}
+
+/// What the seam asserts for a call is what the machine is asked an act with: the run a token
+/// asserts reaches the act it makes, and a read carries none.
+///
+/// Scenario: a server whose seam names every call `cs:agent:acme/desk/researcher` with `run`
+/// asserted as `run-42`; an act of `dev`, then a read.
+///
+/// Expected behavior:
+/// - each is answered 200;
+/// - the machine is asked the act by the agent with `run` `run-42`, and the read by the agent with
+///   nothing asserted.
+#[test]
+fn the_run_the_seam_asserts_reaches_the_act() {
+    let run = BTreeMap::from([("run".to_owned(), "run-42".to_owned())]);
+    let identified = Identified {
+        principal: "cs:agent:acme/desk/researcher".to_owned(),
+        asserted: run.clone(),
+    };
+    let (served, _) = served(Ok(identified), Mode::Development);
+
+    let answers = [
+        served.post("acts", ACT).send(),
+        served.post("reads", READ).send(),
+    ];
+
+    assert_eq!(answers.map(|answer| answer.status), [200, 200]);
+    let asked: Vec<(&str, String, BTreeMap<String, String>)> = (served.machine.asked().into_iter())
+        .map(|asked| (asked.call, asked.principal, asked.asserted))
+        .collect();
+    let agent = "cs:agent:acme/desk/researcher".to_owned();
+    assert_eq!(
+        asked,
+        [
+            ("act", agent.clone(), run),
+            ("viewed", agent, BTreeMap::new())
+        ]
+    );
 }
 
 /// The principal the seam names is the one the machine is asked by, whatever the call states; and

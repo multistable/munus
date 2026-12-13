@@ -327,7 +327,7 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 9] {
         match (settings.text("identity.kind"), issuers.is_empty()) {
             (Some("oidc"), true) => at(
                 "identity.issuers",
-                "Name the issuers whose tokens `oidc` takes, each a table `[[identity.issuers]]` of `issuer`, `jwks`, `audience` and `prefix`, or set `identity.kind` to `development`.",
+                "Name the issuers whose tokens `oidc` takes, each a table `[[identity.issuers]]` of `issuer`, `jwks`, `audience` and `prefix`, and `org` where its tokens must name one, or set `identity.kind` to `development`.",
             ),
             (Some("development"), false) => at(
                 "identity.issuers",

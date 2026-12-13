@@ -17,7 +17,6 @@ use kernel::shape::ask::{Answers, Kind, Question, kind};
 use kernel::shape::ledger::{
     Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
 };
-use kernel::shape::parties::Attributes;
 use kernel::shape::rules::{Clause, Scope};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::{Hold, Role};
@@ -44,7 +43,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         match question {
             Question::Principal(credential) => known.put::<kind::Principal>(
                 credential.clone(),
-                (asking.acting.clone(), Attributes::new()),
+                (asking.acting.clone(), asking.asserted.clone()),
             ),
             Question::Entry(key) => self.entry(asking, key, known).await?,
             Question::Owner(scope) => known.put::<kind::Owner>(scope.clone(), self.owner(scope)),

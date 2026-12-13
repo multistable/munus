@@ -11,6 +11,7 @@ A member outside the Rust workspace.
 ## Map
 
 - `install.md`: how to install the program and run it: the channels, a server, a session, and what the release leaves out.
+- `tokens.md`: the token an issuer mints for a server under `oidc`: the issuer's settings, the claims, a person's, an operator's and a run's, and the roles checked at mint.
 - `doors.md`: a door over HTTP: opening one, a bell and its headers, the reply, and which addresses a bell reaches; munus's transport until the specification settles one.
 - `settings.md`: a server's settings, written by `cargo xtask gen` from the settings' table; edit the table, never the page.
 - `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.

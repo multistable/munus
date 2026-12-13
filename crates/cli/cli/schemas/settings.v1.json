@@ -115,6 +115,11 @@
                 "minLength": 1,
                 "maxLength": 32,
                 "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "org": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               }
             },
             "required": [
@@ -125,7 +130,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; and the `prefix` its subjects are named under, of its own."
+          "description": "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; the `prefix` its subjects are named under, of its own; and `org`, where named, the organisation its tokens must name in `org`, the space's, which an issuer that mints for several must be given."
         }
       },
       "additionalProperties": false

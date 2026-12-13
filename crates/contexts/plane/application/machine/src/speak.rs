@@ -37,10 +37,12 @@ mod tests;
 pub use asks::Speak;
 pub use signals::Heard;
 
+use std::collections::BTreeMap;
+
 use kernel::acts::{Made, Stated, Taking};
-use kernel::shape::ledger::{Digest, Id, Outcome, Space};
+use kernel::shape::ledger::{Digest, Id, Name, Outcome, Space};
 use kernel::shape::machine::{self, Referred, Values};
-use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::parties::{Attributes, Credential, Principal};
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text};
@@ -64,10 +66,10 @@ pub enum Acted {
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Admits the act `act` as the wire carries it, made by the principal named `principal`, in
-    /// the space the machine serves: read as the kernel's act ([`made`]), admitted
-    /// ([`Machine::admit`]) with its content's bytes as the JSON library writes them, and answered
-    /// in the wire's words.
+    /// Admits the act `act` as the wire carries it, made by the principal named `principal`, for
+    /// which the identity seam asserts `asserted`, by name, in the space the machine serves: read
+    /// as the kernel's act ([`made`]), admitted ([`Machine::admit_asserted`]) with its content's
+    /// bytes as the JSON library writes them, and answered in the wire's words.
     ///
     /// # Errors
     ///
@@ -75,15 +77,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// [`made`] says, writing nothing; or where the plane refused it with a code the wire's
     /// registry does not hold, once it was counted and what fell due on its way committed; and
     /// whatever [`Machine::admit`] fails with.
-    pub async fn act(&self, principal: &Text, act: &Act) -> Result<Acted, Failed> {
+    pub async fn act(
+        &self,
+        principal: &Text,
+        asserted: &BTreeMap<String, String>,
+        act: &Act,
+    ) -> Result<Acted, Failed> {
         let made = made(&self.setting.space, principal, act)?;
         let content = match &act.content {
             Some(content) => serde_json::to_vec(content)
                 .map_err(|error| Failed::Fault(format!("an act's content: {error}")))?,
             None => Vec::new(),
         };
-        let acting = Principal(kernel::shape::ledger::Name(principal.as_str().to_owned()));
-        let admission = self.admit(&acting, &made, &content).await?;
+        let acting = Principal(Name(principal.as_str().to_owned()));
+        let asserted: Attributes = (asserted.iter())
+            .map(|(name, value)| (Name(name.clone()), value.clone()))
+            .collect();
+        let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
         acted(act, &made, admission)
     }
 }

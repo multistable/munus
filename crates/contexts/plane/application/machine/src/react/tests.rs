@@ -2,36 +2,13 @@
 //! A courier's pass that met the cap of its rounds is not made again while the space's head
 //! stands, and is made again once it has moved.
 
-use std::future::Future;
-use std::pin::pin;
-use std::task::{Context, Poll, Waker};
-
-use kernel::shape::ledger::{Bookmark, Id, Name, Revision, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Revision, Space};
 use kernel::shape::parties::Principal;
 use store::{By, Ledger, MemoryAnchor};
-use store_embedded::{Clock, Memory};
+use store_embedded::Memory;
 
 use crate::machine::{Failed, Machine, Pass, Setting};
-
-/// A clock that stands at 0.
-struct Still;
-
-impl Clock for Still {
-    fn now(&self) -> Time {
-        Time(0)
-    }
-}
-
-/// Returns what `future` gives, polled until it is ready, as the embedded store's are at once.
-fn ready<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
-}
+use crate::still::{Still, ready};
 
 /// A pass marked as having met the cap at the head that stands is not made, and is a fault that
 /// names the space and the head; one marked at another head is made, and the mark is cleared.

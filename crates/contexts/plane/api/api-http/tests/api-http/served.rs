@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A server on a port of the loopback address, over a scripted machine that answers each call
-//! with a fixed value of the wire and tells the test what it was asked; and calls written byte for
-//! byte on a connection of their own, with each answer read whole.
+//! A server on a port of the loopback address, over a scripted machine ([`Scripted`]); and calls
+//! written byte for byte on a connection of their own, with each answer read whole.
 
-use std::future::{Future, ready};
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use machine::{Acted, Development, Failed, Heard, Identity, Speak};
+use machine::{Development, Identity};
 use munus_api_http::{Bounds, Clock, Mode, Server, Unserved};
-use tokio::sync::{Notify, oneshot};
-use wire::{Act, Problem, Read, Seen, Signal, Text, Waited};
+use tokio::sync::oneshot;
+use wire::Problem;
+
+use crate::scripted::Scripted;
 
 /// The token the server lets a call in by.
 pub const TOKEN: &str = "dev_00112233445566778899aabbccddee";
@@ -41,191 +40,6 @@ pub const QUICK: Bounds = Bounds {
     waits: 6,
     pass_time: Duration::from_secs(1),
 };
-
-/// One call the scripted machine was asked: what it was, by whom, and its value as JSON.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Asked {
-    /// `act`, `heard`, `viewed` or `waited`.
-    pub call: &'static str,
-    /// The principal the call was made by.
-    pub principal: String,
-    /// The act, signal or read, written as JSON; for a wait, then ` for ` and its seconds, or
-    /// ` for none`.
-    pub value: String,
-}
-
-/// The waits a scripted machine holds: how many it holds now, how many were let go before they
-/// were answered, and what answers those it holds.
-#[derive(Debug, Default)]
-pub struct Waits {
-    /// How many it holds now.
-    pub held: AtomicUsize,
-    /// How many were let go, dropped before they were answered.
-    pub let_go: AtomicUsize,
-    /// What answers every wait held, once notified.
-    pub answer: Notify,
-}
-
-/// One wait the scripted machine holds, until it is answered or dropped.
-struct Holding<'a> {
-    /// The waits it is among.
-    waits: &'a Waits,
-    /// Whether it was answered.
-    answered: bool,
-}
-
-impl<'a> Holding<'a> {
-    /// Holds one more wait among `waits`.
-    fn new(waits: &'a Waits) -> Self {
-        waits.held.fetch_add(1, Ordering::SeqCst);
-        Self {
-            waits,
-            answered: false,
-        }
-    }
-}
-
-impl Drop for Holding<'_> {
-    fn drop(&mut self) {
-        self.waits.held.fetch_sub(1, Ordering::SeqCst);
-        if !self.answered {
-            self.waits.let_go.fetch_add(1, Ordering::SeqCst);
-        }
-    }
-}
-
-/// A machine that answers each call with a fixed value, and keeps what it was asked.
-#[derive(Debug)]
-pub struct Scripted {
-    /// What an act is answered.
-    pub acted: Result<Acted, Failed>,
-    /// What a signal is answered.
-    pub heard: Result<Heard, Failed>,
-    /// What a read is answered.
-    pub viewed: Result<Seen, Failed>,
-    /// What a wait is answered: at once, or once [`Waits::answer`] is notified, where it holds.
-    pub waited: Result<Waited, Failed>,
-    /// Whether a wait is held until [`Waits::answer`] is notified, or answered at once.
-    pub holds: bool,
-    /// The waits it holds.
-    pub waits: Waits,
-    /// Each call asked, in order.
-    pub asked: Mutex<Vec<Asked>>,
-}
-
-impl Scripted {
-    /// A machine that answers every call `failed`, a wait among them.
-    pub fn failing(failed: &Failed) -> Self {
-        Self::answering(
-            Err(failed.clone()),
-            Err(failed.clone()),
-            Err(failed.clone()),
-        )
-        .waiting(Err(failed.clone()), Holds::AtOnce)
-    }
-
-    /// A machine that answers an act `acted`, a signal `heard` and a read `viewed`.
-    pub fn answering(
-        acted: Result<Acted, Failed>,
-        heard: Result<Heard, Failed>,
-        viewed: Result<Seen, Failed>,
-    ) -> Self {
-        Self {
-            acted,
-            heard,
-            viewed,
-            waited: Ok(Waited::Nothing),
-            holds: false,
-            waits: Waits::default(),
-            asked: Mutex::new(Vec::new()),
-        }
-    }
-
-    /// The same machine, answering a wait `waited`, at once or, where it `holds`, once notified.
-    pub fn waiting(self, waited: Result<Waited, Failed>, holds: Holds) -> Self {
-        Self {
-            waited,
-            holds: holds == Holds::Held,
-            ..self
-        }
-    }
-
-    /// Each call asked so far.
-    pub fn asked(&self) -> Vec<Asked> {
-        self.asked.lock().unwrap().clone()
-    }
-
-    /// Keeps that it was asked `call` by `principal`, of `value`.
-    fn ask(&self, call: &'static str, principal: &Text, value: String) {
-        self.asked.lock().unwrap().push(Asked {
-            call,
-            principal: principal.as_str().to_owned(),
-            value,
-        });
-    }
-}
-
-impl Speak for Scripted {
-    fn serves_named(&self, space: &Text) -> bool {
-        space.as_str() == SPACE
-    }
-
-    fn act(
-        &self,
-        principal: &Text,
-        act: &Act,
-    ) -> impl Future<Output = Result<Acted, Failed>> + Send {
-        self.ask("act", principal, serde_json::to_string(act).unwrap());
-        ready(self.acted.clone())
-    }
-
-    fn heard(
-        &self,
-        principal: &Text,
-        signal: &Signal,
-    ) -> impl Future<Output = Result<Heard, Failed>> + Send {
-        self.ask("heard", principal, serde_json::to_string(signal).unwrap());
-        ready(self.heard.clone())
-    }
-
-    fn viewed(
-        &self,
-        principal: &Text,
-        read: &Read,
-    ) -> impl Future<Output = Result<Seen, Failed>> + Send {
-        self.ask("viewed", principal, serde_json::to_string(read).unwrap());
-        ready(self.viewed.clone())
-    }
-
-    fn waited(
-        &self,
-        principal: &Text,
-        read: &Read,
-        seconds: Option<u64>,
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
-        let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
-        let value = format!("{} for {length}", serde_json::to_string(read).unwrap());
-        self.ask("waited", principal, value);
-        let holding = Holding::new(&self.waits);
-        async move {
-            let mut holding = holding;
-            if self.holds {
-                self.waits.answer.notified().await;
-            }
-            holding.answered = true;
-            self.waited.clone()
-        }
-    }
-}
-
-/// Whether a scripted machine holds a wait until it is told to answer it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Holds {
-    /// It answers at once.
-    AtOnce,
-    /// It holds the wait until [`Waits::answer`] is notified.
-    Held,
-}
 
 /// The seam a server lets a call in by, and the mode it serves in.
 pub type Seam = (Arc<dyn Identity>, Mode);

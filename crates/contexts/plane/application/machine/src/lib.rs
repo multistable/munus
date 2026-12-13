@@ -49,6 +49,8 @@ mod ring;
 mod signal;
 pub mod speak;
 pub mod spell;
+#[cfg(test)]
+mod still;
 pub mod wait;
 
 pub use identity::{

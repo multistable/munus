@@ -3,6 +3,8 @@
 //! sender's cancel, or its expiry by the courier. Wherever it lands, what the pull answers and the
 //! turn it keeps agree, and the showing that a session's death then counts follows the answer.
 
+use std::collections::BTreeMap;
+
 use kernel::project::{Seen, Thing};
 use kernel::saying::turn;
 use kernel::shape::ledger::{Id, Name};
@@ -44,7 +46,7 @@ fn arm(world: &World, point: Point, landing: Landing) {
         Landing::Cancel => {
             let line = acting("ana", "m1", "cancel", "task-1", "");
             let cancel = serde_json::from_str(&line).unwrap();
-            let canceled = answered(another.act(&who("ana"), &cancel));
+            let canceled = answered(another.act(&who("ana"), &BTreeMap::new(), &cancel));
             assert!(matches!(canceled, Ok(Acted::Receipt(_))), "{canceled:?}");
         }
         Landing::Expiry => {
