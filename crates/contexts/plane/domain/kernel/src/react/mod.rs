@@ -13,7 +13,8 @@
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
 //! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
-//! of tasks, in the order of the revisions that made them; step 7, the start of tasks gated at a
+//! of tasks, in the order of the revisions that made them, the hand of each that a door is still
+//! answering ended with it, charging the door nothing (`closed`); step 7, the start of tasks gated at a
 //! cap, in the order of their opening, those due and those where a deadline brought room
 //! (`rules::room`), each due one it does not start asleep again (`gated`); and, at doors that ring
 //! a bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
@@ -29,6 +30,7 @@
 //! built; a task several doors serve, and one at a door that pushes; and a hand whose wait ran out
 //! at a door whose registration covers no seat with a head.
 
+mod closed;
 mod doors;
 mod gated;
 mod holds;
@@ -73,6 +75,7 @@ impl Decider for React {
                 Fact::Task(found) if gated::waits(found, now) => {}
                 Fact::Task(found) => {
                     tasks::reads(found, round);
+                    closed::reads(found, now, round);
                     if task::unattended(found) && crate::time::deadline::come(found, now).is_some()
                     {
                         crate::rules::room::reads(task::to(found), now, round);
@@ -127,6 +130,7 @@ impl Decider for React {
         let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
         let started = gated::slept(started, &capped);
         let rung = doors::Rung::new(started.order, now);
+        let rung = closed::ended(rung, &owed, &fallen, round)?;
         let rung = doors::ran_out(rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
         let woken = rung.woken();

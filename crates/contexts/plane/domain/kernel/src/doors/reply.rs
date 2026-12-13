@@ -2,9 +2,10 @@
 //! The decider of a door's reply to a hand (§8.4, rules 2 and 3): what the plane records of it, as
 //! a [`Replied`].
 //!
-//! A reply counts only while its hand is outstanding at the door, at the task's key: one that is
-//! none of the three replies, and one that comes once the hand's wait has run out, decides nothing
-//! (rule 2). One that counts ends the hand with it, at its key; where the door was unreached, the
+//! A reply counts only for the hand its bell named, and only while that hand is outstanding at the
+//! door: one that is none of the three replies, one that comes once the hand's wait has run out,
+//! and one to a hand that has ended, though another hand of the same task is outstanding there,
+//! decides nothing (rule 2). One that counts ends the hand with it, at its key; where the door was unreached, the
 //! plane's `change status` to `present` comes first. `taken` is the runtime's `take` of the task,
 //! made as the task's seat under the door's registration, which must still be live and cover it,
 //! or the take is refused `not_holder` and nothing moves; `refused` and `gone` are the plane's
@@ -86,7 +87,9 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
     };
     let hands = round.need::<kind::Hands>(replying.door.clone())?.clone();
     let Some(hand) = (hands.outstanding.iter())
-        .find(|hand| hand.task == replying.task && hand.counts_until >= now)
+        .find(|hand| {
+            hand.id == replying.hand && hand.task == replying.task && hand.counts_until >= now
+        })
         .cloned()
     else {
         return Ok(Replied::default());

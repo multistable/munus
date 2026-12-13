@@ -219,6 +219,7 @@ impl Simulated {
         };
         let replying = Replying {
             door: self.registration.clone(),
+            hand: rung.id.clone(),
             task: rung.task.clone(),
             answer: reply,
         };

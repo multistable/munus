@@ -7,6 +7,7 @@
 
 use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
+use kernel::project::{Seen, Thing};
 use kernel::seats::door::{Opening, Replying};
 use kernel::seats::end::Release;
 use kernel::shape::hand::{Carries, Reply};
@@ -43,6 +44,18 @@ pub(super) fn opened(world: &World, who: &str, registration: &Id) {
     };
     let heard = answered(world.machine.signal::<Open>(&principal(who), &opening));
     assert!(matches!(heard.map(|heard| heard.kept), Ok(Ok(Some(_)))));
+}
+
+/// The hand of `task` outstanding at the runtime's door on `registration`, as the runtime reads
+/// the door: the hand a bell named, which the door's reply answers.
+pub(super) fn hand_of(world: &World, registration: &Id, task: &Id) -> Id {
+    match world.read("runtime", at("run"), Thing::Door(registration.clone())) {
+        Ok(Seen::Door { hands, .. }) => (hands.outstanding.into_iter())
+            .find(|hand| hand.task == *task)
+            .map(|hand| hand.id)
+            .expect("a hand of the task outstanding"),
+        other => panic!("the door did not read: {other:?}"),
+    }
 }
 
 /// ana's send of `content` to `to`, and the task it opened.
@@ -96,6 +109,7 @@ fn a_task_sent_before_its_door_opens_is_rung_at_the_first_pass_after() {
     opened(&world, "runtime", &registration);
     let rung = rung_at(&world, 200);
     let replying = Replying {
+        hand: hand_of(&world, &registration, &first),
         door: registration,
         task: first.clone(),
         answer: Some(Reply::Taken),
@@ -143,6 +157,7 @@ fn a_blocked_task_puts_its_space_on_the_list_only_at_what_unblocks_it() {
     rung_at(&gone, 0);
     gone.at(5);
     let replying = Replying {
+        hand: hand_of(&gone, &registration, &first),
         door: registration,
         task: first,
         answer: Some(Reply::Gone),

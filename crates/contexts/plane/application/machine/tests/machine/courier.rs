@@ -23,6 +23,7 @@ use store_suite::Point as Lost;
 use crate::moving::{Point, Shared};
 use crate::space::{Store, World, agent, answered, declare, lines, send};
 
+mod answered;
 mod blocked;
 mod capped;
 mod doors;

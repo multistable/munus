@@ -82,6 +82,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let replying = Replying {
             door: hand.door.registration.clone(),
+            hand: hand.id.clone(),
             task: hand.task.clone(),
             answer: Some(match reply {
                 wire::Reply::Taken => Reply::Taken,

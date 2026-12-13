@@ -38,7 +38,7 @@ pub fn step(
             Err(what) => return Ok(Built::NotBuilt(format!("card: {what}"))),
         },
         _ => {
-            let replying = match door::replying(input) {
+            let replying = match door::replying(input, &space.folded.state) {
                 Ok(replying) => replying,
                 Err(what) => return Ok(Built::NotBuilt(format!("reply: {what}"))),
             };

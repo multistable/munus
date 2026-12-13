@@ -103,6 +103,7 @@ fn a_reply_past_the_time_by_which_it_counts_decides_nothing() {
     let world = replying(waiting());
     let refused = Replying {
         door: Id("hold-2".to_owned()),
+        hand: Id("hand-1".to_owned()),
         task: one(),
         answer: Some(Reply::Refused),
     };

@@ -115,6 +115,7 @@ fn rung_and_done(world: &mut World, registration: &Id, bound: usize) -> Passes {
         for bell in bells {
             let replying = Replying {
                 door: registration.clone(),
+                hand: bell.id.clone(),
                 task: bell.task.clone(),
                 answer: Some(Reply::Taken),
             };

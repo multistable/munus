@@ -59,6 +59,7 @@ fn rung_with_reports(world: &mut World, registration: &Id, bound: usize) -> Vec<
             world.act("runtime", Some(bell.key.clone()), done).unwrap();
             let replying = Replying {
                 door: registration.clone(),
+                hand: bell.id.clone(),
                 task: bell.task.clone(),
                 answer: Some(Reply::Taken),
             };

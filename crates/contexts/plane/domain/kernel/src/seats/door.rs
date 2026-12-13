@@ -60,11 +60,14 @@ pub struct Carding {
 }
 
 /// A door's reply to a hand, as the plane hears it (§8.4, rule 2): the door, by its registration,
-/// the task the hand named, and the reply, none where it is none of the three.
+/// the hand its bell named and the task that hand named, and the reply, none where it is none of
+/// the three. It counts for that hand alone, while it is outstanding.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Replying {
     /// The door's registration.
     pub door: Id,
+    /// The hand the bell named, by its id.
+    pub hand: Id,
     /// The task the hand named.
     pub task: Id,
     /// The reply, where it is one.
