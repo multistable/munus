@@ -17,6 +17,8 @@ mod problems;
 #[cfg(test)]
 mod routes;
 #[cfg(test)]
+mod scripted;
+#[cfg(test)]
 mod seam;
 #[cfg(test)]
 mod served;

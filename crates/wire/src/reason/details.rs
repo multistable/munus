@@ -32,7 +32,7 @@ const SETTINGS_REFUSED: &[(&str, &str)] = &[
 /// The key that `token_refused` declares: the check the token failed, never the token.
 const TOKEN_REFUSED: &[(&str, &str)] = &[(
     "check",
-    "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued` or `principal`.",
+    "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued`, `org`, `run` or `principal`.",
 )];
 
 /// The key that `keys_unavailable` declares: the issuer whose keys could not be read.

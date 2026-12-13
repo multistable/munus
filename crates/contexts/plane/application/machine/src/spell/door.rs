@@ -15,7 +15,7 @@ use kernel::shape::seats::{Card, Door, Seat};
 use store::Keys;
 
 use super::spelling::Spelling;
-use super::{Unread, object, read_fact, written};
+use super::{Unread, fact_in, object, written};
 
 /// Returns the bytes of a door, the value its signal keeps.
 #[must_use]
@@ -99,7 +99,8 @@ pub enum Row {
     Ended(Ended),
 }
 
-/// Reads a row of the facts' table back: a fact, a door's hands or the last hand ended at a key.
+/// Reads a row of the facts' table back: a fact, a door's hands or the last hand ended at a key,
+/// its bytes read once.
 ///
 /// # Errors
 ///
@@ -113,7 +114,7 @@ pub fn read_row(bytes: &[u8]) -> Result<Row, Unread> {
     if let Some(ended) = object.get("ended") {
         return Spelling::get(ended).map(Row::Ended);
     }
-    read_fact(bytes).map(|fact| Row::Fact(Box::new(fact)))
+    fact_in(&object).map(|fact| Row::Fact(Box::new(fact)))
 }
 
 /// Reads the one value of kind `kind` that `bytes` hold.

@@ -159,12 +159,15 @@ pub struct History {
 /// How a task stands at doors (§8.4): how often the plane handed it to each door's registrant,
 /// which counts towards neither of its lines (rule 2), and, while it waits at its seat, when the
 /// courier next hands it: from its opening where a door served its seat, again when a hand's wait
-/// ran out, by rule 9, and never while a hand of it is outstanding (§8.2, step 10).
+/// ran out, by rule 9, and never while a hand of it is outstanding (§8.2, step 10). While it is
+/// gated at a cap, the same time says when the courier next looks for room for it: at once, where a
+/// step that freed a place at its seat woke it, and never while it sleeps (§8.2, step 7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Handing {
     /// Each registrant it was handed to, once, in the order of their names, with how often.
     pub counts: Vec<(Principal, u32)>,
-    /// When the courier next hands it, where it does.
+    /// When the courier next hands it, where it does; while it is gated, when the courier next
+    /// looks for room for it.
     pub next: Option<Time>,
     /// The place of the take its holder made at a door, while that holder has it: the order in
     /// which the plane takes back what was never fetched (§8.2, step 9).

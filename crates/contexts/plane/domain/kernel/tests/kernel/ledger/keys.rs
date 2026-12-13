@@ -463,11 +463,13 @@ fn a_gated_act_counts_as_itself_while_it_waits_and_not_once_it_has_passed() {
 /// §6.7); the role `agent`; an offer of `agent/bo` to bo (§3.3, rule 1).
 ///
 /// Expected behavior:
-/// - the task is keyed by ana's and bo's seats, due from its opening at 0, since it starts at the
-///   courier's step 7 wherever a place is free (§8.2), counting in `gated` at bo and at bo and ana,
-///   itself once, and in `repeats` from ana to bo, `message-1` once (§6.7: a message counts for the
-///   repeats guard while its task is unattended, a task gated at a cap included), each since 0, and
-///   not in `unattended`;
+/// - the task is keyed by ana's and bo's seats, found within bo's, where a step that frees a place
+///   finds it, and, while it sleeps, due at its deadline alone, fourteen days on, since it starts at
+///   the courier's step 7 only once room comes for it (§8.2), counting in `gated` at bo and at bo
+///   and ana, itself once, and in `repeats` from ana to bo, `message-1` once (§6.7: a message counts
+///   for the repeats guard while its task is unattended, a task gated at a cap included), each
+///   since 0, and not in `unattended`;
+/// - woken at 7, it is due at 7, keyed alike otherwise;
 /// - the role by nothing;
 /// - the offer by bo's seat alone.
 #[test]
@@ -491,15 +493,19 @@ fn a_task_at_a_cap_counts_in_gated_and_repeats_a_role_is_keyed_by_nothing_and_an
     };
 
     let capped = keyed(&world, "task-1");
+    if let Some(Fact::Task(Task::Gated(gated))) = world.state.facts.get_mut(&one()) {
+        gated.history.hands.next = Some(Time(7));
+    }
+    let woken = keyed(&world, "task-1");
     let role = keys::of(&Fact::Role(agent()), &With::default());
     let offered = keys::of(&Fact::Offer(offer), &With::default());
 
-    assert_eq!(
-        capped,
+    let asleep = within(
+        &seat("agent", "bo"),
         keys_of(
             vec![party("ana"), party("bo")],
             Vec::new(),
-            Some(Time(0)),
+            Some(FORTNIGHT),
             [
                 count("gated", &party("bo"), "ana", "task-1", 0),
                 vec![repeat(
@@ -509,8 +515,16 @@ fn a_task_at_a_cap_counts_in_gated_and_repeats_a_role_is_keyed_by_nothing_and_an
                     0,
                 )],
             ]
-            .concat()
-        )
+            .concat(),
+        ),
+    );
+    assert_eq!(capped, asleep);
+    assert_eq!(
+        woken,
+        Keys {
+            due: Some(Time(7)),
+            ..asleep
+        }
     );
     assert_eq!(role, Keys::default());
     assert_eq!(

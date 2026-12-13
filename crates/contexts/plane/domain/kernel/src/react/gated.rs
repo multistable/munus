@@ -7,6 +7,10 @@
 //! it. The counts are the store's at the pass's time, moved by what the steps before moved: a task
 //! a hold's end returned to its seat, and one a deadline closed. A task's place in the order is
 //! read only at an address below its cap, so that a pass over a full seat reads its counts alone.
+//!
+//! A gated task is due only once a step that freed a place at its address woke it (`rules::room`).
+//! Each one the pass meets and does not start sleeps again, due at its deadline alone, so that no
+//! later pass reads it until room comes for it again.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -28,7 +32,8 @@ use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
 
 /// What step 7 recorded: the plane's `pass` of each task it started, in order, each task as it
-/// now waits, and what each serves to its seat's head; and the place of its last entry.
+/// now waits, and what each serves to its seat's head; each task it met and did not start, asleep;
+/// and the place of its last entry.
 #[derive(Clone, Debug)]
 pub struct Started {
     /// The place of the last entry recorded so far, which the next step's first follows.
@@ -39,6 +44,8 @@ pub struct Started {
     pub tasks: Vec<Task>,
     /// What it serves: each task to its seat's head (§4.6).
     pub served: Vec<Served>,
+    /// Each task it met gated and did not start, still gated, asleep until room comes for it.
+    pub slept: Vec<Task>,
 }
 
 /// Returns whether `found` waits gated at a cap of its address at `now`, which only step 7 moves:
@@ -46,6 +53,38 @@ pub struct Started {
 #[must_use]
 pub fn waits(found: &Task, now: Time) -> bool {
     gated(found) && crate::time::deadline::come(found, now).is_none()
+}
+
+/// Returns the tasks step 7 meets at `now`: each of `capped`, due, and each gated at an address
+/// where a deadline of one of `owed`, as `fallen` left it, freed a place and brought room where
+/// there was none (`rules::room`), which starts in the same pass.
+///
+/// # Errors
+///
+/// As `rules::room::roomed`.
+pub fn met<'a>(
+    capped: &[&'a Task],
+    owed: &[&'a Task],
+    fallen: &Fallen,
+    now: Time,
+    round: &mut Round<'a>,
+) -> Result<Vec<&'a Task>, Stop> {
+    let freed: Vec<&Task> = (owed.iter().copied())
+        .filter(|found| task::unattended(found))
+        .filter(|found| {
+            super::tasks::stepped(fallen, task::id(found)).is_some_and(|after| {
+                !task::unattended(after) && task::position(after) != task::Position::Gated
+            })
+        })
+        .collect();
+    let mut met = capped.to_vec();
+    for found in crate::rules::room::roomed(&freed, now, round)? {
+        let id = task::id(found);
+        if waits(found, now) && !met.iter().any(|was| task::id(was) == id) {
+            met.push(found);
+        }
+    }
+    Ok(met)
 }
 
 /// Names the reads step 7 rests on for the due facts `due` in `space` at `now`, where a task among
@@ -68,8 +107,9 @@ pub fn reads(due: &[Fact], space: &Space, now: Time, round: &mut Round<'_>) {
 }
 
 /// Returns step 7 at `now` recorded after `order`: each of the tasks `capped` that wait gated
-/// ([`waits`]), in the order of its opening, started where its address and its principal have
-/// room under the clauses of `space` (`caps::room`), counted as `fallen` left them. Only at an
+/// ([`waits`]), due or at an address where a step before freed a place, in the order of its
+/// opening, started where its address and its principal have room under the clauses of `space`
+/// (`caps::room`), counted as `fallen` left them. Only at an
 /// address below the cap is a task's place in the order read. Where those clauses hold a line the
 /// kernel has not built, each task is held in `held`, and none starts.
 ///
@@ -91,6 +131,7 @@ pub fn started(
         entries: Vec::new(),
         tasks: Vec::new(),
         served: Vec::new(),
+        slept: Vec::new(),
     };
     if capped.is_empty() {
         return Ok(step);
@@ -156,6 +197,21 @@ pub fn started(
         });
     }
     Ok(step)
+}
+
+/// Returns `step` with each of the tasks `due` that it met and did not start asleep: still gated,
+/// due at its deadline alone, so that no later pass reads it until room comes for it again.
+#[must_use]
+pub fn slept(mut step: Started, due: &[&Task]) -> Started {
+    for found in due {
+        let id = task::id(found);
+        if !(step.tasks.iter()).any(|started| task::id(started) == id) {
+            let mut slept = (*found).clone();
+            task::parts_mut(&mut slept).1.hands.next = None;
+            step.slept.push(slept);
+        }
+    }
+    step
 }
 
 /// Returns whether `found` is gated at a cap of its address.

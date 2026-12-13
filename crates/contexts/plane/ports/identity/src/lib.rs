@@ -4,7 +4,8 @@
 //! It is §8.1's step 1 and §12's *seam*. A call presents what its `authorization` header carries and the principal it states in
 //! `munus-principal`, each as the call gave it ([`Presented`]); an adapter of the seam
 //! ([`Identity`]) authenticates it and names its principal ([`Identified`]), or refuses it
-//! ([`Unidentified`]). The plane knows a principal by an opaque name, and an adapter that trusts
+//! ([`Unidentified`]). The plane knows a principal by an opaque name, and by the attributes the
+//! seam asserts for the call, such as the run it acts in; an adapter that trusts
 //! several issuers names each issuer's subjects under a prefix of its own, so that no two
 //! issuers' subjects name one principal.
 //!
@@ -18,6 +19,7 @@
 
 mod development;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -124,6 +126,10 @@ pub struct Identified {
     /// The principal's name, opaque to the plane: as the call states it in development, and
     /// `<prefix>:<sub>` for an issuer's token.
     pub principal: String,
+    /// The attributes the seam asserts for the call, by name: a platform's token's `run`, the run
+    /// its agent acts in, where it is an agent's; none in development. The guards count a
+    /// principal with the value of the attribute its space's charter names (§6.7).
+    pub asserted: BTreeMap<String, String>,
 }
 
 /// Why the seam found no principal for a call.
@@ -159,7 +165,9 @@ pub enum Check {
     /// Its header names an algorithm other than RS256 and ES256, or its key is of another kind.
     Algorithm,
     /// Its claims lack `iss`, `sub`, `aud`, `exp` or `iat`, or hold one of another type: an empty
-    /// subject, or a time that is no whole number of seconds.
+    /// subject, a time that is no whole number of seconds, or an `org`, `principal_kind` or `run`
+    /// that is no text, or an empty one; or, a platform's, its `principal_kind` is missing, is not
+    /// `user`, `operator` or `agent`, or is not the kind its `sub` is written under.
     Claims,
     /// Its `iss` names no issuer the adapter trusts.
     Issuer,
@@ -175,13 +183,19 @@ pub enum Check {
     Early,
     /// Its `iat` is ahead of the server's clock.
     Issued,
+    /// A platform's, its `org` is not the organisation its issuer is set to require, or it names
+    /// none.
+    Org,
+    /// A platform's, it is an agent's and asserts no `run`, or a person's or an operator's and
+    /// asserts one.
+    Run,
     /// The call states a principal in `munus-principal` other than its token's.
     Principal,
 }
 
 impl Check {
     /// Every check, in the order they are made.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Form,
         Self::Algorithm,
         Self::Claims,
@@ -192,11 +206,13 @@ impl Check {
         Self::Expired,
         Self::Early,
         Self::Issued,
+        Self::Org,
+        Self::Run,
         Self::Principal,
     ];
 
     /// Every check's word, in the order they are made.
-    pub const WORDS: [&'static str; 11] = [
+    pub const WORDS: [&'static str; 13] = [
         Self::Form.word(),
         Self::Algorithm.word(),
         Self::Claims.word(),
@@ -207,6 +223,8 @@ impl Check {
         Self::Expired.word(),
         Self::Early.word(),
         Self::Issued.word(),
+        Self::Org.word(),
+        Self::Run.word(),
         Self::Principal.word(),
     ];
 
@@ -224,6 +242,8 @@ impl Check {
             Self::Expired => "expired",
             Self::Early => "early",
             Self::Issued => "issued",
+            Self::Org => "org",
+            Self::Run => "run",
             Self::Principal => "principal",
         }
     }

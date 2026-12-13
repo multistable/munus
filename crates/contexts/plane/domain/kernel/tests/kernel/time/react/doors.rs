@@ -4,10 +4,11 @@
 //! passed, which counts for nothing though the courier has not yet recorded the hand's run-out.
 
 use munus_kernel::doors::reply::Receive;
+use munus_kernel::rules::caps;
 use munus_kernel::seats::door::{self, Next, Replying};
 use munus_kernel::shape::ask::{Answers, Asked, Replied, decide, kind};
 use munus_kernel::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
-use munus_kernel::shape::ledger::{Id, Time};
+use munus_kernel::shape::ledger::{Id, Measure, Time};
 use munus_kernel::shape::seats::{Door, Seat};
 use munus_kernel::shape::task::{Task, Waiting};
 
@@ -131,7 +132,8 @@ fn waiting() -> Waiting {
     }
 }
 
-/// The world of a reply to the hand of `waiting` at `hold-2`'s door, made at 0.
+/// The world of a reply to the hand of `waiting` at `hold-2`'s door, made at 0, no task gated at
+/// its seat.
 fn replying(waiting: Waiting) -> Answers {
     let key: Seat = waiting.to.clone();
     let mut world = Answers::default();
@@ -155,6 +157,16 @@ fn replying(waiting: Waiting) -> Answers {
     world.put::<kind::Hold>(Id("hold-2".to_owned()), None);
     world.put::<kind::Door>(Id("hold-2".to_owned()), Some(bell()));
     world.put::<kind::Copies>(waiting.message.clone(), Vec::new());
+    world.put::<kind::Measure>(
+        (
+            Measure {
+                name: name("gated"),
+            },
+            caps::at(&waiting.to),
+            Time(30),
+        ),
+        0,
+    );
     world.put::<kind::Task>(waiting.id.clone(), Some(Task::Waiting(waiting)));
     world.put::<kind::Revision>((), at(5));
     world

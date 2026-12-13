@@ -247,6 +247,10 @@ questions! {
     /// Each task waiting under a region, not set aside, found within a seat the region covers,
     /// as the store's read by overlap of regions finds it (§8.4).
     Under, under: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::task::Task>;
+    /// Each task gated at a cap of a seat a region covers, found within its seat, as the store's
+    /// read by overlap of regions finds it: what a step that frees a place there, or puts a line
+    /// that may bring room, wakes (§6.7; §8.2, step 7).
+    Capped, capped: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::task::Task>;
     /// Each door at which a hand's wait has run out by a time, by its registration, with its
     /// hands, as the store's read by due time finds them (§8.2, step 8).
     RunOut, run_out: crate::shape::ledger::Time

@@ -12,7 +12,8 @@ use std::time::Duration;
 use wire::{Open, Position, Reason, Seen, TaskSeen, Waited};
 
 use crate::routes::{ACT, READ, a_seat, answering};
-use crate::served::{Holds, QUICK, Served, eventually, read};
+use crate::scripted::Holds;
+use crate::served::{QUICK, Served, eventually, read};
 
 /// A wait on `t1`, as the wire carries it.
 const WAIT: &str = r#"{"as":{"seat":"agent/ana"},"of":{"task":"t1"}}"#;

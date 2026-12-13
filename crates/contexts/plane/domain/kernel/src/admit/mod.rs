@@ -49,7 +49,7 @@ use crate::acts::{
 };
 use crate::parties::acting;
 use crate::shape::ask::{Decider, Fault, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Entry, Time};
+use crate::shape::ledger::{Entry, Space, Time};
 use crate::shape::parties::{Author, Principal};
 
 /// The decider of an act (§8.1).
@@ -93,7 +93,15 @@ impl Decider for Admit {
             | Stated::Refuse(crate::saying::on::Refuse {
                 task: id,
                 reason: _,
-            }) => custody::reads(made, principal, id, round),
+            }) => {
+                custody::reads(made, principal, id, round);
+                if made.seat.is_some()
+                    && let Some(Some(found)) = round.read::<kind::Task>(id.clone())
+                    && crate::saying::task::unattended(found)
+                {
+                    crate::rules::room::reads(crate::saying::task::to(found), now, round);
+                }
+            }
             Stated::Answer(Answering::Task(id)) => {
                 custody::endings::answer_reads(made, principal, id, round);
             }
@@ -131,11 +139,38 @@ impl Decider for Admit {
         if let Some(first) = recorded {
             return entry::retry::checks(made, principal, first, round);
         }
-        let verdict = decided(made, principal, now, round)?;
+        let verdict = woken(
+            decided(made, principal, now, round)?,
+            &made.space,
+            now,
+            round,
+        )?;
         written(&verdict, round)?;
         keyed_alike(made, principal, &verdict)?;
         Ok(verdict)
     }
+}
+
+/// Returns `verdict`, of an act made in `space`, with each task gated at an address where the act
+/// frees a place, which had none, woken, and, where it puts a clause, each gated in the space
+/// (`rules::room`).
+///
+/// # Errors
+///
+/// As `rules::room::freed`, `rules::room::woken` and `rules::room::ruled`.
+fn woken(
+    mut verdict: Verdict,
+    space: &Space,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    if verdict.act.is_err() || verdict.retried {
+        return Ok(verdict);
+    }
+    let freed = crate::rules::room::freed(&verdict.facts, round)?;
+    verdict.facts = crate::rules::room::woken(&freed, verdict.facts, now, round)?;
+    verdict.facts = crate::rules::room::ruled(verdict.facts, space, now, round)?;
+    Ok(verdict)
 }
 
 /// Decides the act `made` states by the checks of its own kind, once the checks every act shares

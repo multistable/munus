@@ -17,7 +17,7 @@ use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Halt, ROUNDS, Rounds, capped, overtaken};
+use crate::converse::{AGAIN, Asking, Halt, ROUNDS, Rounds, UNASSERTED, capped, overtaken};
 use crate::machine::{Failed, Machine, Pass};
 use crate::spell;
 
@@ -110,7 +110,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let space = self.setting.space.clone();
         let mut held: Vec<Held> = Vec::new();
         loop {
-            let mut asking = self.asking(&self.setting.owner, now).await?;
+            let mut asking = self.asking(&self.setting.owner, &UNASSERTED, now).await?;
             asking.left = held.iter().map(|held| held.fact.clone()).collect();
             match self.rounds::<React>(&space, &mut asking).await? {
                 Rounds::Gave(mut reacted, known) => {

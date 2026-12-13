@@ -14,7 +14,7 @@ use store::{Advance, Anchor, Anchored, Checkpoint, MemoryAnchor};
 
 use super::clock::Hands;
 use super::seam::Seam;
-use super::{Address, Bind, Listener, kept, listening};
+use super::{Address, Bind, Listener, kept, listening, trusted};
 
 /// A log that keeps nothing it is told.
 struct Unkept;
@@ -191,4 +191,53 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
         told.get(1..),
         Some(&[const { Some(Error::Unstarted(Unstarted::Unbound)) }; 3][..])
     );
+}
+
+/// The adapter trusts each issuer as the settings name it, the organisation its tokens must name
+/// included, and none where the settings name none.
+///
+/// Scenario: the settings name a platform's issuer, `https://platform.example`, its keys at
+/// `https://platform.example/keys`, its audience `munus-dev`, its prefix `pf` and its
+/// organisation `acme`; and a cluster's, `https://oidc.example`, its keys at
+/// `https://oidc.example/keys`, its audience `munus-dev`, under `eks`, naming none.
+///
+/// Expected behavior:
+/// - the adapter's issuers are the two, each field as the settings give it, `acme` and none.
+#[test]
+fn the_adapter_trusts_each_issuer_as_the_settings_name_it() {
+    let (platform, cluster) = (
+        (
+            "https://platform.example",
+            "https://platform.example/keys",
+            "pf",
+            Some("acme"),
+        ),
+        (
+            "https://oidc.example",
+            "https://oidc.example/keys",
+            "eks",
+            None,
+        ),
+    );
+    let named = |(issuer, jwks, prefix, org): (&str, &str, &str, Option<&str>)| {
+        cli::serve::settings::Issuer {
+            issuer: issuer.to_owned(),
+            jwks: jwks.to_owned(),
+            audience: "munus-dev".to_owned(),
+            prefix: prefix.to_owned(),
+            org: org.map(str::to_owned),
+        }
+    };
+
+    let issuers = trusted(&[named(platform), named(cluster)]);
+
+    let expected =
+        |(issuer, jwks, prefix, org): (&str, &str, &str, Option<&str>)| identity_oidc::Issuer {
+            issuer: issuer.to_owned(),
+            jwks: jwks.to_owned(),
+            audience: "munus-dev".to_owned(),
+            prefix: prefix.to_owned(),
+            org: org.map(str::to_owned),
+        };
+    assert_eq!(issuers, [expected(platform), expected(cluster)]);
 }

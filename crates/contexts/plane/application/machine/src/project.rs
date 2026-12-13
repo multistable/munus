@@ -21,7 +21,7 @@ use kernel::shape::saying::Message;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 
 /// A task a pull shows, with its message as the puller reads it, and what the message says where
@@ -64,7 +64,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<Seen, Failed> {
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
-            match self.converse::<OwnerProject>(read, acting, now).await {
+            match self
+                .converse::<OwnerProject>(read, acting, &UNASSERTED, now)
+                .await
+            {
                 Ok(Conversed::Gave { output, .. }) => return Ok(output),
                 Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
                 Err(Halt::Moved) => {}
@@ -134,7 +137,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<(Seen, Option<Vec<u8>>), Failed> {
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
-            let filled = match self.converse::<Project>(read, acting, now).await {
+            let filled = match self
+                .converse::<Project>(read, acting, &UNASSERTED, now)
+                .await
+            {
                 Ok(Conversed::Gave {
                     output, mut asking, ..
                 }) => match fill {

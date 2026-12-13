@@ -36,7 +36,7 @@ use kernel::shape::{
 };
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::{AGAIN, Conversed, Halt, overtaken};
+use crate::converse::{AGAIN, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 
 /// A wait's length where its caller states none, in the store's seconds.
@@ -226,8 +226,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         now: Time,
     ) -> Result<Option<(Seen, Bookmark)>, Halt> {
         let conversed = match read {
-            Waiter::Seat(read) => self.converse::<Project>(read, acting, now).await?,
-            Waiter::Owner(read) => self.converse::<OwnerProject>(read, acting, now).await?,
+            Waiter::Seat(read) => {
+                self.converse::<Project>(read, acting, &UNASSERTED, now)
+                    .await?
+            }
+            Waiter::Owner(read) => {
+                self.converse::<OwnerProject>(read, acting, &UNASSERTED, now)
+                    .await?
+            }
         };
         Ok(match conversed {
             Conversed::Gave {
@@ -286,7 +292,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         at: Bookmark,
         now: Time,
     ) -> Result<Vec<Id>, Halt> {
-        let mut asking = self.asking(acting, now).await?;
+        let mut asking = self.asking(acting, &UNASSERTED, now).await?;
         let mut known = kernel::shape::ask::Answers::default();
         self.copies(&mut asking, id, &mut known).await?;
         if asking.pinned.is_some_and(|(_, head)| head != at) {
