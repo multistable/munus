@@ -127,6 +127,8 @@ pub enum Reason {
     Undeclared,
     /// The principal has no power to make the act.
     NoPower,
+    /// The start's settings hold a value that its mode does not serve, or that no setting takes.
+    SettingsRefused,
     /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, or the server's certificate does not verify against that bundle for the host the address names.
     StoreUntrusted,
 }
@@ -184,6 +186,7 @@ impl Reason {
         Self::NotEligible,
         Self::Undeclared,
         Self::NoPower,
+        Self::SettingsRefused,
         Self::StoreUntrusted,
     ];
 
@@ -240,6 +243,7 @@ impl Reason {
             Self::NotEligible => "not_eligible",
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
+            Self::SettingsRefused => "settings_refused",
             Self::StoreUntrusted => "store_untrusted",
         }
     }
@@ -355,6 +359,9 @@ mod tests {
             Reason::NotEligible => Refusal::not_eligible(),
             Reason::Undeclared => Refusal::undeclared(&[text("agent")]),
             Reason::NoPower => Refusal::no_power(),
+            Reason::SettingsRefused => {
+                Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
+            }
             Reason::StoreUntrusted => Refusal::store_untrusted(&text("c")),
         }
     }
@@ -503,6 +510,7 @@ mod tests {
                 ("not_eligible", Code::Refused),
                 ("undeclared", Code::Refused),
                 ("no_power", Code::Refused),
+                ("settings_refused", Code::Generic),
                 ("store_untrusted", Code::Generic),
             ]
         );

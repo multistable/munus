@@ -98,9 +98,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::Malformed => "The call is not in the form that its route takes.",
         Reason::UnknownSpace => "The server serves no space of this name.",
         Reason::NotBuilt => "The plane has not built what the call asks for.",
-        Reason::Unavailable => {
-            "The plane's store did not answer, and what was asked may or may not have been done."
-        }
+        Reason::Unavailable => call::UNAVAILABLE_MESSAGE,
         Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
@@ -134,6 +132,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The act names a role, or a seat of one, that the space does not declare."
         }
         Reason::NoPower => "The principal has no power to make the act.",
+        Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_MESSAGE,
     }
 }
@@ -232,6 +231,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE,
         Reason::Undeclared => charter::UNDECLARED,
         Reason::NoPower => charter::NO_POWER,
+        Reason::SettingsRefused => start::SETTINGS_REFUSED,
         Reason::StoreUntrusted => start::STORE_UNTRUSTED,
     }
 }
@@ -353,6 +353,9 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
         Reason::Undeclared => charter::UNDECLARED_FIX,
         Reason::NoPower => charter::NO_POWER_FIX,
+        Reason::SettingsRefused => {
+            "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
+        }
         Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
     }
 }
@@ -376,6 +379,9 @@ mod call {
     pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
     /// The usual causes of `not_built`.
     pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
+    /// What `unavailable` says.
+    pub(super) const UNAVAILABLE_MESSAGE: &str =
+        "The plane's store did not answer, and what was asked may or may not have been done.";
     /// The usual causes of `unavailable`.
     pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
     /// The usual causes of `busy`.
@@ -397,6 +403,11 @@ mod start {
     pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, or `sslrootcert=system`; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
     /// What `store_untrusted` asks.
     pub(super) const STORE_UNTRUSTED_FIX: &str = "Give the start up, and tell the person who runs the server the cause its details name: the store speaks TLS as `verify-full` alone, trusting only the CA bundle that `sslrootcert` names, or no TLS with `sslmode=disable`.";
+    /// What `settings_refused` says.
+    pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
+        "The start's settings hold a value that its mode does not serve, or that no setting takes.";
+    /// The usual causes of `settings_refused`.
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

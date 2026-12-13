@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
-//! its port, its data directory, its store and the volume the directory is on.
+//! its port, its data directory, its store, the volume the directory is on, and its settings.
 //!
-//! Each but `store_untrusted` declares no key: what the start met is the program's note to say,
-//! in its own words, and each fix is the one change that clears every case of its reason. A store
-//! that is not trusted declares what the store found, since its causes need each its own change.
+//! Each but the settings' and `store_untrusted` declares no key: what the start met is the
+//! program's note to say, in its own words, and each fix is the one change that clears every case
+//! of its reason. A refused setting declares which, where its value came from and the change it
+//! needs, since each setting has a change of its own; a store that is not trusted declares what
+//! the store found, since its causes need each its own change.
 
 use crate::{Reason, Refusal, Text};
 
@@ -69,6 +71,29 @@ impl Refusal {
     #[must_use]
     pub fn volume_full() -> Self {
         Self::new(Reason::VolumeFull, &[])
+    }
+
+    /// Returns the refusal of a start whose settings hold a value that its mode does not serve, or
+    /// that no setting takes; it declares `setting`, the setting's path, `source`, where its value
+    /// came from, and `change`, the change it needs.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::settings_refused(
+    ///     &Text::new("clock")?,
+    ///     &Text::new("flag")?,
+    ///     &Text::new("Serve production on the system's clock.")?,
+    /// );
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["setting"], "clock");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn settings_refused(setting: &Text, source: &Text, change: &Text) -> Self {
+        Self::new(Reason::SettingsRefused, &[setting, source, change])
     }
 
     /// Returns the refusal of a start that cannot trust its store's server as the store's

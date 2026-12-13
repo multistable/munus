@@ -5,7 +5,7 @@ error:
   reason: invalid_usage
   message: The command was called in a form that it does not take.
   details:
-    usage: munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]
+    usage: munus serve [--config <config>] [--mode <mode>] [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]
 fix: Call the command in the form that its template shows, which its `--help` prints.
 next:
   munus serve --help

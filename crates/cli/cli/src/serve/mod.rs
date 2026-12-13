@@ -38,11 +38,13 @@
 //! leaf's time limit holds its run, the check and the token; what it serves
 //! after `server.ready` runs until it is stopped.
 
+pub(crate) mod config;
 mod data;
 mod event;
 mod files;
 mod look;
 mod server;
+pub mod settings;
 mod start;
 mod token;
 
@@ -56,11 +58,12 @@ pub use server::{Logs, Server, Serving};
 pub use start::{Clock, LOOPBACK, PORT, Serve, Storage};
 pub(crate) use start::{OWNER, SPACE};
 pub use token::Token;
-use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
+use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{Ran, options_alone};
-use crate::{Answered, Command, Error, Tree};
+use crate::{Answered, Command, Error, Tree, World, answer};
+use settings::{Layers, MODES, Mode, Settings};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
@@ -104,11 +107,9 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.",
+            "Serves one space on `127.0.0.1` until `SIGINT` or `SIGTERM`, its settings read from `--config`, `MUNUS_*` and the line; `--data` keeps its token and what it serves.",
         )?,
-        Text::new(
-            "munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]",
-        )?,
+        Text::new(&format!("munus serve {OPTIONS}"))?,
         Effect::Read,
         TIMEOUT,
     );
@@ -125,15 +126,33 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::InvalidValue, "munus serve --port 65536"),
         (Reason::InvalidUsage, "munus serve --space dev --space eng"),
         (Reason::DataUnusable, "munus serve --data /dev/null"),
+        (Reason::SettingsRefused, "munus serve --mode production"),
     ];
     Command::listing_unprovoked(leaf, options_alone, run, &refusing, &UNPROVOKED)
 }
 
-/// Returns the schema of the leaf's options: each optional, with its default.
-fn parameters() -> Value {
+/// The options that `serve`, `config check` and `config show` take, as their templates write them.
+pub(crate) const OPTIONS: &str = "[--config <config>] [--mode <mode>] [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]";
+
+/// Returns the schema of the options that `serve`, `config check` and `config show` take: each
+/// optional, with its default. The three take them from here alone, so that each reads the same
+/// layers.
+pub(crate) fn parameters() -> Value {
     json!({
         "type": "object",
         "properties": {
+            "config": {
+                "description": "A TOML file of settings, read strictly: each setting it gives is over its default and its mode's, and under `MUNUS_*` and the line.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": DIRECTORY
+            },
+            "mode": {
+                "description": "`development`, on this machine alone, or `production`, which this version refuses at every start.",
+                "type": "string",
+                "enum": MODES,
+                "default": Mode::Development.word()
+            },
             "data": {
                 "description": "A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.",
                 "type": "string",
@@ -172,14 +191,47 @@ fn parameters() -> Value {
     })
 }
 
-/// Reads the start from `args`, with its token made, or kept where it is stored, and gives it as the result.
-fn run(_: &Tree, args: Map<String, Value>) -> Ran {
-    let serve = Serve::read(&args, |storage| match storage {
+/// Reads the start's settings from their layers and checks them, makes the start with its token
+/// made, or kept where it is stored, and gives it as the result; refused `settings_refused` with
+/// the leaf's help where the settings are.
+fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let settings = match settled(tree.world(), &args) {
+        Ok(settings) => settings,
+        Err(refusal) => return answer::helped(PATH, Some(args), *refusal),
+    };
+    let serve = Serve::of(&settings, |storage| match storage {
         Storage::Memory => Token::made(),
         Storage::Directory(directory) => Token::kept(directory),
     })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
+}
+
+/// Returns the settings that the line's `args` give in `world`, over their defaults, the file and
+/// the variables, once checked against their mode: what `serve` and `config check` read.
+///
+/// # Errors
+///
+/// `settings_refused`, as [`Settings::layered`] and [`Settings::check`] give it.
+pub(crate) fn settled(world: &World, args: &Map<String, Value>) -> Result<Settings, Box<Refusal>> {
+    let settings = layered(world, args)?;
+    settings.check()?;
+    Ok(settings)
+}
+
+/// Returns the settings that the line's `args` give in `world`, over their defaults, the file and
+/// the variables, unchecked: what `config show` reads.
+///
+/// # Errors
+///
+/// `settings_refused`, as [`Settings::layered`] gives it.
+pub(crate) fn layered(world: &World, args: &Map<String, Value>) -> Result<Settings, Box<Refusal>> {
+    let variables = |name: &str| world.variable(name);
+    Settings::layered(&Layers {
+        options: args,
+        variables: &variables,
+        directory: world.directory(),
+    })
 }
 
 /// Returns the start that `answered` gives where it is the leaf's own result: its arguments, and
@@ -188,21 +240,26 @@ fn run(_: &Tree, args: Map<String, Value>) -> Ran {
 ///
 /// # Errors
 ///
-/// [`Error::Json`] where the result carries a token that is none, or arguments of another type
-/// than the leaf declares, which the leaf's run never gives: a fault of the program.
+/// [`Error::Json`] where the result carries a token that is none, or a start of another shape
+/// than the leaf's result, which the leaf's run never gives: a fault of the program. The start is
+/// read back from the result, not from the line, since the settings file and the variables gave
+/// it as much as the line did.
 pub(crate) fn started(answered: &Answered) -> Result<Option<Serve>, Error> {
     let output = answered.output();
     if output.command().as_str() != PATH {
         return Ok(None);
     }
-    let Outcome::Result { args, result } = output.outcome() else {
+    let Outcome::Result { result, .. } = output.outcome() else {
         return Ok(None);
     };
-    let Some(token) = result.get("serve").and_then(|start| start.get("token")) else {
+    let Some(start) = result.get("serve") else {
+        return Ok(None);
+    };
+    let Some(token) = start.get("token") else {
         return Ok(None);
     };
     let token = token.as_str().and_then(Token::read).ok_or(Error::Json)?;
-    Serve::read(args, |_| Ok(token)).map(Some)
+    Serve::shown(start, token).map(Some)
 }
 
 #[cfg(test)]
@@ -226,7 +283,7 @@ mod tests {
         let mut template = Map::new();
         template.insert(
             "usage".to_owned(),
-            json!("munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]"),
+            json!(format!("munus serve {}", super::OPTIONS)),
         );
         assert_eq!(
             options_alone(&leaf, &["now"])

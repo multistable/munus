@@ -661,6 +661,17 @@ result:
               if:
                 properties:
                   reason:
+                    const: settings_refused
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
                     const: store_untrusted
                 required:
                   - reason
@@ -881,6 +892,10 @@ result:
               type: string
               const: no_power
               description: The principal has no power to make the act.
+            -
+              type: string
+              const: settings_refused
+              description: The start's settings hold a value that its mode does not serve, or that no setting takes.
             -
               type: string
               const: store_untrusted
@@ -1552,6 +1567,22 @@ result:
                     const: refused
                   details:
                     required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: settings_refused
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - setting
+                      - source
+                      - change
             -
               if:
                 properties:

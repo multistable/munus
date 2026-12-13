@@ -622,8 +622,9 @@ jobs:
           # release's alone: the tag is the pre-release's word, or `latest`.
           tag=$(python3 -I packaging/package.py npm-tag)
           # The job runs only on a public repository, from which npm makes
-          # provenance.
-          while read -r file; do npm publish --provenance --tag "$tag" "$file"; done < left.txt
+          # provenance. Each file is named from `./`: npm reads a bare
+          # `folder/file` as GitHub's shorthand for a repository.
+          while read -r file; do npm publish --provenance --tag "$tag" "./$file"; done < left.txt
   publish-github:
     name: release on GitHub
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}

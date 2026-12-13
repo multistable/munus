@@ -5,10 +5,12 @@
 //! and the leaf `serve`: its options, its token and its events.
 
 mod census;
+mod config;
 mod faults;
 mod planted;
 mod serve;
 mod sessions;
+mod settings;
 mod spec;
 mod stated;
 mod time;

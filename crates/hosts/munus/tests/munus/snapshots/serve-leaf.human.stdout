@@ -5,11 +5,23 @@ args:
 result:
   leaf:
     path: serve
-    description: Serves one space on this machine's loopback address alone until `SIGINT` or `SIGTERM`; its token, and what it serves, are kept with `--data`.
-    template: munus serve [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]
+    description: Serves one space on `127.0.0.1` until `SIGINT` or `SIGTERM`, its settings read from `--config`, `MUNUS_*` and the line; `--data` keeps its token and what it serves.
+    template: munus serve [--config <config>] [--mode <mode>] [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]
     parameters:
       type: object
       properties:
+        config:
+          description: A TOML file of settings, read strictly: each setting it gives is over its default and its mode's, and under `MUNUS_*` and the line.
+          type: string
+          minLength: 1
+          maxLength: 4096
+        mode:
+          description: `development`, on this machine alone, or `production`, which this version refuses at every start.
+          type: string
+          enum:
+            - development
+            - production
+          default: development
         data:
           description: A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.
           type: string
@@ -103,6 +115,10 @@ result:
         code: generic
         reason: data_unusable
         fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes.
+      -
+        code: generic
+        reason: settings_refused
+        fix: Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.
       -
         code: generic
         reason: port_taken
