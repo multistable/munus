@@ -71,6 +71,45 @@ pub fn names(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Returns the floor's vectors in `parts` shares of about one weight each, `weighed` giving each
+/// vector's name and its weight, its steps, in the floor's order: each vector, the heaviest first,
+/// joins the lightest share, the first of them where two weigh alike, so that a vector too heavy
+/// to share stands alone; each share keeps the floor's order. Every vector is in one share alone,
+/// and a test that replays a share takes about one share of the time.
+///
+/// # Examples
+///
+/// ```
+/// let weighed = [("a", 1), ("b", 9), ("c", 4), ("d", 4)].map(|(name, steps)| (name.to_owned(), steps));
+/// let shares = replay::floor::shares(&weighed, 2);
+/// assert_eq!(shares, [vec!["b".to_owned()], vec!["a".to_owned(), "c".to_owned(), "d".to_owned()]]);
+/// ```
+#[must_use]
+pub fn shares(weighed: &[(String, usize)], parts: usize) -> Vec<Vec<String>> {
+    let mut heaviest: Vec<(usize, &(String, usize))> = weighed.iter().enumerate().collect();
+    heaviest.sort_by(|(left, (_, one)), (right, (_, other))| other.cmp(one).then(left.cmp(right)));
+    let mut loads = vec![0_usize; parts.max(1)];
+    let mut placed = vec![0_usize; weighed.len()];
+    for (place, (_, steps)) in heaviest {
+        let lightest = (loads.iter().enumerate())
+            .min_by_key(|(share, load)| (**load, *share))
+            .map_or(0, |(share, _)| share);
+        if let Some(load) = loads.get_mut(lightest) {
+            *load += steps;
+        }
+        if let Some(share) = placed.get_mut(place) {
+            *share = lightest;
+        }
+    }
+    let mut shares = vec![Vec::new(); loads.len()];
+    for ((name, _), share) in weighed.iter().zip(placed) {
+        if let Some(share) = shares.get_mut(share) {
+            share.push(name.clone());
+        }
+    }
+    shares
+}
+
 /// The findings of a run of `vectors` against the file at `path`, which holds `text`, beside
 /// `kit`.
 #[must_use]
