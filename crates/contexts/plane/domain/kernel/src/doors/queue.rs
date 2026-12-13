@@ -2,8 +2,9 @@
 //! What waits at a key when a task there moves (§8.4, rule 4): a door hands a key's tasks one at a
 //! time, in the order of its head, and only the first at a key holds a due time of its own (the
 //! time the door may hand there: at once, at its next attempt, or at its hand's run-out). So an act
-//! that takes a task waiting at a key a door serves out of its seat, by an ending of any kind or a
-//! take, makes what waits there due again in its own step: the next first at that key takes the
+//! that takes a task waiting at a key a door serves out of its key's queue, by an ending of any
+//! kind, a take, or setting it aside at the line of releases (a task set aside stays with the plane
+//! but is handed no more), makes what waits there due again in its own step: the next first at that key takes the
 //! key's due time, and one behind it none, as the door would after a hand. Without it, a key whose
 //! first task ended while the key waited for its next attempt held every task behind with no due
 //! time, and the door never handed them. A task that comes back to its seat is due as it comes
@@ -18,8 +19,8 @@ use crate::shape::seats::{Hold, Holder, Seat};
 use crate::shape::task::Task;
 
 /// Returns `verdict` with what waits at each key from which its act took a task that waited there
-/// with a due time at a door, the first there, closing it or taking it, due again at each door
-/// that serves the key (`reply::due_again`): the tasks the act moved as it left them. A task with no
+/// with a due time at a door, the first there, closing it, taking it or setting it aside, due again
+/// at each door that serves the key (`reply::due_again`): the tasks the act moved as it left them. A task with no
 /// such due time waited behind another, or at a seat no door serves, and moves nothing there.
 ///
 /// # Errors
@@ -37,7 +38,10 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
         .filter(|found| {
             matches!(
                 task::position(found),
-                task::Position::Taken | task::Position::Working | task::Position::Closed
+                task::Position::Taken
+                    | task::Position::Working
+                    | task::Position::Closed
+                    | task::Position::SetAside
             )
         })
         .collect();
