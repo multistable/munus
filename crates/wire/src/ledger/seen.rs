@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task, a seat, or a seat's head; or nothing there.
+//! What a reader sees: of a task, a seat, a seat's head, or a hold it holds; or nothing there.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{Detail, Ending, Item, Natural, Open, Position, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a seat or a seat's head, each with the fields of §13's read of it that this version carries; or nothing there.
+/// What a reader sees of what it read (§8.3): a task, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
 /// later version may answer another thing, such as a message or a set: this
@@ -34,6 +34,8 @@ pub enum Seen {
     Seat(SeatSeen),
     /// A seat's head (§13, the read `{head}`).
     Head(HeadSeen),
+    /// A hold its reader holds (§13, the read `{hold}`).
+    Hold(HoldSeen),
     /// Nothing there: no fact has the id, or its reader may not see it; one answer for both.
     Nothing(NothingSeen),
     /// What this version does not know, by its key, with its value as it came.
@@ -47,22 +49,31 @@ impl Seen {
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head seen.
     pub const HEAD: &'static str = "head";
+    /// The key of a hold seen.
+    pub const HOLD: &'static str = "hold";
     /// The key of nothing there.
     pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 4] = [Self::TASK, Self::SEAT, Self::HEAD, Self::NOTHING];
+    pub const KEYS: [&'static str; 5] = [
+        Self::TASK,
+        Self::SEAT,
+        Self::HEAD,
+        Self::HOLD,
+        Self::NOTHING,
+    ];
 }
 
 crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `seat`, `head` or `nothing`",
-    "What a reader sees of what it read: an object of one key, `task`, `seat`, `head` or `nothing`.",
+    "what is seen holds one key, `task`, `seat`, `head`, `hold` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `seat`, `head`, `hold` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
         Seat(SeatSeen) = SEAT,
         Head(HeadSeen) = HEAD,
+        Hold(HoldSeen) = HOLD,
         Nothing(NothingSeen) = NOTHING,
     ]
 );
@@ -267,6 +278,106 @@ impl HeadSeen {
     #[must_use]
     pub const fn new(items: Vec<Served>) -> Self {
         Self { items }
+    }
+}
+
+/// What a reader sees of a hold it holds: the seat its take named, whether it covers every seat under that seat's point too, whether it is live, and its incarnation, which a replica presents to join it (§3.1; §3.3, the same principal supersedes itself; §13, the read `{hold}`).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{HoldSeen, Natural, Text};
+///
+/// let line = r#"{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}"#;
+/// let seen: HoldSeen = serde_json::from_str(line)?;
+/// assert_eq!(seen, HoldSeen::new(Text::new("prebind/deals")?, Natural::from(1)).under());
+/// assert_eq!(serde_json::to_string(&seen)?, line);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct HoldSeen {
+    /// The seat its take named, written `<role>/<key>`.
+    pub seat: Text,
+    /// Whether it covers every seat under that seat's point too, its role's seats matched by `prefix` (§3.1).
+    pub prefix: bool,
+    /// Whether it is live.
+    pub live: bool,
+    /// Its incarnation: its generation, the first 1 and one more at each new start (§3.3, rule 3).
+    pub incarnation: Natural,
+}
+
+/// How a hold seen's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "HoldSeen")]
+struct HoldSeenFields {
+    /// The seat its take named.
+    seat: Text,
+    /// Whether it covers every seat under the seat's point too.
+    #[serde(deserialize_with = "expect::truth")]
+    prefix: bool,
+    /// Whether it is live.
+    #[serde(deserialize_with = "expect::truth")]
+    live: bool,
+    /// Its incarnation.
+    incarnation: Natural,
+}
+
+expect::own_object!(HoldSeen, fields HoldSeenFields, "a hold seen, which is a JSON object");
+
+impl HoldSeen {
+    /// Returns what is seen of a live hold that its take of `seat` began, of that seat alone, at `incarnation`; [`HoldSeen::under`] and [`HoldSeen::ended`] say otherwise.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{HoldSeen, Natural, Text};
+    ///
+    /// let seen = HoldSeen::new(Text::new("agent/bo")?, Natural::from(2));
+    /// assert!(seen.live && !seen.prefix);
+    /// assert_eq!(seen.incarnation.get(), 2);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn new(seat: Text, incarnation: Natural) -> Self {
+        Self {
+            seat,
+            prefix: false,
+            live: true,
+            incarnation,
+        }
+    }
+
+    /// Returns what is seen of the hold, covering every seat under its seat's point too.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{HoldSeen, Natural, Text};
+    ///
+    /// assert!(HoldSeen::new(Text::new("prebind/deals")?, Natural::from(1)).under().prefix);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn under(mut self) -> Self {
+        self.prefix = true;
+        self
+    }
+
+    /// Returns what is seen of the hold, ended.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{HoldSeen, Natural, Text};
+    ///
+    /// assert!(!HoldSeen::new(Text::new("agent/bo")?, Natural::from(1)).ended().live);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn ended(mut self) -> Self {
+        self.live = false;
+        self
     }
 }
 

@@ -23,6 +23,16 @@ pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declare
 /// What to do about `no_power`.
 pub(super) const NO_POWER_FIX: &str = "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.";
 
+/// The message of `superseded`.
+pub(super) const SUPERSEDED_MESSAGE: &str =
+    "The take presents an incarnation of its registration that a new start has replaced.";
+
+/// The usual causes of `superseded`.
+pub(super) const SUPERSEDED: &str = "A runtime's take of its seat presents the incarnation it held, as a replica joining the live registration does, and a take that presented none has since started the registration anew: that new start fenced every runtime of the incarnation it replaced, this one among them (§3.3, the same principal supersedes itself).";
+
+/// What to do about `superseded`.
+pub(super) const SUPERSEDED_FIX: &str = "Stop this runtime: it was replaced, and must not come back under the live incarnation. A replica that shares the registration reads its incarnation from it with `munus read`, and presents it: `munus register --incarnation <incarnation>`.";
+
 #[cfg(test)]
 mod tests {
     use crate::Reason;

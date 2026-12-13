@@ -1068,6 +1068,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "superseded"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              }
+            }
+          }
         }
       ]
     },
@@ -1349,6 +1368,11 @@
           "type": "string",
           "const": "door_unreachable",
           "description": "The door names a URL at which the plane never rings a bell."
+        },
+        {
+          "type": "string",
+          "const": "superseded",
+          "description": "The take presents an incarnation of its registration that a new start has replaced."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -2497,6 +2521,28 @@
                   "url",
                   "why"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "superseded"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              },
+              "details": {
+                "required": []
               }
             }
           }

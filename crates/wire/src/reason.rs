@@ -131,6 +131,8 @@ pub enum Reason {
     SettingsRefused,
     /// The door names a URL at which the plane never rings a bell.
     DoorUnreachable,
+    /// The take presents an incarnation of its registration that a new start has replaced.
+    Superseded,
 }
 
 impl Reason {
@@ -188,6 +190,7 @@ impl Reason {
         Self::NoPower,
         Self::SettingsRefused,
         Self::DoorUnreachable,
+        Self::Superseded,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -245,6 +248,7 @@ impl Reason {
             Self::NoPower => "no_power",
             Self::SettingsRefused => "settings_refused",
             Self::DoorUnreachable => "door_unreachable",
+            Self::Superseded => "superseded",
         }
     }
 }
@@ -365,6 +369,7 @@ mod tests {
             Reason::DoorUnreachable => {
                 Refusal::door_unreachable(&text("https://door.example/bell"), &text("w"))
             }
+            Reason::Superseded => Refusal::superseded(),
         }
     }
 
@@ -458,8 +463,8 @@ mod tests {
     ///   `store_unopened` and `volume_full` the code `generic`; and a leaf's
     ///   `no_session` the code `not_found`, `not_running` the code `generic`,
     ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
-    ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared` and `no_power` the
-    ///   code `refused`.
+    ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
+    ///   `superseded` the code `refused`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -514,6 +519,7 @@ mod tests {
                 ("no_power", Code::Refused),
                 ("settings_refused", Code::Generic),
                 ("door_unreachable", Code::InvalidInput),
+                ("superseded", Code::Refused),
             ]
         );
     }

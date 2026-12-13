@@ -134,6 +134,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NoPower => "The principal has no power to make the act.",
         Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
         Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
+        Reason::Superseded => charter::SUPERSEDED_MESSAGE,
     }
 }
 
@@ -233,6 +234,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoPower => charter::NO_POWER,
         Reason::SettingsRefused => start::SETTINGS_REFUSED,
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE,
+        Reason::Superseded => charter::SUPERSEDED,
     }
 }
 
@@ -357,6 +359,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
             "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
         }
         Reason::DoorUnreachable => call::DOOR_UNREACHABLE_FIX,
+        Reason::Superseded => charter::SUPERSEDED_FIX,
     }
 }
 

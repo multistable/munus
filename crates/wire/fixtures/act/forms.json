@@ -1,10 +1,11 @@
 [
   {
     "act": "rule",
-    "form": "the role it declares, then `eligible`, which is `any`, and `scope`, which is `key`, each where it states one",
+    "form": "the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
     "valid": [
       "{\"id\":\"r1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
-      "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}"
+      "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}",
+      "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
     ],
     "invalid": [
       {
@@ -14,15 +15,24 @@
       {
         "example": "{\"id\":\"r4\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"scope\",\"region\"]]}",
         "because": "The one scope the plane reads is `key`."
+      },
+      {
+        "example": "{\"id\":\"r6\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"lease\",\"90\"]]}",
+        "because": "The one lease the plane reads is `none`: a hold of the role never lapses by silence."
+      },
+      {
+        "example": "{\"id\":\"r7\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"prebind\",[\"match\",\"interval\"]]}",
+        "because": "The plane reads a `match` of `exact` or `prefix`."
       }
     ]
   },
   {
     "act": "take",
-    "form": "the seat it takes, or the pair `task` alone",
+    "form": "the seat it takes, then `incarnation`, the live one a replica presents, where it states one; or the pair `task` alone",
     "valid": [
       "{\"id\":\"t1\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/bo\"]}",
-      "{\"id\":\"t2\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}"
+      "{\"id\":\"t2\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"task\",\"task-1\"]]}",
+      "{\"id\":\"t5\",\"act\":\"take\",\"as\":{\"seat\":\"prebind/deals\"},\"declared\":[\"prebind/deals\",[\"incarnation\",\"1\"]]}"
     ],
     "invalid": [
       {
@@ -32,6 +42,14 @@
       {
         "example": "{\"id\":\"t4\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"hold\",\"hold-1\"]]}",
         "because": "A take names a seat by its address or a task by the pair `task`, and no hold."
+      },
+      {
+        "example": "{\"id\":\"t6\",\"act\":\"take\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"incarnation\",\"1\"],[\"task\",\"task-1\"]]}",
+        "because": "A take of a task presents no incarnation: only a take of a seat does."
+      },
+      {
+        "example": "{\"id\":\"t7\",\"act\":\"take\",\"as\":{\"seat\":\"prebind/deals\"},\"declared\":[\"prebind/deals\",[\"incarnation\",1]]}",
+        "because": "An incarnation is a whole number in a string, as `\"1\"`."
       }
     ]
   },

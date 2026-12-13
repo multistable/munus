@@ -229,6 +229,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoPower => Some(Refusal::no_power()),
             Reason::SettingsRefused => Some(Refusal::settings_refused(&one, &one, &one)),
             Reason::DoorUnreachable => Some(Refusal::door_unreachable(&one, &one)),
+            Reason::Superseded => Some(Refusal::superseded()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

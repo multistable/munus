@@ -14,6 +14,8 @@ A runtime opens its registration's door with the signal `door`, sent as its regi
 - `wait` is the seconds a hand waits for a reply. Without it, the card's wait applies, or else 30 seconds, never past 300.
 - `at_once` is how many hands it has outstanding at once, one where it says none.
 
+A registration whose role's seats match by prefix covers its seat and every seat under it, so one door serves them all: the registration of `prebind/deals` is rung a task sent to `prebind/deals/deal-1`, and the bell's `address` says which. Its replicas share the door, each having joined the live incarnation; the [install guide](install.md) says how a runtime registers so.
+
 A door opened again stands in place of the one before. The answer says the door as it stands, and how many tasks already waiting under the registration it made due to be handed, which are rung at once. The signal `card` says what the runtime says of itself: its wait, whether a hand repeated is safe, and whether its runtimes share state.
 
 A door at a URL where no bell can ever be rung is refused as it opens, `door_unreachable`, naming the URL and why: a scheme other than `http`, a user or a password, or a host written as an address the server does not allow (below). A host given as a name is held to the same rule at each bell, since it may resolve to another address each time.

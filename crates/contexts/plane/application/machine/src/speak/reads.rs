@@ -9,7 +9,9 @@
 //! read that names a capacity stops as not built.
 //! A read of what its reader may not see answers nothing, as an id that names nothing does, so
 //! that no answer says the thing exists; the kernel says which stops those are
-//! (`kernel::project::unseen`). What is seen of a task, a seat or a seat's head travels; a read of a message or a set, which
+//! (`kernel::project::unseen`). What is seen of a task, a seat, a seat's head or a hold its reader
+//! holds travels, a hold with its incarnation, which a replica presents to join it (§3.3); a read
+//! of a message or a set, which
 //! the wire's `Seen` names no word for in this version, stops as not built before anything is
 //! read, and so does a wait on a set. A wait on a message is answered each task it opened that
 //! the waiter sees (§4.7).
@@ -23,8 +25,8 @@ use kernel::shape::task::{By, Canceled, Ending as Ended, Reason, Task};
 use kernel::shape::turn::{Item as Word, Served as Given};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    Detail, Ending, HeadSeen, Item, MadeAs, Natural, Open, Position, SeatSeen, Seen, Served,
-    TaskSeen, Text, Thing, Waited,
+    Detail, Ending, HeadSeen, HoldSeen, Item, MadeAs, Natural, Open, Position, SeatSeen, Seen,
+    Served, TaskSeen, Text, Thing, Waited,
 };
 
 use super::forms;
@@ -50,8 +52,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let of = named(&self.setting.space, &read.of)?;
         if let Named::Message(_) | Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
-                "the wire's `Seen` names a task, a seat or a seat's head; a message and a set are \
-                 a later version's"
+                "the wire's `Seen` names a task, a seat, a seat's head or a hold; a message and a \
+                 set are a later version's"
                     .to_owned(),
             ));
         }
@@ -239,9 +241,12 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     if let Thing::Head(seat) = thing {
         return forms::seat(space, seat).map(Named::Head);
     }
+    if let Thing::Hold(hold) = thing {
+        return Ok(Named::Hold(id(hold)));
+    }
     Err(Failed::NotBuilt(format!(
-        "the machine reads a task, a message, a set, a seat or a seat's head from the wire, and \
-         no other thing: {thing:?}"
+        "the machine reads a task, a message, a set, a seat, a seat's head or a hold from the \
+         wire, and no other thing: {thing:?}"
     )))
 }
 
@@ -285,8 +290,8 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
         Shown::Head(served) => Seen::Head(HeadSeen::new(
             served.iter().map(given).collect::<Result<_, _>>()?,
         )),
-        other @ (Shown::Hold { .. }
-        | Shown::Message(_)
+        Shown::Hold { hold, tokens: _ } => Seen::Hold(held(hold)?),
+        other @ (Shown::Message(_)
         | Shown::Budget(_)
         | Shown::Turn { .. }
         | Shown::Gated(_)
@@ -297,6 +302,38 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
             )));
         }
     }))
+}
+
+/// Returns what is seen of `hold` in the wire's words: the seat its take named, whether it
+/// covers every seat under that seat's point, whether it is live, and its incarnation.
+///
+/// # Errors
+///
+/// Not built, for a hold of an interval or of every seat of its role, which no take over the
+/// wire makes and the wire names no seat for.
+fn held(hold: &kernel::shape::seats::Hold) -> Result<HoldSeen, Failed> {
+    use kernel::shape::seats::{Hold, Region};
+    let (region, live, generation) = match hold {
+        Hold::Live(live) => (&live.region, true, live.generation),
+        Hold::Ended(ended) => (&ended.region, false, ended.generation),
+    };
+    let (seat, prefix) = match region {
+        Region::Seat(seat) => (format!("{}/{}", seat.role.0, seat.point.0), false),
+        Region::Prefix {
+            space: _,
+            role,
+            prefix,
+        } => (format!("{}/{}", role.0, prefix.0), true),
+        Region::Interval { .. } | Region::All { .. } => {
+            return Err(Failed::NotBuilt(
+                "the wire names a hold of one seat or of a prefix, and no other region".to_owned(),
+            ));
+        }
+    };
+    let seat = Text::new(&seat).map_err(|_| Failed::Fault(format!("a hold's seat `{seat}`")))?;
+    let seen = HoldSeen::new(seat, Natural::from(generation.0));
+    let seen = if prefix { seen.under() } else { seen };
+    Ok(if live { seen } else { seen.ended() })
 }
 
 /// Returns what is seen of `task` at `position`, and how it ended where it has, not unattended.

@@ -77,7 +77,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             "Declares a role, as the space's owner, at the server whose `--data` it names: a fleet's setup, before its sessions start.",
         )?,
         Text::new(
-            "munus rule <role> --data <data> [--eligible <eligible>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]",
+            "munus rule <role> --data <data> [--eligible <eligible>] [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]",
         )?,
         Effect::Act,
         TIMEOUT,
@@ -86,6 +86,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in [
         "munus rule agent --data data --eligible any --scope key",
+        "munus rule prebind --data data --eligible any --lease none --match prefix --scope key",
         "munus rule agent --data data --owner owner --port 7117 --space dev",
     ] {
         leaf.examples.push(Text::new(example)?);
@@ -123,6 +124,16 @@ fn parameters() -> Value {
                 "description": "Who may take the role's seats: `any`, every principal. Not stated, the role admits its declarer alone, and others where offered a seat.",
                 "type": "string",
                 "enum": ["any"]
+            },
+            "lease": {
+                "description": "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release, as a runtime that is only rung registers. Not stated, the role has none either.",
+                "type": "string",
+                "enum": ["none"]
+            },
+            "match": {
+                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`. Not stated, `exact`.",
+                "type": "string",
+                "enum": ["exact", "prefix"]
             },
             "scope": {
                 "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`.",
@@ -178,12 +189,12 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, Vec::new())
 }
 
-/// Makes the owner's `rule` that `args` name: the role, then `eligible` and `scope`, in the
-/// order of their names, each where it is stated.
+/// Makes the owner's `rule` that `args` name: the role, then `eligible`, `lease`, `match` and
+/// `scope`, in the order of their names, each where it is stated.
 fn rule(args: &Map<String, Value>, id: Text) -> Act {
     let mut act = Act::new(id, ActName::Rule, MadeAs::Owner);
     act.declared = vec![Value::from(option(args, "role", ""))];
-    for name in ["eligible", "scope"] {
+    for name in ["eligible", "lease", "match", "scope"] {
         if let Some(value) = args.get(name).and_then(Value::as_str) {
             act.declared.push(json!([name, value]));
         }

@@ -10,6 +10,7 @@ mod attends;
 mod file;
 mod guards;
 mod pulls;
+mod regions;
 mod register;
 mod rules;
 mod seen;
@@ -30,6 +31,11 @@ use wire::{
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
+
+/// What a test world's plane answers a read of a hold: a live registration of `prebind/deals` and
+/// every seat under it, at its first incarnation.
+pub const HOLD: &str =
+    r#"{"hold":{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}}"#;
 
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
@@ -256,6 +262,8 @@ impl Plane for Shared {
             .called(&call.server.to_string(), &line, || match &read.of {
                 Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
                 Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
+                Thing::Hold(_) => serde_json::from_str(HOLD)
+                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Task(_) | Thing::Message(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
                     Seen::Task(TaskSeen::new(Position::Waiting))
                 }
