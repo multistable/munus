@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 48] = [
+const TREE_READS: [(&str, &str); 49] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -193,6 +193,7 @@ const TREE_READS: [(&str, &str); 48] = [
         "munus-store-postgres",
         "crates/contexts/plane/application/machine/tests/machine/spell/spelling-1.txt",
     ),
+    ("munus-machine", "crates/contexts/plane/domain/kernel/src"),
     ("xtask", "crates/contexts/plane/domain/kernel/src/lib.rs"),
     (
         "replay",

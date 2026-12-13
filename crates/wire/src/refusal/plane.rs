@@ -265,12 +265,7 @@ impl Refusal {
     /// ```
     #[must_use]
     pub fn undeclared(nearest: &[Text]) -> Self {
-        let mut refusal = Self::new(Reason::Undeclared, &[]);
-        refusal.details.insert(
-            "nearest".to_owned(),
-            Value::from(nearest.iter().map(Text::as_str).collect::<Vec<_>>()),
-        );
-        refusal
+        Self::new(Reason::Undeclared, &[]).listing("nearest", nearest)
     }
 
     /// Returns the plane's refusal of an act its principal has no power to make, as an approval by

@@ -41,3 +41,59 @@ next:
     Describe a reason of this code
   munus describe reason superseded
     Describe a reason of this code
+  munus describe reason rate
+    Describe a reason of this code
+  munus describe reason burst
+    Describe a reason of this code
+  munus describe reason hops
+    Describe a reason of this code
+  munus describe reason cap
+    Describe a reason of this code
+  munus describe reason share
+    Describe a reason of this code
+  munus describe reason selection_cap
+    Describe a reason of this code
+  munus describe reason full
+    Describe a reason of this code
+  munus describe reason gated
+    Describe a reason of this code
+  munus describe reason taken
+    Describe a reason of this code
+  munus describe reason revoked
+    Describe a reason of this code
+  munus describe reason one_copy_each
+    Describe a reason of this code
+  munus describe reason not_a_registration
+    Describe a reason of this code
+  munus describe reason capacity_ended
+    Describe a reason of this code
+  munus describe reason no_such_fact
+    Describe a reason of this code
+  munus describe reason no_change
+    Describe a reason of this code
+  munus describe reason no_offer
+    Describe a reason of this code
+  munus describe reason cancel_the_root
+    Describe a reason of this code
+  munus describe reason not_set_aside
+    Describe a reason of this code
+  munus describe reason answer_a_copy
+    Describe a reason of this code
+  munus describe reason not_an_ask
+    Describe a reason of this code
+  munus describe reason not_asked
+    Describe a reason of this code
+  munus describe reason not_distinct
+    Describe a reason of this code
+  munus describe reason turn_unnamed
+    Describe a reason of this code
+  munus describe reason not_fetched
+    Describe a reason of this code
+  munus describe reason parent_unnamed
+    Describe a reason of this code
+  munus describe reason over_budget
+    Describe a reason of this code
+  munus describe reason overrun
+    Describe a reason of this code
+  munus describe reason undeclared_meter
+    Describe a reason of this code

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the machine answers in the wire's words an act the plane refused, with its reason and the
 //! guard that refused, once what fell due on its author's own facts is recorded, a `rule` of the
-//! reserved role `owner` among them; one refused with a code the wire's registry does not hold,
-//! which stops; and a retry under an act's id, answered the receipt the act was recorded with.
+//! reserved role `owner` among them, and one past the rate, `rate` by the guard `rate`; and a retry
+//! under an act's id, answered the receipt the act was recorded with.
 
 use kernel::acts::Stated;
 use kernel::shape::ledger::{Outcome, Time};
@@ -234,21 +234,19 @@ fn a_rule_that_declares_the_role_owner_is_refused_built_in_whoever_makes_it() {
     assert_eq!(world.ledger().len(), 3);
 }
 
-/// An act refused by a guard with a code the wire's registry does not hold stops as not built,
-/// naming the code and the guard.
+/// A message past the rate is refused `rate`, by the guard `rate`, as the wire's registry words it.
 ///
 /// Scenario: through the machine, in a space whose rate is one message an hour (§6.7), where the
 /// owner declared `agent` and bo and ana registered: ana sends `one` to `agent/bo` under `a1`, then
-/// `two` under `a2`; the kernel refuses the second `rate`, by the guard `rate`, a code the wire's
-/// registry does not hold.
+/// `two` under `a2`; the kernel refuses the second `rate`, by the guard `rate`.
 ///
 /// Expected behavior:
 /// - the first send is answered its receipt, naming `task-1`, admitted;
-/// - the second stops as not built, naming the code `rate`, saying the wire's registry does not
-///   hold it, and naming the guard `rate`.
+/// - the second is refused `rate`, of the code `refused`, by the guard `rate`, with the wire's
+///   message and fix of its reason, never as not built.
 #[test]
-fn a_refusal_by_a_guard_whose_code_the_wire_s_registry_does_not_hold_names_the_guard() {
-    let world = registered("spoken-unregistered-guard", one_in("rate", 3_600));
+fn a_message_past_the_rate_is_refused_rate_by_the_guard_rate() {
+    let world = registered("spoken-rate", one_in("rate", 3_600));
     let first = sending("a1", "one");
 
     let sent = spoken(&world, "ana", &first);
@@ -260,10 +258,10 @@ fn a_refusal_by_a_guard_whose_code_the_wire_s_registry_does_not_hold_names_the_g
     );
     assert_eq!(
         past,
-        Err(Failed::NotBuilt(
-            "the plane refused the act `rate`, a code the wire's registry does not hold, by the guard `rate`"
-                .to_owned()
-        ))
+        Ok(Acted::Refused {
+            refusal: Refusal::rate(),
+            rule: Some(Text::new("rate").unwrap()),
+        })
     );
 }
 

@@ -12,6 +12,7 @@
 //! `spoken/owed.rs`. Each call as a driving adapter makes it, through `Speak` alone, is in
 //! `spoken/speaks.rs`.
 
+mod census;
 mod content;
 mod followed;
 mod forms;

@@ -179,6 +179,10 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
 /// - no two reasons share a page;
 /// - the pages lie under the repository's `docs/reasons/`.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, by a match the compiler holds whole"
+)]
 fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
     let one = Text::new("x").unwrap();
     let mut pages = Vec::new();
@@ -236,6 +240,43 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::SchemaUnmigrated => Some(Refusal::schema_unmigrated(&one, &one)),
             Reason::DatabaseRefused => Some(Refusal::database_refused(&one)),
             Reason::AnchorUnmatched => Some(Refusal::anchor_unmatched(&one, &one)),
+            Reason::Rate => Some(Refusal::rate()),
+            Reason::Burst => Some(Refusal::burst()),
+            Reason::Hops => Some(Refusal::hops()),
+            Reason::Cap => Some(Refusal::cap()),
+            Reason::Share => Some(Refusal::share()),
+            Reason::SelectionCap => Some(Refusal::selection_cap()),
+            Reason::SelectionRepeats => Some(Refusal::selection_repeats()),
+            Reason::LineBelowOne => Some(Refusal::line_below_one()),
+            Reason::LineOverOneCopy => Some(Refusal::line_over_one_copy()),
+            Reason::LinePastCopies => Some(Refusal::line_past_copies()),
+            Reason::MoreCopiesThanPlaces => Some(Refusal::more_copies_than_places()),
+            Reason::Full => Some(Refusal::full(std::slice::from_ref(&one))),
+            Reason::Gated => Some(Refusal::gated()),
+            Reason::Taken => Some(Refusal::taken()),
+            Reason::Revoked => Some(Refusal::revoked()),
+            Reason::OneCopyEach => Some(Refusal::one_copy_each()),
+            Reason::NotARegistration => Some(Refusal::not_a_registration()),
+            Reason::CapacityEnded => Some(Refusal::capacity_ended(std::slice::from_ref(&one))),
+            Reason::NoSuchFact => Some(Refusal::no_such_fact()),
+            Reason::NoChange => Some(Refusal::no_change()),
+            Reason::NoOffer => Some(Refusal::no_offer()),
+            Reason::CancelTheRoot => Some(Refusal::cancel_the_root()),
+            Reason::NotSetAside => Some(Refusal::not_set_aside()),
+            Reason::ReasonClass => Some(Refusal::reason_class()),
+            Reason::AnswerACopy => Some(Refusal::answer_a_copy()),
+            Reason::NotAnAsk => Some(Refusal::not_an_ask()),
+            Reason::NotAsked => Some(Refusal::not_asked()),
+            Reason::NotDistinct => Some(Refusal::not_distinct()),
+            Reason::TurnUnnamed => Some(Refusal::turn_unnamed()),
+            Reason::ParentWithoutTurn => Some(Refusal::parent_without_turn()),
+            Reason::NotFetched => Some(Refusal::not_fetched()),
+            Reason::ParentUnnamed => Some(Refusal::parent_unnamed()),
+            Reason::OverBudget => Some(Refusal::over_budget(&one)),
+            Reason::Overrun => Some(Refusal::overrun()),
+            Reason::BudgetWithoutTask => Some(Refusal::budget_without_task()),
+            Reason::UndeclaredMeter => Some(Refusal::undeclared_meter()),
+            Reason::NegativeCost => Some(Refusal::negative_cost()),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)
