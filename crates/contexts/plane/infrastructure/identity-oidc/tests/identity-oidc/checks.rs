@@ -21,12 +21,12 @@ const fn refused(check: Check) -> Result<identity::Identified, Unidentified> {
 /// The token each issuer issues names its subject under the issuer's own prefix, whether the call
 /// states that principal or none.
 ///
-/// Scenario: an adapter over the platform's issuer and an EKS cluster's, asked with core-services'
+/// Scenario: an adapter over the platform's issuer and an EKS cluster's, asked with the platform's
 /// token for `operator:7`, the cluster's for `system:serviceaccount:runtime:registrar`, and each
 /// again stating its own principal in `munus-principal`.
 ///
 /// Expected behavior:
-/// - the first is `cs:operator:7`, the second `eks:system:serviceaccount:runtime:registrar`;
+/// - the first is `pl:operator:7`, the second `eks:system:serviceaccount:runtime:registrar`;
 /// - each is the same where the call states it.
 #[test]
 fn each_issuer_s_token_names_its_subject_under_the_issuer_s_prefix() {
@@ -35,14 +35,14 @@ fn each_issuer_s_token_names_its_subject_under_the_issuer_s_prefix() {
     let operator = platform.token("operator:7");
     let workload = cluster.token("system:serviceaccount:runtime:registrar");
 
-    assert_eq!(adapter.identify(&operator), Ok(principal("cs:operator:7")));
+    assert_eq!(adapter.identify(&operator), Ok(principal("pl:operator:7")));
     assert_eq!(
         adapter.identify(&workload),
         Ok(principal("eks:system:serviceaccount:runtime:registrar"))
     );
     assert_eq!(
-        adapter.presented(&[&format!("Bearer {operator}")], &["cs:operator:7"]),
-        Ok(principal("cs:operator:7"))
+        adapter.presented(&[&format!("Bearer {operator}")], &["pl:operator:7"]),
+        Ok(principal("pl:operator:7"))
     );
     assert_eq!(
         adapter.presented(
@@ -58,7 +58,7 @@ fn each_issuer_s_token_names_its_subject_under_the_issuer_s_prefix() {
 /// Scenario: the platform's issuer and the cluster's each issue a token for `operator:7`.
 ///
 /// Expected behavior:
-/// - the first is `cs:operator:7`, the second `eks:operator:7`.
+/// - the first is `pl:operator:7`, the second `eks:operator:7`.
 #[test]
 fn two_issuers_subjects_never_name_one_principal() {
     let (platform, cluster) = (Fixture::platform(), Fixture::cluster());
@@ -72,7 +72,7 @@ fn two_issuers_subjects_never_name_one_principal() {
     assert_eq!(
         named,
         [
-            Ok(principal("cs:operator:7")),
+            Ok(principal("pl:operator:7")),
             Ok(principal("eks:operator:7"))
         ]
     );
@@ -142,7 +142,7 @@ fn a_token_of_another_algorithm_is_refused_before_any_key_is_read() {
 /// text or among a list; a token naming none is refused `claims`.
 ///
 /// Scenario: the platform's issuer, which requires `munus-dev`, and its tokens whose `aud` is
-/// `munus-prod`, `munus`, `munus-dev ` with a space, a list of `reveal-api` and `munus-prod`, a
+/// `munus-prod`, `munus`, `munus-dev ` with a space, a list of `another-api` and `munus-prod`, a
 /// list holding `munus-dev`, and none; then the cluster's, which requires `munus`, with a list of
 /// `munus-dev`.
 ///
@@ -161,13 +161,13 @@ fn a_token_for_another_audience_is_refused() {
         json!("munus-prod"),
         json!("munus"),
         json!("munus-dev "),
-        json!(["reveal-api", "munus-prod"]),
+        json!(["another-api", "munus-prod"]),
     ] {
         assert_eq!(adapter.identify(&aud(other)), refused(Check::Audience));
     }
     assert_eq!(
-        adapter.identify(&aud(json!(["reveal-api", "munus-dev"]))),
-        Ok(principal("cs:operator:7"))
+        adapter.identify(&aud(json!(["another-api", "munus-dev"]))),
+        Ok(principal("pl:operator:7"))
     );
     let unnamed = platform.changed("operator:7", |claims| {
         claims.as_object_mut().unwrap().remove("aud");
@@ -250,7 +250,7 @@ fn a_token_whose_claims_are_not_a_token_s_is_refused() {
 /// signature, is refused naming that check.
 ///
 /// Scenario: an adapter over the platform's issuer alone; the platform's token rewritten for the
-/// cluster's `iss`, for `reveal-platform ` with a space, and for `Reveal-Platform`; one with no
+/// cluster's `iss`, for `https://platform.example/auth ` with a space, and for `https://Platform.example/auth`; one with no
 /// `kid`; one signed by another EC key under the issuer's `kid`; and the issuer's token with one
 /// claim changed after it was signed.
 ///
@@ -266,7 +266,11 @@ fn a_token_of_another_issuer_key_or_signature_is_refused() {
         platform.changed("operator:7", move |claims| claims["iss"] = json!(iss))
     };
 
-    for other in [CLUSTER, "reveal-platform ", "Reveal-Platform"] {
+    for other in [
+        CLUSTER,
+        "https://platform.example/auth ",
+        "https://Platform.example/auth",
+    ] {
         assert_eq!(
             adapter.identify(&iss(other)),
             refused(Check::Issuer),
@@ -343,7 +347,7 @@ fn a_call_with_no_token_of_a_jws_s_form_is_refused() {
 /// who calls, and a call never names another.
 ///
 /// Scenario: the platform's token for `operator:7`, in calls stating `operator:7` without the
-/// prefix, `cs:operator:8`, and `cs:operator:7` twice.
+/// prefix, `pl:operator:8`, and `pl:operator:7` twice.
 ///
 /// Expected behavior:
 /// - each is refused `principal`.
@@ -355,8 +359,8 @@ fn a_call_that_states_another_principal_than_its_token_s_is_refused() {
 
     for stated in [
         &["operator:7"][..],
-        &["cs:operator:8"],
-        &["cs:operator:7", "cs:operator:7"],
+        &["pl:operator:8"],
+        &["pl:operator:7", "pl:operator:7"],
     ] {
         assert_eq!(
             adapter.presented(&[&bearer], stated),
@@ -390,7 +394,7 @@ fn no_refusal_and_no_debug_holds_a_token() {
 
     let mut said = format!("{:?}", adapter.oidc);
     for token in &tokens {
-        let answered = adapter.presented(&[&format!("Bearer {token}")], &["cs:someone"]);
+        let answered = adapter.presented(&[&format!("Bearer {token}")], &["pl:someone"]);
         let _written = write!(said, "{answered:?}");
     }
 
@@ -431,12 +435,12 @@ fn a_key_counts_for_its_own_issuer_alone() {
 /// The adapter refuses a prefix that the settings would, naming the issuer, so that no prefix
 /// reads `<prefix>:<sub>` two ways.
 ///
-/// Scenario: the platform's issuer given to a new adapter with each prefix: `CS`, `c:s`, none,
-/// `-cs`, and 33 letters; then with `cs-2`.
+/// Scenario: the platform's issuer given to a new adapter with each prefix: `PL`, `p:l`, none,
+/// `-pl`, and 33 letters; then with `pl-2`.
 ///
 /// Expected behavior:
-/// - each of the first five is refused, the words naming `reveal-platform` and its prefix;
-/// - `cs-2` is taken.
+/// - each of the first five is refused, the words naming `https://platform.example/auth` and its prefix;
+/// - `pl-2` is taken.
 #[test]
 fn the_adapter_refuses_a_prefix_the_settings_refuse() {
     let platform = Fixture::platform();
@@ -447,14 +451,15 @@ fn the_adapter_refuses_a_prefix_the_settings_refuse() {
     };
     let long = "c".repeat(33);
 
-    for prefix in ["CS", "c:s", "", "-cs", long.as_str()] {
+    for prefix in ["PL", "p:l", "", "-pl", long.as_str()] {
         let Err(said) = made(prefix) else {
             panic!("{prefix}");
         };
         assert!(
-            said.contains("`reveal-platform`") && said.contains(&format!("`{prefix}`")),
+            said.contains("`https://platform.example/auth`")
+                && said.contains(&format!("`{prefix}`")),
             "{said}"
         );
     }
-    assert!(made("cs-2").is_ok());
+    assert!(made("pl-2").is_ok());
 }

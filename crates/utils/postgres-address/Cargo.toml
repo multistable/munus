@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# A crate of `utils`: machinery that carries no policy. It imports nothing of
+# the workspace.
+[package]
+name = "munus-postgres-address"
+description = "The address of a Postgres database, read one way: its keys decoded, each given once, each one the store reads, and no password in it."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.2"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The decoding of a key and a value of the address's query, and their encoding
+# again where the address is written for the driver.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }

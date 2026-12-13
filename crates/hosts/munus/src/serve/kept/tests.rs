@@ -6,7 +6,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use cli::serve::Storage;
+use cli::serve::{FILE, Storage};
 use cli::{Error, Unstarted};
 use store::MemoryAnchor;
 
@@ -132,7 +132,7 @@ fn kept(holds: Holds, step: Step, fails: Fails) -> Option<Error> {
         .build()
         .unwrap();
     runtime
-        .block_on(directory(&disk, Path::new("kept"), Hands::System))
+        .block_on(directory(&disk, Path::new("kept"), FILE, Hands::System))
         .err()
 }
 

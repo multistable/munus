@@ -12,24 +12,36 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
 use super::missing;
 use super::running::Running;
 
-/// A token in ES256's form naming `reveal-platform`, its key `cs-key-1`, signed by no one.
-const PLATFORM: &str = "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNzLWtleS0xIn0.eyJpc3MiOiJyZXZlYWwtcGxhdGZvcm0iLCJzdWIiOiJvcGVyYXRvcjo3IiwiYXVkIjoibXVudXMtZGV2IiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDM2MDB9.c2ln";
+/// The issuer the settings trust.
+const ISSUER: &str = "https://platform.example/auth";
 
-/// The same, naming `another-platform`, which the settings do not.
-const ANOTHER: &str = "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNzLWtleS0xIn0.eyJpc3MiOiJhbm90aGVyLXBsYXRmb3JtIiwic3ViIjoib3BlcmF0b3I6NyIsImF1ZCI6Im11bnVzLWRldiIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAzNjAwfQ.c2ln";
+/// Returns a token in ES256's form naming the issuer `iss`, its key `pl-key-1`, the subject
+/// `operator:7` and the audience `munus-dev`, signed by no one: made by the run, so that the source
+/// writes no token.
+fn token(iss: &str) -> String {
+    let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
+    let header = part(&json!({ "alg": "ES256", "kid": "pl-key-1" }));
+    let claims = part(&json!({
+        "iss": iss, "sub": "operator:7", "aud": "munus-dev",
+        "iat": 1_800_000_000_u64, "exp": 1_800_003_600_u64
+    }));
+    format!("{header}.{claims}.{}", URL_SAFE_NO_PAD.encode("sig"))
+}
 
 /// Writes a settings file of production to `folder`: on `127.0.0.1` at a port the system chooses,
-/// a store in `data`, `oidc` trusting `reveal-platform` with its keys at `jwks`, and the owner
-/// `cs:operator:7`, a principal its tokens name.
+/// a store in `data`, `oidc` trusting `https://platform.example/auth` with its keys at `jwks`, and the owner
+/// `pl:operator:7`, a principal its tokens name.
 fn settings(folder: &Path, data: &Path, jwks: &str) {
     std::fs::create_dir_all(folder).unwrap();
     let text = format!(
-        "mode = \"production\"\nowner = \"cs:operator:7\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"{jwks}\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n",
+        "mode = \"production\"\nowner = \"pl:operator:7\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example/auth\"\njwks = \"{jwks}\"\naudience = \"munus-dev\"\nprefix = \"pl\"\n",
         data.display()
     );
     std::fs::write(folder.join("munus.toml"), text).unwrap();
@@ -141,32 +153,33 @@ fn called(
 }
 
 /// A production start whose identity is `oidc` serves: its ready line says its mode and its
-/// issuer and no token, it takes any host, and a call is let in by its issuer alone: the token its
-/// directory keeps, as the lock of the starts on it, lets none in.
+/// issuer and no token, it takes any host, and a call is let in by its issuer alone: a development
+/// token lets none in, and its directory keeps none, but an empty `lock`.
 ///
 /// Scenario: the built program started with a settings file of production on `127.0.0.1`, a port
-/// the system chooses, a directory store, and `oidc` trusting `reveal-platform`, whose keys are at
+/// the system chooses, a directory store, and `oidc` trusting `https://platform.example/auth`, whose keys are at
 /// a port of the loopback where nothing listens. It is asked health naming `munus.example`, then a
-/// read of `dev` carrying the token its directory keeps, a token naming `another-platform`, and one
-/// naming `reveal-platform`.
+/// read of `dev` carrying a development token, a token naming `another-platform`, and one naming
+/// `https://platform.example/auth`.
 ///
 /// Expected behavior:
 /// - the ready line says the mode `production`, no warning, `identity` from an issuer's token,
 ///   the issuer as its settings name it, and no token;
 /// - health is `200 OK`, saying `munus-mode: production`;
-/// - the token its directory keeps is refused `token_refused`, 401, its check `form`;
+/// - its directory keeps an empty `lock` and no `token`;
+/// - the development token is refused `token_refused`, 401, its check `form`;
 /// - the other issuer's token is refused `token_refused`, its check `issuer`;
-/// - `reveal-platform`'s is refused `keys_unavailable`, 503, naming `reveal-platform`.
+/// - `https://platform.example/auth`'s is refused `keys_unavailable`, 503, naming `https://platform.example/auth`.
 #[test]
 fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     let data = missing("munus-production");
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-production-settings");
     settings(&folder, &data, "http://127.0.0.1:9/auth/jwks.json");
     let issuer = json!({
-        "issuer": "reveal-platform",
+        "issuer": "https://platform.example/auth",
         "jwks": "http://127.0.0.1:9/auth/jwks.json",
         "audience": "munus-dev",
-        "prefix": "cs",
+        "prefix": "pl",
     });
     let running = Running::start_in(&folder, &["--config", "munus.toml"]);
 
@@ -177,8 +190,9 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     );
     assert_eq!(ready["identity"], "named by an issuer's token: oidc");
     assert_eq!(ready["issuers"], json!([issuer]));
-    let kept = std::fs::read_to_string(data.join("token")).unwrap();
-    let kept = format!("Bearer {}", kept.trim_end());
+    assert_eq!(std::fs::read_to_string(data.join("lock")).unwrap(), "");
+    assert!(!data.join("token").exists());
+    let kept = "Bearer dev_0123456789abcdef0123456789abcdef".to_owned();
 
     let path = "/v1/spaces/dev/reads";
     let health = called(&running, "GET", "/livez", "munus.example", "");
@@ -186,16 +200,16 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     let refused = [
         (kept.as_str(), "token_refused", "check", "form"),
         (
-            &format!("Bearer {ANOTHER}"),
+            &format!("Bearer {}", token("another-platform")),
             "token_refused",
             "check",
             "issuer",
         ),
         (
-            &format!("Bearer {PLATFORM}"),
+            &format!("Bearer {}", token(ISSUER)),
             "keys_unavailable",
             "issuer",
-            "reveal-platform",
+            "https://platform.example/auth",
         ),
     ];
     for (authorization, reason, key, value) in refused {
@@ -209,9 +223,9 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
 /// the environment's variables name, so that no proxy can serve keys of its own.
 ///
 /// Scenario: a server of an empty key set on `127.0.0.1`, and a listener standing for a proxy; the
-/// built program started in production trusting `reveal-platform`, its keys at that server, with
+/// built program started in production trusting `https://platform.example/auth`, its keys at that server, with
 /// `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` each naming the listener. It is asked a read of
-/// `dev` carrying a token naming `reveal-platform` and its key `cs-key-1`.
+/// `dev` carrying a token naming `https://platform.example/auth` and its key `pl-key-1`.
 ///
 /// Expected behavior:
 /// - the call is refused `token_refused`, its check `key`: the issuer's set was read, and holds
@@ -233,7 +247,7 @@ fn an_issuer_s_keys_are_read_through_no_proxy() {
     let running = Running::start_with(&folder, &["--config", "munus.toml"], &variables);
     assert!(running.ready().is_some(), "{}", running.err());
 
-    let bearer = format!("Bearer {PLATFORM}");
+    let bearer = format!("Bearer {}", token(ISSUER));
     let (line, problem) = called(
         &running,
         "POST",

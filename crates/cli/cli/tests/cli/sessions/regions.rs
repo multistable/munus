@@ -54,18 +54,18 @@ fn given(place: &Place) -> Result<Vec<Value>, Failed> {
 /// The owner's `rule` states the role, then `eligible`, `lease`, `match` and `scope`, in the order
 /// of their names, as the wire's form reads them.
 ///
-/// Scenario: in a place, `munus rule prebind --data data --eligible any --lease none --match
+/// Scenario: in a place, `munus rule review --data data --eligible any --lease none --match
 /// prefix --scope key` (§3.1, §3.2).
 ///
 /// Expected behavior:
-/// - the plane is given one `rule`, made as `"owner"`, declaring `prebind`, then
+/// - the plane is given one `rule`, made as `"owner"`, declaring `review`, then
 ///   `["eligible","any"]`, `["lease","none"]`, `["match","prefix"]` and `["scope","key"]`.
 #[test]
 fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Result<(), Failed> {
     let place = Place::new("prefix-rule")?;
     let words = [
         "rule",
-        "prebind",
+        "review",
         "--data",
         "data",
         "--eligible",
@@ -89,7 +89,7 @@ fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Resul
             &json!("rule"),
             &json!("owner"),
             &json!([
-                "prebind",
+                "review",
                 ["eligible", "any"],
                 ["lease", "none"],
                 ["match", "prefix"],
@@ -103,21 +103,21 @@ fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Resul
 /// A replica's start presents the live incarnation, which it read from the registration, so that
 /// it joins it; a start that presents none takes the seat anew.
 ///
-/// Scenario: in a place whose `MUNUS_KEY` names `deals`, `munus register --data data --role
-/// prebind`; then `munus read hold hold-1`, the plane answering it with a live registration of
-/// `prebind/deals` and every seat under it at incarnation 1; then `munus register --data data
-/// --role prebind --incarnation 1` (§3.3, the same principal supersedes itself).
+/// Scenario: in a place whose `MUNUS_KEY` names `cases`, `munus register --data data --role
+/// review`; then `munus read hold hold-1`, the plane answering it with a live registration of
+/// `review/cases` and every seat under it at incarnation 1; then `munus register --data data
+/// --role review --incarnation 1` (§3.3, the same principal supersedes itself).
 ///
 /// Expected behavior:
-/// - the plane is given two takes of `prebind/deals`, made as that seat: the first naming no
+/// - the plane is given two takes of `review/cases`, made as that seat: the first naming no
 ///   incarnation, the second `["incarnation","1"]`;
 /// - the read prints the hold, its incarnation 1;
-/// - each start's session is the principal `deals` at the seat `prebind/deals`.
+/// - each start's session is the principal `cases` at the seat `review/cases`.
 #[test]
 fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Failed> {
     let place = Place::new("prefix-replica")?;
-    let tree = place.tree(&[("MUNUS_KEY", Some("deals"))])?;
-    let start = ["register", "--data", "data", "--role", "prebind"];
+    let tree = place.tree(&[("MUNUS_KEY", Some("cases"))])?;
+    let start = ["register", "--data", "data", "--role", "review"];
 
     let first = answered(&tree, &start)?;
     let read = answered(&tree, &["read", "hold", "hold-1"])?;
@@ -128,13 +128,13 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
     assert_eq!(
         declared,
         [
-            &json!(["prebind/deals"]),
-            &json!(["prebind/deals", ["incarnation", "1"]])
+            &json!(["review/cases"]),
+            &json!(["review/cases", ["incarnation", "1"]])
         ]
     );
     assert!(
         acts.iter()
-            .all(|act| act["act"] == "take" && act["as"] == json!({"seat": "prebind/deals"}))
+            .all(|act| act["act"] == "take" && act["as"] == json!({"seat": "review/cases"}))
     );
     let held: Value = serde_json::from_str(HOLD)?;
     assert_eq!(read["result"], held, "{read}");
@@ -144,7 +144,7 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
                 &line["result"]["register"]["principal"],
                 &line["result"]["register"]["seat"]
             ),
-            (&json!("deals"), &json!("prebind/deals")),
+            (&json!("cases"), &json!("review/cases")),
             "{line}"
         );
     }
@@ -155,8 +155,8 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
 /// up and tells the person who runs munus, and names no next action, not even the leaf's help,
 /// which says how a replica joins (§3.3).
 ///
-/// Scenario: in a place whose `MUNUS_KEY` names `deals` and whose plane refuses every act
-/// `superseded`, `munus register --data data --role prebind --incarnation 1`, as a runtime that a
+/// Scenario: in a place whose `MUNUS_KEY` names `cases` and whose plane refuses every act
+/// `superseded`, `munus register --data data --role review --incarnation 1`, as a runtime that a
 /// new start replaced presents the incarnation it held.
 ///
 /// Expected behavior:
@@ -169,7 +169,7 @@ fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
     let tree = munus_cli::tree_in(World::new(
         move |name| match name {
             STATE_DIR => Some(state.clone().into_os_string()),
-            "MUNUS_KEY" => Some("deals".into()),
+            "MUNUS_KEY" => Some("cases".into()),
             _ => None,
         },
         Some(place.root().to_path_buf()),
@@ -181,7 +181,7 @@ fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
         "--data",
         "data",
         "--role",
-        "prebind",
+        "review",
         "--incarnation",
         "1",
     ];

@@ -166,7 +166,8 @@ const WITHIN: &[&str] = &[];
 pub(crate) const MIGRATIONS: [&[&str]; 6] = [PATH, BESIDE, DUE, CURSOR, DUE_LIST, WITHIN];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
-pub(crate) fn version() -> i64 {
+#[must_use]
+pub fn version() -> i64 {
     i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX)
 }
 

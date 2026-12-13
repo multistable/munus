@@ -10,14 +10,16 @@
 //! tokens that `oidc` names ([`Identity`]); production takes the second alone.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::Token;
 use super::identity::Identity;
 use super::settings::{Kind, Layers, Mode, Settings};
+use super::store::{self, Storage, shown, stored};
+use super::{Token, locked};
 use crate::Error;
+use crate::command::Postgres;
 
 /// The one address a development server listens on: this machine's own, which no other machine reaches.
 ///
@@ -76,32 +78,6 @@ impl Clock {
         [Self::System, Self::Held]
             .into_iter()
             .find(|clock| clock.name() == name)
-    }
-}
-
-/// Where a development server keeps what it serves.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Storage::Memory.name(), "memory");
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Storage {
-    /// In memory: nothing is kept once it stops.
-    Memory,
-    /// In this directory, which keeps the token and what is served across a restart.
-    Directory(PathBuf),
-}
-
-impl Storage {
-    /// Returns the storage's name, as a start says it.
-    #[must_use]
-    pub const fn name(&self) -> &'static str {
-        match self {
-            Self::Memory => "memory",
-            Self::Directory(_) => "directory",
-        }
     }
 }
 
@@ -217,18 +193,20 @@ impl Serve {
         let clock = Clock::named(&text("clock")?).ok_or(Error::Json)?;
         let storage = match settings.text("store.kind") {
             Some("directory") => Storage::Directory(PathBuf::from(text("store.data")?)),
+            Some("postgres") => Storage::Postgres(Box::new(Postgres::of(settings)?)),
             Some(_) | None => Storage::Memory,
         };
-        let identity = match (settings.text("identity.kind"), &storage) {
-            (Some("oidc"), Storage::Memory) => Identity::Issuers(settings.issuers()),
-            // A directory keeps its token whatever the identity, as the lock of its file orders
-            // the starts on it; with an issuer's identity, it lets no call in, and the start
-            // names it nowhere.
-            (Some("oidc"), Storage::Directory(_)) => {
-                token(&storage)?;
+        let identity = match settings.text("identity.kind") {
+            // A directory orders the starts on it by the lock of a file; with an issuer's
+            // identity it keeps no token for it, which would let no call in, but an empty file
+            // named for what it is.
+            Some("oidc") => {
+                if let Some(directory) = storage.directory() {
+                    locked(directory)?;
+                }
                 Identity::Issuers(settings.issuers())
             }
-            (Some(_) | None, _) => Identity::Development(token(&storage)?),
+            Some(_) | None => Identity::Development(token(&storage)?),
         };
         Ok(Self {
             mode: settings.mode(),
@@ -269,10 +247,7 @@ impl Serve {
             _ => Mode::Development,
         };
         let identity = Identity::shown(start, token)?;
-        let storage = match text("storage")?.as_str() {
-            "directory" => Storage::Directory(PathBuf::from(text("data")?)),
-            _ => Storage::Memory,
-        };
+        let storage = store::read(start)?;
         Ok(Self {
             mode,
             address,
@@ -364,19 +339,6 @@ pub(super) fn api(address: SocketAddrV4) -> String {
     format!("http://{address}")
 }
 
-/// Writes into `value` where `storage` keeps what is served: `storage`, and the directory as `data`.
-pub(super) fn stored(value: &mut Map<String, Value>, storage: &Storage) {
-    value.insert("storage".to_owned(), json!(storage.name()));
-    if let Storage::Directory(directory) = storage {
-        value.insert("data".to_owned(), json!(shown(directory)));
-    }
-}
-
-/// Returns `path` as a text, each byte it cannot spell replaced.
-fn shown(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
 /// Returns the schema of the leaf's result: the start, under the key `serve`.
 pub(super) fn result() -> Value {
     let text = json!({ "type": "string", "minLength": 1 });
@@ -390,8 +352,9 @@ pub(super) fn result() -> Value {
                     "api": { "type": "string", "pattern": "^http://[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$" },
                     "space": text,
                     "owner": text,
-                    "storage": { "enum": ["memory", "directory"] },
+                    "storage": { "enum": Storage::NAMES },
                     "data": text,
+                    "postgres": Postgres::schema(),
                     "clock": { "enum": Clock::NAMES },
                     "token": { "type": "string", "pattern": Token::PATTERN },
                     "issuers": Kind::Issuers.schema(),

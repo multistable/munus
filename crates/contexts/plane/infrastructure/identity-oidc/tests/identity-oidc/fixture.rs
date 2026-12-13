@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 pub const START: u64 = 1_800_000_000;
 
 /// The platform's `iss`.
-pub const PLATFORM: &str = "reveal-platform";
+pub const PLATFORM: &str = "https://platform.example/auth";
 
 /// The `iss` of a platform's issuer that mints the plane's token.
 pub const EXAMPLE: &str = "https://platform.example";
@@ -255,10 +255,10 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// Returns the platform's shape: ES256, `iss` `reveal-platform`, its key set at
-    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`.
+    /// Returns the platform's shape: ES256, `iss` `https://platform.example/auth`, its key set at
+    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `pl`.
     pub fn platform() -> Self {
-        Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs")
+        Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "pl")
     }
 
     /// Returns the shape of a platform's issuer that mints the plane's token: ES256, `iss`

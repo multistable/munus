@@ -45,7 +45,7 @@ pub use command::{
     Call, Command, Plane, Ran, Random, Resolve, Run, SHARED_REASONS, SystemPlane, SystemRandom,
     Tree, Unanswered, World, act_id,
 };
-pub use error::{Error, Unkept, Unstarted};
+pub use error::{Database, Error, Unkept, Unstarted};
 pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use line::{HELP, HUMAN, Read, read};
 pub use tree::{tree, tree_in};

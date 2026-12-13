@@ -37,7 +37,7 @@ fn an_unknown_kid_reads_the_keys_again_once_within_the_floor() {
 
     assert_eq!(
         adapter.identify(&platform.token("operator:7")),
-        Ok(principal("cs:operator:7"))
+        Ok(principal("pl:operator:7"))
     );
     reads.push(platform.keys.reads());
     for seconds in [1, FLOOR, FLOOR + 1, 2 * FLOOR - 1, 2 * FLOOR] {
@@ -69,34 +69,34 @@ fn a_new_key_is_found_and_old_keys_are_read_again() {
     let rotated = Signer::ec();
     platform
         .keys
-        .publish(&[platform.signer.jwk(&platform.kid), rotated.jwk("cs-key-2")]);
+        .publish(&[platform.signer.jwk(&platform.kid), rotated.jwk("pl-key-2")]);
     assert_eq!(
         adapter.identify(&platform.token("operator:7")),
-        Ok(principal("cs:operator:7"))
+        Ok(principal("pl:operator:7"))
     );
 
     let second = signed(
         &rotated,
-        &json!({ "alg": "ES256", "kid": "cs-key-2" }),
+        &json!({ "alg": "ES256", "kid": "pl-key-2" }),
         &platform.claims("operator:8"),
     );
     platform.keys.publish(&[platform.signer.jwk(&platform.kid)]);
     adapter.at(1);
-    assert_eq!(adapter.identify(&second), Ok(principal("cs:operator:8")));
+    assert_eq!(adapter.identify(&second), Ok(principal("pl:operator:8")));
     assert_eq!(platform.keys.reads(), 1);
 
     let third = Signer::ec();
-    platform.keys.publish(&[third.jwk("cs-key-3")]);
+    platform.keys.publish(&[third.jwk("pl-key-3")]);
     let newest = signed(
         &third,
-        &json!({ "alg": "ES256", "kid": "cs-key-3" }),
+        &json!({ "alg": "ES256", "kid": "pl-key-3" }),
         &platform.claims("operator:9"),
     );
     adapter.at(FLOOR + 1);
-    assert_eq!(adapter.identify(&newest), Ok(principal("cs:operator:9")));
+    assert_eq!(adapter.identify(&newest), Ok(principal("pl:operator:9")));
     assert_eq!(platform.keys.reads(), 2);
     adapter.at(FLOOR + 1 + FRESH);
-    assert_eq!(adapter.identify(&newest), Ok(principal("cs:operator:9")));
+    assert_eq!(adapter.identify(&newest), Ok(principal("pl:operator:9")));
     assert_eq!(platform.keys.reads(), 3);
 }
 
@@ -111,7 +111,7 @@ fn a_new_key_is_found_and_old_keys_are_read_again() {
 /// Expected behavior:
 /// - once old, the token is taken, the failed read tried once;
 /// - a second short of the hour it is taken;
-/// - at the hour it is refused unavailable for `reveal-platform`;
+/// - at the hour it is refused unavailable for `https://platform.example/auth`;
 /// - once the set answers, past the floor, it is taken.
 #[test]
 fn keys_that_cannot_be_read_are_kept_for_an_hour_then_refused() {
@@ -121,19 +121,19 @@ fn keys_that_cannot_be_read_are_kept_for_an_hour_then_refused() {
         adapter.at(seconds);
         adapter.identify(&platform.token_at("operator:7", seconds))
     };
-    assert_eq!(at(0), Ok(principal("cs:operator:7")));
+    assert_eq!(at(0), Ok(principal("pl:operator:7")));
 
     platform.keys.answer(500, String::new());
-    assert_eq!(at(FRESH), Ok(principal("cs:operator:7")));
+    assert_eq!(at(FRESH), Ok(principal("pl:operator:7")));
     assert_eq!(platform.keys.reads(), 2);
-    assert_eq!(at(KEPT - 1), Ok(principal("cs:operator:7")));
+    assert_eq!(at(KEPT - 1), Ok(principal("pl:operator:7")));
     assert_eq!(
         at(KEPT),
         Err(Unidentified::Unavailable(PLATFORM.to_owned()))
     );
 
     platform.keys.publish(&[platform.signer.jwk(&platform.kid)]);
-    assert_eq!(at(KEPT + FLOOR), Ok(principal("cs:operator:7")));
+    assert_eq!(at(KEPT + FLOOR), Ok(principal("pl:operator:7")));
 }
 
 /// An issuer whose keys were never read is unavailable at once, and asked again only past the
@@ -144,7 +144,7 @@ fn keys_that_cannot_be_read_are_kept_for_an_hour_then_refused() {
 /// the floor.
 ///
 /// Expected behavior:
-/// - each is refused unavailable for `reveal-platform`;
+/// - each is refused unavailable for `https://platform.example/auth`;
 /// - the set is read once at the start, then once at each step past the floor.
 #[test]
 fn an_issuer_whose_keys_cannot_be_read_is_unavailable() {

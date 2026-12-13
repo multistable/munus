@@ -15,8 +15,8 @@ use super::signals::signalled;
 use super::spoken;
 use crate::space::{World, answered, lines};
 
-/// The owner's rule of `prebind`: any principal eligible, no lease, matched by prefix, a key's.
-const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["prebind",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
+/// The owner's rule of `review`: any principal eligible, no lease, matched by prefix, a key's.
+const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["review",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
 
 /// The owner's rule of `agent`: any principal eligible, a key's.
 const AGENT: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
@@ -24,19 +24,19 @@ const AGENT: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["agent",
 /// Ana's registration of `agent/ana`.
 const ANA: &str = r#"{"id":"a1","act":"take","as":{"seat":"agent/ana"},"declared":["agent/ana"]}"#;
 
-/// The runtime's take of `prebind/deals` under the id `id`, presenting `incarnation` where given.
+/// The runtime's take of `review/cases` under the id `id`, presenting `incarnation` where given.
 fn take(id: &str, incarnation: Option<&str>) -> String {
     let presented =
         incarnation.map_or_else(String::new, |at| format!(r#",["incarnation","{at}"]"#));
     format!(
-        r#"{{"id":"{id}","act":"take","as":{{"seat":"prebind/deals"}},"declared":["prebind/deals"{presented}]}}"#
+        r#"{{"id":"{id}","act":"take","as":{{"seat":"review/cases"}},"declared":["review/cases"{presented}]}}"#
     )
 }
 
-/// Ana's send to `prebind/deals/<key>` under the id `id`.
+/// Ana's send to `review/cases/<key>` under the id `id`.
 fn send(id: &str, key: &str) -> String {
     format!(
-        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["prebind/deals/{key}"],"content":"{key}"}}"#
+        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["review/cases/{key}"],"content":"{key}"}}"#
     )
 }
 
@@ -48,7 +48,7 @@ fn opened(world: &World, by: &str, line: &str) -> String {
     }
 }
 
-/// A space where the owner declared `prebind` and `agent`, and ana registered.
+/// A space where the owner declared `review` and `agent`, and ana registered.
 fn declared(name: &str) -> World {
     let world = World::new(name, lines());
     for (by, line) in [("owner", RULE), ("owner", AGENT), ("ana", ANA)] {
@@ -63,9 +63,9 @@ fn opened_or_ruled(world: &World, by: &str, line: &str) {
     assert!(matches!(came, Ok(Acted::Receipt(_))), "{line}: {came:?}");
 }
 
-/// What the runtime sees of the hold `hold`, read as `prebind/deals`.
+/// What the runtime sees of the hold `hold`, read as `review/cases`.
 fn seen(world: &World, hold: &str) -> Result<Option<Seen>, Failed> {
-    seen_by(world, ("runtime", "prebind/deals"), hold)
+    seen_by(world, ("runtime", "review/cases"), hold)
 }
 
 /// What `who`, reading as `seat`, sees of the hold `hold`.
@@ -93,15 +93,15 @@ fn rung(world: &World) -> Vec<String> {
 }
 
 /// The hand of the task `task` outstanding at the door of the hold `hold`, as the runtime reads
-/// its door at `prebind/deals`: the hand a bell named, which the door's reply answers.
+/// its door at `review/cases`: the hand a bell named, which the door's reply answers.
 fn hand(world: &World, hold: &str, task: &str) -> Id {
-    let deals = kernel::shape::seats::Seat {
+    let cases = kernel::shape::seats::Seat {
         space: crate::space::space(),
-        role: crate::space::name("prebind"),
-        point: kernel::shape::ledger::Name("deals".to_owned()),
+        role: crate::space::name("review"),
+        point: kernel::shape::ledger::Name("cases".to_owned()),
     };
     let door = kernel::project::Thing::Door(Id(hold.to_owned()));
-    match world.read("runtime", deals, door) {
+    match world.read("runtime", cases, door) {
         Ok(kernel::project::Seen::Door { hands, .. }) => (hands.outstanding.into_iter())
             .find(|outstanding| outstanding.task.0 == task)
             .map(|outstanding| outstanding.id)
@@ -114,21 +114,21 @@ fn hand(world: &World, hold: &str, task: &str) -> Id {
 /// rings a task sent to a key under it before the door opened, and one sent after; and its
 /// runtime reads it as a hold of the prefix, live, at its first incarnation.
 ///
-/// Scenario: in a space where the owner declared `prebind`, whose seats match by prefix and whose
-/// holds have no lease, and `agent`, and ana registered: the runtime takes `prebind/deals`; ana
-/// sends a task to `prebind/deals/deal-1`; the runtime opens its door over the wire, one hand at
+/// Scenario: in a space where the owner declared `review`, whose seats match by prefix and whose
+/// holds have no lease, and `agent`, and ana registered: the runtime takes `review/cases`; ana
+/// sends a task to `review/cases/case-1`; the runtime opens its door over the wire, one hand at
 /// once; the courier passes; the door takes the task it rang; ana sends a task to
-/// `prebind/deals/deal-2`; the courier passes again (§3.1, §3.4, §8.4).
+/// `review/cases/case-2`; the courier passes again (§3.1, §3.4, §8.4).
 ///
 /// Expected behavior:
-/// - the take opens one hold, which the runtime reads as `prebind/deals`, a prefix, live, at
+/// - the take opens one hold, which the runtime reads as `review/cases`, a prefix, live, at
 ///   incarnation 1;
 /// - the passes ring `task-1`, then `task-2`, at the runtime's door.
 #[test]
 fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
     let world = declared("regions-rung");
     let hold = opened(&world, "runtime", &take("r1", None));
-    let before = opened(&world, "ana", &send("a2", "deal-1"));
+    let before = opened(&world, "ana", &send("a2", "case-1"));
     let door =
         format!(r#"{{"door":{{"registration":"{hold}","url":"http://door.example/bell"}}}}"#);
     let opened_door = signalled(&world, "runtime", &door);
@@ -140,7 +140,7 @@ fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
         answer: Some(Reply::Taken),
     };
     let taken = answered(world.machine.reply(&replying));
-    let after = opened(&world, "ana", &send("a3", "deal-2"));
+    let after = opened(&world, "ana", &send("a3", "case-2"));
     let second = rung(&world);
     let read = seen(&world, &hold);
 
@@ -157,7 +157,7 @@ fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
             seen_hold.live,
             seen_hold.incarnation.get()
         ),
-        ("prebind/deals", true, true, 1)
+        ("review/cases", true, true, 1)
     );
 }
 
@@ -165,7 +165,7 @@ fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
 /// none is a new start, which fences every runtime of the incarnation it replaces; and a take that
 /// presents that older one is refused.
 ///
-/// Scenario: in the space above, the runtime takes `prebind/deals`, and reads its hold's
+/// Scenario: in the space above, the runtime takes `review/cases`, and reads its hold's
 /// incarnation; a replica takes it presenting that incarnation; another take presents none; then a
 /// take presents the first incarnation again (§3.3, the same principal supersedes itself).
 ///
@@ -202,7 +202,7 @@ fn a_replica_joins_the_live_incarnation_and_a_new_start_fences_the_former() {
 /// reads no tasks in hand under a hold of more seats than one, which its end returns to their
 /// seats.
 ///
-/// Scenario: in the space above, the runtime takes `prebind/deals`, then releases it (§3.3,
+/// Scenario: in the space above, the runtime takes `review/cases`, then releases it (§3.3,
 /// rule 4).
 ///
 /// Expected behavior:
@@ -213,7 +213,7 @@ fn a_release_of_a_registration_of_a_prefix_is_not_built() {
     let world = declared("regions-released");
     let hold = opened(&world, "runtime", &take("r1", None));
     let release = format!(
-        r#"{{"id":"r2","act":"release","as":{{"seat":"prebind/deals"}},"declared":[["hold","{hold}"]]}}"#
+        r#"{{"id":"r2","act":"release","as":{{"seat":"review/cases"}},"declared":[["hold","{hold}"]]}}"#
     );
 
     let released = spoken(&world, "runtime", &release);
@@ -230,7 +230,7 @@ fn a_release_of_a_registration_of_a_prefix_is_not_built() {
 /// A hold read by a principal that does not hold it answers as a hold no id names does: nothing,
 /// so that the answer tells nobody which ids exist (§8.3).
 ///
-/// Scenario: in the space above, the runtime takes `prebind/deals`; ana, as `agent/ana`, reads
+/// Scenario: in the space above, the runtime takes `review/cases`; ana, as `agent/ana`, reads
 /// that hold, and then `hold-99`, which names nothing.
 ///
 /// Expected behavior:

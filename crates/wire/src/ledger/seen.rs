@@ -288,9 +288,9 @@ impl HeadSeen {
 /// ```
 /// use munus_wire::{HoldSeen, Natural, Text};
 ///
-/// let line = r#"{"seat":"prebind/deals","prefix":true,"live":true,"incarnation":"1"}"#;
+/// let line = r#"{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}"#;
 /// let seen: HoldSeen = serde_json::from_str(line)?;
-/// assert_eq!(seen, HoldSeen::new(Text::new("prebind/deals")?, Natural::from(1)).under());
+/// assert_eq!(seen, HoldSeen::new(Text::new("review/cases")?, Natural::from(1)).under());
 /// assert_eq!(serde_json::to_string(&seen)?, line);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -355,7 +355,7 @@ impl HoldSeen {
     /// ```
     /// use munus_wire::{HoldSeen, Natural, Text};
     ///
-    /// assert!(HoldSeen::new(Text::new("prebind/deals")?, Natural::from(1)).under().prefix);
+    /// assert!(HoldSeen::new(Text::new("review/cases")?, Natural::from(1)).under().prefix);
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
