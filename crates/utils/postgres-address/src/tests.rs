@@ -74,26 +74,32 @@ fn a_password_is_refused_in_every_form() {
     assert_eq!(read, vec![Err(Unread::Password); 6]);
 }
 
-/// A key the store does not read is refused naming it, and a part that does not read as malformed.
+/// A key the store does not read is refused naming it, and a part that does not read as malformed,
+/// naming its key and never its value.
 ///
-/// Scenario: the keys `sslcert` and `Foo`; a part with no `=`; a key that does not decode as
-/// UTF-8; an empty address; and a quote not closed in the form `key=value`.
+/// Scenario: the keys `sslcert` and `Foo`; the part `sslmode`, with no `=`; the key `%FF`, which
+/// does not decode as UTF-8; the value `%FF` of `application_name`; an empty address; and a quote
+/// not closed in the form `key=value`.
 ///
 /// Expected behavior:
 /// - the first two are `Unknown`, naming `sslcert` and `foo`;
-/// - each other is `Malformed`.
+/// - each other is `Malformed`, the three of the query naming `sslmode`, `%FF` and
+///   `application_name` in turn.
 #[test]
 fn a_key_the_store_does_not_read_is_named_and_a_malformed_part_refused() {
     let unknown = [
         read(&format!("{AT}?sslcert=client.pem")).map(drop),
         read(&format!("{AT}?Foo=1")).map(drop),
     ];
-    let malformed = [
-        read(&format!("{AT}?sslmode")),
-        read(&format!("{AT}?%FF=1")),
-        read(""),
-        read("host='db"),
+    let named = [
+        (read(&format!("{AT}?sslmode")), "`sslmode`"),
+        (read(&format!("{AT}?%FF=1")), "`%FF`"),
+        (
+            read(&format!("{AT}?application_name=%FF")),
+            "`application_name`",
+        ),
     ];
+    let malformed = [read(""), read("host='db")];
 
     assert_eq!(
         unknown,
@@ -102,6 +108,12 @@ fn a_key_the_store_does_not_read_is_named_and_a_malformed_part_refused() {
             Err(Unread::Unknown("foo".to_owned()))
         ]
     );
+    for (refused, key) in named {
+        assert!(
+            matches!(&refused, Err(Unread::Malformed(why)) if why.contains(key)),
+            "{refused:?}"
+        );
+    }
     for refused in malformed {
         assert!(matches!(refused, Err(Unread::Malformed(_))), "{refused:?}");
     }

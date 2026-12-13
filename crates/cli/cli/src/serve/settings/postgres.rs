@@ -89,7 +89,7 @@ fn addressed(settings: &Settings, address: &str) -> Option<String> {
         Err(Unread::Password) => return Some("Remove the password from the address, and give it in `MUNUS_STORE_PASSWORD` or in the file that `store.password_file` names: an address is said where a password must not be.".to_owned()),
         Err(Unread::Twice(key)) => return Some(format!("Give `{key}` once in the address: it is given twice, after decoding and case, and each key is read once.")),
         Err(Unread::Unknown(key)) => return Some(format!("Remove `{key}` from the address: the store reads no such key.")),
-        Err(Unread::Malformed(_)) => return Some("Write the address `postgresql://<user>@<host>:<port>/<database>`, each key of its query `key=value` once: as given, it does not read.".to_owned()),
+        Err(Unread::Malformed(why)) => return Some(format!("Write the address `postgresql://<user>@<host>:<port>/<database>`, each part of its query `<key>=<value>`: as given, {why}.")),
     };
     let (mode, bundle) = (read.get("sslmode"), read.get("sslrootcert"));
     let ca = settings.value("store.ca").is_some();

@@ -231,7 +231,8 @@ fn headed(before: &str) -> Result<Vec<&'static str>, Unread> {
 ///
 /// # Errors
 ///
-/// [`Unread::Malformed`] where a part is no `key=value`, or does not decode as UTF-8.
+/// [`Unread::Malformed`] where a part is no `key=value`, or does not decode as UTF-8, naming the
+/// part's key and never its value.
 fn queried(query: &str) -> Result<Vec<(String, String)>, Unread> {
     if query.is_empty() {
         return Ok(Vec::new());
@@ -239,22 +240,26 @@ fn queried(query: &str) -> Result<Vec<(String, String)>, Unread> {
     (query.split('&'))
         .map(|pair| {
             let (key, value) = pair.split_once('=').ok_or_else(|| {
-                Unread::Malformed("a part of its query is no `key=value`".to_owned())
+                Unread::Malformed(format!("its query's part `{pair}` gives no value"))
             })?;
-            Ok((decoded(key)?.to_lowercase(), decoded(value)?))
+            let key = decoded(key).ok_or_else(|| {
+                Unread::Malformed(format!("its query's key `{key}` does not decode as UTF-8"))
+            })?;
+            let value = decoded(value).ok_or_else(|| {
+                Unread::Malformed(format!(
+                    "the value of its query's key `{key}` does not decode as UTF-8"
+                ))
+            })?;
+            Ok((key.to_lowercase(), value))
         })
         .collect()
 }
 
-/// Returns `part` decoded from `%XX`.
-///
-/// # Errors
-///
-/// [`Unread::Malformed`] where it does not decode as UTF-8.
-fn decoded(part: &str) -> Result<String, Unread> {
+/// Returns `part` decoded from `%XX`, or none where it does not decode as UTF-8.
+fn decoded(part: &str) -> Option<String> {
     (percent_decode_str(part).decode_utf8())
         .map(std::borrow::Cow::into_owned)
-        .map_err(|_| Unread::Malformed("a part of its query does not decode as UTF-8".to_owned()))
+        .ok()
 }
 
 /// Returns the keys and values of an address in the form `key=value`, each key in lower case,

@@ -200,7 +200,7 @@ fn addressed() -> Vec<Case> {
         refused(
             "malformed",
             DEVELOPMENT.replace("/munus\"", "/munus?sslmode\""),
-            ("store.url", "file", "does not read"),
+            ("store.url", "file", "part `sslmode` gives no value"),
         ),
     ]
 }
