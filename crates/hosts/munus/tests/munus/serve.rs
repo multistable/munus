@@ -5,7 +5,8 @@
 //! line says (`started`); an act through the client, kept across a kill (`restarted`); a stop by
 //! a signal, which lets a held wait go (`stopped`); the held clock (`held`); a task past its
 //! seat's cap, started once a place is free (`capped`); a runtime's registration of a prefix, rung
-//! at a door on this machine (`regions`); a wait on the system's clock, answered past its seconds
+//! at a door on this machine (`regions`), and rung there through a journey of faults on the held
+//! clock (`faults`); a wait on the system's clock, answered past its seconds
 //! and within a second after (`waited`); and a start in production, let in by its issuers alone
 //! (`production`). Then the token
 //! that starts of the program keep in one directory, however they race there or are killed. Each
@@ -14,6 +15,7 @@
 
 mod capped;
 mod drain;
+mod faults;
 mod held;
 mod postgres;
 mod production;
