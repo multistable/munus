@@ -17,7 +17,7 @@ use crate::still::{Still, ready};
 /// for it, and with none where it asserted none.
 ///
 /// Scenario: a space `work` made in memory, owned by `owner`; a cancel of the task `task-1`, made
-/// with the credential `cs:agent:acme/researcher`, conversed with the kernel's `Admit` as that
+/// with the credential `pf:agent:acme/desk/researcher`, conversed with the kernel's `Admit` as that
 /// principal with `run` asserted as `run-42`, then with nothing asserted.
 ///
 /// Expected behavior:
@@ -32,7 +32,7 @@ fn the_kernel_is_answered_the_attributes_the_seam_asserts_for_an_act() {
     let setting = Setting::new(space.clone(), Principal(name("owner")));
     let machine = Machine::new(place.open().unwrap(), MemoryAnchor::default(), setting);
     ready(machine.make()).unwrap();
-    let credential = Credential("cs:agent:acme/researcher".to_owned());
+    let credential = Credential("pf:agent:acme/desk/researcher".to_owned());
     let made = Made {
         credential: credential.clone(),
         space,

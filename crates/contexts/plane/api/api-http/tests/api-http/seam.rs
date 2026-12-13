@@ -52,7 +52,7 @@ fn named(principal: &str) -> Identified {
 /// What the seam asserts for a call is what the machine is asked an act with: the run a token
 /// asserts reaches the act it makes, and a read carries none.
 ///
-/// Scenario: a server whose seam names every call `cs:agent:acme/desk/researcher` with `run`
+/// Scenario: a server whose seam names every call `pf:agent:acme/desk/researcher` with `run`
 /// asserted as `run-42`; an act of `dev`, then a read.
 ///
 /// Expected behavior:
@@ -63,7 +63,7 @@ fn named(principal: &str) -> Identified {
 fn the_run_the_seam_asserts_reaches_the_act() {
     let run = BTreeMap::from([("run".to_owned(), "run-42".to_owned())]);
     let identified = Identified {
-        principal: "cs:agent:acme/desk/researcher".to_owned(),
+        principal: "pf:agent:acme/desk/researcher".to_owned(),
         asserted: run.clone(),
     };
     let (served, _) = served(Ok(identified), Mode::Development);
@@ -77,7 +77,7 @@ fn the_run_the_seam_asserts_reaches_the_act() {
     let asked: Vec<(&str, String, BTreeMap<String, String>)> = (served.machine.asked().into_iter())
         .map(|asked| (asked.call, asked.principal, asked.asserted))
         .collect();
-    let agent = "cs:agent:acme/desk/researcher".to_owned();
+    let agent = "pf:agent:acme/desk/researcher".to_owned();
     assert_eq!(
         asked,
         [

@@ -359,7 +359,7 @@ pub const SETTINGS: [Setting; 12] = [
         production: None,
         variable: "MUNUS_IDENTITY_ISSUERS",
         line: Line::None,
-        about: "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; the `prefix` its subjects are named under, of its own; and `org`, where named, the organisation its tokens must name in `org`, the space's, which an issuer that mints for several must be given.",
+        about: "The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; the `prefix` its subjects are named under, of its own; and, for a platform's issuer, which mints the plane's token for people, operators and runs, `org`, the organisation its tokens must name, the space's. A workload's issuer names none, and its tokens assert no run.",
     },
     Setting {
         path: "doors.allow",

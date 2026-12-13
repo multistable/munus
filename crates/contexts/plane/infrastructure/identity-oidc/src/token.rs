@@ -42,13 +42,18 @@ pub(crate) struct Claims {
     from: Option<u64>,
     /// The organisation it names, where it names one.
     org: Option<String>,
-    /// The kind of principal it is, where it says: `agent` for one acting in a run.
+    /// The kind of principal it is, where it says: one of [`KINDS`], `agent` for one acting in a
+    /// run.
     kind: Option<String>,
     /// The run it asserts, where it asserts one.
     run: Option<String>,
 }
 
-/// The kind of principal whose token must assert the run it acts in.
+/// The kinds of principal a platform's token names, as its `principal_kind` and as its `sub`'s
+/// `<kind>:<id>`: a person, an operator, and an agent acting in a run.
+const KINDS: [&str; 3] = ["user", "operator", "agent"];
+
+/// The kind of principal whose token, and whose alone, asserts the run it acts in.
 const AGENT: &str = "agent";
 
 /// The claim a token asserts the run it acts in by, and the attribute it is asserted under.
@@ -106,14 +111,16 @@ impl Token {
         self.kid.as_deref()
     }
 
-    /// Returns its claims, once its signature is found to be `key`'s.
+    /// Returns its claims, once its signature is found to be `key`'s, and, where its issuer is a
+    /// platform's, named with an organisation `org`, its kind is found to be its subject's.
     ///
     /// # Errors
     ///
     /// [`Check::Algorithm`] where `key` is of another algorithm than its header names;
     /// [`Check::Signature`] where its signature is not `key`'s; [`Check::Claims`] where a claim
-    /// is missing or of another type.
-    pub(crate) fn verified(&self, key: &Key) -> Result<Claims, Check> {
+    /// is missing or of another type, or a platform's token names no kind of [`KINDS`], or
+    /// another than its `sub` is written under.
+    pub(crate) fn verified(&self, key: &Key, org: Option<&str>) -> Result<Claims, Check> {
         if key.algorithm != self.algorithm {
             return Err(Check::Algorithm);
         }
@@ -129,6 +136,10 @@ impl Token {
         let subject = (self.claims.get("sub").and_then(Value::as_str))
             .filter(|subject| !subject.is_empty())
             .ok_or(Check::Claims)?;
+        let kind = text("principal_kind")?;
+        if org.is_some() && !kinded(subject, kind.as_deref()) {
+            return Err(Check::Claims);
+        }
         let audiences = match self.claims.get("aud") {
             Some(Value::String(audience)) => vec![audience.clone()],
             Some(Value::Array(audiences)) => audiences
@@ -147,7 +158,7 @@ impl Token {
                 .map(|from| from.ok_or(Check::Claims))
                 .transpose()?,
             org: text("org")?,
-            kind: text("principal_kind")?,
+            kind,
             run: text(RUN)?,
         })
     }
@@ -182,24 +193,34 @@ impl Claims {
 }
 
 impl Claims {
-    /// Returns the attributes the claims assert, the run under `run` where they assert one, once
-    /// they name `org`, where it is some, and an agent's assert the run it acts in.
+    /// Returns the attributes the claims assert: of a platform's token, its issuer named with the
+    /// organisation `org`, the run an agent's asserts, under `run`, once they name `org`; of any
+    /// other issuer's, none.
     ///
     /// # Errors
     ///
     /// [`Check::Org`] where `org` is some and the claims name another or none; [`Check::Run`]
-    /// where they are an agent's and assert no run.
+    /// where they are an agent's and assert no run, or another's and assert one.
     pub(crate) fn asserted(&self, org: Option<&str>) -> Result<BTreeMap<String, String>, Check> {
-        if org.is_some_and(|org| self.org.as_deref() != Some(org)) {
+        let Some(org) = org else {
+            return Ok(BTreeMap::new());
+        };
+        if self.org.as_deref() != Some(org) {
             return Err(Check::Org);
         }
-        if self.kind.as_deref() == Some(AGENT) && self.run.is_none() {
-            return Err(Check::Run);
+        match (self.kind.as_deref() == Some(AGENT), &self.run) {
+            (true, Some(run)) => Ok(BTreeMap::from([(RUN.to_owned(), run.clone())])),
+            (false, None) => Ok(BTreeMap::new()),
+            (true, None) | (false, Some(_)) => Err(Check::Run),
         }
-        Ok((self.run.iter())
-            .map(|run| (RUN.to_owned(), run.clone()))
-            .collect())
     }
+}
+
+/// Returns whether `kind` is one of [`KINDS`] and the one `subject` is written under, as
+/// `<kind>:<id>` with an id that is not empty.
+fn kinded(subject: &str, kind: Option<&str>) -> bool {
+    let written = subject.split_once(':').filter(|(_, id)| !id.is_empty());
+    kind.is_some_and(|kind| KINDS.contains(&kind) && written.is_some_and(|(of, _)| of == kind))
 }
 
 /// Returns the JSON object that `part`, base64url with no padding, writes.

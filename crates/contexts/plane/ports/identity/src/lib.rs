@@ -126,8 +126,8 @@ pub struct Identified {
     /// The principal's name, opaque to the plane: as the call states it in development, and
     /// `<prefix>:<sub>` for an issuer's token.
     pub principal: String,
-    /// The attributes the seam asserts for the call, by name: an issuer's token's `run`, the run
-    /// its principal acts in, where it asserts one; none in development. The guards count a
+    /// The attributes the seam asserts for the call, by name: a platform's token's `run`, the run
+    /// its agent acts in, where it is an agent's; none in development. The guards count a
     /// principal with the value of the attribute its space's charter names (§6.7).
     pub asserted: BTreeMap<String, String>,
 }
@@ -166,7 +166,8 @@ pub enum Check {
     Algorithm,
     /// Its claims lack `iss`, `sub`, `aud`, `exp` or `iat`, or hold one of another type: an empty
     /// subject, a time that is no whole number of seconds, or an `org`, `principal_kind` or `run`
-    /// that is no text, or an empty one.
+    /// that is no text, or an empty one; or, a platform's, its `principal_kind` is missing, is not
+    /// `user`, `operator` or `agent`, or is not the kind its `sub` is written under.
     Claims,
     /// Its `iss` names no issuer the adapter trusts.
     Issuer,
@@ -182,9 +183,11 @@ pub enum Check {
     Early,
     /// Its `iat` is ahead of the server's clock.
     Issued,
-    /// Its `org` is not the organisation its issuer is set to require, or it names none.
+    /// A platform's, its `org` is not the organisation its issuer is set to require, or it names
+    /// none.
     Org,
-    /// It is an agent's, its `principal_kind` `agent`, and asserts no `run`.
+    /// A platform's, it is an agent's and asserts no `run`, or a person's or an operator's and
+    /// asserts one.
     Run,
     /// The call states a principal in `munus-principal` other than its token's.
     Principal,

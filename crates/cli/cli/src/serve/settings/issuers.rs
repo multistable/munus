@@ -35,7 +35,8 @@ pub struct Issuer {
     pub audience: String,
     /// The prefix its subjects are named under.
     pub prefix: String,
-    /// The organisation its tokens must name in `org`, where one is named.
+    /// The organisation its tokens must name in `org`, for a platform's issuer, which mints the
+    /// plane's token; none for a workload's.
     pub org: Option<String>,
 }
 

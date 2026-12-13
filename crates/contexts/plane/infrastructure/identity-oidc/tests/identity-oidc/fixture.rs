@@ -27,7 +27,10 @@ pub const START: u64 = 1_800_000_000;
 /// The platform's `iss`.
 pub const PLATFORM: &str = "reveal-platform";
 
-/// The organisation the platform's issuer is set to require, the space's.
+/// The `iss` of a platform's issuer that mints the plane's token.
+pub const EXAMPLE: &str = "https://platform.example";
+
+/// The organisation that issuer is set to require, the space's.
 pub const ORG: &str = "acme";
 
 /// An EKS cluster's `iss`, as AWS's documentation writes one.
@@ -253,11 +256,18 @@ pub struct Fixture {
 
 impl Fixture {
     /// Returns the platform's shape: ES256, `iss` `reveal-platform`, its key set at
-    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`, requiring the `org` [`ORG`].
+    /// `/auth/jwks.json`, `aud` `munus-dev`, under the prefix `cs`.
     pub fn platform() -> Self {
-        let mut platform = Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs");
-        platform.issuer.org = Some(ORG.to_owned());
-        platform
+        Self::of(Signer::ec(), PLATFORM, "/auth/jwks.json", "munus-dev", "cs")
+    }
+
+    /// Returns the shape of a platform's issuer that mints the plane's token: ES256, `iss`
+    /// [`EXAMPLE`], its key set at `/keys`, `aud` `munus-dev`, under the prefix `pf`, requiring
+    /// the `org` [`ORG`].
+    pub fn minting() -> Self {
+        let mut minting = Self::of(Signer::ec(), EXAMPLE, "/keys", "munus-dev", "pf");
+        minting.issuer.org = Some(ORG.to_owned());
+        minting
     }
 
     /// Returns an EKS cluster's shape: RS256, `iss` an OIDC address, its key set at
@@ -291,8 +301,8 @@ impl Fixture {
     }
 
     /// Returns the claims of a token of it for `sub`, as its issuer writes them, issued at
-    /// [`START`] for an hour: the platform's in [`ORG`], its `principal_kind` the kind `sub` is
-    /// written under, `user`, `operator` or `agent`.
+    /// [`START`] for an hour: of the issuer that mints the plane's token, in [`ORG`], its
+    /// `principal_kind` the kind `sub` is written under.
     pub fn claims(&self, sub: &str) -> Value {
         let mut claims = json!({
             "iss": self.issuer.issuer, "sub": sub,
@@ -301,6 +311,9 @@ impl Fixture {
         if self.issuer.issuer == PLATFORM {
             claims["aud"] = json!(self.issuer.audience);
             claims["auth_time"] = json!(START);
+            claims["principal_kind"] = json!("operator");
+        } else if self.issuer.issuer == EXAMPLE {
+            claims["aud"] = json!(self.issuer.audience);
             claims["org"] = json!(ORG);
             claims["principal_kind"] = json!(sub.split_once(':').map_or(sub, |(kind, _)| kind));
         } else {

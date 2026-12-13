@@ -191,8 +191,8 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
 /// The adapter trusts each issuer as the settings name it, the organisation its tokens must name
 /// included, and none where the settings name none.
 ///
-/// Scenario: the settings name the platform's issuer, `reveal-platform`, its keys at
-/// `https://platform.example/auth/jwks.json`, its audience `munus-dev`, its prefix `cs` and its
+/// Scenario: the settings name a platform's issuer, `https://platform.example`, its keys at
+/// `https://platform.example/keys`, its audience `munus-dev`, its prefix `pf` and its
 /// organisation `acme`; and a cluster's, `https://oidc.example`, its keys at
 /// `https://oidc.example/keys`, its audience `munus-dev`, under `eks`, naming none.
 ///
@@ -202,9 +202,9 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
 fn the_adapter_trusts_each_issuer_as_the_settings_name_it() {
     let (platform, cluster) = (
         (
-            "reveal-platform",
-            "https://platform.example/auth/jwks.json",
-            "cs",
+            "https://platform.example",
+            "https://platform.example/keys",
+            "pf",
             Some("acme"),
         ),
         (
