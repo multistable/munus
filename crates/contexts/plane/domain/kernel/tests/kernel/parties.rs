@@ -163,7 +163,7 @@ fn a_send_in_the_capacity_of_a_hold_its_seat_holds_is_admitted_naming_it() {
             "Principal",
             "Entry",
             "Chain Role Holders Rules Measure Holders Revision Made Made",
-            "OpenTurn Role Door"
+            "OpenTurn Role Door Card Keyed"
         ]
     );
     assert_eq!(
@@ -219,7 +219,7 @@ fn a_capacity_not_held_is_refused_capacity_ended_with_the_nearest_held() {
     );
     assert_eq!(
         rounds.last().map(String::as_str),
-        Some("OpenTurn Held Door")
+        Some("OpenTurn Held Door Card Keyed")
     );
     assert_eq!(rounds.len(), 4);
 }

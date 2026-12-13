@@ -14,7 +14,7 @@ use crate::seats::read;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::Time;
 use crate::shape::parties::Party;
-use crate::shape::task::{Changed, Custody, Former, Taken, Task, Waiting, Working};
+use crate::shape::task::{Changed, Custody, Former, History, Taken, Task, Waiting, Working};
 use crate::shape::turn::{Item, Served};
 
 /// A take of a task as it lands (§4.4): at an agent's seat it moves custody and lays no duty;
@@ -101,11 +101,11 @@ pub fn taken_on(task: Task, now: Time) -> Result<Task, Fault> {
     }
 }
 
-/// Returns a task that was set aside offered again by a redrive (§4.5): with the plane, no longer
-/// set aside, its redrives counted and its releases started again; none for a task that is not
-/// set aside.
+/// Returns a task that was set aside offered again by a redrive at `now` (§4.5): with the plane,
+/// no longer set aside, its redrives counted and its releases started again, and handed again at
+/// once where a door has handed it (`again`); none for a task that is not set aside.
 #[must_use]
-pub fn redriven(task: Task) -> Option<Task> {
+pub fn redriven(task: Task, now: Time) -> Option<Task> {
     match task {
         Task::Waiting(Waiting {
             id,
@@ -118,6 +118,7 @@ pub fn redriven(task: Task) -> Option<Task> {
         }) => {
             history.redrives = history.redrives.saturating_add(1);
             history.releases = 0;
+            again(&mut history, now);
             Some(Task::Waiting(Waiting {
                 id,
                 envelope,
@@ -135,8 +136,10 @@ pub fn redriven(task: Task) -> Option<Task> {
 }
 
 /// Returns a task whose custody `changed` at `now`, back with the plane at its seat (§4.4): by
-/// its custodian's `release`, which counts once towards the line of releases (§4.5), or by the
-/// end of the hold it was taken under (§3.3, rule 5). Whether the seat had taken it on stays.
+/// its custodian's `release`, which counts once towards the line of releases (§4.5), by the
+/// end of the hold it was taken under (§3.3, rule 5), or by the plane's take back of a task taken
+/// at a door and never fetched (§8.2, step 9). Whether the seat had taken it on stays; where a door
+/// has handed it, it is handed again at once (`again`).
 ///
 /// # Errors
 ///
@@ -173,6 +176,7 @@ pub fn back(task: Task, changed: Changed, now: Time) -> Result<Task, Fault> {
         ended: now,
         changed,
     });
+    again(&mut history, now);
     Ok(Task::Waiting(Waiting {
         id,
         envelope,
@@ -182,6 +186,16 @@ pub fn back(task: Task, changed: Changed, now: Time) -> Result<Task, Fault> {
         aside: None,
         history,
     }))
+}
+
+/// Makes a task whose `history` says a door has handed it due to be handed again at `now`, as it
+/// comes back to its seat: the courier hands it at the door that serves its seat, where one still
+/// does (§8.2, step 10).
+fn again(history: &mut History, now: Time) {
+    history.hands.taken = None;
+    if !history.hands.counts.is_empty() {
+        history.hands.next = Some(now);
+    }
 }
 
 /// Returns each of `tasks`, held under a hold that ended at `at`, back with the plane at its seat,

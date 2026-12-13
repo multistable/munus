@@ -26,10 +26,54 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(read.rows)
     }
 
-    /// The facts a read of the space by `by` finds, each read back from its bytes.
+    /// The facts a read of the space by `by` finds, each read back from its bytes: what the plane
+    /// keeps of a door between its calls, which the facts' table holds beside them, is no fact,
+    /// and is left out (`spell::door`).
     pub(crate) async fn facts(&self, asking: &mut Asking<'_>, by: By) -> Result<Vec<Fact>, Halt> {
         let rows = self.rows(asking, by).await?;
-        rows.iter().map(|row| read_fact(&row.written)).collect()
+        let mut facts = Vec::with_capacity(rows.len());
+        for row in &rows {
+            match read_row(&row.written)? {
+                spell::door::Row::Fact(fact) => facts.push(*fact),
+                spell::door::Row::Hands(..) | spell::door::Row::Ended(_) => {}
+            }
+        }
+        Ok(facts)
+    }
+
+    /// Answers the facts due by `at` (§8.2), and, from the same read, the doors whose hands ran
+    /// out by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once.
+    pub(super) async fn due(
+        &self,
+        asking: &mut Asking<'_>,
+        at: kernel::shape::ledger::Time,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let rows = self.rows(asking, By::Due(at)).await?;
+        let mut facts = Vec::with_capacity(rows.len());
+        let mut doors = Vec::new();
+        for row in &rows {
+            match read_row(&row.written)? {
+                spell::door::Row::Fact(fact) => facts.push(*fact),
+                spell::door::Row::Hands(registration, hands) => doors.push((registration, hands)),
+                spell::door::Row::Ended(_) => {}
+            }
+        }
+        known.put::<kind::Due>(at, facts);
+        known.put::<kind::RunOut>(at, doors);
+        Ok(())
+    }
+
+    /// Answers the entries recorded under `id` (§9, clause 3).
+    pub(super) async fn entries_under(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let entries = self.entries(asking, id).await?;
+        known.put::<kind::Entries>(id.clone(), entries);
+        Ok(())
     }
 
     /// The fact under `id`, where one is.
@@ -170,9 +214,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// A fact read back from the bytes the store holds of it.
-fn read_fact(bytes: &[u8]) -> Result<Fact, Halt> {
-    spell::read_fact(bytes).map_err(|spell::Unread(what)| Halt::fault(unread(&what)))
+/// A row of the facts' table read back from the bytes the store holds of it.
+fn read_row(bytes: &[u8]) -> Result<spell::door::Row, Halt> {
+    spell::door::read_row(bytes).map_err(|spell::Unread(what)| Halt::fault(unread(&what)))
 }
 
 /// An entry read back from the bytes the store holds of it.

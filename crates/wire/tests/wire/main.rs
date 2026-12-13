@@ -9,6 +9,7 @@
 //! session are written and read back, and read by a client written before
 //! them. Every file is read at compile time.
 
+mod bells;
 mod breaks;
 mod clock;
 mod compat;

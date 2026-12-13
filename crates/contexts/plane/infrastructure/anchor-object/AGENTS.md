@@ -1,5 +1,5 @@
 <!-- begin generated line -->
-The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write.
+The anchor as an object: the store port's anchor in one object of an object store.
 <!-- end generated line -->
 The crate `anchor-object`, an adapter of the plane: it imports `store` and `object_store`, the client of S3's protocol, which enters through it alone (MAP-006).
 

@@ -149,12 +149,15 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
         "set": history.set.as_ref().map(|set| set.0.clone()),
         "unattended": unattended,
         "input_required": position == Position::InputRequired,
-        "set_aside": position == Position::SetAside,
+        "set_aside": position == Position::SetAside
+            || matches!(found, Task::Closed(closed) if closed.aside.is_some()),
         "showings": showings,
         "releases": history.releases,
         "redrives": history.redrives,
         "joined": history.joined.len(),
-        "hands": {},
+        "hands": (history.hands.counts.iter())
+            .map(|(principal, count)| (principal.0.0.clone(), json!(count)))
+            .collect::<Map<String, Value>>(),
         "turn": history.turn.as_ref().map(|turn| turn.0.clone()),
         "offer": history.offer.map(|offer| offer.0),
     })

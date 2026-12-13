@@ -14,7 +14,8 @@
 //! depends on is read back and compared exactly: the journal's mode, the synchronisation, the
 //! busy timeout. A connection that answers another value is refused, since a commit on it would
 //! be answered before it is flushed, and no kill of a process shows that. A connection is
-//! refused too when the file's schema is of another version than the one the store reads. An
+//! refused too when the file's schema is of another version than the one the store reads, but
+//! for a file one version behind, which the opening of a store made before moves forward. An
 //! opening that answers `SQLITE_BUSY` is made again, a bounded number of times, and on no other
 //! failure.
 
@@ -106,7 +107,8 @@ impl<C: Clock> File<C> {
     }
 
     /// Returns a store made before on a file at `path`, which a handle of another process may
-    /// hold at once.
+    /// hold at once: a file at the version before the store's is moved forward first, in one
+    /// transaction (`within`).
     ///
     /// # Errors
     ///
@@ -115,7 +117,7 @@ impl<C: Clock> File<C> {
     /// [`Unopened::Version`] when it holds the schema at another version; [`Unopened::Full`]
     /// when the volume or the quota has no room for what the opening writes, its log among it.
     pub fn at(path: &Path, clock: C) -> Result<Self, Unopened> {
-        drop(connect(path)?);
+        drop(forwarded(path)?);
         Ok(Self::kept(path, Opening::WriteAhead, clock))
     }
 
@@ -192,12 +194,28 @@ pub(crate) fn again<T>(mut attempt: impl FnMut() -> Result<T, Attempt>) -> Resul
 /// Returns a connection on a store made before on a file at `path`, with its settings read back
 /// and the schema's version held, made again where it answered `SQLITE_BUSY`.
 pub(crate) fn connect(path: &Path) -> Result<Connection, Unopened> {
+    reached(path, |_| Ok(()))
+}
+
+/// Returns a connection as [`connect`] gives one, a file at the version before the store's moved
+/// forward first ([`within`]): the opening of a store made before, not a handle's.
+fn forwarded(path: &Path) -> Result<Connection, Unopened> {
+    reached(path, within::forward)
+}
+
+/// Returns a connection on a store made before on a file at `path`, with its settings read back,
+/// `moved` applied, and the schema's version held, made again where it answered `SQLITE_BUSY`.
+fn reached(
+    path: &Path,
+    moved: impl Fn(&mut Connection) -> Result<(), Attempt>,
+) -> Result<Connection, Unopened> {
     again(|| {
         let connection = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let connection = settled(connection, settings)?;
+        let mut connection = settled(connection, settings)?;
+        moved(&mut connection)?;
         held(&connection)?;
         Ok(connection)
     })
@@ -333,3 +351,4 @@ fn spilled(connection: Connection) -> Result<Connection, Error> {
 
 #[cfg(test)]
 mod tests;
+mod within;

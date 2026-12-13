@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The hand (§8.4): the plane's call at a door, which offers a task, in its position.
+//! The hand (§8.4): the plane's call at a door, which offers a task, in its position; and what
+//! the plane keeps of a door between its calls, its hands outstanding and the last that ended at
+//! each key. Neither is a fact: no entry's effects name them, and the plane keeps them beside the
+//! ledger, moved only by the steps that record a hand, its end and a door's status.
 
-use crate::shape::ledger::{Id, Time};
-use crate::shape::seats::Door;
+use alloc::vec::Vec;
+
+use crate::shape::ledger::{Bookmark, Id, Time};
+use crate::shape::seats::{Door, Seat};
 
 /// **hand**: the plane's call at a door that offers a task, in its position: outstanding from
 /// its call until it ends (§8.4, rule 4).
@@ -17,13 +22,17 @@ pub enum Hand {
 /// A hand that is outstanding (§8.4, rules 1 and 4).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Outstanding {
-    /// The hand's id.
+    /// The hand's id: its entry's.
     pub id: Id,
+    /// The place of its entry, which orders the hands whose wait ran out (§8.2, step 8).
+    pub at: Bookmark,
     /// The task it hands.
     pub task: Id,
+    /// The key it names: the task's seat (§8.4, rule 1).
+    pub key: Seat,
     /// The door it was called at.
     pub door: Door,
-    /// The attempt it belongs to.
+    /// The attempt it belongs to, counted at its key (§8.4, rule 9).
     pub attempt: u32,
     /// Whether it carries the task's content.
     pub carries: Carries,
@@ -38,13 +47,15 @@ pub struct Ended {
     pub id: Id,
     /// The task it handed.
     pub task: Id,
+    /// The key it named.
+    pub key: Seat,
     /// The door it was called at.
     pub door: Door,
     /// The attempt it belonged to.
     pub attempt: u32,
     /// Whether it carried the task's content.
     pub carries: Carries,
-    /// When it ended.
+    /// When it ended: when its reply came, or the time by which one counted, where none did.
     pub ended: Time,
     /// The door's reply; none where its wait ran out, and the outcome is `unknown`.
     pub reply: Option<Reply>,
@@ -68,4 +79,18 @@ pub enum Reply {
     Refused,
     /// The agent is retired at that door, at the key the hand named.
     Gone,
+}
+
+/// What the plane keeps of a door's hands (§8.4, rules 4 and 8): those outstanding, in the order
+/// they were made, at most one at each key; whether the door is unreached, which an unanswered
+/// hand makes it and any reply ends; and how often its status changed, which counts the plane's
+/// `change status` entries on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hands {
+    /// The hands outstanding, in the order they were made.
+    pub outstanding: Vec<Outstanding>,
+    /// Whether the door is unreached.
+    pub unreached: bool,
+    /// How often its status changed.
+    pub changes: u32,
 }

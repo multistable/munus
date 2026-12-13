@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.
+//! The store on Postgres: the store's port kept in a schema of a database, the one crate that reaches Postgres.
 //!
 //! A store is kept at a place, and served through handles opened on it, each a connection of its
 //! own. [`Schema`] is a place: a schema of a database, which [`Schema::new`] makes the store's

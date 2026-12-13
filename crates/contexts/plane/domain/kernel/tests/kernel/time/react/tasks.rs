@@ -161,7 +161,7 @@ fn a_registration_that_lapses_as_its_task_s_deadline_passes_returns_it_before_it
 /// `task-1` with a deadline of 10 and bo took it; the courier passes at 12 (§8.2).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Revision Due`, then `Role Entries`, then `Worked
+/// - its rounds are, by kind, `Revision Due RunOut`, then `Role Entries`, then `Worked
 ///   Worked`, then `Sourced Sourced`.
 #[test]
 fn a_pass_names_every_read_it_can_at_once() {
@@ -179,7 +179,7 @@ fn a_pass_names_every_read_it_can_at_once() {
     assert_eq!(
         crate::talk::kinds(&rounds),
         [
-            "Revision Due",
+            "Revision Due RunOut",
             "Role Entries",
             "Worked Worked",
             "Sourced Sourced"

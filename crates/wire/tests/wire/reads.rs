@@ -47,12 +47,14 @@ fn seen_key(seen: &Seen) -> &str {
 /// not, a cursor shown through a task, a heartbeat, a signal this version does
 /// not know, and a pull whose tasks are at the seat `desk/r`; then a pull and a
 /// cursor made as the seat whose text is `owner`, which is a seat and not the
-/// scope's owner (§1.3, §4.6).
+/// scope's owner; then a door that states its wait and its hands at once, one
+/// that states neither, a card that says all it may, and one that says nothing
+/// (§1.3, §4.6, §8.4).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the signals are, in order, three pulls, a cursor, the key `heartbeat`,
-///   kept with its value, two pulls and a cursor;
+///   kept with its value, two pulls, a cursor, two doors and two cards;
 /// - the pulls fetch, in order, one task, two in the order named, none, and
 ///   one task twice;
 /// - the fourth pull's tasks are at `desk/r`, and every other pull names no
@@ -67,6 +69,8 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
         .map(|signal| match signal {
             Signal::Pull(_) => Signal::PULL,
             Signal::Cursor(_) => Signal::CURSOR,
+            Signal::Door(_) => Signal::DOOR,
+            Signal::Card(_) => Signal::CARD,
             Signal::Unknown(key, _) => key.as_str(),
             _ => "a signal that this test does not name",
         })
@@ -81,7 +85,11 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
             "heartbeat",
             "pull",
             "pull",
-            "cursor"
+            "cursor",
+            "door",
+            "door",
+            "card",
+            "card"
         ]
     );
     let pulls: Vec<&munus_wire::Pull> = signals
@@ -293,16 +301,16 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
 ///
 /// Scenario: for each of the four shapes, its lines that carry a field that a
 /// later version added, at the top or inside a member, each with the line that
-/// this version writes back: two signals, a read, three things seen and an
-/// answer of a wait. What varies is the shape.
+/// this version writes back: three signals, a door's among them, a read, three
+/// things seen and an answer of a wait. What varies is the shape.
 ///
 /// Expected behavior:
 /// - each line differs from its line written back, is read, and is written back
 ///   as that line, which is itself written back byte for byte, as many for each
-///   shape as it holds: 2, 1, 4 and 1.
+///   shape as it holds: 3, 1, 4 and 1.
 #[test]
 fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
-    assert_eq!(newer_written_back::<Signal>(SIGNAL_NEWER), Ok(2));
+    assert_eq!(newer_written_back::<Signal>(SIGNAL_NEWER), Ok(3));
     assert_eq!(newer_written_back::<Read>(READ_NEWER), Ok(1));
     assert_eq!(newer_written_back::<Seen>(SEEN_NEWER), Ok(4));
     assert_eq!(newer_written_back::<Waited>(WAITED_NEWER), Ok(1));
@@ -317,15 +325,17 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// task is unattended given as a text, an optional field given as `null`, the
 /// text `nothing` where an object is due, nothing seen given as `null` or as a
 /// list, an answer `nothing` that sees something, a read or a signal that does not say what it is made as, a read
-/// made as the plane, and a signal made as the owner. What varies is the shape.
+/// made as the plane, a signal made as the owner, a door with no URL or a wait
+/// given as a JSON number, and a card whose `repeat_safe` is a text. What varies
+/// is the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 17, 12, 16 and 8.
+///   are its `rust`, as many for each shape as it holds: 20, 12, 16 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
-    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(17));
+    assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(20));
     assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
     assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(16));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));

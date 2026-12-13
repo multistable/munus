@@ -129,6 +129,8 @@ pub enum Reason {
     NoPower,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
+    /// The door names a URL at which the plane never rings a bell.
+    DoorUnreachable,
     /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.
     StoreUntrusted,
 }
@@ -187,6 +189,7 @@ impl Reason {
         Self::Undeclared,
         Self::NoPower,
         Self::SettingsRefused,
+        Self::DoorUnreachable,
         Self::StoreUntrusted,
     ];
 
@@ -244,6 +247,7 @@ impl Reason {
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
             Self::SettingsRefused => "settings_refused",
+            Self::DoorUnreachable => "door_unreachable",
             Self::StoreUntrusted => "store_untrusted",
         }
     }
@@ -361,6 +365,9 @@ mod tests {
             Reason::NoPower => Refusal::no_power(),
             Reason::SettingsRefused => {
                 Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
+            }
+            Reason::DoorUnreachable => {
+                Refusal::door_unreachable(&text("https://door.example/bell"), &text("w"))
             }
             Reason::StoreUntrusted => Refusal::store_untrusted(&text("c")),
         }
@@ -511,6 +518,7 @@ mod tests {
                 ("undeclared", Code::Refused),
                 ("no_power", Code::Refused),
                 ("settings_refused", Code::Generic),
+                ("door_unreachable", Code::InvalidInput),
                 ("store_untrusted", Code::Generic),
             ]
         );

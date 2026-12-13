@@ -89,6 +89,30 @@
         }
       },
       "additionalProperties": false
+    },
+    "doors": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names.",
+          "default": [
+            "127.0.0.1"
+          ]
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token."
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# The first crate of `utils`: machinery that carries no policy. It imports
+# nothing of the workspace.
+[package]
+name = "munus-egress"
+description = "The outbound call to an address that a user registered, guarded against forged addresses: resolved, checked against the host's policy, connected to as checked, never redirected, capped in time and size."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.2"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# HTTP/1.1 on a connection the crate opens itself, to the address it checked:
+# the client half alone, as `munus-client` builds it.
+hyper = { version = "1.12.0", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+# The ranges a policy allows, written as CIDR.
+ipnet = { version = "2.12.2", default-features = false, features = ["std"] }
+# The resolver, the connection, the caps on time, and the cap on calls at once.
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }
+

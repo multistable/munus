@@ -84,6 +84,19 @@ result:
             token:
               type: string
               pattern: ^dev_[0-9a-f]{32}$
+            doors:
+              type: object
+              properties:
+                allow:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                token:
+                  type: string
+                  minLength: 1
+              required:
+                - allow
           required:
             - mode
             - api
@@ -92,6 +105,7 @@ result:
             - storage
             - clock
             - token
+            - doors
       required:
         - serve
     examples:

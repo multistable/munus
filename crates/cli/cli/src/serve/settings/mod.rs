@@ -188,6 +188,39 @@ impl Settings {
         }
     }
 
+    /// Returns the ranges of addresses that are not public which a door's bell may reach, as
+    /// `doors.allow` names them, in its order.
+    #[must_use]
+    pub fn allowed(&self) -> Vec<String> {
+        (self.value("doors.allow").and_then(Value::as_array)).map_or_else(Vec::new, |ranges| {
+            (ranges.iter().filter_map(Value::as_str))
+                .map(str::to_owned)
+                .collect()
+        })
+    }
+
+    /// Holds that the file `doors.token` names, where it names one, is one this process can read
+    /// and that holds a token, its path read from `directory` where it is relative: a bell carries
+    /// the token read from it at every bell, and one with none that the door could verify would be
+    /// answered by no door.
+    ///
+    /// # Errors
+    ///
+    /// `settings_refused` naming `doors.token`, where its value came from, and the change.
+    pub fn readable(&self, directory: Option<&Path>) -> Result<(), Box<Refusal>> {
+        let Some(named) = self.text("doors.token") else {
+            return Ok(());
+        };
+        match std::fs::read_to_string(within(directory, named)) {
+            Ok(token) if !token.trim().is_empty() => Ok(()),
+            Ok(_) | Err(_) => Err(refused(
+                "doors.token",
+                self.source("doors.token").unwrap_or(Source::Default),
+                "Name the file of the workload's token, one this server can read and that holds the token, or remove the setting: each bell carries the token read from that file.",
+            )),
+        }
+    }
+
     /// Returns the port the settings listen on.
     #[must_use]
     pub fn port(&self) -> u16 {

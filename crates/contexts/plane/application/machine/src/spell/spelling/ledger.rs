@@ -17,6 +17,10 @@ fields!(ledger::Entry {
 });
 one!(ledger::Generation);
 one!(ledger::Revision);
+fields!(ledger::Bookmark {
+    generation,
+    revision
+});
 one!(ledger::Time);
 one!(ledger::Id);
 one!(ledger::Digest);

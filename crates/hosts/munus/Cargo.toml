@@ -23,6 +23,7 @@ workspace = true
 anchor-file.workspace = true
 api-http.workspace = true
 cli.workspace = true
+door-http.workspace = true
 kernel.workspace = true
 machine.workspace = true
 store.workspace = true

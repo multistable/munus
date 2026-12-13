@@ -46,6 +46,9 @@ pub enum Event {
     CourierFailed(Failed),
     /// A space's follower failed, and starts again: `follower.failed`.
     FollowerFailed(Failed),
+    /// A bell the server never sent, refused before it left: the door's address refused by the
+    /// policy, or the workload token's file unreadable: `bell.refused`.
+    BellRefused(Failed),
     /// A call on a space that the server answered with no word of what failed, `internal_error`
     /// or `unavailable`: `call.failed`.
     CallFailed(Failed),
@@ -58,10 +61,11 @@ pub enum Event {
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 6] = [
+    pub const NAMES: [&'static str; 7] = [
         "server.ready",
         "courier.failed",
         "follower.failed",
+        "bell.refused",
         "call.failed",
         "log.dropped",
         "server.stopped",
@@ -74,6 +78,7 @@ impl Event {
             Self::Ready(_) => "server.ready",
             Self::CourierFailed(_) => "courier.failed",
             Self::FollowerFailed(_) => "follower.failed",
+            Self::BellRefused(_) => "bell.refused",
             Self::CallFailed(_) => "call.failed",
             Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
@@ -89,6 +94,7 @@ impl Event {
             Self::Ready(ready) => ready.fields(&mut value),
             Self::CourierFailed(failed)
             | Self::FollowerFailed(failed)
+            | Self::BellRefused(failed)
             | Self::CallFailed(failed) => {
                 value.insert("space".to_owned(), json!(failed.space));
                 value.insert("kind".to_owned(), json!(failed.kind.name()));
@@ -227,6 +233,8 @@ pub enum Failure {
     Store,
     /// The call cannot say whether its commit was made.
     Unsure,
+    /// What the call would have sent was refused before it left.
+    Refused,
 }
 
 impl Failure {
@@ -238,6 +246,7 @@ impl Failure {
             Self::Fault => "fault",
             Self::Store => "store",
             Self::Unsure => "unsure",
+            Self::Refused => "refused",
         }
     }
 }
@@ -289,12 +298,14 @@ mod tests {
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
     /// start of a line with no option and a token that the test gives, a courier's failure, a
-    /// follower's failure, a call's failure, lines the log dropped, and a stop.
+    /// follower's failure, a bell refused before it left, a call's failure, lines the log
+    /// dropped, and a stop.
     ///
     /// Expected behavior:
     /// - their names are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`,
-    ///   `follower.failed`, `call.failed`, `log.dropped` and `server.stopped`, none twice.
+    ///   `follower.failed`, `bell.refused`, `call.failed`, `log.dropped` and `server.stopped`,
+    ///   none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -303,6 +314,7 @@ mod tests {
             Event::Ready(Ready::new(&serve, 7117)),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
+            Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
@@ -315,6 +327,7 @@ mod tests {
                 "server.ready",
                 "courier.failed",
                 "follower.failed",
+                "bell.refused",
                 "call.failed",
                 "log.dropped",
                 "server.stopped"

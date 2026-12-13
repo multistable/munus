@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A signal as the wire carries it (`wire::Signal`), a pull or a cursor made as an agent's seat,
 //! heard as the kernel's (`Pull`, `Show`) and answered in the wire's words: what munus kept of it
-//! (`wire::Signalled`), or the plane's refusal with the guard that refused.
+//! (`wire::Signalled`), or the plane's refusal with the guard that refused. A registration's door
+//! and card are heard as the kernel's `Opening` by `Open` and `Carding` by `Describe`, and answered
+//! with the door as it stands, and how many tasks waiting under its registration it made due to be
+//! handed, or the card's registration. A door rings a bell: one whose hands carry a task's content is
+//! not built, and the wire names none. A card says nothing of waking, which is not built either.
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
 //! where it names none (§4.6). It shows every task its turn has fetched, by this pull or one
@@ -42,17 +46,20 @@ use std::collections::BTreeMap;
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::{self, Fetch};
+use kernel::doors::open::{Describe, Open};
 use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
+use kernel::seats::door::{Carding, Opening};
 use kernel::shape::ask::{self, Question, kind};
 use kernel::shape::envelope::Kind;
-use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space};
+use kernel::shape::hand::Carries;
+use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space, Time};
 use kernel::shape::parties::{Author, Credential, Principal};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Card, Seat, Waking};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, Content, CursorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
-    Signalled, Text,
+    AgentSeat, CardKept, Content, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal,
+    Shown, Signal, Signalled, Text,
 };
 
 use super::{forms, reason};
@@ -92,12 +99,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// says stops; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
+        if let (Signal::Door(door), Some(ringing)) = (signal, &self.door.0)
+            && let Err(why) = ringing.admits(door.url.as_str())
+        {
+            return Ok(Heard::Refused {
+                refusal: Refusal::door_unreachable(&door.url, &text(&why)?),
+                rule: None,
+            });
+        }
         let hearing = hearing(&self.setting.space, principal, signal)?;
         let mut messages = Messages::new();
         for _ in 0..AGAIN {
             let heard = match &hearing {
                 Hearing::Pull(pull) => self.pulled(&acting, pull, &mut messages).await,
                 Hearing::Cursor(show, seat) => self.shown_through(&acting, show, seat).await,
+                Hearing::Door(opening) => self.door_opened(&acting, opening).await,
+                Hearing::Card(carding) => self.card_said(&acting, carding).await,
             };
             if let Some(heard) = settled(heard)? {
                 return Ok(heard);
@@ -216,12 +233,57 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Hears a door once: decided, kept, and answered as it stands.
+    pub(super) async fn door_opened(
+        &self,
+        acting: &Principal,
+        opening: &Opening,
+    ) -> Result<Heard, Halt> {
+        let decided = self.decided::<Open>(acting, opening).await?;
+        let heard = self.keep_decided(decided).await?;
+        match &heard.kept {
+            Ok(Some(Kept::Door { door, wakes, .. })) => {
+                let woken = u64::try_from(wakes.len()).unwrap_or(u64::MAX);
+                Ok(Heard::Kept(Signalled::Door(DoorKept::new(
+                    text(&door.registration.0)?,
+                    text(&door.address.0)?,
+                    Natural::from(door.wait.0),
+                    Natural::from(u64::from(door.at_once)),
+                    Natural::from(woken),
+                ))))
+            }
+            Ok(_) | Err(_) => Ok(answered("door", &heard)?),
+        }
+    }
+
+    /// Hears a card once: decided, kept, and answered with its registration.
+    pub(super) async fn card_said(
+        &self,
+        acting: &Principal,
+        carding: &Carding,
+    ) -> Result<Heard, Halt> {
+        let decided = self.decided::<Describe>(acting, carding).await?;
+        let heard = self.keep_decided(decided).await?;
+        match &heard.kept {
+            Ok(Some(Kept::Card { registration, .. })) => Ok(Heard::Kept(Signalled::Card(
+                CardKept::new(text(&registration.0)?),
+            ))),
+            Ok(_) | Err(_) => Ok(answered("card", &heard)?),
+        }
+    }
+}
+
 /// A signal the wire carried, as the kernel's.
 enum Hearing {
     /// A pull.
     Pull(Pull),
     /// A cursor, and the seat it is made as, which the kernel's does not name.
     Cursor(Show, Seat),
+    /// A door.
+    Door(Opening),
+    /// A card.
+    Card(Carding),
 }
 
 /// Returns the kernel's signal that `signal`, as the wire carries it, made by the principal named
@@ -254,9 +316,51 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         };
         return Ok(Hearing::Cursor(show, made_as(space, &cursor.made_as)?));
     }
+    if let Signal::Door(door) = signal {
+        return Ok(Hearing::Door(opening(credential, door)?));
+    }
+    if let Signal::Card(card) = signal {
+        return Ok(Hearing::Card(carding(credential, card)));
+    }
     Err(Failed::NotBuilt(format!(
-        "the machine hears a pull or a cursor from the wire, and no other signal: {signal:?}"
+        "the machine hears a pull, a cursor, a door or a card from the wire, and no other \
+         signal: {signal:?}"
     )))
+}
+
+/// Returns the kernel's opening of the door `door` carries, sent with `credential`: a door that
+/// rings a bell.
+///
+/// # Errors
+///
+/// Not built, for hands at once past what 32 bits hold.
+fn opening(credential: Credential, door: &wire::Door) -> Result<Opening, Failed> {
+    let at_once = (door.at_once.as_ref())
+        .map(|at_once| u32::try_from(at_once.get()))
+        .transpose()
+        .map_err(|_| Failed::NotBuilt("a door's hands at once past 4294967295".to_owned()))?;
+    Ok(Opening {
+        credential,
+        registration: Id(door.registration.as_str().to_owned()),
+        address: Name(door.url.as_str().to_owned()),
+        carries: Carries::Bell,
+        wait: door.wait.as_ref().map(|wait| Time(wait.get())),
+        at_once,
+    })
+}
+
+/// Returns the kernel's card that `card` carries, sent with `credential`: a runtime never woken.
+fn carding(credential: Credential, card: &wire::Card) -> Carding {
+    Carding {
+        credential,
+        registration: Id(card.registration.as_str().to_owned()),
+        card: Card {
+            repeat_safe: card.repeat_safe,
+            shared_state: card.shared_state,
+            wait: card.wait.as_ref().map(|wait| Time(wait.get())),
+            waking: Waking::Not,
+        },
+    }
 }
 
 /// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store

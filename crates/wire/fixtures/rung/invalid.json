@@ -1,0 +1,17 @@
+[
+  {
+    "example": "{}",
+    "because": "A door's reply names its reply.",
+    "rust": "missing field `reply`"
+  },
+  {
+    "example": "{\"reply\":\"later\"}",
+    "because": "A reply is `taken`, `refused` or `gone`, and anything else is no reply.",
+    "rust": "unknown variant `later`, expected one of `taken`, `refused`, `gone`"
+  },
+  {
+    "example": "{\"reply\":\"Taken\"}",
+    "because": "A reply is spelt in lower case.",
+    "rust": "unknown variant `Taken`, expected one of `taken`, `refused`, `gone`"
+  }
+]

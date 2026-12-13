@@ -8,7 +8,7 @@
 //!
 //! A clause lives in the folder of the section that states it: [`ledger`] (§1), [`parties`]
 //! (§2), [`seats`] (§3), [`saying`] (§4), [`time`] (§5), [`rules`] (§6) and [`acts`] (§7). A decider lives in the folder of
-//! its part of §8: [`admit`] (§8.1), [`react`] (§8.2) and [`project`] (§8.3). `shape` imports no other folder,
+//! its part of §8: [`admit`] (§8.1), [`react`] (§8.2), [`project`] (§8.3) and [`doors`] (§8.4). `shape` imports no other folder,
 //! and no section's folder imports a decider's (`MAP-009`). The kernel is built in part: a
 //! check that a decider meets and has not built stops it as not built, and never passes.
 //!
@@ -25,6 +25,7 @@ extern crate alloc;
 
 pub mod acts;
 pub mod admit;
+pub mod doors;
 pub mod ledger;
 pub mod parties;
 pub mod project;

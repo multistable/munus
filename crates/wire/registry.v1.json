@@ -425,12 +425,23 @@
       "name": "settings_refused",
       "code": "generic",
       "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
-      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states.",
+      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; or `doors.token` names a file this server cannot read, or one that holds no token.",
       "fix": "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.",
       "details": {
         "setting": "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",
         "source": "Where its value came from: `default`, `mode`, `file`, `environment` or `flag`.",
         "change": "The change that the setting needs."
+      }
+    },
+    {
+      "name": "door_unreachable",
+      "code": "invalid_input",
+      "message": "The door names a URL at which the plane never rings a bell.",
+      "causes": "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.",
+      "fix": "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.",
+      "details": {
+        "url": "The URL the door names, as it came.",
+        "why": "Why no bell is ever rung there, in the server's words."
       }
     },
     {

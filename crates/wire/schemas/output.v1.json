@@ -1339,6 +1339,41 @@
           "if": {
             "properties": {
               "reason": {
+                "const": "door_unreachable"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              },
+              "details": {
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "url",
+                  "why"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
                 "const": "store_untrusted"
               }
             },
@@ -1640,6 +1675,11 @@
           "type": "string",
           "const": "settings_refused",
           "description": "The start's settings hold a value that its mode does not serve, or that no setting takes."
+        },
+        {
+          "type": "string",
+          "const": "door_unreachable",
+          "description": "The door names a URL at which the plane never rings a bell."
         },
         {
           "type": "string",

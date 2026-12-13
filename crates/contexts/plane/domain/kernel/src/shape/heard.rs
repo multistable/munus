@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a decider decides that is no act's verdict: what the plane keeps of a signal, what the
+//! courier records at one time, and what a door's reply records. Each holds everything decided,
+//! so that folding it computes nothing.
+
+use alloc::vec::Vec;
+
+use crate::shape::hand::{Ended, Hands};
+use crate::shape::ledger::{Carried, Entry, Fact, Id, Signalled};
+use crate::shape::machine::Refusal;
+use crate::shape::turn::Served;
+
+/// **heard**: what a decider of a signal decided: what the plane kept of the signal, or its
+/// refusal, and what followed on its way, the plane's entries that fell due or that it made true,
+/// as a pull sets aside a task at its line, with the facts they move and what they serve. It holds
+/// everything decided, so that folding it computes nothing; a signal takes no revision, and each
+/// entry that followed takes its own (§1.3, §4.5, §9, clause 7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    /// What the plane kept of the signal, its last value for what it names; nothing, where the
+    /// plane hears it and keeps nothing of it, as the model drops a heartbeat whose role does not
+    /// keep its lease alive by one or whose principal neither took the hold nor attends the seat
+    /// that holds it, and then nothing follows; or its refusal.
+    pub kept: Result<Option<Signalled>, Refusal>,
+    /// The plane's own entries that followed on its way: those that fell due, which stay when it
+    /// is refused, then those it made true, a pull's `set aside` of each task at its line.
+    pub due: Vec<Entry>,
+    /// Each fact those entries make or move, at its new value.
+    pub facts: Vec<Fact>,
+    /// What they serve to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
+}
+
+/// **reacted**: what the courier's decider decided at one time: the plane's own entries that fell
+/// due by it, in §8.2's order, each fact they make or move, what they serve and what they move of
+/// each budget. It holds everything decided, so that folding it computes nothing; it has no act, so
+/// nothing is refused (§8.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reacted {
+    /// The plane's entries, in the order of their revisions.
+    pub due: Vec<Entry>,
+    /// Each fact they make or move, at its new value.
+    pub facts: Vec<Fact>,
+    /// What they serve to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
+    /// What they move of each budget, at its new numbers (§1.5).
+    pub budgets: Vec<Carried>,
+    /// What they move of the hands at each door, by its registration, at its new value (§8.4):
+    /// no fact, kept beside the ledger.
+    pub doors: Vec<(Id, Hands)>,
+    /// Each hand they end, the last at its door's key (§8.4, rules 2 and 9).
+    pub ended: Vec<Ended>,
+}
+
+/// **replied**: what the decider of a door's reply to a hand decided (§8.4, rules 2 and 3): its
+/// refusal, where the runtime's take it makes is refused, and then nothing moves; or the entries
+/// it records, in the order of their revisions (the plane's `change status` of a door reached
+/// again, then the runtime's `take` or the plane's `end`), what they make or move and serve, and
+/// what it moves of the door's hands and its key. A reply that is none, or that comes once its
+/// hand has ended, decides nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Replied {
+    /// The refusal of the take it makes, where that is refused.
+    pub refused: Option<Refusal>,
+    /// Its entries, in the order of their revisions.
+    pub entries: Vec<Entry>,
+    /// Each fact they make or move, at its new value.
+    pub facts: Vec<Fact>,
+    /// What they serve to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
+    /// What they move of each budget, at its new numbers (§1.5).
+    pub budgets: Vec<Carried>,
+    /// The door's hands at their new value, by its registration, where they move.
+    pub door: Option<(Id, Hands)>,
+    /// The hand it ends, the last at its key, where it ends one.
+    pub ended: Option<Ended>,
+}

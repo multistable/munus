@@ -46,8 +46,8 @@ fn pragma(file: &std::path::Path, name: &str) -> String {
 /// own; then a store is asked to be made again on the same file.
 ///
 /// Expected behavior:
-/// - the file's journal is the write-ahead log, and its schema is at version 12;
-/// - the second making answers `unavailable`, and the file is still at version 12.
+/// - the file's journal is the write-ahead log, and its schema is at version 13;
+/// - the second making answers `unavailable`, and the file is still at version 13.
 #[test]
 fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_holds_a_store() {
     let file = path("made.db");
@@ -57,10 +57,10 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
     let made = (pragma(&file, "journal_mode"), pragma(&file, "user_version"));
     let again = File::new(&file, Backward::default()).err();
 
-    assert_eq!(made, ("wal".to_owned(), "12".to_owned()));
+    assert_eq!(made, ("wal".to_owned(), "13".to_owned()));
     assert_eq!(
         (again, pragma(&file, "user_version")),
-        (Some(Unopened::Store(Error::Unavailable)), "12".to_owned())
+        (Some(Unopened::Store(Error::Unavailable)), "13".to_owned())
     );
     remove(&file);
 }
@@ -71,15 +71,15 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
 /// Scenario: a store is asked to be opened again on a file that does not exist; on a file that
 /// SQLite alone made, in its default journal; on a store's file whose schema a connection of the
 /// test's own set back to version 5, an earlier one, with a handle asked of a place opened
-/// before that; and on one set on to version 13, as a later store would leave it.
+/// before that; and on one set on to version 14, as a later store would leave it.
 ///
 /// Expected behavior:
 /// - the missing file answers `unusable`, a file that cannot be opened, named `SQLITE_CANTOPEN`;
 /// - the file in the default journal is refused for its journal, `delete` where the store gives
 ///   `wal`;
-/// - the file at version 5 is refused, saying it holds version 5 and the store reads version 12;
+/// - the file at version 5 is refused, saying it holds version 5 and the store reads version 13;
 /// - the handle on it answers `unreadable`;
-/// - the file at version 13 is refused, saying it holds version 13.
+/// - the file at version 14 is refused, saying it holds version 14.
 #[test]
 fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_its_version() {
     let (missing, plain) = (path("missing.db"), path("plain.db"));
@@ -93,7 +93,7 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         .unwrap();
     let before = File::new(&older, Backward::default()).unwrap();
     drop(File::new(&later, Backward::default()).unwrap());
-    for (each, version) in [(&older, 5), (&later, 13)] {
+    for (each, version) in [(&older, 5), (&later, 14)] {
         Connection::open(each)
             .unwrap()
             .pragma_update(None, "user_version", version)
@@ -111,7 +111,7 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
     };
     let version = Unopened::Version {
         holds: 5,
-        reads: 12,
+        reads: 13,
     };
     assert_eq!(
         opened,
@@ -122,14 +122,14 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
             Some(journal),
             Some(version.clone()),
             Some(Unopened::Version {
-                holds: 13,
-                reads: 12
+                holds: 14,
+                reads: 13
             })
         ]
     );
     assert_eq!(
         version.to_string(),
-        "the file holds the store's schema at version 5, and the store reads version 12"
+        "the file holds the store's schema at version 5, and the store reads version 13"
     );
     assert_eq!(handle, Some(Error::Unreadable));
     for each in [&missing, &plain, &older, &later] {
@@ -338,7 +338,7 @@ fn handles_opened_at_once_on_one_file_are_each_taken_and_their_racing_commits_la
 /// 3).
 ///
 /// Expected behavior:
-/// - opened again, it is refused: the file holds version 7, and the store reads version 12;
+/// - opened again, it is refused: the file holds version 7, and the store reads version 13;
 /// - the handle answers `unreadable`, and the making `unavailable`;
 /// - the file is still at version 7, and holds no table of the holds begun.
 #[test]
@@ -361,7 +361,7 @@ fn a_file_of_the_seventh_version_is_opened_by_no_path_and_left_as_it_was() {
     assert_eq!(
         again.map(|refused| refused.to_string()),
         Some(
-            "the file holds the store's schema at version 7, and the store reads version 12"
+            "the file holds the store's schema at version 7, and the store reads version 13"
                 .to_owned()
         )
     );

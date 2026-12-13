@@ -4,10 +4,11 @@
 //! one machine for the one space, made where it is new; the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
-//! call's, said once and then counted while it repeats ([`repeats`]); and `api-http` on
-//! `127.0.0.1` at the start's port, on a runtime of tokio's on several threads, until `SIGINT` or
-//! `SIGTERM`. On the system's clock, a data directory that keeps a time ahead of it is refused
-//! ([`clock::ahead`]).
+//! call's, said once and then counted while it repeats ([`repeats`]); the door's adapter over
+//! HTTP that rings each bell a pass leaves, under the policy and with the token the start's
+//! settings name; and `api-http` on `127.0.0.1` at the start's port, on a runtime of tokio's on
+//! several threads, until `SIGINT` or `SIGTERM`. On the system's clock, a data directory that
+//! keeps a time ahead of it is refused ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
@@ -27,8 +28,9 @@ use std::task::Poll;
 use std::time::Duration;
 
 use api_http::{Clock, HeldClock, Mode, Server, Token};
-use cli::serve::{Event, Logs, Serve, Serving, Storage, Why};
+use cli::serve::{Doors, Event, Logs, Serve, Serving, Storage, Why};
 use cli::{Error, Unstarted};
+use door_http::{Caps, DoorHttp, Policy, Unread};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use machine::{Failed, Machine, Setting};
@@ -154,7 +156,10 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
     );
-    let machine = Machine::new(store, anchor, setting).nudging(seam.clone());
+    let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let machine = Machine::new(store, anchor, setting)
+        .nudging(seam.clone())
+        .ringing(door.clone());
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -200,7 +205,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     loops::spawn(
         &runtime,
         (&machine, courier, &seam, held.as_ref()),
-        (&space, &repeats),
+        (&space, &repeats, &door),
     );
     let clock = held.map_or(Clock::System, Clock::Held);
     let token = Token::new(start.token().as_str());
@@ -239,6 +244,21 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
         ran.map_err(|_| Error::Unstarted(Unstarted::Unbound))?;
         why.ok_or(Error::Ended)
     }
+}
+
+/// Returns the door's adapter over HTTP that `doors` say: the addresses that are not public which
+/// a bell may reach, under the standard caps, each bell carrying the token in `doors`' file.
+///
+/// # Errors
+///
+/// The range that is no range, which the settings' check has refused before.
+fn rung(doors: &Doors) -> Result<DoorHttp, Unread> {
+    let allow: Vec<&str> = doors.allow.iter().map(String::as_str).collect();
+    Ok(DoorHttp::new(
+        Policy::read(&allow)?,
+        Caps::STANDARD,
+        doors.token.clone(),
+    ))
 }
 
 /// Returns why a start did not come to listen where its bind failed as `kind` says: another

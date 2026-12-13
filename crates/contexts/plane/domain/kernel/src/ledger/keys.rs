@@ -19,8 +19,8 @@ use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Fact, Keys};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::{Message, Set};
-use crate::shape::seats::{Ending, Hold, Holder, Offering, Role};
-use crate::shape::task::Task;
+use crate::shape::seats::{Ending, Hold, Holder, Offering, Region, Role};
+use crate::shape::task::{Taken, Task, Working};
 
 /// What a fact's keys need besides the fact: a hold's role, which says when it next falls due,
 /// and a task's message, whose content's digest `repeats` groups it by (§3.2, §6.7). Each other
@@ -42,10 +42,13 @@ pub struct With<'a> {
 ///   no time once ended, a `delay` included;
 /// - a message, its envelope's parties;
 /// - a task, its envelope's parties; while it is open, due at the earlier of its envelope's
-///   deadline, a copy's under a set being its set's, which no `amend` moves (§4.7), and the time to
-///   reply by of a question that stops its clock (§4.3, §5); a task gated at a cap, from its
+///   deadline, a copy's under a set being its set's, which no `amend` moves (§4.7), the time to
+///   reply by of a question that stops its clock (§4.3, §5), while it waits at its seat and is not
+///   set aside, when the courier next hands it at a door (§8.2, step 10), and, while a holder
+///   that took it at a door has it, the line on its staying unfetched (§8.2, step 9); a task gated at a cap, from its
 ///   opening, since it starts wherever a place is free (§6.7; §8.2, step 7); and what it counts
-///   in, by [`guards::counts`];
+///   in, by [`guards::counts`]; and, while it waits at its seat and is not set aside, found
+///   within that seat, where a door opened over it finds it (§8.4);
 /// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
 ///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
@@ -60,6 +63,7 @@ pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
         Fact::Message(message) => Keys {
             parties: parties(&message.envelope),
             regions: Vec::new(),
+            within: Vec::new(),
             due: None,
             counts: Vec::new(),
         },
@@ -70,6 +74,7 @@ pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
             Keys {
                 parties: vec![Party::Seat(seat.clone())],
                 regions: Vec::new(),
+                within: Vec::new(),
                 due: None,
                 counts: Vec::new(),
             }
@@ -82,6 +87,7 @@ pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
             Keys {
                 parties: vec![Party::Seat(sender.clone())],
                 regions: Vec::new(),
+                within: Vec::new(),
                 due,
                 counts: Vec::new(),
             }
@@ -110,6 +116,7 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
         } else {
             Vec::new()
         },
+        within: Vec::new(),
         due,
         counts: Vec::new(),
     }
@@ -121,15 +128,57 @@ fn owed(task: &Task, message: Option<&Message>) -> Keys {
     let reply = task::history(task).pause.reply.map(|open| open.by);
     let due = match task {
         Task::Gated(_) => Some(envelope.lifetime.started),
-        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => [task::deadline(envelope), reply]
-            .into_iter()
-            .flatten()
-            .min(),
+        Task::Waiting(waiting) => [
+            task::deadline(envelope),
+            reply,
+            waiting
+                .history
+                .hands
+                .next
+                .filter(|_| waiting.aside.is_none()),
+        ]
+        .into_iter()
+        .flatten()
+        .min(),
+        Task::Taken(Taken {
+            id: _,
+            envelope: _,
+            message: _,
+            to: _,
+            custody,
+            taken_on: _,
+            history: _,
+        })
+        | Task::Working(Working {
+            id: _,
+            envelope: _,
+            message: _,
+            to: _,
+            custody,
+            taken_on: _,
+            history: _,
+        }) => [
+            task::deadline(envelope),
+            reply,
+            custody.milestones.handed.map(|handed| {
+                crate::shape::ledger::Time(handed.0.saturating_add(crate::seats::door::UNFETCHED.0))
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .min(),
         Task::Closed(_) => None,
+    };
+    let within = match task {
+        Task::Waiting(waiting) if waiting.aside.is_none() => vec![Region::Seat(waiting.to.clone())],
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            Vec::new()
+        }
     };
     Keys {
         parties: parties(envelope),
         regions: Vec::new(),
+        within,
         due,
         counts: guards::counts(task, message),
     }
@@ -160,6 +209,7 @@ fn waited(gated: &Gated) -> Keys {
     Keys {
         parties,
         regions: Vec::new(),
+        within: Vec::new(),
         due,
         counts,
     }

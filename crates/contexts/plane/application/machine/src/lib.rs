@@ -13,7 +13,11 @@
 //! loop itself, at each nudge of any space, at the earliest due time and at least every
 //! [`follow::EVERY`]; [`Machine::signal`] converses with a
 //! signal's decider, keeps what it heard beside the ledger and commits what followed on its way
-//! (§1.3), a pull's turn and a heartbeat's time among them (§3.2, §4.6); [`Machine::read`]
+//! (§1.3), a pull's turn and a heartbeat's time among them (§3.2, §4.6), and a door's and a
+//! card's values (§8.4); [`Machine::reply`] converses with the kernel's decider of a door's reply
+//! to a hand and commits what it records, with the hands at the door (§8.4), and
+//! [`Machine::ring`] rings a hand's bell through the door's port and takes the reply so;
+//! [`Machine::read`]
 //! converses with `Project` and commits nothing (§8.3), and [`Machine::content`] and
 //! [`Machine::read_shown`] read the same way what a message says, for a reader the projection shows
 //! it at the grade of content, a pull's shown tasks each with its message; [`Machine::wait`] holds such a read open
@@ -34,6 +38,8 @@ pub mod follow;
 mod machine;
 mod project;
 mod react;
+mod reply;
+mod ring;
 mod signal;
 pub mod speak;
 pub mod spell;
@@ -41,5 +47,6 @@ pub mod wait;
 
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::Shown;
+pub use ring::{Rung, Unreplied};
 pub use speak::{Acted, Heard, Speak};
 pub use wait::Waited;

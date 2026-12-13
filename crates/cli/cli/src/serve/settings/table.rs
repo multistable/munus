@@ -4,7 +4,7 @@
 //! the line that sets it. Reading, checking, showing, the schema and the reference page all read
 //! this table, so no setting can be known to one of them and not to another.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Value, json};
 
@@ -23,6 +23,30 @@ pub enum Kind {
     Name,
     /// A directory: a path of 1 to [`DIRECTORY`] characters.
     Directory,
+    /// A file: a path of 1 to [`DIRECTORY`] characters.
+    File,
+    /// Ranges of addresses: a list of at most 32 texts, each an IPv4 or IPv6 address, or a range
+    /// of them in CIDR, as `10.0.0.0/8`.
+    Ranges,
+}
+
+/// The most ranges a setting of ranges names.
+pub const RANGES: usize = 32;
+
+/// Whether `text` is an IPv4 or IPv6 address, or a range of them in CIDR.
+fn ranged(text: &str) -> bool {
+    let (address, length) = match text.split_once('/') {
+        Some((address, length)) => (address, Some(length)),
+        None => (text, None),
+    };
+    let most = match address.parse::<IpAddr>() {
+        Ok(IpAddr::V4(_)) => 32,
+        Ok(IpAddr::V6(_)) => 128,
+        Err(_) => return false,
+    };
+    length.is_none_or(|length| {
+        !length.starts_with('+') && length.parse::<u8>().is_ok_and(|length| length <= most)
+    })
 }
 
 impl Kind {
@@ -39,7 +63,10 @@ impl Kind {
             Self::Port => "an integer from 0 to 65535".to_owned(),
             Self::Address => "an IPv4 address, as `127.0.0.1`".to_owned(),
             Self::Name => format!("a text of 1 to {ARGUMENT} characters"),
-            Self::Directory => format!("a path of 1 to {DIRECTORY} characters"),
+            Self::Directory | Self::File => format!("a path of 1 to {DIRECTORY} characters"),
+            Self::Ranges => format!(
+                "a list of at most {RANGES} texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8`"
+            ),
         }
     }
 
@@ -49,7 +76,10 @@ impl Kind {
     pub fn text(self, text: &str) -> Option<Value> {
         match self {
             Self::Port => text.parse::<u16>().ok().map(Value::from),
-            Self::Word(_) | Self::Address | Self::Name | Self::Directory => {
+            Self::Ranges => serde_json::from_str(text)
+                .ok()
+                .and_then(|value| self.value(&value)),
+            Self::Word(_) | Self::Address | Self::Name | Self::Directory | Self::File => {
                 self.value(&Value::from(text))
             }
         }
@@ -78,7 +108,12 @@ impl Kind {
                 .filter(|text| text.parse::<Ipv4Addr>().is_ok())
                 .map(Value::from),
             Self::Name => counted(ARGUMENT),
-            Self::Directory => counted(DIRECTORY),
+            Self::Directory | Self::File => counted(DIRECTORY),
+            Self::Ranges => value
+                .as_array()
+                .filter(|ranges| ranges.len() <= RANGES)
+                .filter(|ranges| (ranges.iter()).all(|range| range.as_str().is_some_and(ranged)))
+                .map(|_| value.clone()),
         }
     }
 
@@ -90,9 +125,14 @@ impl Kind {
             Self::Port => json!({ "type": "integer", "minimum": 0, "maximum": u16::MAX }),
             Self::Address => json!({ "type": "string", "format": "ipv4" }),
             Self::Name => json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT }),
-            Self::Directory => {
+            Self::Directory | Self::File => {
                 json!({ "type": "string", "minLength": 1, "maxLength": DIRECTORY })
             }
+            Self::Ranges => json!({
+                "type": "array",
+                "maxItems": RANGES,
+                "items": { "type": "string", "minLength": 1 }
+            }),
         }
     }
 }
@@ -146,7 +186,7 @@ pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 9] = [
+pub const SETTINGS: [Setting; 11] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -227,6 +267,24 @@ pub const SETTINGS: [Setting; 9] = [
         variable: "MUNUS_IDENTITY_KIND",
         line: Line::None,
         about: "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows.",
+    },
+    Setting {
+        path: "doors.allow",
+        kind: Kind::Ranges,
+        default: Some(r#"["127.0.0.1"]"#),
+        production: Some("[]"),
+        variable: "MUNUS_DOORS_ALLOW",
+        line: Line::None,
+        about: "The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names.",
+    },
+    Setting {
+        path: "doors.token",
+        kind: Kind::File,
+        default: None,
+        production: None,
+        variable: "MUNUS_DOORS_TOKEN",
+        line: Line::None,
+        about: "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token.",
     },
 ];
 

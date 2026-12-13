@@ -1273,6 +1273,7 @@ dependencies = [
  "munus-api-http",
  "munus-cli",
  "munus-client",
+ "munus-door-http",
  "munus-kernel",
  "munus-kit",
  "munus-machine",
@@ -1341,6 +1342,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-door"
+version = "0.0.2"
+
+[[package]]
+name = "munus-door-http"
+version = "0.0.2"
+dependencies = [
+ "base64 0.22.1",
+ "hmac-sha256",
+ "munus-door",
+ "munus-egress",
+ "tokio",
+]
+
+[[package]]
+name = "munus-egress"
+version = "0.0.2"
+dependencies = [
+ "hyper",
+ "hyper-util",
+ "ipnet",
+ "tokio",
+]
+
+[[package]]
 name = "munus-kernel"
 version = "0.0.2"
 
@@ -1355,11 +1381,13 @@ dependencies = [
 name = "munus-machine"
 version = "0.0.2"
 dependencies = [
+ "munus-door",
  "munus-kernel",
  "munus-store",
  "munus-store-embedded",
  "munus-store-suite",
  "munus-wire",
+ "proptest",
  "serde_json",
 ]
 
@@ -1390,6 +1418,7 @@ dependencies = [
  "percent-encoding",
  "rcgen",
  "rustls",
+ "serde_json",
  "tokio",
  "tokio-postgres",
  "tokio-rustls",
@@ -1716,6 +1745,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "proptest"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
+dependencies = [
+ "bitflags",
+ "chacha20",
+ "core_detect",
+ "num-traits",
+ "rand",
+ "rand_xorshift",
+ "regex-syntax",
+ "unarray",
+]
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1845,6 +1890,15 @@ name = "rand_pcg"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
+dependencies = [
+ "rand_core",
+]
+
+[[package]]
+name = "rand_xorshift"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core",
 ]
@@ -2767,6 +2821,12 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "unarray"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "unicase"

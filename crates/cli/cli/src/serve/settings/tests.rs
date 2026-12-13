@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The settings' layers with no file, a variable of another kind, each rule of the check and the
-//! table's defaults, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
+//! The settings' layers with no file, a variable of another kind, each rule of the check, the
+//! table's defaults and the ranges a door's bell may reach, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
 
 use std::ffi::OsString;
 
@@ -164,4 +164,65 @@ fn the_table_s_defaults_are_the_start_s() {
         Some(crate::serve::LOOPBACK.to_string().as_str())
     );
     assert_eq!(settings.mode(), Mode::Development);
+}
+
+/// The ranges a door's bell may reach are this machine's in development, none in production, and
+/// what a variable names as JSON; a text that is no address or range, or a list past the cap, is
+/// refused.
+///
+/// Scenario: the defaults in development and in production; `MUNUS_DOORS_ALLOW` naming
+/// `10.0.0.0/8`, `127.0.0.1` and `fd00::/8`; and naming, each alone, `10.0.0.0/33`, `ten`,
+/// `10.0.0.0/+8`, `10.0.0.0/8` as a bare text and not a list, and 33 addresses; and
+/// `MUNUS_DOORS_TOKEN` naming a file.
+///
+/// Expected behavior:
+/// - development allows `127.0.0.1`, production nothing, and the variable its three, in order;
+/// - each other value is `settings_refused` naming `doors.allow` from `environment`;
+/// - the token's file is the variable's.
+#[test]
+fn the_ranges_a_bell_may_reach_are_read_and_a_text_that_is_none_is_refused() {
+    let allowed = |options: Value, variables: &[(&str, &str)]| {
+        read(&options, variables).map(|settings| settings.allowed())
+    };
+    let many = format!(
+        "[{}]",
+        (0..33)
+            .map(|n| format!("\"10.0.0.{n}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+
+    assert_eq!(allowed(json!({}), &[]).unwrap(), ["127.0.0.1"]);
+    assert_eq!(
+        allowed(json!({ "mode": "production" }), &[]).unwrap(),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        allowed(
+            json!({}),
+            &[(
+                "MUNUS_DOORS_ALLOW",
+                r#"["10.0.0.0/8","127.0.0.1","fd00::/8"]"#
+            )]
+        )
+        .unwrap(),
+        ["10.0.0.0/8", "127.0.0.1", "fd00::/8"]
+    );
+    for refused in [
+        r#"["10.0.0.0/33"]"#,
+        r#"["ten"]"#,
+        r#"["10.0.0.0/+8"]"#,
+        "10.0.0.0/8",
+        many.as_str(),
+    ] {
+        let refusal = read(&json!({}), &[("MUNUS_DOORS_ALLOW", refused)]).unwrap_err();
+        let (setting, source, _) = named(&refusal);
+        assert_eq!(
+            (setting.as_str(), source.as_str()),
+            ("doors.allow", "environment"),
+            "{refused}"
+        );
+    }
+    let token = read(&json!({}), &[("MUNUS_DOORS_TOKEN", "/var/run/token")]).unwrap();
+    assert_eq!(token.text("doors.token"), Some("/var/run/token"));
 }

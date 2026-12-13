@@ -65,7 +65,8 @@ pub fn told(polled: Poll<Result<Waited, Failed>>) -> Told {
                 | Seen::Budget(_)
                 | Seen::Turn { .. }
                 | Seen::Gated(_)
-                | Seen::Set(_)) => panic!("a wait answered what is no task: {other:?}"),
+                | Seen::Set(_)
+                | Seen::Door { .. }) => panic!("a wait answered what is no task: {other:?}"),
             })
             .collect()
     };
