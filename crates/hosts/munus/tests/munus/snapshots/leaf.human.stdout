@@ -854,7 +854,7 @@ result:
             -
               type: string
               const: port_taken
-              description: The server could not listen at the port that its start names on `127.0.0.1`.
+              description: The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
             -
               type: string
               const: data_unusable

@@ -270,7 +270,7 @@ pub const SETTINGS: [Setting; 10] = [
         production: None,
         variable: "MUNUS_OWNER",
         line: Line::Takes("owner"),
-        about: "The principal who owns the space.",
+        about: "The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`.",
     },
     Setting {
         path: "clock",

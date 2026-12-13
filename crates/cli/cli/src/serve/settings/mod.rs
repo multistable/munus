@@ -264,7 +264,8 @@ impl Settings {
     /// `127.0.0.1` alone; a store in a directory names it, and one in memory names none;
     /// production takes no held clock, no store in memory and no development identity; `oidc`
     /// names its issuers, and development's identity none; no two issuers share a prefix or an
-    /// `iss`; and each issuer's keys are read over `https`, or `http` on this machine.
+    /// `iss`; each issuer's keys are read over `https`, or `http` on this machine; and with `oidc`
+    /// the owner is a principal an issuer's token names.
     ///
     /// # Errors
     ///
@@ -297,7 +298,7 @@ impl Settings {
 }
 
 /// Returns each rule's refusal where the settings break it, in the order they are checked.
-fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 8] {
+fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 9] {
     let at = |path: &str, change: &str| {
         let source = settings.source(path).unwrap_or(Source::Default);
         Some(refused(path, source, change))
@@ -343,7 +344,32 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 8] {
         },
         twice(&issuers).and_then(|change| at("identity.issuers", &change)),
         unpinned(&issuers).and_then(|change| at("identity.issuers", &change)),
+        unnamed(settings, &issuers).and_then(|change| at("owner", &change)),
     ]
+}
+
+/// Returns the change that the owner needs under `oidc` where no issuer's token can name it: a
+/// principal `<prefix>:<sub>`, its prefix one of `issuers`', since a call's principal is then its
+/// token's alone, and an owner no token names could never act.
+fn unnamed(settings: &Settings, issuers: &[Issuer]) -> Option<String> {
+    if settings.text("identity.kind") != Some("oidc") || issuers.is_empty() {
+        return None;
+    }
+    let owner = settings.text("owner").unwrap_or_default();
+    let named = issuers.iter().any(|issuer| {
+        (owner.strip_prefix(issuer.prefix.as_str()))
+            .and_then(|rest| rest.strip_prefix(':'))
+            .is_some_and(|sub| !sub.is_empty())
+    });
+    let prefixes: Vec<String> = (issuers.iter())
+        .map(|issuer| format!("`{}:`", issuer.prefix))
+        .collect();
+    (!named).then(|| {
+        format!(
+            "Name as the owner the principal that an issuer's token names, `<prefix>:<sub>`, under {}: with `oidc` a call's principal is its token's, and no token names `{owner}`.",
+            prefixes.join(" or ")
+        )
+    })
 }
 
 /// Returns the change that `issuers` need where two share a prefix, whose subjects would then

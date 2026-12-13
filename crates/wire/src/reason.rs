@@ -101,7 +101,7 @@ pub enum Reason {
     Busy,
     /// The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
     BuiltIn,
-    /// The server could not listen at the port that its start names on `127.0.0.1`.
+    /// The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
     PortTaken,
     /// The start cannot serve the data directory that `--data` names, as the directory stands.
     DataUnusable,

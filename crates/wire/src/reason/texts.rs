@@ -105,7 +105,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
         Reason::PortTaken => {
-            "The server could not listen at the port that its start names on `127.0.0.1`."
+            "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names."
         }
         Reason::DataUnusable => {
             "The start cannot serve the data directory that `--data` names, as the directory stands."
@@ -368,7 +368,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
 /// named for its reason, so that [`causes`] keeps one line for each.
 mod start {
     /// The usual causes of `port_taken`.
-    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.";
+    pub(super) const PORT_TAKEN: &str = "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given.";
     /// The usual causes of `data_unusable`.
     pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
     /// The usual causes of `volume_full`.
@@ -377,7 +377,7 @@ mod start {
     pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
         "The start's settings hold a value that its mode does not serve, or that no setting takes.";
     /// The usual causes of `settings_refused`.
-    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; or an issuer's keys are at an address in neither `https` nor `http` on this machine, or one that holds a user or a password.";
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; or, with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

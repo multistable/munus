@@ -151,7 +151,7 @@ pub(crate) fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "mode": {
-                "description": "`development`, on this machine alone, or `production`, which this version refuses at every start.",
+                "description": "`development`, on this machine alone, or `production`, which listens where `listen.address` says and knows a call's principal by an issuer's token alone.",
                 "type": "string",
                 "enum": MODES,
                 "default": Mode::Development.word()
@@ -163,7 +163,7 @@ pub(crate) fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "port": {
-                "description": "The port on `127.0.0.1`, the one address served; `0` lets the system choose one.",
+                "description": "The port listened on, on `127.0.0.1` in development; `0` lets the system choose one.",
                 "type": "integer",
                 "minimum": 0,
                 "maximum": u16::MAX,

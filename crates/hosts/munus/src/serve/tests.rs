@@ -184,6 +184,6 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
     );
     assert_eq!(
         told.get(1..),
-        Some(&[Some(Error::Unstarted(Unstarted::Unbound)); 3][..])
+        Some(&[const { Some(Error::Unstarted(Unstarted::Unbound)) }; 3][..])
     );
 }

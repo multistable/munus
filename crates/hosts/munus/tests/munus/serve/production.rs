@@ -2,11 +2,15 @@
 //! A production start of the built program, its identity an issuer's: its ready line says its
 //! mode and its issuers and no token; it takes a call naming any host; and each
 //! call is let in by the issuers its settings name, a development token refused and a token of
-//! the issuer whose keys cannot be read refused as unavailable.
+//! the issuer whose keys cannot be read refused as unavailable. The issuer's keys are read from
+//! the address its settings pin, never through a proxy the environment names.
 
-use std::io::{Read as _, Write as _};
-use std::net::TcpStream;
-use std::path::PathBuf;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread::JoinHandle;
 
 use serde_json::{Value, json};
 
@@ -18,6 +22,91 @@ const PLATFORM: &str = "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNzLWtleS0xIn0.eyJpc3MiOiJy
 
 /// The same, naming `another-platform`, which the settings do not.
 const ANOTHER: &str = "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNzLWtleS0xIn0.eyJpc3MiOiJhbm90aGVyLXBsYXRmb3JtIiwic3ViIjoib3BlcmF0b3I6NyIsImF1ZCI6Im11bnVzLWRldiIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAzNjAwfQ.c2ln";
+
+/// Writes a settings file of production to `folder`: on `127.0.0.1` at a port the system chooses,
+/// a store in `data`, `oidc` trusting `reveal-platform` with its keys at `jwks`, and the owner
+/// `cs:operator:7`, a principal its tokens name.
+fn settings(folder: &Path, data: &Path, jwks: &str) {
+    std::fs::create_dir_all(folder).unwrap();
+    let text = format!(
+        "mode = \"production\"\nowner = \"cs:operator:7\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"{jwks}\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n",
+        data.display()
+    );
+    std::fs::write(folder.join("munus.toml"), text).unwrap();
+}
+
+/// A listener on a port of `127.0.0.1` that counts the connections it accepts and answers each
+/// with `answer`, or closes it where there is none, until it is dropped.
+struct Listening {
+    /// Its port.
+    port: u16,
+    /// How many connections it accepted.
+    accepted: Arc<AtomicUsize>,
+    /// Whether it should stop.
+    stop: Arc<AtomicBool>,
+    /// Its thread.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Listening {
+    /// Starts a listener that answers each connection, once its request's head is read, with
+    /// `answer`, or closes it at once where `answer` is none.
+    fn start(answer: Option<&'static str>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (accepted, stop) = (
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let thread = std::thread::spawn({
+            let (accepted, stop) = (Arc::clone(&accepted), Arc::clone(&stop));
+            move || {
+                for stream in listener.incoming() {
+                    if stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let (Ok(stream), Some(answer)) = (stream, answer) else {
+                        accepted.fetch_add(1, Ordering::SeqCst);
+                        continue;
+                    };
+                    accepted.fetch_add(1, Ordering::SeqCst);
+                    let mut line = String::new();
+                    let mut reader = BufReader::new(&stream);
+                    while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                        line.clear();
+                    }
+                    let mut written = &stream;
+                    let _sent = write!(
+                        written,
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                        answer.len()
+                    );
+                }
+            }
+        });
+        Self {
+            port,
+            accepted,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// Returns how many connections it accepted.
+    fn accepted(&self) -> usize {
+        self.accepted.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _woken = TcpStream::connect(("127.0.0.1", self.port));
+        if let Some(thread) = self.thread.take() {
+            let _joined = thread.join();
+        }
+    }
+}
 
 /// Returns the status line and the body of a call on `path` at `running`, naming `host` and
 /// carrying `authorization`.
@@ -72,18 +161,13 @@ fn called(
 fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     let data = missing("munus-production");
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-production-settings");
-    std::fs::create_dir_all(&folder).unwrap();
+    settings(&folder, &data, "http://127.0.0.1:9/auth/jwks.json");
     let issuer = json!({
         "issuer": "reveal-platform",
         "jwks": "http://127.0.0.1:9/auth/jwks.json",
         "audience": "munus-dev",
         "prefix": "cs",
     });
-    let settings = format!(
-        "mode = \"production\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"reveal-platform\"\njwks = \"http://127.0.0.1:9/auth/jwks.json\"\naudience = \"munus-dev\"\nprefix = \"cs\"\n",
-        data.display()
-    );
-    std::fs::write(folder.join("munus.toml"), settings).unwrap();
     let running = Running::start_in(&folder, &["--config", "munus.toml"]);
 
     let ready = running.ready().unwrap();
@@ -119,4 +203,46 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
         assert_eq!(problem["reason"], reason, "{line}");
         assert_eq!(problem["details"][key], value, "{line}");
     }
+}
+
+/// The issuer's keys are read from the address its settings pin, and never through a proxy that
+/// the environment's variables name, so that no proxy can serve keys of its own.
+///
+/// Scenario: a server of an empty key set on `127.0.0.1`, and a listener standing for a proxy; the
+/// built program started in production trusting `reveal-platform`, its keys at that server, with
+/// `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` each naming the listener. It is asked a read of
+/// `dev` carrying a token naming `reveal-platform` and its key `cs-key-1`.
+///
+/// Expected behavior:
+/// - the call is refused `token_refused`, its check `key`: the issuer's set was read, and holds
+///   no such key;
+/// - the key set's server was reached once, and the listener never.
+#[test]
+fn an_issuer_s_keys_are_read_through_no_proxy() {
+    let keys = Listening::start(Some(r#"{"keys":[]}"#));
+    let proxy = Listening::start(None);
+    let data = missing("munus-production-proxied");
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-production-proxied");
+    settings(
+        &folder,
+        &data,
+        &format!("http://127.0.0.1:{}/auth/jwks.json", keys.port),
+    );
+    let through = format!("http://127.0.0.1:{}", proxy.port);
+    let variables = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].map(|name| (name, through.as_str()));
+    let running = Running::start_with(&folder, &["--config", "munus.toml"], &variables);
+    assert!(running.ready().is_some(), "{}", running.err());
+
+    let bearer = format!("Bearer {PLATFORM}");
+    let (line, problem) = called(
+        &running,
+        "POST",
+        "/v1/spaces/dev/reads",
+        "munus.example",
+        &bearer,
+    );
+
+    assert_eq!(problem["reason"], "token_refused", "{line}");
+    assert_eq!(problem["details"]["check"], "key", "{line}");
+    assert_eq!((keys.accepted(), proxy.accepted()), (1, 0));
 }

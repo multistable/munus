@@ -54,6 +54,19 @@ pub const FRESH: u64 = 300;
 /// they were read.
 pub const KEPT: u64 = 3_600;
 
+/// The longest prefix, in characters.
+pub const PREFIX: usize = 32;
+
+/// Whether `prefix` is one an issuer's subjects are named under: a lowercase letter, then up to
+/// [`PREFIX`] in all of lowercase letters, digits and `-`, so that `<prefix>:<sub>` is read back
+/// one way.
+fn prefixed(prefix: &str) -> bool {
+    let mut bytes = prefix.bytes();
+    prefix.len() <= PREFIX
+        && bytes.next().is_some_and(|first| first.is_ascii_lowercase())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
 /// An issuer the server trusts, as its settings name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issuer {
@@ -81,21 +94,37 @@ pub struct Oidc {
 }
 
 impl Oidc {
-    /// Returns the adapter that trusts `issuers`, reading the time from `clock`.
+    /// Returns the adapter that trusts `issuers`, reading the time from `clock`. Its client reads
+    /// the keys through no proxy, whatever the environment's variables say, and follows no
+    /// redirect.
     ///
     /// # Errors
     ///
-    /// Words that say which issuer's key set has no address of the form it takes, or that the
-    /// client that reads the keys could not be made.
+    /// Words that name the issuer and why: a prefix that is not a lowercase letter then lowercase
+    /// letters, digits and `-`, at most [`PREFIX`] long, or a key set's address of no form it
+    /// takes; or why the client that reads the keys could not be made.
     pub fn new(issuers: Vec<Issuer>, clock: Clock) -> Result<Self, String> {
         let client = reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(keys::WAITED)
             .build()
             .map_err(|error| format!("the client that reads the issuers' keys: {error}"))?;
         let trusted = issuers
             .into_iter()
-            .map(|issuer| Keys::at(&issuer.jwks).map(|keys| (issuer, keys)))
+            .map(|issuer| {
+                if !prefixed(&issuer.prefix) {
+                    return Err(format!(
+                        "the issuer `{}`: its prefix `{}` is not a lowercase letter then up to {} lowercase letters, digits and `-`",
+                        issuer.issuer,
+                        issuer.prefix,
+                        PREFIX - 1
+                    ));
+                }
+                let keys = Keys::at(&issuer.jwks)
+                    .map_err(|why| format!("the issuer `{}`: {why}", issuer.issuer))?;
+                Ok((issuer, keys))
+            })
             .collect::<Result<_, _>>()?;
         Ok(Self {
             trusted,

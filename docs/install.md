@@ -22,7 +22,7 @@ Each command names the version because it is a pre-release. crates.io and PyPI e
 munus serve --data <dir>
 ```
 
-It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode is refused at every start, until a later version builds the identity it needs. Its first line, `server.ready`, gives the address, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` or `SIGTERM` (Ctrl-C) stops it.
+It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by an issuer's token alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` or `SIGTERM` (Ctrl-C) stops it.
 
 `<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests. Each of these is a setting, which a TOML file that `--config` names and a `MUNUS_*` variable can also give: [settings](settings.md) lists them, and `munus config check` and `munus config show` check them and show where each came from, with no server.
 

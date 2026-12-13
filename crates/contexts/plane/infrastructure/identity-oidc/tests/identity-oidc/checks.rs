@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity::{Check, Unidentified};
-use munus_identity_oidc::LEEWAY;
+use munus_identity_oidc::{LEEWAY, Oidc};
 use serde_json::json;
 
 use crate::fixture::{Adapter, CLUSTER, Fixture, START, Signer, principal, signed};
@@ -399,4 +399,62 @@ fn no_refusal_and_no_debug_holds_a_token() {
             assert!(!said.contains(part), "{said}");
         }
     }
+}
+
+/// A key counts for its own issuer alone: a token naming one issuer is never checked by another's
+/// key, even one the adapter holds.
+///
+/// Scenario: an adapter over the platform's issuer and the cluster's; the cluster's token taken,
+/// so its keys are held; then a token of the platform's claims whose header names the cluster's
+/// key and RS256, signed by that key.
+///
+/// Expected behavior:
+/// - the cluster's token names its principal;
+/// - the crossed token is refused `key`: the platform's keys hold no such key.
+#[test]
+fn a_key_counts_for_its_own_issuer_alone() {
+    let (platform, cluster) = (Fixture::platform(), Fixture::cluster());
+    let adapter = Adapter::over(&[&platform, &cluster]);
+    let crossed = signed(
+        &cluster.signer,
+        &json!({ "alg": "RS256", "kid": cluster.kid }),
+        &platform.claims("operator:7"),
+    );
+
+    assert_eq!(
+        adapter.identify(&cluster.token("system:serviceaccount:runtime:registrar")),
+        Ok(principal("eks:system:serviceaccount:runtime:registrar"))
+    );
+    assert_eq!(adapter.identify(&crossed), refused(Check::Key));
+}
+
+/// The adapter refuses a prefix that the settings would, naming the issuer, so that no prefix
+/// reads `<prefix>:<sub>` two ways.
+///
+/// Scenario: the platform's issuer given to a new adapter with each prefix: `CS`, `c:s`, none,
+/// `-cs`, and 33 letters; then with `cs-2`.
+///
+/// Expected behavior:
+/// - each of the first five is refused, the words naming `reveal-platform` and its prefix;
+/// - `cs-2` is taken.
+#[test]
+fn the_adapter_refuses_a_prefix_the_settings_refuse() {
+    let platform = Fixture::platform();
+    let made = |prefix: &str| {
+        let mut issuer = platform.issuer.clone();
+        issuer.prefix = prefix.to_owned();
+        Oidc::new(vec![issuer], Box::new(|| START))
+    };
+    let long = "c".repeat(33);
+
+    for prefix in ["CS", "c:s", "", "-cs", long.as_str()] {
+        let Err(said) = made(prefix) else {
+            panic!("{prefix}");
+        };
+        assert!(
+            said.contains("`reveal-platform`") && said.contains(&format!("`{prefix}`")),
+            "{said}"
+        );
+    }
+    assert!(made("cs-2").is_ok());
 }

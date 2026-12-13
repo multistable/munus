@@ -24,7 +24,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "description": "The principal who owns the space.",
+      "description": "The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`.",
       "default": "owner"
     },
     "clock": {

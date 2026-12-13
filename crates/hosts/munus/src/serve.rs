@@ -206,7 +206,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
         (&space, &repeats),
     );
     let clock = held.map_or(Clock::System, Clock::Held);
-    let identity = identified(start.identity()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+    let identity = identified(start.identity()).map_err(Error::Unidentified)?;
     let mode = match start.mode() {
         Moded::Development => Mode::Development,
         Moded::Production => Mode::Production,
@@ -248,16 +248,13 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
     }
 }
 
-/// Returns why a start did not come to listen where its bind failed as `kind` says: another
-/// program at the port, which another port clears; or a refusal of the system's own, which no port
-/// named is sure to clear.
 /// Returns the identity seam's adapter that `identity` names: development's, over its token; or
 /// the OIDC adapter over its issuers, on the system's clock.
 ///
 /// # Errors
 ///
-/// The adapter's words where it cannot be made: an address of keys it cannot read, which the
-/// settings' check has refused before, or a client it could not make.
+/// The OIDC adapter's words, naming the issuer and why, where it cannot be made: a prefix or an
+/// address of keys that the settings' check has refused before, or a client it could not make.
 fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String> {
     Ok(match identity {
         Identity::Development(token) => Arc::new(Development::new(token.as_str())),
@@ -275,6 +272,9 @@ fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String>
     })
 }
 
+/// Returns why a start did not come to listen where its bind failed as `kind` says: another
+/// program at the port, which another port clears; or a refusal of the system's own, which no port
+/// named is sure to clear.
 fn unlistened(kind: ErrorKind) -> Unstarted {
     if kind == ErrorKind::AddrInUse {
         Unstarted::Taken

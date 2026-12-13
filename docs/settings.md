@@ -15,9 +15,9 @@ The file is read strictly: a key that no setting names, or a value of another ki
 - development listens on `127.0.0.1` alone;
 - a store in a directory names it, and a store in memory names none;
 - production takes no held clock, no store in memory, and no development identity: its identity is `oidc`;
-- `oidc` names its issuers, and development's identity names none; no two issuers share a prefix or an `iss`; and each issuer's keys are read over `https`, or `http` on `127.0.0.1` or `localhost`.
+- `oidc` names its issuers, and development's identity names none; no two issuers share a prefix or an `iss`; each issuer's keys are read over `https`, or `http` on `127.0.0.1` or `localhost`; and with `oidc` the owner is a principal an issuer's token names, `<prefix>:<sub>`.
 
-With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
+With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. The keys are read through no proxy, whatever the environment says. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
 
 Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
 
@@ -27,7 +27,7 @@ Each refusal is `settings_refused`, which names the setting, where its value cam
 | `listen.address` | an IPv4 address, as `127.0.0.1` | `127.0.0.1` | `0.0.0.0` | `MUNUS_LISTEN_ADDRESS` | none | The IPv4 address the server listens on. Development listens on `127.0.0.1` alone, which no other machine reaches. |
 | `listen.port` | an integer from 0 to 65535 | `7117` | none | `MUNUS_LISTEN_PORT` | `--port` | The port the server listens on; `0` lets the system choose one, which `server.ready` gives. |
 | `space` | a text of 1 to 128 characters | `dev` | none | `MUNUS_SPACE` | `--space` | The one space served. |
-| `owner` | a text of 1 to 128 characters | `owner` | none | `MUNUS_OWNER` | `--owner` | The principal who owns the space. |
+| `owner` | a text of 1 to 128 characters | `owner` | none | `MUNUS_OWNER` | `--owner` | The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`. |
 | `clock` | one of `system`, `held` | `system` | none | `MUNUS_CLOCK` | `--clock` | What the server takes its time from: the system's clock, or `held`, one that only a call moves, which development alone allows. |
 | `store.kind` | one of `memory`, `directory` | `memory` | none | `MUNUS_STORE_KIND` | `--data` gives `directory` | Where what is served is kept: in `memory`, lost at a stop, which development alone allows; or in the `directory` that `store.data` names. The line's `--data` sets it to `directory`. |
 | `store.data` | a path of 1 to 4096 characters | none | none | `MUNUS_STORE_DATA` | `--data` | The directory that keeps the store and the development token, made when it is missing; named where `store.kind` is `directory`, and only there. |
@@ -53,10 +53,11 @@ kind = "memory"
 kind = "development"
 ```
 
-A file of production, trusting two issuers, one whose `iss` is no address:
+A file of production, trusting two issuers, one whose `iss` is no address, its owner a principal that the first's tokens name:
 
 ```toml
 mode = "production"
+owner = "app:operator:7"
 
 [store]
 kind = "directory"
