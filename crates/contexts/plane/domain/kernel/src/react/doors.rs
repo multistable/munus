@@ -12,19 +12,18 @@
 //! live door that serves its seat: recorded here, before any call is made (rule 1); never at a
 //! key that has a hand outstanding, nor past the hands the door has at once, nor where the door
 //! said `gone` at the key, nor before the key's next attempt is due (rules 2, 4 and 9). A task
-//! that cannot be handed yet stays due. Where several live doors serve a seat, a pool, the pass
-//! stops as not built, and so it does at a door that pushes.
+//! that cannot be handed yet stays due. A task several live doors serve, a pool's, one at a door
+//! that pushes, and a hand at a door covering no seat with a head are held: none is built.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::admit::due::Fallen;
 use crate::admit::entry::{derived, reaction, repeated};
 use crate::admit::task::Order;
 use crate::doors::reply::status;
 use crate::saying::task;
 use crate::seats::door::{self, Next};
-use crate::shape::ask::{NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding};
 use crate::shape::ledger::{Bookmark, Digest, Entry, Fact, Id, Name, Outcome, Time};
@@ -69,6 +68,8 @@ pub struct Rung {
     /// Each door whose hands it moved, or that it looked to hand at, by its registration, in the
     /// order it first did: what waits under each falls due again by what it now holds.
     touched: Vec<Id>,
+    /// Each fact it held at what is not built, in order.
+    held: Vec<Held>,
 }
 
 impl Rung {
@@ -86,6 +87,7 @@ impl Rung {
             tasks: Vec::new(),
             served: Vec::new(),
             touched: Vec::new(),
+            held: Vec::new(),
         }
     }
 
@@ -180,6 +182,20 @@ impl Rung {
             .collect()
     }
 
+    /// Returns each fact it held, in order.
+    #[must_use]
+    pub fn held(&self) -> Vec<Held> {
+        self.held.clone()
+    }
+
+    /// Holds the fact `fact` at what is not built, in `words`.
+    fn hold(&mut self, fact: &Id, words: &'static str) {
+        self.held.push(Held {
+            fact: fact.clone(),
+            words,
+        });
+    }
+
     /// Returns each task it moved, as a fact.
     #[must_use]
     pub fn facts(&self) -> Vec<Fact> {
@@ -266,7 +282,8 @@ pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
 /// out, in the order of the hands, the plane's `hand` stating `unknown`,
 /// due at the time by which a reply counted, then its door's `change status` to `unreached` where
 /// it was reached; and the hand ended unanswered at its key, which its key's next attempt waits on
-/// (§8.4, rules 2, 8 and 9). What waits under the door falls due again by it (`waiting`).
+/// (§8.4, rules 2, 8 and 9). What waits under the door falls due again by it (`waiting`). A hand
+/// at a door whose registration covers no seat with a head is held by its task, unrecorded.
 ///
 /// # Errors
 ///
@@ -285,16 +302,28 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     }
     lapsed.sort_by_key(|(_, hand)| hand.at);
     for (registration, hand) in lapsed {
-        rung.record(|at, now| unknown(&hand, at, now));
         let mut hands = rung.hands.get(&registration).cloned().unwrap_or_default();
+        let told = if hands.unreached {
+            None
+        } else {
+            match unreached(&registration, round) {
+                Ok(told) => Some(told),
+                Err(Stop::NotBuilt(NotBuilt(words))) => {
+                    rung.hold(&hand.task, words);
+                    continue;
+                }
+                Err(stop) => return Err(stop),
+            }
+        };
+        rung.record(|at, now| unknown(&hand, at, now));
         hands
             .outstanding
             .retain(|outstanding| outstanding.id != hand.id);
-        if !hands.unreached {
+        if let Some(told) = told {
             hands.unreached = true;
             hands.changes = hands.changes.saturating_add(1);
             rung.record(|at, now| status(&registration, "unreached", &hands, at, now));
-            rung.served.push(unreached(&registration, round)?);
+            rung.served.push(told);
         }
         rung.put(&registration, hands);
         let ended = door::ended(&hand, hand.counts_until, None);
@@ -309,12 +338,12 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
 /// plane's `hand` stating that door's registrant (§8.4, rules 1, 2, 4 and 9); the task, counted as
 /// handed there; and the hand outstanding at its door; at most [`HANDS`] of them, the rest left due
 /// for the next pass. Each door it looks at is touched, so that what waits under it then falls due
-/// as that door can next hand it (`waiting`).
+/// as that door can next hand it (`waiting`). A task several live doors serve, a pool's, and one
+/// at a door that pushes, are held, and nothing is recorded of them.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a task that
-/// several live doors serve, and for a door that pushes.
+/// [`Stop::Ask`] where an answer it rests on is not known.
 pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     let now = rung.now;
     let mut recorded = 0;
@@ -327,8 +356,14 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
             continue;
         }
         let seat = task::to(&found).clone();
-        let Some((door, principal)) = serving(&seat, round)? else {
-            continue;
+        let (door, principal) = match serving(&seat, round) {
+            Ok(Some(serving)) => serving,
+            Ok(None) => continue,
+            Err(Stop::NotBuilt(NotBuilt(words))) => {
+                rung.hold(task::id(&found), words);
+                continue;
+            }
+            Err(stop) => return Err(stop),
         };
         let registration = door.registration.clone();
         rung.touch(&registration);
@@ -341,9 +376,6 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
             Next::Again { n, at: _ } => n,
             Next::First | Next::Never => 1,
         };
-        if door.carries == Carries::Push {
-            return Err(Stop::NotBuilt(NotBuilt(PUSH)));
-        }
         let mut moved = found.clone();
         let handing = &mut task::parts_mut(&mut moved).1.hands;
         let count = counted(&mut handing.counts, &principal);
@@ -375,7 +407,7 @@ pub fn handed(owed: &[(Task, usize)], mut rung: Rung, round: &mut Round<'_>) -> 
 /// # Errors
 ///
 /// [`Stop::Ask`] where the holders of the seat or a door is not known; [`Stop::NotBuilt`] where
-/// several live doors serve it, a pool.
+/// several live doors serve it, a pool, or the one that does pushes.
 fn serving(seat: &Seat, round: &mut Round<'_>) -> Result<Option<(Door, Principal)>, Stop> {
     let holders = round.need::<kind::Holders>(seat.clone())?;
     let mut serving: Vec<(Door, Principal)> = Vec::new();
@@ -386,19 +418,10 @@ fn serving(seat: &Seat, round: &mut Round<'_>) -> Result<Option<(Door, Principal
     }
     match serving.as_slice() {
         [] => Ok(None),
+        [one] if one.0.carries == Carries::Push => Err(Stop::NotBuilt(NotBuilt(PUSH))),
         [one] => Ok(Some(one.clone())),
         [_, _, ..] => Err(Stop::NotBuilt(NotBuilt(POOL))),
     }
-}
-
-/// Returns the task `id` as the steps before this one left it, where they moved it: a hold's end
-/// returned it, or its deadline closed it.
-pub(super) fn stepped<'f>(fallen: &'f Fallen, id: &Id) -> Option<&'f Task> {
-    let expired = (fallen.expired.iter())
-        .rev()
-        .filter_map(task::of)
-        .find(|found| task::id(found) == id);
-    expired.or_else(|| fallen.task(id))
 }
 
 /// Returns the `unreached` served to the head of the seat of `registration`, whose door an

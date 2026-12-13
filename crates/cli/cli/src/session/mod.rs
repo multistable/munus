@@ -64,8 +64,9 @@ impl From<wire::Error> for Stopped {
 }
 
 /// Returns what the leaf at `path` ran to with `args`: its result, with `next` as what may follow;
-/// or its refusal, with its arguments and what may follow it ([`following`]); or the fault that
-/// stopped it.
+/// or its refusal, with its arguments and what may follow it ([`following`]), and nothing after
+/// `superseded`, so that a replaced runtime is offered no way back, not even the help that says
+/// how a replica joins (§3.3); or the fault that stopped it.
 pub(crate) fn ran(
     path: &str,
     args: serde_json::Map<String, serde_json::Value>,
@@ -74,6 +75,11 @@ pub(crate) fn ran(
 ) -> Ran {
     match came {
         Ok(result) => Ok((Outcome::Result { args, result }, next)),
+        Err(Stopped::Refused(refusal))
+            if refusal.reason() == &wire::Open::Known(Reason::Superseded) =>
+        {
+            Ok(crate::answer::followed(Some(args), *refusal, Vec::new()))
+        }
         Err(Stopped::Refused(refusal)) => match following(&refusal)? {
             Some(next) => Ok(crate::answer::followed(Some(args), *refusal, vec![next])),
             None => crate::answer::helped(path, Some(args), *refusal),

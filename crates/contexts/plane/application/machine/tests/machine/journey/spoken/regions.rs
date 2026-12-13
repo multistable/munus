@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A registration of a prefix over the wire (§3.1; §3.3; §3.4): a role whose seats match by
+//! prefix and whose holds have no lease, a runtime's one registration covering every key under
+//! its seat, its door ringing a task at any of them, before it opened and after; a replica that
+//! presents the live incarnation, which it reads from its registration, joining it; and a new
+//! start fencing the former.
+
+use kernel::seats::door::Replying;
+use kernel::shape::hand::Reply;
+use kernel::shape::ledger::Id;
+use munus_machine::{Acted, Failed};
+use wire::{MadeAs, Read, Seen, Text, Thing};
+
+use super::signals::signalled;
+use super::spoken;
+use crate::space::{World, answered, lines};
+
+/// The owner's rule of `prebind`: any principal eligible, no lease, matched by prefix, a key's.
+const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["prebind",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
+
+/// The owner's rule of `agent`: any principal eligible, a key's.
+const AGENT: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
+
+/// Ana's registration of `agent/ana`.
+const ANA: &str = r#"{"id":"a1","act":"take","as":{"seat":"agent/ana"},"declared":["agent/ana"]}"#;
+
+/// The runtime's take of `prebind/deals` under the id `id`, presenting `incarnation` where given.
+fn take(id: &str, incarnation: Option<&str>) -> String {
+    let presented =
+        incarnation.map_or_else(String::new, |at| format!(r#",["incarnation","{at}"]"#));
+    format!(
+        r#"{{"id":"{id}","act":"take","as":{{"seat":"prebind/deals"}},"declared":["prebind/deals"{presented}]}}"#
+    )
+}
+
+/// Ana's send to `prebind/deals/<key>` under the id `id`.
+fn send(id: &str, key: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/ana"}},"declared":["prebind/deals/{key}"],"content":"{key}"}}"#
+    )
+}
+
+/// The fact the act `line`, made by `by`, opened or holds; it must land.
+fn opened(world: &World, by: &str, line: &str) -> String {
+    match spoken(world, by, line) {
+        Ok(Acted::Receipt(receipt)) => receipt.opened[0].fact.as_str().to_owned(),
+        other => panic!("{line}: {other:?}"),
+    }
+}
+
+/// A space where the owner declared `prebind` and `agent`, and ana registered.
+fn declared(name: &str) -> World {
+    let world = World::new(name, lines());
+    for (by, line) in [("owner", RULE), ("owner", AGENT), ("ana", ANA)] {
+        opened_or_ruled(&world, by, line);
+    }
+    world
+}
+
+/// Makes the act `line` by `by`, which must land.
+fn opened_or_ruled(world: &World, by: &str, line: &str) {
+    let came = spoken(world, by, line);
+    assert!(matches!(came, Ok(Acted::Receipt(_))), "{line}: {came:?}");
+}
+
+/// What the runtime sees of the hold `hold`, read as `prebind/deals`.
+fn seen(world: &World, hold: &str) -> Result<Option<Seen>, Failed> {
+    seen_by(world, ("runtime", "prebind/deals"), hold)
+}
+
+/// What `who`, reading as `seat`, sees of the hold `hold`.
+fn seen_by(world: &World, (who, seat): (&str, &str), hold: &str) -> Result<Option<Seen>, Failed> {
+    let read = Read::new(
+        MadeAs::Seat(Text::new(seat).unwrap()),
+        Thing::Hold(Text::new(hold).unwrap()),
+    );
+    answered(world.machine.viewed(&Text::new(who).unwrap(), &read))
+}
+
+/// The tasks each pass of the courier at 0 rings, pass after pass, until one rings nothing.
+fn rung(world: &World) -> Vec<String> {
+    world.at(0);
+    let mut rung = Vec::new();
+    for _ in 0..8 {
+        let pass = world.react().unwrap();
+        let bells = pass.bells();
+        if bells.is_empty() {
+            return rung;
+        }
+        rung.extend(bells.into_iter().map(|bell| bell.task.0));
+    }
+    panic!("no pass rang nothing in 8 passes")
+}
+
+/// One registration of a prefix, taken over the wire, covers every key under its seat: its door
+/// rings a task sent to a key under it before the door opened, and one sent after; and its
+/// runtime reads it as a hold of the prefix, live, at its first incarnation.
+///
+/// Scenario: in a space where the owner declared `prebind`, whose seats match by prefix and whose
+/// holds have no lease, and `agent`, and ana registered: the runtime takes `prebind/deals`; ana
+/// sends a task to `prebind/deals/deal-1`; the runtime opens its door over the wire, one hand at
+/// once; the courier passes; the door takes the task it rang; ana sends a task to
+/// `prebind/deals/deal-2`; the courier passes again (§3.1, §3.4, §8.4).
+///
+/// Expected behavior:
+/// - the take opens one hold, which the runtime reads as `prebind/deals`, a prefix, live, at
+///   incarnation 1;
+/// - the passes ring `task-1`, then `task-2`, at the runtime's door.
+#[test]
+fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
+    let world = declared("regions-rung");
+    let hold = opened(&world, "runtime", &take("r1", None));
+    let before = opened(&world, "ana", &send("a2", "deal-1"));
+    let door =
+        format!(r#"{{"door":{{"registration":"{hold}","url":"http://door.example/bell"}}}}"#);
+    let opened_door = signalled(&world, "runtime", &door);
+    let first = rung(&world);
+    let replying = Replying {
+        door: Id(hold.clone()),
+        task: Id(before.clone()),
+        answer: Some(Reply::Taken),
+    };
+    let taken = answered(world.machine.reply(&replying));
+    let after = opened(&world, "ana", &send("a3", "deal-2"));
+    let second = rung(&world);
+    let read = seen(&world, &hold);
+
+    assert!(opened_door.is_ok(), "{opened_door:?}");
+    assert!(taken.is_ok(), "{taken:?}");
+    assert_eq!((first, second), (vec![before], vec![after]));
+    let Ok(Some(Seen::Hold(seen_hold))) = read else {
+        panic!("{read:?}");
+    };
+    assert_eq!(
+        (
+            seen_hold.seat.as_str(),
+            seen_hold.prefix,
+            seen_hold.live,
+            seen_hold.incarnation.get()
+        ),
+        ("prebind/deals", true, true, 1)
+    );
+}
+
+/// A replica that presents the live incarnation joins it, and fences nobody; a take that presents
+/// none is a new start, which fences every runtime of the incarnation it replaces; and a take that
+/// presents that older one is refused.
+///
+/// Scenario: in the space above, the runtime takes `prebind/deals`, and reads its hold's
+/// incarnation; a replica takes it presenting that incarnation; another take presents none; then a
+/// take presents the first incarnation again (§3.3, the same principal supersedes itself).
+///
+/// Expected behavior:
+/// - the replica's take lands on the same hold, which still reads incarnation 1;
+/// - the new start lands on the same hold, which then reads incarnation 2;
+/// - the take that presents incarnation 1 is refused, and the hold still reads incarnation 2.
+#[test]
+fn a_replica_joins_the_live_incarnation_and_a_new_start_fences_the_former() {
+    let world = declared("regions-replica");
+    let incarnation = |hold: &str| match seen(&world, hold) {
+        Ok(Some(Seen::Hold(seen_hold))) => seen_hold.incarnation.get(),
+        other => panic!("{other:?}"),
+    };
+    let hold = opened(&world, "runtime", &take("r1", None));
+    let live = incarnation(&hold).to_string();
+
+    let replica = opened(&world, "runtime", &take("r2", Some(&live)));
+    let joined = incarnation(&hold);
+    let anew = opened(&world, "runtime", &take("r3", None));
+    let started = incarnation(&hold);
+    let former = spoken(&world, "runtime", &take("r4", Some(&live)));
+
+    assert_eq!(
+        (replica.as_str(), anew.as_str()),
+        (hold.as_str(), hold.as_str())
+    );
+    assert_eq!((joined, started), (1, 2));
+    assert!(matches!(former, Ok(Acted::Refused { .. })), "{former:?}");
+    assert_eq!(incarnation(&hold), 2);
+}
+
+/// A release of a registration of a prefix stops as not built, and writes nothing: the machine
+/// reads no tasks in hand under a hold of more seats than one, which its end returns to their
+/// seats.
+///
+/// Scenario: in the space above, the runtime takes `prebind/deals`, then releases it (§3.3,
+/// rule 4).
+///
+/// Expected behavior:
+/// - the release stops as not built, naming the question the machine does not answer, `Sourced`;
+/// - the hold still reads live.
+#[test]
+fn a_release_of_a_registration_of_a_prefix_is_not_built() {
+    let world = declared("regions-released");
+    let hold = opened(&world, "runtime", &take("r1", None));
+    let release = format!(
+        r#"{{"id":"r2","act":"release","as":{{"seat":"prebind/deals"}},"declared":[["hold","{hold}"]]}}"#
+    );
+
+    let released = spoken(&world, "runtime", &release);
+
+    assert_eq!(
+        released,
+        Err(Failed::NotBuilt(
+            "the machine answers no question `Sourced`".to_owned()
+        ))
+    );
+    assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+}
+
+/// A hold read by a principal that does not hold it answers as a hold no id names does: nothing,
+/// so that the answer tells nobody which ids exist (§8.3).
+///
+/// Scenario: in the space above, the runtime takes `prebind/deals`; ana, as `agent/ana`, reads
+/// that hold, and then `hold-99`, which names nothing.
+///
+/// Expected behavior:
+/// - both reads answer nothing, the same answer.
+#[test]
+fn a_hold_read_by_one_that_does_not_hold_it_answers_as_an_unknown_id() {
+    let world = declared("regions-unseen");
+    let hold = opened(&world, "runtime", &take("r1", None));
+
+    let not_held = seen_by(&world, ("ana", "agent/ana"), &hold);
+    let unknown = seen_by(&world, ("ana", "agent/ana"), "hold-99");
+
+    assert_eq!(not_held, Ok(None));
+    assert_eq!(not_held, unknown);
+}

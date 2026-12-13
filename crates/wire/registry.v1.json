@@ -310,8 +310,8 @@
     {
       "name": "port_taken",
       "code": "generic",
-      "message": "The server could not listen at the port that its start names on `127.0.0.1`.",
-      "causes": "Another program listens at that port on `127.0.0.1`, another `munus serve` among them, as at 7117 when no `--port` is given.",
+      "message": "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
+      "causes": "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given.",
       "fix": "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.",
       "details": {}
     },
@@ -425,7 +425,7 @@
       "name": "settings_refused",
       "code": "generic",
       "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
-      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; or `doors.token` names a file this server cannot read, or one that holds no token.",
+      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; or `doors.token` names a file this server cannot read, or one that holds no token.",
       "fix": "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.",
       "details": {
         "setting": "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",
@@ -443,6 +443,34 @@
         "url": "The URL the door names, as it came.",
         "why": "Why no bell is ever rung there, in the server's words."
       }
+    },
+    {
+      "name": "token_refused",
+      "code": "unauthenticated",
+      "message": "The server did not take the call's token as one that an issuer it trusts made for it.",
+      "causes": "The call carries no `Bearer` token, or one that is no JWS (`form`); its header names another algorithm than RS256 and ES256, or its `kid` names a key of the other kind (`algorithm`); its claims lack `iss`, `sub`, `aud`, `exp` or `iat` (`claims`); its `iss` names no issuer of the server's settings (`issuer`), or its `kid` no key that the issuer publishes, or one it began to publish within the last minute, since the server reads an issuer's keys at most once a minute (`key`); its signature is not that key's (`signature`); its `aud` is not the audience the settings require of that issuer (`audience`); it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds (`expired`, `early`, `issued`); or the call states another principal in `munus-principal` than its token's (`principal`).",
+      "fix": "Make the call again with a new token from a trusted issuer, for the audience its settings name, as `authorization: Bearer <token>`, stating no other principal; where `check` is `key`, wait a minute first: keys are read once a minute.",
+      "details": {
+        "check": "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued` or `principal`."
+      }
+    },
+    {
+      "name": "keys_unavailable",
+      "code": "transient",
+      "message": "The keys of the token's issuer could not be read, so the server could not check the call's token.",
+      "causes": "The address that the server's settings pin for the issuer's keys did not answer within five seconds, answered another status than 200 or a redirect, or gave no key set of at most 64 KiB; and the server has read no keys there since it started, or the last it read are an hour old. It reads them again at most once a minute.",
+      "fix": "Make the same call again after a minute, unchanged; if it is refused again, tell the person who runs the server that it cannot read the keys of the issuer that `issuer` names.",
+      "details": {
+        "issuer": "The `iss` of the issuer whose keys could not be read, as the server's settings name it."
+      }
+    },
+    {
+      "name": "superseded",
+      "code": "refused",
+      "message": "The take presents an incarnation of its registration that a new start has replaced.",
+      "causes": "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).",
+      "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+      "details": {}
     },
     {
       "name": "store_untrusted",

@@ -229,6 +229,9 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoPower => Some(Refusal::no_power()),
             Reason::SettingsRefused => Some(Refusal::settings_refused(&one, &one, &one)),
             Reason::DoorUnreachable => Some(Refusal::door_unreachable(&one, &one)),
+            Reason::TokenRefused => Some(Refusal::token_refused(&one)),
+            Reason::KeysUnavailable => Some(Refusal::keys_unavailable(&one)),
+            Reason::Superseded => Some(Refusal::superseded()),
             Reason::StoreUntrusted => Some(Refusal::store_untrusted(&one)),
             _ => None,
         };

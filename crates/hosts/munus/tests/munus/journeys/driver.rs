@@ -310,7 +310,11 @@ impl Driver for InProcess {
     fn courier(&mut self) -> Answer<()> {
         match self.opened() {
             Ok(opened) => match answered(opened.machine.react()) {
-                Ok(Pass::Quiet | Pass::Landed { .. }) => Answer::Done(()),
+                Ok(pass) if !pass.held().is_empty() => {
+                    let words = pass.held().first().map(|held| held.words);
+                    Answer::NotBuilt(format!("the courier held: {}", words.unwrap_or_default()))
+                }
+                Ok(Pass::Quiet | Pass::Held(_) | Pass::Landed { .. }) => Answer::Done(()),
                 Err(failed) => self::failed(failed),
             },
             Err(answer) => answer,

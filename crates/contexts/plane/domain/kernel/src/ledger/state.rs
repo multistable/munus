@@ -260,7 +260,8 @@ pub fn stated(mut state: State, facts: &[Fact]) -> State {
 
 /// Returns the id a fact is kept under among the facts of a state, where it is kept there: a
 /// role, an offer and a clause are kept by their own keys, and fall due at no time.
-fn id(fact: &Fact) -> Option<&Id> {
+#[must_use]
+pub fn id(fact: &Fact) -> Option<&Id> {
     match fact {
         Fact::Hold(hold) => Some(held(hold)),
         Fact::Message(message) => Some(&message.id),

@@ -683,6 +683,39 @@ result:
               if:
                 properties:
                   reason:
+                    const: token_refused
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: unauthenticated
+            -
+              if:
+                properties:
+                  reason:
+                    const: keys_unavailable
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: transient
+            -
+              if:
+                properties:
+                  reason:
+                    const: superseded
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
                     const: store_untrusted
                 required:
                   - reason
@@ -854,7 +887,7 @@ result:
             -
               type: string
               const: port_taken
-              description: The server could not listen at the port that its start names on `127.0.0.1`.
+              description: The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
             -
               type: string
               const: data_unusable
@@ -911,6 +944,18 @@ result:
               type: string
               const: door_unreachable
               description: The door names a URL at which the plane never rings a bell.
+            -
+              type: string
+              const: token_refused
+              description: The server did not take the call's token as one that an issuer it trusts made for it.
+            -
+              type: string
+              const: keys_unavailable
+              description: The keys of the token's issuer could not be read, so the server could not check the call's token.
+            -
+              type: string
+              const: superseded
+              description: The take presents an incarnation of its registration that a new start has replaced.
             -
               type: string
               const: store_untrusted
@@ -1613,6 +1658,47 @@ result:
                     required:
                       - url
                       - why
+            -
+              if:
+                properties:
+                  name:
+                    const: token_refused
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: unauthenticated
+                  details:
+                    required:
+                      - check
+            -
+              if:
+                properties:
+                  name:
+                    const: keys_unavailable
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: transient
+                  details:
+                    required:
+                      - issuer
+            -
+              if:
+                properties:
+                  name:
+                    const: superseded
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
             -
               if:
                 properties:

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus rule", "munus register", "munus read", "munus-wire", "act.v2", "read.v1", "seen.v1", "registry.v1"]
+text = "A runtime registers one region over many keys through the wire: a `rule` states `lease`, which is `none`, and `match`, `exact` or `prefix`, so that a take of `<role>/<key>` under a role matched by prefix covers that seat and every seat under it, and its door is rung a task sent to any of them; a `take` of a seat may present `incarnation`, as a replica joins the live registration; a read names a `hold` its reader holds, and sees its seat, whether it covers a prefix, whether it is live and its incarnation; and a take that presents an incarnation a new start replaced is refused with the new reason `superseded`. `munus rule` gains `--lease` and `--match`, `munus register` gains `--incarnation`, and `munus read` reads `hold <id>`."

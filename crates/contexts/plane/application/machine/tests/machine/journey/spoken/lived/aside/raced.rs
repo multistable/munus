@@ -128,15 +128,37 @@ impl Run {
     }
 }
 
+/// Which half of a pull's windows a test lands a step in: the first half of its reads, or the
+/// rest of them and its commit, so that each test takes about half the time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Half {
+    /// The first half of the windows.
+    First,
+    /// The rest, the commit the last.
+    Second,
+}
+
+/// Returns the halves of `windows`, a pull's windows in their order: the first takes half of them,
+/// rounded down, and the second the rest, so that each window is in one half alone.
+fn halves(windows: &[Point]) -> (&[Point], &[Point]) {
+    windows.split_at(windows.len() / 2)
+}
+
 /// What an undisturbed pull of both tasks at the time `at` shows, and each run with `landing`
-/// landing in a window of its own: before each of the reads that pull makes, then before its
-/// commit, the last.
-fn raced(landing: Landing, at: u64) -> (Vec<String>, Vec<Run>) {
+/// landing in a window of its own of `half`, from all of them: before each of the reads that pull
+/// makes, then before its commit, the last.
+fn raced(landing: Landing, at: u64, half: Half) -> (Vec<String>, Vec<Run>) {
     let quiet = three_died(&format!("raced-quiet-{landing:?}"), at);
     let before = quiet.machine.store().reads();
     let undisturbed = shown_by(&signalled(&quiet, "bo", &fourth()));
     let reads = quiet.machine.store().reads() - before;
-    let runs = ((0..reads).map(Point::Read).chain([Point::Commit]))
+    let windows: Vec<Point> = ((0..reads).map(Point::Read).chain([Point::Commit])).collect();
+    let (first, second) = halves(&windows);
+    let chosen = match half {
+        Half::First => first,
+        Half::Second => second,
+    };
+    let runs = (chosen.iter().copied())
         .map(|window| {
             let place = format!("raced-{landing:?}-{window:?}");
             let world = three_died(&place, at);
@@ -171,15 +193,42 @@ fn refused_at_the_commit(runs: &[Run]) -> bool {
         .is_some_and(|run| run.window == Point::Commit && run.shown.is_empty())
 }
 
-/// Wherever its sender's cancel of the task at the line lands while the pull is made, the pull's
-/// answer and the turn it keeps agree, and the showings counted follow the answer.
+/// Wherever its sender's cancel of the task at the line lands in the first half of the pull's
+/// windows, the pull's answer and the turn it keeps agree, and the showings counted follow the
+/// answer.
 ///
 /// Holds `shown-before-done` and `nothing-lost`.
 ///
 /// Scenario: through the wire, two of bo's sessions in a row die showing `task-1`, and his third
 /// session dies showing `task-1` and `task-2`. His fourth pulls both into `fourth`, and ana's
-/// `cancel` of `task-1` lands, through another machine, before one of that pull's reads, or
-/// before its commit. Then his fourth session dies too.
+/// `cancel` of `task-1` lands, through another machine, before one of the first half of that
+/// pull's reads. Then his fourth session dies too.
+///
+/// Expected behavior:
+/// - where nothing lands, the pull shows `task-2`;
+/// - the half holds a window;
+/// - wherever it lands, `task-1` reads `closed` after the pull;
+/// - the tasks the pull's answer shows are the tasks its turn `fourth` keeps: `task-2`, or none
+///   where the pull is refused `not_held`;
+/// - once the fourth session has died, `task-2` counts one showing more than the third session's
+///   where the answer showed it, and none more where it did not.
+#[test]
+fn the_answer_and_the_turn_agree_wherever_a_cancel_lands_in_the_first_half() {
+    let (undisturbed, runs) = raced(Landing::Cancel, 0, Half::First);
+
+    assert_eq!(undisturbed, ["task-2"]);
+    assert!(!runs.is_empty());
+    assert_eq!(disagreeing(&runs), Vec::<&str>::new());
+}
+
+/// Wherever its sender's cancel of the task at the line lands in the second half of the pull's
+/// windows, the pull's answer and the turn it keeps agree, and the showings counted follow the
+/// answer.
+///
+/// Holds `shown-before-done` and `nothing-lost`.
+///
+/// Scenario: as in the first half, ana's `cancel` of `task-1` landing before one of the rest of
+/// that pull's reads, or before its commit.
 ///
 /// Expected behavior:
 /// - where nothing lands, the pull shows `task-2`;
@@ -191,22 +240,49 @@ fn refused_at_the_commit(runs: &[Run]) -> bool {
 /// - landing before the pull's commit, after it was decided, the cancel moves the pull, which is
 ///   refused `not_held` and keeps no turn.
 #[test]
-fn the_answer_and_the_turn_kept_agree_wherever_a_cancel_of_the_task_at_the_line_lands() {
-    let (undisturbed, runs) = raced(Landing::Cancel, 0);
+fn the_answer_and_the_turn_agree_wherever_a_cancel_lands_in_the_second_half() {
+    let (undisturbed, runs) = raced(Landing::Cancel, 0, Half::Second);
 
     assert_eq!(undisturbed, ["task-2"]);
     assert_eq!(disagreeing(&runs), Vec::<&str>::new());
     assert!(refused_at_the_commit(&runs));
 }
 
-/// Wherever the courier's pass that ends the task at the line `expired` lands while the pull is
-/// made, the pull's answer and the turn it keeps agree, and the showings counted follow the
-/// answer.
+/// Wherever the courier's pass that ends the task at the line `expired` lands in the first half of
+/// the pull's windows, the pull's answer and the turn it keeps agree, and the showings counted
+/// follow the answer.
 ///
 /// Holds `shown-before-done` and `nothing-lost`.
 ///
 /// Scenario: as for a cancel, but at the deadline of `task-1`, and in the cancel's place a
-/// courier's pass, through another machine, which ends `task-1` `expired`.
+/// courier's pass, through another machine, which ends `task-1` `expired`, landing before one of
+/// the first half of the pull's reads.
+///
+/// Expected behavior:
+/// - where nothing lands, the pull shows `task-2`;
+/// - the half holds a window;
+/// - wherever it lands, `task-1` reads `closed` after the pull;
+/// - the tasks the pull's answer shows are the tasks its turn `fourth` keeps: `task-2`, or none
+///   where the pull is refused `not_held`;
+/// - once the fourth session has died, `task-2` counts one showing more than the third session's
+///   where the answer showed it, and none more where it did not.
+#[test]
+fn the_answer_and_the_turn_agree_wherever_an_expiry_lands_in_the_first_half() {
+    let (undisturbed, runs) = raced(Landing::Expiry, 7_200, Half::First);
+
+    assert_eq!(undisturbed, ["task-2"]);
+    assert!(!runs.is_empty());
+    assert_eq!(disagreeing(&runs), Vec::<&str>::new());
+}
+
+/// Wherever the courier's pass that ends the task at the line `expired` lands in the second half
+/// of the pull's windows, the pull's answer and the turn it keeps agree, and the showings counted
+/// follow the answer.
+///
+/// Holds `shown-before-done` and `nothing-lost`.
+///
+/// Scenario: as in the first half, the pass landing before one of the rest of the pull's reads, or
+/// before its commit.
 ///
 /// Expected behavior:
 /// - where nothing lands, the pull shows `task-2`;
@@ -218,10 +294,28 @@ fn the_answer_and_the_turn_kept_agree_wherever_a_cancel_of_the_task_at_the_line_
 /// - landing before the pull's commit, the pass moves the pull, which is refused `not_held` and
 ///   keeps no turn.
 #[test]
-fn the_answer_and_the_turn_kept_agree_wherever_the_courier_s_expiry_of_the_task_lands() {
-    let (undisturbed, runs) = raced(Landing::Expiry, 7_200);
+fn the_answer_and_the_turn_agree_wherever_an_expiry_lands_in_the_second_half() {
+    let (undisturbed, runs) = raced(Landing::Expiry, 7_200, Half::Second);
 
     assert_eq!(undisturbed, ["task-2"]);
     assert_eq!(disagreeing(&runs), Vec::<&str>::new());
     assert!(refused_at_the_commit(&runs));
+}
+
+/// The two halves of a pull's windows take each window once, the commit the second's last.
+///
+/// Scenario: the windows of a pull of eleven reads, then its commit, and of one of no read.
+///
+/// Expected behavior:
+/// - the first half holds the first six reads, and the second the rest and the commit;
+/// - with no read, the first half is empty and the second holds the commit.
+#[test]
+fn the_halves_of_a_pull_s_windows_take_each_window_once() {
+    let windows: Vec<Point> = ((0..11).map(Point::Read).chain([Point::Commit])).collect();
+    let (first, second) = halves(&windows);
+    let commit = [Point::Commit];
+
+    assert_eq!([first, second].concat(), windows);
+    assert_eq!((first.len(), second.last()), (6, Some(&Point::Commit)));
+    assert_eq!(halves(&commit), (&[][..], &commit[..]));
 }

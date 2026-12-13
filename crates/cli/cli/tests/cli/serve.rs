@@ -16,7 +16,7 @@ use munus_cli::{Colour, Form, Log, Settings, SystemClock};
 use serde_json::{Map, Value, json};
 use wire::Open;
 
-use crate::census::{census, runs};
+use crate::census::{census_of, runs_of};
 use crate::planted::Failed;
 
 mod files;
@@ -44,8 +44,8 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 
 /// The census runs every line of `serve` and finds nothing.
 ///
-/// Scenario: the census of the program's tree, through the outermost writer, `cli::run`,
-/// read for the leaf `serve`: its two examples within their limit and past it, the first
+/// Scenario: the census of the leaf `serve` of the program's tree alone, which finds of it what
+/// the whole census does, through the outermost writer, `cli::run`: its two examples within their limit and past it, the first
 /// under a value of `MUNUS_OUTPUT` that is not understood, its help, the four lines it
 /// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice, `--data
 /// /dev/null`) and the reader's own refusals made from its declaration.
@@ -56,14 +56,9 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 #[test]
 fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
-    let ran = runs(&tree)
-        .into_iter()
-        .filter(|run| run.leaf == "serve")
-        .count();
-    let found: Vec<_> = census(&tree)
-        .into_iter()
-        .filter(|finding| finding.leaf == "serve")
-        .collect();
+    let serve = |path: &str| path == "serve";
+    let ran = runs_of(&tree, serve).len();
+    let found = census_of(&tree, serve);
     assert!(ran >= 12, "{ran}");
     assert_eq!(found, Vec::new());
     Ok(())

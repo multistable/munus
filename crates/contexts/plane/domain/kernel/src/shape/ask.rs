@@ -27,7 +27,7 @@ use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Time};
 use crate::shape::machine::{Receipt, Refusal};
 use crate::shape::turn::{Served, Turn};
 
-pub use crate::shape::heard::{Heard, Reacted, Replied};
+pub use crate::shape::heard::{Heard, Held, Reacted, Replied};
 
 /// One kind of question: what it names, what answers it, and where the table keeps it.
 pub trait Kind {

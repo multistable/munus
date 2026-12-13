@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kernel::rules::guards::{self, Guard};
-use kernel::shape::ask::{Reacted, Stop, Verdict};
+use kernel::shape::ask::{Held, Reacted, Stop, Verdict};
 use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
@@ -186,7 +186,11 @@ pub enum Admission {
 pub enum Pass {
     /// Nothing had fallen due: nothing was written.
     Quiet,
+    /// What had fallen due was held, each fact at a reaction the kernel has not built: nothing was
+    /// written, and each stays due for the next pass.
+    Held(Vec<Held>),
     /// What had fallen due landed: its step is durable, and this is the space's head after it.
+    /// What it held, where it held anything, is among what the kernel recorded.
     Landed {
         /// The space's head after the step.
         at: Bookmark,
@@ -196,6 +200,17 @@ pub enum Pass {
 }
 
 impl Pass {
+    /// Returns each fact the pass held at a reaction the kernel has not built, in the order it met
+    /// them: left out of what it wrote, each stays due as it stood.
+    #[must_use]
+    pub fn held(&self) -> &[Held] {
+        match self {
+            Self::Quiet => &[],
+            Self::Held(held) => held,
+            Self::Landed { reacted, .. } => &reacted.held,
+        }
+    }
+
     /// Returns the bells the pass leaves its caller to ring: each hand it recorded at a door,
     /// outstanding there, in the order recorded. A hand is recorded, then called (§8.4, rule 1):
     /// only a pass whose step landed has any, so that no door is called for a hand the ledger does

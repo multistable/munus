@@ -2,7 +2,7 @@
   {
     "example": "{}",
     "because": "What is seen holds one key, which names what was read.",
-    "rust": "what is seen holds one key, `task`, `seat`, `head` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `seat`, `head`, `hold` or `nothing`"
   },
   {
     "example": "\"nothing\"",
@@ -67,7 +67,7 @@
   {
     "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true},\"seat\":{\"unattended\":\"0\",\"gated\":\"0\"}}",
     "because": "A read sees one thing, and holds one key.",
-    "rust": "what is seen holds one key, `task`, `seat`, `head` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `seat`, `head`, `hold` or `nothing`"
   },
   {
     "example": "{\"nothing\":null}",

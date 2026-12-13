@@ -3,7 +3,7 @@
 # the kernel of the workspace, and reaches the file system through `std`.
 [package]
 name = "munus-anchor-file"
-description = "The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place."
+description = "The anchor as a file: the store port's anchor in one file outside what a backup restores, written whole."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
 version = "0.0.2"

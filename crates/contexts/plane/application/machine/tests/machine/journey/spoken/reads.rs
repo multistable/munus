@@ -243,10 +243,10 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         in_a_capacity,
         not_built("the machine reads no read from the wire that names a capacity")
     );
-    let no_word = "the wire's `Seen` names a task, a seat or a seat's head; a message and a set are a later version's";
+    let no_word = "the wire's `Seen` names a task, a seat, a seat's head or a hold; a message and a set are a later version's";
     assert_eq!((message, set), (not_built(no_word), not_built(no_word)));
     assert!(
-        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat or a seat's head from the wire, and no other thing")),
+        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head or a hold from the wire, and no other thing")),
         "{budget:?}"
     );
 }

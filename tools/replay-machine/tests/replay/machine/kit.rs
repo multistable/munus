@@ -21,8 +21,10 @@ use replay::replay::{Replayed, vector};
 
 use super::MachineDriver;
 
+mod later;
+
 /// The parts the floor is replayed in.
-const PARTS: usize = 32;
+const PARTS: usize = 48;
 
 /// The file that names each vector of the floor that passes through the machine, from the
 /// workspace's root.
@@ -49,10 +51,16 @@ const MUST_PASS: [&str; 1] = [
 const KNOWN: [(&str, usize, &str); 0] = [];
 
 /// The vectors of the floor too long to replay through the machine within the time a test may
-/// take, each with its steps: the kernel's floor holds them, and the doors' simulation runs their
-/// kind through the machine (`machine/tests/machine/courier/doors.rs`). A vector that grows past
-/// that time joins this list, and one replayed fast enough leaves it.
-const LONG: [(&str, usize); 2] = [
+/// take, each with its steps: the kernel's floor holds them, and the machine's own tests run their
+/// kind through it: the doors' simulation (`machine/tests/machine/courier/doors.rs`), and a seat's
+/// cap with tasks gated past it (`machine/tests/machine/courier/capped.rs`). The share's vector
+/// sends 59 tasks to one seat, which the replayer reads again after each step. A vector that grows
+/// past that time joins this list, and one replayed fast enough leaves it.
+const LONG: [(&str, usize); 3] = [
+    (
+        "test_default_guards__test_a_share_of_a_cap_is_compared_exactly_with_no_rounding",
+        68,
+    ),
     (
         "test_door__test_a_bell_that_nobody_answers_is_charged_to_the_door_and_the_door_rings_again",
         968,
