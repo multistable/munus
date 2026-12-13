@@ -6,9 +6,11 @@ use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
 
 use crate::Error;
 
+mod migrating;
 mod random;
 mod world;
 
+pub use migrating::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use random::{Random, SystemRandom, act_id};
 pub(crate) use random::{digits, drawn, nonce};
 pub use world::{Call, Plane, SystemPlane, Unanswered, World};
@@ -294,9 +296,9 @@ impl Command {
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(&paths[..7], ["describe", "serve", "config check", "config show", "register", "session", "rule"]);
-/// assert_eq!(&paths[7..15], ["send", "answer", "report", "refuse", "release", "cancel", "take", "again"]);
-/// assert_eq!(&paths[15..], ["pull", "attend", "cursor", "read", "wait"]);
+/// assert_eq!(&paths[..8], ["describe", "serve", "config check", "config show", "migrate", "register", "session", "rule"]);
+/// assert_eq!(&paths[8..16], ["send", "answer", "report", "refuse", "release", "cancel", "take", "again"]);
+/// assert_eq!(&paths[16..], ["pull", "attend", "cursor", "read", "wait"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -313,7 +315,7 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 20);
+    /// assert_eq!(again.commands().len(), 21);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]

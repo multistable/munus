@@ -233,6 +233,9 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::KeysUnavailable => Some(Refusal::keys_unavailable(&one)),
             Reason::Superseded => Some(Refusal::superseded()),
             Reason::StoreUntrusted => Some(Refusal::store_untrusted(&one)),
+            Reason::SchemaUnmigrated => Some(Refusal::schema_unmigrated(&one, &one)),
+            Reason::DatabaseRefused => Some(Refusal::database_refused(&one)),
+            Reason::AnchorUnmatched => Some(Refusal::anchor_unmatched(&one, &one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

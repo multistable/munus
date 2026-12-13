@@ -30,8 +30,8 @@ pub struct Kind {
     pub word: &'static str,
     /// What the stage's words call the server.
     pub server: &'static str,
-    /// The crate whose tests need it.
-    pub needs: &'static str,
+    /// The crates whose tests need it: its adapter's, and any other that runs the program on it.
+    pub needs: &'static [&'static str],
     /// The variable that gives those tests its address, which a caller may set instead.
     pub variable: &'static str,
     /// The image's key in [`IMAGES`]: its value is a tag and its digest.
@@ -54,7 +54,11 @@ pub fn started(
     run: &dyn Fn(&str, &str) -> Invocation,
     ready: &dyn Fn(&str) -> Result<String, Outcome>,
 ) -> Result<Server, Outcome> {
-    if !needed(context, scope, kind.needs) {
+    let chosen: Vec<&str> = (kind.needs.iter())
+        .copied()
+        .filter(|name| needed(context, scope, name))
+        .collect();
+    if chosen.is_empty() {
         return Ok(Server::Unneeded);
     }
     if system.var(kind.variable).is_some() {
@@ -81,7 +85,8 @@ pub fn started(
         note: format!(
             "The tests of `{}` ran on a throwaway {} of `{image}`, which the stage started and \
              then removed.",
-            kind.needs, kind.server
+            chosen.join("` and `"),
+            kind.server
         ),
     };
     match ready(&name) {

@@ -481,6 +481,38 @@
       "details": {
         "cause": "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake."
       }
+    },
+    {
+      "name": "schema_unmigrated",
+      "code": "generic",
+      "message": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.",
+      "causes": "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed.",
+      "fix": "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.",
+      "details": {
+        "holds": "The version of the store the schema holds, or `none` where it holds no store.",
+        "reads": "The version of the store this `munus` reads."
+      }
+    },
+    {
+      "name": "database_refused",
+      "code": "generic",
+      "message": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
+      "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward, a newer one among them, which the store never moves back.",
+      "fix": "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.",
+      "details": {
+        "cause": "What the store found, in words: the server, its settings, the schema, the user's rights or the password."
+      }
+    },
+    {
+      "name": "anchor_unmatched",
+      "code": "generic",
+      "message": "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.",
+      "causes": "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.",
+      "fix": "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.",
+      "details": {
+        "space": "The space that the store has served and the anchor holds nothing of.",
+        "data": "The data directory that keeps the anchor, as `store.data` names it."
+      }
     }
   ]
 }

@@ -1,7 +1,7 @@
 <!-- begin generated line -->
 The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
 <!-- end generated line -->
-A crate of the row `hosts`. It imports `cli` and what serves a start: the machine, `api-http`, the embedded store and anchor, the OIDC adapter, tokio; in its tests `wire`, the client, the kit.
+A crate of the row `hosts`. It imports `cli` and what serves a start: the machine, `api-http`, the two stores and the anchor, the OIDC adapter, tokio; in its tests `wire`, the client, the kit, rustls.
 
 ## Rules
 

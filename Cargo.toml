@@ -26,6 +26,7 @@ members = [
     "crates/contexts/plane/domain/kernel",
     "crates/wire",
     "crates/utils/egress",
+    "crates/utils/postgres-address",
     "tools/replay",
     "tools/replay-machine",
     "tools/xtask",
@@ -63,9 +64,11 @@ identity = { package = "munus-identity", path = "crates/contexts/plane/ports/ide
 identity-oidc = { package = "munus-identity-oidc", path = "crates/contexts/plane/infrastructure/identity-oidc", version = "0.0.2" }
 kit = { package = "munus-kit", path = "crates/cli/kit", version = "0.0.2" }
 kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.2" }
+postgres-address = { package = "munus-postgres-address", path = "crates/utils/postgres-address", version = "0.0.2" }
 machine = { package = "munus-machine", path = "crates/contexts/plane/application/machine", version = "0.0.2" }
 store = { package = "munus-store", path = "crates/contexts/plane/ports/store", version = "0.0.2" }
 store-embedded = { package = "munus-store-embedded", path = "crates/contexts/plane/infrastructure/store-embedded", version = "0.0.2" }
+store-postgres = { package = "munus-store-postgres", path = "crates/contexts/plane/infrastructure/store-postgres", version = "0.0.2" }
 store-suite = { package = "munus-store-suite", path = "crates/contexts/plane/ports/store-suite", version = "0.0.2" }
 wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0-alpha.2" }
 

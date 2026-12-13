@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A handle on a store on Postgres: one connection, held under an asynchronous lock for the
-//! length of a call, how that connection is opened, what the store lacks, and the store's time.
+//! A handle on a store on Postgres: its connections, one or a pool ([`connect::Connect`]), each
+//! held under an asynchronous lock for the length of a call, how a connection is opened, what the
+//! store lacks, and the store's time.
 //!
-//! A connection the server lost, or that it ended, is opened again at the handle's next call:
+//! A call takes a free connection of its handle's, and waits for one where every one is held. A
+//! connection the server lost, or that it ended, is opened again at the next call that takes it:
 //! a call that ends with its connection closed leaves it lost, as `Client::is_closed` says, and
 //! the next call first opens one fresh connection in its place, as an opening opens one, within
-//! [`REOPEN`]. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
+//! the place's timeout ([`connect::TIMEOUT`] unless its [`connect::Connect`] names another). A
+//! password given apart from the address is read at each connection, a file's as it stands then. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
 //! one is never handed out again, and a new one is made in its place. The call that met the loss
 //! answers [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was
 //! lost may have landed, and only its caller's retry under the act's id may make it again, which
@@ -19,17 +22,17 @@
 
 use std::ops::Deref;
 use std::sync::Arc;
-use std::time::Duration;
 
 use kernel::shape::ledger::Time;
 use store::kept::keys::natural;
 use store::{Capability, Error, Store};
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit};
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
 
+pub(crate) mod connect;
 pub(crate) mod tls;
 
 use tls::{Transport, untrusted};
@@ -64,10 +67,6 @@ pub(crate) const HELD: &str = "SELECT
 /// The schema's version, as its table keeps it.
 pub(crate) const READ_VERSION: &str = "SELECT version FROM {s}.version";
 
-/// How long a call waits for the fresh connection it opens where the call before found the
-/// handle's closed: its connection, its settings and the schema's version read back.
-const REOPEN: Duration = Duration::from_secs(10);
-
 /// What a store on Postgres lacks: it starts no era at the promotion of a replica. Every commit is
 /// flushed before it is answered, as the settings read back at every connection hold, each handle
 /// is a connection of its own, and a backup is the store's own, so it keeps what it commits, serves
@@ -91,6 +90,10 @@ pub(crate) struct Shared {
     pub(crate) config: Config,
     /// What a connection speaks over: TLS, verified, or none.
     pub(crate) transport: Transport,
+    /// The password given apart from the address, read at each connection.
+    pub(crate) password: Option<connect::Password>,
+    /// How long a connection is waited for.
+    pub(crate) timeout: std::time::Duration,
     /// The schema's name, as it was given.
     pub(crate) name: String,
     /// The schema's name as an identifier in a statement's text.
@@ -99,14 +102,16 @@ pub(crate) struct Shared {
     pub(crate) runtime: Handle,
 }
 
-/// Holds one connection to a store on Postgres, and serves the port's groups of a step and of
-/// what takes no revision through it.
+/// Holds a store on Postgres's connections, one or a pool, and serves the port's groups of a step
+/// and of what takes no revision through them.
 #[derive(Debug)]
 pub struct Postgres {
     /// What the handle shares with its place.
     shared: Arc<Shared>,
-    /// The handle's own connection, held by one call at a time.
-    slot: Mutex<Slot>,
+    /// The handle's own connections, each held by one call at a time.
+    slots: Vec<Mutex<Slot>>,
+    /// A permit for each connection, so that a call waits only where every one is held.
+    free: Semaphore,
 }
 
 /// A handle's connection, and whether a call found it closed.
@@ -119,11 +124,14 @@ struct Slot {
 }
 
 /// A handle's connection, held for the length of one call: a call that ends with it closed leaves
-/// it lost.
+/// it lost. Its slot is let go before its permit, so that a call that has a permit finds a slot
+/// free.
 #[derive(Debug)]
 pub(crate) struct Held<'h> {
     /// The handle's slot, locked for the call.
     slot: MutexGuard<'h, Slot>,
+    /// The permit the call holds while it holds the slot.
+    _permit: SemaphorePermit<'h>,
 }
 
 impl Deref for Held<'_> {
@@ -143,31 +151,51 @@ impl Drop for Held<'_> {
 }
 
 impl Postgres {
-    /// Returns a handle on the store `shared` keeps, through a connection its place opened.
-    pub(crate) fn on(shared: Arc<Shared>, client: Client) -> Self {
-        let slot = Mutex::new(Slot {
-            client,
-            lost: false,
-        });
-        Self { shared, slot }
+    /// Returns a handle on the store `shared` keeps, through the connections its place opened.
+    pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Client>) -> Self {
+        let free = Semaphore::new(clients.len());
+        let slots = (clients.into_iter())
+            .map(|client| {
+                Mutex::new(Slot {
+                    client,
+                    lost: false,
+                })
+            })
+            .collect();
+        Self {
+            shared,
+            slots,
+            free,
+        }
     }
 
-    /// Returns the handle's connection, for one call: where a call before ended with it closed,
-    /// one fresh connection opened in its place first, within [`REOPEN`].
+    /// Returns a connection of the handle's, for one call, once one is free: where a call before
+    /// ended with it closed, one fresh connection opened in its place first, within the place's
+    /// timeout.
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] where the fresh connection is not opened within [`REOPEN`] or the
+    /// [`Error::Unavailable`] where the fresh connection is not opened within the timeout or the
     /// server is not reached, and what an opening answers where a setting or the schema's version
     /// is not what the store needs; the connection stays lost, and the next call tries again.
     pub(crate) async fn client(&self) -> Result<Held<'_>, Error> {
-        let mut slot = self.slot.lock().await;
+        let permit = self.free.acquire().await.map_err(|_| Error::Unavailable)?;
+        let mut slot = match self.slots.iter().find_map(|slot| slot.try_lock().ok()) {
+            Some(slot) => slot,
+            None => match self.slots.first() {
+                Some(first) => first.lock().await,
+                None => return Err(Error::Unavailable),
+            },
+        };
         if slot.lost {
-            let opened = tokio::time::timeout(REOPEN, connection(&self.shared)).await;
+            let opened = tokio::time::timeout(self.shared.timeout, connection(&self.shared)).await;
             slot.client = opened.map_err(|_| Error::Unavailable)??;
             slot.lost = false;
         }
-        Ok(Held { slot })
+        Ok(Held {
+            slot,
+            _permit: permit,
+        })
     }
 
     /// Returns a statement's text for the handle's schema.
@@ -203,10 +231,15 @@ impl Store for Postgres {
 pub(crate) async fn connect(shared: &Shared) -> Result<Client, Unopened> {
     // The connection's task ends when its client is dropped, or with the failure that ends it,
     // which each call of the client answers in its place.
+    let mut config = shared.config.clone();
+    config.connect_timeout(shared.timeout);
+    if let Some(password) = &shared.password {
+        config.password(password.read()?);
+    }
     let client = match &shared.transport {
         Transport::Plain => {
-            let (client, connection) = (shared.config.connect(NoTls).await)
-                .map_err(|failure| Unopened::Store(fault(failure)))?;
+            let (client, connection) =
+                (config.connect(NoTls).await).map_err(|failure| Unopened::Store(fault(failure)))?;
             drop(shared.runtime.spawn(async move { drop(connection.await) }));
             client
         }
@@ -219,7 +252,7 @@ pub(crate) async fn connect(shared: &Shared) -> Result<Client, Unopened> {
                 None => Unopened::Store(fault(failure)),
             };
             let (client, connection) =
-                (shared.config.connect(verifying.clone()).await).map_err(refused)?;
+                (config.connect(verifying.clone()).await).map_err(refused)?;
             drop(shared.runtime.spawn(async move { drop(connection.await) }));
             client
         }
@@ -265,19 +298,19 @@ pub(crate) async fn connection(shared: &Shared) -> Result<Client, Unopened> {
 }
 
 /// Returns why a schema whose table `version` was not found holds no store: the database holds
-/// no such schema, or it holds no store.
+/// no such schema; it holds what is not the store's, which no migration takes; or it holds
+/// nothing, which a migration makes the store in.
 async fn unmade(client: &Client, shared: &Shared) -> Unopened {
     let named: [(&(dyn ToSql + Sync), Type); 1] = [(&shared.name, Type::TEXT)];
-    match client.query_typed_one(HELD, &named).await {
-        Ok(row) => match opened::<bool>(&row, 0) {
-            Ok(true) => Unopened::Unmade {
-                schema: shared.name.clone(),
-            },
-            Ok(false) => Unopened::Missing {
-                schema: shared.name.clone(),
-            },
-            Err(refused) => refused,
-        },
-        Err(failure) => Unopened::Store(fault(failure)),
+    let held = match client.query_typed_one(HELD, &named).await {
+        Ok(row) => (opened::<bool>(&row, 0), opened::<Option<String>>(&row, 1)),
+        Err(failure) => return Unopened::Store(fault(failure)),
+    };
+    let schema = shared.name.clone();
+    match held {
+        (Ok(false), _) => Unopened::Missing { schema },
+        (Ok(true), Ok(Some(found))) => Unopened::Holds { schema, found },
+        (Ok(true), Ok(None)) => Unopened::Unmade { schema },
+        (Err(refused), _) | (_, Err(refused)) => refused,
     }
 }

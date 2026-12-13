@@ -23,6 +23,8 @@ mod fixture;
 #[cfg(test)]
 mod forward;
 #[cfg(test)]
+mod migrating;
+#[cfg(test)]
 mod opening;
 #[cfg(test)]
 mod operating;

@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An address read one way: each key once, whatever its case and encoding; only the keys the store
+//! reads; no password in any form; written again for the driver; and redacted for a person.
+
+use super::{HIDDEN, Unread, read, redacted};
+
+/// The head of the tests' addresses.
+const AT: &str = "postgresql://munus@db.example:5432/munus";
+
+/// The password the tests plant, written into an address by `format!` alone, so that no address
+/// with a password is written whole in the source.
+const SECRET: &str = "hunter2";
+
+/// A key given twice is refused, in the query or in the head and the query, whatever its case or
+/// encoding, and in the form `key=value` too.
+///
+/// Scenario: `sslmode` given as `verify-full` then `disable`; the second written `SSLMODE`, and
+/// `ssl%6Dode`; `postgres://` alike; the user, the database, the host and the port given in the
+/// head and again in the query; and `sslmode=require SSLMODE=disable`.
+///
+/// Expected behavior:
+/// - each is refused as `Twice`, naming the key in lower case.
+#[test]
+fn a_key_given_twice_is_refused_whatever_its_case_or_encoding() {
+    let twice = [
+        (
+            format!("{AT}?sslmode=verify-full&sslmode=disable"),
+            "sslmode",
+        ),
+        (
+            format!("{AT}?sslmode=verify-full&SSLMODE=disable"),
+            "sslmode",
+        ),
+        (
+            format!("{AT}?sslmode=verify-full&ssl%6Dode=disable"),
+            "sslmode",
+        ),
+        (
+            "postgres://munus@db/munus?sslmode=verify-full&sslmode=disable".to_owned(),
+            "sslmode",
+        ),
+        (format!("{AT}?user=other"), "user"),
+        (format!("{AT}?dbname=other"), "dbname"),
+        (format!("{AT}?host=other"), "host"),
+        (format!("{AT}?port=5433"), "port"),
+        ("sslmode=require SSLMODE=disable".to_owned(), "sslmode"),
+    ];
+
+    let read: Vec<Result<(), Unread>> =
+        twice.iter().map(|(text, _)| read(text).map(drop)).collect();
+
+    let expected: Vec<Result<(), Unread>> = (twice.iter())
+        .map(|(_, key)| Err(Unread::Twice((*key).to_owned())))
+        .collect();
+    assert_eq!(read, expected);
+}
+
+/// A password is refused in every form an address can hold one.
+///
+/// Scenario: a password in the user's part, an empty one there, the key `password`, written
+/// `PASSWORD` and `pass%77ord`, and `password=` in the form `key=value`.
+///
+/// Expected behavior:
+/// - each is refused as `Password`.
+#[test]
+fn a_password_is_refused_in_every_form() {
+    let given = [
+        format!("postgresql://munus:{SECRET}@db/munus"),
+        "postgresql://munus:@db/munus".to_owned(),
+        format!("{AT}?password=hunter2"),
+        format!("{AT}?PASSWORD=hunter2"),
+        format!("{AT}?pass%77ord=hunter2"),
+        "host=db user=munus password=hunter2".to_owned(),
+    ];
+
+    let read: Vec<Result<(), Unread>> = given.iter().map(|text| read(text).map(drop)).collect();
+
+    assert_eq!(read, vec![Err(Unread::Password); 6]);
+}
+
+/// A key the store does not read is refused naming it, and a part that does not read as malformed,
+/// naming its key and never its value.
+///
+/// Scenario: the keys `sslcert` and `Foo`; the part `sslmode`, with no `=`; the key `%FF`, which
+/// does not decode as UTF-8; the value `%FF` of `application_name`; an empty address; and a quote
+/// not closed in the form `key=value`.
+///
+/// Expected behavior:
+/// - the first two are `Unknown`, naming `sslcert` and `foo`;
+/// - each other is `Malformed`, the three of the query naming `sslmode`, `%FF` and
+///   `application_name` in turn.
+#[test]
+fn a_key_the_store_does_not_read_is_named_and_a_malformed_part_refused() {
+    let unknown = [
+        read(&format!("{AT}?sslcert=client.pem")).map(drop),
+        read(&format!("{AT}?Foo=1")).map(drop),
+    ];
+    let named = [
+        (read(&format!("{AT}?sslmode")), "`sslmode`"),
+        (read(&format!("{AT}?%FF=1")), "`%FF`"),
+        (
+            read(&format!("{AT}?application_name=%FF")),
+            "`application_name`",
+        ),
+    ];
+    let malformed = [read(""), read("host='db")];
+
+    assert_eq!(
+        unknown,
+        [
+            Err(Unread::Unknown("sslcert".to_owned())),
+            Err(Unread::Unknown("foo".to_owned()))
+        ]
+    );
+    for (refused, key) in named {
+        assert!(
+            matches!(&refused, Err(Unread::Malformed(why)) if why.contains(key)),
+            "{refused:?}"
+        );
+    }
+    for refused in malformed {
+        assert!(matches!(refused, Err(Unread::Malformed(_))), "{refused:?}");
+    }
+}
+
+/// An address read is written again for the driver without the keys its reader keeps, each key in
+/// lower case and each value encoded again; in the form `key=value`, each value quoted.
+///
+/// Scenario: the URI with `SSLMODE=verify-full`, a bundle's path encoded, and an application's
+/// name holding a space; then `host=db user=munus application_name='a b' sslmode=disable`.
+///
+/// Expected behavior:
+/// - the URI's `sslmode` reads `verify-full` and its bundle `/etc/my ca.pem`; written without them,
+///   it keeps its head and `application_name=a%20b`;
+/// - the pairs are no URI, and written without `sslmode` are each quoted.
+#[test]
+fn an_address_read_is_written_again_for_the_driver() {
+    let uri = read(&format!(
+        "{AT}?SSLMODE=verify-full&sslrootcert=%2Fetc%2Fmy%20ca.pem&application_name=a%20b"
+    ))
+    .unwrap();
+    let pairs = read("host=db user=munus application_name='a b' sslmode=disable").unwrap();
+
+    assert_eq!(uri.get("sslmode"), Some("verify-full"));
+    assert_eq!(uri.get("sslrootcert"), Some("/etc/my ca.pem"));
+    assert_eq!(
+        uri.written(&["sslmode", "sslrootcert"]),
+        format!("{AT}?application_name=a%20b")
+    );
+    assert!(uri.is_uri() && !pairs.is_uri());
+    assert_eq!(
+        pairs.written(&["sslmode"]),
+        "host='db' user='munus' application_name='a b'"
+    );
+}
+
+/// Every credential is redacted from what a person reads, whether or not the address reads.
+///
+/// Scenario: a password in the user's part; the key `PassWord` beside another; `pass%77ord`; the
+/// form `key=value`; an address with no password; and a text that is no address but names a
+/// password.
+///
+/// Expected behavior:
+/// - each password is `(hidden)`, the rest of each address as it was;
+/// - the address with none is as it was; the text that is no address is `(hidden)` whole.
+#[test]
+fn every_credential_is_redacted_whether_or_not_the_address_reads() {
+    let said = [
+        redacted(&format!("postgresql://munus:{SECRET}@db/munus")),
+        redacted(&format!("{AT}?PassWord=hunter2&application_name=x")),
+        redacted(&format!("{AT}?pass%77ord=hunter2")),
+        redacted("host=db password='hunter2'"),
+        redacted(AT),
+        redacted("not an address, password hunter2"),
+    ];
+
+    assert_eq!(
+        said,
+        [
+            format!("postgresql://munus:{HIDDEN}@db/munus"),
+            format!("{AT}?PassWord={HIDDEN}&application_name=x"),
+            format!("{AT}?pass%77ord={HIDDEN}"),
+            format!("host=db password={HIDDEN}"),
+            AT.to_owned(),
+            HIDDEN.to_owned(),
+        ]
+    );
+    assert!(said.iter().all(|said| !said.contains("hunter2")));
+}

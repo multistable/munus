@@ -17,7 +17,8 @@ use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Text};
 
 use super::settings::Mode;
-use super::start::{api, stored};
+use super::start::api;
+use super::store::stored;
 use super::{Identity, PATH, Serve};
 use crate::Error;
 
