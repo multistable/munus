@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! TLS: what the address says of it, and how a connection verifies its server.
 //!
-//! The address names TLS as libpq does, in its query: `sslmode=verify-full`, with `sslrootcert`
-//! naming a PEM bundle of CA certificates; or `sslmode=disable`, or no `sslmode`, for none. The
-//! store speaks TLS as `verify-full` alone: the server's certificate chain is verified against the
-//! bundle's own certificates, the only roots, never the system's or any built in, and its name
-//! against the host the address names. A weaker mode (`allow`, `prefer`, `require`, `verify-ca`),
-//! `verify-full` with no bundle, the bundle `system`, and TLS named in the address's other form,
-//! `key=value`, are each refused, since each would trust a server that the store cannot check as
+//! The address is read by `postgres_address`, as the settings' check reads it, so that the two
+//! never read one address two ways: a key given twice, after decoding and case, is refused, as is
+//! a key the store does not read and a password. It names TLS as libpq does, in either form:
+//! `sslmode=verify-full`, with `sslrootcert` naming a PEM bundle of CA certificates; or
+//! `sslmode=disable`, or no `sslmode`, for none. The store speaks TLS as `verify-full` alone: the
+//! server's certificate chain is verified against the bundle's own certificates, the only roots,
+//! never the system's or any built in, and its name against the host the address names. A weaker
+//! mode (`allow`, `prefer`, `require`, `verify-ca`), `verify-full` with no bundle, and the bundle
+//! `system` are each refused, since each would trust a server that the store cannot check as
 //! `verify-full` does.
 //!
 //! A connection with TLS asks for it and requires it: a server that speaks none is refused, never
@@ -21,7 +23,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use percent_encoding::percent_decode_str;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, RootCertStore};
@@ -62,47 +63,50 @@ pub(crate) struct Verifying {
     pub(crate) bundle: String,
 }
 
-/// Returns the address `url` with its TLS read out of it, as the driver reads an address, and
-/// what a connection speaks over.
+/// Returns the address `url`, read by `postgres_address::read` as every reader of it reads it, with
+/// its TLS read out of it, as the driver reads an address, and what a connection speaks over.
 ///
 /// # Errors
 ///
-/// [`Unopened::Address`] where the address names TLS the store does not speak: a mode but
-/// `verify-full` or `disable`, `verify-full` with no bundle, the bundle `system`, or TLS in the
-/// form `key=value`; [`Unopened::Roots`] where the bundle cannot be read or holds no certificate;
+/// [`Unopened::Unread`] where the address does not read: a key given twice, one the store does
+/// not read, or a password; [`Unopened::Address`] where the address names TLS the store does not
+/// speak: a mode but `verify-full` or `disable`, `verify-full` with no bundle, or the bundle
+/// `system`; [`Unopened::Roots`] where the bundle cannot be read or holds no certificate;
 /// [`Unopened::Store`] where the driver refuses the rest of the address.
 pub(crate) fn read(url: &str) -> Result<(Config, Transport), Unopened> {
-    let (rest, mode, bundle) = split(url)?;
-    let mut config: Config = rest
-        .parse()
+    let address = postgres_address::read(url).map_err(|unread| Unopened::Unread {
+        why: unread.words(),
+    })?;
+    let (mode, bundle) = (address.get("sslmode"), address.get("sslrootcert"));
+    let mut config: Config = (address.written(&["sslmode", "sslrootcert"]).parse())
         .map_err(|failure| Unopened::Store(crate::fault::fault(failure)))?;
-    let transport = match (mode.as_deref(), bundle) {
+    let transport = match (mode, bundle) {
         (None | Some("disable"), None) => Transport::Plain,
         (None | Some("disable"), Some(_)) => {
-            return Err(address(
+            return Err(address_refused(
                 "the address names `sslrootcert` with no TLS: name `sslmode=verify-full` beside it, so that the server is verified against that bundle",
             ));
         }
-        (Some("verify-full"), Some(bundle)) if bundle == "system" => {
-            return Err(address(
+        (Some("verify-full"), Some("system")) => {
+            return Err(address_refused(
                 "the address names `sslrootcert=system`, the system's roots, and the store trusts the roots of the CA bundle it is given alone: name that bundle's path",
             ));
         }
         (Some("verify-full"), Some(bundle)) => {
-            let pem = std::fs::read(&bundle).map_err(|failure| Unopened::Roots {
-                bundle: bundle.clone(),
+            let pem = std::fs::read(bundle).map_err(|failure| Unopened::Roots {
+                bundle: bundle.to_owned(),
                 why: failure.to_string(),
             })?;
             config.ssl_mode(tokio_postgres::config::SslMode::Require);
-            Transport::Verified(Verifying::of(&pem, bundle)?)
+            Transport::Verified(Verifying::of(&pem, bundle.to_owned())?)
         }
         (Some("verify-full"), None) => {
-            return Err(address(
+            return Err(address_refused(
                 "the address names `sslmode=verify-full` with no `sslrootcert`: name the CA bundle the server's certificate is verified against",
             ));
         }
         (Some(mode), _) => {
-            return Err(address(&format!(
+            return Err(address_refused(&format!(
                 "the address names `sslmode={mode}`, and the store speaks TLS as `verify-full` alone, which verifies the server's certificate chain and its name: name `sslmode=verify-full`, with the server's CA bundle in `sslrootcert`"
             )));
         }
@@ -111,43 +115,10 @@ pub(crate) fn read(url: &str) -> Result<(Config, Transport), Unopened> {
 }
 
 /// Returns the refusal of an address that names TLS the store does not speak, for `why`.
-fn address(why: &str) -> Unopened {
+fn address_refused(why: &str) -> Unopened {
     Unopened::Address {
         why: why.to_owned(),
     }
-}
-
-/// Returns `url` without its `sslmode` and `sslrootcert`, and their values, decoded: read from the
-/// query of an address of the form `postgresql://…`.
-fn split(url: &str) -> Result<(String, Option<String>, Option<String>), Unopened> {
-    let uri = url.starts_with("postgresql://") || url.starts_with("postgres://");
-    if !uri {
-        if url.contains("sslmode") || url.contains("sslrootcert") {
-            return Err(address(
-                "the address names TLS in the form `key=value`: name it in the form `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`",
-            ));
-        }
-        return Ok((url.to_owned(), None, None));
-    }
-    let Some((head, query)) = url.split_once('?') else {
-        return Ok((url.to_owned(), None, None));
-    };
-    let (mut mode, mut bundle, mut kept) = (None, None, Vec::new());
-    for pair in query.split('&') {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let decoded = || percent_decode_str(value).decode_utf8_lossy().into_owned();
-        match key {
-            "sslmode" => mode = Some(decoded()),
-            "sslrootcert" => bundle = Some(decoded()),
-            _ => kept.push(pair),
-        }
-    }
-    let rest = if kept.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}?{}", kept.join("&"))
-    };
-    Ok((rest, mode, bundle))
 }
 
 impl Verifying {
@@ -356,48 +327,69 @@ mod tests {
 
     /// An address names TLS the store speaks, or is refused before any file is read: no
     /// `sslmode`, or `disable`, is no TLS; a weaker mode, `verify-full` with no bundle, the
-    /// bundle `system`, a bundle with no TLS, and TLS in the form `key=value`, are each refused.
+    /// bundle `system`, and a bundle with no TLS, are each refused, in either form; and an address
+    /// that gives `sslmode` twice, or holds a password, does not read.
     ///
     /// Scenario: the address `postgresql://munus@127.0.0.1:5432/munus` with no query, with
     /// `sslmode=disable` and `application_name=munus`, and then with each of: `sslmode=require`,
     /// `sslmode=prefer`, `sslmode=verify-ca`, `sslmode=allow`, `sslmode=verify-full` alone,
-    /// `sslmode=verify-full&sslrootcert=system`, `sslrootcert=ca.pem` alone; and the address
-    /// `host=127.0.0.1 sslmode=verify-full`.
+    /// `sslmode=verify-full&sslrootcert=system`, `sslrootcert=ca.pem` alone; the address
+    /// `host=127.0.0.1 sslmode=verify-full`; then `sslmode=verify-full&SSLMODE=disable`, and
+    /// a password the run makes as `password=`.
     ///
     /// Expected behavior:
     /// - the first two are no TLS, the second keeping `application_name`;
-    /// - each other is `Unopened::Address`, its words naming, in order, `sslmode=require`,
-    ///   `sslmode=prefer`, `sslmode=verify-ca`, `sslmode=allow`, the missing `sslrootcert`,
-    ///   `sslrootcert=system`, `sslrootcert` with no TLS, and the form `key=value`.
+    /// - each of the next eight is `Unopened::Address`, its words naming, in order,
+    ///   `sslmode=require`, `sslmode=prefer`, `sslmode=verify-ca`, `sslmode=allow`, the missing
+    ///   `sslrootcert`, `sslrootcert=system`, `sslrootcert` with no TLS, and the missing
+    ///   `sslrootcert` of the form `key=value`;
+    /// - the last two are `Unopened::Unread`, naming `sslmode` given twice and the password.
     #[test]
     fn an_address_names_tls_the_store_speaks_or_is_refused() {
         let at = "postgresql://munus@127.0.0.1:5432/munus";
+        let planted = ["planted", "word"].join("-");
         let plain = |url: &str| matches!(read(url), Ok((_, Transport::Plain)));
         let (kept, _) = read(&format!("{at}?sslmode=disable&application_name=munus")).unwrap();
         let refused = [
-            ("?sslmode=require", "`sslmode=require`"),
-            ("?sslmode=prefer", "`sslmode=prefer`"),
-            ("?sslmode=verify-ca", "`sslmode=verify-ca`"),
-            ("?sslmode=allow", "`sslmode=allow`"),
-            ("?sslmode=verify-full", "no `sslrootcert`"),
+            (format!("{at}?sslmode=require"), "`sslmode=require`"),
+            (format!("{at}?sslmode=prefer"), "`sslmode=prefer`"),
+            (format!("{at}?sslmode=verify-ca"), "`sslmode=verify-ca`"),
+            (format!("{at}?sslmode=allow"), "`sslmode=allow`"),
+            (format!("{at}?sslmode=verify-full"), "no `sslrootcert`"),
             (
-                "?sslmode=verify-full&sslrootcert=system",
+                format!("{at}?sslmode=verify-full&sslrootcert=system"),
                 "`sslrootcert=system`",
             ),
-            ("?sslrootcert=ca.pem", "with no TLS"),
+            (format!("{at}?sslrootcert=ca.pem"), "with no TLS"),
+            (
+                "host=127.0.0.1 sslmode=verify-full".to_owned(),
+                "no `sslrootcert`",
+            ),
+        ];
+        let unread = [
+            (
+                format!("{at}?sslmode=verify-full&SSLMODE=disable"),
+                "`sslmode` twice",
+            ),
+            (format!("{at}?password={planted}"), "a password"),
         ];
 
         assert!(plain(at));
         assert_eq!(kept.get_application_name(), Some("munus"));
-        for (query, words) in refused {
-            let Err(Unopened::Address { why }) = read(&format!("{at}{query}")) else {
-                panic!("{query}");
+        for (url, words) in refused {
+            let Err(Unopened::Address { why }) = read(&url) else {
+                panic!("{url}");
             };
-            assert!(why.contains(words), "{query}: {why}");
+            assert!(why.contains(words), "{url}: {why}");
         }
-        let Err(Unopened::Address { why }) = read("host=127.0.0.1 sslmode=verify-full") else {
-            panic!("key=value");
-        };
-        assert!(why.contains("key=value"), "{why}");
+        for (url, words) in unread {
+            let Err(Unopened::Unread { why }) = read(&url) else {
+                panic!("{url}");
+            };
+            assert!(
+                why.contains(words) && !why.contains(&planted),
+                "{url}: {why}"
+            );
+        }
     }
 }

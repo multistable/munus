@@ -17,6 +17,9 @@ result:
         path: config show
         description: Shows each setting of a server as `munus serve` reads it, and where its value came from: default, mode, file, environment or line.
       -
+        path: migrate
+        description: Makes or moves forward a store on Postgres, under a lock, through `store.migrate_url`; `--plan` says what it would do.
+      -
         path: register
         description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.
       -
@@ -73,6 +76,8 @@ next:
     Describe `config check`: its form, its options and its refusals
   munus describe config show
     Describe `config show`: its form, its options and its refusals
+  munus describe migrate
+    Describe `migrate`: its form, its options and its refusals
   munus describe register
     Describe `register`: its form, its options and its refusals
   munus describe session

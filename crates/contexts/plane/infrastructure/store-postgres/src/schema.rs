@@ -9,7 +9,10 @@
 //! transaction, it takes `ACCESS EXCLUSIVE` on the table, reads it, and applies every migration and
 //! writes the version only where it holds none, so that of two openings at once the second waits
 //! on the lock and then finds the store made. It makes no schema, database, role or extension.
-//! [`Schema::at`] opens a store made before, at the version the store reads.
+//! [`Schema::at`] opens a store made before, at the version the store reads. [`Schema::served`]
+//! opens one only at that version, moving nothing, once the user the address names holds every
+//! right serving needs; [`Schema::migrate`] makes or moves it forward under a lock of the
+//! session's, and [`Schema::planned`] says what that would do (`migrate`).
 //!
 //! Every connection, the opening's and each handle's, reads back the settings a commit's
 //! durability rests on before it is used (`unopened`), and a handle's reads the schema's version
@@ -17,6 +20,7 @@
 //! takes no setting of its own and prepares no statement, so a transaction pooler may stand
 //! between the store and the server.
 
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use store::Error;
@@ -28,11 +32,16 @@ use tokio_postgres::{Client, Row};
 use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Sent, all};
+use crate::handle::connect::Connect;
 use crate::handle::{HELD, READ_VERSION, Shared, connect, connection};
 use crate::migration::{MIGRATIONS, VERSION, quoted, version, written};
 use crate::unopened::{Unopened, opened};
 
+mod migrate;
+mod rights;
 mod within;
+
+pub use migrate::Migration;
 
 /// The opening of the migration's transaction: fixed text, no value in it.
 const BEGIN: &str = "BEGIN ISOLATION LEVEL READ COMMITTED";
@@ -66,6 +75,8 @@ const ATTEMPTS: u32 = 2;
 pub struct Schema {
     /// What the place shares with its handles.
     shared: Arc<Shared>,
+    /// How many connections a pooled handle holds.
+    pooled: NonZeroUsize,
 }
 
 impl Schema {
@@ -79,7 +90,7 @@ impl Schema {
     /// member when one is not what the store needs; [`Unopened::Missing`] when the database holds
     /// no such schema; [`Unopened::Holds`] when the schema holds anything, a store among them.
     pub async fn new(url: &str, schema: &str) -> Result<Self, Unopened> {
-        let shared = shared(url, schema)?;
+        let shared = shared(&Connect::new(url), schema)?;
         let client = connect(&shared).await?;
         let held = client
             .query_typed_one(HELD, &[(&schema, Type::TEXT)])
@@ -100,6 +111,7 @@ impl Schema {
         made(&client, &shared).await?;
         Ok(Self {
             shared: Arc::new(shared),
+            pooled: NonZeroUsize::MIN,
         })
     }
 
@@ -114,7 +126,7 @@ impl Schema {
     /// [`Unopened::Missing`] when the database holds no such schema; [`Unopened::Unmade`] when the
     /// schema holds no store; [`Unopened::Version`] when it holds one at another version.
     pub async fn at(url: &str, schema: &str) -> Result<Self, Unopened> {
-        let shared = shared(url, schema)?;
+        let shared = shared(&Connect::new(url), schema)?;
         match connection(&shared).await {
             Err(Unopened::Version {
                 holds: within::PREVIOUS,
@@ -127,6 +139,27 @@ impl Schema {
         }
         Ok(Self {
             shared: Arc::new(shared),
+            pooled: NonZeroUsize::MIN,
+        })
+    }
+
+    /// Returns a store made before in the schema `schema` of the database `to` names, at the
+    /// version the store reads and no other, moving nothing: what a server opens, once `munus
+    /// migrate` made or moved the store; and only where the user the address names holds `USAGE`
+    /// on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on each table there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Schema::at`], but a store at the version before the store's is refused as
+    /// [`Unopened::Version`], not moved; [`Unopened::Password`] where the password's file gives
+    /// none; [`Unopened::Rights`] where the user lacks a right serving needs.
+    pub async fn served(to: &Connect, schema: &str) -> Result<Self, Unopened> {
+        let shared = shared(to, schema)?;
+        rights::serving(&connect(&shared).await?, &shared).await?;
+        drop(connection(&shared).await?);
+        Ok(Self {
+            shared: Arc::new(shared),
+            pooled: to.pooled(),
         })
     }
 
@@ -139,7 +172,22 @@ impl Schema {
     /// needs; [`Error::Unreadable`] when the schema holds no store, or one at another version.
     pub async fn open(&self) -> Result<Postgres, Error> {
         let client = connection(&self.shared).await?;
-        Ok(Postgres::on(Arc::clone(&self.shared), client))
+        Ok(Postgres::on(Arc::clone(&self.shared), vec![client]))
+    }
+
+    /// Returns a handle on the store that holds as many connections as its [`Connect`] pools,
+    /// each opened, its settings and the schema's version read back; a call takes whichever is
+    /// free.
+    ///
+    /// # Errors
+    ///
+    /// As [`Schema::open`], for the first connection not opened.
+    pub async fn pooled(&self) -> Result<Postgres, Error> {
+        let mut clients = Vec::with_capacity(self.pooled.get());
+        for _ in 0..self.pooled.get() {
+            clients.push(connection(&self.shared).await?);
+        }
+        Ok(Postgres::on(Arc::clone(&self.shared), clients))
     }
 
     /// Returns a handle on a store made before, as [`Schema::at`] and then [`Schema::open`] give
@@ -147,20 +195,22 @@ impl Schema {
     /// which starts again at every kill.
     #[cfg(test)]
     pub(crate) async fn opened(url: &str, schema: &str) -> Result<Postgres, Unopened> {
-        let shared = Arc::new(shared(url, schema)?);
+        let shared = Arc::new(shared(&Connect::new(url), schema)?);
         let client = connection(&shared).await?;
-        Ok(Postgres::on(shared, client))
+        Ok(Postgres::on(shared, vec![client]))
     }
 }
 
-/// Returns what a place shares, for the database `url` names and the schema given, on the
+/// Returns what a place shares, for the database `connect` names and the schema given, on the
 /// runtime the caller runs on.
-fn shared(url: &str, schema: &str) -> Result<Shared, Unopened> {
+fn shared(connect: &Connect, schema: &str) -> Result<Shared, Unopened> {
     let runtime = Handle::try_current().map_err(|_| Unopened::Runtime)?;
-    let (config, transport) = crate::handle::tls::read(url)?;
+    let (config, transport) = crate::handle::tls::read(&connect.url)?;
     Ok(Shared {
         config,
         transport,
+        password: connect.password.clone(),
+        timeout: connect.timeout,
         name: schema.to_owned(),
         quoted: quoted(schema),
         runtime,

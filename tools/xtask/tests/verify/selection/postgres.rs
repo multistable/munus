@@ -13,14 +13,23 @@ const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
 /// The container's name for the build folder `/r/target`.
 const NAME: &str = "munus-verify-postgres-a96e2d8853e09de4";
 
-/// Returns what `cargo metadata --no-deps` prints of a workspace of the tool and the store on
-/// Postgres; the tool's manifest pins the image.
-fn workspace() -> String {
+/// The store on Postgres, by its package's name and its manifest's path.
+const STORE_PACKAGE: (&str, &str) = (
+    "munus-store-postgres",
+    "/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml",
+);
+
+/// The program, by its package's name and its manifest's path.
+const PROGRAM_PACKAGE: (&str, &str) = ("munus", "/r/crates/hosts/munus/Cargo.toml");
+
+/// Returns what `cargo metadata --no-deps` prints of a workspace of the tool and `package`, the
+/// store on Postgres or the program; the tool's manifest pins the image.
+fn workspace((name, path): (&str, &str)) -> String {
     let pins = r#""metadata":{"pins":{"cargo-nextest":"0.9.152"}}"#;
     format!(
         r#"{{"packages":[
         {{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"kind":["lib"]}}],{pins}}},
-        {{"name":"munus-store-postgres","manifest_path":"/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml","dependencies":[],"targets":[{{"kind":["lib"]}}]}}],
+        {{"name":"{name}","manifest_path":"{path}","dependencies":[],"targets":[{{"kind":["lib"]}}]}}],
         "workspace_root":"/r","target_directory":"/r/target","version":1}}"#
     )
 }
@@ -28,8 +37,14 @@ fn workspace() -> String {
 /// Returns the fake of a change to the store on Postgres, Docker starting, publishing and asked
 /// as it answers when all goes well.
 fn changed(path: &str) -> Fake {
+    changed_in(path, STORE_PACKAGE)
+}
+
+/// Returns the fake of a change to `path` in a workspace of the tool and `package`, Docker
+/// starting, publishing and asked as it answers when all goes well.
+fn changed_in(path: &str, package: (&str, &str)) -> Fake {
     Fake::clean()
-        .answering("cargo metadata", exits(0, &workspace()))
+        .answering("cargo metadata", exits(0, &workspace(package)))
         .answering("docker run", exits(0, "0c1d2e\n"))
         .answering("docker port", exits(0, "127.0.0.1:49153\n"))
         .answering("docker exec", exits(0, ""))
@@ -43,8 +58,11 @@ fn changed(path: &str) -> Fake {
             ),
         )
         .with_file(
-            "/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml",
-            "[package]\nname = \"munus-store-postgres\"\n\n[lints]\nworkspace = true\n",
+            package.1,
+            &format!(
+                "[package]\nname = \"{}\"\n\n[lints]\nworkspace = true\n",
+                package.0
+            ),
         )
 }
 
@@ -97,6 +115,37 @@ fn a_change_to_the_store_on_postgres_runs_its_tests_on_a_throwaway_postgres_then
             "The tests of `munus-store-postgres` ran on a throwaway Postgres of \
              `postgres:16.15@sha256:abc`, which the stage started and then removed."
         )),
+        "{:?}",
+        run.err
+    );
+}
+
+/// A change to the program runs its tests on a throwaway Postgres too, since they serve and
+/// migrate a store on it.
+///
+/// Scenario: in a workspace of the tool and the program, the change touches the program's root;
+/// the caller sets no database, and Docker starts and readies the pinned image.
+///
+/// Expected behavior:
+/// - Docker starts, asks and removes the container as for the store's tests;
+/// - the tests run once, given its address in `MUNUS_TEST_POSTGRES_URL`;
+/// - the stage's note names the program's tests.
+#[test]
+fn a_change_to_the_program_runs_its_tests_on_a_throwaway_postgres_too() {
+    let fake = changed_in("crates/hosts/munus/src/main.rs", PROGRAM_PACKAGE);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    assert_eq!(fake.lines("docker"), started());
+    assert_eq!(
+        fake.found("cargo nextest run", VARIABLE),
+        [Some("postgresql://munus@127.0.0.1:49153/munus".to_owned())]
+    );
+    assert!(
+        run.err
+            .iter()
+            .any(|line| line.contains("The tests of `munus` ran on a throwaway")),
         "{:?}",
         run.err
     );

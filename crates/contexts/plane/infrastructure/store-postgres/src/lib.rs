@@ -3,7 +3,11 @@
 //!
 //! A store is kept at a place, and served through handles opened on it, each a connection of its
 //! own. [`Schema`] is a place: a schema of a database, which [`Schema::new`] makes the store's
-//! tables in where it holds nothing, and [`Schema::at`] opens again, in this process or another.
+//! tables in where it holds nothing, and [`Schema::at`] opens again, in this process or another;
+//! a server opens it through [`Schema::served`], at the store's version alone, once
+//! [`Schema::migrate`] made or moved it, under the one session lock the store takes. [`Connect`]
+//! says how a place connects: its address, a password apart from it ([`Password`]), a file's read
+//! again at each connection, a pooled handle's connections and the wait for one.
 //! [`Postgres`] is a handle, and implements every group of the port: a step, [`store::Ledger`];
 //! what takes no revision, [`store::Beside`]; the courier, [`store::Courier`]; followers,
 //! [`store::Followers`]; and the operator, [`store::Operator`]. It lacks failover alone. [`Unopened`]
@@ -16,17 +20,17 @@
 //! and answered together; each is the driver's typed call on the unnamed statement, so no
 //! statement is prepared and no setting of the session is taken, and a transaction pooler may
 //! stand between the store and the server. No advisory lock, no lock of the session and no
-//! `LISTEN` is taken. A place connects over TLS where its address names `sslmode=verify-full`,
+//! `LISTEN` is taken, but by a migration, on its own connection. A place connects over TLS where its address names `sslmode=verify-full`,
 //! the server verified against the certificates of the CA bundle `sslrootcert` names alone, and
 //! its name against the address's host; with no `sslmode`, or `disable`, it connects without
 //! (`handle::tls`).
 //!
 //! | Module | What it holds |
 //! |---|---|
-//! | `schema` | the place, its opening and the handles opened on it |
+//! | `schema` | the place, its opening, the handles opened on it, its migration and the rights each needs |
 //! | `unopened` | why a place was not opened, and the settings every connection is held to |
 //! | `migration` | the migrations, the schema's version, and a schema's name in a statement |
-//! | `handle` | a handle, how its connection is opened, over TLS or not (`handle::tls`), and again once lost, what a store lacks, and the store's time |
+//! | `handle` | a handle and its connections, how one is opened (`handle::connect`), over TLS or not (`handle::tls`), and again once lost, what a store lacks, and the store's time |
 //! | `ledger` | the group of a step: the reads, the read of a measure and the store's time |
 //! | `commit` | the one write, in two flights |
 //! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
@@ -60,5 +64,7 @@ mod scratch;
 mod unopened;
 
 pub use handle::Postgres;
-pub use schema::Schema;
+pub use handle::connect::{Connect, Password};
+pub use migration::version;
+pub use schema::{Migration, Schema};
 pub use unopened::Unopened;

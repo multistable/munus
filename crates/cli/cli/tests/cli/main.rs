@@ -10,6 +10,7 @@ mod config;
 mod faults;
 mod issuers;
 mod planted;
+mod postgres;
 mod serve;
 mod sessions;
 mod settings;

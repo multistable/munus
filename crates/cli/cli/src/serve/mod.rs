@@ -47,21 +47,25 @@ mod event;
 mod files;
 mod identity;
 mod look;
+pub(crate) mod migrate;
 mod server;
 pub mod settings;
 mod start;
+mod store;
 mod token;
 
 use std::num::NonZeroU32;
 
-pub use data::FILE;
+pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
+pub use data::{FILE, LOCK, locked};
 pub use event::{Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
-pub use start::{Clock, Doors, LOOPBACK, PORT, Serve, Storage};
+pub use start::{Clock, Doors, LOOPBACK, PORT, Serve};
 pub(crate) use start::{OWNER, SPACE};
+pub use store::Storage;
 pub use token::Token;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
@@ -82,19 +86,32 @@ pub(crate) const PATH: &str = "serve";
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 4] = [
+pub const UNSTARTED: [Reason; 8] = [
     Reason::PortTaken,
     Reason::DataUnusable,
     Reason::VolumeFull,
     Reason::StoreUnopened,
+    Reason::StoreUntrusted,
+    Reason::SchemaUnmigrated,
+    Reason::DatabaseRefused,
+    Reason::AnchorUnmatched,
 ];
 
 /// The reasons of [`UNSTARTED`] that the leaf names unprovoked and states no line for, since no
-/// line the command tree runs can be made to give them: `port_taken` and `store_unopened` come of
-/// a start the program serves, and `cli::run` serves nothing; `volume_full` comes of a full volume
-/// or quota, which no line can make. The program's tests give the first two, and the tests of the
-/// file system's seam the third; `data_unusable` has a line of its own.
-const UNPROVOKED: [Reason; 3] = [Reason::PortTaken, Reason::VolumeFull, Reason::StoreUnopened];
+/// line the command tree runs can be made to give them: `port_taken`, `store_unopened` and the
+/// refusals of a store on Postgres come of a start the program serves, and `cli::run` serves
+/// nothing; `volume_full` comes of a full volume or quota, which no line can make. The program's
+/// tests give the first, the second and the store's, and the tests of the file system's seam
+/// `volume_full`; `data_unusable` has a line of its own.
+const UNPROVOKED: [Reason; 7] = [
+    Reason::PortTaken,
+    Reason::VolumeFull,
+    Reason::StoreUnopened,
+    Reason::StoreUntrusted,
+    Reason::SchemaUnmigrated,
+    Reason::DatabaseRefused,
+    Reason::AnchorUnmatched,
+];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
 /// serves after has no limit: it runs until it is stopped.
@@ -207,6 +224,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let serve = Serve::of(&settings, |storage| match storage {
         Storage::Memory => Token::made(),
         Storage::Directory(directory) => Token::kept(directory),
+        Storage::Postgres(postgres) => Token::kept(&postgres.data),
     })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
