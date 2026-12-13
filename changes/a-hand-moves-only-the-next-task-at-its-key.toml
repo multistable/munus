@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "kit"]
+text = "A door's hand moves only the task first at each key it frees or fills, in the order of the key's head, where every hand moved every task waiting under the door: with one hand at once, each bell and each reply re-keyed and rewrote every other task waiting there, each with a read of its message, so that a door with many tasks waiting cost each bell more as they grew. A key's tasks are handed one at a time, in the order of its head (§8.4, rule 4), so each task behind the first at its key now falls due at its own clock alone until it is first there, and the end of the hand before it makes it so. A bell costs the store the same reads with 200 tasks waiting at its key as with 20. No vector moves."

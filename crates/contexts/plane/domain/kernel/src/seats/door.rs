@@ -3,6 +3,7 @@
 //! what runs at it, which change no fact and take no revision; and the door's own clauses, its
 //! wait, the hands it may have outstanding and when a key is tried again (rules 2, 4 and 9).
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use crate::saying::task;
@@ -12,6 +13,7 @@ use crate::shape::ledger::{Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat};
 use crate::shape::task::Task;
+use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
 pub const WAIT: Time = Time(30);
@@ -227,6 +229,25 @@ pub fn when(
         base.max(due(hands).unwrap_or(base))
     } else {
         base
+    })
+}
+
+/// Returns the first of `waiting`, tasks waiting at one key of a door, in the order of that key's
+/// `head` (§4.6; §8.4, rule 4): the one the head served first, a task's opening or its start, by
+/// the first place it holds there; where the head served none of them, the first by id. A door
+/// hands a key's tasks one at a time, in that order, so only the first there may be handed next,
+/// and each behind it falls due once it is first.
+#[must_use]
+pub fn first<'a>(waiting: &[&'a Task], head: &[Served]) -> Option<&'a Task> {
+    let mut places: BTreeMap<&Id, usize> = BTreeMap::new();
+    for (place, item) in head.iter().enumerate() {
+        if item.word == Item::Task {
+            places.entry(&item.fact).or_insert(place);
+        }
+    }
+    (waiting.iter().copied()).min_by_key(|found| {
+        let id = task::id(found);
+        (places.get(id).copied().unwrap_or(usize::MAX), id.clone())
     })
 }
 
