@@ -105,6 +105,7 @@ fn journey(leaves: Leaves) -> (Vec<Id>, Vec<Id>, Vec<Id>) {
     while let Some(bell) = bells.pop() {
         let replying = Replying {
             door: registration.clone(),
+            hand: bell.id.clone(),
             task: bell.task.clone(),
             answer: Some(Reply::Taken),
         };

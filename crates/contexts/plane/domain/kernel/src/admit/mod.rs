@@ -140,6 +140,7 @@ impl Decider for Admit {
             return entry::retry::checks(made, principal, first, round);
         }
         let verdict = decided(made, principal, now, round)?;
+        let verdict = crate::doors::taken::ended(verdict, now, round)?;
         let verdict = woken(verdict, &made.space, now, round)?;
         let verdict = crate::doors::queue::moved(verdict, now, round)?;
         written(&verdict, round)?;

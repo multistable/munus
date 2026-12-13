@@ -11,6 +11,7 @@
 use kernel::doors::open::{Describe, Open};
 use kernel::doors::reply::Receive;
 use kernel::ledger;
+use kernel::ledger::state::State;
 use kernel::seats::door::{Carding, Opening, Replying};
 use kernel::shape::hand::{Carries, Reply};
 use kernel::shape::ledger::{Id, Name, Time};
@@ -40,7 +41,7 @@ pub fn step(
             Ok(carding) => signal::heard::<Describe>(space, &carding, "card"),
             Err(what) => Ok(Built::NotBuilt(format!("card: {what}"))),
         },
-        "reply" => match replying(step) {
+        "reply" => match replying(step, &space.state) {
             Ok(replying) => replied(space, &replying),
             Err(what) => Ok(Built::NotBuilt(format!("reply: {what}"))),
         },
@@ -158,12 +159,13 @@ pub fn carding(step: &Map<String, Value>) -> Result<Carding, String> {
 }
 
 /// A door's reply to a hand, in the kernel's words: `taken`, `refused` or `gone`, and any other
-/// answer none.
+/// answer none. A vector names the door and the task, and its reply answers the hand of that task
+/// outstanding at that door in `state`; where none is, it names no hand's id, and answers none.
 ///
 /// # Errors
 ///
 /// As [`opening`].
-pub fn replying(step: &Map<String, Value>) -> Result<Replying, String> {
+pub fn replying(step: &Map<String, Value>, state: &State) -> Result<Replying, String> {
     beyond(step, &["do"], &["door", "task", "answer"])?;
     let answer = match step.get("answer").and_then(Value::as_str) {
         Some("taken") => Some(Reply::Taken),
@@ -171,9 +173,16 @@ pub fn replying(step: &Map<String, Value>) -> Result<Replying, String> {
         Some("gone") => Some(Reply::Gone),
         Some(_) | None => None,
     };
+    let door = Id(text(step, "door")?);
+    let task = Id(text(step, "task")?);
+    let hand = (state.hands.get(&door).into_iter())
+        .flat_map(|hands| hands.outstanding.iter())
+        .find(|hand| hand.task == task)
+        .map_or_else(|| Id(String::new()), |hand| hand.id.clone());
     Ok(Replying {
-        door: Id(text(step, "door")?),
-        task: Id(text(step, "task")?),
+        door,
+        hand,
+        task,
         answer,
     })
 }

@@ -74,6 +74,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             })
             .collect();
         step.values = rests(known);
+        step.facts
+            .extend(spell::door::rows(&verdict.doors, &verdict.ended));
         Ok(step)
     }
 

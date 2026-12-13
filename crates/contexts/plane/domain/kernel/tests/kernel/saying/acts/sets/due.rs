@@ -364,7 +364,7 @@ fn a_set_is_read_by_no_seat_but_its_sender_s() {
 ///   role is known, beside the turn its registration has open;
 /// - the take's fourth round names `Copies`, `Set` and `Waiting` beside the reads of the holds
 ///   `agent/ana` holds, and the count of tasks gated at the copy's seat, where the take frees a
-///   place;
+///   place; and its fifth `Hands`, the hands at the door of the hold it is made under;
 /// - the cancel's fourth round names `Set`, `Copies` and `Waiting`.
 #[test]
 fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_half() {
@@ -402,7 +402,8 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
             "Principal",
             "Entry",
             "Chain Role Holders Task Revision",
-            "Copies Set Waiting Role Held Measure"
+            "Copies Set Waiting Role Held Measure",
+            "Hands"
         ]
     );
     assert_eq!(

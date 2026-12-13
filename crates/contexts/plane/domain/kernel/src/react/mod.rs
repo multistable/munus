@@ -13,7 +13,8 @@
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
 //! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
-//! of tasks, in the order of the revisions that made them; step 7, the start of tasks gated at a
+//! of tasks, in the order of the revisions that made them, each closed so standing in what the
+//! pass moves at doors (`closed`); step 7, the start of tasks gated at a
 //! cap, in the order of their opening, those due and those where a deadline brought room
 //! (`rules::room`), each due one it does not start asleep again (`gated`); and, at doors that ring
 //! a bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do

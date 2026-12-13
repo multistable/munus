@@ -125,3 +125,12 @@ fn one<T: Spelling>(bytes: &[u8], kind: &str) -> Result<T, Unread> {
         .ok_or_else(|| Unread(format!("bytes that hold no {kind}")))?;
     Spelling::get(value)
 }
+
+/// Returns the rows a step writes of what it moved at doors: each door's hands, then each hand it
+/// ended, the last at its key.
+pub(crate) fn rows(doors: &[(Id, Hands)], ended: &[Ended]) -> Vec<store::Fact> {
+    (doors.iter())
+        .map(|(registration, moved)| hands(registration, moved))
+        .chain(ended.iter().map(self::ended))
+        .collect()
+}

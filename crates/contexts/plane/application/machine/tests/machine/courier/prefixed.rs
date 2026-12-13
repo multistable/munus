@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A door of a prefix over many keys (§3.1; §8.4, rules 3 and 4): an act that moves a task waiting
+//! there re-keys what waits under the door in as many rounds whatever the number of keys, so that
+//! a report landing its take the instant the door says `taken`, and a sender's cancel of a task
+//! first at its key while the door is busy, are each decided at 16 keys, at 40 and at 200, and the
+//! tasks behind are rung in the order sent: every one at 16 keys, and the first at more, since a
+//! door of few hands at once moves the first task at every key at each bell, so that draining a
+//! door over many keys whole is its own queue's matter.
+
+use kernel::acts::{Canceling, Stated};
+use kernel::saying::on::Report;
+use kernel::shape::hand::Reply;
+use kernel::shape::ledger::Id;
+
+use super::answered::{door_world, reply};
+use super::blocked::sent;
+use super::doors::at;
+use crate::space::World;
+
+/// One task sent by ana to each of `keys` keys under `agent/run`, in order.
+fn one_at_each(world: &mut World, keys: usize) -> Vec<Id> {
+    (0..keys)
+        .map(|n| sent(world, at(&format!("run/k{n}")), &format!("work {n}")))
+        .collect()
+}
+
+/// The tasks rung at a door of `at_once` hands at once over `keys` keys, one task at each, pass after
+/// pass at the time 0, the runtime reporting each complete the instant its door says `taken`, so
+/// that the report lands its take before the plane takes the reply, which comes right after; at
+/// most `passes` passes, or until one rings nothing; and the tasks sent.
+fn reported_at_once(keys: usize, at_once: u32, passes: usize) -> (Vec<Id>, Vec<Id>) {
+    let (mut world, registration) = door_world(&format!("prefixed-reported-{keys}"), at_once);
+    let tasks = one_at_each(&mut world, keys);
+    world.at(0);
+    let mut rung = Vec::new();
+    for _ in 0..passes {
+        let bells = world.react().unwrap().bells();
+        if bells.is_empty() {
+            break;
+        }
+        for bell in bells {
+            let done = Stated::Report(Report {
+                task: bell.task.clone(),
+                completion: true,
+            });
+            world
+                .act("runtime", Some(bell.key.clone()), done)
+                .expect("the report is decided");
+            reply(&world, &registration, &bell, Reply::Taken);
+            rung.push(bell.task);
+        }
+    }
+    (tasks, rung)
+}
+
+/// The tasks rung at a door of one hand at once over `keys` keys, one task at each, after the
+/// first is rung and ana cancels the second, first at its key and held back by the busy door: the
+/// door saying `taken` to each bell, pass after pass at the time 0, until `bells` are rung or a
+/// pass rings nothing; and the tasks sent.
+fn canceled_while_busy(keys: usize, bells_at_most: usize) -> (Vec<Id>, Vec<Id>) {
+    let (mut world, registration) = door_world(&format!("prefixed-canceled-{keys}"), 1);
+    let tasks = one_at_each(&mut world, keys);
+    world.at(0);
+    let mut bells = world.react().unwrap().bells();
+    let cancel = Stated::Cancel(Canceling::Task(tasks[1].clone()));
+    world
+        .act("ana", Some(at("ana")), cancel)
+        .expect("the cancel is decided");
+    let mut rung = Vec::new();
+    while let Some(bell) = bells.pop() {
+        reply(&world, &registration, &bell, Reply::Taken);
+        rung.push(bell.task);
+        if rung.len() == bells_at_most {
+            break;
+        }
+        bells = world.react().unwrap().bells();
+    }
+    (tasks, rung)
+}
+
+/// At a door over 16 keys, each report landing its take the instant the door says `taken` is
+/// decided, and every task is rung, in the order sent.
+///
+/// Scenario: the runtime's door open at `agent/run`, sixteen hands at once; ana sends one task to
+/// each of 16 keys under it; the courier passes at 0 until a pass rings nothing, and for each bell
+/// the runtime reports the task complete, then the door says `taken` (§8.4, rules 3 and 4).
+///
+/// Expected behavior:
+/// - every report is decided;
+/// - every task is rung, once, in the order sent.
+#[test]
+fn reports_at_once_at_sixteen_keys_are_each_decided() {
+    let (tasks, rung) = reported_at_once(16, 16, usize::MAX);
+
+    assert_eq!(rung, tasks);
+}
+
+/// The same at 40 keys.
+///
+/// Scenario: as above, over 40 keys.
+///
+/// Expected behavior:
+/// - every report is decided, and every task rung, in the order sent.
+#[test]
+fn reports_at_once_at_forty_keys_are_each_decided() {
+    let (tasks, rung) = reported_at_once(40, 16, usize::MAX);
+
+    assert_eq!(rung, tasks);
+}
+
+/// The same at 200 keys, at a door of two hands at once, over its first two passes: a door over
+/// this many keys moves the first task at every key at each bell, so that draining it whole is
+/// another matter, its own queue's.
+///
+/// Scenario: as above, over 200 keys, at a door of two hands at once, the courier passing twice.
+///
+/// Expected behavior:
+/// - every report is decided;
+/// - the two passes ring the first four tasks, in the order sent.
+#[test]
+fn reports_at_once_at_two_hundred_keys_are_each_decided() {
+    let (tasks, rung) = reported_at_once(200, 2, 2);
+
+    assert_eq!(rung, tasks[..4]);
+}
+
+/// At a busy door over 16 keys, a sender's cancel of a task first at its key is decided, and every
+/// task behind is rung, in the order sent.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends one task to each
+/// of 16 keys under it; the courier passes at 0 and rings the first; ana cancels the second; then
+/// the door says `taken` to each bell, and the courier passes, at 0, until a pass rings nothing
+/// (§8.4, rule 4).
+///
+/// Expected behavior:
+/// - the cancel is decided;
+/// - every task but the second is rung, once, in the order sent.
+#[test]
+fn a_cancel_at_a_busy_door_over_sixteen_keys_is_decided() {
+    let (tasks, rung) = canceled_while_busy(16, usize::MAX);
+
+    assert_eq!(rung, [&tasks[..1], &tasks[2..]].concat());
+}
+
+/// The same at 40 keys, over the first eight bells: at one hand at once, each bell moves the first
+/// task at every key, so that draining a door over many keys whole is its own queue's matter.
+///
+/// Scenario: as above, over 40 keys, until eight tasks are rung.
+///
+/// Expected behavior:
+/// - the cancel is decided;
+/// - the first task, then the third to the ninth, are rung, in that order.
+#[test]
+fn a_cancel_at_a_busy_door_over_forty_keys_is_decided() {
+    let (tasks, rung) = canceled_while_busy(40, 8);
+
+    assert_eq!(rung, [&tasks[..1], &tasks[2..9]].concat());
+}
+
+/// The same at 200 keys, over the first two bells: a door over this many keys moves the first
+/// task at every key at each bell, so that draining it whole is another matter, its own queue's.
+///
+/// Scenario: as above, over 200 keys, until two tasks are rung.
+///
+/// Expected behavior:
+/// - the cancel is decided;
+/// - the first and the third tasks are rung, in that order.
+#[test]
+fn a_cancel_at_a_busy_door_over_two_hundred_keys_is_decided() {
+    let (tasks, rung) = canceled_while_busy(200, 2);
+
+    assert_eq!(rung, [tasks[0].clone(), tasks[2].clone()]);
+}

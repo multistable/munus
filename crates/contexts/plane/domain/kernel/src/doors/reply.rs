@@ -2,9 +2,10 @@
 //! The decider of a door's reply to a hand (§8.4, rules 2 and 3): what the plane records of it, as
 //! a [`Replied`].
 //!
-//! A reply counts only while its hand is outstanding at the door, at the task's key: one that is
-//! none of the three replies, and one that comes once the hand's wait has run out, decides nothing
-//! (rule 2). One that counts ends the hand with it, at its key; where the door was unreached, the
+//! A reply counts only for the hand its bell named, and only while that hand is outstanding at the
+//! door: one that is none of the three replies, one that comes once the hand's wait has run out,
+//! and one to a hand that has ended, though another hand of the same task is outstanding there,
+//! decides nothing (rule 2). One that counts ends the hand with it, at its key; where the door was unreached, the
 //! plane's `change status` to `present` comes first. `taken` is the runtime's `take` of the task,
 //! made as the task's seat under the door's registration, which must still be live and cover it,
 //! or the take is refused `not_holder` and nothing moves; `refused` and `gone` are the plane's
@@ -94,7 +95,9 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
     };
     let hands = round.need::<kind::Hands>(replying.door.clone())?.clone();
     let Some(hand) = (hands.outstanding.iter())
-        .find(|hand| hand.task == replying.task && hand.counts_until >= now)
+        .find(|hand| {
+            hand.id == replying.hand && hand.task == replying.task && hand.counts_until >= now
+        })
         .cloned()
     else {
         return Ok(Replied::default());
@@ -132,13 +135,11 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
 
 /// Returns `replied` with each task waiting under its door's registration due when that door may
 /// next hand it, where that has changed: the reply ended a hand there, so a task at its key, or
-/// one the door's hands at once held back, may be handed now (§8.2, step 10; §8.4, rule 4). They
-/// are found by one read, by overlap of regions.
+/// one the door's hands at once held back, may be handed now (§8.2, step 10; §8.4, rule 4).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the door, its registration, what waits under it or the last hand at a key
-/// is not known.
+/// As [`due_again`].
 fn rekeyed(
     replying: &Replying,
     mut replied: Replied,
@@ -161,7 +162,8 @@ fn rekeyed(
 }
 
 /// Returns each task waiting under the door of `registration`, as `stepped`, the tasks the step
-/// moved, leave it, whose due time changes: the door's hands being `hands` and `ended` the hand
+/// moved, leave it, whose due time changes, its reads asked together, each kind in one round
+/// whatever the number of keys that wait there: the door's hands being `hands` and `ended` the hand
 /// just ended at its key, the first task at each key, in the order of the key's head, falls due
 /// when that door may next hand it, and each behind it at its own clock alone ([`firsts`]; §8.2,
 /// step 10; §8.4, rule 4). They are found by one read, by overlap of regions; none where the door
@@ -178,6 +180,8 @@ pub(crate) fn due_again(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Vec<Task>, Stop> {
+    round.read::<kind::Door>(registration.clone());
+    round.read::<kind::Hold>(registration.clone());
     let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
         return Ok(Vec::new());
     };
@@ -194,6 +198,11 @@ pub(crate) fn due_again(
         .filter(|found| task::position(found) == task::Position::Waiting)
         .cloned()
         .collect();
+    for key in keys(&waiting) {
+        if ended.is_none_or(|ended| ended.key != *key) {
+            round.read::<kind::Keyed>((registration.clone(), key.clone()));
+        }
+    }
     let firsts = firsts(&waiting, round)?;
     let mut moved = Vec::new();
     for found in waiting {

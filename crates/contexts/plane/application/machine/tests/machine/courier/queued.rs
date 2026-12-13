@@ -42,6 +42,7 @@ fn cost(waiting: usize) -> (usize, usize, Vec<Id>) {
         let bell = bells.remove(0);
         let replying = Replying {
             door: registration.clone(),
+            hand: bell.id.clone(),
             task: bell.task.clone(),
             answer: Some(Reply::Taken),
         };

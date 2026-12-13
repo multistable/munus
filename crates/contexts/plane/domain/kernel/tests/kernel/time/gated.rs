@@ -90,6 +90,8 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
             }),
             signals: Vec::new(),
             worked: None,
+            doors: Vec::new(),
+            ended: Vec::new(),
             retried: false,
         })
     );

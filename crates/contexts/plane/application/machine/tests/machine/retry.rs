@@ -102,6 +102,8 @@ fn as_recorded(own: Entry, receipt: Option<Receipt>) -> Admission {
             receipt,
             signals: Vec::new(),
             worked: None,
+            doors: Vec::new(),
+            ended: Vec::new(),
             retried: true,
         }),
     }

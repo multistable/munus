@@ -92,6 +92,24 @@ fn rung(world: &World) -> Vec<String> {
     panic!("no pass rang nothing in 8 passes")
 }
 
+/// The hand of the task `task` outstanding at the door of the hold `hold`, as the runtime reads
+/// its door at `prebind/deals`: the hand a bell named, which the door's reply answers.
+fn hand(world: &World, hold: &str, task: &str) -> Id {
+    let deals = kernel::shape::seats::Seat {
+        space: crate::space::space(),
+        role: crate::space::name("prebind"),
+        point: kernel::shape::ledger::Name("deals".to_owned()),
+    };
+    let door = kernel::project::Thing::Door(Id(hold.to_owned()));
+    match world.read("runtime", deals, door) {
+        Ok(kernel::project::Seen::Door { hands, .. }) => (hands.outstanding.into_iter())
+            .find(|outstanding| outstanding.task.0 == task)
+            .map(|outstanding| outstanding.id)
+            .expect("a hand of the task outstanding"),
+        other => panic!("the door did not read: {other:?}"),
+    }
+}
+
 /// One registration of a prefix, taken over the wire, covers every key under its seat: its door
 /// rings a task sent to a key under it before the door opened, and one sent after; and its
 /// runtime reads it as a hold of the prefix, live, at its first incarnation.
@@ -117,6 +135,7 @@ fn a_registration_of_a_prefix_over_the_wire_rings_every_key_under_it() {
     let first = rung(&world);
     let replying = Replying {
         door: Id(hold.clone()),
+        hand: hand(&world, &hold, &before),
         task: Id(before.clone()),
         answer: Some(Reply::Taken),
     };

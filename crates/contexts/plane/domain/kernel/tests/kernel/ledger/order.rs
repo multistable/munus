@@ -165,6 +165,8 @@ impl Walk {
             turns: Vec::new(),
             signals: Vec::new(),
             worked: None,
+            doors: Vec::new(),
+            ended: Vec::new(),
             retried: false,
         });
         Move::Verdict
@@ -255,6 +257,8 @@ impl Walk {
             turns: Vec::new(),
             signals: Vec::new(),
             worked: None,
+            doors: Vec::new(),
+            ended: Vec::new(),
             retried: false,
         });
     }

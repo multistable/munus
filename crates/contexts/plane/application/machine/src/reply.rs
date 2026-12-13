@@ -18,7 +18,7 @@ use store::{Anchor, Beside, Ledger};
 use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
-use crate::react::rows;
+use crate::spell::door::rows;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Takes a door's reply to a hand: the kernel decides what it records, and that is committed

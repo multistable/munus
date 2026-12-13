@@ -72,8 +72,9 @@ pub struct State {
 /// revisions (what fell due on the way, the take the act lands, the act's entry, where it was not
 /// refused, and the plane's reactions that follow it); each fact the verdict carries put at its
 /// new value; each budget put at its new numbers; what it adds to each measure over a window
-/// appended at the time of its last entry; what it serves appended to each head; and each turn it
-/// moves put at its new value. Whatever a verdict carries is applied: a refused act's verdict
+/// appended at the time of its last entry; what it serves appended to each head; each turn it
+/// moves put at its new value; and the hands at each door it moved, with each hand it ended,
+/// put. Whatever a verdict carries is applied: a refused act's verdict
 /// carries only what fell due on its way (§1.1), which its decider holds to.
 #[must_use]
 pub fn apply(mut state: State, verdict: &Verdict) -> State {
@@ -103,7 +104,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     if let Some(worked) = &verdict.worked {
         state.worked.insert(worked.hold.clone(), worked.at);
     }
-    state
+    rung(state, &verdict.doors, &verdict.ended)
 }
 
 /// Returns `state` with what a signal's decider decided folded in, as a verdict is (§1.3, §9,
