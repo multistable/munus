@@ -80,7 +80,7 @@ pub(crate) fn read(url: &str) -> Result<(Config, Transport), Unopened> {
         (None | Some("disable"), None) => Transport::Plain,
         (None | Some("disable"), Some(_)) => {
             return Err(address(
-                "the address names `sslrootcert` with no TLS: name `sslmode=verify-full` beside it, or drop it",
+                "the address names `sslrootcert` with no TLS: name `sslmode=verify-full` beside it, so that the server is verified against that bundle",
             ));
         }
         (Some("verify-full"), Some(bundle)) if bundle == "system" => {
@@ -103,7 +103,7 @@ pub(crate) fn read(url: &str) -> Result<(Config, Transport), Unopened> {
         }
         (Some(mode), _) => {
             return Err(address(&format!(
-                "the address names `sslmode={mode}`, and the store speaks TLS as `verify-full` alone, which verifies the server's certificate chain and its name, or not at all, as `disable`"
+                "the address names `sslmode={mode}`, and the store speaks TLS as `verify-full` alone, which verifies the server's certificate chain and its name: name `sslmode=verify-full`, with the server's CA bundle in `sslrootcert`"
             )));
         }
     };

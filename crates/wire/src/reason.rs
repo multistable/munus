@@ -129,7 +129,7 @@ pub enum Reason {
     NoPower,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
-    /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, or the server's certificate does not verify against that bundle for the host the address names.
+    /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.
     StoreUntrusted,
 }
 

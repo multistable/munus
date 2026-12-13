@@ -1348,7 +1348,7 @@
         {
           "type": "string",
           "const": "store_untrusted",
-          "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, or the server's certificate does not verify against that bundle for the host the address names."
+          "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
