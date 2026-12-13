@@ -19,6 +19,8 @@
 
 mod file;
 mod issuers;
+mod kind;
+mod postgres;
 pub mod schema;
 mod table;
 #[cfg(test)]
@@ -35,6 +37,9 @@ pub use issuers::Issuer;
 pub use table::{
     CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
 };
+
+/// What `munus config show` says in place of a secret's value where one is set.
+pub const HIDDEN: &str = "(hidden)";
 
 /// The mode a server runs in.
 ///
@@ -205,26 +210,39 @@ impl Settings {
         })
     }
 
-    /// Holds that the file `doors.token` names, where it names one, is one this process can read
-    /// and that holds a token, its path read from `directory` where it is relative: a bell carries
-    /// the token read from it at every bell, and one with none that the door could verify would be
-    /// answered by no door.
+    /// Holds that the files `doors.token` and `store.password_file` name, where they name one,
+    /// are each one this process can read and that holds what it is for, their paths read from
+    /// `directory` where they are relative: a bell carries the token read from the first at every
+    /// bell, and the store gives the password read from the second at each new connection; one
+    /// that holds none would be refused by every door, or by the database.
     ///
     /// # Errors
     ///
-    /// `settings_refused` naming `doors.token`, where its value came from, and the change.
+    /// `settings_refused` naming the first that is not, where its value came from, and the change.
     pub fn readable(&self, directory: Option<&Path>) -> Result<(), Box<Refusal>> {
-        let Some(named) = self.text("doors.token") else {
-            return Ok(());
-        };
-        match std::fs::read_to_string(within(directory, named)) {
-            Ok(token) if !token.trim().is_empty() => Ok(()),
-            Ok(_) | Err(_) => Err(refused(
+        let files = [
+            (
                 "doors.token",
-                self.source("doors.token").unwrap_or(Source::Default),
                 "Name the file of the workload's token, one this server can read and that holds the token, or remove the setting: each bell carries the token read from that file.",
-            )),
+            ),
+            (
+                "store.password_file",
+                "Name the file of the database user's password, one this server can read and that holds the password, or remove the setting: the store reads the password from that file at each new connection.",
+            ),
+        ];
+        for (path, change) in files {
+            let Some(named) = self.text(path) else {
+                continue;
+            };
+            match std::fs::read_to_string(within(directory, named)) {
+                Ok(held) if !held.trim().is_empty() => {}
+                Ok(_) | Err(_) => {
+                    let source = self.source(path).unwrap_or(Source::Default);
+                    return Err(refused(path, source, change));
+                }
+            }
         }
+        Ok(())
     }
 
     /// Returns the address the settings listen on.
@@ -269,12 +287,20 @@ impl Settings {
     }
 
     /// Returns each setting, its value or null, and where it came from, by its path, in the
-    /// table's order: what `munus config show` prints.
+    /// table's order: what `munus config show` prints. A secret's value is never shown: it is
+    /// [`HIDDEN`] where it is set; and an address of a database is shown with every credential in
+    /// it redacted, as it may hold one before the check refuses it.
     #[must_use]
     pub fn shown(&self) -> Value {
         let shown: Map<String, Value> = (self.values.iter())
             .map(|(setting, value, source)| {
-                let value = value.clone().unwrap_or(Value::Null);
+                let value = match (setting.kind, value) {
+                    (Kind::Secret, Some(_)) => Value::from(HIDDEN),
+                    (Kind::Database, Some(Value::String(address))) => {
+                        Value::from(postgres_address::redacted(address))
+                    }
+                    (_, value) => value.clone().unwrap_or(Value::Null),
+                };
                 let held = json!({ "value": value, "source": source.word() });
                 (setting.path.to_owned(), held)
             })
@@ -291,7 +317,7 @@ impl Settings {
 }
 
 /// Returns each rule's refusal where the settings break it, in the order they are checked.
-fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 9] {
+fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 10] {
     let at = |path: &str, change: &str| {
         let source = settings.source(path).unwrap_or(Source::Default);
         Some(refused(path, source, change))
@@ -309,12 +335,17 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 9] {
                 "store.data",
                 "Name the directory that keeps the store, or set `store.kind` to `memory`.",
             ),
+            (Some("postgres"), false) => at(
+                "store.data",
+                "Name the directory that keeps the anchor beside the store on Postgres, and the start's lock.",
+            ),
             (Some("memory"), true) => at(
                 "store.data",
                 "Remove it, or set `store.kind` to `directory`: a store in memory keeps no directory.",
             ),
             _ => None,
         },
+        postgres::broken(settings).and_then(|(path, change)| at(path, &change)),
         (production && settings.text("clock") == Some("held"))
             .then(|| at("clock", "Set it to `system`, or remove it: a held clock, which only a call moves, is development's alone."))
             .flatten(),

@@ -107,6 +107,27 @@ pub enum Unopened {
         /// What the handshake found.
         cause: String,
     },
+    /// The address does not read: it gives a key twice, names one the store does not read, holds a
+    /// password, or is in neither form.
+    Unread {
+        /// Why, as a sentence that names the key, and no value.
+        why: String,
+    },
+    /// The file of the password given apart from the address cannot be read, or holds none.
+    Password {
+        /// The file's path.
+        file: String,
+        /// Why it gives no password.
+        why: String,
+    },
+    /// The user the address names lacks a right on the schema, or on a table of the store's
+    /// there, that the store needs to serve it or to migrate it.
+    Rights {
+        /// The schema's name.
+        schema: String,
+        /// What it lacks, as a phrase that names the right and where.
+        lacks: String,
+    },
 }
 
 impl Unopened {
@@ -141,18 +162,17 @@ impl Unopened {
                  given, which it never makes"
             ),
             Self::Holds { schema, found } => format!(
-                "the schema `{schema}` holds {found}, and `Schema::new` takes a schema that holds \
-                 nothing"
+                "the schema `{schema}` holds {found}, which is not the store's, and the store is \
+                 made only in a schema that holds nothing"
             ),
-            Self::Unmade { schema } => format!(
-                "the schema `{schema}` holds no store, and `Schema::at` opens one that \
-                 `Schema::new` made"
-            ),
+            Self::Unmade { schema } => {
+                format!("the schema `{schema}` holds no store yet, which a migration makes there")
+            }
             Self::Version { holds, reads } => format!(
                 "the schema holds the store's tables at version {holds}, and the store reads \
                  version {reads}"
             ),
-            Self::Address { why } => why.clone(),
+            Self::Address { why } | Self::Unread { why } => why.clone(),
             Self::Roots { bundle, why } => format!(
                 "the CA bundle `{bundle}` that `sslrootcert` names cannot be read: {why}; the \
                  store verifies its server against that bundle's certificates alone"
@@ -161,6 +181,15 @@ impl Unopened {
                 "the server could not be trusted: {cause}; the store verifies the server's \
                  certificate chain against the CA bundle `{bundle}` alone, and its name against \
                  the host the address names"
+            ),
+            Self::Password { file, why } => format!(
+                "the password file `{file}` gives no password: {why}; it is read at each new \
+                 connection"
+            ),
+            Self::Rights { schema, lacks } => format!(
+                "the user the address names lacks {lacks} on the schema `{schema}`, which the \
+                 store needs; the store never grants itself a right: ask whoever runs the \
+                 database to grant it"
             ),
         }
     }
@@ -191,7 +220,10 @@ impl From<Unopened> for Error {
             | Unopened::Holds { .. }
             | Unopened::Address { .. }
             | Unopened::Roots { .. }
-            | Unopened::Untrusted { .. } => Self::Unavailable,
+            | Unopened::Untrusted { .. }
+            | Unopened::Password { .. }
+            | Unopened::Unread { .. }
+            | Unopened::Rights { .. } => Self::Unavailable,
         }
     }
 }

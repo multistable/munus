@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How a place connects ([`Connect`]): its address, its password where it is given apart from
+//! the address, as a value or a file read again at each new connection, how many connections a
+//! pooled handle holds, and how long a connection is waited for.
+//!
+//! No password is ever said: [`Connect`]'s `Debug` names neither the address nor the password,
+//! and no refusal holds either.
+
+use std::fmt;
+use std::num::NonZeroUsize;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::unopened::Unopened;
+
+/// How long a connection is waited for, where [`Connect`] names no other: its opening, its
+/// settings and the schema's version read back.
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The password a connection gives the server, apart from its address.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Password {
+    /// The password itself.
+    Value(String),
+    /// The file that holds it, read again at each new connection, so that a password rotated
+    /// there is used from the next connection on, with no restart; its last line's end is not
+    /// part of it.
+    File(PathBuf),
+}
+
+impl fmt::Debug for Password {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Value(_) => formatter.write_str("Value(..)"),
+            Self::File(file) => formatter.debug_tuple("File").field(file).finish(),
+        }
+    }
+}
+
+impl Password {
+    /// Returns the password as it stands: the value, or what the file holds now, its last line's
+    /// end taken off.
+    ///
+    /// # Errors
+    ///
+    /// [`Unopened::Password`] where the file cannot be read, or holds nothing.
+    pub(crate) fn read(&self) -> Result<String, Unopened> {
+        match self {
+            Self::Value(value) => Ok(value.clone()),
+            Self::File(file) => {
+                let unread = |why: String| Unopened::Password {
+                    file: file.display().to_string(),
+                    why,
+                };
+                let text =
+                    std::fs::read_to_string(file).map_err(|failure| unread(failure.to_string()))?;
+                let password = text.strip_suffix('\n').unwrap_or(&text);
+                let password = password.strip_suffix('\r').unwrap_or(password);
+                if password.is_empty() {
+                    return Err(unread("it holds no password".to_owned()));
+                }
+                Ok(password.to_owned())
+            }
+        }
+    }
+}
+
+/// How a place connects: the database's address, a password given apart from it, how many
+/// connections a pooled handle holds ([`crate::Schema::pooled`]), and how long a connection is
+/// waited for.
+///
+/// # Examples
+///
+/// ```
+/// use std::num::NonZeroUsize;
+/// use std::time::Duration;
+///
+/// use munus_store_postgres::{Connect, Password};
+///
+/// let connect = Connect::new("postgresql://munus@db.example:5432/munus")
+///     .password(Password::File("/run/secrets/munus".into()))
+///     .connections(NonZeroUsize::new(8).ok_or("eight")?)
+///     .timeout(Duration::from_secs(5));
+/// assert_eq!(connect.pooled().get(), 8);
+/// assert!(!format!("{connect:?}").contains("db.example"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone)]
+pub struct Connect {
+    /// The address, `postgresql://…`, with its TLS in its query.
+    pub(crate) url: String,
+    /// The password, where it is given apart from the address.
+    pub(crate) password: Option<Password>,
+    /// How many connections a pooled handle holds.
+    pooled: NonZeroUsize,
+    /// How long a connection is waited for.
+    pub(crate) timeout: Duration,
+}
+
+impl fmt::Debug for Connect {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Connect")
+            .field("password", &self.password)
+            .field("pooled", &self.pooled)
+            .field("timeout", &self.timeout)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Connect {
+    /// Returns how to connect to the database `url` names: with no password apart from it, one
+    /// connection a pooled handle, and a connection waited for for ten seconds.
+    #[must_use]
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            password: None,
+            pooled: NonZeroUsize::MIN,
+            timeout: TIMEOUT,
+        }
+    }
+
+    /// Returns it with `password` given to the server at each connection, over any the address
+    /// names.
+    #[must_use]
+    pub fn password(self, password: Password) -> Self {
+        Self {
+            password: Some(password),
+            ..self
+        }
+    }
+
+    /// Returns it with `connections` held by each pooled handle.
+    #[must_use]
+    pub fn connections(self, connections: NonZeroUsize) -> Self {
+        Self {
+            pooled: connections,
+            ..self
+        }
+    }
+
+    /// Returns it with a connection waited for for `timeout`.
+    #[must_use]
+    pub fn timeout(self, timeout: Duration) -> Self {
+        Self { timeout, ..self }
+    }
+
+    /// Returns how many connections a pooled handle holds.
+    #[must_use]
+    pub const fn pooled(&self) -> NonZeroUsize {
+        self.pooled
+    }
+}
+
+impl From<&str> for Connect {
+    fn from(url: &str) -> Self {
+        Self::new(url)
+    }
+}

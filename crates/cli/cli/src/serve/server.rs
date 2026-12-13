@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::{Event, Serve, Why};
 use crate::Error;
+use crate::command::Migrating;
 
 /// Where a server writes its events: its log, which the program writes to standard output as
 /// the one writer's `Log` does, from whichever thread tells it, and never keeps that thread
@@ -31,7 +32,7 @@ pub trait Logs: Send + Sync {
 
 /// What serves a start that the leaf `serve` checked: the program's composition, which
 /// [`crate::main`] is given and hands every start the line asks for.
-pub trait Server: Sync {
+pub trait Server: Migrating + Sync {
     /// Starts `start`: opens the store and the anchor where it keeps them, makes the space it
     /// serves where it is new, and listens on its address; from then on, each failure of the
     /// server's own loops and calls is told to `log`.

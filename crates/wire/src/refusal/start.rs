@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
-//! its port, its data directory, its store, the volume the directory is on, and its settings.
+//! its port, its data directory, its store, the volume the directory is on, and its settings;
+//! and of those `munus migrate` shares with it, of the store's database.
 //!
-//! Each but the settings' and `store_untrusted` declares no key: what the start met is the
-//! program's note to say, in its own words, and each fix is the one change that clears every case
-//! of its reason. A refused setting declares which, where its value came from and the change it
-//! needs, since each setting has a change of its own; a store that is not trusted declares what
-//! the store found, since its causes need each its own change.
+//! Each but the settings', `store_untrusted`, `schema_unmigrated`, `database_refused` and
+//! `anchor_unmatched` declares no key: what the start met is the program's note to say, in its own words, and each fix is the
+//! one change that clears every case of its reason. A refused setting declares which, where its
+//! value came from and the change it needs, since each setting has a change of its own; a store
+//! that is not trusted, or whose database refuses, declares what the store found, since its causes
+//! need each its own change; an unmigrated schema declares the version it holds and the one read.
 
 use crate::{Reason, Refusal, Text};
 
@@ -112,5 +114,61 @@ impl Refusal {
     #[must_use]
     pub fn store_untrusted(cause: &Text) -> Self {
         Self::new(Reason::StoreUntrusted, &[cause])
+    }
+
+    /// Returns the refusal of a server started on a schema that holds no store, or one at an
+    /// older version than it reads; it declares `holds`, the version the schema holds or `none`,
+    /// and `reads`, the version the program reads.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::schema_unmigrated(&Text::new("none")?, &Text::new("6")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["holds"], "none");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn schema_unmigrated(holds: &Text, reads: &Text) -> Self {
+        Self::new(Reason::SchemaUnmigrated, &[holds, reads])
+    }
+
+    /// Returns the refusal of a start or a migration whose store's database refuses what it needs
+    /// of it, or holds what the store does not take; it declares `cause`, what the store found,
+    /// in words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::database_refused(&Text::new("the server was not reached")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["cause"], "the server was not reached");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn database_refused(cause: &Text) -> Self {
+        Self::new(Reason::DatabaseRefused, &[cause])
+    }
+
+    /// Returns the refusal of a start whose anchor holds nothing of the space that its store on
+    /// Postgres has served; it declares `space` and `data`, the directory that keeps the anchor.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::anchor_unmatched(&Text::new("dev")?, &Text::new("/var/lib/munus")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["data"], "/var/lib/munus");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn anchor_unmatched(space: &Text, data: &Text) -> Self {
+        Self::new(Reason::AnchorUnmatched, &[space, data])
     }
 }

@@ -19,11 +19,9 @@ use door_http::DoorHttp;
 use door_http::Unrung;
 use kernel::shape::hand::Outstanding;
 use machine::{Failed, Machine, Pass, Rung, Unreplied, courier, follow};
-use store::Anchor;
-use store_embedded::Embedded;
+use store::{Anchor, Beside, Courier, Followers, Ledger};
 use tokio::runtime::Runtime;
 
-use super::clock::Hands;
 use super::repeats::{Repeats, ticking};
 use super::seam::Seam;
 
@@ -34,15 +32,21 @@ const FIRST: Duration = Duration::from_millis(100);
 const LONGEST: Duration = Duration::from_secs(5);
 
 /// The machine served, as the loops share it.
-type Served<A> = Arc<Machine<Embedded<Hands>, A>>;
+type Served<S, A> = Arc<Machine<S, A>>;
+
+/// What a store a server is served on gives: every group the follower, the courier's loop and the
+/// machine read through, on any thread.
+pub trait Kept: Ledger + Beside + Followers + Courier + Send + Sync + 'static {}
+
+impl<S: Ledger + Beside + Followers + Courier + Send + Sync + 'static> Kept for S {}
 
 /// Spawns on `runtime` the follower of the space `machine` serves and the courier's loop over
 /// `courier`, a handle of the same store, both on `seam`, telling `held` each pass's time where
 /// the clock is held, and ringing each bell a pass leaves at `door`; each failure told to
 /// `repeats` for `space`, whose ticks are spawned too.
-pub fn spawn<A: Anchor + Send + Sync + 'static>(
+pub fn spawn<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
-    (machine, courier, seam, held): (&Served<A>, Embedded<Hands>, &Seam, Option<&Arc<HeldClock>>),
+    (machine, courier, seam, held): (&Served<S, A>, S, &Seam, Option<&Arc<HeldClock>>),
     (space, repeats, door): (&str, &Arc<Repeats>, &Arc<DoorHttp>),
 ) {
     drop(runtime.spawn(ticking(Arc::clone(repeats), tokio::time::sleep)));
@@ -124,9 +128,9 @@ fn holds(space: &str, pass: &Pass) -> Vec<Said> {
 /// Rings each bell `pass` leaves at `door`, each on a task of its own on the runtime the caller
 /// runs on, telling `repeats` of each ring that fails, for `space`, and of each bell refused before
 /// it left, as `bell.refused`, naming the door and why and never the token.
-fn rings<A: Anchor + Send + Sync + 'static>(
+fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
     pass: &Pass,
-    (machine, door): (&Served<A>, &Arc<DoorHttp>),
+    (machine, door): (&Served<S, A>, &Arc<DoorHttp>),
     (repeats, space): (&Arc<Repeats>, &str),
 ) {
     for bell in pass.bells() {

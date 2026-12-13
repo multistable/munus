@@ -36,6 +36,7 @@ use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
 pub use self::log::Log;
 use crate::answer::{helped, retried};
+use crate::command::Migrating;
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
 use crate::shell::PROGRAM;
@@ -303,7 +304,7 @@ pub fn main(
     words: impl IntoIterator<Item = OsString>,
     variable: impl Fn(&str) -> Option<OsString>,
     clock: &dyn Clock,
-    server: &dyn Server,
+    server: &'static dyn Server,
 ) -> ExitCode {
     let words: Vec<String> = words
         .into_iter()
@@ -323,7 +324,7 @@ pub fn main(
     let (mut stdout, mut stderr) = (stdout, stderr);
     let [stdout_colour, stderr_colour] = colours;
     let mut streams = Streams::new((&mut stdout, stdout_colour), (&mut stderr, stderr_colour));
-    let tree = tree_in(World::system());
+    let tree = tree_in(World::system().serving(server as &'static dyn Migrating));
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
         tree.as_ref().map_err(Clone::clone),

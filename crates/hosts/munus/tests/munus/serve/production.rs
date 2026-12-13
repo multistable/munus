@@ -153,20 +153,21 @@ fn called(
 }
 
 /// A production start whose identity is `oidc` serves: its ready line says its mode and its
-/// issuer and no token, it takes any host, and a call is let in by its issuer alone: the token its
-/// directory keeps, as the lock of the starts on it, lets none in.
+/// issuer and no token, it takes any host, and a call is let in by its issuer alone: a development
+/// token lets none in, and its directory keeps none, but an empty `lock`.
 ///
 /// Scenario: the built program started with a settings file of production on `127.0.0.1`, a port
 /// the system chooses, a directory store, and `oidc` trusting `https://platform.example/auth`, whose keys are at
 /// a port of the loopback where nothing listens. It is asked health naming `munus.example`, then a
-/// read of `dev` carrying the token its directory keeps, a token naming `another-platform`, and one
-/// naming `https://platform.example/auth`.
+/// read of `dev` carrying a development token, a token naming `another-platform`, and one naming
+/// `https://platform.example/auth`.
 ///
 /// Expected behavior:
 /// - the ready line says the mode `production`, no warning, `identity` from an issuer's token,
 ///   the issuer as its settings name it, and no token;
 /// - health is `200 OK`, saying `munus-mode: production`;
-/// - the token its directory keeps is refused `token_refused`, 401, its check `form`;
+/// - its directory keeps an empty `lock` and no `token`;
+/// - the development token is refused `token_refused`, 401, its check `form`;
 /// - the other issuer's token is refused `token_refused`, its check `issuer`;
 /// - `https://platform.example/auth`'s is refused `keys_unavailable`, 503, naming `https://platform.example/auth`.
 #[test]
@@ -189,8 +190,9 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     );
     assert_eq!(ready["identity"], "named by an issuer's token: oidc");
     assert_eq!(ready["issuers"], json!([issuer]));
-    let kept = std::fs::read_to_string(data.join("token")).unwrap();
-    let kept = format!("Bearer {}", kept.trim_end());
+    assert_eq!(std::fs::read_to_string(data.join("lock")).unwrap(), "");
+    assert!(!data.join("token").exists());
+    let kept = "Bearer dev_0123456789abcdef0123456789abcdef".to_owned();
 
     let path = "/v1/spaces/dev/reads";
     let health = called(&running, "GET", "/livez", "munus.example", "");

@@ -251,7 +251,8 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 }
 
 /// A production start with an issuer gives, as its result, its mode, its address and its issuers,
-/// and no token, though its directory keeps one, whose file's lock orders the starts on it.
+/// and no token; its directory keeps none, but an empty file `lock`, whose lock orders the starts on
+/// it.
 ///
 /// Scenario: a file of production listening on `0.0.0.0` at a port the system chooses, a store in
 /// a directory of the case's folder, the platform's issuer, and a platform's issuer that mints the
@@ -263,7 +264,7 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
 ///   `dev`, the owner `pl:operator:7`, the storage `directory` at the data given, the clock `system`, and
 ///   the issuers as the file names them, the second's organisation `acme` too, and its doors,
 ///   production's, which reach no address that is not public;
-/// - the directory keeps a `token`, which the result does not name.
+/// - the directory keeps an empty `lock`, and no `token`.
 #[test]
 fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
     let folder = fresh("issuers-start")?;
@@ -301,7 +302,7 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
         }),
         "{started}"
     );
-    let kept = std::fs::read_to_string(folder.join("kept/token"))?;
-    assert!(!started.to_string().contains(kept.trim_end()), "{started}");
+    assert_eq!(std::fs::read_to_string(folder.join("kept/lock"))?, "");
+    assert!(!folder.join("kept/token").exists());
     Ok(())
 }

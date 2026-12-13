@@ -24,6 +24,8 @@ serde_json = { version = "1.0.154", default-features = false, features = ["std"]
 # A server's settings file is read strictly as spanned TOML, with no serde derive: each key is
 # checked against the settings' own table.
 toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+# A store on Postgres's address, read as the store reads it.
+postgres-address.workspace = true
 # An issuer's keys' address is read as a URL, to hold it to `https` or this machine's loopback.
 url = { version = "2.5.9", default-features = false, features = ["std"] }
 wire.workspace = true

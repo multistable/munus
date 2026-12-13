@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What serves a start of `serve`, composed: the embedded store and its anchor, in memory or in
-//! the data directory ([`kept`]); the store's clock, the system's or the held one ([`clock`]);
+//! the data directory ([`kept`]), or the store on Postgres beside an anchor in a directory
+//! ([`postgres`]), which `munus migrate` makes or moves forward; the store's clock, the system's or the held one ([`clock`]);
 //! one machine for the one space, made where it is new; the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
@@ -18,6 +19,7 @@
 mod clock;
 mod kept;
 mod loops;
+mod postgres;
 mod repeats;
 mod seam;
 
@@ -30,21 +32,24 @@ use std::time::Duration;
 
 use api_http::{Clock, HeldClock, Mode, Server};
 use cli::serve::settings::Mode as Moded;
-use cli::serve::{Doors, Event, Identity, Logs, Serve, Serving, Storage, Why};
-use cli::{Error, Unstarted};
+use cli::serve::{
+    Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
+    Why,
+};
+use cli::{Database, Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Unread};
 use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use machine::{Development, Failed, Machine, Setting};
-use store::{Anchor, Ledger};
-use store_embedded::Embedded;
+use store::Anchor;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use self::clock::Hands;
-use self::kept::{Locked, Place, SystemDisk};
+use self::kept::{Absent, Locked, Place, SystemDisk};
+use self::loops::Kept;
 use self::repeats::Repeats;
 use self::seam::Seam;
 
@@ -73,30 +78,81 @@ impl cli::serve::Server for Composed {
             }))),
         };
         let hands = held.clone().map_or(Hands::System, Hands::Held);
+        let lock = locking(start);
         match start.storage() {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(MEMORY, hands)?;
+                let handles = opened(start, place)?;
                 listening(
                     runtime,
                     start,
-                    (place, anchor, None, held, seam),
+                    (handles, anchor, None, held, seam),
                     log,
                     bound,
                 )
             }
             Storage::Directory(directory) => {
-                let kept = kept::directory(&SystemDisk, directory, hands);
+                let kept = kept::directory(&SystemDisk, directory, lock, hands);
                 let (place, anchor, lock) = runtime.block_on(kept)?;
-                listening(
-                    runtime,
-                    start,
-                    (place, anchor, Some(lock), held, seam),
-                    log,
-                    bound,
-                )
+                let handles = opened(start, place)?;
+                let composing = (handles, anchor, Some(lock), held, seam);
+                listening(runtime, start, composing, log, bound)
+            }
+            Storage::Postgres(postgres) => {
+                let (place, store, courier) = runtime.block_on(postgres::served(postgres))?;
+                let entered = runtime.block_on(postgres::entered(&store, &space))?;
+                let absent = if entered {
+                    Absent::Refused(postgres::unanchored(&space, &postgres.data))
+                } else {
+                    Absent::Made
+                };
+                let (anchor, lock) = kept::anchored(&SystemDisk, &postgres.data, lock, absent)?;
+                if entered {
+                    runtime.block_on(postgres::anchored(&anchor, &space, &postgres.data))?;
+                }
+                let handles = (store, courier, Box::new(place) as Box<dyn Send>);
+                let composing = (handles, anchor, Some(lock), held, seam);
+                listening(runtime, start, composing, log, bound)
             }
         }
     }
+}
+
+impl cli::serve::Migrating for Composed {
+    fn migrate(&self, postgres: &Postgres, asked: Asked) -> Result<Migrated, Error> {
+        postgres::migrated(postgres, asked)
+    }
+}
+
+/// Returns the file of a start's data directory whose lock orders the starts on it: the
+/// development token's, where development's identity keeps one there, and the empty lock's where
+/// a call is known by an issuer's token.
+fn locking(start: &Serve) -> &'static str {
+    match start.identity() {
+        Identity::Development(_) => FILE,
+        Identity::Issuers(_) => LOCK,
+    }
+}
+
+/// Returns two handles on the embedded store at `place`, for the machine and the courier's loop,
+/// and the place, which they need while they stand.
+///
+/// # Errors
+///
+/// [`Error::Unstarted`] as [`kept::unserved`] and [`kept::stepped`] give it, where one is not
+/// opened.
+fn opened(start: &Serve, place: Place) -> Result<Handles<store_embedded::Embedded<Hands>>, Error> {
+    let unopened = |error| {
+        Error::Unstarted(kept::unserved(
+            start.storage(),
+            kept::stepped(&error, Unstarted::Unopened),
+        ))
+    };
+    let (store, courier) = (
+        place.open().map_err(unopened)?,
+        place.open().map_err(unopened)?,
+    );
+    Ok((store, courier, Box::new(place)))
 }
 
 /// The listener a start binds, as the system gives it before the runtime takes it.
@@ -115,17 +171,21 @@ fn bound(address: Address) -> io::Result<Listener> {
     Ok(listener)
 }
 
-/// What a start is served on: where the store is kept, the anchor, the data directory's lock where
+/// Two handles on a store, the machine's and the courier's loop's, and the place they are opened
+/// on, which they need while they stand.
+type Handles<S> = (S, S, Box<dyn Send>);
+
+/// What a start is served on: the store's handles, the anchor, the data directory's lock where
 /// it holds one, the held clock where there is one, and the seam.
-type Composing<A> = (Place, A, Option<Locked>, Option<Arc<HeldClock>>, Seam);
+type Composing<S, A> = (Handles<S>, A, Option<Locked>, Option<Arc<HeldClock>>, Seam);
 
 /// What serves a start once it listens: the runtime, the server and the place it keeps the
 /// store at, which the store's handles need while they stand.
-struct Listening<A: Anchor + Send + Sync + 'static> {
+struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     /// The runtime every task runs on.
     runtime: Runtime,
     /// The server, listening.
-    server: Server<Machine<Embedded<Hands>, A>>,
+    server: Server<Machine<S, A>>,
     /// The port its listener holds.
     port: u16,
     /// The signals that stop it, `SIGINT` and `SIGTERM`.
@@ -133,7 +193,7 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
     /// The failures told to the log, whose counts are written at the stop.
     repeats: Arc<Repeats>,
     /// Where the store is kept, held while the server stands.
-    _place: Place,
+    _place: Box<dyn Send>,
 }
 
 /// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
@@ -141,20 +201,15 @@ struct Listening<A: Anchor + Send + Sync + 'static> {
 /// courier's loop; and listens on the start's address, bound by `bind`, all on `runtime`; the clock
 /// held where `held` is one, which starts at the store's own time, and refused on the system's
 /// clock where the store keeps a time ahead of it.
-fn listening<A: Anchor + Send + Sync + 'static>(
+fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: Runtime,
     start: &Serve,
-    (place, anchor, lock, held, seam): Composing<A>,
+    ((store, courier, place), anchor, lock, held, seam): Composing<S, A>,
     log: Arc<dyn Logs>,
     bind: Bind,
 ) -> Result<Box<dyn Serving>, Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
-    let unopened = |error| unserved(kept::stepped(&error, Unstarted::Unopened));
-    let unmade = |error: &store::Error| unserved(kept::stepped(error, Unstarted::Unmade));
-    let (store, courier) = (
-        place.open().map_err(unopened)?,
-        place.open().map_err(unopened)?,
-    );
+    let unmade = |error: &store::Error| unmade(start.storage(), error);
     let setting = Setting::new(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
@@ -229,7 +284,7 @@ fn listening<A: Anchor + Send + Sync + 'static>(
     }))
 }
 
-impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
+impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
     fn port(&self) -> u16 {
         self.port
     }
@@ -250,6 +305,21 @@ impl<A: Anchor + Send + Sync + 'static> Serving for Listening<A> {
         repeats.ended();
         ran.map_err(|_| Error::Unstarted(Unstarted::Unbound))?;
         why.ok_or(Error::Ended)
+    }
+}
+
+/// Returns the error of a start on `storage` whose store failed with `error` as the space was read
+/// or made: the database's refusal on Postgres, in the store's words; elsewhere, as the data
+/// directory's step, or a fault in memory.
+fn unmade(storage: &Storage, error: &store::Error) -> Error {
+    match storage {
+        Storage::Postgres(_) => Error::Database(Database::Refused(format!(
+            "the store failed as the space was read or made: {error}"
+        ))),
+        Storage::Memory | Storage::Directory(_) => Error::Unstarted(kept::unserved(
+            storage,
+            kept::stepped(error, Unstarted::Unmade),
+        )),
     }
 }
 

@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A store on Postgres, as a start serves it and `munus migrate` migrates it: how to connect, from
+//! the settings the start names; the place opened at the store's version alone, with a pooled
+//! handle for the machine and a handle for the courier's loop; a migration, or its plan, through
+//! the address for migrations; and what the store refused, as the program's refusals say it:
+//! `store_untrusted` for its TLS, `schema_unmigrated` for a schema `munus migrate` has not made or
+//! moved, and `database_refused` for the rest.
+//!
+//! The password is read where the start says it is given: its file, at each new connection, by
+//! the store; or the environment's `MUNUS_STORE_PASSWORD`, once, here. No refusal says it.
+
+use std::num::NonZeroUsize;
+use std::path::Path;
+use std::time::Duration;
+
+use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
+use cli::{Database, Error, Unstarted};
+use kernel::shape::ledger::{Id, Revision, Space};
+use store::{Anchor, Ledger};
+use store_postgres::{Connect, Migration, Password, Postgres as Handle, Schema, Unopened};
+
+/// Returns how to connect to the database at `url`, as `postgres` says: its password, how many
+/// connections a pooled handle holds, and how long one is waited for.
+///
+/// # Errors
+///
+/// [`Error::Database`] where the password is given in the environment, and `MUNUS_STORE_PASSWORD`
+/// is not set there, or holds no text.
+fn connect(postgres: &Postgres, url: &str) -> Result<Connect, Error> {
+    let pooled = usize::try_from(postgres.pool)
+        .ok()
+        .and_then(NonZeroUsize::new)
+        .unwrap_or(NonZeroUsize::MIN);
+    let connect = Connect::new(url)
+        .connections(pooled)
+        .timeout(Duration::from_secs(postgres.timeout));
+    Ok(match &postgres.password {
+        Some(Given::File(file)) => connect.password(Password::File(file.clone())),
+        Some(Given::Environment) => {
+            let value = (std::env::var(PASSWORD).ok())
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    Error::Database(Database::Refused(format!(
+                        "the settings give the password in `{PASSWORD}`, which holds none"
+                    )))
+                })?;
+            connect.password(Password::Value(value))
+        }
+        None => connect,
+    })
+}
+
+/// Returns the store on Postgres that `postgres` names, opened at the store's version alone once
+/// the user holds every right serving needs, and two handles on it: a pooled one for the
+/// machine's calls and one for the courier's loop.
+///
+/// # Errors
+///
+/// [`Error::Database`] where the store refused, as [`refused`] says it; [`Error::Unstarted`] with
+/// [`Unstarted::Unrun`] outside a runtime, a fault of the program.
+pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Error> {
+    let to = connect(postgres, &postgres.url)?;
+    let place = (Schema::served(&to, &postgres.schema).await)
+        .map_err(|unopened| refused(&unopened, By::Server))?;
+    let unopened = |error: store::Error| {
+        Error::Database(Database::Refused(format!(
+            "a connection to the store was not opened: {error}"
+        )))
+    };
+    let store = place.pooled().await.map_err(unopened)?;
+    let courier = place.open().await.map_err(unopened)?;
+    Ok((place, store, courier))
+}
+
+/// Returns whether the store `store` has served the space `space`: whether its ledger holds an
+/// entry of it.
+///
+/// # Errors
+///
+/// [`Error::Database`] with [`Database::Refused`] where the store's ledger cannot be read.
+pub async fn entered(store: &Handle, space: &Space) -> Result<bool, Error> {
+    let read = (store.read(space, store::By::Fact(Id(String::new()))).await).map_err(|error| {
+        Error::Database(Database::Refused(format!(
+            "the store's ledger could not be read: {error}"
+        )))
+    })?;
+    Ok(read.head.revision != Revision(0))
+}
+
+/// Returns the error of a start whose anchor, in the data directory `data`, holds nothing of the
+/// space `space`, which its store has served: such an anchor, as one made again over a lost volume
+/// is, cannot say which revisions the store has issued, and the start never serves from it.
+#[must_use]
+pub fn unanchored(space: &Space, data: &Path) -> Error {
+    Error::Database(Database::Unanchored {
+        space: space.0.0.clone(),
+        data: data.display().to_string(),
+    })
+}
+
+/// Holds that the anchor `anchor`, in the data directory `data`, holds the space `space`, which
+/// its store has served.
+///
+/// # Errors
+///
+/// [`unanchored`]'s error where it holds nothing of the space; [`Unstarted::Unopened`] where it
+/// cannot be read.
+pub async fn anchored<A: Anchor>(anchor: &A, space: &Space, data: &Path) -> Result<(), Error> {
+    let held = (anchor.read().await).map_err(|_| Error::Unstarted(Unstarted::Unopened))?;
+    if held.generations.contains_key(space) {
+        Ok(())
+    } else {
+        Err(unanchored(space, data))
+    }
+}
+
+/// Makes or moves forward the store on Postgres that `postgres` names, through its address for
+/// migrations, under the store's lock, where `asked` applies it; or says what that would do.
+///
+/// # Errors
+///
+/// [`Error::Database`] where the store refused, as [`refused`] says it; [`Error::Unstarted`] with
+/// [`Unstarted::Unrun`] where no runtime could be started, a fault of the program.
+pub fn migrated(postgres: &Postgres, asked: Asked) -> Result<Migrated, Error> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+    let to = connect(postgres, &postgres.migrate_url)?;
+    let migration = runtime
+        .block_on(async {
+            match asked {
+                Asked::Plan => Schema::planned(&to, &postgres.schema).await,
+                Asked::Apply => Schema::migrate(&to, &postgres.schema).await,
+            }
+        })
+        .map_err(|unopened| refused(&unopened, By::Migration))?;
+    Ok(match migration {
+        Migration::Made { to } => Migrated {
+            held: None,
+            reaches: to,
+            moved: Moved::Made,
+        },
+        Migration::Moved { from, to } => Migrated {
+            held: Some(from),
+            reaches: to,
+            moved: Moved::Forward,
+        },
+        Migration::Current { at } => Migrated {
+            held: Some(at),
+            reaches: at,
+            moved: Moved::Current,
+        },
+    })
+}
+
+/// Who opened a store on Postgres that refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// A server's start, which never migrates.
+    Server,
+    /// `munus migrate`.
+    Migration,
+}
+
+/// Returns the error of a store on Postgres that refused with `unopened`, opened `by` a server or
+/// a migration: its TLS untrusted; for a server, a schema with no store, or one at an older
+/// version, unmigrated; and the rest refused by the database, in the store's words.
+#[must_use]
+pub fn refused(unopened: &Unopened, by: By) -> Error {
+    let serving = by == By::Server;
+    let database = match unopened {
+        Unopened::Runtime => return Error::Unstarted(Unstarted::Unrun),
+        Unopened::Address { .. } | Unopened::Roots { .. } | Unopened::Untrusted { .. } => {
+            Database::Untrusted(unopened.words())
+        }
+        Unopened::Unmade { .. } if serving => Database::Unmigrated {
+            holds: None,
+            reads: store_postgres::version(),
+        },
+        Unopened::Version { holds, reads } if serving && holds < reads => Database::Unmigrated {
+            holds: Some(*holds),
+            reads: *reads,
+        },
+        // jscpd:ignore-start: each `match` names every refusal of the store's, so that the compiler asks for a new one's arm
+        Unopened::Store(_)
+        | Unopened::Server { .. }
+        | Unopened::Fsync { .. }
+        | Unopened::SynchronousCommit { .. }
+        | Unopened::FullPageWrites { .. }
+        | Unopened::Missing { .. }
+        | Unopened::Holds { .. }
+        | Unopened::Unmade { .. }
+        | Unopened::Version { .. }
+        | Unopened::Password { .. }
+        | Unopened::Unread { .. }
+        | Unopened::Rights { .. } => Database::Refused(unopened.words()),
+        // jscpd:ignore-end
+    };
+    Error::Database(database)
+}
