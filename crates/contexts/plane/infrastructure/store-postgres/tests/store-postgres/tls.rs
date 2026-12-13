@@ -16,7 +16,9 @@ use std::sync::Arc;
 
 use munus_store_postgres::{Schema, Unopened};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
+use rcgen::{
+    BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair, date_time_ymd,
+};
 use rustls::ServerConfig;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -40,6 +42,10 @@ pub struct Fixture {
     verified: u16,
     /// The port of the server whose certificate the CA signed for `localhost` alone.
     misnamed: u16,
+    /// The port of the server whose certificate, for `127.0.0.1`, expired in 2001.
+    expired: u16,
+    /// The port of the server whose certificate, for `127.0.0.1`, is valid from 2999.
+    early: u16,
     /// The user the tests' address names.
     user: String,
     /// The database the tests' address names.
@@ -54,7 +60,7 @@ impl Fixture {
         let other = authority("munus other CA");
         let address: tokio_postgres::Config = url().parse().unwrap();
         let upstream = upstream(&address);
-        let verified = serve(&ca, "127.0.0.1", upstream);
+        let verified = serve(&ca, &signed("127.0.0.1", None), upstream);
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("tls-{}-{verified}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -66,7 +72,9 @@ impl Fixture {
             bundle,
             other: other_bundle,
             verified,
-            misnamed: serve(&ca, "localhost", upstream),
+            misnamed: serve(&ca, &signed("localhost", None), upstream),
+            expired: serve(&ca, &signed("127.0.0.1", Some((2000, 2001))), upstream),
+            early: serve(&ca, &signed("127.0.0.1", Some((2999, 3000))), upstream),
             user: address.get_user().unwrap_or_default().to_owned(),
             database: address.get_dbname().unwrap_or_default().to_owned(),
         }
@@ -108,15 +116,27 @@ fn upstream(address: &tokio_postgres::Config) -> SocketAddr {
     format!("{host}:{port}").parse().unwrap()
 }
 
+/// Returns the parameters of a server's certificate for `name`, valid from the first of January
+/// of one year to that of the other where `years` gives them, and as rcgen's default otherwise.
+fn signed(name: &str, years: Option<(i32, i32)>) -> CertificateParams {
+    let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+    if let Some((from, to)) = years {
+        params.not_before = date_time_ymd(from, 1, 1);
+        params.not_after = date_time_ymd(to, 1, 1);
+    }
+    params
+}
+
 /// Starts a TLS server on `127.0.0.1` in front of `upstream`, on a thread of its own, its
-/// certificate signed by `ca` for `name`, and returns its port. It answers a request for TLS,
+/// certificate of `params` signed by `ca`, and returns its port. It answers a request for TLS,
 /// makes the handshake, then relays both ways; a connection that asks for no TLS is closed.
-fn serve(ca: &CertifiedIssuer<'static, KeyPair>, name: &str, upstream: SocketAddr) -> u16 {
+fn serve(
+    ca: &CertifiedIssuer<'static, KeyPair>,
+    params: &CertificateParams,
+    upstream: SocketAddr,
+) -> u16 {
     let key = KeyPair::generate().unwrap();
-    let certificate = CertificateParams::new(vec![name.to_owned()])
-        .unwrap()
-        .signed_by(&key, ca)
-        .unwrap();
+    let certificate = params.signed_by(&key, ca).unwrap();
     let chain = vec![certificate.der().clone(), ca.der().clone()];
     let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
     let config = ServerConfig::builder_with_provider(Arc::new(
@@ -236,6 +256,41 @@ fn a_server_that_cannot_be_trusted_is_refused_for_its_cause() {
             assert_eq!(named, &bundle.to_string_lossy(), "{word}");
             assert!(found.contains(cause), "{word}: {found}");
         }
+    });
+}
+
+/// A certificate outside the time it is valid in is refused, whether it has expired or is not
+/// valid yet; one in date, from the same CA for the same host, opens.
+///
+/// Scenario: a new store over TLS as `verify-full` with the run's CA, at the server whose
+/// certificate for `127.0.0.1` was valid from 2000 to 2001, at the one whose certificate is valid
+/// from 2999 to 3000, then at the one whose certificate is in date.
+///
+/// Expected behavior:
+/// - each of the first two is refused `Unopened::Untrusted`, naming the bundle, its cause that the
+///   certificate is outside the time it is valid in;
+/// - the third is made.
+#[test]
+fn a_certificate_outside_its_time_is_refused() {
+    let fixture = Fixture::new();
+    runtime().block_on(async {
+        for (word, port) in [
+            ("tls expired", fixture.expired),
+            ("tls early", fixture.early),
+        ] {
+            let refused = made(word, &fixture.over(port, &fixture.bundle))
+                .await
+                .unwrap_err();
+            let Unopened::Untrusted { bundle, cause } = &refused else {
+                panic!("{word}: {refused:?}");
+            };
+            assert_eq!(bundle, &fixture.bundle.to_string_lossy(), "{word}");
+            assert!(
+                cause.contains("outside the time it is valid in"),
+                "{word}: {cause}"
+            );
+        }
+        assert!(made("tls in date", &fixture.verified()).await.is_ok());
     });
 }
 
