@@ -8,6 +8,8 @@
 //! next first there due at the key's time (`waiting`). A hand outstanding for the task stays so, as
 //! an ending leaves it, until the door replies or the hand runs out.
 
+use alloc::vec::Vec;
+
 use crate::admit::due::Fallen;
 use crate::doors::queue::serving;
 use crate::react::doors::Rung;
@@ -18,7 +20,7 @@ use crate::shape::task::Task;
 /// Returns `rung` with each of `owed` that `fallen` closed by its deadline as the pass left it, so
 /// that no later step at a door reads it as waiting at its seat; and, for each that waited at its
 /// seat with a due time at a door, the first there, each door that serves the seat touched, so
-/// that what waits under it falls due again.
+/// that what waits under it falls due again, the holders of every such seat asked together.
 ///
 /// # Errors
 ///
@@ -29,6 +31,7 @@ pub fn ended(
     fallen: &Fallen,
     round: &mut Round<'_>,
 ) -> Result<Rung, Stop> {
+    let mut seats = Vec::new();
     for found in owed {
         let Some(after) = super::tasks::stepped(fallen, task::id(found))
             .filter(|after| task::position(after) == task::Position::Closed)
@@ -37,12 +40,12 @@ pub fn ended(
         };
         rung.moved(after.clone());
         let first = task::history(found).hands.next.is_some();
-        if task::position(found) != task::Position::Waiting || !first {
-            continue;
+        if task::position(found) == task::Position::Waiting && first {
+            seats.push(task::to(found).clone());
         }
-        for door in serving(task::to(found), round)? {
-            rung.touch(&door);
-        }
+    }
+    for door in serving(&seats, round)? {
+        rung.touch(&door);
     }
     Ok(rung)
 }

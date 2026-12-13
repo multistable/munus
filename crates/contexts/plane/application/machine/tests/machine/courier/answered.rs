@@ -29,7 +29,7 @@ fn key() -> Seat {
 
 /// A world with the role `agent` matched by prefix, ana at `agent/ana`, and the runtime registered
 /// at `agent/run` with its door open, `at_once` hands at once; the registration.
-fn door_world(name_of: &str, at_once: u32) -> (World, Id) {
+pub(super) fn door_world(name_of: &str, at_once: u32) -> (World, Id) {
     let mut world = World::new(name_of, lines());
     world.act("owner", None, declared()).unwrap();
     world.act("ana", None, register("ana")).unwrap();
@@ -58,7 +58,7 @@ fn rung(world: &World, now: u64) -> Vec<Outstanding> {
 }
 
 /// The door's reply `answer` to `hand`, as the plane takes it.
-fn reply(world: &World, registration: &Id, hand: &Outstanding, answer: Reply) {
+pub(super) fn reply(world: &World, registration: &Id, hand: &Outstanding, answer: Reply) {
     let replying = Replying {
         door: registration.clone(),
         hand: hand.id.clone(),

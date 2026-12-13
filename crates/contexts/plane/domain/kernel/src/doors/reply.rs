@@ -162,7 +162,8 @@ fn rekeyed(
 }
 
 /// Returns each task waiting under the door of `registration`, as `stepped`, the tasks the step
-/// moved, leave it, whose due time changes: the door's hands being `hands` and `ended` the hand
+/// moved, leave it, whose due time changes, its reads asked together, each kind in one round
+/// whatever the number of keys that wait there: the door's hands being `hands` and `ended` the hand
 /// just ended at its key, the first task at each key, in the order of the key's head, falls due
 /// when that door may next hand it, and each behind it at its own clock alone ([`firsts`]; §8.2,
 /// step 10; §8.4, rule 4). They are found by one read, by overlap of regions; none where the door
@@ -179,6 +180,8 @@ pub(crate) fn due_again(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Vec<Task>, Stop> {
+    round.read::<kind::Door>(registration.clone());
+    round.read::<kind::Hold>(registration.clone());
     let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
         return Ok(Vec::new());
     };
@@ -195,6 +198,11 @@ pub(crate) fn due_again(
         .filter(|found| task::position(found) == task::Position::Waiting)
         .cloned()
         .collect();
+    for key in keys(&waiting) {
+        if ended.is_none_or(|ended| ended.key != *key) {
+            round.read::<kind::Keyed>((registration.clone(), key.clone()));
+        }
+    }
     let firsts = firsts(&waiting, round)?;
     let mut moved = Vec::new();
     for found in waiting {

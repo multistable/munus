@@ -63,14 +63,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             keys.push(task::to(found).clone());
         }
     }
-    let mut doors: Vec<Id> = Vec::new();
-    for key in &keys {
-        for registration in serving(key, round)? {
-            if !doors.contains(&registration) {
-                doors.push(registration);
-            }
-        }
-    }
+    let mut doors = serving(&keys, round)?;
     doors.retain(|registration| !verdict.doors.iter().any(|(door, _)| door == registration));
     for registration in &doors {
         round.read::<kind::Hands>(registration.clone());
@@ -87,22 +80,28 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
     Ok(verdict)
 }
 
-/// Returns each registration whose door may serve `key`: a live hold among the key's holders,
-/// held by a principal, whose door is open.
+/// Returns each registration whose door may serve one of `keys`, once: a live hold among a key's
+/// holders, held by a principal, whose door is open. The holders of every key are asked together,
+/// then every such registration's door, so that the rounds do not grow with the keys.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the holders of the key or a door is not known.
-pub(crate) fn serving(key: &Seat, round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
-    let registrations: Vec<Id> = (round.need::<kind::Holders>(key.clone())?.iter())
-        .filter_map(|hold| match hold {
-            Hold::Live(live) => match &live.holder {
-                Holder::Principal(_) => Some(live.id.clone()),
-                Holder::Seat(_) => None,
-            },
-            Hold::Ended(_) => None,
-        })
-        .collect();
+/// [`Stop::Ask`] where the holders of a key or a door is not known.
+pub(crate) fn serving(keys: &[Seat], round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
+    for key in keys {
+        round.read::<kind::Holders>(key.clone());
+    }
+    let mut registrations: Vec<Id> = Vec::new();
+    for key in keys {
+        for hold in round.need::<kind::Holders>(key.clone())? {
+            if let Hold::Live(live) = hold
+                && let Holder::Principal(_) = &live.holder
+                && !registrations.contains(&live.id)
+            {
+                registrations.push(live.id.clone());
+            }
+        }
+    }
     for id in &registrations {
         round.read::<kind::Door>(id.clone());
     }
