@@ -468,8 +468,8 @@
       "name": "superseded",
       "code": "refused",
       "message": "The take presents an incarnation of its registration that a new start has replaced.",
-      "causes": "A runtime's take of its seat presents the incarnation it held, as a replica joining the live registration does, and a take that presented none has since started the registration anew: that new start fenced every runtime of the incarnation it replaced, this one among them (§3.3, the same principal supersedes itself).",
-      "fix": "Stop this runtime: it was replaced, and must not come back under the live incarnation. A replica that shares the registration reads its incarnation from it with `munus read`, and presents it: `munus register --incarnation <incarnation>`.",
+      "causes": "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).",
+      "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
       "details": {}
     }
   ]

@@ -1,11 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A runtime's registration of a prefix through the leaves: the owner's `rule` of a role whose
 //! seats match by prefix and whose holds have no lease, a replica's start that presents the live
-//! incarnation, and a read of the hold that tells it.
+//! incarnation, and a read of the hold that tells it; and a start refused `superseded`, which
+//! offers the replaced runtime no way back.
 
+use client::Retry;
+use munus_cli::session::STATE_DIR;
+use munus_cli::{Call, Plane, SystemRandom, Unanswered, World};
 use serde_json::{Value, json};
+use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Waited};
 
 use super::{Failed, HOLD, Place, answered};
+
+/// A plane that refuses every act `superseded`, as it does a take that presents an incarnation a
+/// new start replaced, and answers nothing else.
+struct Superseding;
+
+impl Plane for Superseding {
+    fn act(&self, _: &Call<'_>, _: &Act) -> Result<Receipt, Unanswered> {
+        Err(Unanswered::Refused {
+            refusal: Box::new(Refusal::superseded()),
+            kept: false,
+        })
+    }
+
+    fn again(&self, _: &Call<'_>, _: &Retry) -> Result<Receipt, Unanswered> {
+        Err(Unanswered::Refused {
+            refusal: Box::new(Refusal::superseded()),
+            kept: false,
+        })
+    }
+
+    fn signal(&self, _: &Call<'_>, _: &Signal) -> Result<Signalled, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn read(&self, _: &Call<'_>, _: &Read) -> Result<Seen, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn wait(&self, _: &Call<'_>, _: &Read, _: u16) -> Result<Waited, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+}
 
 /// Each act the plane of `place` was given, as JSON.
 fn given(place: &Place) -> Result<Vec<Value>, Failed> {
@@ -110,6 +147,57 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
             (&json!("deals"), &json!("prebind/deals")),
             "{line}"
         );
+    }
+    Ok(())
+}
+
+/// A start refused `superseded` offers the replaced runtime no way back: its answer gives the act
+/// up and tells the person who runs munus, and names no next action, not even the leaf's help,
+/// which says how a replica joins (§3.3).
+///
+/// Scenario: in a place whose `MUNUS_KEY` names `deals` and whose plane refuses every act
+/// `superseded`, `munus register --data data --role prebind --incarnation 1`, as a runtime that a
+/// new start replaced presents the incarnation it held.
+///
+/// Expected behavior:
+/// - the line is refused `superseded`, and its fix gives the act up and tells the person;
+/// - it names no next action, and no word of it names a command that registers or reads.
+#[test]
+fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
+    let place = Place::new("prefix-superseded")?;
+    let state = place.state();
+    let tree = munus_cli::tree_in(World::new(
+        move |name| match name {
+            STATE_DIR => Some(state.clone().into_os_string()),
+            "MUNUS_KEY" => Some("deals".into()),
+            _ => None,
+        },
+        Some(place.root().to_path_buf()),
+        SystemRandom,
+        Superseding,
+    ))?;
+    let words = [
+        "register",
+        "--data",
+        "data",
+        "--role",
+        "prebind",
+        "--incarnation",
+        "1",
+    ];
+
+    let line = answered(&tree, &words)?;
+
+    assert_eq!(line["error"]["reason"], "superseded", "{line}");
+    let fix = line["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.starts_with("Give the act up, and tell the person who runs munus"),
+        "{line}"
+    );
+    assert_eq!(line["next_actions"], json!([]), "{line}");
+    let said = line.to_string();
+    for way_back in ["munus register", "munus read", "--incarnation"] {
+        assert!(!said.contains(way_back), "{way_back}: {line}");
     }
     Ok(())
 }

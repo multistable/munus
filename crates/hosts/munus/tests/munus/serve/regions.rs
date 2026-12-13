@@ -176,13 +176,15 @@ fn reason(failure: &Failure) -> Option<Open<Reason>> {
 /// `prebind`, whose seats match by prefix and whose holds have no lease; ana registers; the
 /// runtime takes `prebind/deals`; ana sends a task to `prebind/deals/deal-1`; the runtime opens
 /// its door at that URL; once the bell comes, ana sends a task to `prebind/deals/deal-2`. Then
-/// the runtime reads its hold; a replica takes the seat presenting that incarnation; a take
+/// the runtime reads its hold, and ana reads it too; a replica takes the seat presenting that
+/// incarnation; a take
 /// presents none; a take presents the first incarnation; and the runtime releases its hold
 /// (§3.1, §3.3, §3.4, §8.4).
 ///
 /// Expected behavior:
 /// - the door is rung the task at `deal-1`, then the one at `deal-2`;
-/// - the hold reads incarnation 1, a prefix, and still 1 once the replica joined;
+/// - the hold reads incarnation 1, a prefix, and still 1 once the replica joined; ana's read of
+///   it, as `agent/ana`, sees nothing, as a read of an id that names nothing does;
 /// - the take that presents none lands on the same hold, which reads incarnation 2, and the take
 ///   that presents 1 is refused `superseded`;
 /// - the release is refused `not_built`.
@@ -211,6 +213,11 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     let after = sent(&running, "a2", "deal-2");
     let both = door.rung(2);
     let started = read(&running, &hold);
+    let stranger = Read::new(
+        MadeAs::Seat(Text::new("agent/ana").unwrap()),
+        Thing::Hold(Text::new(&hold).unwrap()),
+    );
+    let strangers = running.client("ana").read(&dev(), &stranger);
     let replica = runtime.act(&dev(), &take("r2", Some("1"))).unwrap();
     let joined = read(&running, &hold);
     let anew = runtime.act(&dev(), &take("r3", None)).unwrap();
@@ -224,6 +231,7 @@ fn a_registration_of_a_prefix_is_rung_at_every_key_under_it_and_its_replicas_joi
     assert_eq!(first.as_slice(), std::slice::from_ref(&before));
     assert_eq!(both, [before, after]);
     assert_eq!((started, joined), ((1, true), (1, true)));
+    assert!(matches!(strangers, Ok(Seen::Nothing(_))), "{strangers:?}");
     let landed: Vec<&str> = [&replica, &anew]
         .map(|receipt| receipt.opened[0].fact.as_str())
         .to_vec();

@@ -65,11 +65,16 @@ fn opened_or_ruled(world: &World, by: &str, line: &str) {
 
 /// What the runtime sees of the hold `hold`, read as `prebind/deals`.
 fn seen(world: &World, hold: &str) -> Result<Option<Seen>, Failed> {
+    seen_by(world, ("runtime", "prebind/deals"), hold)
+}
+
+/// What `who`, reading as `seat`, sees of the hold `hold`.
+fn seen_by(world: &World, (who, seat): (&str, &str), hold: &str) -> Result<Option<Seen>, Failed> {
     let read = Read::new(
-        MadeAs::Seat(Text::new("prebind/deals").unwrap()),
+        MadeAs::Seat(Text::new(seat).unwrap()),
         Thing::Hold(Text::new(hold).unwrap()),
     );
-    answered(world.machine.viewed(&Text::new("runtime").unwrap(), &read))
+    answered(world.machine.viewed(&Text::new(who).unwrap(), &read))
 }
 
 /// The tasks each pass of the courier at 0 rings, pass after pass, until one rings nothing.
@@ -201,4 +206,24 @@ fn a_release_of_a_registration_of_a_prefix_is_not_built() {
         ))
     );
     assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+}
+
+/// A hold read by a principal that does not hold it answers as a hold no id names does: nothing,
+/// so that the answer tells nobody which ids exist (§8.3).
+///
+/// Scenario: in the space above, the runtime takes `prebind/deals`; ana, as `agent/ana`, reads
+/// that hold, and then `hold-99`, which names nothing.
+///
+/// Expected behavior:
+/// - both reads answer nothing, the same answer.
+#[test]
+fn a_hold_read_by_one_that_does_not_hold_it_answers_as_an_unknown_id() {
+    let world = declared("regions-unseen");
+    let hold = opened(&world, "runtime", &take("r1", None));
+
+    let not_held = seen_by(&world, ("ana", "agent/ana"), &hold);
+    let unknown = seen_by(&world, ("ana", "agent/ana"), "hold-99");
+
+    assert_eq!(not_held, Ok(None));
+    assert_eq!(not_held, unknown);
 }

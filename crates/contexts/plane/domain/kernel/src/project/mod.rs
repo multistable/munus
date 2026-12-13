@@ -155,15 +155,20 @@ const NO_STAKEHOLDER: &str = "a reader that is no stakeholder of what it reads";
 /// The stop of a reader of a seat, or of its head, that does not read as that seat.
 const ANOTHER_SEAT: &str = "a reader that reads a seat other than its own";
 
+/// The stop of a reader of a hold that it does not hold.
+const NOT_HOLDER: &str = "a reader that does not hold the hold it reads";
+
 /// Returns whether `stop`, the words a read stopped by, say that its reader may not see what it
-/// reads, of a fact by its parties, a seat or a head: a caller answers such a read as that of an
-/// id that names nothing, so that a stop tells nobody that the thing exists (§8.3).
+/// reads, of a fact by its parties, a seat, a head or a hold it does not hold: a caller answers
+/// such a read as that of an id that names nothing, so that a stop tells nobody that the thing
+/// exists (§8.3).
 #[must_use]
 pub fn unseen(stop: &str) -> bool {
     [
         UNATTENDED,
         NO_STAKEHOLDER,
         ANOTHER_SEAT,
+        NOT_HOLDER,
         owner::NOT_THE_OWNER,
         owner::UNSEEN,
     ]
@@ -367,9 +372,7 @@ fn hold_seen(
         Holder::Seat(who) => who == seat,
     };
     if !holds {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a reader that does not hold the hold it reads",
-        )));
+        return Err(Stop::NotBuilt(NotBuilt(NOT_HOLDER)));
     }
     let tokens = match hold {
         Hold::Live(live) => match &live.holder {
