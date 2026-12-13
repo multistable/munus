@@ -58,7 +58,11 @@ pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             .outstanding
             .retain(|outstanding| outstanding.id != hand.id);
         let last = door::ended(&hand, now, Some(Reply::Taken));
-        let moved = super::reply::due_again((&registration, &id), &hands, Some(&last), now, round)?;
+        let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
+            .cloned()
+            .collect();
+        let moved =
+            super::reply::due_again(&registration, (&hands, Some(&last)), &stepped, now, round)?;
         for waiting in moved {
             if !(verdict.facts.iter())
                 .any(|fact| task::of(fact).is_some_and(|was| task::id(was) == task::id(&waiting)))

@@ -129,7 +129,7 @@ impl Decider for React {
         let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
         let started = gated::slept(started, &capped);
         let rung = doors::Rung::new(started.order, now);
-        let rung = closed::ended(rung, &owed, &fallen);
+        let rung = closed::ended(rung, &owed, &fallen, round)?;
         let rung = doors::ran_out(rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
         let woken = rung.woken();
