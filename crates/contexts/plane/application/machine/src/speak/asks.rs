@@ -55,6 +55,10 @@ pub trait Speak: Send + Sync {
         read: &Read,
         seconds: Option<u64>,
     ) -> impl Future<Output = Result<Waited, Failed>> + Send;
+
+    /// Reads its anchor and the head of the space it serves from its store, as
+    /// [`Machine::ready`] does, so that its caller knows that both answer.
+    fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send;
 }
 
 impl<S, A> Speak for Machine<S, A>
@@ -95,5 +99,9 @@ where
         seconds: Option<u64>,
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
         Self::waited(self, principal, read, seconds)
+    }
+
+    fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send {
+        Self::ready(self)
     }
 }

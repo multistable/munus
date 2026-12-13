@@ -14,6 +14,7 @@
 //! the test ends.
 
 mod capped;
+mod drain;
 mod faults;
 mod held;
 mod postgres;

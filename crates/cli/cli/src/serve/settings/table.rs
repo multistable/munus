@@ -55,7 +55,7 @@ pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 20] = [
+pub const SETTINGS: [Setting; 21] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -82,6 +82,15 @@ pub const SETTINGS: [Setting; 20] = [
         variable: "MUNUS_LISTEN_PORT",
         line: Line::Takes("port"),
         about: "The port the server listens on; `0` lets the system choose one, which `server.ready` gives.",
+    },
+    Setting {
+        path: "listen.drain",
+        kind: Kind::Between(0, 120),
+        default: Some("0"),
+        production: Some("5"),
+        variable: "MUNUS_LISTEN_DRAIN",
+        line: Line::None,
+        about: "How many seconds a server stopped by `SIGTERM` serves on, its `/readyz` failing, so that whoever sends it calls stops first; then it accepts no more, lets every wait go, and lets each other call in flight end within ten seconds. `SIGINT` stops it at once.",
     },
     Setting {
         path: "space",

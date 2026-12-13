@@ -279,3 +279,31 @@ fn a_space_with_entries_whose_anchor_holds_no_generation_stops_at_its_making() {
     );
     assert_eq!(answered(lost.read()), Ok(Anchored::default()));
 }
+
+/// A machine is ready where its anchor and its store answer, and not where its anchor does not.
+///
+/// Scenario: the machine made `work`; it is asked whether it is ready; then its anchor is armed
+/// to refuse its next read as unavailable, and it is asked again; then once more.
+///
+/// Expected behavior:
+/// - the first is ready;
+/// - the second fails with the store's `unavailable`, the anchor's refusal;
+/// - the third is ready again, the anchor answering.
+#[test]
+fn a_machine_is_ready_where_its_anchor_and_its_store_answer() {
+    let world = World::new("ready", lines());
+
+    let first = answered(world.machine.ready());
+    world.anchor().refuse_read(store::Error::Unavailable);
+    let refused = answered(world.machine.ready());
+    let again = answered(world.machine.ready());
+
+    assert_eq!(
+        [first, refused, again],
+        [
+            Ok(()),
+            Err(Failed::Store(store::Error::Unavailable)),
+            Ok(())
+        ]
+    );
+}

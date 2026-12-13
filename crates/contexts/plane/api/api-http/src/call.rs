@@ -14,6 +14,7 @@
 //! holds no clock it is no route.
 
 use std::collections::BTreeMap;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
@@ -29,13 +30,14 @@ use crate::body::{self, Cut};
 use crate::bounds::Bounds;
 use crate::caller;
 use crate::clock::{Clock, FURTHEST, HeldClock};
+use crate::race::{Raced, raced};
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
 use crate::wait;
 
 /// What every connection of a server shares: the machine it asks, the seam it lets calls in by,
-/// the mode it states, the clock it holds, the bounds it holds callers to, and the waits' share of
-/// the connections.
+/// the mode it states, the clock it holds, the bounds it holds callers to, the waits' share of
+/// the connections, and where the server is in its run.
 pub(crate) struct Serving<M> {
     /// The machine, which every call is asked of.
     pub(crate) machine: Arc<M>,
@@ -51,6 +53,20 @@ pub(crate) struct Serving<M> {
     pub(crate) waits: Semaphore,
     /// What the host is told of each call the machine took to no answer, where it gave one.
     pub(crate) told: Option<Told>,
+    /// Where the server is in its run, which readiness and the waits read.
+    pub(crate) phase: watch::Sender<Phase>,
+}
+
+/// Where a server is in its run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    /// It serves, and is ready where the machine reads its anchor and its store.
+    Serving,
+    /// It was stopped to drain: it serves on, and is not ready, so that whoever sends it calls
+    /// stops.
+    Draining,
+    /// It accepts no more: it lets every wait go, and the other calls in flight end.
+    Closing,
 }
 
 /// What a host is told of a call the machine took to no answer.
@@ -58,8 +74,10 @@ pub(crate) type Told = Box<dyn Fn(&Failed) + Send + Sync>;
 
 /// A call whose head was taken.
 enum Admitted {
-    /// A call on health.
-    Health,
+    /// A call on liveness.
+    Live,
+    /// A call on readiness.
+    Ready,
     /// A move of the held clock.
     Clock(Arc<HeldClock>),
     /// A call on the space the machine serves, by the principal it states.
@@ -83,9 +101,16 @@ impl<M: Speak> Serving<M> {
     pub(crate) async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
         let answered = match self.admitted(&head).await {
-            Ok(Admitted::Health) => {
+            Ok(Admitted::Live) => {
                 body::read_off(&head, body, &self.bounds).await?;
                 return Ok(answer::healthy(self.mode));
+            }
+            Ok(Admitted::Ready) => {
+                body::read_off(&head, body, &self.bounds).await?;
+                if self.ready().await {
+                    return Ok(answer::healthy(self.mode));
+                }
+                Err(Refused::Unavailable)
             }
             Ok(Admitted::Clock(clock)) => match body::whole(&head, body, &self.bounds).await? {
                 Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time).await,
@@ -103,7 +128,15 @@ impl<M: Speak> Serving<M> {
                         asserted: &asserted,
                         query: head.uri.query(),
                     };
-                    self.called(called, &bytes).await
+                    if call == Call::Wait {
+                        // A wait is let go, unanswered, once the server closes.
+                        match raced(pin!(self.closing()), self.called(called, &bytes)).await {
+                            Raced::Done(waited) => waited,
+                            Raced::Stopped(()) => return Err(Cut),
+                        }
+                    } else {
+                        self.called(called, &bytes).await
+                    }
                 }
                 Err(refused) => Err(refused),
             },
@@ -129,8 +162,10 @@ impl<M: Speak> Serving<M> {
         }
         let path = head.uri.path();
         let route = route::route(path);
-        if route == Some(Route::Health) && head.method == Method::GET {
-            return Ok(Admitted::Health);
+        match (route, &head.method) {
+            (Some(Route::Live), &Method::GET) => return Ok(Admitted::Live),
+            (Some(Route::Ready), &Method::GET) => return Ok(Admitted::Ready),
+            _ => {}
         }
         let identified = match self
             .identity
@@ -155,7 +190,8 @@ impl<M: Speak> Serving<M> {
             });
         }
         let (space, call) = match (route, holding) {
-            (Route::Health, _) => return Ok(Admitted::Health),
+            (Route::Live, _) => return Ok(Admitted::Live),
+            (Route::Ready, _) => return Ok(Admitted::Ready),
             (Route::Clock, Some(clock)) => return Ok(Admitted::Clock(Arc::clone(clock))),
             (Route::Clock, None) => return Err(Refused::UnknownRoute(path.to_owned())),
             (Route::Call { space, call }, _) => (space, call),
@@ -173,6 +209,22 @@ impl<M: Speak> Serving<M> {
             principal,
             asserted: identified.asserted,
         })
+    }
+
+    /// Returns whether the server is ready: it was not stopped, and the machine read its anchor
+    /// and its store within the bound on readiness's time.
+    async fn ready(&self) -> bool {
+        if *self.phase.borrow() != Phase::Serving {
+            return false;
+        }
+        let read = tokio::time::timeout(self.bounds.ready_time, self.machine.ready()).await;
+        matches!(read, Ok(Ok(())))
+    }
+
+    /// Returns once the server closes: it accepts no more.
+    async fn closing(&self) {
+        let mut phase = self.phase.subscribe();
+        drop(phase.wait_for(|phase| *phase == Phase::Closing).await);
     }
 
     /// Returns what the machine answers `called`, whose body is `bytes`, written as the wire writes

@@ -94,4 +94,17 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
         self.anchor.advance(first).await.map_err(Failed::Store)?;
         Ok(())
     }
+
+    /// Reads its anchor, and the head of the space it serves from its store, so that its caller
+    /// knows that both answer: what a server's readiness asks. It moves nothing.
+    ///
+    /// # Errors
+    ///
+    /// The store's error where the anchor or the store cannot be read.
+    pub async fn ready(&self) -> Result<(), Failed> {
+        self.anchor.read().await.map_err(Failed::Store)?;
+        let head = By::Fact(Id(String::new()));
+        (self.store.read(&self.setting.space, head).await).map_err(Failed::Store)?;
+        Ok(())
+    }
 }

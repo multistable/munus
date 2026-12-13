@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use api_http::{Clock as Served, HeldClock, Mode, Server};
+use api_http::{Clock as Served, HeldClock, Mode, Server, Stop};
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
 use machine::{Machine, Setting, courier, follow};
@@ -135,6 +135,7 @@ impl Live {
                 )
                 .run(async {
                     let _stopped = stopped.await;
+                    Stop::Now
                 })
                 .await;
             });

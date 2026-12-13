@@ -5,6 +5,7 @@
 //! not migrated, a server it cannot trust, and a user that lacks its rights. Each test makes a
 //! schema of its own, which the store never makes.
 
+mod gate;
 mod relay;
 mod sql;
 
@@ -13,8 +14,10 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
+use self::gate::Gate;
 use self::relay::Relay;
 use self::sql::Database;
+use super::drain::{eventually, status};
 use super::missing;
 use super::running::{RULE, Running, act, dev};
 
@@ -35,7 +38,7 @@ fn emptied(database: &Database, schema: &str) {
 
 /// Writes a settings file to `folder`, its data directory `data`, that keeps the store in the
 /// schema `schema` at `url`, its CA bundle `ca` where there is one, with `more` before it:
-/// development, unless `more` says otherwise.
+/// development, unless `more` says otherwise; a stop by `SIGTERM` serves on for no time.
 fn settings(
     folder: &Path,
     data: &Path,
@@ -45,7 +48,7 @@ fn settings(
     std::fs::create_dir_all(folder).unwrap();
     let ca = ca.map_or_else(String::new, |ca| format!("ca = \"{}\"\n", ca.display()));
     let text = format!(
-        "{more}[listen]\nport = 0\n[store]\nkind = \"postgres\"\ndata = \"{}\"\nurl = \"{url}\"\nschema = \"{schema}\"\n{ca}",
+        "{more}[listen]\nport = 0\ndrain = 0\n[store]\nkind = \"postgres\"\ndata = \"{}\"\nurl = \"{url}\"\nschema = \"{schema}\"\n{ca}",
         data.display()
     );
     std::fs::write(folder.join("munus.toml"), text).unwrap();
@@ -349,4 +352,56 @@ fn a_start_over_a_store_that_served_with_its_data_directory_lost_names_the_ancho
         "{fix}"
     );
     assert!(!data.join("anchor").exists());
+}
+
+/// A server on Postgres is ready while its database answers, not while it cannot be reached, and
+/// ready again once it is back; `/livez` asks the database nothing.
+///
+/// Scenario: an empty schema, migrated; a server in development on it through a gate of the
+/// test's own in front of the tests' Postgres. `/readyz` is asked; the gate cuts every connection
+/// and each new one, and `/readyz` and `/livez` are asked; the gate opens again, and `/readyz` is
+/// asked; then the server is sent `SIGTERM`.
+///
+/// Expected behavior:
+/// - `/readyz` is answered 200, comes to be answered 503 while the gate is cut, and 200 again once
+///   it opens;
+/// - `/livez` is answered 200 while the gate is cut;
+/// - the server stops at the signal, its process ending with `0`.
+#[test]
+fn a_server_on_postgres_is_ready_while_its_database_answers() {
+    let database = Database::tests();
+    let schema = named("ready");
+    emptied(&database, &schema);
+    let (folder, data) = folders("ready");
+    let direct = database.address(&database.user, "");
+    settings(&folder, &data, (&direct, &schema, None), "");
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    let gate = Gate::start(&database.at);
+    let through = format!(
+        "postgresql://{}@127.0.0.1:{}/{}",
+        database.user, gate.port, database.name
+    );
+    settings(&folder, &data, (&through, &schema, None), "");
+    let mut running = Running::start_in(&folder, &["--config", "munus.toml"]);
+    assert!(running.ready().is_some(), "{}", running.err());
+
+    let before = status(&running, "/readyz");
+    gate.cut();
+    let unready = eventually(|| status(&running, "/readyz").contains(" 503 "));
+    let lived = status(&running, "/livez");
+    gate.open();
+    let back = eventually(|| status(&running, "/readyz") == "HTTP/1.1 200 OK");
+    let stopped = running.signalled("TERM");
+
+    assert_eq!(before, "HTTP/1.1 200 OK");
+    assert!(
+        unready,
+        "`/readyz` was never answered 503 with the database cut off"
+    );
+    assert_eq!(lived, "HTTP/1.1 200 OK");
+    assert!(
+        back,
+        "`/readyz` was never answered 200 once the database was back"
+    );
+    assert_eq!(stopped.and_then(|status| status.code()), Some(0));
 }
