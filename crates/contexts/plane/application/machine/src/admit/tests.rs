@@ -11,7 +11,7 @@ use store_embedded::Memory;
 
 use crate::converse::Conversed;
 use crate::machine::{Machine, Setting};
-use crate::still::{Still, ready};
+use crate::tests::{Still, ready};
 
 /// The kernel's question of who makes an act is answered with the attributes the seam asserted
 /// for it, and with none where it asserted none.

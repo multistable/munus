@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! For the machine's own tests: a clock that stands at 0, and a future polled to its end, as the
-//! embedded store's in memory end at once.
+//! What the machine's own unit tests share: a clock that stands at 0, and a future polled to its
+//! end, as the embedded store's in memory end at once.
 
 use std::future::Future;
 use std::pin::pin;

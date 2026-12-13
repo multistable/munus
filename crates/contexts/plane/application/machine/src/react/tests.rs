@@ -8,7 +8,7 @@ use store::{By, Ledger, MemoryAnchor};
 use store_embedded::Memory;
 
 use crate::machine::{Failed, Machine, Pass, Setting};
-use crate::still::{Still, ready};
+use crate::tests::{Still, ready};
 
 /// A pass marked as having met the cap at the head that stands is not made, and is a fault that
 /// names the space and the head; one marked at another head is made, and the mark is cleared.

@@ -50,7 +50,7 @@ mod signal;
 pub mod speak;
 pub mod spell;
 #[cfg(test)]
-mod still;
+mod tests;
 pub mod wait;
 
 pub use identity::{
