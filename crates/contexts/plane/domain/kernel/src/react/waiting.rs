@@ -15,7 +15,7 @@
 
 use alloc::vec::Vec;
 
-use crate::doors::reply::{firsts, heads};
+use crate::doors::reply::{firsts, heads, rekeyed_to};
 use crate::react::doors::Rung;
 use crate::saying::task;
 use crate::seats::door;
@@ -66,7 +66,7 @@ pub fn rekeyed(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     }
     for (registration, door, hands, waiting) in keyed {
         let firsts = firsts(&waiting, round)?;
-        for mut found in waiting {
+        for found in waiting {
             let key = task::to(&found).clone();
             let when = if firsts.contains(task::id(&found)) {
                 let last = rung.last(&registration, &key, round)?;
@@ -74,8 +74,7 @@ pub fn rekeyed(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
             } else {
                 None
             };
-            if task::history(&found).hands.next != when {
-                task::parts_mut(&mut found).1.hands.next = when;
+            if let Some(found) = rekeyed_to(found, when) {
                 rung.moved(found);
             }
         }

@@ -28,6 +28,7 @@ mod capped;
 mod doors;
 mod many;
 mod queued;
+mod retried;
 mod rung;
 mod woken;
 
