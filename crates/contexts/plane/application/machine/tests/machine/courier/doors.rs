@@ -323,22 +323,32 @@ pub fn keyed(key: u64) -> Seat {
     at(&format!("run/k{key}"))
 }
 
+/// Plays `schedule` at a door, then answers every bell `taken` while the clock moves on, until
+/// it falls quiet, holding the courier's four properties throughout (the tests below).
+fn kept_at_a_door(schedule: &[Move]) {
+    let mut simulated = Simulated::new();
+    for played in schedule {
+        simulated.play(played);
+    }
+    simulated.drained();
+}
+
 proptest! {
     #![proptest_config(Config {
-        cases: 32,
+        cases: 8,
         failure_persistence: None,
         ..Config::default()
     })]
 
     /// Every schedule of sends, passes by two replicas, races between them, moves of the clock,
     /// a door's answers and a runtime's fetches keeps the courier's four properties at a door,
-    /// and what each reply and each line does.
+    /// and what each reply and each line does: the first draw of eight schedules, of four.
     ///
     /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
     /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
-    /// at once; each schedule of up to 30 moves, some a day long, then the door answering every
-    /// bell `taken` and the runtime fetching it while the clock moves on an hour at a time, until
-    /// it falls quiet (§8.2, §8.4).
+    /// at once; each of eight schedules of up to 30 moves, some a day long, then the door
+    /// answering every bell `taken` and the runtime fetching it while the clock moves on an hour at
+    /// a time, until it falls quiet (§8.2, §8.4).
     ///
     /// Expected behavior:
     /// - no hand is rung twice, and each bell rung is a hand the ledger holds;
@@ -351,13 +361,90 @@ proptest! {
     ///   later, and handed again;
     /// - at the end every task is taken, but at a key gone at the door, and none was released.
     #[test]
-    fn every_schedule_keeps_the_courier_s_properties_at_a_door(
+    fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_first_draw(
         schedule in proptest::collection::vec(one(), 1..30),
     ) {
-        let mut simulated = Simulated::new();
-        for played in &schedule {
-            simulated.play(played);
-        }
-        simulated.drained();
+        kept_at_a_door(&schedule);
+    }
+
+    /// Every schedule of sends, passes by two replicas, races between them, moves of the clock,
+    /// a door's answers and a runtime's fetches keeps the courier's four properties at a door,
+    /// and what each reply and each line does: the second draw of eight schedules, of four.
+    ///
+    /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
+    /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
+    /// at once; each of eight schedules of up to 30 moves, some a day long, then the door
+    /// answering every bell `taken` and the runtime fetching it while the clock moves on an hour at
+    /// a time, until it falls quiet (§8.2, §8.4).
+    ///
+    /// Expected behavior:
+    /// - no hand is rung twice, and each bell rung is a hand the ledger holds;
+    /// - no bell is rung at a key whose last has not ended, nor past two at once;
+    /// - after each pass no hand is outstanding past its wait, and every key that may be handed
+    ///   at then, with a task waiting, has a hand outstanding;
+    /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
+    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
+    ///   later, and handed again;
+    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    #[test]
+    fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_second_draw(
+        schedule in proptest::collection::vec(one(), 1..30),
+    ) {
+        kept_at_a_door(&schedule);
+    }
+
+    /// Every schedule of sends, passes by two replicas, races between them, moves of the clock,
+    /// a door's answers and a runtime's fetches keeps the courier's four properties at a door,
+    /// and what each reply and each line does: the third draw of eight schedules, of four.
+    ///
+    /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
+    /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
+    /// at once; each of eight schedules of up to 30 moves, some a day long, then the door
+    /// answering every bell `taken` and the runtime fetching it while the clock moves on an hour at
+    /// a time, until it falls quiet (§8.2, §8.4).
+    ///
+    /// Expected behavior:
+    /// - no hand is rung twice, and each bell rung is a hand the ledger holds;
+    /// - no bell is rung at a key whose last has not ended, nor past two at once;
+    /// - after each pass no hand is outstanding past its wait, and every key that may be handed
+    ///   at then, with a task waiting, has a hand outstanding;
+    /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
+    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
+    ///   later, and handed again;
+    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    #[test]
+    fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_third_draw(
+        schedule in proptest::collection::vec(one(), 1..30),
+    ) {
+        kept_at_a_door(&schedule);
+    }
+
+    /// Every schedule of sends, passes by two replicas, races between them, moves of the clock,
+    /// a door's answers and a runtime's fetches keeps the courier's four properties at a door,
+    /// and what each reply and each line does: the fourth draw of eight schedules, of four.
+    ///
+    /// Scenario: a space whose role `agent` is matched by prefix, ana at `agent/ana`, the runtime
+    /// registered at `agent/run` with a door that rings a bell, waits 30 seconds and has two hands
+    /// at once; each of eight schedules of up to 30 moves, some a day long, then the door
+    /// answering every bell `taken` and the runtime fetching it while the clock moves on an hour at
+    /// a time, until it falls quiet (§8.2, §8.4).
+    ///
+    /// Expected behavior:
+    /// - no hand is rung twice, and each bell rung is a hand the ledger holds;
+    /// - no bell is rung at a key whose last has not ended, nor past two at once;
+    /// - after each pass no hand is outstanding past its wait, and every key that may be handed
+    ///   at then, with a task waiting, has a hand outstanding;
+    /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
+    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
+    ///   later, and handed again;
+    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    #[test]
+    fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_fourth_draw(
+        schedule in proptest::collection::vec(one(), 1..30),
+    ) {
+        kept_at_a_door(&schedule);
     }
 }
