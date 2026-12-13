@@ -145,6 +145,80 @@ pub enum Reason {
     DatabaseRefused,
     /// The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
     AnchorUnmatched,
+    /// A message would pass the rate, the limit on what one principal says within an hour.
+    Rate,
+    /// A message would pass the burst, the limit on what one principal says within a minute.
+    Burst,
+    /// The send would open a task deeper in a chain of sends than the line on hops allows.
+    Hops,
+    /// The send would pass the cap of gated tasks at an address it names.
+    Cap,
+    /// The send would pass its principal's share of the cap of gated tasks at an address it names.
+    Share,
+    /// The selection names more seats than the line on selections allows.
+    SelectionCap,
+    /// The selection names a seat more than once.
+    SelectionRepeats,
+    /// The send's line asks for fewer than one copy to close its set.
+    LineBelowOne,
+    /// The send states a line over a single task.
+    LineOverOneCopy,
+    /// The send's line asks for more tasks than the send opens.
+    LinePastCopies,
+    /// The send asks for more copies at one seat than the seat has places.
+    MoreCopiesThanPlaces,
+    /// The take would take a place at a seat whose places are all held.
+    Full,
+    /// The act is on a task that waits at a cap.
+    Gated,
+    /// The take is of a task that another holds.
+    Taken,
+    /// The take's principal is revoked in the space.
+    Revoked,
+    /// The take would give one principal a second copy of what was said at one seat.
+    OneCopyEach,
+    /// The door or the card names a hold that is no registration.
+    NotARegistration,
+    /// The act names a capacity, a hold or a grant, that has ended or is not its author's.
+    CapacityEnded,
+    /// The act names an id that names no fact its author may see.
+    NoSuchFact,
+    /// The act would change nothing.
+    NoChange,
+    /// The take names no amendment offered of the task that its author may take.
+    NoOffer,
+    /// The act would cancel or amend one copy of a set under a line.
+    CancelTheRoot,
+    /// The act would offer again a task that is not set aside.
+    NotSetAside,
+    /// The refusal of the task states a reason of no class.
+    ReasonClass,
+    /// The answer names a set of copies, which no answer completes.
+    AnswerACopy,
+    /// The addition names a set of copies, which has no expected set to add to.
+    NotAnAsk,
+    /// The answer is made as a seat outside the ask's expected set.
+    NotAsked,
+    /// The witness is the grantor that the gate asks another witness than.
+    NotDistinct,
+    /// The send states no turn while its registration has a turn open at the seat.
+    TurnUnnamed,
+    /// The send names a parent and no turn.
+    ParentWithoutTurn,
+    /// The send names a parent that its turn did not fetch.
+    NotFetched,
+    /// The send names a turn that fetched several tasks, and none of them as its parent.
+    ParentUnnamed,
+    /// The send would give more than is left of the budget it draws on.
+    OverBudget,
+    /// The send would draw on a budget that has been passed.
+    Overrun,
+    /// The act states a budget, and opens no task to carry it.
+    BudgetWithoutTask,
+    /// The act names a meter that is neither built in nor declared.
+    UndeclaredMeter,
+    /// The cost is below zero.
+    NegativeCost,
 }
 
 impl Reason {
@@ -209,6 +283,43 @@ impl Reason {
         Self::SchemaUnmigrated,
         Self::DatabaseRefused,
         Self::AnchorUnmatched,
+        Self::Rate,
+        Self::Burst,
+        Self::Hops,
+        Self::Cap,
+        Self::Share,
+        Self::SelectionCap,
+        Self::SelectionRepeats,
+        Self::LineBelowOne,
+        Self::LineOverOneCopy,
+        Self::LinePastCopies,
+        Self::MoreCopiesThanPlaces,
+        Self::Full,
+        Self::Gated,
+        Self::Taken,
+        Self::Revoked,
+        Self::OneCopyEach,
+        Self::NotARegistration,
+        Self::CapacityEnded,
+        Self::NoSuchFact,
+        Self::NoChange,
+        Self::NoOffer,
+        Self::CancelTheRoot,
+        Self::NotSetAside,
+        Self::ReasonClass,
+        Self::AnswerACopy,
+        Self::NotAnAsk,
+        Self::NotAsked,
+        Self::NotDistinct,
+        Self::TurnUnnamed,
+        Self::ParentWithoutTurn,
+        Self::NotFetched,
+        Self::ParentUnnamed,
+        Self::OverBudget,
+        Self::Overrun,
+        Self::BudgetWithoutTask,
+        Self::UndeclaredMeter,
+        Self::NegativeCost,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -218,6 +329,10 @@ impl Reason {
     /// ```
     /// assert_eq!(munus_wire::Reason::MissingOption.name(), "missing_option");
     /// ```
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each reason of the registry, so that the compiler asks for a new one's"
+    )]
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -273,6 +388,43 @@ impl Reason {
             Self::SchemaUnmigrated => "schema_unmigrated",
             Self::DatabaseRefused => "database_refused",
             Self::AnchorUnmatched => "anchor_unmatched",
+            Self::Rate => "rate",
+            Self::Burst => "burst",
+            Self::Hops => "hops",
+            Self::Cap => "cap",
+            Self::Share => "share",
+            Self::SelectionCap => "selection_cap",
+            Self::SelectionRepeats => "selection_repeats",
+            Self::LineBelowOne => "line_below_one",
+            Self::LineOverOneCopy => "line_over_one_copy",
+            Self::LinePastCopies => "line_past_copies",
+            Self::MoreCopiesThanPlaces => "more_copies_than_places",
+            Self::Full => "full",
+            Self::Gated => "gated",
+            Self::Taken => "taken",
+            Self::Revoked => "revoked",
+            Self::OneCopyEach => "one_copy_each",
+            Self::NotARegistration => "not_a_registration",
+            Self::CapacityEnded => "capacity_ended",
+            Self::NoSuchFact => "no_such_fact",
+            Self::NoChange => "no_change",
+            Self::NoOffer => "no_offer",
+            Self::CancelTheRoot => "cancel_the_root",
+            Self::NotSetAside => "not_set_aside",
+            Self::ReasonClass => "reason_class",
+            Self::AnswerACopy => "answer_a_copy",
+            Self::NotAnAsk => "not_an_ask",
+            Self::NotAsked => "not_asked",
+            Self::NotDistinct => "not_distinct",
+            Self::TurnUnnamed => "turn_unnamed",
+            Self::ParentWithoutTurn => "parent_without_turn",
+            Self::NotFetched => "not_fetched",
+            Self::ParentUnnamed => "parent_unnamed",
+            Self::OverBudget => "over_budget",
+            Self::Overrun => "overrun",
+            Self::BudgetWithoutTask => "budget_without_task",
+            Self::UndeclaredMeter => "undeclared_meter",
+            Self::NegativeCost => "negative_cost",
         }
     }
 }

@@ -6,10 +6,14 @@
 //! its maker made and so knows, never on what it remembers of other state. What may have gone wrong
 //! is the message's and the causes' to say.
 
+mod acts;
 mod call;
 mod charter;
+mod fix;
+mod guards;
 mod start;
 
+use self::fix::fix;
 use super::Reason;
 
 /// What a reason says, read from the reason: its message, its causes and its fix, each the text
@@ -57,6 +61,10 @@ impl Reason {
 }
 
 /// Returns what happened, as a refusal for `reason` says it; it is also what the reason means.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, each its message, so the messages read as one list"
+)]
 pub(super) const fn message(reason: Reason) -> &'static str {
     match reason {
         Reason::UnknownCommand => "No command of the tree has this path.",
@@ -133,6 +141,43 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_MESSAGE,
         Reason::DatabaseRefused => start::DATABASE_REFUSED_MESSAGE,
         Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_MESSAGE,
+        Reason::Rate => guards::RATE_MESSAGE,
+        Reason::Burst => guards::BURST_MESSAGE,
+        Reason::Hops => guards::HOPS_MESSAGE,
+        Reason::Cap => guards::CAP_MESSAGE,
+        Reason::Share => guards::SHARE_MESSAGE,
+        Reason::SelectionCap => guards::SELECTION_CAP_MESSAGE,
+        Reason::SelectionRepeats => guards::SELECTION_REPEATS_MESSAGE,
+        Reason::LineBelowOne => guards::LINE_BELOW_ONE_MESSAGE,
+        Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY_MESSAGE,
+        Reason::LinePastCopies => guards::LINE_PAST_COPIES_MESSAGE,
+        Reason::MoreCopiesThanPlaces => guards::MORE_COPIES_THAN_PLACES_MESSAGE,
+        Reason::Full => acts::FULL_MESSAGE,
+        Reason::Gated => acts::GATED_MESSAGE,
+        Reason::Taken => acts::TAKEN_MESSAGE,
+        Reason::Revoked => acts::REVOKED_MESSAGE,
+        Reason::OneCopyEach => acts::ONE_COPY_EACH_MESSAGE,
+        Reason::NotARegistration => acts::NOT_A_REGISTRATION_MESSAGE,
+        Reason::CapacityEnded => acts::CAPACITY_ENDED_MESSAGE,
+        Reason::NoSuchFact => acts::NO_SUCH_FACT_MESSAGE,
+        Reason::NoChange => acts::NO_CHANGE_MESSAGE,
+        Reason::NoOffer => acts::NO_OFFER_MESSAGE,
+        Reason::CancelTheRoot => acts::CANCEL_THE_ROOT_MESSAGE,
+        Reason::NotSetAside => acts::NOT_SET_ASIDE_MESSAGE,
+        Reason::ReasonClass => acts::REASON_CLASS_MESSAGE,
+        Reason::AnswerACopy => acts::ANSWER_A_COPY_MESSAGE,
+        Reason::NotAnAsk => acts::NOT_AN_ASK_MESSAGE,
+        Reason::NotAsked => acts::NOT_ASKED_MESSAGE,
+        Reason::NotDistinct => acts::NOT_DISTINCT_MESSAGE,
+        Reason::TurnUnnamed => acts::TURN_UNNAMED_MESSAGE,
+        Reason::ParentWithoutTurn => acts::PARENT_WITHOUT_TURN_MESSAGE,
+        Reason::NotFetched => acts::NOT_FETCHED_MESSAGE,
+        Reason::ParentUnnamed => acts::PARENT_UNNAMED_MESSAGE,
+        Reason::OverBudget => acts::OVER_BUDGET_MESSAGE,
+        Reason::Overrun => acts::OVERRUN_MESSAGE,
+        Reason::BudgetWithoutTask => acts::BUDGET_WITHOUT_TASK_MESSAGE,
+        Reason::UndeclaredMeter => acts::UNDECLARED_METER_MESSAGE,
+        Reason::NegativeCost => acts::NEGATIVE_COST_MESSAGE,
     }
 }
 
@@ -239,137 +284,43 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED,
         Reason::DatabaseRefused => start::DATABASE_REFUSED,
         Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED,
-    }
-}
-
-/// Returns what to do, as an instruction: the fix of a refusal for `reason`.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm for each reason of the registry, each its whole fix, so the fixes read as one list"
-)]
-pub(super) const fn fix(reason: Reason) -> &'static str {
-    match reason {
-        Reason::UnknownCommand => {
-            "Run a command that the next actions give: the nearest paths of the tree or, where none is near, the command that lists the tree."
-        }
-        Reason::UnknownOption => {
-            "Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`."
-        }
-        Reason::MissingOption => {
-            "Give the option that `details` names, with a value of the type that the command's `--help` states."
-        }
-        Reason::InvalidValue => {
-            "Give the option a value of the type that the command's `--help` states for it."
-        }
-        Reason::InvalidUsage => {
-            "Call the command in the form that its template shows, which its `--help` prints."
-        }
-        Reason::UnknownName => {
-            "Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists."
-        }
-        Reason::TimedOut => {
-            "Run the same command again: the next actions give it, as it was called."
-        }
-        Reason::InvalidSetting => {
-            "Set the setting to one of the values that `expected` gives, or unset it."
-        }
-        Reason::InternalError => {
-            "Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log."
-        }
-        Reason::IdConflict => {
-            "Make each act under an id of its own, and send a retry exactly as the act was first sent."
-        }
-        Reason::Pair => {
-            "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
-        }
-        Reason::TurnEnded => {
-            "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
-        }
-        Reason::Repeat => {
-            "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
-        }
-        Reason::NotHolder => {
-            "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
-        }
-        Reason::Unauthenticated => {
-            "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
-        }
-        Reason::ForeignHost => {
-            "Call the server at `127.0.0.1` or `localhost`, on the port that its `server.ready` line gives."
-        }
-        Reason::UnknownRoute => {
-            "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`."
-        }
-        Reason::WrongMethod => {
-            "Make the call again with the method that the answer's `Allow` header names."
-        }
-        Reason::TooLarge => {
-            "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead."
-        }
-        Reason::Malformed => "Correct the call where `said` points, then send it again.",
-        Reason::UnknownSpace => "Call the space that the server's `server.ready` line names.",
-        Reason::NotBuilt => {
-            "Give the call up: made again, it meets the same stop until a version of `munus` builds what `stop` names."
-        }
-        Reason::Unavailable => {
-            "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
-        }
-        Reason::Busy => {
-            "Wait again after a pause; the answer's `Retry-After` gives one in seconds."
-        }
-        Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
-        Reason::NoSuchTurn => {
-            "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
-        }
-        Reason::NotHeld => {
-            "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
-        }
-        Reason::FetchUnnamed => "Give the pull up.",
-        Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",
-        Reason::PortTaken => {
-            "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives."
-        }
-        Reason::DataUnusable => {
-            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."
-        }
-        Reason::StoreUnopened => {
-            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served."
-        }
-        Reason::VolumeFull => {
-            "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."
-        }
-        Reason::NoSession => {
-            "Run the same command again in the session's own worktree, with `MUNUS_KEY` as its start set it; if no session is kept there either, give the act up and tell the person who runs the session."
-        }
-        Reason::NotRunning => {
-            "Give the act up, and tell the person who runs munus that no server answers at the session's address."
-        }
-        Reason::Unsure => {
-            "Run `munus again <id>`, which sends the same act again under its id: the server answers it as it was recorded, or, where it never landed, decides it now, and may refuse it."
-        }
-        Reason::TokenUnreadable => {
-            "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user."
-        }
-        Reason::KeyUnusable => {
-            "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives."
-        }
-        Reason::Closed => {
-            "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered."
-        }
-        Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
-        Reason::Undeclared => charter::UNDECLARED_FIX,
-        Reason::NoPower => charter::NO_POWER_FIX,
-        Reason::SettingsRefused => {
-            "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
-        }
-        Reason::DoorUnreachable => call::DOOR_UNREACHABLE_FIX,
-        Reason::TokenRefused => call::TOKEN_REFUSED_FIX,
-        Reason::KeysUnavailable => call::KEYS_UNAVAILABLE_FIX,
-        Reason::Superseded => charter::SUPERSEDED_FIX,
-        Reason::StoreUntrusted => start::STORE_UNTRUSTED_FIX,
-        Reason::SchemaUnmigrated => start::SCHEMA_UNMIGRATED_FIX,
-        Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
-        Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
+        Reason::Rate => guards::RATE,
+        Reason::Burst => guards::BURST,
+        Reason::Hops => guards::HOPS,
+        Reason::Cap => guards::CAP,
+        Reason::Share => guards::SHARE,
+        Reason::SelectionCap => guards::SELECTION_CAP,
+        Reason::SelectionRepeats => guards::SELECTION_REPEATS,
+        Reason::LineBelowOne => guards::LINE_BELOW_ONE,
+        Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY,
+        Reason::LinePastCopies => guards::LINE_PAST_COPIES,
+        Reason::MoreCopiesThanPlaces => guards::MORE_COPIES_THAN_PLACES,
+        Reason::Full => acts::FULL,
+        Reason::Gated => acts::GATED,
+        Reason::Taken => acts::TAKEN,
+        Reason::Revoked => acts::REVOKED,
+        Reason::OneCopyEach => acts::ONE_COPY_EACH,
+        Reason::NotARegistration => acts::NOT_A_REGISTRATION,
+        Reason::CapacityEnded => acts::CAPACITY_ENDED,
+        Reason::NoSuchFact => acts::NO_SUCH_FACT,
+        Reason::NoChange => acts::NO_CHANGE,
+        Reason::NoOffer => acts::NO_OFFER,
+        Reason::CancelTheRoot => acts::CANCEL_THE_ROOT,
+        Reason::NotSetAside => acts::NOT_SET_ASIDE,
+        Reason::ReasonClass => acts::REASON_CLASS,
+        Reason::AnswerACopy => acts::ANSWER_A_COPY,
+        Reason::NotAnAsk => acts::NOT_AN_ASK,
+        Reason::NotAsked => acts::NOT_ASKED,
+        Reason::NotDistinct => acts::NOT_DISTINCT,
+        Reason::TurnUnnamed => acts::TURN_UNNAMED,
+        Reason::ParentWithoutTurn => acts::PARENT_WITHOUT_TURN,
+        Reason::NotFetched => acts::NOT_FETCHED,
+        Reason::ParentUnnamed => acts::PARENT_UNNAMED,
+        Reason::OverBudget => acts::OVER_BUDGET,
+        Reason::Overrun => acts::OVERRUN,
+        Reason::BudgetWithoutTask => acts::BUDGET_WITHOUT_TASK,
+        Reason::UndeclaredMeter => acts::UNDECLARED_METER,
+        Reason::NegativeCost => acts::NEGATIVE_COST,
     }
 }
 

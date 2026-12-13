@@ -96,6 +96,10 @@ impl Reason {
     ///
     /// assert_eq!(Reason::UnknownCommand.code(), Code::Usage);
     /// ```
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each reason of the registry, so that the compiler asks for a new one's"
+    )]
     #[must_use]
     pub const fn code(self) -> Code {
         match self {
@@ -130,7 +134,18 @@ impl Reason {
             | Self::DatabaseRefused
             | Self::AnchorUnmatched => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
-            Self::TooLarge | Self::Malformed | Self::DoorUnreachable => Code::InvalidInput,
+            Self::TooLarge
+            | Self::Malformed
+            | Self::DoorUnreachable
+            | Self::SelectionRepeats
+            | Self::LineBelowOne
+            | Self::LineOverOneCopy
+            | Self::LinePastCopies
+            | Self::MoreCopiesThanPlaces
+            | Self::ReasonClass
+            | Self::ParentWithoutTurn
+            | Self::BudgetWithoutTask
+            | Self::NegativeCost => Code::InvalidInput,
             Self::IdConflict
             | Self::Pair
             | Self::TurnEnded
@@ -146,7 +161,35 @@ impl Reason {
             | Self::NotEligible
             | Self::Undeclared
             | Self::NoPower
-            | Self::Superseded => Code::Refused,
+            | Self::Superseded
+            | Self::Rate
+            | Self::Burst
+            | Self::Hops
+            | Self::Cap
+            | Self::Share
+            | Self::SelectionCap
+            | Self::Full
+            | Self::Gated
+            | Self::Taken
+            | Self::Revoked
+            | Self::OneCopyEach
+            | Self::NotARegistration
+            | Self::CapacityEnded
+            | Self::NoSuchFact
+            | Self::NoChange
+            | Self::NoOffer
+            | Self::CancelTheRoot
+            | Self::NotSetAside
+            | Self::AnswerACopy
+            | Self::NotAnAsk
+            | Self::NotAsked
+            | Self::NotDistinct
+            | Self::TurnUnnamed
+            | Self::NotFetched
+            | Self::ParentUnnamed
+            | Self::OverBudget
+            | Self::Overrun
+            | Self::UndeclaredMeter => Code::Refused,
         }
     }
 
@@ -160,6 +203,10 @@ impl Reason {
     /// let keys: Vec<&str> = munus_wire::Reason::InvalidValue.details().iter().map(|(key, _)| *key).collect();
     /// assert_eq!(keys, ["option", "value", "expected"]);
     /// ```
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each reason of the registry, so that the compiler asks for a new one's"
+    )]
     #[must_use]
     pub const fn details(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -211,6 +258,10 @@ impl Reason {
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
+            Self::OverBudget => &[(
+                "left",
+                "What is left of the nearest budget above the send, on the meter its sum would pass, as a whole number.",
+            )],
             // jscpd:ignore-start: each `match` names every reason, so that the compiler asks for a new one's arm
             Self::TimedOut
             | Self::InternalError
@@ -237,7 +288,43 @@ impl Reason {
             | Self::NotEligible
             | Self::Undeclared
             | Self::NoPower
-            | Self::Superseded => &[],
+            | Self::Superseded
+            | Self::Full
+            | Self::Rate
+            | Self::Burst
+            | Self::Hops
+            | Self::Cap
+            | Self::Share
+            | Self::SelectionCap
+            | Self::SelectionRepeats
+            | Self::LineBelowOne
+            | Self::LineOverOneCopy
+            | Self::LinePastCopies
+            | Self::MoreCopiesThanPlaces
+            | Self::Gated
+            | Self::Taken
+            | Self::Revoked
+            | Self::OneCopyEach
+            | Self::NotARegistration
+            | Self::CapacityEnded
+            | Self::NoSuchFact
+            | Self::NoChange
+            | Self::NoOffer
+            | Self::CancelTheRoot
+            | Self::NotSetAside
+            | Self::ReasonClass
+            | Self::AnswerACopy
+            | Self::NotAnAsk
+            | Self::NotAsked
+            | Self::NotDistinct
+            | Self::TurnUnnamed
+            | Self::ParentWithoutTurn
+            | Self::NotFetched
+            | Self::ParentUnnamed
+            | Self::Overrun
+            | Self::BudgetWithoutTask
+            | Self::UndeclaredMeter
+            | Self::NegativeCost => &[],
             // jscpd:ignore-end
         }
     }

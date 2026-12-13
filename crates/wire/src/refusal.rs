@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A refusal: what an output carries when the command did not do what was asked.
 
+mod acts;
+mod guards;
 mod http;
 mod plane;
 mod session;
@@ -59,6 +61,17 @@ impl Refusal {
                 .collect(),
             fix: Text::registered(reason.fix()),
         }
+    }
+
+    /// Returns the refusal with `items` named under `key` as a list of texts beyond the keys its
+    /// reason declares, as the plane names the nearest names of a lookup that missed, or who holds a
+    /// full seat's places.
+    pub(crate) fn listing(mut self, key: &str, items: &[Text]) -> Self {
+        self.details.insert(
+            key.to_owned(),
+            Value::from(items.iter().map(Text::as_str).collect::<Vec<_>>()),
+        );
+        self
     }
 
     /// Returns the message and the fix, as the texts they are.

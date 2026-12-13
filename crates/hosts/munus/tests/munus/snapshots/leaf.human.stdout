@@ -756,6 +756,413 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: rate
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: burst
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: hops
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: cap
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: share
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: selection_cap
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: selection_repeats
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: line_below_one
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: line_over_one_copy
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: line_past_copies
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: more_copies_than_places
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: full
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: gated
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: taken
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: revoked
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: one_copy_each
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_a_registration
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: capacity_ended
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: no_such_fact
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: no_change
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: no_offer
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: cancel_the_root
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_set_aside
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: reason_class
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: answer_a_copy
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_an_ask
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_asked
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_distinct
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: turn_unnamed
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: parent_without_turn
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: not_fetched
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: parent_unnamed
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: over_budget
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: overrun
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: budget_without_task
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+            -
+              if:
+                properties:
+                  reason:
+                    const: undeclared_meter
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: negative_cost
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: invalid_input
         Code:
           oneOf:
             -
@@ -1005,6 +1412,154 @@ result:
               type: string
               const: anchor_unmatched
               description: The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
+            -
+              type: string
+              const: rate
+              description: A message would pass the rate, the limit on what one principal says within an hour.
+            -
+              type: string
+              const: burst
+              description: A message would pass the burst, the limit on what one principal says within a minute.
+            -
+              type: string
+              const: hops
+              description: The send would open a task deeper in a chain of sends than the line on hops allows.
+            -
+              type: string
+              const: cap
+              description: The send would pass the cap of gated tasks at an address it names.
+            -
+              type: string
+              const: share
+              description: The send would pass its principal's share of the cap of gated tasks at an address it names.
+            -
+              type: string
+              const: selection_cap
+              description: The selection names more seats than the line on selections allows.
+            -
+              type: string
+              const: selection_repeats
+              description: The selection names a seat more than once.
+            -
+              type: string
+              const: line_below_one
+              description: The send's line asks for fewer than one copy to close its set.
+            -
+              type: string
+              const: line_over_one_copy
+              description: The send states a line over a single task.
+            -
+              type: string
+              const: line_past_copies
+              description: The send's line asks for more tasks than the send opens.
+            -
+              type: string
+              const: more_copies_than_places
+              description: The send asks for more copies at one seat than the seat has places.
+            -
+              type: string
+              const: full
+              description: The take would take a place at a seat whose places are all held.
+            -
+              type: string
+              const: gated
+              description: The act is on a task that waits at a cap.
+            -
+              type: string
+              const: taken
+              description: The take is of a task that another holds.
+            -
+              type: string
+              const: revoked
+              description: The take's principal is revoked in the space.
+            -
+              type: string
+              const: one_copy_each
+              description: The take would give one principal a second copy of what was said at one seat.
+            -
+              type: string
+              const: not_a_registration
+              description: The door or the card names a hold that is no registration.
+            -
+              type: string
+              const: capacity_ended
+              description: The act names a capacity, a hold or a grant, that has ended or is not its author's.
+            -
+              type: string
+              const: no_such_fact
+              description: The act names an id that names no fact its author may see.
+            -
+              type: string
+              const: no_change
+              description: The act would change nothing.
+            -
+              type: string
+              const: no_offer
+              description: The take names no amendment offered of the task that its author may take.
+            -
+              type: string
+              const: cancel_the_root
+              description: The act would cancel or amend one copy of a set under a line.
+            -
+              type: string
+              const: not_set_aside
+              description: The act would offer again a task that is not set aside.
+            -
+              type: string
+              const: reason_class
+              description: The refusal of the task states a reason of no class.
+            -
+              type: string
+              const: answer_a_copy
+              description: The answer names a set of copies, which no answer completes.
+            -
+              type: string
+              const: not_an_ask
+              description: The addition names a set of copies, which has no expected set to add to.
+            -
+              type: string
+              const: not_asked
+              description: The answer is made as a seat outside the ask's expected set.
+            -
+              type: string
+              const: not_distinct
+              description: The witness is the grantor that the gate asks another witness than.
+            -
+              type: string
+              const: turn_unnamed
+              description: The send states no turn while its registration has a turn open at the seat.
+            -
+              type: string
+              const: parent_without_turn
+              description: The send names a parent and no turn.
+            -
+              type: string
+              const: not_fetched
+              description: The send names a parent that its turn did not fetch.
+            -
+              type: string
+              const: parent_unnamed
+              description: The send names a turn that fetched several tasks, and none of them as its parent.
+            -
+              type: string
+              const: over_budget
+              description: The send would give more than is left of the budget it draws on.
+            -
+              type: string
+              const: overrun
+              description: The send would draw on a budget that has been passed.
+            -
+              type: string
+              const: budget_without_task
+              description: The act states a budget, and opens no task to carry it.
+            -
+              type: string
+              const: undeclared_meter
+              description: The act names a meter that is neither built in nor declared.
+            -
+              type: string
+              const: negative_cost
+              description: The cost is below zero.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -1802,6 +2357,488 @@ result:
                     required:
                       - space
                       - data
+            -
+              if:
+                properties:
+                  name:
+                    const: rate
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: burst
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: hops
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: cap
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: share
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: selection_cap
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: selection_repeats
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: line_below_one
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: line_over_one_copy
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: line_past_copies
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: more_copies_than_places
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: full
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: gated
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: taken
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: revoked
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: one_copy_each
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_a_registration
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: capacity_ended
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: no_such_fact
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: no_change
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: no_offer
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: cancel_the_root
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_set_aside
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: reason_class
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: answer_a_copy
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_an_ask
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_asked
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_distinct
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: turn_unnamed
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: parent_without_turn
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: not_fetched
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: parent_unnamed
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: over_budget
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required:
+                      - left
+            -
+              if:
+                properties:
+                  name:
+                    const: overrun
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: budget_without_task
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: undeclared_meter
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required: none
+            -
+              if:
+                properties:
+                  name:
+                    const: negative_cost
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: invalid_input
+                  details:
+                    required: none
         CodeEntry:
           type: object
           properties:

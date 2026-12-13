@@ -513,6 +513,304 @@
         "space": "The space that the store has served and the anchor holds nothing of.",
         "data": "The data directory that keeps the anchor, as `store.data` names it."
       }
+    },
+    {
+      "name": "rate",
+      "code": "refused",
+      "message": "A message would pass the rate, the limit on what one principal says within an hour.",
+      "causes": "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.",
+      "fix": "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line.",
+      "details": {}
+    },
+    {
+      "name": "burst",
+      "code": "refused",
+      "message": "A message would pass the burst, the limit on what one principal says within a minute.",
+      "causes": "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.",
+      "fix": "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line.",
+      "details": {}
+    },
+    {
+      "name": "hops",
+      "code": "refused",
+      "message": "The send would open a task deeper in a chain of sends than the line on hops allows.",
+      "causes": "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.",
+      "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line.",
+      "details": {}
+    },
+    {
+      "name": "cap",
+      "code": "refused",
+      "message": "The send would pass the cap of gated tasks at an address it names.",
+      "causes": "The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses (§6.7).",
+      "fix": "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap.",
+      "details": {}
+    },
+    {
+      "name": "share",
+      "code": "refused",
+      "message": "The send would pass its principal's share of the cap of gated tasks at an address it names.",
+      "causes": "The principal already has as many of the address's gated tasks as its share of the cap of gated tasks allows: each principal has a share of each cap, so one principal's tasks never hold back every other's (§6.7).",
+      "fix": "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share.",
+      "details": {}
+    },
+    {
+      "name": "selection_cap",
+      "code": "refused",
+      "message": "The selection names more seats than the line on selections allows.",
+      "causes": "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).",
+      "fix": "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections.",
+      "details": {}
+    },
+    {
+      "name": "selection_repeats",
+      "code": "invalid_input",
+      "message": "The selection names a seat more than once.",
+      "causes": "A send or an `ask` to a selection names one seat twice, or an addition to an ask names a seat its expected set already holds (§4.7).",
+      "fix": "Make the act again naming each seat once, and none the set already holds.",
+      "details": {}
+    },
+    {
+      "name": "line_below_one",
+      "code": "invalid_input",
+      "message": "The send's line asks for fewer than one copy to close its set.",
+      "causes": "A send of several, a selection or copies at one seat, states the line `k_of_n` with k below one (§4.7).",
+      "fix": "Make the send again with a line of at least one, such as `one`.",
+      "details": {}
+    },
+    {
+      "name": "line_over_one_copy",
+      "code": "invalid_input",
+      "message": "The send states a line over a single task.",
+      "causes": "A send that opens one task, a selection of one or a single copy, states a line: a line closes a set of several (§4.7).",
+      "fix": "Make the send again with no line, or to several copies or addresses.",
+      "details": {}
+    },
+    {
+      "name": "line_past_copies",
+      "code": "invalid_input",
+      "message": "The send's line asks for more tasks than the send opens.",
+      "causes": "A send of several states the line `k_of_n` with k past the number of its copies or addresses (§4.7).",
+      "fix": "Make the send again with a line no greater than its number of copies or addresses.",
+      "details": {}
+    },
+    {
+      "name": "more_copies_than_places",
+      "code": "invalid_input",
+      "message": "The send asks for more copies at one seat than the seat has places.",
+      "causes": "A send states copies at one seat past the number of places the seat's role gives it (§4.7).",
+      "fix": "Make the send again with no more copies than the seat has places.",
+      "details": {}
+    },
+    {
+      "name": "full",
+      "code": "refused",
+      "message": "The take would take a place at a seat whose places are all held.",
+      "causes": "Every place of the seat is held: another principal's registration holds the seat, or a prefix over it, or the seat has as many holds as its role allows. The refusal's `holders` names who holds them, as the role's `listed` lets the taker read (§3.3).",
+      "fix": "Give the take up, and tell the person who runs munus who holds the seat; take it again only once a holder releases it or its hold ends.",
+      "details": {}
+    },
+    {
+      "name": "gated",
+      "code": "refused",
+      "message": "The act is on a task that waits at a cap.",
+      "causes": "The task was opened past the cap of unattended tasks at its address, or its principal's share of it, and waits gated until a place is free; no act lands on it until it starts (§4.5, §6.7).",
+      "fix": "Wait until the task starts, which a read of it shows as `waiting`, then make the act again; or give it up.",
+      "details": {}
+    },
+    {
+      "name": "taken",
+      "code": "refused",
+      "message": "The take is of a task that another holds.",
+      "causes": "The task is in another's custody, or its author holds neither the task nor a seat the take lands at, so no take of it lands (§3.3, §4.4).",
+      "fix": "Give the take up: the task is another's.",
+      "details": {}
+    },
+    {
+      "name": "revoked",
+      "code": "refused",
+      "message": "The take's principal is revoked in the space.",
+      "causes": "The principal was revoked in the space, so it takes no seat there (§10).",
+      "fix": "Give the take up, and tell the person who runs munus that this principal is revoked in the space.",
+      "details": {}
+    },
+    {
+      "name": "one_copy_each",
+      "code": "refused",
+      "message": "The take would give one principal a second copy of what was said at one seat.",
+      "causes": "The principal holds, or has held to its end, another copy of the same message at the same seat, whichever agent's seat it acted as: one principal holds at most one copy of what was said at a seat (§4.7).",
+      "fix": "Give the take up, and leave this copy to another principal.",
+      "details": {}
+    },
+    {
+      "name": "not_a_registration",
+      "code": "refused",
+      "message": "The door or the card names a hold that is no registration.",
+      "causes": "A `door` or a `card` names its opener's own hold that is a binding, an agent's seat taken as a seat, not a registration of its principal: only a registration has a door (§3.4).",
+      "fix": "Give the signal up, and open the door on the registration, the hold that the runtime's take of its seat as its principal began.",
+      "details": {}
+    },
+    {
+      "name": "capacity_ended",
+      "code": "refused",
+      "message": "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
+      "causes": "The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.",
+      "fix": "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists.",
+      "details": {}
+    },
+    {
+      "name": "no_such_fact",
+      "code": "refused",
+      "message": "The act names an id that names no fact its author may see.",
+      "causes": "What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).",
+      "fix": "Give the act up, and read the id it named; make the act again only with an id that read shows.",
+      "details": {}
+    },
+    {
+      "name": "no_change",
+      "code": "refused",
+      "message": "The act would change nothing.",
+      "causes": "An `amend` states what the task already holds, or a grant gives what its grantee already holds: an act that would change nothing is refused, and never admitted (§8.1, §10).",
+      "fix": "Give the act up: what it asks for already holds.",
+      "details": {}
+    },
+    {
+      "name": "no_offer",
+      "code": "refused",
+      "message": "The take names no amendment offered of the task that its author may take.",
+      "causes": "No amendment of the task stands offered, or the take is made by another than the task's custodian: only the custodian takes the earlier deadline the task's sender offered (§7).",
+      "fix": "Give the act up. Read the task, and take an offer only while the read shows one, and only of a task in this seat's custody.",
+      "details": {}
+    },
+    {
+      "name": "cancel_the_root",
+      "code": "refused",
+      "message": "The act would cancel or amend one copy of a set under a line.",
+      "causes": "A `cancel` or an `amend` names one copy of a send of several under a line: a copy is never canceled or amended alone, whether it is open or has closed, and only the set's root is (§4.7).",
+      "fix": "Give the act up; to end or change the set, cancel or amend its root, as its sender.",
+      "details": {}
+    },
+    {
+      "name": "not_set_aside",
+      "code": "refused",
+      "message": "The act would offer again a task that is not set aside.",
+      "causes": "A redrive names a task that waits, is held or has ended, not one that its line of releases set aside (§4.5).",
+      "fix": "Give the act up: only a task set aside is offered again.",
+      "details": {}
+    },
+    {
+      "name": "reason_class",
+      "code": "invalid_input",
+      "message": "The refusal of the task states a reason of no class.",
+      "causes": "A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` (§4.5).",
+      "fix": "Make the act again with a reason of the class `declined`, `failed` or `gone`.",
+      "details": {}
+    },
+    {
+      "name": "answer_a_copy",
+      "code": "refused",
+      "message": "The answer names a set of copies, which no answer completes.",
+      "causes": "An `answer` names a set that a send of several copies opened, not an ask: a set of copies has no expected set, and each copy ends as a task does (§4.7).",
+      "fix": "Give the act up; answer or report each copy by its own id.",
+      "details": {}
+    },
+    {
+      "name": "not_an_ask",
+      "code": "refused",
+      "message": "The addition names a set of copies, which has no expected set to add to.",
+      "causes": "An `ask` adds to a set that a send of several copies opened: only an ask has an expected set (§4.7).",
+      "fix": "Give the act up; to reach more seats, send to them.",
+      "details": {}
+    },
+    {
+      "name": "not_asked",
+      "code": "refused",
+      "message": "The answer is made as a seat outside the ask's expected set.",
+      "causes": "An `answer` naming an ask is made as a seat that is not in its expected set, nor among the seats its escalation has put it to (§4.7, §8.1).",
+      "fix": "Give the act up: only the seats the ask was put to answer it.",
+      "details": {}
+    },
+    {
+      "name": "not_distinct",
+      "code": "refused",
+      "message": "The witness is the grantor that the gate asks another witness than.",
+      "causes": "A gate that asks a distinct witness is met by the act's grantor approving or recording under it: the grantor's own yes counts only where the gate names it (§6.3).",
+      "fix": "Give the act up, and tell the person who runs munus that another witness must approve it.",
+      "details": {}
+    },
+    {
+      "name": "turn_unnamed",
+      "code": "refused",
+      "message": "The send states no turn while its registration has a turn open at the seat.",
+      "causes": "A send made as a seat at which its registration has pulled a turn that is still open says nothing of its turn: it must name the turn, or state `turn` as `none` (§10).",
+      "fix": "Make the act again naming its turn, or stating `turn` as `none`.",
+      "details": {}
+    },
+    {
+      "name": "parent_without_turn",
+      "code": "invalid_input",
+      "message": "The send names a parent and no turn.",
+      "causes": "A send names a parent task and no turn, or states `turn` as `none` and names a parent: a parent is named only in the turn that fetched it (§10).",
+      "fix": "Make the act again naming the turn that fetched its parent, or with no parent.",
+      "details": {}
+    },
+    {
+      "name": "not_fetched",
+      "code": "refused",
+      "message": "The send names a parent that its turn did not fetch.",
+      "causes": "A send made in a turn names as its parent a task that the turn's pull did not fetch (§10).",
+      "fix": "Make the act again naming as its parent a task its turn fetched, or none.",
+      "details": {}
+    },
+    {
+      "name": "parent_unnamed",
+      "code": "refused",
+      "message": "The send names a turn that fetched several tasks, and none of them as its parent.",
+      "causes": "A send made in a turn whose pull fetched several tasks names none of them as its parent, so the plane cannot tell which it is for (§10).",
+      "fix": "Make the act again naming as its parent the task it is for, one its turn fetched.",
+      "details": {}
+    },
+    {
+      "name": "over_budget",
+      "code": "refused",
+      "message": "The send would give more than is left of the budget it draws on.",
+      "causes": "The sum of the budgets a send gives its tasks on a meter is more than is left of the nearest budget above it on that meter; the refusal's `left` says what is left (§1.5).",
+      "fix": "Make the act again giving no more than `left`; or tell the person who runs munus that the work needs more budget.",
+      "details": {
+        "left": "What is left of the nearest budget above the send, on the meter its sum would pass, as a whole number."
+      }
+    },
+    {
+      "name": "overrun",
+      "code": "refused",
+      "message": "The send would draw on a budget that has been passed.",
+      "causes": "The nearest budget above the send on a meter it gives has been passed by the costs recorded against it, and gives nothing more on that meter, an amount of 0 included (§1.5).",
+      "fix": "Give the act up, and tell the person who runs munus that the budget it draws on is overrun.",
+      "details": {}
+    },
+    {
+      "name": "budget_without_task",
+      "code": "invalid_input",
+      "message": "The act states a budget, and opens no task to carry it.",
+      "causes": "An `ask` or a joined message states a budget: neither opens a task, and only the tasks a send opens carry a budget (§1.5).",
+      "fix": "Make the act again with no budget.",
+      "details": {}
+    },
+    {
+      "name": "undeclared_meter",
+      "code": "refused",
+      "message": "The act names a meter that is neither built in nor declared.",
+      "causes": "A cost or a budget names a meter that the space's charter does not declare and the grammar does not build in (§1.5).",
+      "fix": "Give the act up, and tell the person who runs munus the meter it named; the space's owner declares it.",
+      "details": {}
+    },
+    {
+      "name": "negative_cost",
+      "code": "invalid_input",
+      "message": "The cost is below zero.",
+      "causes": "A `cost` records an amount below 0: a cost only adds to what a task has used (§1.5).",
+      "fix": "Make the act again with an amount of 0 or more.",
+      "details": {}
     }
   ]
 }
