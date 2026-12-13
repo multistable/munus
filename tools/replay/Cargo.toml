@@ -26,4 +26,4 @@ serde_json = { version = "1.0.154", default-features = false, features = ["prese
 # ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
 # no feature: the schemas carry no reference to fetch.
 [dev-dependencies]
-jsonschema = { version = "=0.60.2", default-features = false }
+jsonschema = { version = "=0.63.2", default-features = false }

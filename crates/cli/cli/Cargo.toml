@@ -31,4 +31,4 @@ wire.workspace = true
 # pinned exactly, and takes no feature at all: the schemas it reads carry no
 # reference to fetch, from the network or from a file.
 [dev-dependencies]
-jsonschema = { version = "=0.60.2", default-features = false }
+jsonschema = { version = "=0.63.2", default-features = false }
