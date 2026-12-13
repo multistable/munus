@@ -11,6 +11,7 @@ mod reads;
 mod rules;
 mod turns;
 
+use doors::Within;
 use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
@@ -92,7 +93,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Hands(id) => self.hands(asking, id, known).await?,
             Question::Keyed(key) => self.keyed(asking, key, known).await?,
             Question::RunOut(at) => self.run_out(asking, *at, known).await?,
-            Question::Under(region) => self.under(asking, region, known).await?,
+            Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
+            Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
             Question::Signal(key) => self.last_value(key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
