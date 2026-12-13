@@ -188,6 +188,8 @@ pub fn admitted(
         receipt,
         signals: Vec::new(),
         worked: None,
+        doors: Vec::new(),
+        ended: Vec::new(),
         retried: false,
     }
 }
@@ -236,6 +238,8 @@ pub fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
         receipt: None,
         signals: Vec::new(),
         worked: None,
+        doors: Vec::new(),
+        ended: Vec::new(),
         retried: false,
     }
 }

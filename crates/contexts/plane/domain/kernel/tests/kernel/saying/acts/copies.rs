@@ -130,7 +130,8 @@ fn one_principal_takes_one_copy_however_its_take_lands() {
 /// Expected behavior:
 /// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Holders`, `Task`
 ///   and `Revision`, then `Copies` with the reads of the holds of the task's seat, `Role` and
-///   `Held`, the holds `agent/ana` holds.
+///   `Held`, the holds `agent/ana` holds, and last `Hands`, the hands at the door of the hold the
+///   take is made under, where a hand of the task it takes would end (§8.4, rule 4).
 #[test]
 fn a_take_of_a_copy_nobody_holds_names_its_message_s_copies_in_its_first_half() {
     let world = pooled();
@@ -147,7 +148,8 @@ fn a_take_of_a_copy_nobody_holds_names_its_message_s_copies_in_its_first_half() 
             "Principal",
             "Entry",
             "Chain Role Holders Task Revision",
-            "Copies Role Held"
+            "Copies Role Held",
+            "Hands"
         ]
     );
 }

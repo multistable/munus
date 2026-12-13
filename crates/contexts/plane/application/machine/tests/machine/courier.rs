@@ -27,6 +27,7 @@ mod blocked;
 mod capped;
 mod doors;
 mod many;
+mod reported;
 mod rung;
 mod woken;
 

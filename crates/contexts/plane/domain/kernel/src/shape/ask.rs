@@ -451,6 +451,12 @@ pub struct Verdict {
     /// capacity or its custody: kept beside the ledger by its commit, with the hold's next due
     /// time (§3.2).
     pub worked: Option<crate::shape::seats::Worked>,
+    /// What the act moves of the hands at each door, by its registration, at its new value: an act
+    /// that takes a task handed at a door ends that hand there, as the reply `taken` would (§4.4;
+    /// §8.4, rules 3 and 4). No fact: kept beside the ledger.
+    pub doors: Vec<(Id, crate::shape::hand::Hands)>,
+    /// Each hand the act ends, the last at its door's key (§8.4, rule 9).
+    pub ended: Vec<crate::shape::hand::Ended>,
     /// Whether the act is a retry that found its act recorded under its key with the same digest
     /// (§8.1, step 2; §9, clause 3): then `act` is the act's entry as recorded, `receipt` what it
     /// answered, and nothing else is decided, so the verdict appends nothing.

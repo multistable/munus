@@ -12,6 +12,7 @@
 //! door for the registration's life, which the hand ended there keeps (§8.4, rule 2).
 
 use alloc::vec;
+use alloc::vec::Vec;
 
 use crate::admit::entry::{derived, repeated};
 use crate::admit::task::{Order, ended, ends};
@@ -20,7 +21,7 @@ use crate::seats::door::{self, Replying};
 use crate::seats::region;
 use crate::shape::ask::{Decider, NotBuilt, Replied, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::hand::{Hands, Outstanding, Reply};
+use crate::shape::hand::{Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Digest, Effect, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Reaction, Refusal, Values};
 use crate::shape::parties::Author;
@@ -116,48 +117,74 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
 
 /// Returns `replied` with each task waiting under its door's registration due when that door may
 /// next hand it, where that has changed: the reply ended a hand there, so a task at its key, or
-/// one the door's hands at once held back, may be handed now (§8.2, step 10; §8.4, rule 4). They
-/// are found by one read, by overlap of regions.
+/// one the door's hands at once held back, may be handed now (§8.2, step 10; §8.4, rule 4).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the door, its registration, what waits under it or the last hand at a key
-/// is not known.
+/// As [`due_again`].
 fn rekeyed(
     replying: &Replying,
     mut replied: Replied,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Replied, Stop> {
-    let registration = &replying.door;
+    let hands = (replied.door.as_ref()).map_or_else(Hands::default, |(_, hands)| hands.clone());
+    let moved = due_again(
+        (&replying.door, &replying.task),
+        &hands,
+        replied.ended.as_ref(),
+        now,
+        round,
+    )?;
+    replied.facts.extend(moved.into_iter().map(Fact::Task));
+    Ok(replied)
+}
+
+/// Returns each task waiting under the door of `registration` but `own`, due when that door may
+/// next hand it where that has changed, the door's hands being `hands` and `ended` the hand just
+/// ended at its key: a hand's end there lets a task at its key, or one the door's hands at once
+/// held back, be handed now (§8.2, step 10; §8.4, rule 4). They are found by one read, by overlap
+/// of regions; none where the door is not open or its registration not live.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the door, its registration, what waits under it or the last hand at a key
+/// is not known.
+pub(super) fn due_again(
+    (registration, own): (&Id, &Id),
+    hands: &Hands,
+    ended: Option<&Ended>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<Task>, Stop> {
     let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
-        return Ok(replied);
+        return Ok(Vec::new());
     };
     let live = match round.need::<kind::Hold>(registration.clone())? {
         Some(Hold::Live(live)) => live.clone(),
-        Some(Hold::Ended(_)) | None => return Ok(replied),
+        Some(Hold::Ended(_)) | None => return Ok(Vec::new()),
     };
-    let hands = (replied.door.as_ref()).map_or_else(Hands::default, |(_, hands)| hands.clone());
     let waiting = round.need::<kind::Under>(live.region.clone())?.clone();
+    let mut moved = Vec::new();
     for found in waiting {
         let key = task::to(&found).clone();
-        if task::id(&found) == &replying.task {
+        if task::id(&found) == own {
             continue;
         }
-        let last = match &replied.ended {
+        let last = match ended {
             Some(ended) if ended.key == key => Some(ended.clone()),
             Some(_) | None => round
                 .need::<kind::Keyed>((registration.clone(), key.clone()))?
                 .clone(),
         };
-        let when = door::when(&opened, &hands, &key, last.as_ref(), now);
+        let when = door::when(&opened, hands, &key, last.as_ref(), now);
         if task::history(&found).hands.next != when {
             let mut found = found;
             task::parts_mut(&mut found).1.hands.next = when;
-            replied.facts.push(Fact::Task(found));
+            moved.push(found);
         }
     }
-    Ok(replied)
+    Ok(moved)
 }
 
 /// Returns the door's `hands` with `hand` no longer outstanding, and records in `replied` the

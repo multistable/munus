@@ -61,6 +61,8 @@ Anything else is no reply:
 
 A hand with no reply runs out at its wait, and the plane records `unknown`. That is charged to the door, never to the task, and the key is tried again a minute after the run-out, doubling to an hour. A reply after `counts_until` counts for nothing.
 
+The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
+
 ## However many doors are due
 
 A pass of the courier records at most 32 hands. What it leaves stays due, and the pass's landing starts the next at once, so every door due is rung in turn, in the order of the sends. A pass that could not be decided within its rounds anyway is logged as `courier.failed`, naming the space, and is not made again until something lands in the space. A fact the pass has no reaction built for, such as a task whose seat two live doors serve, is held: the pass records nothing of it and lands the rest, and the log says `courier.held`, naming the space, the fact and the step. The fact stays due as it stood, so it is never lost, and the next pass meets it again; that pass comes at a step in any space, at the next due time or within ten seconds, never at once for what was held.

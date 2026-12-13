@@ -155,6 +155,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
         outcome: Outcome::Admitted,
         effects: Vec::new(),
     };
+    let offered = Fact::Offer(offer::of(&seat("desk", "front"), &principal("bo")));
     assert_eq!(
         verdict.unwrap(),
         Verdict {
@@ -162,10 +163,7 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
             landed: None,
             act: Ok(entry),
             follows: Vec::new(),
-            facts: vec![Fact::Offer(offer::of(
-                &seat("desk", "front"),
-                &principal("bo")
-            ))],
+            facts: vec![offered],
             measures: Vec::new(),
             budgets: Vec::new(),
             heads: Vec::new(),
@@ -173,6 +171,8 @@ fn an_assign_of_a_seat_by_its_role_s_declarer_keeps_the_offer_its_entry_does_not
             receipt: None,
             signals: Vec::new(),
             worked: None,
+            doors: Vec::new(),
+            ended: Vec::new(),
             retried: false,
         }
     );

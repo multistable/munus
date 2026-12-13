@@ -131,7 +131,8 @@ impl Decider for Admit {
         if let Some(first) = recorded {
             return entry::retry::checks(made, principal, first, round);
         }
-        let verdict = decided(made, principal, now, round)?;
+        let verdict =
+            crate::doors::taken::ended(decided(made, principal, now, round)?, now, round)?;
         written(&verdict, round)?;
         keyed_alike(made, principal, &verdict)?;
         Ok(verdict)

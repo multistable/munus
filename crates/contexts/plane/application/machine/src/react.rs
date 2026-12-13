@@ -12,7 +12,7 @@
 
 use kernel::react::React;
 use kernel::shape::ask::{Answers, Held, Question, Reacted};
-use kernel::shape::hand::{Ended, Hands};
+
 use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, By, Ledger, Step};
 
@@ -189,18 +189,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         step.heads.clone_from(&reacted.heads);
         step.values = rests(known);
-        step.facts.extend(rows(&reacted.doors, &reacted.ended));
+        step.facts
+            .extend(spell::door::rows(&reacted.doors, &reacted.ended));
         Ok(step)
     }
-}
-
-/// Returns the rows a step writes of what it moved at doors: each door's hands, then each hand it
-/// ended, the last at its key (`spell::door`).
-pub(crate) fn rows(doors: &[(Id, Hands)], ended: &[Ended]) -> Vec<store::Fact> {
-    (doors.iter())
-        .map(|(registration, hands)| spell::door::hands(registration, hands))
-        .chain(ended.iter().map(spell::door::ended))
-        .collect()
 }
 
 #[cfg(test)]
