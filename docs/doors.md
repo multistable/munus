@@ -61,7 +61,7 @@ A hand with no reply runs out at its wait, and the plane records `unknown`. That
 
 ## However many doors are due
 
-A pass of the courier records at most 32 hands. What it leaves stays due, and the pass's landing starts the next at once, so every door due is rung in turn, in the order of the sends. A pass that could not be decided within its rounds anyway is logged as `courier.failed`, naming the space, and is not made again until something lands in the space.
+A pass of the courier records at most 32 hands. What it leaves stays due, and the pass's landing starts the next at once, so every door due is rung in turn, in the order of the sends. A pass that could not be decided within its rounds anyway is logged as `courier.failed`, naming the space, and is not made again until something lands in the space. A fact the pass has no reaction built for, such as a task whose seat two live doors serve, is held: the pass records nothing of it and lands the rest, and the log says `courier.held`, naming the space, the fact and the step. The fact stays due as it stood, so it is never lost, and the next pass meets it again; that pass comes at a step in any space, at the next due time or within ten seconds, never at once for what was held.
 
 ## Which addresses a bell reaches
 

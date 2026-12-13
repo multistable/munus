@@ -323,3 +323,32 @@ pub fn gated(task: Task) -> Result<Task, Fault> {
         }
     }
 }
+
+/// Returns `task`, gated at a cap of its address, started: it waits at its seat with the plane, as
+/// a send opens one, what it holds its own (§6.7; §8.2, step 7).
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that is not gated, which alone starts.
+pub fn started(task: Task) -> Result<Task, Fault> {
+    match task {
+        Task::Gated(Gated {
+            id,
+            envelope,
+            message,
+            to,
+            history,
+        }) => Ok(Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on: None,
+            aside: None,
+            history,
+        })),
+        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            Err(Fault("a task started at the courier that was not gated"))
+        }
+    }
+}

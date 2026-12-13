@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's loop through the machines of two spaces on one store (§8.2): one pass over each
 //! space the due list names, safe to make twice, and once a call though its items stand on two
-//! pages; a space whose pass stops, alone, and never ahead of the others under a limit; a call
+//! pages; a space whose pass holds what is not built and lands the rest, never ahead of the others
+//! under a limit; a call
 //! read on from where the last stopped; a store whose list does not read on, which ends the call
 //! as a fault; and a pass whose commit's answer is lost, or whose head another writer moved,
 //! which records nothing twice. The clock is the test's own. The loop run on the seam, and what
@@ -23,6 +24,7 @@ use crate::moving::{Point, Shared};
 use crate::space::{Store, World, agent, answered, declare, lines, send};
 
 mod blocked;
+mod capped;
 mod doors;
 mod many;
 mod rung;
@@ -142,13 +144,18 @@ fn take(seat: Seat) -> Stated {
     }))
 }
 
-/// Each space's name and whether its pass landed, was quiet, or what it stopped or failed at.
+/// Each space's name and whether its pass landed, was quiet, held what it met, or what it stopped
+/// or failed at.
 fn told(passes: &Passes) -> Vec<(String, String)> {
     (passes.spaces.iter())
         .map(|Passed { space, pass }| {
             let came = match pass {
+                Ok(pass @ Pass::Landed { .. }) if !pass.held().is_empty() => {
+                    format!("landed, held {}", pass.held().len())
+                }
                 Ok(Pass::Landed { .. }) => "landed".to_owned(),
                 Ok(Pass::Quiet) => "quiet".to_owned(),
+                Ok(Pass::Held(held)) => format!("held {}", held.len()),
                 Err(failed) => format!("{failed:?}"),
             };
             (space.0.0.clone(), came)
@@ -161,9 +168,13 @@ fn stopped(passes: &Passes) -> Option<(String, u64)> {
     (passes.more.as_ref()).map(|item| (item.space.0.0.clone(), item.at.0))
 }
 
-/// How a pass told of the ends of `play`'s holds of a prefix, which the machine does not commit:
-/// it leaves the question of the tasks in hand under each unanswered.
-const NOT_BUILT: &str = r#"NotBuilt("the machine answers no question `Sourced`, `Sourced`")"#;
+/// How a pass told of the ends of `play`'s two holds of a prefix, which the machine does not
+/// commit, since it leaves the question of the tasks in hand under each unanswered: it holds them,
+/// and records nothing else.
+const HELD: &str = "held 2";
+
+/// How a pass told of the same two holds, held, beside what else it landed.
+const LANDED_HELD: &str = "landed, held 2";
 
 /// The pair of `space` and `came`, owned.
 fn pair(space: &str, came: &str) -> (String, String) {
@@ -210,19 +221,21 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
     );
 }
 
-/// A space whose pass meets what the machine has not built stops alone: the other space's pass
-/// lands, and the stopped space writes nothing, now or at the next pass.
+/// A space whose pass meets what the machine has not built holds what met it, and lands the rest:
+/// the other space's pass lands too, and what was held is never written, now or at the next pass,
+/// and stays due.
 ///
 /// Scenario: as above, but bo and ana each hold a prefix of `edit` in `play`, whose term ends it
 /// at 3, an end the machine does not commit (it reads no tasks in hand under a hold of more seats
 /// than one); the loop passes at 10, and again at once (§8.2).
 ///
 /// Expected behavior:
-/// - the first pass stops `play`, named first as its holds fell due first, and lands `work`;
-/// - the second stops `play` again and names nothing else;
-/// - `play`'s ledger never changes.
+/// - the first pass holds `play`'s two holds and lands its task's end at 8, `play` named first as
+///   its holds fell due first, and lands `work`;
+/// - the second holds `play`'s two holds again and names nothing else;
+/// - `play`'s ledger gains the one end, and neither hold's.
 #[test]
-fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
+fn a_space_whose_pass_meets_what_is_not_built_holds_it_and_lands_the_rest() {
     let (world, play) = two("loop-stopped", Play::Stuck);
     let play_before = world.ledger_in(PLAY);
     world.at(10);
@@ -232,10 +245,10 @@ fn a_space_whose_pass_meets_what_is_not_built_stops_alone() {
 
     assert_eq!(
         told(&first),
-        [pair(PLAY, NOT_BUILT), pair("work", "landed")]
+        [pair(PLAY, LANDED_HELD), pair("work", "landed")]
     );
-    assert_eq!(told(&second), [pair(PLAY, NOT_BUILT)]);
-    assert_eq!(world.ledger_in(PLAY), play_before);
+    assert_eq!(told(&second), [pair(PLAY, HELD)]);
+    assert_eq!(world.ledger_in(PLAY).len(), play_before.len() + 1);
 }
 
 /// A call that stops at its limit of spaces says where it stopped, and the calls read on from it
@@ -281,8 +294,9 @@ fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
 /// two spaces (§8.2).
 ///
 /// Expected behavior:
-/// - `play` stops, and `work` lands, in the one call;
-/// - the call stops at its limit at `work`'s task, due at 5.
+/// - `play` holds its holds and lands its task's end, and `work` lands, in the one call;
+/// - the call reads the list to its end: `play`'s task, the one item after `work`'s, ended in
+///   `play`'s own pass.
 #[test]
 fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
     let (world, play) = two("crowded", Play::Stuck);
@@ -292,9 +306,9 @@ fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
 
     assert_eq!(
         told(&passes),
-        [pair(PLAY, NOT_BUILT), pair("work", "landed")]
+        [pair(PLAY, LANDED_HELD), pair("work", "landed")]
     );
-    assert_eq!(stopped(&passes), Some(("work".to_owned(), 5)));
+    assert_eq!(stopped(&passes), None);
 }
 
 /// Calls of one space each, read on from where the last stopped, pass the space after a stuck
@@ -305,9 +319,10 @@ fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
 /// each call read on from where the one before stopped (§8.2).
 ///
 /// Expected behavior:
-/// - the first call stops `play`, and stops at its first hold;
+/// - the first call holds `play`'s holds and lands its task's end, and stops at its first hold;
 /// - the second reads past `play`'s second hold, lands `work`, and stops at `work`'s task;
-/// - the third passes `play` again, at its task due at 8, and stops there.
+/// - the third, read on from there, finds nothing after it, `play`'s task having ended, and says
+///   it read the list to its end.
 #[test]
 fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() {
     let (world, play) = two("turns", Play::Stuck);
@@ -324,9 +339,9 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
     assert_eq!(
         seen,
         [
-            Ok((vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 3)))),
+            Ok((vec![pair(PLAY, LANDED_HELD)], Some((PLAY.to_owned(), 3)))),
             Ok((vec![pair("work", "landed")], Some(("work".to_owned(), 5)))),
-            Ok((vec![pair(PLAY, NOT_BUILT)], Some((PLAY.to_owned(), 8)))),
+            Ok((Vec::new(), None)),
         ]
     );
 }
@@ -339,8 +354,8 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
 /// task and `work`'s on the second; the loop is called at 10 at most two spaces (§8.2).
 ///
 /// Expected behavior:
-/// - `play` stops once, and `work` lands, in the one call; `play` is not passed again at its
-///   task on the second page.
+/// - `play` is passed once, holding its holds and landing its task's end, and `work` lands, in the
+///   one call; `play` is not passed again at its task on the second page.
 #[test]
 fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
     let (world, play) = two_at("pages", Play::Stuck, 9, 8);
@@ -350,7 +365,7 @@ fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
 
     assert_eq!(
         came.map(|passes| told(&passes)),
-        Ok(vec![pair(PLAY, NOT_BUILT), pair("work", "landed")])
+        Ok(vec![pair(PLAY, LANDED_HELD), pair("work", "landed")])
     );
 }
 
@@ -391,7 +406,8 @@ fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
 /// of two items (§8.2).
 ///
 /// Expected behavior:
-/// - `play` stops, and `work` lands, its second space at the list's last item;
+/// - `play` holds its holds and records nothing, and `work` lands, its second space at the list's
+///   last item;
 /// - the call says it read the list to its end.
 #[test]
 fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end() {
@@ -402,7 +418,7 @@ fn a_call_that_meets_its_limit_at_the_list_s_last_item_says_it_read_to_the_end()
 
     assert_eq!(
         (told(&passes), stopped(&passes)),
-        (vec![pair(PLAY, NOT_BUILT), pair("work", "landed")], None)
+        (vec![pair(PLAY, HELD), pair("work", "landed")], None)
     );
 }
 

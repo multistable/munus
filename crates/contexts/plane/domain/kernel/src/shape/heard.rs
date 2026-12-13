@@ -33,8 +33,9 @@ pub struct Heard {
 
 /// **reacted**: what the courier's decider decided at one time: the plane's own entries that fell
 /// due by it, in §8.2's order, each fact they make or move, what they serve and what they move of
-/// each budget. It holds everything decided, so that folding it computes nothing; it has no act, so
-/// nothing is refused (§8.2).
+/// each budget; and each fact it held at a reaction it has not built, which it decided without. It
+/// holds everything decided, so that folding it computes nothing; it has no act, so nothing is
+/// refused (§8.2).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reacted {
     /// The plane's entries, in the order of their revisions.
@@ -50,6 +51,21 @@ pub struct Reacted {
     pub doors: Vec<(Id, Hands)>,
     /// Each hand they end, the last at its door's key (§8.4, rules 2 and 9).
     pub ended: Vec<Ended>,
+    /// Each fact the pass held, in the order it met them: nothing is recorded of it, and the rest
+    /// of the pass was decided without it.
+    pub held: Vec<Held>,
+}
+
+/// A fact that fell due, held by the courier's pass at a reaction the kernel has not built: the
+/// pass records nothing of it and decides the rest without it, so that one fact never stops a
+/// whole space. It stays due as it stood, and the next pass meets it again (§8.2, §13).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    /// The fact held: a hold, a task, a gated act or a set; for a hand whose wait ran out, its
+    /// task.
+    pub fact: Id,
+    /// What is not built, in the specification's words, which name its step.
+    pub words: &'static str,
 }
 
 /// **replied**: what the decider of a door's reply to a hand decided (§8.4, rules 2 and 3): its

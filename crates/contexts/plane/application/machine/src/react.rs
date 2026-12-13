@@ -11,27 +11,38 @@
 //! question of `React` asks after.
 
 use kernel::react::React;
-use kernel::shape::ask::{Answers, Reacted};
+use kernel::shape::ask::{Answers, Held, Question, Reacted};
 use kernel::shape::hand::{Ended, Hands};
 use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, capped, overtaken};
+use crate::converse::{AGAIN, Asking, Halt, ROUNDS, Rounds, capped, overtaken};
 use crate::machine::{Failed, Machine, Pass};
 use crate::spell;
 
+/// The words of a hold the pass holds whose end returns what is in hand under it, where it holds
+/// more seats than one: the machine reads no tasks in hand under such a hold (§3.3, rule 5; §8.2,
+/// step 1).
+const SOURCED: &str = "the end of a hold of more seats than one, under which the machine reads no \
+                       tasks in hand to return (§3.3, rule 5; §8.2, step 1)";
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Passes over the space once, as the courier: the kernel's `React` decides what has fallen
-    /// due by the store's time, and what it records is committed as one step. A pass whose
+    /// due by the store's time, and what it records is committed as one step. A fact whose
+    /// reaction the kernel has not built is held, and named in the pass: nothing of it is written,
+    /// so that it stays due as it stood, the rest of the pass lands without it, and the next pass,
+    /// which the courier's loop makes at a nudge, the next due time or its interval, never at once
+    /// for what it held, meets it again (`courier::run`). A pass whose
     /// conversation meets the cap of its rounds is a fault, which names the space and the head read
     /// once it met it; it is not made again while the head stands, so that the same pass is never
     /// retried for ever. Only a pass so marked reads the head first.
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, where the kernel stops at a reaction it has not built, asks only
-    /// what the machine has not built, or records what the step cannot hold yet; a fault, where
+    /// A [`Failed`]: not built, where the kernel stops at what it has not built and holds no fact
+    /// for it, asks only what the machine has not built, or records what the step cannot hold
+    /// yet; a fault, where
     /// its answers do not fit together; the store's error, where a call fails, and its
     /// `unavailable` where the head moves under 64 passes in a row; and unsure, where the commit
     /// was made and not answered.
@@ -90,24 +101,49 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Passes once, from the store's time.
+    /// Passes once, from the store's time. Where the kernel asks only what the machine has not
+    /// built, and what it asks names a fact due, a hold whose tasks in hand the machine does not
+    /// read, that fact is held and the pass decided again without it, until it gives its output or
+    /// stops at what names no fact left to hold.
     async fn pass(&self) -> Result<Pass, Halt> {
         let now = self.store.time().await?;
         let space = self.setting.space.clone();
-        match self
-            .converse::<React>(&space, &self.setting.owner, now)
-            .await?
-        {
-            Conversed::Gave {
-                output,
-                mut asking,
-                known,
-            } => self.land(output, &mut asking, &known).await,
-            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
+        let mut held: Vec<Held> = Vec::new();
+        loop {
+            let mut asking = self.asking(&self.setting.owner, now).await?;
+            asking.left = held.iter().map(|held| held.fact.clone()).collect();
+            match self.rounds::<React>(&space, &mut asking).await? {
+                Rounds::Gave(mut reacted, known) => {
+                    held.append(&mut reacted.held);
+                    reacted.held = held;
+                    return self.land(reacted, &mut asking, &known).await;
+                }
+                Rounds::Stopped(what, unanswered) => {
+                    let more: Vec<Held> = (unanswered.iter())
+                        .filter_map(|question| {
+                            if let Question::Sourced(id) = question {
+                                Some(id)
+                            } else {
+                                None
+                            }
+                        })
+                        .filter(|id| !held.iter().any(|held| held.fact == **id))
+                        .map(|id| Held {
+                            fact: id.clone(),
+                            words: SOURCED,
+                        })
+                        .collect();
+                    if more.is_empty() {
+                        return Err(Halt::Failed(Failed::NotBuilt(what)));
+                    }
+                    held.extend(more);
+                }
+            }
         }
     }
 
-    /// Commits what the pass recorded, where it recorded anything.
+    /// Commits what the pass recorded, where it recorded anything; a pass that recorded nothing
+    /// and held a fact is held.
     async fn land(
         &self,
         reacted: Reacted,
@@ -115,7 +151,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         known: &Answers,
     ) -> Result<Pass, Halt> {
         if reacted.due.is_empty() {
-            return Ok(Pass::Quiet);
+            return Ok(if reacted.held.is_empty() {
+                Pass::Quiet
+            } else {
+                Pass::Held(reacted.held)
+            });
         }
         let step = self.reacted(&reacted, asking, known).await?;
         let at = self.landing(asking, step).await?;
