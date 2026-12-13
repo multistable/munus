@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use api_http::{Bounds, Clock as Clocked, Mode, Server, Unserved};
+use api_http::{Bounds, Clock as Clocked, Mode, Server, Stop, Unserved};
 use client::Client;
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
@@ -181,6 +181,7 @@ impl World {
                 .telling(move |failed| telling.lock().unwrap().push(failed.clone()))
                 .run(async {
                     let _stopped = stopped.await;
+                    Stop::Now
                 })
                 .await
             })
