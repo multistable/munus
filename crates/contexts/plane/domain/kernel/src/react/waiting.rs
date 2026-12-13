@@ -5,7 +5,10 @@
 //! at that hand's run-out, a reply ending it sooner; one blocked by the door's hands at once, at the
 //! first of their run-outs; one at a key that waits to be tried again, at its next attempt; and one
 //! at a key where the door said `gone`, at its own clock alone. So no blocked task falls due before
-//! what can unblock it. The tasks are found by one read for each door, by overlap of regions.
+//! what can unblock it. The tasks are found by one read for each door, by overlap of regions, and
+//! each read is asked of every door at once, a round for each kind of read: the doors and their
+//! registrations, then their hands and what waits under them, then the last hand at each key; so a
+//! pass's rounds do not grow with the doors it touches.
 
 use alloc::vec::Vec;
 
@@ -25,22 +28,38 @@ use crate::shape::task::Task;
 /// at a key is not known.
 pub fn rekeyed(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     let now = rung.now();
-    for registration in rung.touched() {
+    let touched = rung.touched();
+    for registration in &touched {
+        round.read::<kind::Door>(registration.clone());
+        round.read::<kind::Hold>(registration.clone());
+    }
+    let mut served = Vec::new();
+    for registration in touched {
         let Some(door) = round.need::<kind::Door>(registration.clone())?.clone() else {
             continue;
         };
-        let live = match round.need::<kind::Hold>(registration.clone())? {
-            Some(Hold::Live(live)) => live.clone(),
-            Some(Hold::Ended(_)) | None => continue,
-        };
+        match round.need::<kind::Hold>(registration.clone())? {
+            Some(Hold::Live(live)) => served.push((registration, door, live.region.clone())),
+            Some(Hold::Ended(_)) | None => {}
+        }
+    }
+    for (registration, _, region) in &served {
+        rung.read_hands(registration, round);
+        round.read::<kind::Under>(region.clone());
+    }
+    let mut keyed = Vec::new();
+    for (registration, door, region) in served {
         let hands = rung.hands_of(&registration, round)?;
-        let waiting: Vec<Task> = (round.need::<kind::Under>(live.region.clone())?.iter())
+        let waiting: Vec<Task> = (round.need::<kind::Under>(region)?.iter())
             .map(|found| rung.task(task::id(found)).unwrap_or(found).clone())
             .filter(|found| task::position(found) == task::Position::Waiting)
             .collect();
         for found in &waiting {
             round.read::<kind::Keyed>((registration.clone(), task::to(found).clone()));
         }
+        keyed.push((registration, door, hands, waiting));
+    }
+    for (registration, door, hands, waiting) in keyed {
         for mut found in waiting {
             let key = task::to(&found).clone();
             let last = rung.last(&registration, &key, round)?;

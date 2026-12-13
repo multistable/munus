@@ -23,7 +23,7 @@ use crate::space::{
 
 /// A world with the role `agent` matched by prefix, ana at `agent/ana`, and the runtime
 /// registered at `agent/run`, with no door yet; and the registration's id.
-fn registered_world(name_of: &str) -> (World, Id) {
+pub(super) fn registered_world(name_of: &str) -> (World, Id) {
     let mut world = World::new(name_of, lines());
     world.act("owner", None, declared()).unwrap();
     world.act("ana", None, register("ana")).unwrap();
@@ -32,7 +32,7 @@ fn registered_world(name_of: &str) -> (World, Id) {
 }
 
 /// Opens `who`'s door on `registration`, with one hand at once and a wait of 30 seconds.
-fn opened(world: &World, who: &str, registration: &Id) {
+pub(super) fn opened(world: &World, who: &str, registration: &Id) {
     let opening = Opening {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),
@@ -46,7 +46,7 @@ fn opened(world: &World, who: &str, registration: &Id) {
 }
 
 /// ana's send of `content` to `to`, and the task it opened.
-fn sent(world: &mut World, to: Seat, content: &str) -> Id {
+pub(super) fn sent(world: &mut World, to: Seat, content: &str) -> Id {
     match world.act("ana", Some(at("ana")), send(to, content)) {
         Ok(Admission::Landed { verdict, .. }) => match verdict.receipt.map(|got| got.refers) {
             Some(Referred::One(task)) => task,

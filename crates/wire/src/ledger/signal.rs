@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A signal, as a runtime sends it: a pull or a cursor, each made as an agent's seat.
+//! A signal, as a runtime sends it: a pull or a cursor, each made as an agent's seat; or its
+//! registration's door or card; and the bell munus rings a door with, and its reply.
+
+mod bell;
+mod door;
+
+pub use bell::{Bell, Reply, Rung};
+pub use door::{Card, Door};
 
 use std::borrow::Cow;
 use std::fmt;
@@ -13,9 +20,9 @@ use serde_json::Value;
 use crate::expect::{Kind, Plain};
 use crate::{Text, Unknown, expect};
 
-/// What a runtime tells the plane that moves a time, a count or a cursor and changes no fact (§1.3): a pull or a cursor.
+/// What a runtime tells the plane that moves a time, a count or a cursor and changes no fact (§1.3): a pull, a cursor, a door or a card.
 ///
-/// On the wire it is an object of one key, `pull` or `cursor`, whose value
+/// On the wire it is an object of one key, `pull`, `cursor`, `door` or `card`, whose value
 /// is the signal. A signal carries no id: it takes no revision, and one made
 /// again finds what the first kept (§1.3, §9, clause 7). A later version may
 /// add a key, such as a heartbeat's: this one keeps a key it does not know, as
@@ -42,6 +49,10 @@ pub enum Signal {
     Pull(Pull),
     /// A cursor: a runtime has shown a task to its agent (§4.6).
     Cursor(Cursor),
+    /// A door: how the plane reaches a registration's runtime (§3.4, §8.4).
+    Door(Door),
+    /// A card: what a registration's runtime says of itself (§8.4, §12).
+    Card(Card),
     /// A signal that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -51,17 +62,26 @@ impl Signal {
     pub const PULL: &'static str = "pull";
     /// The key of a cursor.
     pub const CURSOR: &'static str = "cursor";
+    /// The key of a door.
+    pub const DOOR: &'static str = "door";
+    /// The key of a card.
+    pub const CARD: &'static str = "card";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 2] = [Self::PULL, Self::CURSOR];
+    pub const KEYS: [&'static str; 4] = [Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
 }
 
 crate::open::keyed_sum!(
     Signal,
     Signals,
     "a signal, which is a JSON object of one key",
-    "a signal holds one key, `pull` or `cursor`",
-    "What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an object of one key, `pull` or `cursor`.",
-    [Pull(Pull) = PULL, Cursor(Cursor) = CURSOR]
+    "a signal holds one key, `pull`, `cursor`, `door` or `card`",
+    "What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an object of one key, `pull`, `cursor`, `door` or `card`.",
+    [
+        Pull(Pull) = PULL,
+        Cursor(Cursor) = CURSOR,
+        Door(Door) = DOOR,
+        Card(Card) = CARD
+    ]
 );
 
 /// A pull, made as an agent's seat its author attends: the seat its tasks are at, the turn it names, and the tasks it fetches among those its runtime holds at that seat (§4.6).

@@ -2,7 +2,7 @@
   {
     "example": "{}",
     "because": "What a signal is answered with holds one key, which names the signal.",
-    "rust": "what a signal is answered with holds one key, `pull` or `cursor`"
+    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`"
   },
   {
     "example": "\"nothing\"",
@@ -12,7 +12,7 @@
   {
     "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[]},\"cursor\":{\"kept\":\"4\"}}",
     "because": "A signal is answered for one signal, and holds one key.",
-    "rust": "what a signal is answered with holds one key, `pull` or `cursor`"
+    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`"
   },
   {
     "example": "{\"pull\":{\"shown\":[]}}",

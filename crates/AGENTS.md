@@ -18,6 +18,7 @@ What each row and layer may import is `map.toml`.
 - [`cli/`](cli/AGENTS.md): what speaks only the wire.
 - [`contexts/`](contexts/AGENTS.md): the bounded contexts.
 - [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
+- [`utils/`](utils/AGENTS.md): plumbing that carries no policy, each crate named for its one job.
 <!-- end generated map -->
 
 ## Language

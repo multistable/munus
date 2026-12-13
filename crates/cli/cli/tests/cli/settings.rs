@@ -172,3 +172,37 @@ fn a_missing_file_or_one_that_is_no_toml_is_refused_naming_config() -> Result<()
     assert!(change.contains("no TOML document"), "{change}");
     Ok(())
 }
+
+/// A workload token's file the server cannot read, or one that holds no token, is refused; one that
+/// holds a token passes.
+///
+/// Scenario: `MUNUS_DOORS_TOKEN` naming a file that does not exist, one that holds white space
+/// alone, and one that holds a token, each in a folder of its own, checked as `serve` checks it.
+///
+/// Expected behavior:
+/// - the first two are `settings_refused` naming `doors.token` from `environment`;
+/// - the third passes.
+#[test]
+fn a_token_s_file_that_cannot_be_read_is_refused() -> Result<(), Failed> {
+    let blank = file("token-blank", " \n")?;
+    let held = file("token-held", "tok-1\n")?;
+    let missing = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("settings-token-missing/token");
+    let readable = |path: &str| -> Result<Option<(String, String)>, Failed> {
+        let settings = read(&json!({}), &[("MUNUS_DOORS_TOKEN", path)])
+            .map_err(|refusal| format!("the settings were refused: {refusal:?}"))?;
+        Ok(match settings.readable(None) {
+            Ok(()) => None,
+            Err(refusal) => named(&refusal).map(|(setting, source, _)| (setting, source)),
+        })
+    };
+
+    let answers = [
+        readable(&missing.to_string_lossy())?,
+        readable(&blank)?,
+        readable(&held)?,
+    ];
+
+    let refused = Some(("doors.token".to_owned(), "environment".to_owned()));
+    assert_eq!(answers, [refused.clone(), refused, None]);
+    Ok(())
+}

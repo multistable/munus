@@ -38,6 +38,11 @@ pub struct Machine<S, A> {
     pub(crate) nudger: Nudger,
     /// Its space's follower, which holds the waits on it.
     pub(crate) follower: Follower,
+    /// What rings its doors, where it was given one: a door's URL is held to what it admits.
+    pub(crate) door: Ringer,
+    /// The head at which its courier's pass met the cap of a conversation's rounds, where it did:
+    /// the pass is not made again until the head moves.
+    pub(crate) stalled: std::sync::Mutex<Option<Bookmark>>,
 }
 
 impl<S, A> Machine<S, A> {
@@ -51,7 +56,17 @@ impl<S, A> Machine<S, A> {
             setting,
             nudger: Nudger(None),
             follower: Follower::new(),
+            stalled: std::sync::Mutex::new(None),
+            door: Ringer(None),
         }
+    }
+
+    /// Returns the same machine, which holds the URL a door is opened at to what `door`, what
+    /// rings its doors, admits: a door no bell can reach is refused as it opens.
+    #[must_use]
+    pub fn ringing(mut self, door: std::sync::Arc<dyn door::Door>) -> Self {
+        self.door = Ringer(Some(door));
+        self
     }
 
     /// Returns whether it serves `space`.
@@ -224,6 +239,19 @@ pub enum Failed {
 
 /// The nudge of a host's seam, as a machine holds it.
 pub(crate) type Nudging = Arc<dyn Fn(&Space) + Send + Sync>;
+
+/// What rings a machine's doors, where it was given one.
+#[derive(Clone, Default)]
+pub(crate) struct Ringer(pub(crate) Option<std::sync::Arc<dyn door::Door>>);
+
+impl std::fmt::Debug for Ringer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self.0 {
+            Some(_) => "Ringer(…)",
+            None => "Ringer(none)",
+        })
+    }
+}
 
 /// What a machine nudges its space's follower through, for each step it lands: the nudge of the
 /// host's seam it was given, or none.

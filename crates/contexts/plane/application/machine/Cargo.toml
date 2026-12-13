@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The plane's first crate of `application`: it imports the kernel, the
-# store's port and the wire of the workspace.
+# store's and the door's ports and the wire of the workspace.
 [package]
 name = "munus-machine"
 description = "The machine: what admits an act and makes a read through a store, deciding nothing, and how it spells an entry and a fact as bytes."
@@ -20,6 +20,8 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 workspace = true
 
 [dependencies]
+# The door's port, which a bell is rung through.
+door.workspace = true
 kernel.workspace = true
 store.workspace = true
 # The published language, which the machine reads an act in and answers it in.

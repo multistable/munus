@@ -1,0 +1,76 @@
+# A door over HTTP
+
+A registration's door is how the plane reaches its runtime (the specification, §3.4 and §8.4). The specification settles what a bell names and leaves its transport open. This page states the transport munus uses until the specification's next version settles it. It is munus's own, outside what the specification's conformance covers.
+
+## Opening a door
+
+A runtime opens its registration's door with the signal `door`, sent as its registration's own principal:
+
+```json
+{"door": {"registration": "r1", "url": "http://door.example/bell", "wait": "30", "at_once": "1"}}
+```
+
+- `url` is where the plane rings it.
+- `wait` is the seconds a hand waits for a reply. Without it, the card's wait applies, or else 30 seconds, never past 300.
+- `at_once` is how many hands it has outstanding at once, one where it says none.
+
+A door opened again stands in place of the one before. The answer says the door as it stands, and how many tasks already waiting under the registration it made due to be handed, which are rung at once. The signal `card` says what the runtime says of itself: its wait, whether a hand repeated is safe, and whether its runtimes share state.
+
+A door at a URL where no bell can ever be rung is refused as it opens, `door_unreachable`, naming the URL and why: a scheme other than `http`, a user or a password, or a host written as an address the server does not allow (below). A host given as a name is held to the same rule at each bell, since it may resolve to another address each time.
+
+## A bell
+
+For each hand the plane records at a door, munus sends a `POST` to the door's URL whose body is the bell as JSON, of the wire's shape `bell`:
+
+```json
+{"hand": "h1", "task": "t1", "address": "prebind/d7", "attempt": "1", "counts_until": "1800000030"}
+```
+
+- `hand` is the hand's id. A bell rung again for the same hand names it again, so a door can take it as the bell's own id.
+- `address` is the seat `<role>/<key>` the task waits at, which tells the door which of its keys the task is for.
+- `counts_until` is the time, in the store's seconds, by which a reply counts.
+
+The bell carries nothing the task says. The request carries:
+
+- `content-type: application/json`;
+- `content-digest: sha-256=:<base64>:`, the SHA-256 of the body, in RFC 9530's form;
+- `authorization: Bearer <token>`, the workload's token, where the server's `doors.token` names its file. The file is read again at every bell, since a projected token is rotated. A start whose `doors.token` names a file it cannot read, or one that holds no token, is refused `settings_refused`.
+
+A bell refused before it leaves, because the name resolved to an address the server does not allow or the token's file is gone, is never sent: the server's log says it as `bell.refused`, naming the door's registration, its URL and why, never the token. Its hand runs out at the door's wait, as any unanswered hand does.
+
+## The reply
+
+The door replies with status 200 and a body of the wire's shape `rung`:
+
+```json
+{"reply": "taken"}
+```
+
+- `taken`: the runtime takes the task.
+- `refused`: it declines it.
+- `gone`: the task's key is gone at the door, which is never rung for it again while the registration lives.
+
+Anything else is no reply:
+
+- another status, a redirect among them, whose `Location` is never followed;
+- a body of another shape;
+- no answer before `counts_until`;
+- an answer of more than 64 KiB.
+
+A hand with no reply runs out at its wait, and the plane records `unknown`. That is charged to the door, never to the task, and the key is tried again a minute after the run-out, doubling to an hour. A reply after `counts_until` counts for nothing.
+
+## However many doors are due
+
+A pass of the courier records at most 32 hands. What it leaves stays due, and the pass's landing starts the next at once, so every door due is rung in turn, in the order of the sends. A pass that could not be decided within its rounds anyway is logged as `courier.failed`, naming the space, and is not made again until something lands in the space.
+
+## Which addresses a bell reaches
+
+munus rings a door's URL through its guarded outbound call:
+
+- The host is resolved once for each bell, and the connection is made to the address checked, so a name whose answer changes between the check and the connection reaches nothing it was not allowed.
+- Every public address may be rung. An address that is not public is rung only where the server's `doors.allow` names a range that holds it. That covers this machine, private networks, link-local and shared addresses, and the ranges that carry IPv4 inside IPv6: NAT64's and 6to4's. Development allows `127.0.0.1`. Production allows none, so a door inside the cluster's network is named there, as `10.0.0.0/8`.
+- An IPv4 address written inside IPv6, mapped (`::ffff:a.b.c.d`), translated (`::ffff:0:a.b.c.d`) or compatible (`::a.b.c.d`), is read as the IPv4 address it is.
+- A cloud's metadata service is never rung, whatever `doors.allow` names, in any of those forms, nor in NAT64's or 6to4's.
+- Only `http` is rung. `https` comes with the plane's signature, before production.
+
+The settings are in [the settings' reference](settings.md).

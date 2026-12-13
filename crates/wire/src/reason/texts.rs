@@ -98,9 +98,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::Malformed => "The call is not in the form that its route takes.",
         Reason::UnknownSpace => "The server serves no space of this name.",
         Reason::NotBuilt => "The plane has not built what the call asks for.",
-        Reason::Unavailable => {
-            "The plane's store did not answer, and what was asked may or may not have been done."
-        }
+        Reason::Unavailable => call::UNAVAILABLE_MESSAGE,
         Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
@@ -135,6 +133,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         }
         Reason::NoPower => "The principal has no power to make the act.",
         Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
+        Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
     }
 }
 
@@ -233,6 +232,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::Undeclared => charter::UNDECLARED,
         Reason::NoPower => charter::NO_POWER,
         Reason::SettingsRefused => start::SETTINGS_REFUSED,
+        Reason::DoorUnreachable => call::DOOR_UNREACHABLE,
     }
 }
 
@@ -356,6 +356,7 @@ pub(super) const fn fix(reason: Reason) -> &'static str {
         Reason::SettingsRefused => {
             "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
         }
+        Reason::DoorUnreachable => call::DOOR_UNREACHABLE_FIX,
     }
 }
 
@@ -378,10 +379,17 @@ mod call {
     pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
     /// The usual causes of `not_built`.
     pub(super) const NOT_BUILT: &str = "The call uses an act, a form, a value, a read or a thing that this version does not take yet, or the plane refused it for a reason that the registry does not hold yet; `stop` says which.";
+    /// What `unavailable` says.
+    pub(super) const UNAVAILABLE_MESSAGE: &str =
+        "The plane's store did not answer, and what was asked may or may not have been done.";
     /// The usual causes of `unavailable`.
     pub(super) const UNAVAILABLE: &str = "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
     /// The usual causes of `busy`.
     pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.";
+    /// The usual causes of `door_unreachable`.
+    pub(super) const DOOR_UNREACHABLE: &str = "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.";
+    /// What to do about `door_unreachable`.
+    pub(super) const DOOR_UNREACHABLE_FIX: &str = "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.";
 }
 
 /// The usual causes of the reasons a server's start gives where it does not come to listen, each
@@ -397,7 +405,7 @@ mod start {
     pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
         "The start's settings hold a value that its mode does not serve, or that no setting takes.";
     /// The usual causes of `settings_refused`.
-    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; or a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states.";
+    pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; or `doors.token` names a file this server cannot read, or one that holds no token.";
     /// The usual causes of `store_unopened`.
     pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 }

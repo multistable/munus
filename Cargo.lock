@@ -1192,6 +1192,7 @@ dependencies = [
  "munus-api-http",
  "munus-cli",
  "munus-client",
+ "munus-door-http",
  "munus-kernel",
  "munus-kit",
  "munus-machine",
@@ -1260,6 +1261,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-door"
+version = "0.0.2"
+
+[[package]]
+name = "munus-door-http"
+version = "0.0.2"
+dependencies = [
+ "base64 0.22.1",
+ "hmac-sha256",
+ "munus-door",
+ "munus-egress",
+ "tokio",
+]
+
+[[package]]
+name = "munus-egress"
+version = "0.0.2"
+dependencies = [
+ "hyper",
+ "hyper-util",
+ "ipnet",
+ "tokio",
+]
+
+[[package]]
 name = "munus-kernel"
 version = "0.0.2"
 
@@ -1274,6 +1300,7 @@ dependencies = [
 name = "munus-machine"
 version = "0.0.2"
 dependencies = [
+ "munus-door",
  "munus-kernel",
  "munus-store",
  "munus-store-embedded",

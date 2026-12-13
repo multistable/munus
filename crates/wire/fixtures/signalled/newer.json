@@ -6,5 +6,9 @@
   {
     "example": "{\"cursor\":{\"kept\":\"4\",\"generation\":\"1\"}}",
     "written_back": "{\"cursor\":{\"kept\":\"4\"}}"
+  },
+  {
+    "example": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"wait\":\"30\",\"at_once\":\"1\",\"woken\":\"0\",\"pushes\":false}}",
+    "written_back": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"wait\":\"30\",\"at_once\":\"1\",\"woken\":\"0\"}}"
   }
 ]

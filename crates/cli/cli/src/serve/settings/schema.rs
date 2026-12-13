@@ -120,7 +120,8 @@ The file is read strictly: a key that no setting names, or a value of another ki
 
 - development listens on `127.0.0.1` alone;
 - a store in a directory names it, and a store in memory names none;
-- production takes no held clock, no store in memory, and no development identity. This version builds none of what production needs, so every production start is refused.
+- production takes no held clock, no store in memory, and no development identity. This version builds none of what production needs, so every production start is refused;
+- a file that `doors.token` names is one the server can read, and holds a token.
 
 Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
 

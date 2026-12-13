@@ -27,10 +27,12 @@
 //! of a hashed form, RFC 8785, typed by what it is the digest of.
 //!
 //! Beside its acts, a client sends a [`Signal`], a pull or a cursor, made as
-//! an [`AgentSeat`] and answered with what munus [`Signalled`]; and a [`Read`]
+//! an [`AgentSeat`], or its registration's [`Door`] or [`Card`], answered with
+//! what munus [`Signalled`]; and a [`Read`]
 //! of a [`Thing`], which is answered with what it has [`Seen`]; a wait sends a
 //! read too, and is answered [`Waited`], with what is seen. Each has its
-//! schema.
+//! schema. munus rings a door with a [`Bell`] and takes its [`Rung`], HTTP's
+//! stopgap until the specification settles a bell's transport.
 //!
 //! # Examples
 //!
@@ -71,10 +73,11 @@ pub use error::Error;
 pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
-    Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Author, Capacity, Content, Cursor,
-    CursorKept, Detail, Digest, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, Item,
-    MadeAs, MessageSeen, NothingSeen, Position, Problem, Pull, PullKept, Read, Receipt, SeatSeen,
-    Seen, Served, Shown, Signal, Signalled, Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
+    Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Author, Bell, Capacity, Card, CardKept,
+    Content, Cursor, CursorKept, Detail, Digest, Door, DoorKept, Ending, Entry, Fact, FactKind,
+    Field, FieldType, HeadSeen, Item, MadeAs, MessageSeen, NothingSeen, Position, Problem, Pull,
+    PullKept, Read, Receipt, Reply, Rung, SeatSeen, Seen, Served, Shown, Signal, Signalled,
+    Strength, TaskSeen, Thing, Waited, Wake, WakeDecision,
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
@@ -293,3 +296,26 @@ pub const ADVANCE_SCHEMA: &str = include_str!("../schemas/advance.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const ADVANCED_SCHEMA: &str = include_str!("../schemas/advanced.v1.json");
+
+/// The committed JSON Schema of a bell, version 1, as its file holds it: what munus rings a door
+/// with over HTTP, outside what the specification's conformance covers.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::BELL_SCHEMA)?;
+/// assert_eq!(schema["title"], "Bell");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const BELL_SCHEMA: &str = include_str!("../schemas/bell.v1.json");
+
+/// The committed JSON Schema of a door's reply to a bell, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::RUNG_SCHEMA)?;
+/// assert_eq!(schema["title"], "Rung");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const RUNG_SCHEMA: &str = include_str!("../schemas/rung.v1.json");

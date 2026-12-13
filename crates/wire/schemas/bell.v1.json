@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "hand": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The hand, which a bell rung again names again."
+    },
+    "task": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The task handed."
+    },
+    "address": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The seat the task waits at, `<role>/<key>`."
+    },
+    "attempt": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The count of hands made for the task at the door, from 1."
+    },
+    "counts_until": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The time by which a reply counts, in the store's seconds."
+    }
+  },
+  "required": [
+    "hand",
+    "task",
+    "address",
+    "attempt",
+    "counts_until"
+  ],
+  "description": "A bell: what munus rings a door with for one hand, which carries nothing the task says (§8.4, rule 1).",
+  "title": "Bell",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

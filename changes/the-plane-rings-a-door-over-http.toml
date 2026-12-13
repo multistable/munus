@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus config check", "munus config show", "munus-wire", "signal.v1", "signalled.v1", "bell.v1", "rung.v1"]
+text = "A registration's runtime opens its door with the signal `door` and states its card with `card`, and `munus serve` rings each hand's bell there as a `POST` of the wire's new `bell`, with the body's `Content-Digest` and the workload's token from the file `doors.token` names, taking the reply from an answer of status 200 as a `rung` and anything else as no reply, through a call that is resolved once, connected to the address it checked, never redirected, capped in time and size, and refused any address that is not public unless `doors.allow` names it, and a cloud's metadata service always."

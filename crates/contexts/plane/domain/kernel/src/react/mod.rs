@@ -29,6 +29,8 @@ mod tasks;
 mod unfetched;
 mod waiting;
 
+pub use doors::HANDS;
+
 use alloc::vec::Vec;
 
 use crate::admit::due::Fallen;

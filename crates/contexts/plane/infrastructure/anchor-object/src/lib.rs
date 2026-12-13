@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write.
+//! The anchor as an object: the store port's anchor in one object of an object store.
 //!
-//! [`ObjectAnchor`] keeps what the port's [`store::Anchor`] holds in one object, `<prefix>/anchor`,
+//! It is written whole by a conditional write. [`ObjectAnchor`] keeps what the port's [`store::Anchor`] holds in one object, `<prefix>/anchor`,
 //! of a bucket of a server that speaks S3's protocol, in the port's form of an anchor,
 //! `store::kept::anchor`, the bytes a file anchor writes. The bucket must lie outside whatever
 //! copies the store: the anchor cannot see where a backup goes, so that is the host's to hold. The

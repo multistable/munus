@@ -31,7 +31,9 @@
 //! at once never move the hold's time back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
 //! from the store's time, which never runs back. What it keeps of a door and of a card is the
 //! value, spelled (`spell::door`), under the registration's id, over the value it found kept, as a
-//! cursor's is. A refusal is answered and not counted: the kernel names no author of a signal.
+//! cursor's is, and the courier's loop is nudged in process, as a step that lands nudges it, so
+//! that what the door made due is rung at once. A refusal is answered and not counted: the kernel
+//! names no author of a signal.
 
 use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard, kind};
@@ -153,8 +155,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     self.keep_door(asking, (Signal::Door, task), woken, value.clone())
                         .await?;
                 }
-                return (self.keep_door(asking, (Signal::Door, &door.registration), *kept, value))
-                    .await;
+                self.keep_door(asking, (Signal::Door, &door.registration), *kept, value)
+                    .await?;
+                // What waits under the door is due once it is kept: the courier's loop is woken in
+                // process, as a step that lands wakes it, so that it rings at once.
+                self.nudger.nudge(&self.setting.space);
+                return Ok(());
             }
             Signalled::Card {
                 registration,
