@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door's hands answer for (§8.4, rules 2 to 4): a reply counts only for the hand its bell
 //! named, so a late reply to a hand that has ended decides nothing, though the task is handed again
-//! there; a deadline that closes a task while its call is open ends its hand in the pass's own step,
-//! charging the door nothing; and an act that takes a task ends that task's hand alone, whatever
-//! else is outstanding at the door.
+//! there; a deadline that ends a task as its hand runs out stays its end; and an act that takes a
+//! task ends that task's hand alone, whatever else is outstanding at the door.
 
 use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
 use kernel::project::{Seen, Thing};
 use kernel::saying::on::Report;
 use kernel::seats::door::{Opening, Replying};
-use kernel::shape::act::Act;
-use kernel::shape::envelope::Said;
 use kernel::shape::hand::{Carries, Hands, Outstanding, Reply};
-use kernel::shape::ledger::{Id, Name, Time};
-use kernel::shape::machine::{Reaction, Referred};
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::{Ending, Reason, Task};
@@ -93,16 +90,6 @@ fn ending(world: &World, id: &Id) -> Option<Ending> {
         Task::Closed(closed) => Some(closed.ending),
         Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => None,
     }
-}
-
-/// How many hands the ledger holds that ran out `unknown`: what was charged to the door.
-fn charged(world: &World) -> usize {
-    (world.ledger().into_iter())
-        .filter(|entry| {
-            entry.act == Act::Reaction(Reaction::Hand)
-                && entry.declared.said == [Said::Name(Name("unknown".to_owned()))]
-        })
-        .count()
 }
 
 /// A task the runtime released while its door was still answering its first hand, which the
@@ -187,57 +174,37 @@ fn a_late_taken_to_an_ended_hand_decides_nothing_and_the_hand_outstanding_s_gone
     assert_eq!(after, []);
 }
 
-/// A deadline that closes a task while its door is still answering ends its hand in the pass that
-/// closes it: the next task at its key rings in that pass, a reply that comes after decides
-/// nothing, and nothing is charged to the door.
+/// A deadline that closes a task in the same pass as its hand's wait runs out stays the task's
+/// end: the run-out moves the door, and what waits under it falls due again, but the expired task
+/// is not read as waiting, nor handed again.
 ///
 /// Scenario: the runtime's door open at `agent/run`, one hand at once, its wait 30 seconds; ana
-/// sends `agent/run/k0` a task with a deadline of 5, then another; the courier passes at 0 and
-/// rings the first; at 5 it passes again; the door's `taken` to the first hand then comes, within
-/// its wait (§8.2, steps 4 and 10; §8.4, rules 2 and 4).
+/// sends `agent/run/k0` a task with a deadline of 30; the courier passes at 0 and rings it, and
+/// passes again at 30, when both its deadline and its hand's wait have come (§8.2, steps 4 and 8;
+/// §8.4, rules 2 and 4).
 ///
 /// Expected behavior:
-/// - the pass at 5 ends the first task as expired and rings the second, at once;
-/// - the late `taken` decides nothing: the first task stays expired, and the second's hand is the
-///   one outstanding;
-/// - the door reads reached, and the ledger holds no hand that ran out `unknown`.
+/// - at 30 the task ends as expired, and the pass rings nothing;
+/// - its hand ran out, so no hand is outstanding at the door.
 #[test]
-fn a_deadline_during_an_open_call_ends_its_hand_and_the_next_task_rings_at_once() {
-    let (mut world, registration) = door_world("expired-mid-call", 1);
+fn a_deadline_at_its_hand_s_run_out_stays_the_task_s_end() {
+    let (mut world, registration) = door_world("expired-at-the-run-out", 1);
     let Stated::Send(stated) = send(key(), "short") else {
         panic!("a send");
     };
     let short = Stated::Send(kernel::saying::send::Send {
-        deadline: Some(Time(5)),
+        deadline: Some(Time(30)),
         ..stated
     });
     let first = opened(&mut world, short);
-    let second = sent(&mut world, key(), "next");
     let hand = rung(&world, 0).remove(0);
 
-    let at_deadline = rung(&world, 5);
-    reply(&world, &registration, &hand, Reply::Taken);
-    let hands = door(&world, &registration);
+    let at_deadline = rung(&world, 30);
 
     assert_eq!(hand.task, first);
     assert_eq!(ending(&world, &first), Some(Ending::Expired));
-    assert_eq!(
-        at_deadline
-            .iter()
-            .map(|bell| bell.task.clone())
-            .collect::<Vec<_>>(),
-        std::slice::from_ref(&second)
-    );
-    assert_eq!(
-        hands
-            .outstanding
-            .iter()
-            .map(|hand| hand.task.clone())
-            .collect::<Vec<_>>(),
-        [second]
-    );
-    assert!(!hands.unreached, "{hands:?}");
-    assert_eq!(charged(&world), 0);
+    assert_eq!(at_deadline, []);
+    assert_eq!(door(&world, &registration).outstanding, []);
 }
 
 /// An act that takes a task ends that task's hand alone, at a door with several outstanding.

@@ -21,7 +21,6 @@ use alloc::vec::Vec;
 use crate::admit::entry::{derived, reaction, repeated};
 use crate::admit::task::Order;
 use crate::doors::reply::status;
-use crate::react::closed::registration;
 use crate::saying::task;
 use crate::seats::door::{self, Next};
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
@@ -30,7 +29,7 @@ use crate::shape::hand::{Carries, Ended, Hands, Outstanding};
 use crate::shape::ledger::{Bookmark, Digest, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::Principal;
-use crate::shape::seats::{Door, Seat};
+use crate::shape::seats::{Door, Hold, Holder, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
 
@@ -204,7 +203,7 @@ impl Rung {
     }
 
     /// Puts a door's hands at their new value.
-    pub(super) fn put(&mut self, registration: &Id, hands: Hands) {
+    fn put(&mut self, registration: &Id, hands: Hands) {
         self.touch(registration);
         if !self.moved.contains(registration) {
             self.moved.push(registration.clone());
@@ -294,7 +293,7 @@ pub fn ran_out(mut rung: Rung, round: &mut Round<'_>) -> Result<Rung, Stop> {
     let doors = round.need::<kind::RunOut>(now)?;
     let mut lapsed: Vec<(Id, Outstanding)> = Vec::new();
     for (registration, hands) in doors {
-        let hands = (rung.hands.entry(registration.clone())).or_insert_with(|| hands.clone());
+        rung.hands.insert(registration.clone(), hands.clone());
         lapsed.extend(
             (hands.outstanding.iter())
                 .filter(|hand| hand.counts_until <= now)
@@ -445,6 +444,18 @@ fn unreached(registration: &Id, round: &mut Round<'_>) -> Result<Served, Stop> {
         word: Item::Unreached,
         fact: registration.clone(),
     })
+}
+
+/// Returns a registration among a seat's holders, with its registrant: a live hold whose holder
+/// is a principal (§3.4).
+fn registration(hold: &Hold) -> Option<(&Id, &Principal)> {
+    match hold {
+        Hold::Live(live) => match &live.holder {
+            Holder::Principal(principal) => Some((&live.id, principal)),
+            Holder::Seat(_) => None,
+        },
+        Hold::Ended(_) => None,
+    }
 }
 
 /// Adds one to `principal`'s count among `counts`, kept in the order of their names, and returns
