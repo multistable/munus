@@ -127,9 +127,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         }
         Reason::Closed => "What the act is on has ended.",
         Reason::NotEligible => "The role does not admit the principal that would take its seat.",
-        Reason::Undeclared => {
-            "The act names a role, or a seat of one, that the space does not declare."
-        }
+        Reason::Undeclared => charter::UNDECLARED_MESSAGE,
         Reason::NoPower => "The principal has no power to make the act.",
         Reason::SettingsRefused => start::SETTINGS_REFUSED_MESSAGE,
         Reason::DoorUnreachable => "The door names a URL at which the plane never rings a bell.",
