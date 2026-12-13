@@ -5,7 +5,9 @@
 //! or the share of it, is refused whole, under the rule `open tasks`. A send's tasks are counted
 //! one by one, each copy and each address of a selection, each with those before it; the caps come
 //! after the guards on messages and before the budget. A gated act meets them at its admission, and
-//! again at its pass.
+//! again at its pass. In `room`, when a gated task falls due: once a step brings room for it.
+
+mod room;
 
 use munus_kernel::acts::{Stated, Witnessed};
 use munus_kernel::saying::send::Send;
