@@ -295,7 +295,9 @@ const SPACES: usize = 1;
 
 /// The kit's step `courier`: one pass of the machine's courier's loop over the vector's one space,
 /// whose recorded entries the replayer's own `observe` spells, and which the kernel's `reacted`
-/// folds into the driver's state; a pass that finds nothing due is `ok` and records nothing.
+/// folds into the driver's state; a pass that finds nothing due is `ok` and records nothing, and
+/// one that held a fact at what the kernel has not built is not built, in the words of the first:
+/// the vector states the whole pass.
 fn courier(
     mut space: Space,
     input: &Map<String, Value>,
@@ -313,8 +315,15 @@ fn courier(
         Err(failed) => return stopped("courier", failed),
     };
     let reacted = match passes.spaces.into_iter().next().map(|passed| passed.pass) {
+        Some(Ok(pass)) if !pass.held().is_empty() => {
+            let words = pass.held().first().map(|held| held.words);
+            return Ok(Built::NotBuilt(format!(
+                "courier: {}",
+                words.unwrap_or_default()
+            )));
+        }
         Some(Ok(Pass::Landed { reacted, .. })) => *reacted,
-        Some(Ok(Pass::Quiet)) | None => Reacted::default(),
+        Some(Ok(Pass::Quiet | Pass::Held(_))) | None => Reacted::default(),
         Some(Err(failed)) => return stopped("courier", failed),
     };
     let observed = observe::reacted(&reacted, &space.folded.state)?;

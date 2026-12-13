@@ -8,7 +8,7 @@ use munus_cli::{Command, Ran, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
-use crate::census::{CHECKS, Given, census, run};
+use crate::census::{CHECKS, Given, census, census_of, run};
 
 mod next_actions;
 
@@ -104,31 +104,145 @@ fn changed(
     with(again)
 }
 
-/// Returns the checks that find the leaf at `path` of `tree`, each once, in the census's order.
+/// Returns the checks that find the leaf at `path` of `tree`, each once, in the census's order:
+/// the census of that leaf alone, which finds of it what the whole census finds.
 fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
-    let mut checks: Vec<&str> = census(tree)
+    let mut checks: Vec<&str> = census_of(tree, |leaf| leaf == path)
         .into_iter()
-        .filter(|finding| finding.leaf == path)
         .map(|finding| finding.check)
         .collect();
     checks.dedup();
     checks
 }
 
-/// The program's tree passes every check of the census.
+/// The parts the census of the program's tree runs in, each a test of its own, so that each takes
+/// a share of the time.
+const PARTS: usize = 5;
+
+/// Whether the leaf at `path` is in the census's part `part` of `tree`: its place in the tree's
+/// order is `part` past a multiple of [`PARTS`].
+fn in_part(tree: &Tree, path: &str, part: usize) -> bool {
+    (tree.commands().iter())
+        .position(|command| command.leaf().path.as_str() == path)
+        .is_some_and(|place| place % PARTS == part)
+}
+
+/// Returns what the census finds of the program's tree's part `part`, in a world of the test's
+/// own whose plane answers a take with no server, run through the outermost writer, `cli::run`.
+fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
+    let tree = crate::sessions::census_tree()?;
+    Ok(census_of(&tree, |path| in_part(&tree, path, part)))
+}
+
+/// The census's parts take each leaf of the program's tree once, and the census has fourteen
+/// checks: so that the parts, each finding nothing, are the whole census finding nothing.
 ///
-/// Scenario: the census of the program's own tree, in a world of the test's own whose plane answers
-/// a take with no server, run through the outermost writer, `cli::run`.
+/// Scenario: the program's tree, each of its leaves read against each of the [`PARTS`] parts.
 ///
 /// Expected behavior:
-/// - the census finds nothing, `register` and `session` run in a world of the test's own with no
-///   server;
-/// - it has fourteen checks.
+/// - each leaf is in one part, and no other;
+/// - each part holds a leaf;
+/// - the census has fourteen checks.
 #[test]
-fn the_program_s_tree_passes_every_check() -> Result<(), Failed> {
-    let findings = census(&crate::sessions::census_tree()?);
-    assert!(findings.is_empty(), "{findings:#?}");
+fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed> {
+    let tree = crate::sessions::census_tree()?;
+    let paths: Vec<&str> = (tree.commands().iter())
+        .map(|command| command.leaf().path.as_str())
+        .collect();
+
+    for path in &paths {
+        let parts = (0..PARTS)
+            .filter(|part| in_part(&tree, path, *part))
+            .count();
+        assert_eq!(parts, 1, "{path}");
+    }
+    for part in 0..PARTS {
+        assert!(
+            paths.iter().any(|path| in_part(&tree, path, part)),
+            "{part}"
+        );
+    }
     assert_eq!(CHECKS.len(), 14);
+    Ok(())
+}
+
+/// The first part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its first part, every
+/// [`PARTS`]th leaf from the first, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_first_part() -> Result<(), Failed> {
+    let findings = census_part(0)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The second part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its second part, every
+/// [`PARTS`]th leaf from the second, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_second_part() -> Result<(), Failed> {
+    let findings = census_part(1)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The third part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its third part, every
+/// [`PARTS`]th leaf from the third, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_third_part() -> Result<(), Failed> {
+    let findings = census_part(2)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The fourth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its fourth part, every
+/// [`PARTS`]th leaf from the fourth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_fourth_part() -> Result<(), Failed> {
+    let findings = census_part(3)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The fifth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its fifth part, every
+/// [`PARTS`]th leaf from the fifth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Failed> {
+    let findings = census_part(4)?;
+    assert!(findings.is_empty(), "{findings:#?}");
     Ok(())
 }
 

@@ -13,17 +13,23 @@
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
 //! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
-//! of tasks, in the order of the revisions that made them; and, at doors that ring a bell, step 8,
-//! the hands whose wait ran out, and step 10, the hands due (`doors`). Every other reaction that
-//! has fallen due stops the whole pass as not built before anything is decided, so that a pass is
-//! never recorded in part: the end of a hold's source, which the model does not record; a gated
-//! act's expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and
-//! the end of a copy under it (steps 5 and 6); the start of a task gated at a cap (step 7); a task
-//! several doors serve, and a door that pushes. Step 9 and step 11 have nothing to do yet: no
-//! task is taken at a door that pushes, and no door is woken. A pass with nothing due records
-//! nothing.
+//! of tasks, in the order of the revisions that made them; step 7, the start of tasks gated at a
+//! cap, in the order of their opening (`gated`); and, at doors that ring a bell, step 8, the hands
+//! whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
+//! yet: no task is taken at a door that pushes, and no door is woken. A pass with nothing due
+//! records nothing.
+//!
+//! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
+//! the rest without it, and names it in its output, so that one fact never stops a whole space and
+//! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
+//! again. So are held the end of a hold's source, which the model does not record; a gated act's
+//! expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and a copy
+//! under it (steps 5 and 6); a gated task, where the clauses that bound its start hold a line not
+//! built; a task several doors serve, and one at a door that pushes; and a hand whose wait ran out
+//! at a door whose registration covers no seat with a head.
 
 mod doors;
+mod gated;
 mod holds;
 mod tasks;
 mod unfetched;
@@ -37,7 +43,7 @@ use crate::admit::due::Fallen;
 use crate::admit::task::Order;
 use crate::saying::task;
 use crate::shape::act::Gated;
-use crate::shape::ask::{Decider, Fault, Reacted, Round, Stop, kind};
+use crate::shape::ask::{Decider, Fault, Held, Reacted, Round, Stop, kind};
 use crate::shape::ledger::{Fact, Space, Time};
 use crate::shape::saying::Set;
 use crate::shape::seats::Hold;
@@ -51,7 +57,7 @@ impl Decider for React {
     type Happened = Space;
     type Output = Reacted;
 
-    fn reads(_: &Space, now: Time, round: &mut Round<'_>) {
+    fn reads(space: &Space, now: Time, round: &mut Round<'_>) {
         round.read::<kind::Revision>(());
         let Some(due) = round.read::<kind::Due>(now) else {
             doors::reads(&[], now, round);
@@ -59,9 +65,11 @@ impl Decider for React {
         };
         doors::reads(due, now, round);
         unfetched::reads(due, round);
+        gated::reads(due, space, now, round);
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => holds::reads(live, now, round),
+                Fact::Task(found) if gated::waits(found, now) => {}
                 Fact::Task(found) => tasks::reads(found, round),
                 Fact::Hold(Hold::Ended(_))
                 | Fact::Role(_)
@@ -74,9 +82,10 @@ impl Decider for React {
         }
     }
 
-    fn checks(_: &Space, now: Time, round: &mut Round<'_>) -> Result<Reacted, Stop> {
+    fn checks(space: &Space, now: Time, round: &mut Round<'_>) -> Result<Reacted, Stop> {
         let at = *round.need::<kind::Revision>(())?;
         let due = round.need::<kind::Due>(now)?;
+        let mut held = Vec::new();
         let mut lives = Vec::new();
         let mut owed = Vec::new();
         for fact in due {
@@ -91,22 +100,34 @@ impl Decider for React {
                 | Fact::Offer(_)
                 | Fact::Clause(_) => return Err(no_time()),
                 Fact::Task(found) => owed.push(found),
-                Fact::Gated(Gated::Waiting(_)) => return Err(tasks::not_built(tasks::EXPIRY)),
-                Fact::Set(Set::Open(_)) => return Err(tasks::not_built(tasks::SETS)),
+                Fact::Gated(Gated::Waiting(waiting)) => held.push(Held {
+                    fact: waiting.id.clone(),
+                    words: tasks::EXPIRY,
+                }),
+                Fact::Set(Set::Open(open)) => held.push(Held {
+                    fact: open.id.clone(),
+                    words: tasks::SETS,
+                }),
             }
         }
-        holds::stops(&lives)?;
-        tasks::stops(&owed, now)?;
-        let fallen = holds::ended(lives, Fallen::default(), at, now, round)?;
+        let (capped, owed): (Vec<&Task>, Vec<&Task>) = (tasks::built(owed, now, &mut held))
+            .into_iter()
+            .partition(|found| gated::waits(found, now));
+        let fallen = holds::ended(lives, &Fallen::default(), (at, now), round, &mut held)?;
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
-        let rung = doors::Rung::new(Order(fallen.after(at)), now);
+        let order = Order(fallen.after(at));
+        let started = gated::started(space, &capped, &fallen, order, now, round, &mut held)?;
+        let rung = doors::Rung::new(started.order, now);
         let rung = doors::ran_out(rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
         let woken = rung.woken();
         let mut placed = Vec::new();
-        for found in owed.into_iter().chain(&fallen.returned).chain(&woken) {
+        for found in (owed.into_iter().chain(&started.tasks))
+            .chain(&fallen.returned)
+            .chain(&woken)
+        {
             let place = tasks::made(found, round)?;
-            let found = doors::stepped(&fallen, task::id(found)).unwrap_or(found);
+            let found = tasks::stepped(&fallen, task::id(found)).unwrap_or(found);
             if !placed
                 .iter()
                 .any(|(_, was): &(_, Task)| task::id(was) == task::id(found))
@@ -122,6 +143,9 @@ impl Decider for React {
         let rung = doors::handed(&placed, rung, round)?;
         let rung = waiting::rekeyed(rung, round)?;
         let mut reacted = fallen.reacted();
+        reacted.due.extend(started.entries);
+        (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
+        reacted.heads.extend(started.served);
         reacted.due.extend(rung.entries());
         reacted.heads.extend(rung.heads());
         let moved = rung.facts();
@@ -131,6 +155,8 @@ impl Decider for React {
         reacted.facts.extend(moved);
         reacted.doors = rung.doors();
         reacted.ended = rung.ended();
+        held.extend(rung.held());
+        reacted.held = held;
         Ok(reacted)
     }
 }

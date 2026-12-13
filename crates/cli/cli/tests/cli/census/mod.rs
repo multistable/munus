@@ -146,12 +146,16 @@ pub fn run(tree: &Tree, leaf: &str, words: Vec<String>, given: Given) -> Run {
     }
 }
 
-/// Returns every line the census runs for each leaf of `tree`.
-pub fn runs(tree: &Tree) -> Vec<Run> {
+/// Returns every line the census runs for each leaf of `tree` whose path `chosen` takes, in the
+/// tree's order: the lines of those leaves alone, as the whole census runs them.
+pub fn runs_of(tree: &Tree, chosen: impl Fn(&str) -> bool) -> Vec<Run> {
     let mut runs = Vec::new();
     for command in tree.commands() {
         let leaf = command.leaf();
         let path = leaf.path.as_str();
+        if !chosen(path) {
+            continue;
+        }
         let examples: Vec<Vec<String>> = leaf
             .examples
             .iter()
@@ -220,10 +224,19 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
 
 /// Returns every finding of every check on `tree`.
 pub fn census(tree: &Tree) -> Vec<Finding> {
-    let runs = runs(tree);
+    census_of(tree, |_| true)
+}
+
+/// Returns every finding of every check on the leaves of `tree` whose path `chosen` takes, from
+/// their lines alone: what the whole census finds of those leaves, since every check finds a leaf
+/// by its own lines and by the tree, so that a census in parts that take each leaf once finds
+/// what the whole one does.
+pub fn census_of(tree: &Tree, chosen: impl Fn(&str) -> bool) -> Vec<Finding> {
+    let runs = runs_of(tree, &chosen);
     CHECKS
         .iter()
         .flat_map(|(_, check)| check(tree, &runs))
+        .filter(|finding| chosen(&finding.leaf))
         .collect()
 }
 

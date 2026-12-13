@@ -50,6 +50,9 @@ pub enum Event {
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
     CourierFailed(Failed),
+    /// The courier's pass of a space held what it met at a reaction not built, which stays due,
+    /// and went on without it: `courier.held`.
+    CourierHeld(Failed),
     /// A space's follower failed, and starts again: `follower.failed`.
     FollowerFailed(Failed),
     /// A bell the server never sent, refused before it left: the door's address refused by the
@@ -67,9 +70,10 @@ pub enum Event {
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 7] = [
+    pub const NAMES: [&'static str; 8] = [
         "server.ready",
         "courier.failed",
+        "courier.held",
         "follower.failed",
         "bell.refused",
         "call.failed",
@@ -83,6 +87,7 @@ impl Event {
         match self {
             Self::Ready(_) => "server.ready",
             Self::CourierFailed(_) => "courier.failed",
+            Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
             Self::BellRefused(_) => "bell.refused",
             Self::CallFailed(_) => "call.failed",
@@ -99,6 +104,7 @@ impl Event {
         match self {
             Self::Ready(ready) => ready.fields(&mut value),
             Self::CourierFailed(failed)
+            | Self::CourierHeld(failed)
             | Self::FollowerFailed(failed)
             | Self::BellRefused(failed)
             | Self::CallFailed(failed) => {
@@ -302,13 +308,13 @@ mod tests {
     /// Each event's name is its own and in the one list, in the order of the sum.
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
-    /// start of a line with no option and a token that the test gives, a courier's failure, a
-    /// follower's failure, a bell refused before it left, a call's failure, lines the log
-    /// dropped, and a stop.
+    /// start of a line with no option and a token that the test gives, a courier's failure, what
+    /// a courier's pass held, a follower's failure, a bell refused before it left, a call's
+    /// failure, lines the log dropped, and a stop.
     ///
     /// Expected behavior:
     /// - their names are `Event::NAMES`, in order;
-    /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`,
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`, `courier.held`,
     ///   `follower.failed`, `bell.refused`, `call.failed`, `log.dropped` and `server.stopped`,
     ///   none twice.
     #[test]
@@ -318,6 +324,7 @@ mod tests {
         let each = [
             Event::Ready(Ready::new(&serve, 7117)),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
+            Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
             Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
@@ -331,6 +338,7 @@ mod tests {
             [
                 "server.ready",
                 "courier.failed",
+                "courier.held",
                 "follower.failed",
                 "bell.refused",
                 "call.failed",

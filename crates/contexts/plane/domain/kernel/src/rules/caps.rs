@@ -226,6 +226,22 @@ pub fn placed(
     Ok(Ok(placed))
 }
 
+/// Returns whether a task gated at an address that has `all` unattended tasks, `mine` of them its
+/// principal's where it has one, starts under `lines` (§6.7; §8.2, step 7): where starting it
+/// brings neither the address past the cap of unattended tasks nor its principal past its share of
+/// it, compared as a send's task is; always where that cap has no line.
+///
+/// # Errors
+///
+/// [`Stop::Fault`] for a count below 0.
+pub fn room(lines: &Lines, all: i64, mine: Option<i64>) -> Result<bool, Stop> {
+    let Some(cap) = lines.unattended else {
+        return Ok(true);
+    };
+    let share = mine.and(lines.share);
+    Ok(past(all, mine.unwrap_or_default(), cap, share)?.is_none())
+}
+
 /// Returns the line one more task is past where an address has `all` of a cap's tasks and the
 /// principal `mine` of them, under the cap `cap` and `share` of it: the cap, where `all` with the
 /// task is more than it; else the share, where `mine` with the task is more than the share of the

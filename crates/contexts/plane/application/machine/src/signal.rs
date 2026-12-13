@@ -95,7 +95,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known,
             } => Ok(Decided {
                 heard,
-                asking,
+                asking: *asking,
                 known,
             }),
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
