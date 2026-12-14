@@ -155,7 +155,9 @@ impl Schema {
     /// none; [`Unopened::Rights`] where the user lacks a right serving needs.
     pub async fn served(to: &Connect, schema: &str) -> Result<Self, Unopened> {
         let shared = shared(to, schema)?;
-        rights::serving(&connect(&shared).await?, &shared).await?;
+        let checking = connect(&shared).await?;
+        rights::serving(&checking, &shared).await?;
+        drop(checking);
         drop(connection(&shared).await?);
         Ok(Self {
             shared: Arc::new(shared),
@@ -211,6 +213,7 @@ fn shared(connect: &Connect, schema: &str) -> Result<Shared, Unopened> {
         transport,
         password: connect.password.clone(),
         timeout: connect.timeout,
+        answered: connect.answered,
         name: schema.to_owned(),
         quoted: quoted(schema),
         runtime,

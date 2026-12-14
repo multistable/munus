@@ -15,6 +15,12 @@ use wire::{Refusal, Text};
 ///
 /// let unmigrated = Error::Database(Database::Unmigrated { holds: None, reads: 6 });
 /// assert!(unmigrated.to_string().contains("munus migrate"));
+///
+/// let locked = Error::Database(Database::Locked("another migration holds its lock".to_owned()));
+/// let refusal = locked.refusal().ok_or("a refusal")?;
+/// assert_eq!(refusal.reason(), &wire::Open::Known(wire::Reason::Unavailable));
+/// assert_eq!(refusal.code(), wire::Code::Transient);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Database {
@@ -31,6 +37,9 @@ pub enum Database {
     },
     /// The database refuses what the store needs of it, or holds what the store does not take.
     Refused(String),
+    /// Another migration held the schema's lock past the time a migration waits for it, which
+    /// the same migration made again may pass.
+    Locked(String),
     /// The anchor in the data directory holds nothing of a space the store has served.
     Unanchored {
         /// The space.
@@ -62,6 +71,12 @@ impl fmt::Display for Database {
                 formatter,
                 "the store's database refused what the store needs of it: {cause}"
             ),
+            Self::Locked(cause) => {
+                write!(
+                    formatter,
+                    "the store's database did not let the migration in: {cause}"
+                )
+            }
             Self::Unanchored { space, data } => write!(
                 formatter,
                 "the anchor in `{data}` holds nothing of the space `{space}`, which the store on Postgres has served: name in `store.data` the directory that kept its anchor, or restore it from its backup"
@@ -72,7 +87,8 @@ impl fmt::Display for Database {
 
 impl Database {
     /// Returns its refusal: `store_untrusted`, `schema_unmigrated` or `database_refused`, with
-    /// what the store found.
+    /// what the store found; or `unavailable`, whose code says that the same call may pass later,
+    /// and which carries nothing.
     pub(super) fn refusal(&self) -> Option<Refusal> {
         let text = |text: &str| Text::new(text).ok();
         Some(match self {
@@ -82,6 +98,7 @@ impl Database {
                 Refusal::schema_unmigrated(&text(&holds)?, &text(&reads.to_string())?)
             }
             Self::Refused(cause) => Refusal::database_refused(&text(cause)?),
+            Self::Locked(_) => Refusal::unavailable(),
             Self::Unanchored { space, data } => {
                 Refusal::anchor_unmatched(&text(space)?, &text(data)?)
             }

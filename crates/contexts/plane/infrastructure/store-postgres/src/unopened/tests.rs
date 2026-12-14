@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The settings a connection is held to, read back, and the words of each refusal.
 
+use std::time::Duration;
+
 use store::Error;
 
 use super::{Settings, Unopened, settled};
@@ -108,7 +110,8 @@ fn the_settings_are_held_in_their_order_the_server_s_version_first() {
 /// Expected behavior:
 /// - each member's words name what was found and what the store needs;
 /// - a schema that holds no store, and one at another version, are `unreadable`;
-/// - every other member is `unavailable`, and the store's own answer is itself.
+/// - every other member is `unavailable`, a migration that waited past its bound on another's lock
+///   among them, and the store's own answer is itself.
 #[test]
 fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
     let members = [
@@ -134,6 +137,10 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
             schema: "s".to_owned(),
         },
         Unopened::Version { holds: 1, reads: 2 },
+        Unopened::Locked {
+            schema: "s".to_owned(),
+            waited: Duration::from_millis(1_500),
+        },
         Unopened::Store(Error::Unavailable),
     ];
 
@@ -159,6 +166,9 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
              made only in a schema that holds nothing",
             "the schema `s` holds no store yet, which a migration makes there",
             "the schema holds the store's tables at version 1, and the store reads version 2",
+            "another migration of the schema `s` holds its lock, which this one waited for for \
+             1.5 seconds; a migration lets it go when it ends, and one that was killed when the \
+             statement it had in flight ends: migrate again then",
             "the store or the anchor could not be reached, did not answer, or was busy",
         ]
     );
@@ -174,6 +184,7 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
             Error::Unavailable,
             Error::Unreadable,
             Error::Unreadable,
+            Error::Unavailable,
             Error::Unavailable,
         ]
     );

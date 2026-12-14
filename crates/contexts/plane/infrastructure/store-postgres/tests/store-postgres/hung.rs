@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A server that hangs, behind a relay of the tests' own in front of the tests' Postgres, which
+//! falls silent on demand, or once a connection sends a given text: a start is refused within its
+//! timeout, whether the handshake or a statement after it goes unanswered, and so is a connection
+//! opened again in a lost one's place; a call is cut within the place's bound on an answer, and
+//! the next opens a fresh connection; and a commit whose answer never comes is cut too, though it
+//! landed, and its retry finds it there once. Neither keepalives nor `tcp_user_timeout` would find
+//! any of these, since the relay's host answers both.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use kernel::shape::ledger::Id;
+use munus_store_postgres::{Connect, Postgres, Schema, Unopened};
+use store::{By, Commit, Error, Ledger, Moved};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::time::Instant;
+
+use crate::factory::{connected, emptied, named, runtime, url};
+use crate::fixture::{head, home, step};
+use crate::reopened::ended;
+use crate::tls::upstream;
+
+/// How long a test's place waits for a connection.
+const TIMEOUT: Duration = Duration::from_millis(500);
+
+/// How long a test's place waits for a call's answer.
+const BOUND: Duration = Duration::from_millis(500);
+
+/// How long a test waits for what it asks before it finds it hung: past either bound, and within
+/// what a test may take.
+const LIMIT: Duration = Duration::from_secs(2);
+
+/// What a relay and the connections it carries share: whether it carries nothing, and the text
+/// after which a connection is answered nothing more.
+#[derive(Default)]
+struct Carrying {
+    /// Whether nothing is carried, either way, on any connection.
+    silent: AtomicBool,
+    /// The text that, once a connection sends it, ends what it is answered.
+    muting: Mutex<Option<Vec<u8>>>,
+}
+
+/// A relay on `127.0.0.1` in front of the tests' Postgres: each connection it takes is carried to
+/// that Postgres and back, as a task of the runtime it was made on, which ends with it.
+struct Relay {
+    /// The port it listens on.
+    port: u16,
+    /// What its connections share.
+    carrying: Arc<Carrying>,
+}
+
+impl Relay {
+    /// Returns a relay listening on a port the system chose, carrying everything.
+    async fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let carrying = Arc::new(Carrying::default());
+        let server = upstream(&url().parse().unwrap());
+        let shared = Arc::clone(&carrying);
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let Ok(to) = TcpStream::connect(server).await else {
+                    continue;
+                };
+                tokio::spawn(carried(socket, to, Arc::clone(&shared)));
+            }
+        });
+        Self { port, carrying }
+    }
+
+    /// Returns the address of the tests' database through the relay.
+    fn address(&self) -> String {
+        let address: tokio_postgres::Config = url().parse().unwrap();
+        let user = address.get_user().unwrap_or_default();
+        let database = address.get_dbname().unwrap_or_default();
+        format!("postgresql://{user}@127.0.0.1:{}/{database}", self.port)
+    }
+
+    /// Carries nothing more, on any connection, which each stays open.
+    fn silence(&self) {
+        self.carrying.silent.store(true, Ordering::SeqCst);
+    }
+
+    /// Answers each connection nothing more once it sends `text`.
+    fn mute_at(&self, text: &[u8]) {
+        *self
+            .carrying
+            .muting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(text.to_vec());
+    }
+
+    /// Carries everything again, on each connection opened from now.
+    fn carry(&self) {
+        self.carrying.silent.store(false, Ordering::SeqCst);
+        *self
+            .carrying
+            .muting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// Carries one connection, `from` the client `to` the server and back, as `carrying` says.
+async fn carried(from: TcpStream, to: TcpStream, carrying: Arc<Carrying>) {
+    let ((from_client, to_client), (from_server, to_server)) = (from.into_split(), to.into_split());
+    let muted = Arc::new(AtomicBool::new(false));
+    let (sent, answers) = (Arc::clone(&carrying), Arc::clone(&muted));
+    let mut seen = Vec::new();
+    tokio::spawn(pumped(from_client, to_server, move |bytes| {
+        let text = sent
+            .muting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(text) = text {
+            seen.extend_from_slice(bytes);
+            if seen.windows(text.len()).any(|window| window == text) {
+                answers.store(true, Ordering::SeqCst);
+            }
+            seen.drain(..seen.len().saturating_sub(text.len()));
+        }
+        !sent.silent.load(Ordering::SeqCst)
+    }));
+    pumped(from_server, to_client, move |_| {
+        !carrying.silent.load(Ordering::SeqCst) && !muted.load(Ordering::SeqCst)
+    })
+    .await;
+}
+
+/// Reads `from` until it ends, writing to `to` what `passes` lets through, then ends `to`.
+async fn pumped(
+    mut from: OwnedReadHalf,
+    mut to: OwnedWriteHalf,
+    mut passes: impl FnMut(&[u8]) -> bool + Send,
+) {
+    let mut chunk = vec![0; 16 * 1024];
+    while let Ok(read) = from.read(&mut chunk).await {
+        let Some(bytes) = chunk.get(..read).filter(|bytes| !bytes.is_empty()) else {
+            break;
+        };
+        if passes(bytes) && to.write_all(bytes).await.is_err() {
+            break;
+        }
+    }
+    drop(to.shutdown().await);
+}
+
+/// Returns how a place through `relay` connects: within the tests' timeout and bound.
+fn bounded(relay: &Relay) -> Connect {
+    Connect::new(relay.address())
+        .timeout(TIMEOUT)
+        .answered(BOUND)
+}
+
+/// Returns a new store in a schema of its own under the test's word, made through the tests' own
+/// address, then served through `relay`, and a handle on it opened there.
+async fn through(word: &str, relay: &Relay) -> (Schema, Postgres, String) {
+    let name = named(word, 0);
+    emptied(&connected().await, &name).await;
+    drop(Schema::new(&url(), &name).await.unwrap());
+    let place = Schema::served(&bounded(relay), &name).await.unwrap();
+    let store = place.open().await.unwrap();
+    (place, store, name)
+}
+
+/// Returns what `asked` answered within the test's limit, none where it did not, and how long it
+/// took.
+async fn timed<T>(asked: impl Future<Output = T>) -> (Option<T>, Duration) {
+    let started = Instant::now();
+    let answered = tokio::time::timeout(LIMIT, asked).await.ok();
+    (answered, started.elapsed())
+}
+
+/// Returns what `asked` answered, failing the test where it did not within the test's limit, so
+/// that a call left waiting on a connection that hangs fails the test and never holds it.
+async fn within<T>(asked: impl Future<Output = T>) -> T {
+    let (answered, _) = timed(asked).await;
+    answered.unwrap_or_else(|| panic!("no answer within {LIMIT:?}"))
+}
+
+/// A start on a server that never answers is refused within its timeout, whether the server takes
+/// no handshake or answers it and then nothing more.
+///
+/// Scenario: a relay that carries nothing; then another that stops answering a connection once it
+/// asks the server's settings, after its handshake. A server's start, `Schema::served`, through
+/// each, with a timeout of half a second.
+///
+/// Expected behavior:
+/// - each start answers within the test's limit, two seconds, and not before its timeout;
+/// - each is refused as the store unavailable.
+#[test]
+fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
+    runtime().block_on(async {
+        let silent = Relay::new().await;
+        silent.silence();
+        let muted = Relay::new().await;
+        muted.mute_at(b"server_version_num");
+        let schema = named("unanswered", 0);
+
+        let (handshake, before) = timed(Schema::served(&bounded(&silent), &schema)).await;
+        let (settings, after) = timed(Schema::served(&bounded(&muted), &schema)).await;
+
+        let unavailable = Some(Some(Unopened::Store(Error::Unavailable)));
+        assert_eq!(handshake.map(Result::err), unavailable);
+        assert_eq!(settings.map(Result::err), unavailable);
+        assert!(before >= TIMEOUT && after >= TIMEOUT);
+    });
+}
+
+/// A connection opened again in a lost one's place, on a server that never answers, is refused
+/// within the place's timeout, and the call after it, on a server that answers again, opens one.
+///
+/// Scenario: a store served through a relay, with a timeout of half a second, which a read finds
+/// one step; the tests end its connection on the server. The handle reads the step's entry; the
+/// relay carries nothing; the handle reads it again; the relay carries again; it reads once more.
+///
+/// Expected behavior:
+/// - the tests ended its connection;
+/// - the first read answers `unavailable`, its connection lost;
+/// - the second, which opens a connection in its place, answers `unavailable` within the test's
+///   limit, two seconds, and not before the timeout;
+/// - the third reads the entry at revision 1, on a fresh connection.
+#[test]
+fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_its_timeout() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store, name) = through("reopening", &relay).await;
+        store.commit(step(0, &["first"])).await.unwrap();
+        let first = || By::Entry(Id("first".to_owned()));
+        store.read(&home(), first()).await.unwrap();
+
+        let ended = ended(&name, "true").await;
+        let lost = store.read(&home(), first()).await;
+        relay.silence();
+        let (reopened, took) = timed(store.read(&home(), first())).await;
+        relay.carry();
+        let after = within(store.read(&home(), first())).await.unwrap();
+
+        assert!(ended >= 1);
+        assert_eq!(lost.err(), Some(Error::Unavailable));
+        assert_eq!(reopened.map(Result::err), Some(Some(Error::Unavailable)));
+        assert!(took >= TIMEOUT);
+        assert_eq!((after.head, after.rows.len()), (head(1), 1));
+    });
+}
+
+/// A call on a server that stops answering is cut within the place's bound on an answer, and the
+/// call after it opens a fresh connection.
+///
+/// Scenario: a store served through a relay, with a bound on an answer of half a second, which
+/// holds one step; the relay carries nothing; the handle reads the step's entry; the relay carries
+/// again; the handle reads it again.
+///
+/// Expected behavior:
+/// - the first read answers `unavailable` within the test's limit, two seconds, and not before
+///   the bound;
+/// - the second reads the entry at revision 1, on a fresh connection.
+#[test]
+fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store, _) = through("cut", &relay).await;
+        store.commit(step(0, &["first"])).await.unwrap();
+        let first = || By::Entry(Id("first".to_owned()));
+
+        relay.silence();
+        let (cut, took) = timed(store.read(&home(), first())).await;
+        relay.carry();
+        let after = within(store.read(&home(), first())).await.unwrap();
+
+        assert_eq!(cut.map(Result::err), Some(Some(Error::Unavailable)));
+        assert!(took >= BOUND);
+        assert_eq!((after.head, after.rows.len()), (head(1), 1));
+    });
+}
+
+/// A commit whose answer never comes is cut, though it landed; made again, under the same id, it
+/// is told the head moved, or that its entry is recorded, and the ledger holds it once.
+///
+/// Scenario: a store served through a relay, with a bound on an answer of half a second, which
+/// holds one step; the relay carries a connection's statements, but answers it nothing more once
+/// it sends `COMMIT`; the handle commits a second step. The relay carries again; the caller makes
+/// the same step again, as a client retries an act under its id; then a step of the same entry
+/// after the head it reads, as a retry read again does.
+///
+/// Expected behavior:
+/// - the cut commit answers `unavailable` within the test's limit, two seconds, and not before
+///   the bound;
+/// - the same step is told the head moved to revision 2, where the cut commit landed it;
+/// - the step after it is refused, its entry's id recorded;
+/// - the ledger holds the entry once, at revision 2.
+#[test]
+fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store, _) = through("landed", &relay).await;
+        store.commit(step(0, &["first"])).await.unwrap();
+
+        relay.mute_at(b"COMMIT\0");
+        let (cut, took) = timed(store.commit(step(1, &["second"]))).await;
+        relay.carry();
+        let again = within(store.commit(step(1, &["second"]))).await;
+        let anew = within(store.commit(step(2, &["second"]))).await;
+        let second = By::Entry(Id("second".to_owned()));
+        let read = within(store.read(&home(), second)).await.unwrap();
+
+        assert_eq!(cut, Some(Err(Error::Unavailable)));
+        assert!(took >= BOUND);
+        assert_eq!(again, Ok(Commit::Moved(Moved::Head { now: head(2) })));
+        assert_eq!(anew, Err(Error::IdRecorded));
+        assert_eq!((read.head, read.rows.len()), (head(2), 1));
+    });
+}

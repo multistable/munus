@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-store-postgres", "munus serve", "munus migrate"]
+text = "A store on Postgres no longer waits without a bound on a server that hangs: a connection, the start's or one opened again in a lost one's place, is waited for at most `store.timeout`, its handshake and its first statements with it, where only reaching the server was bounded before; a call waits for its answers at most thirty seconds, which `Connect::answered` changes, and is then cut, answering `unavailable`, its connection opened afresh at the next call; and a second `munus migrate` waits that long at most for the first's lock, then is refused as `unavailable`, whose code says that the same migration may pass later."

@@ -4,7 +4,8 @@
 //! handle for the machine and a handle for the courier's loop; a migration, or its plan, through
 //! the address for migrations; and what the store refused, as the program's refusals say it:
 //! `store_untrusted` for its TLS, `schema_unmigrated` for a schema `munus migrate` has not made or
-//! moved, and `database_refused` for the rest.
+//! moved, `unavailable` for a migration that waited past its bound on another's lock, which the
+//! same migration made again may pass, and `database_refused` for the rest.
 //!
 //! The password is read where the start says it is given: its file, at each new connection, by
 //! the store; or the environment's `MUNUS_STORE_PASSWORD`, once, here. No refusal says it.
@@ -165,7 +166,8 @@ pub enum By {
 
 /// Returns the error of a store on Postgres that refused with `unopened`, opened `by` a server or
 /// a migration: its TLS untrusted; for a server, a schema with no store, or one at an older
-/// version, unmigrated; and the rest refused by the database, in the store's words.
+/// version, unmigrated; a migration that waited past its bound on another's lock, locked; and the
+/// rest refused by the database, in the store's words.
 #[must_use]
 pub fn refused(unopened: &Unopened, by: By) -> Error {
     let serving = by == By::Server;
@@ -196,6 +198,7 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
         | Unopened::Unread { .. }
         | Unopened::Rights { .. } => Database::Refused(unopened.words()),
         // jscpd:ignore-end
+        Unopened::Locked { .. } => Database::Locked(unopened.words()),
     };
     Error::Database(database)
 }
