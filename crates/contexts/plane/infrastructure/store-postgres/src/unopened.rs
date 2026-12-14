@@ -9,6 +9,7 @@
 //! is a member of its own, and its words name the value found and the value needed.
 
 use std::fmt;
+use std::time::Duration;
 
 use store::Error;
 
@@ -128,6 +129,13 @@ pub enum Unopened {
         /// What it lacks, as a phrase that names the right and where.
         lacks: String,
     },
+    /// Another migration of the schema held its lock past the time a migration waits for it.
+    Locked {
+        /// The schema's name.
+        schema: String,
+        /// How long the migration waited.
+        waited: Duration,
+    },
 }
 
 impl Unopened {
@@ -191,6 +199,12 @@ impl Unopened {
                  store needs; the store never grants itself a right: ask whoever runs the \
                  database to grant it"
             ),
+            Self::Locked { schema, waited } => format!(
+                "another migration of the schema `{schema}` holds its lock; this one waited {} \
+                 seconds for it and changed nothing: run it again once that one ends, and a \
+                 killed migration's lock is let go when the statement it had in flight ends",
+                waited.as_secs_f64()
+            ),
         }
     }
 }
@@ -223,7 +237,8 @@ impl From<Unopened> for Error {
             | Unopened::Untrusted { .. }
             | Unopened::Password { .. }
             | Unopened::Unread { .. }
-            | Unopened::Rights { .. } => Self::Unavailable,
+            | Unopened::Rights { .. }
+            | Unopened::Locked { .. } => Self::Unavailable,
         }
     }
 }

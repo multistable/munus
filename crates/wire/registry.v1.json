@@ -494,6 +494,17 @@
       }
     },
     {
+      "name": "schema_locked",
+      "code": "transient",
+      "message": "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.",
+      "causes": "Two runs of `munus migrate` on the same schema overlap, as when two releases' jobs start at once, or one starts while another still moves a large store; or a migration was killed while a statement of it was in flight, and its lock is let go only once that statement ends, when the server ends its session.",
+      "fix": "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.",
+      "details": {
+        "schema": "The schema whose lock another migration holds.",
+        "waited": "How many seconds this migration waited for the lock, a fraction of one among them."
+      }
+    },
+    {
       "name": "database_refused",
       "code": "generic",
       "message": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",

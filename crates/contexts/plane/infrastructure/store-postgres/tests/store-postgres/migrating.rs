@@ -2,18 +2,28 @@
 //! A server's opening and `munus migrate`'s: a store served only at the store's version, moving
 //! nothing; a migration that makes an empty schema's store, moves one at an older version it moves
 //! forward, does nothing to a current one, and refuses a newer one; two migrations at once, of
-//! which one makes the store; the rights each needs; a password read from its file at each new
+//! which one makes the store; one that waits on another's lock past its bound, refused, and one
+//! that holds it, waiting on a table past that bound; the rights each needs; a password read from its file at each new
 //! connection, and named by no refusal; and a pooled handle's connections.
 
 use std::num::NonZeroUsize;
+use std::time::Duration;
 
 use munus_store_postgres::{Connect, Migration, Password, Schema, Unopened};
+use tokio::time::Instant;
 use tokio_postgres::types::Type;
 
 use crate::factory::{behind, connected, emptied, named, quoted, runtime, url};
 
 /// The version the store reads: the number of its migrations.
 const READS: i64 = 7;
+
+/// How long a migration of a test waits for another's lock.
+const BOUND: Duration = Duration::from_millis(500);
+
+/// How long a test waits for a migration before it finds it hung: past the bound, and within what
+/// a test may take.
+const LIMIT: Duration = Duration::from_secs(3);
 
 /// Returns what an opening answered, without the place it opened.
 fn answered(opened: Result<Schema, Unopened>) -> Result<(), Unopened> {
@@ -205,6 +215,88 @@ fn two_migrations_at_once_make_the_store_once() {
             ]
         );
         assert_eq!(answered(Schema::served(&to, &schema).await), Ok(()));
+    });
+}
+
+/// A migration waits for another's lock at most its bound on an answer, and is then refused as
+/// locked; once the lock is let go, it makes the store.
+///
+/// Scenario: an empty schema; the tests' own connection takes the lock a migration of it takes,
+/// as a migration still running holds it, or a killed one whose statement is still in flight. A
+/// migration whose bound on an answer is half a second runs; the tests' connection lets the lock
+/// go; the migration runs again.
+///
+/// Expected behavior:
+/// - the first answers within the test's limit, three seconds, and not before its bound, refused
+///   as `Locked`, naming the schema and the half second it waited;
+/// - the second makes the store at 7.
+#[test]
+fn a_migration_waits_on_another_s_lock_at_most_its_bound_then_is_refused_as_locked() {
+    runtime().block_on(async {
+        let schema = named("locked", 0);
+        let admin = connected().await;
+        emptied(&admin, &schema).await;
+        let key = format!("munus migrate {schema}");
+        let held = [(
+            &key as &(dyn tokio_postgres::types::ToSql + Sync),
+            Type::TEXT,
+        )];
+        let lock = "SELECT pg_advisory_lock(hashtextextended($1, 0))";
+        admin.query_typed(lock, &held).await.unwrap();
+        let to = Connect::new(url()).answered(BOUND);
+
+        let started = Instant::now();
+        let waited = tokio::time::timeout(LIMIT, Schema::migrate(&to, &schema)).await;
+        let took = started.elapsed();
+        let unlock = "SELECT pg_advisory_unlock(hashtextextended($1, 0))";
+        admin.query_typed(unlock, &held).await.unwrap();
+        let after = Schema::migrate(&to, &schema).await;
+
+        let locked = Unopened::Locked {
+            schema: schema.clone(),
+            waited: BOUND,
+        };
+        assert_eq!(waited.ok().map(Result::err), Some(Some(locked)));
+        assert!(took >= BOUND);
+        assert_eq!(after, Ok(Migration::Made { to: READS }));
+    });
+}
+
+/// A migration's bound on its wait for the lock ends with the lock's transaction: holding the
+/// lock, it waits on a table as long as another holds it, and moves the store.
+///
+/// Scenario: a store set back to version 6; the tests' own connection holds its table `version`
+/// in a transaction for twice a bound on an answer of half a second, then ends it; a migration
+/// with that bound runs meanwhile.
+///
+/// Expected behavior:
+/// - the migration moves the store from 6 to 7, within the test's limit, three seconds, and not
+///   before the table is let go.
+#[test]
+fn a_migration_holding_its_lock_waits_on_a_table_past_its_bound_and_moves_the_store() {
+    runtime().block_on(async {
+        let schema = named("waits", 0);
+        let (admin, holder) = (connected().await, connected().await);
+        emptied(&admin, &schema).await;
+        drop(Schema::new(&url(), &schema).await.unwrap());
+        behind(&admin, &schema, 6).await;
+        let table = format!("{}.version", quoted(&schema));
+        let holding = format!("BEGIN; LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE");
+        holder.batch_execute(&holding).await.unwrap();
+        let to = Connect::new(url()).answered(BOUND);
+
+        let started = Instant::now();
+        let let_go = tokio::spawn(async move {
+            tokio::time::sleep(BOUND * 2).await;
+            holder.batch_execute("COMMIT").await.unwrap();
+        });
+        let moved = tokio::time::timeout(LIMIT, Schema::migrate(&to, &schema)).await;
+        let took = started.elapsed();
+        let_go.await.unwrap();
+
+        let from_6 = Migration::Moved { from: 6, to: READS };
+        assert_eq!(moved.ok(), Some(Ok(from_6)));
+        assert!(took >= BOUND * 2, "{took:?}");
     });
 }
 

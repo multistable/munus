@@ -107,7 +107,7 @@ fn authority(name: &str) -> CertifiedIssuer<'static, KeyPair> {
 }
 
 /// Returns the address of the Postgres that the tests' address names.
-fn upstream(address: &tokio_postgres::Config) -> SocketAddr {
+pub fn upstream(address: &tokio_postgres::Config) -> SocketAddr {
     let host = match address.get_hosts().first() {
         Some(Host::Tcp(host)) => host.clone(),
         _ => "127.0.0.1".to_owned(),

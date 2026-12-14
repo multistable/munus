@@ -1168,6 +1168,25 @@
           "if": {
             "properties": {
               "reason": {
+                "const": "schema_locked"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
                 "const": "database_refused"
               }
             },
@@ -2286,6 +2305,11 @@
           "type": "string",
           "const": "schema_unmigrated",
           "description": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."
+        },
+        {
+          "type": "string",
+          "const": "schema_locked",
+          "description": "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing."
         },
         {
           "type": "string",
@@ -3767,6 +3791,31 @@
                 "required": [
                   "holds",
                   "reads"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "schema_locked"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              },
+              "details": {
+                "required": [
+                  "schema",
+                  "waited"
                 ]
               }
             }
