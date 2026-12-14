@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A proxy on 127.0.0.1 between a client and the server, for the tests of what a client does when
+an answer is lost."""
+
+from __future__ import annotations
+
+import socket
+import threading
+
+
+class Proxy:
+    """A proxy on 127.0.0.1 before the server: it passes each call on and loses the answers of
+    the first `lose` calls, closing the connection with no answer. It keeps every body it passed,
+    and the bearer token each call came with; where `token` is given, it passes each call on with
+    that token in its place, so that the server takes a token it did not issue."""
+
+    def __init__(self, server: str, lose: int, token: str | None = None) -> None:
+        host, port = server.removeprefix("http://").split(":")
+        self.target = (host, int(port))
+        self.lose = lose
+        self.token = token
+        self.bodies: list[bytes] = []
+        self.tokens: list[str] = []
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self) -> None:
+        """Passes each call on, as it comes."""
+        while True:
+            try:
+                caller, _ = self.listener.accept()
+            except OSError:
+                return
+            with caller:
+                request = self.read(caller)
+                if request is None:
+                    continue
+                self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
+                request = self.bearing(request)
+                with socket.create_connection(self.target) as upstream:
+                    upstream.sendall(request)
+                    answer = self.read(upstream)
+                if self.lose > 0:
+                    self.lose -= 1
+                    continue
+                caller.sendall(answer or b"")
+
+    def bearing(self, request: bytes) -> bytes:
+        """`request`, its bearer token kept, and put in the proxy's place where it has one."""
+        head, body = request.split(b"\r\n\r\n", 1)
+        lines = head.split(b"\r\n")
+        for index, line in enumerate(lines):
+            name, _, value = line.partition(b":")
+            if name.strip().lower() == b"authorization":
+                self.tokens.append(value.strip().decode().removeprefix("Bearer "))
+                if self.token is not None:
+                    lines[index] = b"authorization: Bearer " + self.token.encode()
+        return b"\r\n".join(lines) + b"\r\n\r\n" + body
+
+    @staticmethod
+    def read(stream: socket.socket) -> bytes | None:
+        """One whole HTTP message from `stream`: its head and the body its length names."""
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = stream.recv(65536)
+            if not chunk:
+                return None
+            data += chunk
+        head, body = data.split(b"\r\n\r\n", 1)
+        length = 0
+        for line in head.split(b"\r\n")[1:]:
+            name, _, value = line.partition(b":")
+            if name.strip().lower() == b"content-length":
+                length = int(value.strip())
+        while len(body) < length:
+            chunk = stream.recv(65536)
+            if not chunk:
+                break
+            body += chunk
+        return head + b"\r\n\r\n" + body
+
+    def close(self) -> None:
+        """Stops passing calls on."""
+        self.listener.close()

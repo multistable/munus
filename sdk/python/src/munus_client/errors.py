@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
+subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
+its retry; a call the server did not let in; an answer that is not the call's shape; and a read or
+a signal that came to no answer by the client's deadline."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .retry import Retry
+
+
+class MunusError(Exception):
+    """A call to munus that came to no answer of the shape it asked for."""
+
+
+class Refused(MunusError):
+    """The plane refused the call: the problem it answered, field by field.
+
+    `reason` names the refusal and `code` its class, which a program branches on; `details` holds
+    its facts by name; `fix` says what to do; `rule` names the guard that refused, where one did.
+    The class of a refusal is the subclass named for its reason, where the registry knows it.
+    """
+
+    #: The reason this class is raised for; none for a reason the registry does not know.
+    reason: str | None = None
+
+    def __init__(self, problem: dict[str, Any]) -> None:
+        self.problem = problem
+        self.status: int = problem.get("status", 0)
+        self.code: str = problem.get("code", "")
+        self.reason = problem.get("reason")
+        self.message: str = problem.get("title", "")
+        self.details: dict[str, Any] = problem.get("details", {})
+        self.fix: str = problem.get("fix", "")
+        self.rule: str | None = problem.get("rule")
+        self.page: str = problem.get("type", "")
+        super().__init__(f"{self.reason}: {self.message} {self.fix}")
+
+
+class Unsure(MunusError):
+    """An act whose call ended with no answer that says whether it was recorded: it may have
+    landed. Its `retry` sends it again, byte for byte, under its id, through `Client.again`."""
+
+    def __init__(self, retry: Retry, why: str) -> None:
+        self.retry = retry
+        self.why = why
+        super().__init__(f"the act `{retry.id}` may or may not have landed: {why}")
+
+
+class Unauthenticated(MunusError):
+    """The server did not let the call in: its token was refused, with nothing more said."""
+
+
+class NotTheShape(MunusError):
+    """The server's answer was not the call's shape: its status, and its body as it came."""
+
+    def __init__(self, status: int, body: bytes) -> None:
+        self.status = status
+        self.body = body
+        super().__init__(f"an answer of status {status} that is not the call's shape")
+
+
+class Unreachable(MunusError):
+    """A read or a signal that came to no whole answer by the client's deadline: why."""
