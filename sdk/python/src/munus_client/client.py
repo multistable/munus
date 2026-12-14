@@ -11,13 +11,16 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
 
 - a receipt that names the act's id and digest: recorded;
 - a problem of 400 to 499 whose reason is `id_conflict`: not recorded;
-- 401, any other problem of 400 to 499, or 501: not recorded where no attempt before it may have
-  landed, else unsure;
+- a first 401: the token may have lapsed between its minting and its arrival, so it is read again
+  and the act sent once more, at once;
+- a second 401, any other problem of 400 to 499, or 501: not recorded where no attempt before it
+  may have landed, else unsure;
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure.
 
-A read and a signal are sent again so too, and fail `errors.Unreachable` at the deadline.
+A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
+deadline.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
 is fresh; in development the principal is stated in `munus-principal`, which the server believes
@@ -116,7 +119,7 @@ class Client:
         """Sends `retry` again, byte for byte, and answers the act's receipt."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
-        landed = False
+        landed = renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
@@ -131,9 +134,12 @@ class Client:
                         return answer  # type: ignore[return-value]
                     landed, why = True, "a receipt of another act"
                 elif status == 401:
+                    if not renewed:
+                        renewed = True
+                        continue
                     if landed:
                         raise Unsure(retry, "401 after an attempt that may have landed")
-                    raise Unauthenticated("the server did not take the call's token")
+                    raise Unauthenticated("the server did not take the call's token, read twice")
                 elif problem is not None:
                     reason, code = problem.get("reason"), problem.get("code")
                     if 400 <= status < 500 and reason == "id_conflict":
@@ -273,6 +279,7 @@ class Client:
     def _call(self, route: str, shape: dict[str, Any]) -> Any:
         """Sends `shape` on `route`, again while no answer comes, and answers what came."""
         body = json.dumps(shape, separators=(",", ":"), ensure_ascii=False).encode()
+        renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
@@ -284,7 +291,10 @@ class Client:
                 if status == 200 and problem is None and answer is not None:
                     return answer
                 if status == 401:
-                    raise Unauthenticated("the server did not take the call's token")
+                    if not renewed:
+                        renewed = True
+                        continue
+                    raise Unauthenticated("the server did not take the call's token, read twice")
                 if problem is None:
                     if status < 500:
                         raise NotTheShape(status, json.dumps(answer).encode())

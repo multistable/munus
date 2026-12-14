@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import tempfile
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -74,6 +75,11 @@ class Server:
         """A client of the server, as the principal `who`."""
         return Client(self.api, lambda: self.token, principal=who, **settings)
 
+    def unattended(self, seat: str) -> str:
+        """How many tasks wait unattended at the agent's seat `seat`, as its holder reads it."""
+        holder = self.client(seat.removeprefix("agent/"))
+        return holder.read(seat, {"seat": seat})["seat"]["unattended"]
+
     def stop(self) -> None:
         """Stops the server, and removes its folder."""
         self.process.terminate()
@@ -99,3 +105,12 @@ def server(munus: Path) -> Iterator[Server]:
         owner.act(rule)
     yield started
     started.stop()
+
+
+@pytest.fixture
+def seats(server: Server) -> tuple[str, str, str]:
+    """Ana and bo, each registered at their own seat: ana's name, her seat and bo's."""
+    ana, bo = (f"{name}-{uuid.uuid4().hex[:8]}" for name in ("ana", "bo"))
+    server.client(ana).register(f"agent/{ana}")
+    server.client(bo).register(f"agent/{bo}")
+    return ana, f"agent/{ana}", f"agent/{bo}"

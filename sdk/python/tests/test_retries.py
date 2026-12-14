@@ -6,88 +6,11 @@ sent again lands once; and a retry kept as JSON is the retry it was."""
 from __future__ import annotations
 
 import json
-import socket
-import threading
-import uuid
 
 import pytest
+from proxy import Proxy
 
 from munus_client import Client, Retry, Unsure
-
-
-class Proxy:
-    """A proxy on 127.0.0.1 before the server: it passes each call on and loses the answers of
-    the first `lose` calls, closing the connection with no answer; it keeps every body it passed."""
-
-    def __init__(self, server: str, lose: int) -> None:
-        host, port = server.removeprefix("http://").split(":")
-        self.target = (host, int(port))
-        self.lose = lose
-        self.bodies: list[bytes] = []
-        self.listener = socket.create_server(("127.0.0.1", 0))
-        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
-        threading.Thread(target=self.serve, daemon=True).start()
-
-    def serve(self) -> None:
-        """Passes each call on, as it comes."""
-        while True:
-            try:
-                caller, _ = self.listener.accept()
-            except OSError:
-                return
-            with caller:
-                request = self.read(caller)
-                if request is None:
-                    continue
-                self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
-                with socket.create_connection(self.target) as upstream:
-                    upstream.sendall(request)
-                    answer = self.read(upstream)
-                if self.lose > 0:
-                    self.lose -= 1
-                    continue
-                caller.sendall(answer or b"")
-
-    @staticmethod
-    def read(stream: socket.socket) -> bytes | None:
-        """One whole HTTP message from `stream`: its head and the body its length names."""
-        data = b""
-        while b"\r\n\r\n" not in data:
-            chunk = stream.recv(65536)
-            if not chunk:
-                return None
-            data += chunk
-        head, body = data.split(b"\r\n\r\n", 1)
-        length = 0
-        for line in head.split(b"\r\n")[1:]:
-            name, _, value = line.partition(b":")
-            if name.strip().lower() == b"content-length":
-                length = int(value.strip())
-        while len(body) < length:
-            chunk = stream.recv(65536)
-            if not chunk:
-                break
-            body += chunk
-        return head + b"\r\n\r\n" + body
-
-    def close(self) -> None:
-        """Stops passing calls on."""
-        self.listener.close()
-
-
-@pytest.fixture
-def seats(server):
-    """Ana and bo, each registered at their own seat: ana's client, her seat and bo's."""
-    ana, bo = (f"{name}-{uuid.uuid4().hex[:8]}" for name in ("ana", "bo"))
-    server.client(ana).register(f"agent/{ana}")
-    server.client(bo).register(f"agent/{bo}")
-    return ana, f"agent/{ana}", f"agent/{bo}"
-
-
-def unattended(server, seat: str) -> str:
-    """How many tasks wait unattended at `seat`, as its holder reads it."""
-    holder = server.client(seat.removeprefix("agent/"))
-    return holder.read(seat, {"seat": seat})["seat"]["unattended"]
 
 
 def test_an_act_whose_answer_is_lost_is_sent_again_under_its_id_and_lands_once(server, seats):
@@ -115,7 +38,7 @@ def test_an_act_whose_answer_is_lost_is_sent_again_under_its_id_and_lands_once(s
     assert first == second
     assert json.loads(first)["id"] == receipt["id"]
     assert len(receipt["opened"]) == 1
-    assert unattended(server, to) == "1"
+    assert server.unattended(to) == "1"
 
 
 def test_an_act_whose_every_answer_is_lost_hands_back_its_retry_which_lands_once(server, seats):
@@ -145,7 +68,7 @@ def test_an_act_whose_every_answer_is_lost_hands_back_its_retry_which_lands_once
 
     assert len(set(proxy.bodies)) == 1 and proxy.bodies[0] == retry.body
     assert receipt["id"] == retry.id
-    assert unattended(server, to) == "1"
+    assert server.unattended(to) == "1"
 
 
 def test_a_retry_kept_as_json_is_the_retry_it_was():
