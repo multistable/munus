@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store on Postgres whose address holds a second `@` before its path: the
+# server reads the user's part up to the last `@`, so `munus@other:` is a
+# user with a password, here empty, which would be written into a ConfigMap.
+store:
+  kind: postgres
+  postgres:
+    url: postgresql://munus@other:@db.example:5432/munus

@@ -78,8 +78,10 @@ fn chart_findings(fake: &Fake) -> Vec<String> {
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 0;
-/// - helm ran twice, each command whole: `helm lint --strict` of the chart
-///   over the values, then `helm template munus` of it;
+/// - helm ran four times, each command whole: `helm lint --strict` of the
+///   chart over the values, then `helm template` of it released as `munus`,
+///   and as each of two names of 53 characters, the longest Helm admits, the
+///   first without `munus` and the second holding it;
 /// - cargo ran the program, which checked the rendered settings, written
 ///   under the build folder;
 /// - the check found `MUNUS_DOORS_TOKEN` set to the stage's own file, as the
@@ -97,6 +99,8 @@ fn a_change_under_charts_renders_the_chart_and_the_server_checks_its_settings() 
         [
             "helm lint --strict /r/charts/munus -f /r/charts/munus/ci/directory-values.yaml",
             "helm template munus /r/charts/munus -f /r/charts/munus/ci/directory-values.yaml",
+            "helm template a-release-named-as-long-as-helm-admits-a-release-name /r/charts/munus -f /r/charts/munus/ci/directory-values.yaml",
+            "helm template munus-of-a-release-named-as-long-as-helm-admits-names /r/charts/munus -f /r/charts/munus/ci/directory-values.yaml",
         ]
     );
     assert_eq!(
@@ -597,6 +601,73 @@ fn an_upgrade_renames_the_migration_s_job_with_its_pod_and_replaces_the_server_w
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
         refused[0].starts_with("[chart] charts/munus/ci/revisions/resources.yaml:1: The chart does not render `charts/munus/ci/postgres-values.yaml` with this revision layered over it:"),
+        "{refused:?}"
+    );
+}
+
+/// Every name and label the chart renders fits what Kubernetes admits for
+/// every release name Helm admits: the stage renders the chart released under
+/// two names of 53 characters, and a name or a label past its limit there is
+/// a finding, as is a rendering the chart refuses.
+///
+/// Scenario: beside the tree's values, those of a store on Postgres; helm
+/// renders each as recorded, but where the release is the 53-character name
+/// holding `munus`: over the values of a store on Postgres, apart, the
+/// migration's Job named in 64 bytes; over the directory's, the server's pod
+/// labelled `app.kubernetes.io/instance` with 64 bytes; and over the
+/// directory's, a refusal.
+///
+/// Expected behavior:
+/// - the Job's name is the one finding at `job.yaml`, asserted whole;
+/// - the label is the one finding at `deployment.yaml`, naming its key and
+///   its 64 bytes;
+/// - the refusal is the one finding at the directory's values, naming the
+///   release.
+#[test]
+fn a_name_or_a_label_past_what_kubernetes_admits_under_a_long_release_name_is_a_finding() {
+    let release = "munus-of-a-release-named-as-long-as-helm-admits-names";
+    let long = "x".repeat(64);
+    let over = |values: &str| {
+        format!("helm template {release} /r/charts/munus -f /r/charts/munus/ci/{values}")
+    };
+    let job = format!("{}-migrate-0123456789", "x".repeat(45));
+    let named = in_job(
+        POSTGRES,
+        "  name: munus-migrate-6635c5e9b4\n",
+        &format!("  name: {job}\n"),
+    );
+    let labelled = planted(
+        "        app.kubernetes.io/instance: munus\n",
+        &format!("        app.kubernetes.io/instance: {long}\n"),
+    );
+    let refusal = Answer::Exits(1, String::new(), "Error: a template failed\n".to_owned());
+
+    let jobbed = chart_findings(
+        &on_postgres(POSTGRES).answering(&over("postgres-values.yaml"), exits(0, &named)),
+    );
+    let labels = chart_findings(
+        &Fake::clean().answering(&over("directory-values.yaml"), exits(0, &labelled)),
+    );
+    let refused = chart_findings(&Fake::clean().answering(&over("directory-values.yaml"), refusal));
+
+    assert_eq!(
+        jobbed,
+        [format!(
+            "[chart] charts/munus/templates/job.yaml:1: Released as `{release}`, a name Helm admits, the Job's name `{job}` is 64 bytes, past the 63 that Kubernetes admits of a Job's name, which labels its pods, so the release fails. — fix: Cut the name's base so that the whole fits 63 bytes for every release name of 53 characters, then trim a trailing `-`, as `job.yaml` cuts the Job's."
+        )]
+    );
+    assert_eq!(labels.len(), 1, "{labels:?}");
+    assert!(
+        labels[0].starts_with(&format!(
+            "[chart] charts/munus/templates/deployment.yaml:1: Released as `{release}`, a name Helm admits, the Deployment `munus` has the label `app.kubernetes.io/instance` of 64 bytes"
+        )),
+        "{labels:?}"
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].starts_with(&format!(
+            "[chart] charts/munus/ci/directory-values.yaml:1: The chart does not render these values released as `{release}`, a name Helm admits:"
+        )),
         "{refused:?}"
     );
 }
