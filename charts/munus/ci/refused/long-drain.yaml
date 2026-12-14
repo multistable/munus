@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A drain past the server's 120 seconds.
+listen:
+  drain: 121

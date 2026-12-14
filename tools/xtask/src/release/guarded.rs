@@ -15,10 +15,12 @@
 //! states, [`reach`] that every job a stated job reads is stated too,
 //! [`sums`] that the sums are uploaded once, [`configured`] what
 //! configures a credentialed job from beyond `packaging/` and `.github/`,
-//! and [`main_image`] the workflow of the image of each push to `main`,
-//! whole.
+//! [`main_image`] the workflow of the image of each push to `main`, whole,
+//! and [`login`] that an attestation pushed to a registry follows a login
+//! to it in Docker's own file, in every workflow.
 
 pub mod configured;
+pub mod login;
 pub mod main_image;
 pub mod minted;
 pub mod reach;

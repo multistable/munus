@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# No issuer: production knows a call's principal by an issuer's token alone.
+identity:
+  issuers: []

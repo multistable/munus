@@ -365,7 +365,7 @@
           },
           "id": "push",
           "name": "Push the image the sums name, byte for byte, and refuse unless the registry holds its digest",
-          "run": "name=\"ghcr.io/${REPOSITORY,,}\"\nindex=\"image/$(python3 -I packaging/package.py image-name index)\"\nprintf '%s' \"$TOKEN\" | skopeo login ghcr.io --username \"$ACTOR\" --password-stdin\nskopeo copy --all --preserve-digests \"oci-archive:image/$(python3 -I packaging/package.py image-name archive)\" \"docker://$name:$VERSION\"\nskopeo inspect --raw \"docker://$name:$VERSION\" | python3 -I packaging/package.py image-pushed --index \"$index\"\necho \"name=$name\" >> \"$GITHUB_OUTPUT\"\necho \"digest=sha256:$(sha256sum \"$index\" | cut -d' ' -f1)\" >> \"$GITHUB_OUTPUT\"\n"
+          "run": "name=\"ghcr.io/${REPOSITORY,,}\"\nindex=\"image/$(python3 -I packaging/package.py image-name index)\"\nprintf '%s' \"$TOKEN\" | skopeo login --authfile \"$HOME/.docker/config.json\" ghcr.io --username \"$ACTOR\" --password-stdin\nskopeo copy --all --preserve-digests --authfile \"$HOME/.docker/config.json\" \"oci-archive:image/$(python3 -I packaging/package.py image-name archive)\" \"docker://$name:$VERSION\"\nskopeo inspect --raw --authfile \"$HOME/.docker/config.json\" \"docker://$name:$VERSION\" | python3 -I packaging/package.py image-pushed --index \"$index\"\necho \"name=$name\" >> \"$GITHUB_OUTPUT\"\necho \"digest=sha256:$(sha256sum \"$index\" | cut -d' ' -f1)\" >> \"$GITHUB_OUTPUT\"\n"
         },
         {
           "name": "Attest the image's provenance",

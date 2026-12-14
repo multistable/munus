@@ -270,6 +270,15 @@ jobs:
           sha256: ${{ steps.pins.outputs.betterleaks-sha256 }}
           programs: betterleaks
 
+      - name: Install helm at its pin
+        id: helm
+        uses: $/.github/actions/release-tool
+        with:
+          name: helm
+          url: https://get.helm.sh/helm-v${{ steps.pins.outputs.helm }}-linux-amd64.tar.gz
+          sha256: ${{ steps.pins.outputs.helm-sha256 }}
+          programs: helm
+
       - name: Install the Node that site/package.json admits
         id: node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -365,7 +374,7 @@ jobs:
           INSTALLS: >-
             ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.fetch.outcome }} ${{ steps.nextest.outcome }}
             ${{ steps.deny.outcome }} ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }} ${{ steps.zizmor-tool.outcome }} ${{ steps.jscpd.outcome }}
-            ${{ steps.pnpm.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }} ${{ steps.node.outcome }}
+            ${{ steps.pnpm.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }} ${{ steps.helm.outcome }} ${{ steps.node.outcome }}
           DOCTOR: ${{ steps.doctor.outcome }}
           SHAPE: ${{ steps.shape.outcome }}
           ZIZMOR: ${{ steps.zizmor.outcome }}

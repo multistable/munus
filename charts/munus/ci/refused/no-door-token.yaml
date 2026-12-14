@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# No audience for the doors' token: a door that checks its caller refuses every bell.
+doors:
+  token:
+    audience: ""

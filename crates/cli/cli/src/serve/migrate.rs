@@ -3,7 +3,8 @@
 //! reads, under a lock of the session's, through the database's own address for migrations; or,
 //! with `--plan`, what that would do, changing nothing. It reads the settings as `munus serve`
 //! does, from the same options, file and variables (`super::settled`), so it migrates the store
-//! that a server on the same settings opens.
+//! that a server on the same settings opens; of the files they name, it holds readable the
+//! password's alone, since it rings no door and needs no workload token.
 //!
 //! The store makes its own tables, and nothing else: never a database, a schema, a role or an
 //! extension; and it never moves a store back. A store in memory or in a directory is made, and
@@ -18,7 +19,7 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
-use super::settings::Settings;
+use super::settings::{Reading, Settings};
 use super::{Asked, Migrated, Moved, OPTIONS, Postgres, Storage, parameters, settled};
 use crate::command::{Ran, options_alone};
 use crate::{Command, Error, Tree, answer};
@@ -104,10 +105,11 @@ fn result() -> Value {
     })
 }
 
-/// Reads and checks the settings as `serve` does, and migrates the store on Postgres they name, or
-/// says what that would do; a store kept otherwise is said to need nothing.
+/// Reads and checks the settings as `serve` does, but for the workload token's file, which it never
+/// reads, and migrates the store on Postgres they name, or says what that would do; a store kept
+/// otherwise is said to need nothing.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    match settled(tree.world(), &args) {
+    match settled(tree.world(), &args, Reading::Migrating) {
         Ok(settings) => migrated(tree, args, &settings),
         Err(refusal) => answer::helped(PATH, Some(args), *refusal),
     }

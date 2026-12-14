@@ -90,6 +90,8 @@ pub enum Pinned {
     Zizmor,
     /// The secret scanner, which the job `verify` of CI runs.
     Betterleaks,
+    /// The chart's renderer and linter, which the stage `chart` runs.
+    Helm,
     /// The writer of each artefact's bill of materials, which the release
     /// alone runs.
     Cyclonedx,
@@ -142,7 +144,7 @@ impl Pinned {
     ];
 
     /// Every tool that `verify` or CI's job `verify` runs, which `doctor` checks.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Rustc,
         Self::Nextest,
         Self::Uv,
@@ -155,6 +157,7 @@ impl Pinned {
         Self::Pnpm,
         Self::Zizmor,
         Self::Betterleaks,
+        Self::Helm,
     ];
 
     /// Returns the tool's name, as its pin spells it.
@@ -173,6 +176,7 @@ impl Pinned {
             Self::Pnpm => "pnpm",
             Self::Zizmor => "zizmor",
             Self::Betterleaks => "betterleaks",
+            Self::Helm => "helm",
             Self::Cyclonedx => "cargo-cyclonedx",
             Self::About => "cargo-about",
             Self::Twine => "twine",
@@ -201,7 +205,8 @@ impl Pinned {
             | Self::Wheel
             | Self::PypiAttestations
             | Self::Zizmor
-            | Self::Betterleaks => PinFile::Manifest,
+            | Self::Betterleaks
+            | Self::Helm => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -231,7 +236,8 @@ impl Pinned {
             | Self::Wheel
             | Self::PypiAttestations
             | Self::Zizmor
-            | Self::Betterleaks => Ok(found == pin),
+            | Self::Betterleaks
+            | Self::Helm => Ok(found == pin),
         }
     }
 
@@ -259,6 +265,7 @@ impl Pinned {
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
             Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
             Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
+            Self::Helm => Invocation::new("helm", &["version", "--template", "{{.Version}}"], root),
             Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
             Self::About => Invocation::new(&context.cargo, &["about", "--version"], root),
             Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => Invocation::new(

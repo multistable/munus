@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A NetworkPolicy that names no namespace, whose selector Kubernetes refuses.
+networkPolicy:
+  enabled: true
+  namespaces: []

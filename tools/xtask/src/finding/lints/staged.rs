@@ -17,6 +17,16 @@ registered! {
             case: case!("parser/crate-yaml.txt"),
             shown: None,
         },
+        /// `chart`.
+        Chart => Entry {
+            id: "chart",
+            rule: "The chart renders each of its test values into one server whose pod drains, probes, stops and keeps its store as the server needs, with settings that `munus config check` passes, and its schema refuses each of its refused values.",
+            reason: "so that a value or a template that the server or its pod would refuse is found before a cluster",
+            fix: Fix::Said("Mend the template or the schema that the finding names, or the values under `charts/munus/ci/`."),
+            held: &["tools/xtask/src/stages/chart/mod.rs", "tools/xtask/src/stages/chart/rendered.rs"],
+            case: "tools/xtask/tests/chart/main.rs::values_the_schema_must_refuse_and_renders_are_a_finding",
+            shown: None,
+        },
         /// `ci`.
         Ci => Entry {
             id: "ci",

@@ -973,6 +973,10 @@ jobs:
         run: |
           shopt -s nullglob
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload image/*
+      # One login, written to Docker's own file, which the push and the
+      # attestation both read: `actions/attest` takes its credential from
+      # that file alone, and not from skopeo's own, where `skopeo login`
+      # writes by default.
       - id: push
         name: Push the image the sums name, byte for byte, and refuse unless the registry holds its digest
         env:
@@ -983,9 +987,9 @@ jobs:
         run: |
           name="ghcr.io/${REPOSITORY,,}"
           index="image/$(python3 -I packaging/package.py image-name index)"
-          printf '%s' "$TOKEN" | skopeo login ghcr.io --username "$ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests "oci-archive:image/$(python3 -I packaging/package.py image-name archive)" "docker://$name:$VERSION"
-          skopeo inspect --raw "docker://$name:$VERSION" | python3 -I packaging/package.py image-pushed --index "$index"
+          printf '%s' "$TOKEN" | skopeo login --authfile "$HOME/.docker/config.json" ghcr.io --username "$ACTOR" --password-stdin
+          skopeo copy --all --preserve-digests --authfile "$HOME/.docker/config.json" "oci-archive:image/$(python3 -I packaging/package.py image-name archive)" "docker://$name:$VERSION"
+          skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$name:$VERSION" | python3 -I packaging/package.py image-pushed --index "$index"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "digest=sha256:$(sha256sum "$index" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Attest the image's provenance
