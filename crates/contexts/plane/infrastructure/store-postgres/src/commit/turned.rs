@@ -24,7 +24,7 @@ use tokio_postgres::types::{ToSql, Type};
 use super::{BEGIN, rolled_back};
 use crate::Postgres;
 use crate::fault::{column, fault};
-use crate::flight::{Open, Parameters, all, fixed, typed};
+use crate::flight::{Parameters, all};
 
 /// Writes each turn in place of the one before under its key.
 const WRITTEN: &str = "INSERT INTO {s}.turn (space, registration, incarnation, name, open, written)
@@ -255,8 +255,8 @@ impl Postgres {
         };
         let text = self.sql(template);
         let client = self.client().await?;
-        let mut open = Open::on(&client);
-        let answers = all(vec![fixed(&client, BEGIN), typed(&client, &text, &named)]).await;
+        let mut open = client.open();
+        let answers = all(vec![client.fixed(BEGIN), client.typed(&text, &named)]).await;
         let kept_it = match answers.into_iter().collect::<Result<Vec<_>, _>>() {
             Ok(answers) => answers.last().is_some_and(|rows| !rows.is_empty()),
             Err(failure) => {
@@ -271,9 +271,9 @@ impl Postgres {
         let statements = written.fetched(self, &kept);
         let mut flight: Vec<_> = statements
             .iter()
-            .map(|(text, parameters)| typed(&client, text, parameters))
+            .map(|(text, parameters)| client.typed(text, parameters))
             .collect();
-        flight.push(fixed(&client, "COMMIT"));
+        flight.push(client.fixed("COMMIT"));
         let answered = all(flight).await;
         open.ended();
         answered

@@ -5,7 +5,8 @@
 //!
 //! The driver sends a statement at the first poll of its future, so polling every future of a
 //! flight once, in order, before any answer is read, sends them in that order, and the server
-//! runs them in that order. A transaction is opened by the first statement of a flight and ended
+//! runs them in that order. A call's statements of a flight are sent through the connection it
+//! holds ([`crate::handle::Held`]), its `typed` and `fixed`. A transaction is opened by the first statement of a flight and ended
 //! by `COMMIT` or `ROLLBACK`; where the call is dropped before either is answered, [`Open`] sends
 //! `ROLLBACK` as it is dropped, the way the driver's own transaction does: the request is sent at
 //! the first poll of its future, so that one poll sends it and the answer is left to the
@@ -25,20 +26,6 @@ pub(crate) type Answer = Result<Vec<Row>, tokio_postgres::Error>;
 
 /// A statement's parameters, each with its type.
 pub(crate) type Parameters<'a> = Vec<(&'a (dyn ToSql + Sync), Type)>;
-
-/// Returns a typed statement's future in a flight.
-pub(crate) fn typed<'a>(
-    client: &'a Client,
-    text: &'a str,
-    parameters: &'a [(&'a (dyn ToSql + Sync), Type)],
-) -> Sent<'a, Answer> {
-    Box::pin(client.query_typed(text, parameters))
-}
-
-/// Returns the future of fixed text, no value in it, in a flight.
-pub(crate) fn fixed<'a>(client: &'a Client, text: &'static str) -> Sent<'a, Answer> {
-    Box::pin(async move { client.batch_execute(text).await.map(|()| Vec::new()) })
-}
 
 /// Returns what each future of a flight gives, in the order of the flight, once every one has
 /// given it; each is polled first in that order, so that each statement is sent in it.

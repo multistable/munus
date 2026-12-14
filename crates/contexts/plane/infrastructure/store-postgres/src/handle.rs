@@ -4,9 +4,10 @@
 //! store lacks, and the store's time.
 //!
 //! A call takes a free connection of its handle's, and waits for one where every one is held. A
-//! connection found closed as a call takes it, as `Client::is_closed` says, is opened again
-//! first, as an opening opens one: one the server or a pooler ended, or the network lost, whether
-//! a call met the loss or the connection's task read it while no call held it. A password given
+//! connection found lost as a call takes it is opened again first, as an opening opens one: one
+//! the server or a pooler ended, or the network lost, whether the connection's task read the loss
+//! while no call held it, as `Client::is_closed` says, or an earlier call's statement met it,
+//! answered with the end of its session before the task read the close ([`held`]). A password given
 //! apart from the address is read at each connection, a file's as it stands then. This is how
 //! deadpool-postgres recycles a connection of `tokio-postgres`: a closed one is never handed out
 //! again, and a new one is made in its place. A call that takes a closed connection has sent
@@ -41,7 +42,6 @@
 //! that every handle and every process on one store shares it.
 
 use std::future::{pending, poll_fn};
-use std::ops::Deref;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::Poll;
@@ -51,16 +51,19 @@ use kernel::shape::ledger::Time;
 use store::kept::keys::natural;
 use store::{Capability, Error, Store};
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit, watch};
+use tokio::sync::{Mutex, Semaphore, watch};
 use tokio::time::{Instant, sleep_until};
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
 
 pub(crate) mod connect;
+mod held;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tls;
+
+pub(crate) use held::{Connected, Held};
 
 use tls::{Transport, untrusted};
 
@@ -143,62 +146,6 @@ pub struct Postgres {
     free: Semaphore,
 }
 
-/// A connection the store opened: its client, and the deadline its task cuts it at, none while
-/// nothing waits on the server.
-#[derive(Debug)]
-pub(crate) struct Connected {
-    /// The client.
-    client: Client,
-    /// The deadline, as the connection's task reads it.
-    deadline: watch::Sender<Option<Instant>>,
-}
-
-impl Deref for Connected {
-    type Target = Client;
-
-    fn deref(&self) -> &Client {
-        &self.client
-    }
-}
-
-impl Connected {
-    /// Sets the deadline `bound` from now, or none where that is past what a time holds.
-    fn arm(&self, bound: Duration) {
-        self.deadline
-            .send_replace(Instant::now().checked_add(bound));
-    }
-
-    /// Takes the deadline off.
-    pub(crate) fn disarm(&self) {
-        self.deadline.send_replace(None);
-    }
-}
-
-/// A handle's connection, held for the length of one call, its deadline taken off as the call lets
-/// it go. Its slot is let go before its permit, so that a call that has a permit finds a slot
-/// free.
-#[derive(Debug)]
-pub(crate) struct Held<'h> {
-    /// The handle's slot, locked for the call.
-    slot: MutexGuard<'h, Connected>,
-    /// The permit the call holds while it holds the slot.
-    _permit: SemaphorePermit<'h>,
-}
-
-impl Deref for Held<'_> {
-    type Target = Client;
-
-    fn deref(&self) -> &Client {
-        &self.slot.client
-    }
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        self.slot.disarm();
-    }
-}
-
 impl Postgres {
     /// Returns a handle on the store `shared` keeps, through the connections its place opened.
     pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Connected>) -> Self {
@@ -212,8 +159,9 @@ impl Postgres {
     }
 
     /// Returns a connection of the handle's, for one call, once one is free, its deadline set at
-    /// the place's bound on an answer: where it is found closed once that is set, one fresh
-    /// connection opened in its place first, within the place's timeout, its deadline set so too.
+    /// the place's bound on an answer: where it is found lost once that is set, closed or its
+    /// session ended by an earlier call's statement, one fresh connection opened in its place first,
+    /// within the place's timeout, its deadline set so too.
     ///
     /// # Errors
     ///
@@ -230,14 +178,11 @@ impl Postgres {
             },
         };
         slot.arm(self.shared.answered);
-        if slot.is_closed() {
+        if slot.lost() {
             *slot = connection(&self.shared).await?;
             slot.arm(self.shared.answered);
         }
-        Ok(Held {
-            slot,
-            _permit: permit,
-        })
+        Ok(Held::new(slot, permit))
     }
 
     /// Returns a statement's text for the handle's schema.
@@ -360,7 +305,7 @@ where
     // The connection's task ends when its client is dropped, or with the failure that ends it,
     // which each call of the client answers in its place, or once its deadline passes.
     drop(shared.runtime.spawn(cut(connection, read)));
-    Connected { client, deadline }
+    Connected::new(client, deadline)
 }
 
 /// What a connection's task woke to.

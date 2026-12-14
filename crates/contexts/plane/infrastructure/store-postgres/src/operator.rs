@@ -33,7 +33,6 @@ use store::kept::export::{self, Kind, Record};
 use store::kept::keys::{natural, number};
 use store::records::{self, Field, Format};
 use store::{Era, Error, Operator, Sink, Supply};
-use tokio_postgres::Client;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::Type;
 
@@ -41,7 +40,8 @@ use self::rows::Filled;
 use crate::Postgres;
 use crate::commit::{BEGIN, rolled_back};
 use crate::fault::{column, fault, text};
-use crate::flight::{Answer, Open, Parameters, Sent, all, fixed, typed};
+use crate::flight::{Answer, Parameters, Sent, all};
+use crate::handle::Held;
 
 /// The opening of a backup's bytes, and the number of its format: the export's records, under
 /// the store's own opening.
@@ -210,10 +210,10 @@ impl Postgres {
             .filter_map(|kind| rows::drained(*kind).map(|text| (*kind, self.sql(text))))
             .unzip();
         let client = self.client().await?;
-        let mut open = Open::on(&client);
-        let mut flight: Vec<Sent<'_, Answer>> = vec![fixed(&client, READING)];
-        flight.extend(texts.iter().map(|text| typed(&client, text, &[])));
-        flight.push(fixed(&client, "COMMIT"));
+        let mut open = client.open();
+        let mut flight: Vec<Sent<'_, Answer>> = vec![client.fixed(READING)];
+        flight.extend(texts.iter().map(|text| client.typed(text, &[])));
+        flight.push(client.fixed("COMMIT"));
         let answers = all(flight).await;
         open.ended();
         drop(open);
@@ -249,12 +249,12 @@ impl Postgres {
         let filled = Filled::of(&records)?;
         let (fence, locked, standing) = (self.sql(FENCE), self.sql(LOCKED), self.sql(STANDING));
         let client = self.client().await?;
-        let mut open = Open::on(&client);
+        let mut open = client.open();
         let flight: Vec<Sent<'_, Answer>> = vec![
-            fixed(&client, BEGIN),
-            typed(&client, &fence, &[]),
-            typed(&client, &locked, &[]),
-            typed(&client, &standing, &[]),
+            client.fixed(BEGIN),
+            client.typed(&fence, &[]),
+            client.typed(&locked, &[]),
+            client.typed(&standing, &[]),
         ];
         let begun = all(flight).await.into_iter().collect::<Result<Vec<_>, _>>();
         let refusal = match begun {
@@ -274,7 +274,7 @@ impl Postgres {
     /// Writes the records in the second flight, sets the era, reads the heads and commits.
     async fn replaced(
         &self,
-        client: &Client,
+        client: &Held<'_>,
         put: Put,
         filled: &Filled,
         era: i64,
@@ -298,9 +298,9 @@ impl Postgres {
         statements.push((self.sql(HEADS), Vec::new()));
         let mut flight: Vec<Sent<'_, Answer>> = statements
             .iter()
-            .map(|(text, parameters)| typed(client, text, parameters))
+            .map(|(text, parameters)| client.typed(text, parameters))
             .collect();
-        flight.push(fixed(client, "COMMIT"));
+        flight.push(client.fixed("COMMIT"));
         let mut answers = all(flight).await;
         let committed = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
         let heads = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
