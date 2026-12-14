@@ -47,6 +47,7 @@ use alloc::vec::Vec;
 use crate::admit::due::Fallen;
 use crate::admit::task::Order;
 use crate::saying::task;
+use crate::seats::door;
 use crate::shape::act::Gated;
 use crate::shape::ask::{Decider, Fault, Held, Reacted, Round, Stop, kind};
 use crate::shape::ledger::{Fact, Space, Time};
@@ -105,7 +106,10 @@ impl Decider for React {
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(found @ Task::Closed(_)) => closed.push(found.clone()),
+                Fact::Task(found @ Task::Closed(_)) => match door::owes(found) {
+                    Some(_) => closed.push(found.clone()),
+                    None => return Err(no_time()),
+                },
                 Fact::Hold(Hold::Ended(_))
                 | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Set(Set::Closed(_))
@@ -187,8 +191,9 @@ fn same(one: &Fact, other: &Fact) -> bool {
     }
 }
 
-/// The fault of a fact answered as due that falls due at no time: an ended hold, a live hold whose
-/// role has neither a lease nor a term, and any fact of a kind that is never due.
+/// The fault of a fact answered as due that falls due at no time: a closed task owed no wake, an
+/// ended hold, a live hold whose role has neither a lease nor a term, and any fact of a kind that is
+/// never due.
 pub(crate) const fn no_time() -> Stop {
     Stop::Fault(Fault("a fact answered as due that falls due at no time"))
 }
