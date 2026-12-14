@@ -205,16 +205,20 @@ class Client:
         *,
         deadline: int | None = None,
         turn: str | None = None,
+        wake: bool = False,
         id: str | None = None,
     ) -> Receipt:
         """Sends `content` to the seat `to`, made as `as_`, with a deadline, an instant of the
-        ledger's time in seconds, and a turn, its name or `none`, where given (§4.2, §10)."""
+        ledger's time in seconds, and a turn, its name or `none`, where given (§4.2, §10); asking
+        for a wake at `to` where `wake` is true, which the receipt's `wake` says was decided (§8.4,
+        rule 7)."""
         declared: list[Any] = [to]
         if deadline is not None:
             declared.append(["deadline", str(deadline)])
         if turn is not None:
             declared.append(["turn", turn])
-        return self.act(self._act("send", as_, declared, id, content=content))
+        asks: dict[str, Any] = {"wake": True} if wake else {}
+        return self.act(self._act("send", as_, declared, id, content=content, **asks))
 
     def answer(self, as_: str, task: str, content: Any, *, id: str | None = None) -> Receipt:
         """Answers `task` with `content`, made as `as_` (§4.3)."""
@@ -290,8 +294,13 @@ class Client:
         wait: int | None = None,
         repeat_safe: bool | None = None,
         shared_state: bool | None = None,
+        wakeable: bool | None = None,
+        arrivals_wake: bool | None = None,
     ) -> CardKept:
-        """States the card of `registration`: what its runtime says of itself (§8.4, §12)."""
+        """States the card of `registration`: what its runtime says of itself (§8.4, §12), among
+        it whether what runs there may be woken, and whether each arrival wakes it, which only a
+        runtime that may be woken says (§8.4, rule 7). A door whose runtime says it may be woken
+        answers a wake's call (`Door.call`)."""
         card: dict[str, Any] = {"registration": registration}
         if wait is not None:
             card["wait"] = str(wait)
@@ -299,6 +308,10 @@ class Client:
             card["repeat_safe"] = repeat_safe
         if shared_state is not None:
             card["shared_state"] = shared_state
+        if wakeable is not None:
+            card["wakeable"] = wakeable
+        if arrivals_wake is not None:
+            card["arrivals_wake"] = arrivals_wake
         return self.signal({"card": card})["card"]  # type: ignore[typeddict-item]
 
     # Reads.

@@ -17,6 +17,9 @@ const FIRST: Generation = Generation(1);
 /// A day, in seconds.
 const DAY: u64 = 86_400;
 
+/// The fold of a space's wakes by default, 15 minutes, in seconds (§6.7, the row `wakes`).
+const FOLD: u64 = 900;
+
 impl Setting {
     /// Returns the setting of the space `space`, owned by `owner`, in which each line of §6.7 that
     /// a send meets stands at its default ([`Standing::defaults`]).
@@ -34,7 +37,11 @@ impl Standing {
     /// Returns each line of §6.7 that a send meets, at the default its table gives, in
     /// admission's order (`guards::SEND`): hops 4; repeats a window of a day; the rate 30 an hour
     /// and the burst 10 a minute; the limit for a pair 20 in a day; the caps 20 unattended and 100
-    /// gated; and a principal's share of each, one half.
+    /// gated; and a principal's share of each, one half. Then the lines on wakes a send that owes
+    /// one meets (§8.4, rule 7), as the table's row `wakes` gives them (`docs/spec/kernel.md`,
+    /// line 517: "12 a day; a fold of 15 minutes", and "Each principal has a share of one half"):
+    /// 12 wakes at an address in a day, a fold of 900 seconds, and a principal's share of one half
+    /// of the 12.
     #[must_use]
     pub fn defaults() -> Vec<Self> {
         let per = |count, window| Bound::PerWindow {
@@ -50,6 +57,9 @@ impl Standing {
             (Guard::Unattended, Some(Bound::Count(20))),
             (Guard::Gated, Some(Bound::Count(100))),
             (Guard::Share, Share::new(1, 2).map(Bound::Share)),
+            (Guard::Wakes, Some(Bound::Count(12))),
+            (Guard::Fold, Some(Bound::Length(Time(FOLD)))),
+            (Guard::WakesShare, Share::new(1, 2).map(Bound::Share)),
         ]
         .into_iter()
         .filter_map(|(guard, bound)| {

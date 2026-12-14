@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "reply": {
+      "$ref": "#/$defs/Answer",
+      "description": "The answer."
+    }
+  },
+  "required": [
+    "reply"
+  ],
+  "description": "What a door answers a wake's call with, as the body of an answer of status 200: its answer, under the key a bell's reply has.",
+  "title": "Called",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answer": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ok",
+          "description": "A turn will run."
+        }
+      ],
+      "description": "A door's answer to a wake's call (§8.4, rule 7): `ok`, a turn will run. Any other answer is none."
+    }
+  }
+}

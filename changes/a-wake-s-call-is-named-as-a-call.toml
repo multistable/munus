@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-client", "docs/doors.md"]
+text = "A wake's call refused before it left, for the door's address or the workload token's file, is said in the server's log as `wake.refused`, an event of its own, where it was said as `bell.refused`; and the Python client's `Door.call` refuses a call with the call's own refusals, `CallUnsigned`, `CallAltered`, `CallMalformed` and `CallStale`, each a `CallRefused`, where it raised a bell's. `DoorRefused` is the base of a bell's and a call's refusals, so a door that serves both catches one. `docs/doors.md` names the card's `wakeable` and `arrivals_wake`, and says that a door tells a call from a bell by its body, which names `wake` and no `hand`."

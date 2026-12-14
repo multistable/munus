@@ -141,6 +141,8 @@ pub enum Reason {
     StoreUntrusted,
     /// The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.
     SchemaUnmigrated,
+    /// Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.
+    SchemaLocked,
     /// The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
     DatabaseRefused,
     /// The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
@@ -289,6 +291,7 @@ impl Reason {
         Self::Superseded,
         Self::StoreUntrusted,
         Self::SchemaUnmigrated,
+        Self::SchemaLocked,
         Self::DatabaseRefused,
         Self::AnchorUnmatched,
         Self::Rate,
@@ -398,6 +401,7 @@ impl Reason {
             Self::Superseded => "superseded",
             Self::StoreUntrusted => "store_untrusted",
             Self::SchemaUnmigrated => "schema_unmigrated",
+            Self::SchemaLocked => "schema_locked",
             Self::DatabaseRefused => "database_refused",
             Self::AnchorUnmatched => "anchor_unmatched",
             Self::Rate => "rate",

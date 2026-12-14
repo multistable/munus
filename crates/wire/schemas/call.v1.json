@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "wake": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The wake, by the task it is owed to, which a call made again names again."
+    },
+    "address": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The seat the task waits at, `<role>/<key>`."
+    },
+    "attempt": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The count of the wake's calls, from 1."
+    },
+    "counts_until": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The time by which an answer counts, in the store's seconds."
+    }
+  },
+  "required": [
+    "wake",
+    "address",
+    "attempt",
+    "counts_until"
+  ],
+  "description": "A wake's call: what munus makes at a door to wake what runs there for a task waiting at its address, which carries nothing that was said (§8.4, rule 7).",
+  "title": "Call",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

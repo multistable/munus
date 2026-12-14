@@ -22,6 +22,10 @@ use wire::{Bell, Natural, Text};
 
 use crate::machine::{Failed, Machine};
 
+mod call;
+
+pub use call::Called;
+
 /// What came of a bell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rung {

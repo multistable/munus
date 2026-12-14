@@ -20,7 +20,9 @@
 //! | `report` | `completion`, where it is one | `task` |
 //! | `refuse` | none | `reason`, where it gives one, and `task` |
 //!
-//! Any other act, and any other form of these, stops as not built, naming the form it reads.
+//! Any other act, and any other form of these, stops as not built, naming the form it reads. A
+//! send asks for a wake by the act's `wake`, which is no field it declares (§8.4, rule 7); any
+//! other act that asks for one stops as not built.
 //!
 //! The wire publishes these forms, in the description of an act's `declared` and as its
 //! `ACT_FORMS`, with examples of each and of forms the machine does not read; the machine's tests
@@ -96,6 +98,8 @@ pub(super) struct Said<'a> {
     pairs: Vec<(&'a str, &'a Value)>,
     /// The act's content, where it has one.
     content: Option<&'a wire::Content>,
+    /// Whether it asks for a wake, which only a send does (§8.4, rule 7).
+    wake: bool,
 }
 
 /// Returns what `act`, made in `space`, states, as the kernel's `Stated`.
@@ -115,6 +119,11 @@ pub(super) fn stated(space: &Space, act: &Act) -> Result<Stated, Failed> {
         }
     };
     let named = name_of(word);
+    if act.wake && word != ActName::Send {
+        return Err(Failed::NotBuilt(format!(
+            "a wake asked by a `{named}`, where only a send asks for one (§8.4, rule 7)"
+        )));
+    }
     let Some((_, form, read)) = READ.iter().find(|(known, _, _)| *known == word) else {
         return Err(Failed::NotBuilt(format!(
             "the machine reads no `{named}` from the wire; it reads {}",
@@ -156,6 +165,7 @@ impl<'a> Said<'a> {
             values: Vec::new(),
             pairs: Vec::new(),
             content: act.content.as_ref(),
+            wake: act.wake,
         };
         for stated in &act.declared {
             match stated {
@@ -344,7 +354,7 @@ fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         reply_by: None,
         copies: 1,
         set: None,
-        wake: false,
+        wake: said.wake,
     }))
 }
 

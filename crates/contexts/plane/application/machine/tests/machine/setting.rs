@@ -173,8 +173,8 @@ fn a_send_reads_each_clause_of_the_charter_once() {
     assert_eq!((clauses.len(), once.len()), (12, 12), "{clauses:?}");
 }
 
-/// A space as the machine makes it holds each line of §6.7 that a send meets, at the default its
-/// table gives, and nothing else.
+/// A space as the machine makes it holds each line of §6.7 that a send meets, those on wakes
+/// among them, at the default its table gives, and nothing else.
 ///
 /// Scenario: the setting of the space `work`, owned by `owner`, as the machine makes one, with
 /// nothing else said (§6.7).
@@ -183,7 +183,8 @@ fn a_send_reads_each_clause_of_the_charter_once() {
 /// - it serves `work`, owned by `owner`;
 /// - its lines are, in admission's order: hops at 4; repeats over a window of a day; the rate at
 ///   30 an hour; the burst at 10 a minute; the limit for a pair at 20 in a day; 20 unattended; 100
-///   gated; and a principal's share of one half.
+///   gated; and a principal's share of one half; then 12 wakes a day, a fold of 15 minutes, and a
+///   principal's share of the wakes of one half (§6.7, the row `wakes`).
 #[test]
 fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default() {
     let per = |count, window| Bound::PerWindow {
@@ -199,6 +200,9 @@ fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default()
         ("unattended", Bound::Count(20)),
         ("gated", Bound::Count(100)),
         ("share", Bound::Share(Share::new(1, 2).unwrap())),
+        ("wakes", Bound::Count(12)),
+        ("fold", Bound::Length(Time(900))),
+        ("wakes share", Bound::Share(Share::new(1, 2).unwrap())),
     ];
 
     let made = Setting::new(space(), principal("owner"));

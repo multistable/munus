@@ -17,8 +17,8 @@
 //! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
 //! - a `time` whose advance is no whole number of seconds;
 //! - a read of a thing that is no `<role>/<point>` or id, or that no party attends to read;
-//! - a read of wakes, a grant, a measure or a record, which [`Space`] does not take to the
-//!   machine, in the replayer's words for a read not built (`read wakes`, …).
+//! - a read of a grant, a measure or a record, which [`Space`] does not take to the machine, in
+//!   the replayer's words for a read not built (`read grant`, …).
 //!
 //! The kit names a thing by its seat or its id, and the driver chooses whom it is read as, and
 //! aims a cancel at a task or a message, as the replayer's own driver does, from the kernel's
@@ -242,6 +242,11 @@ impl Abstraction for Space {
 
     fn door(&self, door: &Value) -> Result<Built<Value>, Fault> {
         self.seen("door", id(door).map(Thing::Door))
+    }
+
+    fn wakes(&self, wakes: &Value) -> Result<Built<Value>, Fault> {
+        let seat = spell::seat(wakes, &self.folded.start.space);
+        self.seen("wakes", seat.map(Thing::Wakes))
     }
 
     fn budget(&self, budget: &Value, meter: &Value) -> Result<Built<Value>, Fault> {

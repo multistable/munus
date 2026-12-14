@@ -230,6 +230,17 @@ impl Pass {
         bells.sort_by_key(|hand| hand.at);
         bells
     }
+
+    /// Returns the wakes' calls the pass leaves its caller to make: each it recorded, in the order
+    /// recorded. A call is recorded, then made (§8.4, rule 7): only a pass whose step landed has
+    /// any, so that no door is called for a call the ledger does not hold.
+    #[must_use]
+    pub fn calls(&self) -> &[kernel::shape::hand::Call] {
+        match self {
+            Self::Quiet | Self::Held(_) => &[],
+            Self::Landed { reacted, .. } => &reacted.calls,
+        }
+    }
 }
 
 /// Why the machine took an act or a read to no answer.

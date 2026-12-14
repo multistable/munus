@@ -81,6 +81,15 @@ const SCHEMA_UNMIGRATED: &[(&str, &str)] = &[
     ("reads", "The version of the store this `munus` reads."),
 ];
 
+/// The keys that `schema_locked` declares: the schema and how long the migration waited.
+const SCHEMA_LOCKED: &[(&str, &str)] = &[
+    ("schema", "The schema whose lock another migration holds."),
+    (
+        "waited",
+        "How many seconds this migration waited for the lock, a fraction of one among them.",
+    ),
+];
+
 /// The key that `database_refused` declares: what the store found.
 const DATABASE_REFUSED: &[(&str, &str)] = &[(
     "cause",
@@ -134,7 +143,8 @@ impl Reason {
             | Self::Unavailable
             | Self::Busy
             | Self::Unsure
-            | Self::KeysUnavailable => Code::Transient,
+            | Self::KeysUnavailable
+            | Self::SchemaLocked => Code::Transient,
             Self::InternalError
             | Self::NotBuilt
             | Self::PortTaken
@@ -277,6 +287,7 @@ impl Reason {
             Self::CredentialRefused => &[SOURCE],
             Self::StoreUntrusted => STORE_UNTRUSTED,
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
+            Self::SchemaLocked => SCHEMA_LOCKED,
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
             Self::OverBudget => &[(

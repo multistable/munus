@@ -368,6 +368,45 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
     assert_eq!(world.ledger().len(), 2);
 }
 
+/// An act other than a send that asks for a wake stops as not built, in its own words, where the
+/// same act asking none is read; a send that asks for one is read.
+///
+/// Scenario: bo's `cancel` of `t1`, bo's `take` of `agent/bo` and the owner's `rule` of the role
+/// `agent`, each with the wire's `wake: true` and each without it; and bo's send to `agent/ana`
+/// asking for a wake (§8.4, rule 7: a send asks for a wake, and no other act does).
+///
+/// Expected behavior:
+/// - each of the three that asks for a wake stops as not built, naming its act and saying that
+///   only a send asks for one;
+/// - each of them without it is read, and so is the send.
+#[test]
+fn an_act_other_than_a_send_that_asks_for_a_wake_stops_as_not_built() {
+    let acts = [
+        (
+            "bo",
+            "cancel",
+            r#""as":{"seat":"agent/bo"},"declared":[["task","t1"]]"#,
+        ),
+        (
+            "bo",
+            "take",
+            r#""as":{"seat":"agent/bo"},"declared":["agent/bo"]"#,
+        ),
+        ("owner", "rule", r#""as":"owner","declared":["agent"]"#),
+    ];
+
+    for (by, word, rest) in acts {
+        let asking = format!(r#"{{"id":"w1","act":"{word}",{rest},"wake":true}}"#);
+        let quiet = format!(r#"{{"id":"w2","act":"{word}",{rest}}}"#);
+        let stop =
+            format!("a wake asked by a `{word}`, where only a send asks for one (§8.4, rule 7)");
+        assert_eq!(read(by, &asking), Err(Failed::NotBuilt(stop)), "{asking}");
+        assert!(read(by, &quiet).is_ok(), "{quiet}");
+    }
+    let send = r#"{"id":"w3","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana"],"content":"hi","wake":true}"#;
+    assert!(read("bo", send).is_ok(), "{send}");
+}
+
 /// Each act's form the wire publishes is the one the machine reads: each example of it is read,
 /// and each example of a form it does not read stops as not built, naming that form.
 ///

@@ -3,8 +3,9 @@
 //! match by prefix and whose holds have no lease, the runtime's one registration over every key
 //! under its seat, its door on this machine ringing a task sent to a key under it before the door
 //! opened and one sent after; a replica joining the live incarnation it read; a new start fencing
-//! the former; and a release of the registration, which the machine does not build. Its door is
-//! the one the runtime's path on Postgres rings too (`postgres/journey.rs`).
+//! the former; a release of the registration, which the machine does not build; and a wake that a
+//! send asks for, called at such a door, which answers it `ok` (`woken`). Its door is the one the
+//! runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -18,11 +19,13 @@ use wire::{MadeAs, Open, Read, Reason, Seen, Signal, Text, Thing};
 
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
-/// The owner's rule of `review`: any principal eligible, no lease, matched by prefix, a key's.
-const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["review",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
+mod woken;
 
-/// A door on `127.0.0.1` that answers every bell `{"reply":"taken"}` and tells each bell's body,
-/// until it is dropped.
+/// The owner's rule of `review`: any principal eligible, no lease, matched by prefix, a key's.
+pub(super) const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["review",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
+
+/// A door on `127.0.0.1` that answers every call as its test says, a bell `{"reply":"taken"}` by
+/// default, and tells each call's body, until it is dropped.
 pub(super) struct Door {
     /// Where it listens.
     address: SocketAddr,
@@ -35,8 +38,14 @@ pub(super) struct Door {
 }
 
 impl Door {
-    /// Opens the door, on a port the system chooses.
+    /// Opens the door, on a port the system chooses, answering every bell `taken`.
     pub(super) fn open() -> Self {
+        Self::answering(|_| "taken")
+    }
+
+    /// Opens the door, on a port the system chooses, answering each call by `reply`, given its
+    /// body: the reply under the key `reply` that a bell's and a call's answers share.
+    pub(super) fn answering(reply: fn(&Value) -> &'static str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, bells) = channel();
@@ -47,7 +56,7 @@ impl Door {
                 if stop.load(Ordering::SeqCst) {
                     return;
                 }
-                if let Some(bell) = stream.ok().as_ref().and_then(answered)
+                if let Some(bell) = stream.ok().as_ref().and_then(|at| answered(at, reply))
                     && tell.send(bell).is_err()
                 {
                     return;
@@ -71,13 +80,19 @@ impl Door {
     /// [`WITHIN`] for each; those rung by then where fewer have been.
     pub(super) fn rung(&mut self, count: usize) -> Vec<String> {
         while self.rung.len() < count {
-            let Ok(bell) = self.bells.recv_timeout(WITHIN) else {
+            let Some(bell) = self.next() else {
                 break;
             };
             self.rung
                 .push(bell["task"].as_str().unwrap_or_default().to_owned());
         }
         self.rung.clone()
+    }
+
+    /// Returns the body of the next call made at it, waiting at most [`WITHIN`]; none where none
+    /// came by then.
+    pub(super) fn next(&self) -> Option<Value> {
+        self.bells.recv_timeout(WITHIN).ok()
     }
 }
 
@@ -88,8 +103,9 @@ impl Drop for Door {
     }
 }
 
-/// Reads one call from `stream`, answers it `{"reply":"taken"}`, and returns its body as JSON.
-fn answered(stream: &TcpStream) -> Option<Value> {
+/// Reads one call from `stream`, answers it with the reply `reply` gives for its body, and returns
+/// its body as JSON.
+fn answered(stream: &TcpStream, reply: fn(&Value) -> &'static str) -> Option<Value> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut length = 0;
     loop {
@@ -107,14 +123,15 @@ fn answered(stream: &TcpStream) -> Option<Value> {
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).ok()?;
-    let reply = r#"{"reply":"taken"}"#;
+    let came: Value = serde_json::from_slice(&body).ok()?;
+    let reply = format!(r#"{{"reply":"{}"}}"#, reply(&came));
     let answer = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
         reply.len()
     );
     let mut writer = stream;
     writer.write_all(answer.as_bytes()).ok()?;
-    serde_json::from_slice(&body).ok()
+    Some(came)
 }
 
 /// The runtime's take of `review/cases` under the id `id`, presenting `incarnation` where given.
