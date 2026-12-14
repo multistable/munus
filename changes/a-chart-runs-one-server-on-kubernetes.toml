@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["charts/munus", "docs/chart.md"]
+text = "A Helm chart, `charts/munus`, runs one server on Kubernetes in production mode: its image named by its digest alone; its settings rendered into a ConfigMap and checked by `munus config check`; its store on a volume of its own, in a folder the server makes owner-only, the kubelet changing the volume's group only at its first mount, or on Postgres with a migration Job; each bell's token, a store's password and CA from Secrets and a ConfigMap mounted as files, never values; one replica replaced by `Recreate`, a grace of `listen.drain` and 20 seconds with no `preStop` hook, startup and liveness probes on `/livez` and readiness on `/readyz` within two seconds; and the `restricted` profile. Its schema refuses an unknown key and each value the server would refuse, and the stage `chart` of `cargo xtask verify`, with helm pinned, renders each of its test values and holds every one of these."

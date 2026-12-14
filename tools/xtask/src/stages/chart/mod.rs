@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The chart, `charts/munus`, as a stage: each of its test values rendered
+//! and judged, and the settings it renders read by the server's own check.
+//!
+//! For each `ci/<name>-values.yaml`, `helm lint --strict` and `helm template`,
+//! the manifests held by [`rendered`] to what the server's pod needs, and
+//! `munus config check` on the `munus.toml` they give the server, so that the
+//! values cannot drift from the settings. Each `ci/refused/<name>.yaml`,
+//! layered over [`BASE`], must be refused by the chart's schema. The program
+//! is the workspace's, run by `cargo run -p munus`; the files that the pod mounts
+//! from Secrets, the doors' token and a store's password, which the check
+//! reads, are given it as files of the stage's own, and [`rendered`] holds
+//! that the settings name the mounted ones.
+//!
+//! It runs when the change touches `charts/` or the server's settings. helm
+//! is pinned in this crate's manifest, which `doctor` checks.
+
+pub mod rendered;
+
+use std::path::{Path, PathBuf};
+
+use crate::context::Context;
+use crate::finding::lints::Staged;
+use crate::finding::{Finding, Outcome, ToolFailure, relative};
+use crate::stage::tool::{CARGO_INSTALL, Tool, at_file, cargo};
+use crate::stage::{Decision, Kind, Stage};
+use crate::system::{Invocation, Output, System};
+
+/// The chart's folder, from the root.
+pub const FOLDER: &str = "charts/munus";
+
+/// The folder of the values each rendering takes, from the root.
+pub const VALUES: &str = "charts/munus/ci";
+
+/// The folder of the values the schema must refuse, from the root.
+pub const REFUSED: &str = "charts/munus/ci/refused";
+
+/// The values a refused file is layered over, so that it holds its one fault.
+pub const BASE: &str = "charts/munus/ci/directory-values.yaml";
+
+/// The server's settings and their check, from the root.
+pub const SETTINGS: &str = "crates/cli/cli/src/serve/";
+
+/// What helm says of values that its chart's schema refuses.
+pub const SCHEMA: &str = "values don't meet the specifications of the schema";
+
+/// The chart, rendered and judged.
+#[derive(Clone, Copy, Debug)]
+pub struct Chart;
+
+impl Stage for Chart {
+    fn name(&self) -> &'static str {
+        "chart"
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Test
+    }
+
+    fn decide(&self, context: &Context) -> Decision {
+        if context.change.touches("charts/") || context.change.touches(SETTINGS) {
+            Decision::Run
+        } else {
+            Decision::Skip(context.change.untouched(
+                "nothing under `charts/` or the server's settings, `crates/cli/cli/src/serve/`",
+            ))
+        }
+    }
+
+    fn run(&self, context: &Context, system: &dyn System) -> Outcome {
+        let pin = context.pin("helm").unwrap_or("its pinned version");
+        let helm = Tool::new(
+            "helm",
+            &format!(
+                "Install helm {pin} and put it on `PATH`; `cargo xtask doctor` shows the version."
+            ),
+        );
+        let admitted = listed(system, &context.root.join(VALUES), "-values.yaml");
+        if admitted.is_empty() {
+            return Outcome::found(vec![at_file(
+                Staged::Chart,
+                VALUES,
+                "The chart has no values to render: no file `ci/<name>-values.yaml`",
+                "Add the values of each kind of store under `charts/munus/ci/`, as `directory-values.yaml`.",
+            )]);
+        }
+        let checker = Checker::new(context, system);
+        let mut findings = Vec::new();
+        for values in &admitted {
+            match admit(context, system, &helm, &checker, values) {
+                Ok(found) => findings.extend(found),
+                Err(failed) => return failed,
+            }
+        }
+        for values in listed(system, &context.root.join(REFUSED), ".yaml") {
+            let shown = relative(&values.to_string_lossy(), &context.root);
+            let base = context.root.join(BASE);
+            let args = template(context, &[&base, &values]);
+            let output = match helm.launch(
+                system,
+                &Invocation::new("helm", &as_str(&args), &context.root),
+            ) {
+                Ok(output) => output,
+                Err(failed) => return failed,
+            };
+            findings.extend(refused(&shown, &output));
+        }
+        Outcome::found(findings)
+    }
+
+    fn detail(&self, _context: &Context) -> Option<String> {
+        Some("It installs nothing: how the kubelet leaves a real volume's modes is read on a cluster, as `docs/chart.md` says.".to_owned())
+    }
+}
+
+/// Runs the server's own check of settings, `munus config check`, through
+/// `cargo run -p munus`.
+struct Checker<'a> {
+    /// The workspace, whose cargo runs the program.
+    context: &'a Context,
+    /// The stage's folder, where each rendered `munus.toml` is written.
+    scratch: PathBuf,
+    /// The system that runs it.
+    system: &'a dyn System,
+}
+
+impl<'a> Checker<'a> {
+    /// The checker of this workspace's program.
+    fn new(context: &'a Context, system: &'a dyn System) -> Self {
+        Self {
+            context,
+            scratch: context.scratch("chart"),
+            system,
+        }
+    }
+
+    /// The finding, at `shown`, when the program refuses `settings`, the
+    /// text the chart rendered from those values.
+    fn check(&self, shown: &str, name: &str, settings: &str) -> Result<Vec<Finding>, Outcome> {
+        let file = self.scratch.join(format!("{name}.toml"));
+        // The pod mounts the doors' token and the database's password from
+        // Secrets; the check reads that each file the settings name holds
+        // one, so the stage gives it files of its own, each holding its own
+        // path.
+        let token = self.scratch.join("token-file");
+        let password = self.scratch.join("password-file");
+        let written = self
+            .system
+            .write(&file, settings)
+            .and_then(|()| self.system.write(&token, &token.to_string_lossy()))
+            .and_then(|()| self.system.write(&password, &password.to_string_lossy()));
+        if let Err(why) = written {
+            return Err(Outcome::failed(ToolFailure::new(
+                "xtask",
+                &format!(
+                    "The settings cannot be written to `{}`: {why}",
+                    file.display()
+                ),
+                "Make the build folder writable, and run `cargo xtask verify` again.",
+            )));
+        }
+        let file_text = file.to_string_lossy();
+        // `--locked` before `--`, where `cargo` adds none.
+        let mut invocation = cargo(
+            self.context,
+            &[
+                "run", "--quiet", "-p", "munus", "--locked", "--", "config", "check", "--config",
+                &file_text,
+            ],
+        );
+        // Each file is given where the settings name its key, and only there:
+        // a store in a directory reads no password, and refuses one.
+        for (table, key, name, path) in [
+            ("doors", "token", "MUNUS_DOORS_TOKEN", &token),
+            (
+                "store",
+                "password_file",
+                "MUNUS_STORE_PASSWORD_FILE",
+                &password,
+            ),
+        ] {
+            if rendered::names(settings, table, key) {
+                invocation = invocation.with_env(name, &path.to_string_lossy());
+            }
+        }
+        let program = Tool::new("munus", CARGO_INSTALL);
+        let output = program.launch(self.system, &invocation)?;
+        let answer: serde_json::Value = serde_json::from_str(&output.stdout).unwrap_or_default();
+        match answer.get("ok").and_then(serde_json::Value::as_bool) {
+            Some(true) => Ok(Vec::new()),
+            Some(false) => {
+                let said = |pointer: &str| {
+                    answer
+                        .pointer(pointer)
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("none")
+                };
+                Ok(vec![at_file(
+                    Staged::Chart,
+                    shown,
+                    &format!(
+                        "`munus config check` refuses the settings the chart renders from these values, `{}`: {}",
+                        said("/error/details/setting"),
+                        said("/error/details/change")
+                    ),
+                    "Render the setting as the server reads it (`docs/settings.md`), and refuse in `values.schema.json` each value that the server refuses.",
+                )])
+            }
+            None => Err(program.judge(&invocation, &output, Vec::new())),
+        }
+    }
+}
+
+/// The findings of one file of admitted values: helm's lint, the rendering
+/// held to the pod's needs, and the server's check of its settings.
+fn admit(
+    context: &Context,
+    system: &dyn System,
+    helm: &Tool,
+    checker: &Checker,
+    values: &Path,
+) -> Result<Vec<Finding>, Outcome> {
+    let shown = relative(&values.to_string_lossy(), &context.root);
+    let chart = context.root.join(FOLDER);
+    let chart_text = chart.to_string_lossy();
+    let values_text = values.to_string_lossy();
+    let lint = Invocation::new(
+        "helm",
+        &["lint", "--strict", &chart_text, "-f", &values_text],
+        &context.root,
+    );
+    let output = helm.launch(system, &lint)?;
+    let mut findings = linted(&output);
+    if !output.succeeded() && findings.is_empty() {
+        return Err(helm.judge(&lint, &output, findings));
+    }
+    let args = template(context, &[values]);
+    let output = helm.launch(
+        system,
+        &Invocation::new("helm", &as_str(&args), &context.root),
+    )?;
+    if !output.succeeded() {
+        findings.push(at_file(
+            Staged::Chart,
+            &shown,
+            &format!("The chart does not render these values: {}", output.last_words()),
+            "Give the values that `values.schema.json` admits, or mend the template that helm names.",
+        ));
+        return Ok(findings);
+    }
+    let manifests = match rendered::manifests(&output.stdout, FOLDER) {
+        Ok(manifests) => manifests,
+        Err(why) => {
+            findings.push(at_file(
+                Staged::Chart,
+                &shown,
+                &format!("What the chart renders from these values is not YAML: {why}"),
+                "Mend the template that renders it.",
+            ));
+            return Ok(findings);
+        }
+    };
+    findings.extend(rendered::judged(&manifests));
+    if let Some((_, settings)) = rendered::settings(&manifests) {
+        let name = values
+            .file_stem()
+            .map_or_default(|stem| stem.to_string_lossy().into_owned());
+        findings.extend(checker.check(&shown, &name, settings)?);
+    }
+    Ok(findings)
+}
+
+/// The finding, at the refused values `shown`, when the chart renders them,
+/// or refuses them for another reason than its schema.
+fn refused(shown: &str, output: &Output) -> Vec<Finding> {
+    if output.succeeded() {
+        return vec![at_file(
+            Staged::Chart,
+            shown,
+            "The chart renders these values, which its schema must refuse",
+            "Refuse the value in `values.schema.json`, as the comment at the file's head says why.",
+        )];
+    }
+    if output.stderr.contains(SCHEMA) {
+        return Vec::new();
+    }
+    vec![at_file(
+        Staged::Chart,
+        shown,
+        &format!(
+            "The chart refuses these values, but not by its schema: {}",
+            output.last_words()
+        ),
+        "Layer the file over `ci/directory-values.yaml` with its one fault alone, which `values.schema.json` refuses.",
+    )]
+}
+
+/// The findings of `helm lint`'s report: each line that it marks `[ERROR]` or
+/// `[WARNING]`, at the file it names under the chart.
+fn linted(output: &Output) -> Vec<Finding> {
+    output
+        .stdout
+        .lines()
+        .chain(output.stderr.lines())
+        .filter_map(|line| line.strip_prefix("[ERROR] ").or_else(|| line.strip_prefix("[WARNING] ")))
+        .map(|said| {
+            let file = said
+                .split_once(": ")
+                .map(|(path, _)| path.trim_end_matches('/'))
+                .filter(|path| !path.contains(' '))
+                .map_or_else(|| FOLDER.to_owned(), |path| format!("{FOLDER}/{path}"));
+            at_file(
+                Staged::Chart,
+                &file,
+                &format!("`helm lint --strict` reports: {said}"),
+                "Mend what helm names; `helm lint --strict charts/munus -f <values>` shows the whole report.",
+            )
+        })
+        .collect()
+}
+
+/// `helm template` of the chart over each of `values`, in order.
+fn template(context: &Context, values: &[&Path]) -> Vec<String> {
+    let mut args = vec![
+        "template".to_owned(),
+        "munus".to_owned(),
+        context.root.join(FOLDER).to_string_lossy().into_owned(),
+    ];
+    for file in values {
+        args.extend(["-f".to_owned(), file.to_string_lossy().into_owned()]);
+    }
+    args
+}
+
+/// The words of an invocation, borrowed.
+fn as_str(args: &[String]) -> Vec<&str> {
+    args.iter().map(String::as_str).collect()
+}
+
+/// The files of `folder` whose name ends with `suffix`, sorted.
+fn listed(system: &dyn System, folder: &Path, suffix: &str) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = system
+        .list(folder)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with(suffix))
+        })
+        .collect();
+    files.sort();
+    files
+}

@@ -238,6 +238,7 @@ fn every_cargo_that_verify_starts_asserts_the_lockfile_but_those_whose_module_sa
             "cargo run --quiet --message-format json -p replay --example schema -- --check",
             "cargo run --quiet --message-format json -p xtask --example copies -- --check",
             "cargo run --quiet --message-format json -p xtask --example hubs -- --check",
+            "cargo run --quiet -p munus --locked -- config check --config /r/target/xtask/chart/directory-values.toml",
             "cargo run --quiet -p replay -- --passed spec/passed.txt spec/vectors",
             "cargo shear --offline --format json --locked",
             "cargo shear --offline --format json -p munus-wire --locked",

@@ -1,0 +1,196 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The values of munus's chart",
+  "description": "Each value the server would refuse at its start is refused here first; `munus config check` holds the settings the chart renders to the server's own reading.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "replicas", "space", "owner", "listen", "identity", "doors", "store"],
+  "properties": {
+    "image": {
+      "description": "The image, by its digest alone: a tag can be pushed over, a digest cannot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {
+          "description": "The image's registry and path, with no tag and no digest, as `ghcr.io/<owner>/munus`.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)+$"
+        },
+        "digest": {
+          "description": "The digest of the image's index, `sha256:<64 hex>`.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "replicas": {
+      "description": "One: a second server waits on the anchor's lock, which one volume holds.",
+      "type": "integer",
+      "const": 1
+    },
+    "space": {
+      "description": "The one space served.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "owner": {
+      "description": "The space's owner, a principal an issuer's token names, `<prefix>:<sub>`.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "listen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "drain"],
+      "properties": {
+        "port": {
+          "description": "The port the server and its Service listen on.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "drain": {
+          "description": "The seconds a stopped server serves on with `/readyz` failing.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuers"],
+      "properties": {
+        "issuers": {
+          "description": "The issuers whose tokens let a call in: production knows a call's principal by an issuer's token alone.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["issuer", "jwks", "audience", "prefix"],
+            "properties": {
+              "issuer": { "type": "string", "minLength": 1, "maxLength": 1024 },
+              "jwks": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^https?://" },
+              "audience": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+              "org": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          }
+        }
+      }
+    },
+    "doors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow", "token"],
+      "properties": {
+        "allow": {
+          "description": "The addresses that are not public which a door's bell may reach, each an address or a range in CIDR.",
+          "type": "array",
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "token": {
+          "description": "The Secret, made beforehand, whose key holds the token each bell carries: a door that checks its caller refuses a bell without one.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["secret", "key"],
+          "properties": {
+            "secret": { "type": "string", "minLength": 1 },
+            "key": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "store": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "volume", "postgres"],
+      "properties": {
+        "kind": {
+          "description": "`directory`, the embedded store, on the pod's own volume; or `postgres`, its anchor on that volume.",
+          "enum": ["directory", "postgres"]
+        },
+        "volume": {
+          "description": "The volume at `/data`: the store, or beside a store on Postgres its anchor.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["size", "storageClassName", "existingClaim"],
+          "properties": {
+            "size": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|k|M|G|T)?$" },
+            "storageClassName": { "type": "string" },
+            "existingClaim": { "type": "string" }
+          }
+        },
+        "postgres": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "migrateUrl", "schema", "pool", "timeout", "ca", "password"],
+          "properties": {
+            "url": {
+              "description": "`postgresql://<user>@<host>:<port>/<database>`, with no password.",
+              "type": "string",
+              "pattern": "^(|postgres(ql)?://[^:@/]+@.+)$"
+            },
+            "migrateUrl": {
+              "description": "The database's own address for `munus migrate`, where `url` goes through a pooler.",
+              "type": "string",
+              "pattern": "^(|postgres(ql)?://[^:@/]+@.+)$"
+            },
+            "schema": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "pool": { "type": "integer", "minimum": 1, "maximum": 64 },
+            "timeout": { "type": "integer", "minimum": 1, "maximum": 300 },
+            "ca": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["configMap", "key"],
+              "properties": {
+                "configMap": { "type": "string" },
+                "key": { "type": "string", "minLength": 1 }
+              }
+            },
+            "password": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["secret", "key"],
+              "properties": {
+                "secret": { "type": "string" },
+                "key": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      },
+      "if": { "properties": { "kind": { "const": "postgres" } } },
+      "then": {
+        "properties": {
+          "postgres": {
+            "properties": {
+              "url": { "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "resources": { "type": "object" },
+    "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+    "tolerations": { "type": "array", "items": { "type": "object" } },
+    "podLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "namespaces"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespaces": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

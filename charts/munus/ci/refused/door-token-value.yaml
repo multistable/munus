@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# The doors' token as a value: the chart takes it from a Secret alone.
+doors:
+  token:
+    value: from-the-values

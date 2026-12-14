@@ -1,0 +1,215 @@
+---
+# Source: munus/templates/configmap.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: munus
+  labels:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: munus-0.0.0
+data:
+  munus.toml: |
+    mode = "production"
+    space = "dev"
+    owner = "app:operator:1"
+    
+    [listen]
+    address = "0.0.0.0"
+    port = 7117
+    drain = 5
+    
+    [store]
+    kind = "directory"
+    data = "/data/munus"
+    
+    [identity]
+    kind = "oidc"
+    
+    [[identity.issuers]]
+    issuer = "https://issuer.example"
+    jwks = "https://issuer.example/jwks.json"
+    audience = "munus"
+    prefix = "app"
+    
+    [doors]
+    allow = []
+    token = "/etc/munus/doors/token"
+    
+
+---
+# Source: munus/templates/persistentvolumeclaim.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: munus
+  labels:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: munus-0.0.0
+  annotations:
+    # The store outlives the release: an uninstall leaves the claim.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+# Source: munus/templates/service.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: Service
+metadata:
+  name: munus
+  labels:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: munus-0.0.0
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+  ports:
+    - name: http
+      port: 7117
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: munus/templates/deployment.yaml
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: munus
+  labels:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: munus-0.0.0
+spec:
+  # One server holds the store's anchor, a file on a volume one node mounts:
+  # a second waits on its lock, and `Recreate` stops the first before the
+  # next starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: munus
+      app.kubernetes.io/instance: munus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: munus
+        app.kubernetes.io/instance: munus
+      annotations:
+        # A changed setting replaces the pod, since the server reads its
+        # settings at its start alone.
+        checksum/config: a4c724c7dc059ce6658937656cd0b7e74a7be09d2c1c43f869c46dc9e5069877
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # `SIGTERM` fails `/readyz` for `listen.drain` seconds, then the server
+      # lets each call in flight end within ten: the grace holds both, and
+      # ten seconds more. No `preStop` hook waits: the drain is the server's.
+      terminationGracePeriodSeconds: 25
+      containers:
+        - name: munus
+          image: registry.example/munus@sha256:ebea40ba57e3513490a0272ed6a95a18083f2a4ef0520bec18c824fa1cc73623
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --config
+            - /etc/munus/munus.toml
+          ports:
+            - name: http
+              containerPort: 7117
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # The server bounds its own reading of the store and the anchor by
+          # one second; the probe waits two.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: settings
+              mountPath: /etc/munus/munus.toml
+              subPath: munus.toml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: door-token
+              mountPath: /etc/munus/doors
+              readOnly: true
+            - name: store
+              mountPath: /data
+      volumes:
+        - name: settings
+          configMap:
+            name: munus
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: door-token
+          secret:
+            secretName: door-token
+            defaultMode: 0440
+            items:
+              - key: token
+                path: token
+        - name: store
+          persistentVolumeClaim:
+            claimName: munus
+
+---
+# Source: munus/templates/job.yaml
+# SPDX-License-Identifier: Apache-2.0
+
+---
+# Source: munus/templates/networkpolicy.yaml
+# SPDX-License-Identifier: Apache-2.0

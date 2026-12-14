@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# The embedded store on the pod's own volume, trusting one issuer; each
+# bell carries the token of the Secret `door-token`.
+image:
+  repository: registry.example/munus
+  digest: sha256:ebea40ba57e3513490a0272ed6a95a18083f2a4ef0520bec18c824fa1cc73623
+owner: app:operator:1
+identity:
+  issuers:
+    - issuer: https://issuer.example
+      jwks: https://issuer.example/jwks.json
+      audience: munus
+      prefix: app
+doors:
+  token:
+    secret: door-token

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store in memory, lost at a stop, which production refuses.
+store:
+  kind: memory

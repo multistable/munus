@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+{{- if not .Values.store.volume.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "munus.fullname" . }}
+  labels:
+    {{- include "munus.labels" . | nindent 4 }}
+  annotations:
+    # The store outlives the release: an uninstall leaves the claim.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.store.volume.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.store.volume.size }}
+{{- end }}
