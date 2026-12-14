@@ -494,5 +494,8 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
         assert_eq!(ruled["ok"], true, "{ruled}");
         assert_eq!(admitted["result"]["register"]["seat"], seat, "{admitted}");
     }
-    assert_eq!(declarer["result"]["register"]["seat"], "agent/ana", "{declarer}");
+    assert_eq!(
+        declarer["result"]["register"]["seat"], "agent/ana",
+        "{declarer}"
+    );
 }
