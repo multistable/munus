@@ -3,7 +3,7 @@
 //! reason of the registry, kept apart from its message and its causes so that each list stays
 //! whole and one screen.
 
-use super::{acts, call, charter, guards, start};
+use super::{acts, call, charter, guards, reach, start};
 use crate::Reason;
 
 /// Returns what to do, as an instruction: the fix of a refusal for `reason`.
@@ -171,5 +171,9 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::BudgetWithoutTask => acts::BUDGET_WITHOUT_TASK_FIX,
         Reason::UndeclaredMeter => acts::UNDECLARED_METER_FIX,
         Reason::NegativeCost => acts::NEGATIVE_COST_FIX,
+        Reason::NoServer => reach::NO_SERVER_FIX,
+        Reason::NoCredential => reach::NO_CREDENTIAL_FIX,
+        Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_FIX,
+        Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_FIX,
     }
 }

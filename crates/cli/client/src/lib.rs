@@ -8,8 +8,9 @@
 //! has ended or its seconds have passed, answered [`Waited`]. In
 //! development it moves a server's held clock too ([`Client::clock`]),
 //! answered once the courier's loop has passed at the time moved to. The API's
-//! version is its routes' (`/v1/`) alone. Every call states the development
-//! token and the principal it is made by, and sends one of the wire's shapes
+//! version is its routes' (`/v1/`) alone. Every call states its token, and
+//! the principal it is made by where the token does not name it: a development
+//! token's, never an issuer's ([`Client::issued`]). It sends one of the wire's shapes
 //! and nothing else: the client holds no rule of the plane, and no word but
 //! the wire's.
 //!

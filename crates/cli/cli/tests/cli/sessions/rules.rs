@@ -128,8 +128,8 @@ fn a_rule_whose_answer_was_lost_is_kept_in_the_owner_s_own_file() -> Result<(), 
     assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
     assert_eq!(next, json!(format!("munus again {id} --owner owner")));
     assert_eq!(
-        (owner.principal.as_str(), owner.hold.is_none()),
-        ("owner", true)
+        (owner.principal(), owner.hold.is_none()),
+        (Some("owner"), true)
     );
     assert_eq!(
         owner

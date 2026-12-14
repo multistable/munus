@@ -36,8 +36,9 @@ pub(crate) struct Stated {
     pub(crate) server: Server,
     /// `Bearer` and the token, marked sensitive so that no log shows it.
     pub(crate) authorization: HeaderValue,
-    /// The principal the calls are made by.
-    pub(crate) principal: HeaderValue,
+    /// The principal the calls are made by, where the client states one: none where its token
+    /// names it.
+    pub(crate) principal: Option<HeaderValue>,
 }
 
 impl Stated {
@@ -54,7 +55,9 @@ impl Stated {
         let headers = request.headers_mut();
         headers.insert(HOST, host);
         headers.insert(AUTHORIZATION, self.authorization.clone());
-        headers.insert(HeaderName::from_static(PRINCIPAL), self.principal.clone());
+        if let Some(principal) = &self.principal {
+            headers.insert(HeaderName::from_static(PRINCIPAL), principal.clone());
+        }
         headers.insert(CONTENT_TYPE, HeaderValue::from_static(SENT));
         headers.insert(ACCEPT, HeaderValue::from_static(ACCEPTED));
         Ok(request)

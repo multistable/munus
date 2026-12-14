@@ -8,8 +8,9 @@
 //! each its own reason (`guarded`); a runtime's registration of a prefix, rung at a door on this
 //! machine (`regions`), and rung there through a journey of faults on the held clock (`faults`); a
 //! wait on the system's clock, answered past its seconds
-//! and within a second after (`waited`); and a start in production, let in by its issuers alone
-//! (`production`). Then the token
+//! and within a second after (`waited`); a start in production, let in by its issuers alone
+//! (`production`), and every leaf that speaks to a plane run against it with a profile's
+//! credential command. Then the token
 //! that starts of the program keep in one directory, however they race there or are killed. Each
 //! server a test starts listens on `127.0.0.1` at a port the system chooses, and is killed when
 //! the test ends.

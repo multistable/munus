@@ -42,6 +42,20 @@ const KEYS_UNAVAILABLE: &[(&str, &str)] = &[(
 )];
 
 /// The key that `store_untrusted` declares: what the store found.
+/// The key that a credential's refusals declare: where the credential came from.
+const SOURCE: (&str, &str) = (
+    "source",
+    "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential.",
+);
+
+const CREDENTIAL_UNUSABLE: &[(&str, &str)] = &[
+    SOURCE,
+    (
+        "why",
+        "Why it gave no credential, in words; never what it printed.",
+    ),
+];
+
 const STORE_UNTRUSTED: &[(&str, &str)] = &[(
     "cause",
     "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake.",
@@ -110,7 +124,9 @@ impl Reason {
             | Self::InvalidUsage
             | Self::InvalidSetting
             | Self::ForeignHost
-            | Self::WrongMethod => Code::Usage,
+            | Self::WrongMethod
+            | Self::NoServer
+            | Self::NoCredential => Code::Usage,
             Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace | Self::NoSession => {
                 Code::NotFound
             }
@@ -132,8 +148,11 @@ impl Reason {
             | Self::StoreUntrusted
             | Self::SchemaUnmigrated
             | Self::DatabaseRefused
-            | Self::AnchorUnmatched => Code::Generic,
-            Self::Unauthenticated | Self::TokenRefused => Code::Unauthenticated,
+            | Self::AnchorUnmatched
+            | Self::CredentialUnusable => Code::Generic,
+            Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
+                Code::Unauthenticated
+            }
             Self::TooLarge
             | Self::Malformed
             | Self::DoorUnreachable
@@ -254,6 +273,8 @@ impl Reason {
             Self::DoorUnreachable => DOOR_UNREACHABLE,
             Self::TokenRefused => TOKEN_REFUSED,
             Self::KeysUnavailable => KEYS_UNAVAILABLE,
+            Self::CredentialUnusable => CREDENTIAL_UNUSABLE,
+            Self::CredentialRefused => &[SOURCE],
             Self::StoreUntrusted => STORE_UNTRUSTED,
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
             Self::DatabaseRefused => DATABASE_REFUSED,
@@ -324,7 +345,9 @@ impl Reason {
             | Self::Overrun
             | Self::BudgetWithoutTask
             | Self::UndeclaredMeter
-            | Self::NegativeCost => &[],
+            | Self::NegativeCost
+            | Self::NoServer
+            | Self::NoCredential => &[],
             // jscpd:ignore-end
         }
     }
