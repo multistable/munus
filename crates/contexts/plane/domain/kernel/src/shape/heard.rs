@@ -5,7 +5,7 @@
 
 use alloc::vec::Vec;
 
-use crate::shape::hand::{Ended, Hands};
+use crate::shape::hand::{Call, Ended, Hands};
 use crate::shape::ledger::{Carried, Entry, Fact, Id, Signalled};
 use crate::shape::machine::Refusal;
 use crate::shape::turn::Served;
@@ -51,6 +51,9 @@ pub struct Reacted {
     pub doors: Vec<(Id, Hands)>,
     /// Each hand they end, the last at its door's key (§8.4, rules 2 and 9).
     pub ended: Vec<Ended>,
+    /// Each wake's call they record, to be made at its door, in the order of their entries
+    /// (§8.4, rule 7).
+    pub calls: Vec<Call>,
     /// Each fact the pass held, in the order it met them: nothing is recorded of it, and the rest
     /// of the pass was decided without it.
     pub held: Vec<Held>,

@@ -60,6 +60,11 @@ pub struct Act {
     /// Its content, which the plane never interprets, where it has one (§1.2).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<Content>,
+    /// Whether a `send` asks for a wake at its address (§8.4, rule 7): false where it is absent.
+    /// It is no field the entry declares, and the act's digest leaves it out, as the reference
+    /// model's digest of a send does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wake: bool,
 }
 
 /// An act, as it travels: read here, then checked.
@@ -109,6 +114,11 @@ struct ActLine {
     )]
     #[schemars(with = "Content")]
     content: Option<Content>,
+    /// Whether a `send` asks for a wake at its address (§8.4, rule 7): false where it is absent.
+    /// It is no field the entry declares, and the act's digest leaves it out, as the reference
+    /// model's digest of a send does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    wake: bool,
 }
 
 expect::own_object!(Act, checked ActLine, "an act, which is a JSON object");
@@ -140,6 +150,7 @@ impl TryFrom<ActLine> for Act {
             generation: line.generation,
             declared: line.declared,
             content: line.content,
+            wake: line.wake,
         })
     }
 }
@@ -173,7 +184,7 @@ struct Parts<'a> {
 }
 
 impl Act {
-    /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing and has no content.
+    /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing, has no content and asks for no wake.
     ///
     /// # Examples
     ///
@@ -194,6 +205,7 @@ impl Act {
             generation: None,
             declared: Vec::new(),
             content: None,
+            wake: false,
         }
     }
 
@@ -206,7 +218,7 @@ impl Act {
     /// act's author stated but the id, the principal being part of the key:
     /// `_with_id` of `models/reference/kernel/surface.py` for every act, and
     /// `act_digest` of `judge_send` in `models/reference/kernel/tasks.py` for
-    /// a send. What the act is made as enters as `as` is written, so that an
+    /// a send, which leaves out whether it asks for a wake, as this does. What the act is made as enters as `as` is written, so that an
     /// act made as a seat and the same act made as the owner differ. The
     /// content enters by its digest, so that the act's digest still holds once
     /// `redact` has removed the content.

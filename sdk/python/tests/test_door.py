@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A door's side of a bell, against a server whose clock is held: a bell that passes the door's
-checks is answered with a reply, which munus reads; one that fails a check is answered with the
-refusal's status, which munus reads as no reply; and each check refuses what it is for."""
+"""A door's side of a bell and of a wake's call, against a server whose clock is held: a bell that
+passes the door's checks is answered with a reply, which munus reads; one that fails a check is
+answered with the refusal's status, which munus reads as no reply; each check refuses what it is
+for; and a wake's call, made where the runtime's card says it may be woken, passes the same checks
+and is answered `ok`."""
 
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ from munus_client import (
     BellUnsigned,
     Client,
     Door,
+    called,
     reply,
 )
 
@@ -217,3 +220,111 @@ def test_a_reply_of_refused_or_gone_ends_the_task_refused_with_that_reason(held)
         doorway.close()
 
     assert [(seen["ending"], seen["detail"]) for seen in ended] == [("refused", "declined"), ("refused", "gone")]
+
+
+def waking(door: Door) -> tuple[list[dict[str, str]], object]:
+    """The calls a doorway's handler took, and the handler: each wake's call checked and answered
+    `ok`, each bell checked and answered `taken`, and a refused one answered its status."""
+    calls: list[dict[str, str]] = []
+
+    def handler(headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
+        try:
+            if "wake" in json.loads(body):
+                calls.append(door.call(headers, body))
+                return 200, called()
+            door.bell(headers, body)
+        except BellRefused as refused:
+            return refused.status, b"{}"
+        return 200, reply("taken")
+
+    return calls, handler
+
+
+def woken(held, doorway: Doorway) -> tuple[Client, str]:
+    """A runtime's registration of a region of `review` of its own, its card saying what runs there
+    may be woken when a send asks, its door at `doorway`: the runtime's client and the region."""
+    name = uuid.uuid4().hex[:8]
+    runtime = held.client(f"runtime-{name}")
+    region = f"review/r-{name}"
+    hold = runtime.register(region)["opened"][0]["fact"]
+    runtime.card(hold, wakeable=True)
+    runtime.door(hold, doorway.url)
+    return runtime, region
+
+
+def test_a_send_that_asks_for_a_wake_is_granted_one_and_the_door_answers_its_call_ok(held):
+    """A send that asks for a wake where the runtime's card says it may be woken is granted one,
+    which munus calls at the door; the door checks the call and answers `ok`.
+
+    Scenario: a runtime registers a region, says on its card that it may be woken, and opens its
+    door; ana sends a task to the region's own seat asking for a wake; the clock moves a second on,
+    and the door answers the bell `taken` and the call `ok` (§8.4, rule 7).
+
+    Expected behavior:
+    - the receipt says the wake was granted, with no reason;
+    - the door got a bell and a call, both answered 200;
+    - the call names the task as the wake, the region as its address, attempt 1, and an answer
+      counting until the door's wait of 30 seconds has run out from the pass that called it: the
+      send's own, or the one at the clock moved on, whichever came first.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    calls, handler = waking(Door(laptop, lambda: moment))
+    doorway = Doorway(handler)  # type: ignore[arg-type]
+    try:
+        _, region = woken(held, doorway)
+        sent = ana.send(seat, region, "wake up", wake=True)
+        held.moved(moment)
+        doorway.bells(2)
+    finally:
+        doorway.close()
+
+    task = sent["opened"][0]["fact"]
+    assert sent["wake"] == {"decision": "granted"}
+    assert doorway.answered == [200, 200]
+    [call] = calls
+    assert (call["wake"], call["address"], call["attempt"]) == (task, region, "1")
+    assert moment - 1 + 30 <= int(call["counts_until"]) <= moment + 30
+
+
+def test_each_check_refuses_what_it_is_for_in_a_call_munus_made(held):
+    """Each of the door's checks refuses a wake's call munus made, changed in what that check is
+    for, as it refuses a bell; and a call is no bell.
+
+    Scenario: a call is made at a door that answers it `ok`; then the door's checks read it again,
+    as it came and changed: its body altered; a check that wants a token; read as a bell; and the
+    door's clock past `counts_until`.
+
+    Expected behavior:
+    - as it came, it passes, the call's fields read back;
+    - altered, `BellAltered`; to the check that wants a token, `BellUnsigned`;
+    - read as a bell, `BellMalformed`: a door that answers bells alone answers no call;
+    - past `counts_until`, `BellStale`.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    door = Door(laptop, lambda: moment)
+    _, handler = waking(door)
+    doorway = Doorway(handler)  # type: ignore[arg-type]
+    try:
+        _, region = woken(held, doorway)
+        task = ana.send(seat, region, "wake up", wake=True)["opened"][0]["fact"]
+        held.moved(moment)
+        rung = doorway.bells(2)
+    finally:
+        doorway.close()
+    [(headers, body)] = [(headers, body) for headers, body in rung if b'"wake"' in body]
+    until = int(json.loads(body)["counts_until"])
+
+    def at(now: int, verified=laptop) -> Door:
+        return Door(verified, lambda: now)
+
+    assert at(moment).call(headers, body)["wake"] == task
+    with pytest.raises(BellAltered):
+        at(moment).call(headers, body.replace(task.encode(), b"task-0"))
+    with pytest.raises(BellUnsigned):
+        at(moment, lambda token: token == "the-plane").call(headers, body)
+    with pytest.raises(BellMalformed):
+        at(moment).bell(headers, body)
+    with pytest.raises(BellStale):
+        at(until + 1).call(headers, body)

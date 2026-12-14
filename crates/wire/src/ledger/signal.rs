@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A signal, as a runtime sends it: a pull or a cursor, each made as an agent's seat; or its
-//! registration's door or card; and the bell munus rings a door with, and its reply.
+//! registration's door or card; the bell munus rings a door with, and its reply; and the call
+//! munus makes at a door to wake what runs there, and its answer.
 
 mod bell;
+mod call;
 mod door;
 
 pub use bell::{Bell, Reply, Rung};
-pub use door::{Card, Door};
+pub use call::{Answer, Call, Called};
+pub use door::{Card, Door, Waking};
 
 use std::borrow::Cow;
 use std::fmt;

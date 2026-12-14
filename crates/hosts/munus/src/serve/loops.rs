@@ -6,8 +6,9 @@
 //! not built is told as `courier.held`, a line for each such reaction. Each failure is told through
 //! [`Repeats`], which says it once and then counts it while it repeats, and whose ticks run
 //! beside the loops. The courier's reports tell the held clock each pass's time, and each bell a
-//! landed pass leaves to ring is rung at its door on a task of its own, so that no door holds the
-//! loop back; a ring that fails is told as the courier's (§8.4, rule 1).
+//! landed pass leaves to ring, and each wake's call it recorded, is rung at its door on a task of
+//! its own, so that no door holds the loop back; a ring or a call that fails is told as the
+//! courier's (§8.4, rules 1 and 7).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -17,8 +18,9 @@ use api_http::HeldClock;
 use cli::serve::{Event, Failed as Said, Failure};
 use door_http::DoorHttp;
 use door_http::Unrung;
-use kernel::shape::hand::Outstanding;
-use machine::{Failed, Machine, Pass, Rung, Unreplied, courier, follow};
+use kernel::shape::hand::{Call, Outstanding};
+use kernel::shape::seats::Door;
+use machine::{Called, Failed, Machine, Pass, Rung, Unreplied, courier, follow};
 use store::{Anchor, Beside, Courier, Followers, Ledger};
 use tokio::runtime::Runtime;
 
@@ -42,7 +44,8 @@ impl<S: Ledger + Beside + Followers + Courier + Send + Sync + 'static> Kept for 
 
 /// Spawns on `runtime` the follower of the space `machine` serves and the courier's loop over
 /// `courier`, a handle of the same store, both on `seam`, telling `held` each pass's time where
-/// the clock is held, and ringing each bell a pass leaves at `door`; each failure told to
+/// the clock is held, and ringing each bell and making each wake's call a pass leaves at `door`;
+/// each failure told to
 /// `repeats` for `space`, whose ticks are spawned too.
 pub fn spawn<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
@@ -125,24 +128,41 @@ fn holds(space: &str, pass: &Pass) -> Vec<Said> {
         .collect()
 }
 
-/// Rings each bell `pass` leaves at `door`, each on a task of its own on the runtime the caller
-/// runs on, telling `repeats` of each ring that fails, for `space`, and of each bell refused before
-/// it left, as `bell.refused`, naming the door and why and never the token.
+/// What a landed pass leaves to be made at a door: a bell, or a wake's call.
+enum Made {
+    /// A bell for a hand the pass recorded.
+    Bell(Outstanding),
+    /// A wake's call the pass recorded.
+    Call(Call),
+}
+
+/// Makes at `door` each bell `pass` leaves and each wake's call it recorded, each on a task of its
+/// own on the runtime the caller runs on, telling `repeats` of each that fails, for `space`, and
+/// of each refused before it left, as `bell.refused`, naming the door and why and never the token:
+/// a call travels as a bell does. A door's `ok` to a call is taken by the machine as it comes.
 fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
     pass: &Pass,
     (machine, door): (&Served<S, A>, &Arc<DoorHttp>),
     (repeats, space): (&Arc<Repeats>, &str),
 ) {
-    for bell in pass.bells() {
+    let made = (pass.bells().into_iter().map(Made::Bell))
+        .chain(pass.calls().iter().cloned().map(Made::Call));
+    for made in made {
         let (machine, door) = (Arc::clone(machine), Arc::clone(door));
         let (repeats, space) = (Arc::clone(repeats), space.to_owned());
         drop(tokio::spawn(async move {
-            match machine.ring(&*door, &bell).await {
-                Ok(rung) => {
-                    if let Some(said) = refused(&space, &bell, &rung) {
-                        repeats.told(Event::BellRefused, said);
-                    }
+            let came = match &made {
+                Made::Bell(bell) => {
+                    (machine.ring(&*door, bell).await).map(|rung| refused(&space, bell, &rung))
                 }
+                Made::Call(call) => (machine.call(&*door, call).await).map(|called| match called {
+                    Called::Unanswered(unreplied) => unsent(&space, &call.door, &unreplied),
+                    Called::Woke(_) => None,
+                }),
+            };
+            match came {
+                Ok(Some(said)) => repeats.told(Event::BellRefused, said),
+                Ok(None) => {}
                 Err(failed) => told(&repeats, &space, Event::CourierFailed, &failed),
             }
         }));
@@ -153,18 +173,25 @@ fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
 /// refused before it left: the door's registration and URL, and why, never the token.
 fn refused(space: &str, bell: &Outstanding, rung: &Rung) -> Option<Said> {
     match rung {
-        Rung::Unreplied(Unreplied::Door(Unrung::Refused(why) | Unrung::Credential(why))) => {
-            Some(Said {
-                space: space.to_owned(),
-                kind: Failure::Refused,
-                note: format!(
-                    "the door of the registration `{}` at `{}`: {why}",
-                    bell.door.registration.0, bell.door.address.0
-                ),
-                repeated: 0,
-            })
-        }
-        Rung::Replied(_) | Rung::Unreplied(_) => None,
+        Rung::Unreplied(unreplied) => unsent(space, &bell.door, unreplied),
+        Rung::Replied(_) => None,
+    }
+}
+
+/// Returns what `bell.refused` says of what came of a bell or a call at `door` in `space`, where
+/// it was refused before it left: the door's registration and URL, and why, never the token.
+fn unsent(space: &str, door: &Door, unreplied: &Unreplied) -> Option<Said> {
+    match unreplied {
+        Unreplied::Door(Unrung::Refused(why) | Unrung::Credential(why)) => Some(Said {
+            space: space.to_owned(),
+            kind: Failure::Refused,
+            note: format!(
+                "the door of the registration `{}` at `{}`: {why}",
+                door.registration.0, door.address.0
+            ),
+            repeated: 0,
+        }),
+        Unreplied::Door(_) | Unreplied::Late | Unreplied::Garbled => None,
     }
 }
 

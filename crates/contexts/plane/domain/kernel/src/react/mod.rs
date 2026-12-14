@@ -172,6 +172,7 @@ impl Decider for React {
         reacted.facts.extend(moved);
         reacted.doors = rung.doors();
         reacted.ended = rung.ended();
+        reacted.calls = rung.calls();
         held.extend(rung.held());
         reacted.held = held;
         Ok(reacted)

@@ -31,6 +31,10 @@
     },
     "content": {
       "description": "Its content, which the plane never interprets, where it has one (§1.2)."
+    },
+    "wake": {
+      "type": "boolean",
+      "description": "Whether a `send` asks for a wake at its address (§8.4, rule 7): false where it is absent. It is no field the entry declares, and the act's digest leaves it out, as the reference model's digest of a send does."
     }
   },
   "required": [

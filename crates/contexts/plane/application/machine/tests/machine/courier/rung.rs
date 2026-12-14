@@ -21,7 +21,7 @@ const URL: &str = "http://door.example/bell";
 
 /// A door that says what its test scripts, and keeps each bell it was rung with: its URL, its
 /// bytes and the time it was given.
-struct Scripted {
+pub(super) struct Scripted {
     /// What it says.
     says: Rang,
     /// Each bell.
@@ -30,7 +30,7 @@ struct Scripted {
 
 impl Scripted {
     /// Returns the door that says `says`.
-    fn saying(says: Rang) -> Self {
+    pub(super) fn saying(says: Rang) -> Self {
         Self {
             says,
             rung: Mutex::new(Vec::new()),
@@ -38,12 +38,12 @@ impl Scripted {
     }
 
     /// Returns the door that answers `body` with status 200.
-    fn answering(body: &str) -> Self {
+    pub(super) fn answering(body: &str) -> Self {
         Self::saying(Rang::Answered(body.as_bytes().to_vec()))
     }
 
     /// Returns each bell it was rung with.
-    fn rung(&self) -> Vec<(String, String, Duration)> {
+    pub(super) fn rung(&self) -> Vec<(String, String, Duration)> {
         self.rung.lock().unwrap().clone()
     }
 }

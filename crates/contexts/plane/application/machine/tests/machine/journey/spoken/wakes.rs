@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The machine speaks the wire for wakes (§8.4, rule 7): a card's two flags, what runs at its door
+//! woken on each arrival, when a send asks, or never, and the one pair the kernel's card cannot
+//! say, arrivals that wake a runtime that may not be woken, stopped as not built; and a send's
+//! receipt, which says the wake it decided in each shape of the specification's `{receipt}` row.
+
+use kernel::shape::ledger::Time;
+use kernel::shape::rules::{Bound, Line, Share};
+use munus_machine::{Acted, Failed, Standing};
+
+use super::signals::{ANA, BO, RULE, kept, signalled};
+use super::spoken;
+use crate::space::{World, lines, name};
+
+/// Carl's registration, which begins `hold-3`.
+const CARL: &str =
+    r#"{"id":"c1","act":"take","as":{"seat":"agent/carl"},"declared":["agent/carl"]}"#;
+/// Dan's registration, which begins `hold-4`.
+const DAN: &str = r#"{"id":"d1","act":"take","as":{"seat":"agent/dan"},"declared":["agent/dan"]}"#;
+
+/// The lines of a world: `repeats`, then `count` wakes at an address a day, a fold of 900 seconds,
+/// and a share of one half.
+fn wakes(count: u32) -> Vec<Standing> {
+    let line = |guard: &str, bound| Standing {
+        guard: name(guard),
+        line: Line { bound },
+    };
+    lines()
+        .into_iter()
+        .chain([
+            line("wakes", Bound::Count(count)),
+            line("fold", Bound::Length(Time(900))),
+            line("wakes share", Bound::Share(Share::new(1, 2).unwrap())),
+        ])
+        .collect()
+}
+
+/// A space of `standing`, each act made through the wire: the owner declared `agent`, and bo,
+/// ana, carl and dan registered, in that order.
+fn registered(place: &str, standing: Vec<Standing>) -> World {
+    let world = World::new(place, standing);
+    for (by, line) in [
+        ("owner", RULE),
+        ("bo", BO),
+        ("ana", ANA),
+        ("carl", CARL),
+        ("dan", DAN),
+    ] {
+        assert!(spoken(&world, by, line).is_ok(), "{line}");
+    }
+    world
+}
+
+/// The card of bo's registration, `hold-1`, stating `flags`, as the wire writes it.
+fn card(flags: &str) -> String {
+    format!(r#"{{"card":{{"registration":"hold-1"{flags}}}}}"#)
+}
+
+/// Whether a send asks for a wake.
+#[derive(Clone, Copy)]
+enum Asks {
+    /// It asks for one, by `"wake": true`.
+    Wake,
+    /// It does not ask.
+    Nothing,
+}
+
+/// The wake that the receipt of `by`'s send to `to`, under `id`, says, as the wire spells it; the
+/// send asking for a wake where `asks` says so.
+fn decided(world: &World, (by, id): (&str, &str), to: &str, asks: Asks) -> Option<String> {
+    let wake = match asks {
+        Asks::Wake => r#","wake":true"#,
+        Asks::Nothing => "",
+    };
+    let line = format!(
+        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/{by}"}},"declared":["agent/{to}"],"content":"{id}"{wake}}}"#
+    );
+    match spoken(world, by, &line) {
+        Ok(Acted::Receipt(receipt)) => receipt
+            .wake
+            .map(|wake| serde_json::to_string(&wake).unwrap()),
+        other => panic!("the send came to {other:?}"),
+    }
+}
+
+/// A card's two flags say what runs at its door woken on each arrival, when a send asks, or
+/// never, and a send's receipt says the wake each decides; a card that says arrivals wake a
+/// runtime that may not be woken is not built.
+///
+/// Scenario: in four spaces of 12 wakes a day, bo's card says, as the wire carries it: `wakeable` and
+/// `arrivals_wake`; `wakeable` alone; neither; and `arrivals_wake` alone (§8.4, rule 7: a wake is
+/// owed "where the receiver's card declares that arrivals wake it; and then only where the card
+/// says that the receiver may be woken"). In each of the first three, ana sends bo a task asking
+/// for no wake, then one asking for one, a fold apart.
+///
+/// Expected behavior:
+/// - arrivals and wakeable: each send is granted a wake;
+/// - wakeable alone: the quiet send owes none, and the one that asks is granted one;
+/// - neither: the quiet send owes none, and the one that asks is deferred by the card;
+/// - arrivals alone: the card is not built, in words that name it.
+#[test]
+fn a_card_s_flags_say_whether_arrivals_or_asks_wake_its_runtime() {
+    let flags = [
+        r#","wakeable":true,"arrivals_wake":true"#,
+        r#","wakeable":true"#,
+        "",
+    ];
+    let mut each = Vec::new();
+    for (n, flags) in flags.into_iter().enumerate() {
+        let world = registered(&format!("wakes-card-{n}"), wakes(12));
+        kept(signalled(&world, "bo", &card(flags)));
+        let quiet = decided(&world, ("ana", "a1"), "bo", Asks::Nothing);
+        world.at(900);
+        let asked = decided(&world, ("ana", "a2"), "bo", Asks::Wake);
+        each.push((quiet, asked));
+    }
+    let world = registered("wakes-card-neither-way", wakes(12));
+    let unsaid = signalled(&world, "bo", &card(r#","arrivals_wake":true"#));
+
+    let granted = Some(r#"{"decision":"granted"}"#.to_owned());
+    let by_card = Some(r#"{"decision":"deferred","why":"card"}"#.to_owned());
+    assert_eq!(
+        each,
+        [
+            (granted.clone(), granted.clone()),
+            (None, granted),
+            (None, by_card),
+        ]
+    );
+    let Err(Failed::NotBuilt(words)) = unsaid else {
+        panic!("the card came to {unsaid:?}");
+    };
+    assert!(words.contains("may not be woken"), "{words}");
+}
+
+/// A send's receipt says the wake it decided, in each shape of the specification's `{receipt}`
+/// row that a send to one seat gives: granted, folded by the fold, and deferred by the share, the
+/// guard and the card.
+///
+/// Scenario: 2 wakes at an address a day, a fold of 900 seconds and a share of one half; bo's
+/// card says it may be woken, and carl has none. Each send asks for a wake: ana's to bo at 0 and
+/// at 10, and again at 900; carl's to bo at 900; dan's to bo at 1800; and ana's to carl at 1800
+/// (§13, `{receipt}` `wake`; §6.7, the row `wakes`).
+///
+/// Expected behavior:
+/// - ana's at 0 is granted, with no reason;
+/// - ana's at 10 is folded, by the fold;
+/// - ana's at 900 is deferred by the share, her second of the day's 2 past her half;
+/// - carl's at 900 is granted, his first;
+/// - dan's at 1800 is deferred by the guard, the address's third of the day;
+/// - ana's to carl is deferred by the card, which carl never sent.
+#[test]
+fn a_send_s_receipt_says_its_wake_in_each_shape_the_specification_gives() {
+    let world = registered("wakes-receipts", wakes(2));
+    kept(signalled(&world, "bo", &card(r#","wakeable":true"#)));
+
+    let mut said = Vec::new();
+    for (now, by, id, to) in [
+        (0, "ana", "a1", "bo"),
+        (10, "ana", "a2", "bo"),
+        (900, "ana", "a3", "bo"),
+        (900, "carl", "c2", "bo"),
+        (1800, "dan", "d2", "bo"),
+        (1800, "ana", "a4", "carl"),
+    ] {
+        world.at(now);
+        said.push(decided(&world, (by, id), to, Asks::Wake).unwrap_or_default());
+    }
+
+    assert_eq!(
+        said,
+        [
+            r#"{"decision":"granted"}"#,
+            r#"{"decision":"folded","why":"fold"}"#,
+            r#"{"decision":"deferred","why":"share"}"#,
+            r#"{"decision":"granted"}"#,
+            r#"{"decision":"deferred","why":"guard"}"#,
+            r#"{"decision":"deferred","why":"card"}"#,
+        ]
+    );
+}

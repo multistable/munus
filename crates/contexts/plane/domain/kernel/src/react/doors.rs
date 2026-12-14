@@ -25,7 +25,7 @@ use crate::saying::task;
 use crate::seats::door;
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::hand::{Carries, Ended, Hands, Outstanding};
+use crate::shape::hand::{Call, Carries, Ended, Hands, Outstanding};
 use crate::shape::ledger::{Bookmark, Digest, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::Principal;
@@ -61,6 +61,8 @@ pub struct Rung {
     moved: Vec<Id>,
     /// Each hand it ended, the last at its key.
     ended: Vec<Ended>,
+    /// Each wake's call it recorded, in order (rule 7).
+    calls: Vec<Call>,
     /// Each task it moved, at its new value.
     tasks: Vec<Task>,
     /// What it serves to each seat's head, in order (§4.6).
@@ -87,6 +89,7 @@ impl Rung {
             hands: BTreeMap::new(),
             moved: Vec::new(),
             ended: Vec::new(),
+            calls: Vec::new(),
             tasks: Vec::new(),
             served: Vec::new(),
             touched: Vec::new(),
@@ -180,6 +183,17 @@ impl Rung {
     #[must_use]
     pub fn ended(&self) -> Vec<Ended> {
         self.ended.clone()
+    }
+
+    /// Returns each wake's call it recorded, in order.
+    #[must_use]
+    pub fn calls(&self) -> Vec<Call> {
+        self.calls.clone()
+    }
+
+    /// Puts a wake's call it recorded.
+    pub(super) fn call(&mut self, call: Call) {
+        self.calls.push(call);
     }
 
     /// Returns what it serves to each seat's head, in order.

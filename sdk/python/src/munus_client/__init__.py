@@ -3,11 +3,11 @@
 reads of the wire's shapes, its typed models generated from the wire's published schemas
 (`munus_client.wire`), and raises the wire's refusals as exceptions of their reasons
 (`munus_client.reasons`), keeping an act's id and bytes across every attempt (`Retry`); a runtime's
-`Turn`, which meets its duty before it attends; and a door's checks of a bell (`Door`), and its
-`reply`."""
+`Turn`, which meets its duty before it attends; and a door's checks of a bell or a wake's call
+(`Door`), and its answers, `reply` and `called`."""
 
 from .client import Client
-from .door import Door, reply
+from .door import Door, called, reply
 from .errors import (
     BellAltered,
     BellMalformed,
@@ -45,5 +45,6 @@ __all__ = [
     "UnseenTasks",
     "Unreachable",
     "Unsure",
+    "called",
     "reply",
 ]
