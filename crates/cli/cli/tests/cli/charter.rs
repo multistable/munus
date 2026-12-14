@@ -75,24 +75,29 @@ fn started(name: &str, text: &str) -> Result<Value, Failed> {
 ///
 /// Scenario: in a folder of its own, each case's file and variables, then `munus serve --config
 /// munus.toml` and `munus config check --config munus.toml`. The cases: `agent` and `runner`; the
-/// two in `MUNUS_CHARTER_ROLES`, as a JSON list; a role named with 32 characters; then `agent`
-/// with no `eligible`; with `places` beside its five keys; named `Agent`; named `owner`, the
-/// scope's built-in role; named with 33 characters; named twice; with the lease `pt30s`; matched
-/// by `glob`; scoped to `seat`; eligible to no principal; to `app:a` twice; to `declarer`; to an
-/// empty principal; and, in the variable, a list whose role has no `scope`.
+/// two in `MUNUS_CHARTER_ROLES`, as a JSON list; a role named with 32 characters; `agent` eligible
+/// to a principal of 128 characters; then `agent` with no `eligible`; with `places` beside its
+/// five keys; named `Agent`; named `owner`, the scope's built-in role; named with 33 characters;
+/// named twice; with the lease `pt30s`; matched by `glob`; scoped to `seat`; eligible to no
+/// principal; to `app:a` twice; to `declarer`; to an empty principal; to a principal of 129
+/// characters; and, in the variable, a list whose role has no `scope`, and one whose role gives
+/// `name` twice, `agent` then `runner`.
 ///
 /// Expected behavior:
 /// - the two verdicts of each case are the same;
-/// - the first three pass;
-/// - each of the next thirteen is `settings_refused` of `charter.roles` from `file`;
-/// - the last is `settings_refused` of `charter.roles` from `environment`.
+/// - the first four pass;
+/// - each of the next fourteen is `settings_refused` of `charter.roles` from `file`;
+/// - the last two are `settings_refused` of `charter.roles` from `environment`.
 #[test]
 fn each_rule_of_the_charter_refuses_its_case_through_serve_and_config_check() -> Result<(), Failed>
 {
     let both = r#"[{"name":"agent","match":"exact","lease":"none","scope":"key","eligible":"any"},{"name":"runner","match":"prefix","lease":"none","scope":"none","eligible":["app:runner:1"]}]"#;
     let scopeless = r#"[{"name":"agent","match":"exact","lease":"none","eligible":"any"}]"#;
+    let renamed = r#"[{"name":"agent","match":"exact","lease":"none","scope":"key","eligible":"any","name":"runner"}]"#;
     let long = format!("a{}", "b".repeat(31));
     let longer = format!("a{}", "b".repeat(32));
+    let widest = format!("[\"app:{}\"]", "w".repeat(124));
+    let wider = format!("[\"app:{}\"]", "w".repeat(125));
     let cases: Vec<Case> = vec![
         ("both", format!("{AGENT}{RUNNER}"), vec![]),
         (
@@ -105,6 +110,7 @@ fn each_rule_of_the_charter_refuses_its_case_through_serve_and_config_check() ->
             agent("\"agent\"", &format!("\"{long}\"")),
             vec![],
         ),
+        ("widest", agent("\"any\"", &widest), vec![]),
         ("unchosen", agent("eligible = \"any\"\n", ""), vec![]),
         ("places", format!("{AGENT}places = 2\n"), vec![]),
         ("capitals", agent("\"agent\"", "\"Agent\""), vec![]),
@@ -122,10 +128,16 @@ fn each_rule_of_the_charter_refuses_its_case_through_serve_and_config_check() ->
         ("again", agent("\"any\"", "[\"app:a\", \"app:a\"]"), vec![]),
         ("declarer", agent("\"any\"", "\"declarer\""), vec![]),
         ("empty", agent("\"any\"", "[\"\"]"), vec![]),
+        ("wider", agent("\"any\"", &wider), vec![]),
         (
             "scopeless",
             String::new(),
             vec![("MUNUS_CHARTER_ROLES", scopeless)],
+        ),
+        (
+            "renamed",
+            String::new(),
+            vec![("MUNUS_CHARTER_ROLES", renamed)],
         ),
     ];
     let mut said = Vec::new();
@@ -136,9 +148,10 @@ fn each_rule_of_the_charter_refuses_its_case_through_serve_and_config_check() ->
     }
 
     let file = "settings_refused charter.roles from file";
-    let mut expected = vec!["passed"; 3];
-    expected.extend([file; 13]);
-    expected.push("settings_refused charter.roles from environment");
+    let environment = "settings_refused charter.roles from environment";
+    let mut expected = vec!["passed"; 4];
+    expected.extend([file; 14]);
+    expected.extend([environment; 2]);
     assert_eq!(said, expected);
     Ok(())
 }

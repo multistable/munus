@@ -82,7 +82,6 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         | Refused::Unavailable
         | Refused::Busy
         | Refused::Fault
-        | Refused::Chartered(_)
         | Refused::Plane { .. } => None,
     };
     let unauthenticated = refused.status() == StatusCode::UNAUTHORIZED;

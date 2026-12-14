@@ -221,9 +221,11 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Principal(Name(start.owner().to_owned())),
     );
     let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let chartering = (start.charter().names().into_iter()).map(Name).collect();
     let machine = Machine::new(store, anchor, setting)
         .nudging(seam.clone())
-        .ringing(door.clone());
+        .ringing(door.clone())
+        .chartering(chartering);
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -241,7 +243,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
     };
     runtime.block_on(machine.make()).map_err(failed)?;
-    let charted = charter::applied(&runtime, &machine, start.charter(), failed)?;
+    let charted = charter::applied(&runtime, &machine, start.charter())?;
     drop(lock);
     let listener =
         bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
@@ -280,8 +282,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     };
     let telling = Arc::clone(&repeats);
     let server = Server::new(listener, machine, identity, mode, clock)
-        .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed))
-        .chartered(chartered(start)?);
+        .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
     Ok(Box::new(Listening {
         runtime,
         server,
@@ -336,17 +337,6 @@ fn unmade(storage: &Storage, error: &store::Error) -> Error {
             kept::stepped(error, Unstarted::Unmade),
         )),
     }
-}
-
-/// Returns the name of each role of the start's charter, whose `rule` the server refuses.
-///
-/// # Errors
-///
-/// [`Error::Wire`] where a name is no text of the wire's, which the settings' check never leaves.
-fn chartered(start: &Serve) -> Result<Vec<wire::Text>, Error> {
-    (start.charter().names().iter())
-        .map(|name| wire::Text::new(name).map_err(Error::Wire))
-        .collect()
 }
 
 /// Returns the door's adapter over HTTP that `doors` say: the addresses that are not public which

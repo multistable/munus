@@ -3,8 +3,7 @@
 //! refusal that its problem carries: one table, so that a problem's own status is always its
 //! line's.
 //!
-//! The plane's refusal of an act or a signal is 409, and so is a `rule` of a role the server's
-//! settings declare. What the machine took to no answer is
+//! The plane's refusal of an act or a signal is 409. What the machine took to no answer is
 //! answered by what it says: not built 501, whatever the call, and never as though nothing changed;
 //! a store that did not answer, or a commit whose answer was lost, 503, the one status of the code
 //! `transient`, as a wait the server holds no room for, `busy`; a fault 500.
@@ -49,8 +48,6 @@ pub(crate) enum Refused {
     Busy,
     /// A fault, whose words the answer does not carry.
     Fault,
-    /// The act is a `rule` of this role, which the server's settings declare.
-    Chartered(Text),
     /// The plane refused the act or the signal, by the guard `rule` where one did.
     Plane {
         /// The plane's refusal.
@@ -73,7 +70,7 @@ impl Refused {
             Self::NotBuilt(_) => StatusCode::NOT_IMPLEMENTED,
             Self::Unavailable | Self::Busy | Self::Keys(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Fault => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Chartered(_) | Self::Plane { .. } => StatusCode::CONFLICT,
+            Self::Plane { .. } => StatusCode::CONFLICT,
         }
     }
 
@@ -94,7 +91,6 @@ impl Refused {
             Self::Unavailable => Refusal::unavailable(),
             Self::Busy => Refusal::busy(),
             Self::Fault => Refusal::internal_error(),
-            Self::Chartered(role) => Refusal::chartered(&role),
             Self::Plane { refusal, rule } => return (*refusal, rule),
         };
         (refusal, None)

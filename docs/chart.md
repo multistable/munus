@@ -1,6 +1,6 @@
 # The chart
 
-`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start.
+`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start, but a role that `charter.roles` names twice, which no schema tells and the server refuses at its start.
 
 ```sh
 helm install munus charts/munus --namespace munus -f values.yaml

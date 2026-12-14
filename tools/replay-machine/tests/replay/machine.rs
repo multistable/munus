@@ -161,6 +161,13 @@ impl Driver for MachineDriver {
                 | Admission::Retried { verdict }
                 | Admission::Refused { verdict, .. },
             ) => *verdict,
+            Ok(Admission::Chartered { role }) => {
+                return Err(Fault(format!(
+                    "{}: refused `chartered` by a machine made with no charter, at `{}`",
+                    words(input),
+                    role.0
+                )));
+            }
             Err(failed) => return stopped(&words(input), failed),
         };
         let observed = observe::observation(&verdict)?;

@@ -8,11 +8,6 @@
 //! whatever its path. A call answered before
 //! its body is read, health or a refusal, has its body read off first (`body::read_off`).
 //!
-//! A `rule` that names a role the server's settings declare, its charter, is refused `chartered`
-//! before the machine is asked, as a space the settings do not serve is refused before it: the
-//! host made those roles stand as the owner before it listened, and the settings are their one
-//! writer.
-//!
 //! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
 //! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
@@ -28,7 +23,7 @@ use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
 use tokio::sync::{Semaphore, watch};
-use wire::{Act, ActName, Advance, Advanced, Natural, Open, Read, Signal, Text};
+use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
 use crate::body::{self, Cut};
@@ -42,7 +37,7 @@ use crate::wait;
 
 /// What every connection of a server shares: the machine it asks, the seam it lets calls in by,
 /// the mode it states, the clock it holds, the bounds it holds callers to, the waits' share of
-/// the connections, where the server is in its run, and the roles its settings declare.
+/// the connections, and where the server is in its run.
 pub(crate) struct Serving<M> {
     /// The machine, which every call is asked of.
     pub(crate) machine: Arc<M>,
@@ -60,8 +55,6 @@ pub(crate) struct Serving<M> {
     pub(crate) told: Option<Told>,
     /// Where the server is in its run, which readiness and the waits read.
     pub(crate) phase: watch::Sender<Phase>,
-    /// The roles the server's settings declare, whose `rule` it refuses.
-    pub(crate) chartered: Vec<Text>,
 }
 
 /// Where a server is in its run.
@@ -241,9 +234,6 @@ impl<M: Speak> Serving<M> {
         match called.call {
             Call::Act => {
                 let act: Act = shaped(serde_json::from_slice(bytes))?;
-                if let Some(role) = self.chartered(&act) {
-                    return Err(Refused::Chartered(role));
-                }
                 match self
                     .machine
                     .act(principal, called.asserted, &act)
@@ -282,18 +272,6 @@ impl<M: Speak> Serving<M> {
                 written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
             }
         }
-    }
-
-    /// Returns the role that `act` declares, where it is a `rule` and the server's settings declare
-    /// the role it names.
-    fn chartered(&self, act: &Act) -> Option<Text> {
-        if act.act != Open::Known(ActName::Rule) {
-            return None;
-        }
-        let named = act.declared.first().and_then(serde_json::Value::as_str)?;
-        (self.chartered.iter())
-            .find(|role| role.as_str() == named)
-            .cloned()
     }
 
     /// Returns what the server answers a call the machine took to no answer, having told the host

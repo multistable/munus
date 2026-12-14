@@ -2,9 +2,11 @@
 //! A send through the machine meets the lines its space's setting holds: a task with no parent
 //! is never past the line on hops; and an owner's line, once its limit lands, in their place. A
 //! space as the machine makes it: the lines of §6.7 at their defaults, and its first generation,
-//! made once and never guessed; and the roles a start's charter declares in it (`charter`).
+//! made once and never guessed; and the roles a start's charter declares in it (`charter`), whose
+//! `rule` the machine then refuses (`chartered`).
 
 mod charter;
+mod chartered;
 
 use std::collections::BTreeMap;
 
@@ -109,7 +111,8 @@ fn the_owner_s_limit_lands_and_the_repeats_guard_counts_over_the_owner_s_window(
                 refusal.rule.clone().map(|rule| rule.0),
             )
         }),
-        Ok(Admission::Landed { .. } | Admission::Retried { .. }) | Err(_) => None,
+        Ok(Admission::Landed { .. } | Admission::Retried { .. } | Admission::Chartered { .. })
+        | Err(_) => None,
     };
     assert!(
         matches!(limited, Ok(Admission::Landed { .. })),

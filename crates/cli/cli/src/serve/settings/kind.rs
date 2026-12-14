@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Map, Value, json};
 
-use super::charter;
+use super::{charter, once};
 use crate::bound::{ARGUMENT, DIRECTORY};
 
 /// The kind of value a setting takes, which reads a value of a file, a variable or an option.
@@ -153,9 +153,10 @@ impl Kind {
             Self::Between(..) => {
                 (text.parse::<u64>().ok()).and_then(|number| self.value(&Value::from(number)))
             }
-            Self::Ranges | Self::Issuers | Self::Roles => serde_json::from_str(text)
+            Self::Ranges | Self::Issuers => serde_json::from_str(text)
                 .ok()
                 .and_then(|value| self.value(&value)),
+            Self::Roles => once::read(text).and_then(|value| self.value(&value)),
             Self::Word(_)
             | Self::Address
             | Self::Name

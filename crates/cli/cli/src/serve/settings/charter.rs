@@ -312,7 +312,7 @@ pub(super) fn listed(value: &Value) -> Option<Value> {
 /// Returns what `charter.roles` takes, as a refusal's change says it.
 pub(super) fn takes() -> String {
     format!(
-        "a list of at most {ROLES} tables, each of `name`, `match`, `lease`, `scope` and `eligible`: `name` a lowercase letter then up to {} lowercase letters, digits, `-` and `_`, not `owner`, and named by no other table; `match` one of `exact`, `prefix`; `lease` `none`; `scope` one of `key`, `none`; and `eligible` `any`, or a list of 1 to {PRINCIPALS} principals, each a text of 1 to {ARGUMENT} characters, and each once",
+        "a list of at most {ROLES} tables, each giving each of `name`, `match`, `lease`, `scope` and `eligible` once: `name` a lowercase letter then up to {} lowercase letters, digits, `-` and `_`, not `owner`, and named by no other table; `match` one of `exact`, `prefix`; `lease` `none`; `scope` one of `key`, `none`; and `eligible` `any`, or a list of 1 to {PRINCIPALS} principals, each a text of 1 to {ARGUMENT} characters, and each once",
         NAME - 1
     )
 }

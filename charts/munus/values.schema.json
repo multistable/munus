@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "The values of munus's chart",
-  "description": "Each value the server would refuse at its start is refused here first; `munus config check` holds the settings the chart renders to the server's own reading.",
+  "description": "Each value the server would refuse at its start is refused here first, but a role that `charter.roles` names twice, which no schema tells and the server refuses at its start, `settings_refused`; `munus config check` holds the settings the chart renders to the server's own reading.",
   "type": "object",
   "additionalProperties": false,
   "required": ["image", "replicas", "space", "owner", "listen", "identity", "doors", "charter", "store"],
@@ -118,7 +118,7 @@
       "required": ["roles"],
       "properties": {
         "roles": {
-          "description": "The roles the owner declares through the settings, `charter.roles`: the server makes each stand at every start, before it listens, and refuses any other `rule` of them.",
+          "description": "The roles the owner declares through the settings, `charter.roles`: the server makes each stand at every start, before it listens, and refuses any other `rule` of them. Each is named once, which the server checks at its start, not this schema.",
           "type": "array",
           "maxItems": 32,
           "items": {

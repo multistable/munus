@@ -71,7 +71,7 @@ pub struct Act {
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "Act", transform = made_as_required)]
 struct ActLine {
-    /// The id its author's client made before it sent the act, scoped to its author (§9, clause 3).
+    /// The id its author's client made before it sent the act, scoped to its author (§9, clause 3); never one beginning `charter:`, the server's own.
     id: Text,
     /// The act: one word of §7's closed set.
     act: Open<ActName>,
@@ -142,6 +142,12 @@ impl TryFrom<ActLine> for Act {
             .made_as
             .ok_or_else(|| format!("missing field `as`: an act is made as {FORMS}"))?;
         line.declared.iter().try_for_each(check_numbers)?;
+        if line.id.as_str().starts_with(crate::CHARTER) {
+            return Err(format!(
+                "an id beginning `{}` is the server's own, which its charter's `rule`s are made under: an act names another",
+                crate::CHARTER
+            ));
+        }
         Ok(Self {
             id: line.id,
             act: line.act,

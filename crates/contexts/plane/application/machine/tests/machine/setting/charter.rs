@@ -2,23 +2,53 @@
 //! A start's charter through the machine: each role the space lacks declared, and each it holds
 //! otherwise amended, by the owner's own `rule`, under an id that carries the charter's digest
 //! and the revision the start read; a role the charter leaves out kept; a charter applied again
-//! once another changed its role made anew; a role no `rule` can make stand refused before
-//! anything is written; and a role another principal declared amended by the owner.
+//! once another changed its role made anew; a role no `rule` can make stand, and a `rule` the
+//! machine does not read, refused before anything is written; a role another principal declared
+//! amended by the owner; a role held to what the settings say, not to its `rule`, a lease among
+//! it; and what the machine failed with refusing the charter at its role.
 
+use kernel::acts::Stated;
+use kernel::acts::rule::Rule;
+use kernel::seats::declare::Declaration;
+use kernel::shape::ledger::Time;
+use kernel::shape::seats::{Breaks, Eligible, Lease};
 use munus_machine::Admission;
-use munus_machine::speak::{Change, Changed, Charted};
+use munus_machine::speak::{Admits, Change, Changed, Charted, Said};
 use wire::{Act, Text};
 
-use crate::space::{World, answered, declare, register};
+use crate::space::{World, answered, declare, made, name, principal, register};
 
-/// A role matched exactly, no lease, its seats its keys, any principal eligible.
-const EXACT: &str = r#"["eligible","any"],["lease","none"],["match","exact"],["scope","key"]"#;
+/// A role of a charter: as its settings say it, and its `rule`.
+type Charting = (Said, Act);
 
-/// The same role matched by prefix.
-const PREFIX: &str = r#"["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]"#;
+/// The role `role` as a charter says it, any principal eligible, no lease, its seats its keys
+/// where `scope` is `key`, matched as `matching` says; with its `rule`, which says the same.
+fn role(role: &str, scope: Option<&str>, matching: &str) -> Charting {
+    let said = Said {
+        role: text(role),
+        keys: scope == Some("key"),
+        matching: text(matching),
+        eligible: Admits::Any,
+    };
+    let scope = scope.map_or(String::new(), |scope| format!(r#",["scope","{scope}"]"#));
+    let pairs = format!(r#"["eligible","any"],["lease","none"],["match","{matching}"]{scope}"#);
+    (said, rule(role, &pairs))
+}
 
-/// A role matched by prefix, no lease, no scope, any principal eligible.
-const UNSCOPED: &str = r#"["eligible","any"],["lease","none"],["match","prefix"]"#;
+/// `role`, matched exactly, its seats its keys.
+fn exact(name: &str) -> Charting {
+    role(name, Some("key"), "exact")
+}
+
+/// `role`, matched by prefix, its seats its keys.
+fn prefix(name: &str) -> Charting {
+    role(name, Some("key"), "prefix")
+}
+
+/// `role`, matched by prefix, with no scope.
+fn unscoped(name: &str) -> Charting {
+    role(name, None, "prefix")
+}
 
 /// The owner's `rule` of `role` stating `pairs`, as a charter makes it before the start names it.
 fn rule(role: &str, pairs: &str) -> Act {
@@ -32,9 +62,10 @@ fn digest(digit: &str) -> String {
     format!("sha256:{}", digit.repeat(64))
 }
 
-/// What the machine makes of the charter of digest `digit`'s and of `rules`.
-fn charted(world: &World, digit: &str, rules: &[Act]) -> Charted {
-    answered(world.machine.chartered(&digest(digit), rules)).unwrap()
+/// What the machine makes of the charter of digest `digit`'s and of `charter`, its roles.
+fn charted(world: &World, digit: &str, charter: &[Charting]) -> Charted {
+    let (said, rules): (Vec<Said>, Vec<Act>) = charter.iter().cloned().unzip();
+    answered(world.machine.chartered(&digest(digit), &said, &rules)).unwrap()
 }
 
 /// The text `words`.
@@ -83,7 +114,7 @@ fn ids(world: &World) -> Vec<String> {
 #[test]
 fn a_charter_declares_each_role_the_space_lacks_and_writes_nothing_once_they_stand() {
     let world = World::new("charter-declared", Vec::new());
-    let rules = [rule("agent", EXACT), rule("runner", UNSCOPED)];
+    let rules = [exact("agent"), unscoped("runner")];
 
     let first = charted(&world, "a", &rules);
     let after_first = ids(&world);
@@ -117,7 +148,7 @@ fn a_role_the_charter_leaves_out_is_named_an_extra_and_kept() {
     let mut world = World::new("charter-extra", Vec::new());
     let owners = world.act("owner", None, declare());
 
-    let charter = charted(&world, "a", &[rule("runner", UNSCOPED)]);
+    let charter = charted(&world, "a", &[unscoped("runner")]);
 
     assert!(matches!(owners, Ok(Admission::Landed { .. })), "{owners:?}");
     let runner = changed("runner", Change::Declared, "a", 1);
@@ -140,10 +171,10 @@ fn a_role_the_charter_leaves_out_is_named_an_extra_and_kept() {
 fn a_charter_applied_again_after_another_changed_its_role_amends_it_anew() {
     let world = World::new("charter-again", Vec::new());
 
-    let first = charted(&world, "a", &[rule("agent", EXACT)]);
-    let other = charted(&world, "b", &[rule("agent", PREFIX)]);
-    let again = charted(&world, "a", &[rule("agent", EXACT)]);
-    let last = charted(&world, "a", &[rule("agent", EXACT)]);
+    let first = charted(&world, "a", &[exact("agent")]);
+    let other = charted(&world, "b", &[prefix("agent")]);
+    let again = charted(&world, "a", &[exact("agent")]);
+    let last = charted(&world, "a", &[exact("agent")]);
 
     let made = [
         changed("agent", Change::Declared, "a", 0),
@@ -175,11 +206,7 @@ fn a_role_no_rule_can_make_stand_refuses_the_charter_before_anything_is_written(
     let mut world = World::new("charter-keyed", Vec::new());
     let taken = world.act("app:a", None, register("a"));
 
-    let charter = charted(
-        &world,
-        "a",
-        &[rule("runner", UNSCOPED), rule("agent", UNSCOPED)],
-    );
+    let charter = charted(&world, "a", &[unscoped("runner"), unscoped("agent")]);
 
     assert!(matches!(taken, Ok(Admission::Landed { .. })), "{taken:?}");
     let Charted::Refused { role, cause } = charter else {
@@ -207,7 +234,7 @@ fn the_owner_s_charter_amends_a_role_another_principal_declared() {
     let first = world.act("app:a", None, register("a"));
     let refused = world.act("app:b", None, register("b"));
 
-    let charter = charted(&world, "a", &[rule("agent", EXACT)]);
+    let charter = charted(&world, "a", &[exact("agent")]);
     let taken = world.act("app:b", None, register("b"));
 
     assert!(matches!(first, Ok(Admission::Landed { .. })), "{first:?}");
@@ -233,7 +260,7 @@ fn the_owner_s_charter_amends_a_role_another_principal_declared() {
 fn a_rule_the_plane_refuses_refuses_the_charter_naming_its_code() {
     let world = World::new("charter-refused", Vec::new());
 
-    let charter = charted(&world, "a", &[rule("agent", EXACT), rule("owner", EXACT)]);
+    let charter = charted(&world, "a", &[exact("agent"), exact("owner")]);
 
     let refused = Charted::Refused {
         role: text("owner"),
@@ -242,4 +269,149 @@ fn a_rule_the_plane_refuses_refuses_the_charter_naming_its_code() {
     assert_eq!(charter, refused);
     let agent = changed("agent", Change::Declared, "a", 0);
     assert_eq!(ids(&world), [agent.id.as_str()]);
+}
+
+/// A role is held to what the settings say, not to its `rule`: a `rule` that lands and leaves the
+/// role otherwise than the settings say refuses the charter at that role.
+///
+/// Scenario: a space the machine made; the charter of `a`'s digest, whose settings say `runner` is
+/// matched by prefix with no scope, while its `rule` says it is matched exactly: a fault between
+/// the settings and the `rule`.
+///
+/// Expected behavior:
+/// - the charter is refused at `runner`, its cause that the role does not stand as the charter
+///   says once its `rule` was answered;
+/// - the `rule` landed: the ledger holds its one entry.
+#[test]
+fn a_role_is_held_to_what_the_settings_say_and_not_to_its_rule() {
+    let world = World::new("charter-held", Vec::new());
+    let (said, _) = unscoped("runner");
+    let (_, rule) = role("runner", None, "exact");
+
+    let charter = charted(&world, "a", &[(said, rule)]);
+
+    let refused = Charted::Refused {
+        role: text("runner"),
+        cause: text("the role does not stand as the charter says once its `rule` was answered"),
+    };
+    assert_eq!(charter, refused);
+    assert_eq!(ids(&world).len(), 1);
+}
+
+/// A `rule` the machine does not read refuses the charter at its role, naming what is not built,
+/// before any `rule` is made.
+///
+/// Scenario: a space the machine made; the charter of `a`'s digest declaring `agent`, then
+/// `runner`, whose `rule` says it is matched by interval, a form the machine does not read from
+/// the wire.
+///
+/// Expected behavior:
+/// - the charter is refused at `runner`, its cause beginning `not built: `;
+/// - the ledger holds nothing: `agent` was not declared.
+#[test]
+fn a_rule_the_machine_does_not_read_refuses_the_charter_before_anything_is_written() {
+    let world = World::new("charter-unread", Vec::new());
+    let (said, _) = unscoped("runner");
+    let interval = rule(
+        "runner",
+        r#"["eligible","any"],["lease","none"],["match","interval"]"#,
+    );
+
+    let charter = charted(&world, "a", &[exact("agent"), (said, interval)]);
+
+    let Charted::Refused { role, cause } = charter else {
+        panic!("not refused: {charter:?}");
+    };
+    assert_eq!(role.as_str(), "runner");
+    assert!(cause.as_str().starts_with("not built: "), "{cause:?}");
+    assert_eq!(ids(&world), Vec::<String>::new());
+}
+
+/// An id that another act holds refuses the charter at the role whose `rule` it is, naming the
+/// other act, and is never told as the store's failure.
+///
+/// Scenario: the owner declares `review` under the id `charter:<a's 64 digits>:agent:1`, the one
+/// the next start will make `agent`'s `rule` under; then the charter of `a`'s digest declaring
+/// `agent`, which reads the space at revision 1.
+///
+/// Expected behavior:
+/// - the owner's act lands;
+/// - the charter is refused at `agent`, its cause that another act holds the id, which the
+///   machine does not yet answer with the fact the act refers to, `review` none.
+#[test]
+fn an_id_another_act_holds_refuses_the_charter_at_its_role() {
+    let world = World::new("charter-taken", Vec::new());
+    let review = Stated::Rule(Rule::Role {
+        name: name("review"),
+        declaration: Declaration {
+            eligible: Some(Eligible::Any),
+            ..Declaration::default()
+        },
+    });
+    let id = format!("charter:{}:agent:1", "a".repeat(64));
+    let taken = answered(world.machine.admit(
+        &principal("owner"),
+        &made("owner", None, &id, review),
+        b"content",
+    ));
+
+    let charter = charted(&world, "a", &[exact("agent")]);
+
+    assert!(matches!(taken, Ok(Admission::Landed { .. })), "{taken:?}");
+    let Charted::Refused { role, cause } = charter else {
+        panic!("not refused: {charter:?}");
+    };
+    assert_eq!(role.as_str(), "agent");
+    assert!(
+        cause
+            .as_str()
+            .starts_with("not built: another act under the id"),
+        "{cause:?}"
+    );
+}
+
+/// A role that stands with a lease does not stand as a charter says, which names none, and no
+/// `rule` of the charter takes the lease back, so the charter is refused at that role.
+///
+/// Scenario: the owner declares `agent`, its seats its keys, any principal eligible, with a lease
+/// of 30 seconds broken by presence, made through the machine as the kernel reads it, since the
+/// wire reads no lease but `none`; then the charter of `a`'s digest declaring `agent` matched
+/// exactly, its seats its keys, any principal eligible, no lease.
+///
+/// Expected behavior:
+/// - the owner's act lands;
+/// - the charter is refused at `agent`, its cause that the role does not stand as the charter
+///   says once its `rule` was answered.
+#[test]
+fn a_role_that_stands_with_a_lease_refuses_the_charter() {
+    let world = World::new("charter-leased", Vec::new());
+    let leased = Stated::Rule(Rule::Role {
+        name: name("agent"),
+        declaration: Declaration {
+            keys: Some(true),
+            eligible: Some(Eligible::Any),
+            lease: Some(Lease {
+                silence: Time(30),
+                breaks: Breaks::Presence,
+            }),
+            ..Declaration::default()
+        },
+    });
+    let declared = answered(world.machine.admit(
+        &principal("owner"),
+        &made("owner", None, "own-1", leased),
+        b"content",
+    ));
+
+    let charter = charted(&world, "a", &[exact("agent")]);
+
+    assert!(
+        matches!(declared, Ok(Admission::Landed { .. })),
+        "{declared:?}"
+    );
+    let refused = Charted::Refused {
+        role: text("agent"),
+        cause: text("the role does not stand as the charter says once its `rule` was answered"),
+    };
+    assert_eq!(charter, refused);
 }

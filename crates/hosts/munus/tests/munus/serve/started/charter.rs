@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start with a charter, the roles `MUNUS_CHARTER_ROLES` declares, through the built program:
 //! each role made to stand before the server listens, told to the log after its ready line, and
-//! found standing at a restart, which names the roles the charter leaves out; a `rule` of a
-//! chartered role refused `chartered` while it serves, and a take of a role no one declared
-//! refused `undeclared`; a store whose role no `rule` can make stand refused `charter_refused`;
+//! found standing at a restart, which names the roles the charter leaves out; a `rule` of each
+//! chartered role refused `chartered` while it serves, after the plane's own refusal, and a take
+//! of a role no one declared refused `undeclared`; a store whose role no `rule` can make stand refused `charter_refused`;
 //! and a start refused at its port that made its charter stand first.
 
 use std::path::{Path, PathBuf};
@@ -116,37 +116,42 @@ fn a_start_makes_its_charter_stand_before_it_listens_and_a_restart_finds_it_stan
     assert_eq!(restarted, [extra("review")]);
 }
 
-/// While it serves, the server refuses each `rule` of a role its charter declares, `chartered`;
-/// a role the charter declares admits a runtime's take, and a take of a role nobody declared is
-/// refused `undeclared`, as a space that holds a role is.
+/// While it serves, the server refuses each `rule` of a role its charter declares, `chartered`,
+/// that the plane would admit, and the plane's own refusal comes first; a role the charter
+/// declares admits a runtime's take, and a take of a role nobody declared is refused
+/// `undeclared`, as a space that holds a role is.
 ///
 /// Scenario: a start in memory with the charter of `agent` and `runner`; the owner makes its
-/// `rule` of `agent`; ana registers at `agent/ana`; ana takes `other/ana`, a seat of a role the
+/// `rule` of `agent`, then of `runner`; ana registers at `agent/ana`; ana makes a `rule` of
+/// `agent` as `agent/ana`, with no power over it; ana takes `other/ana`, a seat of a role the
 /// charter does not name.
 ///
 /// Expected behavior:
-/// - the owner's `rule` is refused 409 `chartered`, naming `agent`;
+/// - the owner's two `rule`s are refused 409 `chartered`, naming `agent`, then `runner`;
 /// - ana's registration lands;
+/// - ana's `rule` is refused 409 `no_power`, the plane's;
 /// - ana's take of `other/ana` is refused 409 `undeclared`.
 #[test]
 fn a_rule_of_a_chartered_role_is_refused_and_an_undeclared_role_is_never_taken() {
     let running = started("0", None, ROLES);
+    let runner =
+        r#"{"id":"o3","act":"rule","as":"owner","declared":["runner",["eligible","any"]]}"#;
+    let seated = r#"{"id":"a-rule","act":"rule","as":{"seat":"agent/ana"},"declared":["agent",["eligible","any"]]}"#;
     let other =
         r#"{"id":"r-other","act":"take","as":{"seat":"other/ana"},"declared":["other/ana"]}"#;
 
-    let ruled = refused(running.client("owner").act(&dev(), &act(RULE)));
+    let ruled = [RULE, runner].map(|rule| refused(running.client("owner").act(&dev(), &act(rule))));
     let registered = running.client("ana").act(&dev(), &registration("ana"));
+    let powerless = refused(running.client("ana").act(&dev(), &act(seated)));
     let undeclared = refused(running.client("ana").act(&dev(), &act(other)));
 
-    assert_eq!(
-        ruled,
-        (
-            409,
-            Open::Known(Reason::Chartered),
-            json!({ "role": "agent" })
-        )
-    );
+    let chartered = |role: &str| (409, Open::Known(Reason::Chartered), json!({ "role": role }));
+    assert_eq!(ruled, [chartered("agent"), chartered("runner")]);
     assert!(registered.is_ok(), "{registered:?}");
+    assert_eq!(
+        (powerless.0, powerless.1),
+        (409, Open::Known(Reason::NoPower))
+    );
     assert_eq!(
         (undeclared.0, undeclared.1),
         (409, Open::Known(Reason::Undeclared))

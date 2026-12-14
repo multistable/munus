@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # A munus server in production: one space, its calls let in by an issuer's
 # token, its store on a volume of its own or on Postgres. `values.schema.json`
-# refuses an unknown key and every value the server would refuse. The chart
+# refuses an unknown key and every value the server would refuse, but a role
+# that `charter.roles` names twice, which the server refuses. The chart
 # names no cluster, registry, owner or issuer: a deployment's values do.
 
 # The image, by its digest alone: `<registry>/<owner>/<repository>` and

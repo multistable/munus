@@ -22,6 +22,7 @@ mod charter;
 mod file;
 mod issuers;
 mod kind;
+mod once;
 mod postgres;
 pub mod schema;
 mod table;

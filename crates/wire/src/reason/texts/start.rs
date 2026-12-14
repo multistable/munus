@@ -52,7 +52,7 @@ pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no an
 /// What `charter_refused` says.
 pub(super) const CHARTER_REFUSED_MESSAGE: &str = "A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.";
 /// The usual causes of `charter_refused`.
-pub(super) const CHARTER_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the role, by the code `cause` names; or the role stands with a field that no `rule` takes back, since a rule leaves each field it does not state as it stands: a role whose seats are its keys, `scope = \"key\"`, keeps that scope whatever a charter's `scope = \"none\"` says. A store where a runtime's first take declared the role before the charter named it holds such a role.";
+pub(super) const CHARTER_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the role, by the code `cause` names; the role stands with a field that no `rule` takes back, since a rule leaves each field it does not state as it stands: a role whose seats are its keys, `scope = \"key\"`, keeps that scope whatever a charter's `scope = \"none\"` says, as in a store where a runtime's first take declared the role before the charter named it; or the server could not make the `rule`, which `cause` says: a form it does not build yet, another act under the `rule`'s id, or the store, which a start again may pass.";
 /// What `charter_refused` asks.
 pub(super) const CHARTER_REFUSED_FIX: &str = "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.";
 /// What `anchor_unmatched` says.

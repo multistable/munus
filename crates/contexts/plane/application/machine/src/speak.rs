@@ -37,7 +37,7 @@ mod signals;
 mod tests;
 
 pub use asks::Speak;
-pub use charter::{Change, Changed, Charted};
+pub use charter::{Admits, Change, Changed, Charted, Said};
 pub use signals::Heard;
 
 use std::collections::BTreeMap;
@@ -62,7 +62,8 @@ pub enum Acted {
     /// is answered as it was recorded: its receipt.
     Receipt(Receipt),
     /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
-    /// refused, by its name in §6.7, where one did.
+    /// refused, by its name in §6.7, where one did; or the host's settings did, `chartered`, a
+    /// `rule` of a role they declare, by no guard.
     Refused {
         /// The refusal.
         refusal: Refusal,
@@ -174,6 +175,13 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
         Admission::Landed { verdict, .. } | Admission::Retried { verdict } => {
             receipt(act, made, verdict.receipt.as_ref()).map(Acted::Receipt)
         }
+        Admission::Chartered { role } => Ok(Acted::Refused {
+            refusal: Refusal::chartered(
+                &Text::new(&role.0)
+                    .map_err(|error| Failed::Fault(format!("a role `{}`: {error}", role.0)))?,
+            ),
+            rule: None,
+        }),
         Admission::Refused { verdict, .. } => match verdict.act {
             Err(refusal) => refused(&refusal),
             Ok(entry) => Err(Failed::Fault(format!(
