@@ -29,10 +29,13 @@ the duty found work or not.
 
 **An attend left unsure.** An `attend` whose answers are lost raises `Unsure`, and the turn keeps
 its retry: it may have ended the turn. The turn then ends by that attend alone, never by a new one,
-which the plane would refuse `no_such_turn` once the first had landed. Settled through `again` with
-its receipt in hand, by `Client.again` or by a further `end`, which sends it again under its id,
-the turn counts as ended, and a further `end` answers from the client's record of that receipt
-(`Client.settled`), sending nothing.
+which the plane would refuse `no_such_turn` once the first had landed. Its client watches that
+attend (`Client.watch`): settled through the client's `again`, by the caller or by a further
+`end`, which sends it again under its id, the turn counts as ended, whatever an earlier `again`
+raised, and a further `end` answers from the client's record of that receipt (`Client.settled`),
+sending nothing. An attend that another client, or a later process, sent again is not in that
+record: the turn counts as ended at its next `end`, which sends it again once more and is answered
+its receipt. Once the turn has ended, its client keeps nothing of it.
 
 **As a context**, a turn whose body returns ends, raising `UnseenTasks` where tasks are handed
 back, the turn still open; one whose body raises neither pulls nor attends, and ends unfinished at
@@ -195,24 +198,30 @@ class Turn:
             attend()
         except Unsure as unsure:
             self.attending = unsure.retry
+            self.client.watch(unsure.retry.id)
             raise
         except TurnEnded:
-            self.ended = True
+            self.over()
             raise
         except NoSuchTurn:
             if self.opened:
                 raise
-        self.ended = True
-        self.attending = None
+        self.over()
         return []
+
+    def over(self) -> None:
+        """Notes that the turn has ended, its client keeping nothing more of its attend."""
+        self.ended = True
+        if self.attending is not None:
+            self.client.forget(self.attending.id)
+            self.attending = None
 
     def settled(self) -> bool:
         """Whether the turn has ended: by its attend's receipt, at its line, or by an attend left
-        unsure whose receipt the client has since had through `again`."""
+        unsure whose receipt its client has since had through `again`."""
         attending = self.attending
         if not self.ended and attending is not None and self.client.settled(attending.id) is not None:
-            self.ended = True
-            self.attending = None
+            self.over()
         return self.ended
 
     def carried(self) -> list[str]:
@@ -220,7 +229,7 @@ class Turn:
         as its `carry`: each the turn showed or still owed, that it did not see end or give back,
         and that a read does not find closed, a task whose read comes to no answer, or is refused,
         staying. A turn that has not ended carries nothing; one whose attend was left unsure has
-        ended once that attend is settled, through `Client.again` or a further `end`."""
+        ended once that attend is settled, through its client's `again` or a further `end`."""
         if not self.settled():
             return []
         staying: list[str] = []

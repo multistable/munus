@@ -3,17 +3,18 @@
 proxy: a task shown after the cursor's stays held when its turn ends, and the next turn, taking
 the carry, shows it again before its attend ends it; a carried task that has since ended, or was
 given back, is given up with nothing raised. A turn whose attend's answers were lost ends by that
-attend alone, settled through `again`, and then carries as after a clean end; and only a turn no
-pull opened ends quietly where the plane does not know it."""
+attend alone, settled through its client's `again`, whatever an earlier one raised, or at its next
+end where another client settled it, and then carries as after a clean end, its client keeping
+nothing of it; and only a turn no pull opened ends quietly where the plane does not know it."""
 
 from __future__ import annotations
 
 import uuid
 
 import pytest
-from turns import calls, sent, through
+from turns import beside, calls, sent, through
 
-from munus_client.errors import Unsure
+from munus_client.errors import Unauthenticated, Unsure
 from munus_client.reasons import NoSuchTurn
 
 #: More answers than a test's calls, for a proxy to lose every one.
@@ -160,6 +161,154 @@ def test_a_turn_whose_attend_was_settled_through_again_carries_and_the_next_turn
     assert again == []
     assert left == []
     assert (held_on["ending"], held_on["detail"]) == ("completed", "attention")
+
+
+def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_ended(held):
+    """An attend left unsure that the turn's client settles counts the turn as ended even where an
+    earlier `again` of it raised: the client watches it until a receipt comes.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the second, then the first,
+    and ends through a proxy that loses every answer past the client's deadline; with answers
+    passing again, but each call passed on with a token the server did not issue, he sends the
+    attend's retry again through his client; with his own token passing again, he sends it again;
+    he reads the turn's carry, and ends the turn once more.
+
+    Expected behavior:
+    - the first `again` raises `Unauthenticated`, and the second answers the receipt of the
+      attend's own id;
+    - the turn has ended, and the carry names the second alone;
+    - the further end answers nothing and sends nothing.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    proxy, bo = through(held, at)
+    try:
+        before = bo.turn(at)
+        before.pull([second])
+        before.pull([first])
+        proxy.lose = EVERY
+        with pytest.raises(Unsure) as unsure:
+            before.end()
+        proxy.lose = 0
+        retry = unsure.value.retry
+        proxy.token = "not-issued-by-this-server"
+        with pytest.raises(Unauthenticated):
+            bo.again(retry)
+        proxy.token = None
+        receipt = bo.again(retry)
+        ended = before.settled()
+        carry = before.carried()
+        mark = len(proxy.bodies)
+        settled = before.end()
+        between = len(proxy.bodies)
+    finally:
+        proxy.close()
+
+    assert (receipt["id"], receipt["digest"]) == (retry.id, retry.digest)
+    assert ended is True
+    assert carry == [second]
+    assert settled == []
+    assert proxy.bodies[mark:between] == []
+
+
+def test_an_attend_another_client_settled_ends_the_turn_at_its_next_end_sent_once_more(held):
+    """An attend left unsure that another client sends again is not in the turn's client's record:
+    the turn counts as ended at its next end, which sends the attend once more, and then carries.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the second, then the first,
+    and ends through a proxy that loses every answer past the client's deadline; with answers
+    passing again, another client of his, through the same proxy, sends the attend's retry again;
+    he reads the turn's carry, ends the turn once more, and reads its carry again.
+
+    Expected behavior:
+    - the other client's `again` answers the receipt of the attend's own id;
+    - before the further end, the turn has not ended and carries nothing;
+    - the further end answers nothing and sends the retry's bytes once, and no new attend;
+    - the turn has ended, the carry names the second alone, and the first reads completed by
+      attention.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    proxy, bo = through(held, at)
+    other = beside(held, proxy, at)
+    try:
+        before = bo.turn(at)
+        before.pull([second])
+        before.pull([first])
+        proxy.lose = EVERY
+        with pytest.raises(Unsure) as unsure:
+            before.end()
+        proxy.lose = 0
+        retry = unsure.value.retry
+        receipt = other.again(retry)
+        ended = before.settled()
+        unended = before.carried()
+        mark = len(proxy.bodies)
+        settled = before.end()
+        between = len(proxy.bodies)
+        carry = before.carried()
+    finally:
+        proxy.close()
+    found = ana.read_task(seat, first)["task"]
+
+    assert (receipt["id"], receipt["digest"]) == (retry.id, retry.digest)
+    assert ended is False
+    assert unended == []
+    assert settled == []
+    assert proxy.bodies[mark:between] == [retry.body]
+    assert before.ended
+    assert carry == [second]
+    assert (found["ending"], found["detail"]) == ("completed", "attention")
+
+
+def test_a_client_keeps_nothing_of_a_turn_that_has_ended_nor_of_an_act_no_turn_watches(held):
+    """The client's record of an attend left unsure lasts until its turn has ended, and holds only
+    what a turn watches: an act left unsure outside a turn leaves nothing in it.
+
+    Scenario: ana sends bo three tasks, and he takes them; one turn of his pulls the first, and
+    another the second, each ending through a proxy that loses every answer past the client's
+    deadline; then he answers the third, its answers lost too. With answers passing again, he sends
+    the first turn's attend again through his client and reads that turn's carry; ends the second
+    turn once more; and sends the answer's retry again. Then he sends each attend's retry again
+    once more.
+
+    Expected behavior:
+    - the answer raises `Unsure`, and its `again` answers the receipt of its own id;
+    - both turns have ended;
+    - the client holds no receipt of either attend, nor of the answer, even after each attend is
+      sent again once more.
+    """
+    ana, seat, at, (first, second, third) = sent(held, taken=3, texts=("first", "second", "third"))
+    proxy, bo = through(held, at)
+    try:
+        turns, retries = [], []
+        for task in (first, second):
+            turn = bo.turn(at)
+            turn.pull([task])
+            proxy.lose = EVERY
+            with pytest.raises(Unsure) as unsure:
+                turn.end()
+            proxy.lose = 0
+            turns.append(turn)
+            retries.append(unsure.value.retry)
+        proxy.lose = EVERY
+        with pytest.raises(Unsure) as unsure:
+            bo.answer(at, third, "lost")
+        proxy.lose = 0
+        answered = unsure.value.retry
+        bo.again(retries[0])
+        turns[0].carried()
+        turns[1].end()
+        receipt = bo.again(answered)
+        kept = [bo.settled(retry.id) for retry in (*retries, answered)]
+        for retry in retries:
+            bo.again(retry)
+        kept_after = [bo.settled(retry.id) for retry in retries]
+    finally:
+        proxy.close()
+
+    assert receipt["id"] == answered.id
+    assert [turn.ended for turn in turns] == [True, True]
+    assert kept == [None, None, None]
+    assert kept_after == [None, None]
 
 
 def test_an_attend_left_unsure_is_sent_again_by_a_further_end_and_never_once_settled(held):
