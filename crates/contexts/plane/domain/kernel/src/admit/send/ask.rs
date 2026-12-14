@@ -209,6 +209,7 @@ fn opened(
     let receipt = Receipt {
         refers: Referred::One(id),
         outcome: None,
+        wake: None,
     };
     Ok(admitted(
         entry,

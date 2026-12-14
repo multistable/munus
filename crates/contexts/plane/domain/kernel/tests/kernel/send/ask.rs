@@ -183,6 +183,7 @@ fn an_ask_opens_its_set_and_no_task_and_is_served_at_the_seat_it_is_to_alone() {
         Some(Receipt {
             refers: Referred::One(id("set-1")),
             outcome: None,
+            wake: None,
         })
     );
 }

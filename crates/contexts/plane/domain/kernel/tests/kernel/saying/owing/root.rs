@@ -37,6 +37,7 @@ fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stat
         reply_by: None,
         copies,
         set: None,
+        wake: false,
     })
 }
 

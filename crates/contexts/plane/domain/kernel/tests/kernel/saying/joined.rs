@@ -103,6 +103,7 @@ fn a_message_about_a_task_said_by_one_of_its_two_seats_to_the_other_joins_it() {
     let receipt = Receipt {
         refers: Referred::One(Id("message-2".to_owned())),
         outcome: None,
+        wake: None,
     };
     assert_eq!(landed(&bo), (Some(receipt), vec![one()]));
     let joined = |to: &str, id: &str| Served {

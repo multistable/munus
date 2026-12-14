@@ -94,6 +94,7 @@ pub fn checks(
     verdict.follows = passing.entries;
     verdict.budgets = passing.budgets;
     verdict.worked = passing.worked;
+    verdict.measures = passing.measures;
     Ok(fallen.carried(verdict))
 }
 

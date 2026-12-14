@@ -189,6 +189,9 @@ pub struct Send {
     /// The budget it gives its task on each meter, each with the task it was drawn on, held while
     /// it waits (§1.5).
     pub budgets: Vec<Budget>,
+    /// Whether it owes a wake, decided at its pass: it asked for one, or the card at its address
+    /// said arrivals wake it when it was admitted (§8.4, rule 7).
+    pub wake: bool,
 }
 
 /// What a gated send said of its turn (§10), restated here from what it states.

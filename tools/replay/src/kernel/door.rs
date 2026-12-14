@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's steps at a door (§8.4): a door opened, `{"do": "door", "by", "registration", "push",
 //! "wait", "at_once"}`, and a card, `{"do": "card", "by", "registration", …}`, each heard as a
-//! signal by the kernel's deciders of them (`door::open`); and a door's reply to a hand, `{"do":
+//! signal by the kernel's deciders of them (`door::open`); a door's reply to a hand, `{"do":
 //! "reply", "door", "task", "answer"}`, decided by the kernel's decider of a reply
-//! (`door::reply`). A reply that is none of the three is no reply, which the kernel hears as one
-//! that says nothing. A wake's reply, a call that could not be made (`unsent`), a card's wake cost
-//! and a field the step's form does not give are not built, in the step's own words. The kit's
-//! door names no address: the driver gives it an empty one.
+//! (`door::reply`); and a door's reply to a wake, `{"do": "reply", "door", "wake", "answer"}`,
+//! whose `ok` the kernel's decider of one decides (`door::woke`). A reply that is none of the three
+//! is no reply, which the kernel hears as one that says nothing; a reply to a wake other than `ok`
+//! decides nothing, and the kernel is not asked. A call that could not be made (`unsent`), a card's
+//! wake cost, a card that says arrivals wake what runs at its door and that it may not be woken,
+//! which the kernel's card cannot say, and a field the step's form does not give are not built, in
+//! the step's own words. The kit's door names no address: the driver gives it an empty one.
 
 use kernel::doors::open::{Describe, Open};
 use kernel::doors::reply::Receive;
+use kernel::doors::woke::Woken;
 use kernel::ledger;
 use kernel::ledger::state::State;
-use kernel::seats::door::{Carding, Opening, Replying};
+use kernel::seats::door::{Carding, Opening, Replying, Woke};
+use kernel::shape::ask::Decider;
 use kernel::shape::hand::{Carries, Reply};
+use kernel::shape::heard::Replied;
 use kernel::shape::ledger::{Id, Name, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::{Card, Waking};
@@ -41,8 +47,13 @@ pub fn step(
             Ok(carding) => signal::heard::<Describe>(space, &carding, "card"),
             Err(what) => Ok(Built::NotBuilt(format!("card: {what}"))),
         },
+        "reply" if step.contains_key("wake") => match waking(step) {
+            Ok(Some(woke)) => replied::<Woken>(space, &woke),
+            Ok(None) => Ok(Built::Answered((space.clone(), observe::nothing()))),
+            Err(what) => Ok(Built::NotBuilt(format!("reply: {what}"))),
+        },
         "reply" => match replying(step, &space.state) {
-            Ok(replying) => replied(space, &replying),
+            Ok(replying) => replied::<Receive>(space, &replying),
             Err(what) => Ok(Built::NotBuilt(format!("reply: {what}"))),
         },
         "unsent" => Ok(Built::NotBuilt(
@@ -52,10 +63,14 @@ pub fn step(
     })
 }
 
-/// Returns the space a reply leaves and its observation.
-fn replied(space: &Kernel, replying: &Replying) -> Result<Built<(Kernel, Observation)>, Fault> {
+/// Returns the space a door's reply leaves and its observation, as `D` decides it: a reply to a
+/// hand, or an `ok` to a wake.
+fn replied<D: Decider<Output = Replied>>(
+    space: &Kernel,
+    happened: &D::Happened,
+) -> Result<Built<(Kernel, Observation)>, Fault> {
     let mut handed = answer::Handed::new();
-    let replied = match converse::<Receive>(replying, space, &mut handed)? {
+    let replied = match converse::<D>(happened, space, &mut handed)? {
         Built::Answered(replied) => replied,
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(format!("reply: {what}"))),
     };
@@ -142,9 +157,16 @@ pub fn carding(step: &Map<String, Value>) -> Result<Carding, String> {
         &["wakeable", "arrivals_wake", "repeat_safe", "wait"],
     )?;
     let waking = match (flag(step, "wakeable")?, flag(step, "arrivals_wake")?) {
-        (_, true) => Waking::OnArrival,
+        (true, true) => Waking::OnArrival,
         (true, false) => Waking::WhenAsked,
         (false, false) => Waking::Not,
+        (false, true) => {
+            return Err(
+                "a card that says arrivals wake its door and that it may not be woken, \
+                        which the kernel's card cannot say"
+                    .to_owned(),
+            );
+        }
     };
     Ok(Carding {
         credential: Credential(text(step, "by")?),
@@ -156,6 +178,21 @@ pub fn carding(step: &Map<String, Value>) -> Result<Carding, String> {
             waking,
         },
     })
+}
+
+/// A door's reply to a wake, in the kernel's words: its `ok`; none for any other answer, which
+/// decides nothing.
+///
+/// # Errors
+///
+/// As [`opening`].
+pub fn waking(step: &Map<String, Value>) -> Result<Option<Woke>, String> {
+    beyond(step, &["do"], &["door", "wake", "answer"])?;
+    let woke = Woke {
+        door: Id(text(step, "door")?),
+        task: Id(text(step, "wake")?),
+    };
+    Ok((step.get("answer").and_then(Value::as_str) == Some("ok")).then_some(woke))
 }
 
 /// A door's reply to a hand, in the kernel's words: `taken`, `refused` or `gone`, and any other

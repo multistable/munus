@@ -390,6 +390,7 @@ fn landed(
         Some(Receipt {
             refers: Referred::One(id),
             outcome: None,
+            wake: None,
         }),
     )
 }

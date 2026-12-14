@@ -6,8 +6,9 @@
 //! counts for nothing ([`reply`]); an act that takes a task handed there ends its hand as the reply
 //! `taken` would ([`taken`]); and an act that takes a task waiting at a key out of its key's queue
 //! makes what waits there due again ([`queue`]). A door whose registration ends hands nothing more, and what
-//! waits under it falls due otherwise ([`released`]). What the courier records at a door, the hands and their
-//! run-outs, is the courier's (`react`'s `doors`).
+//! waits under it falls due otherwise ([`released`]). A door's `ok` to a wake ends the wake owed
+//! ([`woke`]). What the courier records at a door, the hands and their run-outs and the wakes it
+//! calls, is the courier's (`react`'s `doors` and `wakes`).
 //!
 //! What a door's hands are, and when a key is tried again, are §8.4's clauses, in `seats::door`.
 
@@ -16,3 +17,4 @@ pub mod queue;
 pub mod released;
 pub mod reply;
 pub mod taken;
+pub mod woke;

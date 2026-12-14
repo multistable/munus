@@ -4,17 +4,17 @@
 //! and which no hand there holds, it joins the door's queue, which the courier hands from at its
 //! next pass (§8.2, step 10); first at a key that waits to be tried again, it falls due then;
 //! behind another at its key, at a key with a hand outstanding, or where the door said `gone`
-//! there (rule 2), it holds no due time of its own. A card at the address that says what
-//! runs at its registration may be woken stops the send as not built: a wake is not.
+//! there (rule 2), it holds no due time of its own. What a card at the address says of waking is
+//! the send's wake's to read (`wake`).
 
 use alloc::vec::Vec;
 
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
-use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::hand::{Hands, Queued};
 use crate::shape::ledger::{Bookmark, Fact, Id, Time};
-use crate::shape::seats::{Hold, Seat, Waking};
+use crate::shape::seats::{Hold, Seat};
 use crate::shape::task::Task;
 
 /// Names the reads the doors at `to`, whose holders are `holders`, rest on: for each registration
@@ -46,8 +46,7 @@ pub enum Served {
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where a card at a
-/// door there says what runs at it may be woken.
+/// [`Stop::Ask`] where an answer it rests on is not known.
 pub fn served(
     addresses: &[Seat],
     now: Time,
@@ -58,12 +57,6 @@ pub fn served(
         let holders = round.need::<kind::Holders>(to.clone())?;
         let mut doors = Vec::new();
         for registration in holders.iter().filter_map(super::registration) {
-            let card = round.need::<kind::Card>(registration.clone())?;
-            if card.is_some_and(|card| card.waking != Waking::Not) {
-                return Err(Stop::NotBuilt(NotBuilt(
-                    "a wake, where a registration's card at the address says it may be woken",
-                )));
-            }
             let Some(opened) = round.need::<kind::Door>(registration.clone())?.clone() else {
                 continue;
             };

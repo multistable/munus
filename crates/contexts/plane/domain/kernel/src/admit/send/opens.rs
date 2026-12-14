@@ -298,7 +298,11 @@ pub(crate) fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
         Addressed::Seat(_) => recorded.then_some(Outcome::Admitted),
         Addressed::Selection(_) => None,
     };
-    Receipt { refers, outcome }
+    Receipt {
+        refers,
+        outcome,
+        wake: None,
+    }
 }
 
 /// Returns the principal that made a send, to whom its set is owed.

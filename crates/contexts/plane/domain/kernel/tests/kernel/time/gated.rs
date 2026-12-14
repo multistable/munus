@@ -87,6 +87,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
             receipt: Some(Receipt {
                 refers: Referred::One(Id("gated-1".to_owned())),
                 outcome: Some(Outcome::Gated),
+                wake: None,
             }),
             signals: Vec::new(),
             worked: None,
@@ -184,6 +185,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         })
     };
     let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);

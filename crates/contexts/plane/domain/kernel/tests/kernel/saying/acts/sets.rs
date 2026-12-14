@@ -51,6 +51,7 @@ pub fn lined(to: &Seat, copies: u32, line: ClosingRule, rest: Rest) -> Stated {
             rest,
             default: SetDefault::Stop,
         }),
+        wake: false,
     })
 }
 
@@ -153,6 +154,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
         Some(Receipt {
             refers: Referred::One(id("set-1")),
             outcome: Some(munus_kernel::shape::ledger::Outcome::Admitted),
+            wake: None,
         })
     );
     let Some(Set::Open(open)) = set(&world, &id("set-1")) else {

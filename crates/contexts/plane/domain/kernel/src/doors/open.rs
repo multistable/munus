@@ -9,7 +9,9 @@
 //! of regions: it falls due when the door may first hand it, so the courier's next pass hands it
 //! (§8.4, rule 2). That pass keys each woken task's key, so that a door opened over a backlog
 //! builds its queue there once, and writes each woken task again, so that it falls due by its own
-//! clock from then on (`react::waiting`).
+//! clock from then on (`react::waiting`). A door opened wakes, by a second read of its region,
+//! each task there owed a wake that waits for a door, whatever its position, a closed task's
+//! included: it falls due at once, and the next pass calls its wake (rule 7).
 
 use alloc::vec::Vec;
 
@@ -41,11 +43,13 @@ impl Decider for Open {
         round.read::<kind::Card>(opening.registration.clone());
         round.read::<kind::Hands>(opening.registration.clone());
         if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(opening.registration.clone())
-            && let Some(waiting) = round.read::<kind::Under>(live.region.clone())
         {
-            for found in waiting {
-                let key = (opening.registration.clone(), task::to(found).clone());
-                round.read::<kind::Keyed>(key);
+            round.read::<kind::Owed>(live.region.clone());
+            if let Some(waiting) = round.read::<kind::Under>(live.region.clone()) {
+                for found in waiting {
+                    let key = (opening.registration.clone(), task::to(found).clone());
+                    round.read::<kind::Keyed>(key);
+                }
             }
         }
     }
@@ -82,10 +86,12 @@ impl Decider for Describe {
     }
 }
 
-/// Returns each task waiting under the region of `door`'s registration that `door` wakes, with
-/// when it falls due to be handed there: when the door may first hand it, and never later than it
-/// falls due by its own clock; none at a key where the door said `gone`, nor one already due as
-/// soon (§8.4, rule 2). They are found by one read, by overlap of regions.
+/// Returns each task under the region of `door`'s registration that `door` wakes, with when it
+/// falls due there: each waiting to be handed, when the door may first hand it, and never later
+/// than it falls due by its own clock, none at a key where the door said `gone`, nor one already
+/// due as soon (§8.4, rule 2); and each, whatever its position, owed a wake that waits for a door,
+/// at once, so that its wake is called at the courier's next pass (rule 7). Each is found by one
+/// read, by overlap of regions.
 ///
 /// # Errors
 ///
@@ -115,6 +121,11 @@ fn wakes(door: &Door, now: Time, round: &mut Round<'_>) -> Result<Vec<(Id, Time)
         if history.hands.next.is_none_or(|next| next > at) {
             wakes.push((task::id(found).clone(), at));
         }
+    }
+    let awaiting = round.need::<kind::Owed>(live.region.clone())?;
+    for found in awaiting.iter().filter(|found| door::awaits(found)) {
+        wakes.retain(|(id, _)| id != task::id(found));
+        wakes.push((task::id(found).clone(), now));
     }
     Ok(wakes)
 }

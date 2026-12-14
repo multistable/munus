@@ -280,6 +280,7 @@ impl Driver for Paired {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         });
         match self.both(&from.0, Some(seat(&from.0)), send, &line) {
             Answer::Done(Acted::Receipt(receipt)) => match receipt.opened.as_slice() {

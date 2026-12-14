@@ -3,8 +3,9 @@
 //! where a clause in force gates it, recorded as a gated act and not in effect. Its entry states
 //! what it waits for; it is a fact under the id the plane makes for it, which expires as §5 says
 //! and opens at its pass what its admission fixed: the parent its turn gave it, its task's deadline
-//! counted from now, and the budget it drew, which it holds while it waits (§1.5). Its wake is
-//! decided at its pass.
+//! counted from now, and the budget it drew, which it holds while it waits (§1.5). A wake it owes,
+//! asked for or owed by the card at its address, is decided at its pass, and its receipt says so
+//! (§8.4, rule 7).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -14,13 +15,13 @@ use crate::admit::entry::{admitted, stating};
 use crate::ledger::budget;
 use crate::ledger::order::next;
 use crate::rules::gate;
-use crate::saying::send::Send;
+use crate::saying::send::{Addressed, Send};
 use crate::saying::{stamp, task};
-use crate::shape::act::{Gated, Waiting, Waits};
-use crate::shape::ask::{Round, Stop, Verdict, kind};
+use crate::shape::act::{Gated, Opens, Waiting, Waits};
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
 use crate::shape::ledger::{Bookmark, Budget, Carried, Fact, Name, Outcome, Time};
-use crate::shape::machine::{Receipt, Referred};
+use crate::shape::machine::{Decision, Receipt, Referred};
 use crate::shape::parties::Author;
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
@@ -32,7 +33,8 @@ pub const GATED: &str = "gated act";
 
 /// What a send that a rule gates was admitted with: the one seat it is to, its author, what it
 /// waits for, the task its turn gave it as its parent, the budget it gives its task on each meter,
-/// and each budget above at its new numbers once it drew.
+/// each budget above at its new numbers once it drew, and whether the card at its address says
+/// arrivals wake it.
 #[derive(Clone, Debug)]
 pub struct Gating<'a> {
     /// The seat it is to: a gated send to a selection is not built.
@@ -47,6 +49,8 @@ pub struct Gating<'a> {
     pub given: Vec<Budget>,
     /// Each budget above it, at its numbers once the send drew on it.
     pub drawn: Vec<Carried>,
+    /// Whether the card at its address says arrivals wake it (§8.4, rule 7).
+    pub arrivals: bool,
 }
 
 /// Names the read a send needs once the rules that may match it are known, where a clause among
@@ -55,6 +59,29 @@ pub fn reads(rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
     if rules.is_some_and(|rules| gate::gates(rules)) {
         round.read::<kind::Made>((Name(GATED.into()), 1));
     }
+}
+
+/// Returns the one seat `send`, which a rule gates, opens a task at.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a send to a selection, about a fact or of several copies, whose pass
+/// would open a task at each seat, about the fact, or for each copy.
+pub fn one(send: &Send) -> Result<&Seat, Stop> {
+    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
+    let to = match &send.to {
+        Addressed::Seat(to) => to,
+        Addressed::Selection(_) => {
+            return not_built("a gated send to a selection, whose pass opens a task at each seat");
+        }
+    };
+    if send.about.is_some() {
+        return not_built("a gated send about a fact, whose pass opens a task about it");
+    }
+    if send.copies != 1 {
+        return not_built("a gated send of several copies, whose pass opens a task for each");
+    }
+    Ok(to)
 }
 
 /// Returns the verdict of `send`, which a rule gates, once every check of its admission passed
@@ -80,7 +107,7 @@ pub fn admitted_gated(
         .push((Name("waits".into()), Said::Waits(gating.waits.clone())));
     let mut entry = stating(made, gating.author.clone(), declared, next(at), now, &[&id]);
     entry.outcome = Outcome::Gated;
-    let opens = gated::opens(
+    let mut opens = gated::opens(
         send,
         gating.to,
         now,
@@ -88,6 +115,9 @@ pub fn admitted_gated(
         stamp::stamped(gating.parent),
         gating.given.clone(),
     );
+    let Opens::Send(owes) = &mut opens;
+    owes.wake |= gating.arrivals;
+    let wake = owes.wake.then_some(Decision::AtThePass);
     let waiting = Waiting {
         id: id.clone(),
         act: made.id.clone(),
@@ -112,6 +142,7 @@ pub fn admitted_gated(
         Some(Receipt {
             refers: Referred::One(id),
             outcome: Some(Outcome::Gated),
+            wake,
         }),
     );
     verdict.budgets = held;

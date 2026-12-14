@@ -107,8 +107,9 @@ pub fn word(ending: &Ending) -> &str {
 /// Returns what `send` to the seat `to`, admitted at `admitted` and gated, opens at its pass, as its
 /// admission fixes it (§5): its task's deadline, the one its author stated or else counted from its
 /// admission (§4.2); `parent`, the task its turn gave it; `stamp`, what its task is stamped with;
-/// the turn it stated; and `budgets`, the budget it gives its task on each meter, held while it
-/// waits (§1.5). A gated send to a selection is not built.
+/// the turn it stated; `budgets`, the budget it gives its task on each meter, held while it waits
+/// (§1.5); and whether it asked for a wake, owed at its pass (§8.4, rule 7). A gated send to a
+/// selection is not built.
 #[must_use]
 pub fn opens(
     send: &Send,
@@ -131,6 +132,7 @@ pub fn opens(
             Said::None => Turned::None,
         }),
         budgets,
+        wake: send.wake,
     })
 }
 
@@ -161,6 +163,7 @@ pub fn sent(opens: &Opens) -> Send {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: made.wake,
         },
     }
 }
