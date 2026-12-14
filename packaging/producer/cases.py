@@ -17,6 +17,7 @@ import warnings
 import zlib
 from pathlib import Path
 
+from producer.image_cases import image_cases
 from producer.archives import archive, npm_package, tar_gz, write_zip
 from producer.bills import bill_crates, cut, differ, linked_crates, named_crates, steady_bom
 from producer.client_cases import client_cases
@@ -268,6 +269,7 @@ def self_check(release: Release) -> None:
     )
     results.extend(attestations(release))
     results.extend(client_cases(release))
+    results.extend(image_cases(release))
     results.extend(loading())
     for what, passed in results:
         print(("pass: " if passed else "FAIL: ") + what)

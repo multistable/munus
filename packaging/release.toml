@@ -41,6 +41,18 @@ node = "26.11.1"
 # the pinned `uv` installs.
 python = "3.14.10"
 
+# The container image (`packaging/image/Containerfile`), of the two Linux
+# programs above: its base, distroless's static image that runs as `nonroot`,
+# which holds the CA bundle the program's TLS reads and nothing that runs but
+# the program; the BuildKit that builds it, each by its digest, so that a
+# build is the same image on any runner; and the `buildx` that drives it,
+# set up at this version and checked before each build. `doctor --release`
+# checks the base.
+[image]
+buildx = "0.39.1"
+base = "gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab"
+buildkit = "moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+
 [[platform]]
 target = "aarch64-apple-darwin"
 runner = "macos-15"

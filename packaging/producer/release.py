@@ -89,6 +89,9 @@ class Release:
         # The notices, when a command that packs is given them.
         self.notices: bytes | None = None
         self.python: str = release["python"]
+        # The image's base and the BuildKit that builds it, each by its
+        # digest.
+        self.image: dict = release["image"]
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
         self.npm_tag: str = npm_tag(self.version)
@@ -115,6 +118,14 @@ class Release:
     def wheel_name(self, platform: dict) -> str:
         name = self.project.replace("-", "_")
         return f"{name}-{self.python_version}-py3-none-{'.'.join(platform['wheel'])}.whl"
+
+    def image_archive(self) -> str:
+        """The image's OCI layout, as one tar."""
+        return f"{PROGRAM}-{self.version}-image.oci.tar"
+
+    def image_index(self) -> str:
+        """The image's index, whose SHA-256 is the image's digest."""
+        return f"{PROGRAM}-{self.version}-image-index.json"
 
     def client_stem(self) -> str:
         """The client's files' common start: the project, as a wheel spells

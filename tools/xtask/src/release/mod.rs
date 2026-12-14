@@ -120,6 +120,7 @@ impl Stage for Release {
         findings.extend(guarded::configured::configured(context, system, &workflow));
         let files = workflows::read(context, system);
         findings.extend(workflows::publish_only_in_the_release(&files));
+        findings.extend(guarded::main_image::held(&files));
         findings.extend(guarded::minted::minted(&files));
         findings.extend(image::image(&workflow));
         let page = system

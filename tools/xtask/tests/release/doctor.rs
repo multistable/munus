@@ -60,6 +60,28 @@ fn with_release_tools(found: &str) -> Fake {
             "pypi-attestations --version",
             exits(0, "pypi-attestations 0.0.31\n"),
         )
+        .with_file(RELEASE_HOME, &format!("[image]\nbase = \"{BASE}\"\n"))
+        .answering(
+            "imagetools inspect --raw",
+            exits(0, &index(&["amd64", "arm64"])),
+        )
+}
+
+/// The release's home, as the fake holds it.
+const RELEASE_HOME: &str = "/r/packaging/release.toml";
+
+/// The base the fake's home pins, by a digest.
+const BASE: &str = "gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab";
+
+/// An image index of Linux images of `architectures`.
+fn index(architectures: &[&str]) -> String {
+    let manifests: Vec<String> = architectures
+        .iter()
+        .map(|architecture| {
+            format!(r#"{{"platform":{{"os":"linux","architecture":"{architecture}"}}}}"#)
+        })
+        .collect();
+    format!(r#"{{"manifests":[{}]}}"#, manifests.join(","))
 }
 
 /// `doctor --release` checks the release's tools, and `doctor` alone does not.
@@ -91,6 +113,7 @@ fn doctor_release_checks_the_release_s_tools_alone() {
     assert!(fake.ran("uvx --from check-wheel-contents==0.6.3 check-wheel-contents --version"));
     assert!(fake.ran("uvx --from wheel==0.48.0 wheel version"));
     assert!(fake.ran("uvx --from pypi-attestations==0.0.31 pypi-attestations --version"));
+    assert!(fake.ran(&format!("docker buildx imagetools inspect --raw {BASE}")));
     assert!(!fake.ran("nextest --version") && !fake.ran("rustc --version"));
     let fake = with_release_tools("0.5.10");
     assert_eq!(run("doctor", &fake).exit, Exit::Clean);
@@ -129,16 +152,26 @@ fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
 /// command.
 ///
 /// Expected behavior:
-/// - with no pins, `doctor --release` exits with findings, six lines;
+/// - with no pins, `doctor --release` exits with findings, seven lines;
 /// - some line holds ``The tool `cargo-cyclonedx` has no pin.``, and some line
-///   holds ``The tool `cargo-about` has no pin.``;
+///   holds ``The tool `cargo-about` has no pin.``; and one line is at
+///   `packaging/release.toml`, of the image's base, which the clean machine's
+///   registry does not answer;
 /// - with `cargo cyclonedx` missing, it exits as a tool that failed.
 #[test]
 fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missing() {
     let unpinned = run("doctor --release", &Fake::clean());
 
     assert_eq!(unpinned.exit, Exit::Findings);
-    assert_eq!(unpinned.out.len(), 6, "{:?}", unpinned.out);
+    assert_eq!(unpinned.out.len(), 7, "{:?}", unpinned.out);
+    assert!(
+        unpinned
+            .out
+            .iter()
+            .any(|line| line.starts_with("[PIN-001] packaging/release.toml:")),
+        "{:?}",
+        unpinned.out
+    );
     for tool in ["cargo-cyclonedx", "cargo-about"] {
         assert!(
             unpinned
@@ -161,4 +194,53 @@ fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missi
         ),
     );
     assert_eq!(missing.exit, Exit::ToolFailed);
+}
+
+/// `doctor --release` holds the image's base to an index of both platforms at
+/// its pinned digest, as the registry holds it.
+///
+/// Scenario: the release's tools at their pins, and the base pinned by its
+/// digest, the registry answering in turn: an index of `linux/amd64` and
+/// `linux/arm64`; one of `linux/amd64` alone; and no image at that digest.
+///
+/// Expected behavior:
+/// - with both platforms, `doctor --release` exits 0;
+/// - with one, it exits with one finding at line 2 of
+///   `packaging/release.toml` naming the platforms held;
+/// - with none, it exits with one finding there that holds `The registry
+///   holds no image at the base's pin`.
+#[test]
+fn doctor_release_holds_the_image_s_base_to_both_platforms_at_its_digest() {
+    let both = run("doctor --release", &with_release_tools("0.5.10"));
+    let one = run(
+        "doctor --release",
+        &with_release_tools("0.5.10")
+            .answering("imagetools inspect --raw", exits(0, &index(&["amd64"]))),
+    );
+    let none = run(
+        "doctor --release",
+        &with_release_tools("0.5.10")
+            .answering("imagetools inspect --raw", exits(1, "ERROR: not found\n")),
+    );
+
+    assert_eq!(both.exit, Exit::Clean, "{:?}", both.out);
+    assert_eq!(
+        (one.exit, one.out.len()),
+        (Exit::Findings, 1),
+        "{:?}",
+        one.out
+    );
+    assert!(
+        one.out[0].starts_with("[PIN-001] packaging/release.toml:2:")
+            && one.out[0].contains(r#"["amd64"]"#),
+        "{:?}",
+        one.out
+    );
+    assert_eq!(
+        (none.exit, none.out.len()),
+        (Exit::Findings, 1),
+        "{:?}",
+        none.out
+    );
+    assert!(none.out[0].contains("The registry holds no image at the base's pin"));
 }

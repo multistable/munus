@@ -57,15 +57,15 @@ const BUILD_LICENCES: &str = "packaging/package.py build-licences";
 /// The producer's packing of a platform, as a step runs it.
 const PLATFORM: &str = "packaging/package.py platform";
 
-/// The publishing jobs, in the order they run, one after the other: npm
-/// first, whose trusted publishing a package's settings can refuse, so that a
-/// refusal there stops the run before crates.io and `PyPI` hold anything; then
-/// crates.io and `PyPI`; and the release on GitHub last. Each needs the one
-/// before it; the first needs every proof.
-pub const CHAIN: [&str; 4] = [
+/// The publishing jobs, in the order they run, each after the one before it and
+/// the first after every proof: npm first, whose trusted publishing a package's
+/// settings can refuse, so that a refusal there stops the run before the rest
+/// publish; then crates.io, `PyPI` and the image on GHCR; GitHub's release last.
+pub const CHAIN: [&str; 5] = [
     "publish-npm",
     "publish-crates",
     "publish-pypi",
+    "publish-image",
     "publish-github",
 ];
 
@@ -298,7 +298,7 @@ fn at(line: u32, message: &str, fix: &str) -> Finding {
 mod tests {
     use super::publishing;
 
-    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  approval:\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n  publish-npm:\n    needs: [review, attest, prove, prove-musl, approval]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: |\n          tag=$(python3 -I packaging/package.py npm-tag)\n          npm publish --provenance --tag \"$tag\" ./x.tgz\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - env:\n          PRERELEASE: ${{ fromJSON(needs.plan.outputs.names).prerelease }}\n        run: gh release create v1 --draft --prerelease=\"$PRERELEASE\"\n";
+    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  approval:\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n  publish-npm:\n    needs: [review, attest, prove, prove-musl, approval]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: |\n          tag=$(python3 -I packaging/package.py npm-tag)\n          npm publish --provenance --tag \"$tag\" ./x.tgz\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-image:\n    needs: [plan, publish-pypi]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: skopeo copy --all --preserve-digests oci-archive:image/a.tar docker://ghcr.io/a/b:1\n  publish-github:\n    needs: [plan, publish-image]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - env:\n          PRERELEASE: ${{ fromJSON(needs.plan.outputs.names).prerelease }}\n        run: gh release create v1 --draft --prerelease=\"$PRERELEASE\"\n";
 
     fn said(text: &str) -> Vec<String> {
         publishing(text)
@@ -322,7 +322,7 @@ mod tests {
     /// signed approval, then uploads with `PyPI`'s action. Then copies of it:
     /// the action's attestations turned off, quoted and unquoted; the wheels'
     /// check after the upload; that check left in a comment alone; npm's order
-    /// not read from the producer; `publish-github` not waiting on
+    /// not read from the producer; `publish-image` not waiting on
     /// `publish-pypi`; `publish-pypi` waiting on the proofs and not on
     /// `publish-crates`; `prove` not checking the wheel; and `publish-npm`
     /// renamed.
@@ -335,7 +335,7 @@ mod tests {
     ///   `before it uploads`;
     /// - without npm's order, a finding holds `in the producer's order`;
     /// - without that wait, a finding holds
-    ///   ``The job `publish-github` does not wait on publish-pypi``;
+    ///   ``The job `publish-image` does not wait on publish-pypi``;
     /// - waiting on the proofs, a finding holds
     ///   ``The job `publish-pypi` does not wait on publish-crates``;
     /// - without the wheel's check, a finding holds
@@ -371,7 +371,7 @@ mod tests {
         assert!(
             holds(
                 &early,
-                "The job `publish-github` does not wait on publish-pypi"
+                "The job `publish-image` does not wait on publish-pypi"
             ),
             "{early:?}"
         );
@@ -516,14 +516,14 @@ mod tests {
     /// before it, or that waits on another publishing job.
     ///
     /// Scenario: the workflow with `publish-npm` not waiting on `approval`;
-    /// with `publish-github` waiting on `publish-crates` beside `publish-pypi`;
+    /// with `publish-image` waiting on `publish-crates` beside `publish-pypi`;
     /// and with `publish-npm` waiting on `publish-github` beside every proof.
     ///
     /// Expected behavior:
     /// - without `approval`, a finding holds
     ///   ``The job `publish-npm` does not wait on review, attest, prove, prove-musl, approval``;
     /// - with a second publishing job in its `needs`, a finding holds
-    ///   ``The job `publish-github` does not wait on publish-pypi``;
+    ///   ``The job `publish-image` does not wait on publish-pypi``;
     /// - the first job waiting on a publishing job gives a finding that holds
     ///   ``The job `publish-npm` does not wait on review``.
     #[test]
@@ -546,7 +546,7 @@ mod tests {
         assert!(
             holds(
                 &second,
-                "The job `publish-github` does not wait on publish-pypi"
+                "The job `publish-image` does not wait on publish-pypi"
             ),
             "{second:?}"
         );
