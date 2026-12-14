@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
 subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
-its retry; a call the server did not let in; an answer that is not the call's shape; and a read or
-a signal that came to no answer by the client's deadline."""
+its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
+signal that came to no answer by the client's deadline; at a door, a bell its checks refuse; and a
+turn whose end found tasks its caller was never shown."""
 
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .retry import Retry
+    from .turn import Turn
+    from .wire.signalled import Shown
 
 
 class MunusError(Exception):
@@ -65,3 +68,50 @@ class NotTheShape(MunusError):
 
 class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline: why."""
+
+
+class BellRefused(MunusError):
+    """A door's bell that its checks refuse (`door.Door.bell`): the door answers it with `status`,
+    which the plane reads as no reply, and does nothing it asks."""
+
+    #: The status a door answers the bell with.
+    status: int = 400
+
+    def __init__(self, why: str) -> None:
+        self.why = why
+        super().__init__(why)
+
+
+class BellUnsigned(BellRefused):
+    """The bell's `authorization` is not a bearer token, or its token is not one the door's check
+    lets in: it may not be the plane's."""
+
+    status = 401
+
+
+class BellAltered(BellRefused):
+    """The bell's `content-digest` is missing, or is not its body's: the body did not arrive as it
+    was sent. The digest is no signature: only the token says the bell is munus's."""
+
+
+class BellMalformed(BellRefused):
+    """The bell's body is not a bell's shape."""
+
+
+class BellStale(BellRefused):
+    """The time by which a reply to the bell counts has passed, by the door's clock: a reply would
+    count for nothing, so the hand is not taken."""
+
+    status = 409
+
+
+class UnseenTasks(MunusError):
+    """A turn's end found tasks it holds that its caller was never shown: no cursor and no
+    `attend` were made, and the turn is open. `tasks` are those tasks, now shown, each with its
+    message; handle them, then end the `turn` again."""
+
+    def __init__(self, turn: Turn, tasks: list[Shown]) -> None:
+        self.turn = turn
+        self.tasks = tasks
+        names = ", ".join(shown["task"] for shown in tasks)
+        super().__init__(f"the turn `{turn.name}` holds tasks its caller was never shown: {names}")
