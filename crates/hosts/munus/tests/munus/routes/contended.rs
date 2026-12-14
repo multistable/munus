@@ -5,9 +5,7 @@
 //! fault.
 
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::channel;
 use std::sync::{Arc, Barrier, PoisonError};
-use std::time::Duration;
 
 use machine::Failed;
 use wire::{MadeAs, Read, Seen, Text, Thing};
@@ -55,41 +53,28 @@ fn told(world: &World) -> Vec<Failed> {
 ///
 /// Scenario: a space served over HTTP where ana and bo registered. The anchor refuses each of its
 /// next advances as behind, as where another writer moved it past them, so that every decision of
-/// an act is made again. Ana sends bo `status?` byte for byte; then sends it through the client,
-/// on a thread of its own; once the server has told its host of an attempt of the client's, the
-/// anchor refuses no more. Then ana sends it byte for byte again.
+/// an act is made again. Ana sends bo `status?` byte for byte. The anchor then refuses as many
+/// advances again as that send was decided in, so that every decision of the client's first
+/// attempt is overtaken and none after it, however long the decisions take. Ana sends it through
+/// the client, then byte for byte again.
 ///
 /// Expected behavior:
 /// - the act sent byte for byte is answered 503, the problem `unavailable` of the code `transient`;
 /// - the client's send is answered its receipt;
-/// - every failure the server told its host of is the store's `unavailable`, never a fault;
+/// - the server told its host of two failures, each the store's `unavailable`, never a fault: the
+///   send byte for byte, and the client's first attempt;
 /// - bo's seat holds one task unattended: the act landed once;
 /// - the act sent again byte for byte is answered 200, with the client's receipt.
 #[test]
 fn an_act_overtaken_at_every_decision_is_answered_503_and_lands_once_when_sent_again() {
-    let world = Arc::new(World::new("routes-overtaken", &["ana", "bo"]));
+    let world = World::new("routes-overtaken", &["ana", "bo"]);
     world.behind.store(usize::MAX, Ordering::SeqCst);
 
     let overtaken =
         String::from_utf8_lossy(&world.sent(&world.post("ana", "acts", SEND))).into_owned();
-    let (tell, sent) = channel();
-    let sending = {
-        let world = Arc::clone(&world);
-        std::thread::spawn(move || {
-            let _told = tell.send(world.client("ana").act(&dev(), &act(SEND)));
-        })
-    };
-    // A channel no one sends on paces the looks at what the server told, five thousandths apart.
-    let (_pace, paced) = channel::<()>();
-    for _ in 0..200 {
-        if told(&world).len() > 1 {
-            break;
-        }
-        let _paced = paced.recv_timeout(Duration::from_millis(5));
-    }
-    world.behind.store(0, Ordering::SeqCst);
-    let receipt = sent.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
-    sending.join().unwrap();
+    let decided = usize::MAX - world.behind.load(Ordering::SeqCst);
+    world.behind.store(decided, Ordering::SeqCst);
+    let receipt = world.client("ana").act(&dev(), &act(SEND)).unwrap();
     let again = String::from_utf8_lossy(&world.sent(&world.post("ana", "acts", SEND))).into_owned();
 
     assert!(overtaken.starts_with("HTTP/1.1 503 "), "{overtaken}");
@@ -99,7 +84,7 @@ fn an_act_overtaken_at_every_decision_is_answered_503_and_lands_once_when_sent_a
         "{overtaken}"
     );
     let told = told(&world);
-    assert!(told.len() > 1, "{told:?}");
+    assert_eq!(told.len(), 2, "{told:?}");
     assert!(
         told.iter()
             .all(|failed| *failed == Failed::Store(store::Error::Unavailable)),
