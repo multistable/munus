@@ -210,7 +210,7 @@ fn beat(at: u64, due: u64) -> Kept {
 /// Makes the hold `h`, due at 100, at (1, 1), with its heartbeat at 10 kept where `read` is that
 /// heartbeat's bytes, and none where it is none; and returns the step that ends `h` at (1, 2),
 /// resting on the heartbeat as `read` says.
-async fn ending(store: &Postgres, read: Option<&[u8]>) -> Step {
+pub async fn ending(store: &Postgres, read: Option<&[u8]>) -> Step {
     let h = Id("h".to_owned());
     let mut making = step(0, &["make"]);
     making.facts = vec![fact(
@@ -238,7 +238,7 @@ async fn ending(store: &Postgres, read: Option<&[u8]>) -> Step {
 }
 
 /// Keeps the heartbeat at 20 about `h`, due at 200, decided at (1, 1), over the one `read` names.
-async fn kept_over(store: &Postgres, read: Option<&[u8]>) -> Result<Keep, store::Error> {
+pub async fn kept_over(store: &Postgres, read: Option<&[u8]>) -> Result<Keep, store::Error> {
     let h = Id("h".to_owned());
     let over = (Signal::Heartbeat, &h);
     store
@@ -247,7 +247,7 @@ async fn kept_over(store: &Postgres, read: Option<&[u8]>) -> Result<Keep, store:
 }
 
 /// Returns the heartbeat about `h` and the bytes of `h`, as the store holds them.
-async fn found(store: &Postgres) -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
+pub async fn found(store: &Postgres) -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
     let h = Id("h".to_owned());
     let value = store.signal(&home(), Signal::Heartbeat, &h).await.unwrap();
     let read = store.read(&home(), By::Fact(h)).await.unwrap();

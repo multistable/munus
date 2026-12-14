@@ -3,9 +3,10 @@
 //! falls silent on demand, or once a connection sends a given text: a start is refused within its
 //! timeout, whether the handshake or a statement after it goes unanswered, and so is a connection
 //! opened again in a lost one's place; a call is cut within the place's bound on an answer, and
-//! the next opens a fresh connection; and a commit whose answer never comes is cut too, though it
-//! landed, and its retry finds it there once. Neither keepalives nor `tcp_user_timeout` would find
-//! any of these, since the relay's host answers both.
+//! the next opens a fresh connection; a commit whose answer never comes is cut too, though it
+//! landed, and its retry finds it there once; and so are a keep over a value and a step resting on
+//! one, past the lock keyed by their fact. Neither keepalives nor `tcp_user_timeout` would find any
+//! of these, since the relay's host answers both.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -19,6 +20,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
 
+use crate::carried::{ending, found, kept_over};
 use crate::factory::{connected, emptied, named, runtime, url};
 use crate::fixture::{head, home, step};
 use crate::tls::upstream;
@@ -310,5 +312,41 @@ fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
         assert_eq!(again, Ok(Commit::Moved(Moved::Head { now: head(2) })));
         assert_eq!(anew, Err(Error::IdRecorded));
         assert_eq!((read.head, read.rows.len()), (head(2), 1));
+    });
+}
+
+/// A keep over a value and a step resting on one, each unanswered once it asks for the lock keyed
+/// by their fact, are cut within the place's bound on an answer, as any call is: the keep landed,
+/// as a cut call may, and the step, whose first answers never came, did not.
+///
+/// Scenario: a store served through a relay, with a bound on an answer of half a second, which
+/// makes the hold `h`, due at 100; the relay answers a connection nothing more once it sends the
+/// fact's lock. The handle keeps a heartbeat about `h` over none, then commits a step that ends `h`
+/// resting on none; the relay carries again; the handle reads the heartbeat and `h`.
+///
+/// Expected behavior:
+/// - the keep and the step each answer `unavailable` within the test's limit, two seconds, and
+///   not before the bound;
+/// - the heartbeat stands at 20, which the keep's one flight wrote and committed before its
+///   answers were lost;
+/// - `h` stays live: the step never had its first answers, so its transaction ended uncommitted.
+#[test]
+fn a_keep_and_a_step_unanswered_at_their_fact_s_lock_are_cut_within_their_bound() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store) = through("fact-lock", &relay).await;
+        let ends = ending(&store, None).await;
+
+        relay.mute_at(b"pg_advisory_xact_lock");
+        let (kept, kept_took) = timed(kept_over(&store, None)).await;
+        let (stepped, stepped_took) = timed(store.commit(ends)).await;
+        relay.carry();
+        let (heartbeat, rows) = within(found(&store)).await;
+
+        assert_eq!(kept, Some(Err(Error::Unavailable)));
+        assert_eq!(stepped, Some(Err(Error::Unavailable)));
+        assert!(kept_took >= BOUND && stepped_took >= BOUND);
+        assert_eq!(heartbeat, Some(b"t20".to_vec()));
+        assert_eq!(rows, vec![b"live".to_vec()]);
     });
 }

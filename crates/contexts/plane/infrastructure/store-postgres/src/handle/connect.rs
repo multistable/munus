@@ -18,9 +18,9 @@ use crate::unopened::Unopened;
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long a call's answer is waited for, where [`Connect`] names no other: past the longest wait
-/// the store asks of the server, a commit's ten seconds on a lock. The operator's calls are held to
-/// it too, and a backup or a restore of a large store will need a bound of its own once a command
-/// calls them.
+/// the store asks of the server, the ten seconds a commit or a keep over a value waits on a lock.
+/// The operator's calls are held to it too, and a backup or a restore of a large store will need a
+/// bound of its own once a command calls them.
 pub(crate) const ANSWERED: Duration = Duration::from_secs(30);
 
 /// The password a connection gives the server, apart from its address.
