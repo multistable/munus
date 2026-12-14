@@ -832,8 +832,8 @@
       "name": "credential_unusable",
       "code": "generic",
       "message": "The command got no credential that it can send.",
-      "causes": "The profile's `credential` command could not be started, was stopped by a signal, exited with another status than 0, or printed on its standard output nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 16 KiB; or `MUNUS_TOKEN` holds more than one line or such a character. The command's standard error is never read, and nothing it printed is shown.",
-      "fix": "Where `source` names a command, run it yourself, which says why it printed no credential, and sign in where it asks; where it is `MUNUS_TOKEN`, set that to the credential alone. Then make the call again.",
+      "causes": "The profile's `credential` command could not be started, was stopped by a signal, exited with another status than 0, did not end within the profile's `credential_wait`, 30 seconds unless it says, and was killed with every program it started, or printed on its standard output nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` holds more than one line, such a character or more than 8 KiB. The command's standard error is never read, and nothing it printed is shown.",
+      "fix": "Where `source` names a command, run it yourself, which says why it printed no credential, and sign in where it asks, since munus gives it no terminal; where it ran out of time, sign in first, or raise `credential_wait`; where it is `MUNUS_TOKEN`, set that to the credential alone. Then make the call again.",
       "details": {
         "source": "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential.",
         "why": "Why it gave no credential, in words; never what it printed."

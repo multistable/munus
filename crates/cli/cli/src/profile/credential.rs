@@ -9,21 +9,40 @@
 //! A credential is never printed, logged, written to a file or put in a program's arguments: a
 //! refusal names where it came from and why it is unusable, never what was printed, and its
 //! `Debug` shows none of it.
+//!
+//! The command is bounded in time as in length: it runs in a process group of its own, and where
+//! it has not printed its credential and ended within the profile's `credential_wait`, the whole
+//! group is killed, a program it left holding its output too, and the line is refused. The group is
+//! killed by the program `kill`, since the standard library signals one process and never a group;
+//! the command itself is killed by the standard library besides, where `kill` cannot start.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Read as _;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
 
 use wire::{Refusal, Text};
 
 use super::{Source, TOKEN};
 use crate::bound::cut;
 
-/// The longest credential read from a command, in bytes, as `credential_unusable` says: 16 KiB,
-/// far past any issuer's.
-const LONGEST: usize = 16 * 1024;
+/// The longest credential, in bytes, as `credential_unusable` says: 8 KiB, far past any issuer's.
+/// A call carries it in one header, and a server reads a call's head, its line and headers
+/// together, into 16 KiB: a credential of 8 KiB leaves the rest for the call's own headers and a
+/// proxy's, so that none is sent that a server must answer 431, which leaves an act unsure.
+const LONGEST: usize = 8 * 1024;
+
+/// The most bytes read from a command: a credential of [`LONGEST`] and the end of its line,
+/// `\r\n`; one more byte is more than a credential, and the command is ended there.
+const READ: usize = LONGEST + 2;
+
+/// How often a command that has closed its output is looked at again, until it ends or its time
+/// runs out.
+const LOOK: Duration = Duration::from_millis(10);
 
 /// A served munus's credential, as this process got it, and where it came from.
 #[derive(Clone)]
@@ -32,6 +51,8 @@ pub(crate) struct Got {
     text: String,
     /// Where it came from.
     source: Source,
+    /// The most seconds its command may run, which it is run again within.
+    wait: u16,
 }
 
 impl Got {
@@ -104,13 +125,15 @@ impl Ungot {
 }
 
 /// Returns the credential from `source`: what `variable` holds as `MUNUS_TOKEN`, or what the
-/// command printed, run at the first call of the process alone and kept in `fetched`.
+/// command printed within `wait` seconds, run at the first call of the process alone and kept in
+/// `fetched`.
 ///
 /// # Errors
 ///
 /// [`Ungot`] where the command or the variable gave none that a call can carry.
 pub(crate) fn got(
     source: &Source,
+    wait: u16,
     variable: &dyn Fn(&str) -> Option<OsString>,
     fetched: &Fetched,
 ) -> Result<Got, Ungot> {
@@ -124,6 +147,7 @@ pub(crate) fn got(
             Ok(Got {
                 text,
                 source: source.clone(),
+                wait,
             })
         }
         Source::Command(words) => {
@@ -131,7 +155,7 @@ pub(crate) fn got(
             if let Some((got, _)) = kept.as_ref() {
                 return Ok(got.clone());
             }
-            let got = fetch(source, words)?;
+            let got = fetch(source, words, wait)?;
             *kept = Some((got.clone(), Runs::Once));
             Ok(got)
         }
@@ -147,6 +171,18 @@ pub(crate) fn got(
 ///
 /// [`Ungot`] where the command, run again, gave none that a call can carry.
 pub(crate) fn again(got: &Got, fetched: &Fetched) -> Result<Option<Got>, Ungot> {
+    renewed(got, fetched, &fetch)
+}
+
+/// Runs a command, as [`fetch`] does: of its source, its words and its time.
+type Fetch<'run> = dyn Fn(&Source, &[String], u16) -> Result<Got, Ungot> + 'run;
+
+/// Returns the credential got again for `got`, as [`again`] says, the command run by `fetching`.
+///
+/// # Errors
+///
+/// [`Ungot`] where `fetching` gave none that a call can carry.
+fn renewed(got: &Got, fetched: &Fetched, fetching: &Fetch<'_>) -> Result<Option<Got>, Ungot> {
     let Source::Command(words) = &got.source else {
         return Ok(None);
     };
@@ -154,7 +190,7 @@ pub(crate) fn again(got: &Got, fetched: &Fetched) -> Result<Option<Got>, Ungot> 
     match kept.as_ref() {
         Some((_, Runs::Twice)) => Ok(None),
         Some((_, Runs::Once)) | None => {
-            let again = fetch(&got.source, words)?;
+            let again = fetching(&got.source, words, got.wait)?;
             *kept = Some((again.clone(), Runs::Twice));
             Ok(Some(again))
         }
@@ -169,13 +205,15 @@ fn source(source: &Source) -> Result<Text, wire::Error> {
     }
 }
 
-/// Runs the command `words` names, the program first, and returns the credential it printed.
+/// Runs the command `words` names, the program first, in a process group of its own, and returns
+/// the credential it printed, once it has closed its output and ended, within `wait` seconds.
 ///
 /// # Errors
 ///
-/// [`Ungot`] where it could not be started, did not exit with 0, or printed no credential that a
-/// call can carry.
-fn fetch(source: &Source, words: &[String]) -> Result<Got, Ungot> {
+/// [`Ungot`] where it could not be started, printed more than a credential, did not end within
+/// `wait` seconds, did not exit with 0, or printed no credential that a call can carry. Each but the
+/// first kills its group.
+fn fetch(source: &Source, words: &[String], wait: u16) -> Result<Got, Ungot> {
     let fail = |why: &str| Ungot {
         source: source.clone(),
         why: why.to_owned(),
@@ -183,23 +221,43 @@ fn fetch(source: &Source, words: &[String]) -> Result<Got, Ungot> {
     let Some((program, arguments)) = words.split_first() else {
         return Err(fail("it names no program"));
     };
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    grouped(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|error| fail(&format!("it could not be started: {}", error.kind())))?;
-    let mut printed = Vec::new();
-    let read = (child.stdout.take())
-        .map(|stdout| stdout.take(LONGEST as u64 + 1).read_to_end(&mut printed));
-    if printed.len() > LONGEST {
-        let _killed = child.kill();
-        let _ended = child.wait();
-        return Err(fail("it printed more than 16 KiB"));
+    let (told, heard) = mpsc::channel();
+    if let Some(stdout) = child.stdout.take() {
+        let printing = told.clone();
+        thread::spawn(move || {
+            let mut printed = Vec::new();
+            let read = stdout.take(READ as u64 + 1).read_to_end(&mut printed);
+            let _gone = printing.send(Heard::Printed(printed, read.is_ok()));
+        });
     }
-    let status = (child.wait()).map_err(|_| fail("it could not be waited for"))?;
-    if !matches!(read, Some(Ok(_))) {
+    timed(told, wait);
+    let late = || fail(&format!("it did not end within {}", seconds(wait)));
+    let (printed, read) = match heard.recv() {
+        Ok(Heard::Printed(printed, read)) => (printed, read),
+        Ok(Heard::Late) | Err(_) => {
+            ended(&mut child);
+            return Err(late());
+        }
+    };
+    if printed.len() > READ {
+        ended(&mut child);
+        return Err(fail("it printed more than 8 KiB"));
+    }
+    let Some(status) = exited(&mut child, &heard) else {
+        ended(&mut child);
+        return Err(late());
+    };
+    if !read {
         return Err(fail("its standard output could not be read"));
     }
     match status.code() {
@@ -211,7 +269,80 @@ fn fetch(source: &Source, words: &[String]) -> Result<Got, Ungot> {
     Ok(Got {
         text,
         source: source.clone(),
+        wait,
     })
+}
+
+/// What a command's run tells its reader.
+enum Heard {
+    /// What it printed on its standard output, up to one byte past [`READ`], once it closed it;
+    /// and whether it was read without a fault.
+    Printed(Vec<u8>, bool),
+    /// Its time ran out.
+    Late,
+}
+
+/// Tells `told` that the time ran out, once `wait` seconds have passed, on a thread of its own: a
+/// wait on a channel that nothing sends on is the clock, so that none is read.
+fn timed(told: Sender<Heard>, wait: u16) {
+    thread::spawn(move || {
+        let (_kept, never) = mpsc::channel::<()>();
+        let _waited = never.recv_timeout(Duration::from_secs(u64::from(wait)));
+        let _gone = told.send(Heard::Late);
+    });
+}
+
+/// Returns how `child` ended, once it has closed its output: looked at every [`LOOK`] until it
+/// ends, since a command may close its output before it ends; none where `heard` says its time ran
+/// out first, or it cannot be waited for.
+fn exited(child: &mut Child, heard: &Receiver<Heard>) -> Option<ExitStatus> {
+    loop {
+        if let Some(status) = child.try_wait().ok()? {
+            return Some(status);
+        }
+        match heard.recv_timeout(LOOK) {
+            Err(RecvTimeoutError::Timeout) | Ok(Heard::Printed(..)) => {}
+            Ok(Heard::Late) | Err(RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
+/// Says `wait` seconds in words.
+fn seconds(wait: u16) -> String {
+    if wait == 1 {
+        "1 second".to_owned()
+    } else {
+        format!("{wait} seconds")
+    }
+}
+
+/// Starts the command in a process group of its own, whose id is its own, so that one signal ends
+/// it with every program it started.
+#[cfg(unix)]
+fn grouped(command: &mut Command) {
+    use std::os::unix::process::CommandExt as _;
+    command.process_group(0);
+}
+
+/// A system that is not Unix's has no process group to start the command in.
+#[cfg(not(unix))]
+const fn grouped(_: &mut Command) {}
+
+/// Kills `child` with every program of its group, a program it left holding its output among
+/// them, and waits for its end: the group by the program `kill`, and the command by the standard
+/// library besides, where `kill` cannot start.
+fn ended(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let _killed = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _killed = child.kill();
+    let _ended = child.wait();
 }
 
 /// Why a text is no credential that a call can carry.
@@ -223,6 +354,8 @@ pub(crate) enum Unusable {
     Lines,
     /// It holds a space, a control or a character beyond ASCII.
     Character,
+    /// It holds more than [`LONGEST`] bytes.
+    Long,
 }
 
 impl Unusable {
@@ -232,6 +365,7 @@ impl Unusable {
             Self::Nothing => "it printed nothing",
             Self::Lines => "it printed more than one line",
             Self::Character => "it printed a space, a control or a character beyond ASCII",
+            Self::Long => "it printed more than 8 KiB",
         }
     }
 
@@ -241,12 +375,13 @@ impl Unusable {
             Self::Nothing => "it holds nothing but white space",
             Self::Lines => "it holds more than one line",
             Self::Character => "it holds a space, a control or a character beyond ASCII",
+            Self::Long => "it holds more than 8 KiB",
         }
     }
 }
 
-/// Returns the credential `text` holds: one line of visible ASCII, the white space around it
-/// left out, as a command prints it with a newline after.
+/// Returns the credential `text` holds: one line of visible ASCII, at most [`LONGEST`] bytes, the
+/// white space around it left out, as a command prints it with a newline after.
 ///
 /// # Errors
 ///
@@ -255,6 +390,9 @@ pub(crate) fn usable(text: &[u8]) -> Result<String, Unusable> {
     let trimmed = text.trim_ascii();
     if trimmed.is_empty() {
         return Err(Unusable::Nothing);
+    }
+    if trimmed.len() > LONGEST {
+        return Err(Unusable::Long);
     }
     if trimmed.iter().any(|byte| matches!(byte, b'\n' | b'\r')) {
         return Err(Unusable::Lines);
@@ -267,7 +405,67 @@ pub(crate) fn usable(text: &[u8]) -> Result<String, Unusable> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Unusable, usable};
+    use std::cell::Cell;
+
+    use super::{Fetched, Got, LONGEST, Runs, Source, Unusable, renewed, usable};
+
+    /// A credential is at most 8 KiB, the white space around it aside.
+    ///
+    /// Scenario: `usable` of a credential of 8,192 bytes and a newline, and of one of 8,193.
+    ///
+    /// Expected behavior:
+    /// - 8,192 bytes are the credential;
+    /// - 8,193 are `Long`.
+    #[test]
+    fn a_credential_is_at_most_8_kib() {
+        let longest = "a".repeat(LONGEST);
+
+        assert_eq!(
+            usable(format!("{longest}\n").as_bytes()),
+            Ok(longest.clone())
+        );
+        assert_eq!(
+            usable(format!("{longest}a\n").as_bytes()),
+            Err(Unusable::Long)
+        );
+    }
+
+    /// A command runs once in a process, and once more where the server did not take what it
+    /// printed; never a third time, however many calls the server refuses after.
+    ///
+    /// Scenario: a credential its command printed, run once; then got again three times, as three
+    /// calls each refused 401 ask, by a command that counts its runs.
+    ///
+    /// Expected behavior:
+    /// - the first gives a credential, and the next two none;
+    /// - the command ran once more alone.
+    #[test]
+    fn a_command_runs_once_and_once_more_in_a_process() {
+        let source = Source::Command(vec!["issuer".to_owned()]);
+        let got = Got {
+            text: "first".to_owned(),
+            source: source.clone(),
+            wait: 30,
+        };
+        let fetched = Fetched::default();
+        *fetched.0.lock().unwrap() = Some((got.clone(), Runs::Once));
+        let runs = Cell::new(0);
+        let fetching = |source: &Source, _: &[String], wait| {
+            runs.set(runs.get() + 1);
+            Ok(Got {
+                text: "again".to_owned(),
+                source: source.clone(),
+                wait,
+            })
+        };
+
+        let renewals: Vec<bool> = (0..3)
+            .map(|_| renewed(&got, &fetched, &fetching).unwrap().is_some())
+            .collect();
+
+        assert_eq!(renewals, [true, false, false]);
+        assert_eq!(runs.get(), 1);
+    }
 
     /// A credential is one line of visible ASCII, the white space around it left out; anything
     /// else is none, for the reason it gives.

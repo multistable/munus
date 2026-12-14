@@ -9,13 +9,16 @@
 //! `MUNUS_PROFILE` where it is set, else `profile.toml` under `$XDG_CONFIG_HOME/munus`, else
 //! under `~/.config/munus`; a file at neither is no profile. It is read strictly: a TOML table of
 //! `server`, the URL `http://<host>:<port>`; `credential`, the command that prints a credential
-//! for the server, as a list of words, run with no shell; and `output`, `json` or `human`. A key
-//! of another name, a value of another kind, a variable's value not understood, or a file that
-//! is no TOML is refused `invalid_setting`, at every command, as `MUNUS_OUTPUT` is.
+//! for the server, as a list of words, run with no shell; `credential_wait`, the most seconds that
+//! command runs; and `output`, `json` or `human`. A key of another name, a value of another kind, a
+//! variable's value not understood, or a file that is no TOML is refused `invalid_setting`, at
+//! every command, as `MUNUS_OUTPUT` is.
 //!
 //! No credential is ever written in the file: it names a command that prints one, or
-//! `MUNUS_TOKEN` holds one, which this module never reads; whether it is set alone. Getting it is
-//! `credential`'s; the form that the line, the variable and the profile ask for is `form`'s.
+//! `MUNUS_TOKEN` holds one, which this module never reads; whether it is set alone. Since the
+//! `credential` key is where one written by mistake would be, its value is never shown in a
+//! refusal: `invalid_setting` gives its kind alone. Getting it is `credential`'s; the form that the
+//! line, the variable and the profile ask for is `form`'s.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,7 +49,18 @@ const LONGEST: u64 = 1 << 16;
 const URL: &str = "a URL `http://<host>:<port>`";
 
 /// The keys of the file, in the order the page gives them.
-const KEYS: [&str; 3] = ["server", "credential", "output"];
+const KEYS: [&str; 4] = ["server", "credential", "credential_wait", "output"];
+
+/// The most seconds the credential command runs where the profile does not say: long enough for a
+/// platform's command line to mint a credential, short enough that a command that hangs is soon
+/// refused.
+pub const WAIT: u16 = 30;
+
+/// The most seconds a profile lets the credential command run.
+const LONGEST_WAIT: u16 = 600;
+
+/// What `credential_wait` takes, as a refusal says it.
+const WAITED: &str = "a whole number of seconds from 1 to 600";
 
 /// Where a value of the profile came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +146,8 @@ pub struct Profile {
     server: Option<(Server, Origin)>,
     /// Where the credential comes from, from `MUNUS_TOKEN` or the file.
     source: Option<(Source, Origin)>,
+    /// The most seconds the credential command runs, from the file; none for [`WAIT`].
+    wait: Option<u16>,
     /// The form of the output, from `MUNUS_OUTPUT` or the file.
     output: Option<(Form, Origin)>,
 }
@@ -168,6 +184,7 @@ impl Profile {
             file: None,
             server,
             source,
+            wait: None,
             output,
         };
         let Some((path, origin)) = located(variable) else {
@@ -183,6 +200,7 @@ impl Profile {
             .or(file.server.map(|one| (one, Origin::File)));
         profile.source =
             (profile.source).or(file.command.map(|one| (Source::Command(one), Origin::File)));
+        profile.wait = file.wait;
         profile.output = profile
             .output
             .or(file.output.map(|one| (one, Origin::File)));
@@ -206,6 +224,14 @@ impl Profile {
     #[must_use]
     pub const fn source(&self) -> Option<&(Source, Origin)> {
         self.source.as_ref()
+    }
+
+    /// Returns the most seconds the credential command runs, with where that came from: the
+    /// file, or [`WAIT`] by default.
+    #[must_use]
+    pub fn wait(&self) -> (u16, Origin) {
+        self.wait
+            .map_or((WAIT, Origin::Default), |wait| (wait, Origin::File))
     }
 
     /// Returns the form of the output it asks for, with where it came from; none for the default.
@@ -260,6 +286,8 @@ struct Filed {
     server: Option<Server>,
     /// Its `credential` command.
     command: Option<Vec<String>>,
+    /// Its `credential_wait`.
+    wait: Option<u16>,
     /// Its `output`.
     output: Option<Form>,
 }
@@ -316,11 +344,15 @@ fn filed(path: &Path, origin: Origin) -> Result<Option<Filed>, Unread> {
             "credential" => {
                 let words = command(value.get_ref()).ok_or_else(|| {
                     unread(
-                        as_set(),
-                        "a list of words, the program first, none empty, as `[\"<program>\", \"<argument>\"]`",
+                        kind(value.get_ref()),
+                        "a list of words, the program first, none empty, as `[\"<program>\", \"<argument>\"]`; never the credential itself",
                     )
                 })?;
                 file.command = Some(words);
+            }
+            "credential_wait" => {
+                let wait = waited(value.get_ref()).ok_or_else(|| unread(as_set(), WAITED))?;
+                file.wait = Some(wait);
             }
             "output" => {
                 let form = texted(value.get_ref()).and_then(Form::named);
@@ -370,6 +402,31 @@ fn texted<'a>(value: &'a DeValue<'_>) -> Option<&'a str> {
         | DeValue::Array(_)
         | DeValue::Table(_) => None,
     }
+}
+
+/// Returns the seconds a TOML value holds, a whole number from 1 to [`LONGEST_WAIT`]; none where
+/// it holds another.
+fn waited(value: &DeValue<'_>) -> Option<u16> {
+    let DeValue::Integer(number) = value else {
+        return None;
+    };
+    let seconds = u16::from_str_radix(number.as_str(), number.radix()).ok()?;
+    (1..=LONGEST_WAIT).contains(&seconds).then_some(seconds)
+}
+
+/// Returns a TOML value's kind alone, as a refusal shows a value it never shows: the
+/// `credential` key's, where a credential written by mistake would be.
+fn kind(value: &DeValue<'_>) -> String {
+    match value {
+        DeValue::String(_) => "a text",
+        DeValue::Integer(_) => "a whole number",
+        DeValue::Float(_) => "a number with a fraction",
+        DeValue::Boolean(_) => "true or false",
+        DeValue::Datetime(_) => "a date",
+        DeValue::Array(_) => "a list",
+        DeValue::Table(_) => "a table",
+    }
+    .to_owned()
 }
 
 /// Returns a TOML value as a refusal shows it: a text as it is, any other kind by its kind.

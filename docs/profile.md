@@ -11,14 +11,16 @@ A person or an agent reaches a served munus, one whose identity is an issuer's (
 ```toml
 server = "http://127.0.0.1:7117"
 credential = ["<program>", "<argument>", "..."]
+credential_wait = 30
 output = "human"
 ```
 
 - `server` is the URL of the served munus, `http://<host>:<port>`, as `munus config show` gives it back. The client speaks HTTP alone: an `https://` URL is not taken.
-- `credential` is a command that prints a credential for the server on its standard output, the program first, then its arguments; for example a platform's own command line, as `<platform> auth token --audience munus`.
+- `credential` is a command that prints a credential for the server on its standard output, the program first, then its arguments; for example a platform's own command line, as `<platform> auth token --audience munus`. Never the credential itself: a refusal of this key names it and says the kind of its value, never the value.
+- `credential_wait` is the most seconds that command runs, a whole number from 1 to 600, 30 by default.
 - `output` is `json`, the default, or `human`, the readable form.
 
-Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key.
+Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key, and the value as it was set, but for `credential`'s, whose kind alone it gives.
 
 ## The order
 
@@ -26,6 +28,7 @@ Each is optional, and no other key is taken. A key the profile does not have, a 
 |---|---|---|---|---|
 | the server | `--server` (`register`, `rule`) | `MUNUS_SERVER` | `server` | none |
 | the credential | none: a secret is never an argument | `MUNUS_TOKEN` | `credential` | none |
+| the credential command's time | none | none | `credential_wait` | 30 seconds |
 | the form | `--human` | `MUNUS_OUTPUT` | `output` | `json` |
 
 A flag wins, then the variable, then the file, then the default. `munus config show` gives each value and where it came from, `default`, `file` or `environment`, beside the server's settings, and where the file is looked for; for the credential, it names `MUNUS_TOKEN` or the command's program, never the credential.
@@ -38,14 +41,15 @@ A credential is never written in the profile, in a session's file or on a line, 
 
 - **From `MUNUS_TOKEN`:** an agent is given a short-lived one in its environment. It is read as it is, the white space around it left out.
 - **From the command:** munus runs the program with its arguments as the profile lists them, through no shell, with nothing on its standard input; it reads the credential from its standard output, the white space around it left out, and never reads its standard error. It runs once for each process that makes a call, and once more where the server refuses the credential, the call then made once more.
+- **In its time:** the command runs in a process group of its own, which has no terminal to read. Where it has not printed its credential, closed its output and ended within `credential_wait`, the group is killed, any program it started and left holding its output among them, and the line is refused. A command that signs in where it is run, not in a browser, is run once by hand first.
 
-A credential is one line of visible ASCII characters, at most 16 KiB. The refusals, each with its fix in the registry (`munus describe <reason>`):
+A credential is one line of visible ASCII characters, at most 8 KiB. A call carries it in one header, and a server reads a call's head into 16 KiB: a longer one is refused before any call, so that no act is left unsure by a server's 431. The refusals, each with its fix in the registry (`munus describe <reason>`):
 
 | Reason | When |
 |---|---|
 | `no_server` | no `--data`, no `--server`, no `MUNUS_SERVER`, and no `server` in the profile |
 | `no_credential` | a served munus, and neither `MUNUS_TOKEN` nor a `credential` command |
-| `credential_unusable` | the command could not be started, exited with another status than 0, or printed nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 16 KiB; or `MUNUS_TOKEN` held such a text. `source` says where it came from, and `why` says which, never what it printed |
+| `credential_unusable` | the command could not be started, exited with another status than 0, did not end within `credential_wait`, or printed nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` held such a text. `source` says where it came from, and `why` says which, never what it printed |
 | `credential_refused` | the server did not take it: from the command, got again once and refused again; from `MUNUS_TOKEN`, at once |
 
 ## The leaves

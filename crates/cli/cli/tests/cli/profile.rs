@@ -69,23 +69,25 @@ fn read_as_the_program(
 /// variable over it, or the default; and never a credential.
 ///
 /// Scenario: in a folder of its own, named by `XDG_CONFIG_HOME`, a profile naming the server
-/// `http://127.0.0.1:7117`, the credential command `signer token --audience munus` and the form
-/// `human`; `munus config show` with that variable alone; then with `MUNUS_SERVER`,
-/// `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside it; then with no
-/// variable at all.
+/// `http://127.0.0.1:7117`, the credential command `signer token --audience munus`, a wait of 5
+/// seconds for it and the form `human`; `munus config show` with that variable alone; then with
+/// `MUNUS_SERVER`, `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside it;
+/// then with no variable at all.
 ///
 /// Expected behavior:
-/// - with the file alone, its path, read, from the default place; the server, `signer` and
+/// - with the file alone, its path, read, from the default place; the server, `signer`, 5 and
 ///   `human`, each from `file`;
 /// - with the variables, the server `http://127.0.0.1:9`, `MUNUS_TOKEN` and `json`, each from
-///   `environment`, and the line holds nothing of what `MUNUS_TOKEN` holds;
-/// - with no variable, no file and no value but the form `json`, each from `default`.
+///   `environment`, the wait still the file's, and the line holds nothing of what `MUNUS_TOKEN`
+///   holds;
+/// - with no variable, no file and no value but the wait, 30, and the form `json`, each from
+///   `default`.
 #[test]
 fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Result<(), Failed> {
     let folder = fresh("profile-layers")?;
     profile(
         &folder,
-        "server = \"http://127.0.0.1:7117\"\ncredential = [\"signer\", \"token\", \"--audience\", \"munus\"]\noutput = \"human\"\n",
+        "server = \"http://127.0.0.1:7117\"\ncredential = [\"signer\", \"token\", \"--audience\", \"munus\"]\ncredential_wait = 5\noutput = \"human\"\n",
     )?;
     let home = folder.to_string_lossy().into_owned();
     let planted = format!("planted-{}", std::process::id());
@@ -115,6 +117,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
             "file": { "value": file.to_string_lossy(), "source": "default", "read": true },
             "server": { "value": "http://127.0.0.1:7117", "source": "file" },
             "credential": { "value": "signer", "source": "file" },
+            "credential_wait": { "value": 5, "source": "file" },
             "output": { "value": "human", "source": "file" }
         }),
         "{filed}"
@@ -125,6 +128,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
             "file": { "value": file.to_string_lossy(), "source": "default", "read": true },
             "server": { "value": "http://127.0.0.1:9", "source": "environment" },
             "credential": { "value": "MUNUS_TOKEN", "source": "environment" },
+            "credential_wait": { "value": 5, "source": "file" },
             "output": { "value": "json", "source": "environment" }
         }),
         "{over}"
@@ -136,6 +140,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
             "file": { "value": null, "source": "default", "read": false },
             "server": { "value": null, "source": "default" },
             "credential": { "value": null, "source": "default" },
+            "credential_wait": { "value": 30, "source": "default" },
             "output": { "value": "json", "source": "default" }
         }),
         "{none}"
@@ -149,13 +154,15 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
 ///
 /// Scenario: in a folder of its own, named by `XDG_CONFIG_HOME`, `munus describe grant` under
 /// each of: a profile with a key no profile has; one whose `server` is no URL a client calls; one
-/// whose `output` is `loud`; one whose `credential` is one text, not a list; a file that is no
-/// TOML; `MUNUS_PROFILE` naming a file that is not there; and `MUNUS_SERVER` that is no URL. Then
-/// a profile whose `output` is `human`.
+/// whose `output` is `loud`; one whose `credential` is one text, not a list; one whose
+/// `credential_wait` is 0, and one whose is 601; a file that is no TOML; `MUNUS_PROFILE` naming a
+/// file that is not there; and `MUNUS_SERVER` that is no URL. Then a profile whose `output` is
+/// `human`.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_setting`, naming the file's path and its key, the file's path,
-///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and the value as it was set, or the kind it is;
+///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and the value as it was set, or the kind it is: for
+///   `credential`, its kind alone, `a text`;
 /// - the last answers in the readable form.
 #[test]
 fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<(), Failed> {
@@ -164,7 +171,7 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
     let file = folder.join("munus").join("profile.toml");
     let shown = file.to_string_lossy().into_owned();
     let missing = folder.join("nowhere.toml").to_string_lossy().into_owned();
-    let cases: [Strict<'_>; 7] = [
+    let cases: [Strict<'_>; 9] = [
         (
             "region = \"eu\"\n",
             vec![],
@@ -187,7 +194,19 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "credential = \"signer token\"\n",
             vec![],
             format!("{shown}: credential"),
-            "signer token".to_owned(),
+            "a text".to_owned(),
+        ),
+        (
+            "credential_wait = 0\n",
+            vec![],
+            format!("{shown}: credential_wait"),
+            "0".to_owned(),
+        ),
+        (
+            "credential_wait = 601\n",
+            vec![],
+            format!("{shown}: credential_wait"),
+            "601".to_owned(),
         ),
         ("server = \n", vec![], shown.clone(), String::new()),
         (
@@ -225,6 +244,50 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
     let settings = Settings::read(lookup);
     let answered = munus_cli::answer(&munus_cli::tree()?, &words, &settings, &SystemClock)?;
     assert_eq!(answered.form(), munus_cli::Form::Human);
+    std::fs::remove_dir_all(&folder)?;
+    Ok(())
+}
+
+/// A credential written in the profile by mistake, as `credential`, is never shown in the refusal
+/// of it, whatever its kind: the refusal names the key, and says the value's kind alone.
+///
+/// Scenario: in a folder of its own, named by `XDG_CONFIG_HOME`, `munus describe grant` under a
+/// profile whose `credential` is a text the run makes, as a credential would be written; then one
+/// whose `credential` is a list of that text and an empty word.
+///
+/// Expected behavior:
+/// - each is refused `invalid_setting`, naming the file's path and `credential`, its value `a text`
+///   and `a list`;
+/// - the text the run made is nowhere in either line.
+#[test]
+fn a_credential_written_in_the_profile_is_never_shown() -> Result<(), Failed> {
+    let folder = fresh("profile-unshown")?;
+    let home = folder.to_string_lossy().into_owned();
+    let shown = folder.join("munus").join("profile.toml");
+    let planted = format!("planted.{}.credential", std::process::id());
+    let written = [
+        (format!("credential = \"{planted}\"\n"), "a text"),
+        (format!("credential = [\"{planted}\", \"\"]\n"), "a list"),
+    ];
+
+    for (text, kind) in written {
+        profile(&folder, &text)?;
+        let refused = read_as_the_program(
+            &folder,
+            &[("XDG_CONFIG_HOME", home.as_str())],
+            &["describe", "grant"],
+        )?;
+
+        assert_eq!(refused["error"]["reason"], "invalid_setting", "{refused}");
+        let setting = format!("{}: credential", shown.to_string_lossy());
+        assert_eq!(
+            refused["error"]["details"]["setting"],
+            shortened(&setting),
+            "{refused}"
+        );
+        assert_eq!(refused["error"]["details"]["value"], kind, "{refused}");
+        assert!(!refused.to_string().contains(&planted), "{refused}");
+    }
     std::fs::remove_dir_all(&folder)?;
     Ok(())
 }

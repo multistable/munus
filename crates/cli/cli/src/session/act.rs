@@ -260,7 +260,8 @@ pub(crate) fn got(world: &World) -> Result<Got, Stopped> {
     let Some((source, _)) = profile.source() else {
         return Err(Stopped::Refused(Box::new(Refusal::no_credential())));
     };
-    credential::got(source, &|name| world.variable(name), world.fetched()).map_err(ungot)
+    let (wait, _) = profile.wait();
+    credential::got(source, wait, &|name| world.variable(name), world.fetched()).map_err(ungot)
 }
 
 /// Returns the credential got again in `world` for a call the server did not take `got` for

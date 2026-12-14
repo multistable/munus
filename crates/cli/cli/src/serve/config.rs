@@ -172,9 +172,10 @@ fn shown() -> Value {
                     "file": file,
                     "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
                     "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`, or the program of the profile's `credential` command; never the credential."),
+                    "credential_wait": held(json!({ "type": "integer", "minimum": 1, "maximum": 600 }), "The most seconds the profile's `credential` command runs before it is killed, with every program it started, and the line refused."),
                     "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
                 },
-                "required": ["file", "server", "credential", "output"],
+                "required": ["file", "server", "credential", "credential_wait", "output"],
                 "additionalProperties": false
             }
         },
@@ -209,7 +210,8 @@ fn showing(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Returns each value of `profile` with where it came from: where its file is looked for, the
-/// server, where the credential comes from, never the credential, and the form.
+/// server, where the credential comes from, never the credential, the most seconds its command
+/// runs, and the form.
 fn profiled(profile: &Profile) -> Value {
     let held = |value: Value, origin: Origin| json!({ "value": value, "source": origin.word() });
     let none = || held(Value::Null, Origin::Default);
@@ -233,7 +235,14 @@ fn profiled(profile: &Profile) -> Value {
         };
         held(json!(named), *origin)
     });
+    let (wait, waited) = profile.wait();
     let (form, origin) = profile.output().unwrap_or((Form::Json, Origin::Default));
     let output = held(json!(form.word()), origin);
-    json!({ "file": file, "server": server, "credential": credential, "output": output })
+    json!({
+        "file": file,
+        "server": server,
+        "credential": credential,
+        "credential_wait": held(json!(wait), waited),
+        "output": output
+    })
 }
