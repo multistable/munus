@@ -15,9 +15,10 @@
 //!
 //! A migration, planned or applied, is bounded by the place's timeout up to its rights check, that
 //! check included, as a server's start is: a server that hangs before then refuses it as the store
-//! unavailable. Past it, its one bound is on the wait for the lock: what it reads and makes after,
-//! a plan's reads among them, waits on the server as long as the server takes, since a change to
-//! a large store's tables takes as long as it takes, and a migration is run by hand.
+//! unavailable. Past it, it bounds only its wait for another migration's lock: a server that hangs
+//! then, at the lock's own statements, or in what it reads and makes after, a plan's reads among
+//! them, is waited for as long as it takes, since a change to a large store's tables takes as long
+//! as it takes, and a migration is run by hand.
 //! The store makes its own tables and nothing else: never a database, a schema, a role or an
 //! extension; and it never moves a store back to an older version.
 
