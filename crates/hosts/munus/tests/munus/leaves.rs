@@ -412,22 +412,35 @@ fn a_rule_by_another_than_the_owner_is_refused() {
 }
 
 /// The words of the first owner's command that a refusal's fix names, as the registry writes it,
-/// with `<role>` as `role`, `<principal>` as the refused start's `key`, `<data>` as the test's
-/// `data`, and the running munus's `port` after them, since the test's server is not at the
-/// default port.
-fn fix_s_command(refusal: &Value, (role, key): (&str, &str), port: &str) -> Vec<String> {
+/// with `<role>` as `role`, `<principal>` as the refused start's `key`, the option before
+/// `<admitted>` given once for each of `admitted`, the principals the test knows the role admits,
+/// `<data>` as the test's `data`, and the running munus's `port` after them, since the test's
+/// server is not at the default port.
+fn fix_s_command(
+    refusal: &Value,
+    (role, key): (&str, &str),
+    admitted: &[&str],
+    port: &str,
+) -> Vec<String> {
     let fix = refusal["fix"].as_str().unwrap();
     let line = (fix.split('`').skip(1).step_by(2))
         .find(|quoted| quoted.starts_with("munus rule "))
         .unwrap_or_else(|| panic!("no `munus rule` in the fix: {fix}"));
-    let mut words: Vec<String> = (line.split_whitespace().skip(1))
-        .map(|word| match word {
-            "<role>" => role.to_owned(),
-            "<principal>" => key.to_owned(),
-            "<data>" => "data".to_owned(),
-            other => other.to_owned(),
-        })
-        .collect();
+    let mut words: Vec<String> = Vec::new();
+    for word in line.split_whitespace().skip(1) {
+        match word {
+            "<role>" => words.push(role.to_owned()),
+            "<principal>" => words.push(key.to_owned()),
+            "<data>" => words.push("data".to_owned()),
+            "<admitted>" => {
+                let option = words.pop().unwrap_or_default();
+                for principal in admitted {
+                    words.extend([option.clone(), (*principal).to_owned()]);
+                }
+            }
+            other => words.push(other.to_owned()),
+        }
+    }
     words.extend(["--port".to_owned(), port.to_owned()]);
     words
 }
@@ -439,12 +452,15 @@ fn fix_s_command(refusal: &Value, (role, key): (&str, &str), port: &str) -> Vec<
 /// for her alone; `bo`'s start is refused `not_eligible`, and `cy`'s at `--role desk`
 /// `undeclared`. Each refusal's fix names the owner's `munus rule` line, the first it quotes: run
 /// with `<role>` filled (`agent`, then `desk`), `<principal>` as the refused start's key (`bo`, in
-/// `not_eligible`'s), `<data>` as `data` and the running munus's port; then each start again.
+/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), `<data>` as
+/// `data` and the running munus's port; then each start again, and `ana`'s again.
 ///
 /// Expected behavior:
 /// - `bo`'s first start is refused `not_eligible` and `cy`'s `undeclared`;
 /// - each fix's command prints its receipt;
-/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`.
+/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`;
+/// - `ana`'s start after the fix takes `agent/ana`: following the fix shuts out no principal the
+///   role admitted.
 #[test]
 fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let place = Place::made("fixes");
@@ -459,22 +475,24 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let first = start("ana", "agent");
 
     let mut outcomes = Vec::new();
-    for (key, role, reason) in [
-        ("bo", "agent", "not_eligible"),
-        ("cy", "desk", "undeclared"),
+    for (key, role, reason, admitted) in [
+        ("bo", "agent", "not_eligible", &["ana"][..]),
+        ("cy", "desk", "undeclared", &[]),
     ] {
         let refused = start(key, role);
         assert_eq!(refused["error"]["reason"], reason, "{refused}");
-        let command = fix_s_command(&refused, (role, key), &port);
+        let command = fix_s_command(&refused, (role, key), admitted, &port);
         let words: Vec<&str> = command.iter().map(String::as_str).collect();
         let ruled = leaf(&place, "setup", &words);
         let admitted = start(key, role);
         outcomes.push((ruled, admitted));
     }
+    let declarer = start("ana", "agent");
 
     assert_eq!(first["ok"], true, "{first}");
     for ((ruled, admitted), seat) in outcomes.iter().zip(["agent/bo", "desk/cy"]) {
         assert_eq!(ruled["ok"], true, "{ruled}");
         assert_eq!(admitted["result"]["register"]["seat"], seat, "{admitted}");
     }
+    assert_eq!(declarer["result"]["register"]["seat"], "agent/ana", "{declarer}");
 }

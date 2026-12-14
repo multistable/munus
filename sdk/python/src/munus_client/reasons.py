@@ -319,7 +319,7 @@ REASONS: dict[str, Reason] = {
         "not_eligible",
         "refused",
         "The role does not admit the principal that would take its seat.",
-        "Give the act up, and tell the person who runs munus; the space's owner names this principal in the role's `eligible` list, beside the others, `munus rule <role> --data <data> --eligible <principal> --scope key`, or states `any`, opening the role.",
+        "Give the act up, and tell the person who runs munus; the space's owner names everyone the role admits, an implicit declarer included, and this one: `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any`.",
         (),
     ),
     "undeclared": Reason(
