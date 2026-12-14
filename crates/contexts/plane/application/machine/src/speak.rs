@@ -25,9 +25,11 @@
 //! wait, which write nothing, are in `speak/reads.rs`.
 //!
 //! What a driving adapter asks of a machine, each of these in the wire's words alone, is [`Speak`],
-//! in `speak/asks.rs`, which every machine speaks.
+//! in `speak/asks.rs`, which every machine speaks. The roles a server's settings declare are made
+//! to stand by the owner's own `rule`s, as the wire carries them, in `speak/charter.rs`.
 
 mod asks;
+mod charter;
 mod forms;
 mod reads;
 mod signals;
@@ -35,6 +37,7 @@ mod signals;
 mod tests;
 
 pub use asks::Speak;
+pub use charter::{Admits, Change, Changed, Charted, Said, failure};
 pub use signals::Heard;
 
 use std::collections::BTreeMap;
@@ -59,7 +62,8 @@ pub enum Acted {
     /// is answered as it was recorded: its receipt.
     Receipt(Receipt),
     /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
-    /// refused, by its name in §6.7, where one did.
+    /// refused, by its name in §6.7, where one did; or the host's settings did, `chartered`, a
+    /// `rule` of a role they declare, by no guard.
     Refused {
         /// The refusal.
         refusal: Refusal,
@@ -171,6 +175,13 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
         Admission::Landed { verdict, .. } | Admission::Retried { verdict } => {
             receipt(act, made, verdict.receipt.as_ref()).map(Acted::Receipt)
         }
+        Admission::Chartered { role } => Ok(Acted::Refused {
+            refusal: Refusal::chartered(
+                &Text::new(&role.0)
+                    .map_err(|error| Failed::Fault(format!("a role `{}`: {error}", role.0)))?,
+            ),
+            rule: None,
+        }),
         Admission::Refused { verdict, .. } => match verdict.act {
             Err(refusal) => refused(&refusal),
             Ok(entry) => Err(Failed::Fault(format!(

@@ -2,7 +2,8 @@
 //! What serves a start of `serve`, composed: the embedded store and its anchor, in memory or in
 //! the data directory ([`kept`]), or the store on Postgres beside an anchor in a directory
 //! ([`postgres`]), which `munus migrate` makes or moves forward; the store's clock, the system's or the held one ([`clock`]);
-//! one machine for the one space, made where it is new; the seam that nudges the space's follower
+//! one machine for the one space, made where it is new, the roles its settings declare made to stand
+//! in it as its owner ([`charter`]); the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
 //! call's, said once and then counted while it repeats ([`repeats`]); the identity seam the
@@ -16,6 +17,7 @@
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
 //! is the crate's that owns it; this module only joins them.
 
+mod charter;
 mod clock;
 mod kept;
 mod loops;
@@ -199,7 +201,9 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
 }
 
 /// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
-/// then gives back the data directory's lock where it holds one; starts the follower and the
+/// and the roles of its charter stand in it, telling the log what came of them, then gives back
+/// the data directory's lock where it holds one, so that a start on the same directory reads them
+/// as they stand; starts the follower and the
 /// courier's loop; and listens on the start's address, bound by `bind`, all on `runtime`; the clock
 /// held where `held` is one, which starts at the store's own time, and refused on the system's
 /// clock where the store keeps a time ahead of it.
@@ -217,9 +221,11 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Principal(Name(start.owner().to_owned())),
     );
     let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let chartering = (start.charter().names().into_iter()).map(Name).collect();
     let machine = Machine::new(store, anchor, setting)
         .nudging(seam.clone())
-        .ringing(door.clone());
+        .ringing(door.clone())
+        .chartering(chartering);
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -232,14 +238,12 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         }
         None => {}
     }
-    runtime
-        .block_on(machine.make())
-        .map_err(|failed| match &failed {
-            Failed::Store(error) => unmade(error),
-            Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => {
-                unserved(Unstarted::Unmade)
-            }
-        })?;
+    let failed = |failed: Failed| match &failed {
+        Failed::Store(error) => unmade(error),
+        Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
+    };
+    runtime.block_on(machine.make()).map_err(failed)?;
+    let charted = charter::applied(&runtime, &machine, start.charter())?;
     drop(lock);
     let listener =
         bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
@@ -261,6 +265,9 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     };
     let machine = Arc::new(machine);
     let space = start.space().to_owned();
+    for event in &charted {
+        log.event(event)?;
+    }
     let repeats = Arc::new(Repeats::new(log));
     loops::spawn(
         &runtime,

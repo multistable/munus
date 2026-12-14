@@ -4,13 +4,14 @@
 //! and of those `munus migrate` shares with it, of the store's database.
 //!
 //! Each but the settings', `store_untrusted`, `schema_unmigrated`, `schema_locked`,
-//! `database_refused` and `anchor_unmatched` declares no key: what the start met is the program's
-//! note to say, in its own words, and each fix is the one change that clears every case of its
-//! reason. A refused setting declares which, where its value came from and the change it needs,
+//! `database_refused`, `anchor_unmatched` and `charter_refused` declares no key: what the start
+//! met is the program's note to say, in its own words, and each fix is the one change that clears
+//! every case of its reason. A refused setting declares which, where its value came from and the change it needs,
 //! since each setting has a change of its own; a store that is not trusted, or whose database
 //! refuses, declares what the store found, since its causes need each its own change; an
 //! unmigrated schema declares the version it holds and the one read; a locked one, the schema and
-//! how long the migration waited for its lock.
+//! how long the migration waited for its lock; a charter that could not stand, the role and what
+//! kept it from standing.
 
 use crate::{Reason, Refusal, Text};
 
@@ -191,5 +192,24 @@ impl Refusal {
     #[must_use]
     pub fn anchor_unmatched(space: &Text, data: &Text) -> Self {
         Self::new(Reason::AnchorUnmatched, &[space, data])
+    }
+
+    /// Returns the refusal of a start whose `charter.roles` declares a role that could not be
+    /// made to stand as the charter says; it declares `role`, and `cause`, what kept it from
+    /// standing, in words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::charter_refused(&Text::new("agent")?, &Text::new("built_in")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["role"], "agent");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn charter_refused(role: &Text, cause: &Text) -> Self {
+        Self::new(Reason::CharterRefused, &[role, cause])
     }
 }

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A role named `owner`, the scope's built-in role, which no rule declares.
+charter:
+  roles:
+    - name: owner
+      match: exact
+      lease: none
+      scope: key
+      eligible: any

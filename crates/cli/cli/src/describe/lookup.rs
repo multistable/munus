@@ -284,6 +284,7 @@ mod tests {
             "not_eligible",
             "undeclared",
             "no_power",
+            "chartered",
             "superseded",
             "rate",
             "burst",
@@ -328,11 +329,12 @@ mod tests {
     /// - `describe` is described as a leaf;
     /// - `timed_out` is described as a reason, and its one next action is
     ///   `munus describe code transient`;
-    /// - `refused` is described as a code, and its next actions describe its 44 reasons, in the
+    /// - `refused` is described as a code, and its next actions describe its 45 reasons, in the
     ///   registry's order: `id_conflict`, `pair`, `turn_ended`, `repeat`, `not_holder`,
     ///   `not_custodian`, `not_owed`, `no_such_turn`, `not_held`, `fetch_unnamed`, `built_in`,
-    ///   `closed`, `not_eligible`, `undeclared`, `no_power`, `superseded`, then the guards' and the
-    ///   other refusals of an act the kernel gives, from `rate` to `undeclared_meter`;
+    ///   `closed`, `not_eligible`, `undeclared`, `no_power`, `chartered`, `superseded`, then the
+    ///   guards' and the other refusals of an act the kernel gives, from `rate` to
+    ///   `undeclared_meter`;
     /// - `grant` is described as a word, with no next action;
     /// - no name is answered with the tree.
     #[test]

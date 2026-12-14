@@ -3,10 +3,11 @@
 //! server in production on the store it made, over TLS to a server of the tests' own in front of
 //! the tests' Postgres; and each refusal of a start on Postgres, printed as its one line: a schema
 //! not migrated, a server it cannot trust, and a user that lacks its rights; a server that stops
-//! answering, and a migration refused on another's lock (`stalled`); and a runtime's path through
-//! it, end to end (`journey`). Each test makes a schema of its own, which the store never
-//! makes.
+//! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
+//! it, end to end (`journey`); and two starts at once with one charter (`charter`). Each test
+//! makes a schema of its own, which the store never makes.
 
+mod charter;
 mod gate;
 mod journey;
 mod relay;

@@ -1,6 +1,6 @@
 # The chart
 
-`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start.
+`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start, but a role that `charter.roles` names twice, which no schema tells and the server refuses at its start.
 
 ```sh
 helm install munus charts/munus --namespace munus -f values.yaml
@@ -19,6 +19,7 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | `identity.issuers` | The issuers whose tokens let a call in, as [the settings](settings.md) read `identity.issuers`: at least one. |
 | `doors.allow` | The addresses that are not public which a door's bell may reach. |
 | `doors.token.audience` | The audience of [the doors' token](#the-doors-token), the pod's own, which each bell carries as `authorization: Bearer`. Required: a door that checks its caller refuses a bell without it. |
+| `charter.roles` | The roles the owner declares through the settings, as [the settings](settings.md) read `charter.roles`: each `name`, `match`, `lease`, `scope` and `eligible`. The server makes each stand at every start, before it listens, and refuses any other `rule` of them; a role left out stays as it stands. None by default. A change restarts the pod, which applies it. |
 | `store.kind` | `directory`, the embedded store on the pod's volume, or `postgres`. |
 | `store.volume.size`, `.storageClassName`, `.existingClaim` | The volume at `/data`: the store, or beside a store on Postgres its anchor. The chart's claim is kept when the release is uninstalled. |
 | `store.postgres.url`, `.migrateUrl`, `.schema`, `.pool`, `.timeout` | A store on Postgres: its address, the database's own address for a migration where `url` goes through a pooler, and the store's settings. Both addresses are written into the ConfigMap, so the schema refuses a password in either: in its user's part, which the server reads up to the last `@` before the path, so an address holds one `@` there; as `password=` in its query in any case, or under a key written in percent-encoding, which the server decodes. |

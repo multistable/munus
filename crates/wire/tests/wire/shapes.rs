@@ -365,6 +365,32 @@ fn what_an_act_is_made_as_is_a_closed_choice_of_a_seat_or_the_owner() {
     assert!(plane.is_some_and(|breaks| !breaks.is_empty()));
 }
 
+/// No act the wire reads has an id beginning `charter:`, the server's own, so that the plane can
+/// trust a `rule` made under one to be its start's.
+///
+/// Scenario: the owner's `rule` of `agent` under the id `charter:a`, under `Charter:a`, and under
+/// `own-charter:a`; and an `attend` under `charter:`.
+///
+/// Expected behavior:
+/// - the first and the last are refused, in words that name `charter:`;
+/// - the second and the third are read.
+#[test]
+fn no_act_the_wire_reads_has_an_id_beginning_as_a_charter_s() {
+    let line = |id: &str, act: &str| {
+        format!(r#"{{"id":"{id}","act":"{act}","as":"owner","declared":["agent"]}}"#)
+    };
+    let read = |id: &str, act: &str| serde_json::from_str::<Act>(&line(id, act));
+
+    let refused = [read("charter:a", "rule"), read("charter:", "attend")];
+    let taken = [read("Charter:a", "rule"), read("own-charter:a", "rule")];
+
+    for refused in refused {
+        let words = refused.unwrap_err().to_string();
+        assert!(words.contains("`charter:`"), "{words}");
+    }
+    assert!(taken.iter().all(Result::is_ok), "{taken:?}");
+}
+
 /// Each member of each sum of the kernel's words is spelt as a name, and read back as itself.
 ///
 /// Scenario: every member of `ActName`, `ActOutcome`, `FactKind`,

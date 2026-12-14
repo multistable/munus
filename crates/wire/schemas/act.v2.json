@@ -4,7 +4,7 @@
     "id": {
       "type": "string",
       "minLength": 1,
-      "description": "The id its author's client made before it sent the act, scoped to its author (§9, clause 3)."
+      "description": "The id its author's client made before it sent the act, scoped to its author (§9, clause 3); never one beginning `charter:`, the server's own."
     },
     "act": {
       "$ref": "#/$defs/OpenActName",

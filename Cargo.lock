@@ -1332,6 +1332,7 @@ dependencies = [
  "munus-client",
  "munus-postgres-address",
  "munus-wire",
+ "serde",
  "serde_json",
  "toml",
  "url",

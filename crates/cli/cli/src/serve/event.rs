@@ -48,6 +48,12 @@ const ISSUED: &str = "named by an issuer's token: oidc";
 pub enum Event {
     /// The server listens, and says where and how: `server.ready`.
     Ready(Ready),
+    /// A role of the start's charter that its store lacked or held otherwise, which the start's
+    /// `rule`, as the space's owner, made stand before it listened: `charter.applied`.
+    CharterApplied(Applied),
+    /// A role the store holds that the start's charter leaves out, kept as it stands, by its name:
+    /// `charter.extra`.
+    CharterExtra(String),
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
     CourierFailed(Failed),
@@ -74,8 +80,10 @@ pub enum Event {
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 9] = [
+    pub const NAMES: [&'static str; 11] = [
         "server.ready",
+        "charter.applied",
+        "charter.extra",
         "courier.failed",
         "courier.held",
         "follower.failed",
@@ -91,6 +99,8 @@ impl Event {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Ready(_) => "server.ready",
+            Self::CharterApplied(_) => "charter.applied",
+            Self::CharterExtra(_) => "charter.extra",
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
@@ -109,6 +119,14 @@ impl Event {
         value.insert("event".to_owned(), json!(self.name()));
         match self {
             Self::Ready(ready) => ready.fields(&mut value),
+            Self::CharterApplied(applied) => {
+                value.insert("role".to_owned(), json!(applied.role));
+                value.insert("change".to_owned(), json!(applied.change.name()));
+                value.insert("id".to_owned(), json!(applied.id));
+            }
+            Self::CharterExtra(role) => {
+                value.insert("role".to_owned(), json!(role));
+            }
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
             | Self::FollowerFailed(failed)
@@ -207,6 +225,58 @@ impl Ready {
         };
         value.insert("identity".to_owned(), json!(identity));
         start.identity().written(value);
+        if !start.charter().is_empty() {
+            value.insert("charter".to_owned(), json!(start.charter().digest()));
+        }
+    }
+}
+
+/// A role of the start's charter that its `rule` made stand, as `charter.applied` says it: the
+/// role, whether it was declared or amended, and the id of its `rule`, which carries the charter's
+/// digest and the revision the start read.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::{Applied, Change, Event};
+///
+/// let id = format!("charter:{}:agent:4", "0".repeat(64));
+/// let applied = Applied { role: "agent".to_owned(), change: Change::Amended, id };
+/// assert_eq!(Event::CharterApplied(applied).value()["change"], "amended");
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Applied {
+    /// The role.
+    pub role: String,
+    /// Whether the store lacked it or held it otherwise.
+    pub change: Change,
+    /// The id of its `rule`.
+    pub id: String,
+}
+
+/// What a start's `rule` did to a role of its charter.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(munus_cli::serve::Change::Declared.name(), "declared");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// The store held no role of its name, and the `rule` declared it.
+    Declared,
+    /// The store held it otherwise than the charter says, and the `rule` amended it.
+    Amended,
+}
+
+impl Change {
+    /// Returns the change's name, as `charter.applied` says it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Declared => "declared",
+            Self::Amended => "amended",
+        }
     }
 }
 
@@ -299,7 +369,7 @@ impl Why {
 mod tests {
     use serde_json::{Map, json};
 
-    use super::{Event, Failed, Failure, Ready, Why};
+    use super::{Applied, Change, Event, Failed, Failure, Ready, Why};
     use crate::serve::{Serve, Token};
 
     /// Returns a failure of `kind` in `space`, with the note `note`, said for the first time.
@@ -315,21 +385,28 @@ mod tests {
     /// Each event's name is its own and in the one list, in the order of the sum.
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
-    /// start of a line with no option and a token that the test gives, a courier's failure, what
+    /// start of a line with no option and a token that the test gives, a role of the charter
+    /// declared, a role the charter leaves out, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, lines the log dropped, and a stop.
     ///
     /// Expected behavior:
     /// - their names are `Event::NAMES`, in order;
-    /// - `Event::NAMES` is, asserted whole, `server.ready`, `courier.failed`, `courier.held`,
-    ///   `follower.failed`, `bell.refused`, `wake.refused`, `call.failed`, `log.dropped` and
-    ///   `server.stopped`, none twice.
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
+    ///   `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
+    ///   `call.failed`, `log.dropped` and `server.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
         let each = [
             Event::Ready(Ready::new(&serve, 7117)),
+            Event::CharterApplied(Applied {
+                role: "agent".to_owned(),
+                change: Change::Declared,
+                id: format!("charter:{}:agent:1", "0".repeat(64)),
+            }),
+            Event::CharterExtra("runner".to_owned()),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
@@ -345,6 +422,8 @@ mod tests {
             Event::NAMES,
             [
                 "server.ready",
+                "charter.applied",
+                "charter.extra",
                 "courier.failed",
                 "courier.held",
                 "follower.failed",
