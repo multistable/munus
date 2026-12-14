@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The leaf `register`: a session's start at its key. It reads the server's token
-//! from its data directory, takes the seat `<role>/<key>` in its own name as the principal
-//! `<key>` under a new act's id, which starts the registration anew and fences any earlier one at
+//! The leaf `register`: a session's start at its key. It reaches a development server by its
+//! `--data`, whose token it reads from that data directory, and takes the seat `<role>/<key>` in
+//! its own name as the principal `<key>`; or a served munus by its URL, `--server`, else
+//! `MUNUS_SERVER`, else the profile's `server`, with the profile's credential, which names the
+//! principal it takes the seat as. It takes it under a new act's id, which starts the registration anew and fences any earlier one at
 //! the key (`spec:276`), or, with `--incarnation`, joins the live one as a replica does; and writes
 //! the session's file: a new turn nonce, no turn named or open,
 //! and the acts an earlier session at the key left unsure, kept for the next start to settle. A
@@ -14,13 +16,14 @@ use std::path::{Path as FilePath, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text};
 
-use super::act::{keep, kept_first};
-use super::file::{Session, Sessions, state_directory};
+use super::act::{self, Credential, keep, kept_first};
+use super::file::{Reach, Session, Sessions, state_directory};
 use super::kept::says;
 use super::key::{KEY_LONGEST, Origin, key, worktree};
 use super::{Stopped, ran};
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{nonce, options_alone};
+use crate::profile::{self, Profile};
 use crate::serve::{FILE, PORT, SPACE, Token};
 use crate::{Command, Error, Ran, Tree, World, act_id};
 
@@ -30,10 +33,15 @@ const PATH: &str = "register";
 /// The role whose seat a session takes where the line names none.
 const ROLE: &str = "agent";
 
-/// The reasons that only a running server relays, a lost answer gives, or a worktree's name
-/// gives, which no line that `cli::run` runs in the census's one world can provoke: the plane's
-/// refusals of the take, an answer lost, and a key at which no session can be kept.
-const UNPROVOKED: [Reason; 8] = [
+/// The leaf's template.
+const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--incarnation <incarnation>] [--port <port>] [--space <space>]";
+
+/// The reasons that only a running server relays, a lost answer gives, a worktree's name or a
+/// profile's credential gives, which no line that `cli::run` runs in the census's one world, which
+/// holds a credential, can provoke: the plane's refusals of the take, an answer lost, a key at
+/// which no session can be kept, and a credential none names, the command could not get or the
+/// server did not take.
+const UNPROVOKED: [Reason; 11] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
@@ -42,6 +50,9 @@ const UNPROVOKED: [Reason; 8] = [
     Reason::Unauthenticated,
     Reason::Unsure,
     Reason::KeyUnusable,
+    Reason::NoCredential,
+    Reason::CredentialUnusable,
+    Reason::CredentialRefused,
 ];
 
 /// The longest a start's take takes, in seconds: the client's deadline and its answer's.
@@ -59,11 +70,9 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.",
+            "Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.",
         )?,
-        Text::new(
-            "munus register --data <data> [--key <key>] [--role <role>] [--incarnation <incarnation>] [--port <port>] [--space <space>]",
-        )?,
+        Text::new(TEMPLATE)?,
         Effect::Act,
         TIMEOUT,
     );
@@ -73,6 +82,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus register --data data",
         "munus register --data data --key bo --role agent --port 7117 --space dev",
         "munus register --data data --key cases --role review --incarnation 1",
+        "munus register --server http://127.0.0.1:7117 --key bo",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -83,17 +93,20 @@ pub(crate) fn command() -> Result<Command, Error> {
             Reason::UnknownOption,
             "munus register --data data --host 0.0.0.0",
         ),
-        (Reason::MissingOption, "munus register"),
+        (Reason::NoServer, "munus register"),
         (
             Reason::InvalidValue,
             "munus register --data data --port 65536",
         ),
-        (Reason::InvalidUsage, "munus register --data data seat"),
+        (
+            Reason::InvalidUsage,
+            "munus register --data data --server http://127.0.0.1:1",
+        ),
     ];
     Command::listing_unprovoked(leaf, options_alone, run, &refusing, &UNPROVOKED)
 }
 
-/// Returns the schema of the leaf's options: `--data` required, each other with its default.
+/// Returns the schema of the leaf's options, each with its default where it has one.
 fn parameters() -> Value {
     let mut schema = json!({
         "type": "object",
@@ -118,7 +131,6 @@ fn parameters() -> Value {
                 "maximum": u64::MAX
             }
         },
-        "required": ["data"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
@@ -128,18 +140,24 @@ fn parameters() -> Value {
 }
 
 /// Returns the schemas of the options by which a leaf reaches a running server as a start does:
-/// `--data`, its data directory, whose token each call reads, and `--port` and `--space`, each
-/// with its default.
+/// `--data`, a development server's data directory, whose token each call reads, with `--port`;
+/// or `--server`, a served munus's URL; and `--space`, with its default.
 pub(super) fn reaching() -> Map<String, Value> {
     let options = json!({
         "data": {
-            "description": "The data directory of the `munus serve` it calls, whose token each call reads; never the token itself.",
+            "description": "The data directory of a development server, a `munus serve` on this machine, whose token each call reads; never the token itself. Not with `--server`.",
             "type": "string",
             "minLength": 1,
             "maxLength": DIRECTORY
         },
+        "server": {
+            "description": "The URL of a served munus, `http://<host>:<port>`, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": ARGUMENT
+        },
         "port": {
-            "description": "The server's port on `127.0.0.1`.",
+            "description": "A development server's port on `127.0.0.1`, with `--data`.",
             "type": "integer",
             "minimum": 1,
             "maximum": u16::MAX,
@@ -166,12 +184,15 @@ fn result() -> Value {
                 "properties": {
                     "key": { "type": "string" },
                     "seat": { "type": "string" },
-                    "principal": { "type": "string" },
+                    "principal": {
+                        "description": "The principal it states, its key, at a development server; none at a served munus, whose credential names it.",
+                        "type": "string"
+                    },
                     "hold": { "type": "string" },
                     "server": { "type": "string" },
                     "space": { "type": "string" }
                 },
-                "required": ["key", "seat", "principal", "hold", "server", "space"],
+                "required": ["key", "seat", "hold", "server", "space"],
                 "additionalProperties": false
             }
         },
@@ -195,51 +216,102 @@ pub(super) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a 
     args.get(name).and_then(Value::as_str).unwrap_or(default)
 }
 
-/// A running server that a leaf reaches by its line's `--data`, `--port` and `--space`, as a start
-/// does: its URL, its space, its data directory, the sessions of the world's state directory, and
-/// the token, read at this call.
+/// A running server that a leaf reaches as a start does: a development server by its line's
+/// `--data` and `--port`, or a served munus by its URL; its space, the sessions of the world's
+/// state directory, and what lets its calls in.
 pub(super) struct Reached {
-    /// The server's URL, `http://127.0.0.1:<port>`.
+    /// The server's URL: `http://127.0.0.1:<port>` for a development server.
     pub server: String,
     /// The space it serves.
     pub space: String,
-    /// Its data directory.
-    pub data: PathBuf,
+    /// A development server's data directory; none for a served munus.
+    pub data: Option<PathBuf>,
     /// The sessions of the world's state directory.
     pub sessions: Sessions,
-    /// Its token.
-    pub token: Token,
+    /// What lets its calls in: a development server's token, read at this call, or the profile's
+    /// credential.
+    pub credential: Credential,
 }
 
 impl Reached {
-    /// Returns the server `args` name in `world`, its token read from its data directory.
+    /// Returns the server `args` name in `world`: a development server by `--data`, its token read
+    /// from its data directory; else a served munus by `--server`, `MUNUS_SERVER` or the profile's
+    /// `server`, with the profile's credential. `usage` is the leaf's template.
     ///
     /// # Errors
     ///
-    /// [`Stopped::Refused`] with `token_unreadable`, its path, where the token is missing or
-    /// unreadable to this user; [`Error::Session`] where the state directory is none or cannot
-    /// be made.
-    pub(super) fn by(world: &World, args: &Map<String, Value>) -> Result<Self, Stopped> {
+    /// [`Stopped::Refused`] with `invalid_usage` where `--server` is given with `--data` or
+    /// `--port`; `token_unreadable`, its path, where a development server's token is missing or
+    /// unreadable to this user; `invalid_setting` where `--server` or the profile is not
+    /// understood; `no_server` where none is named; and the refusals of [`act::got`].
+    /// [`Error::Session`] where the state directory is none or cannot be made.
+    pub(super) fn by(
+        world: &World,
+        args: &Map<String, Value>,
+        usage: &str,
+    ) -> Result<Self, Stopped> {
+        let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
+        let space = option(args, "space", SPACE).to_owned();
+        let named = args.get("server").and_then(Value::as_str);
+        let Some(data) = args.get("data").and_then(Value::as_str) else {
+            if args.contains_key("port") && named.is_some() {
+                return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(
+                    &Text::new(usage)?,
+                ))));
+            }
+            return Self::served(world, named, sessions, space);
+        };
+        if named.is_some() {
+            return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(
+                &Text::new(usage)?,
+            ))));
+        }
         let port = args
             .get("port")
             .and_then(Value::as_u64)
             .unwrap_or(u64::from(PORT));
-        let data = world.resolved(FilePath::new(option(args, "data", "")));
-        let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
+        let data = world.resolved(FilePath::new(data));
         let Some(token) = Token::read_kept(&data, sessions.owner()?) else {
             let path = Text::new(&crate::bound::cut(&data.join(FILE).to_string_lossy()))?;
             return Err(Stopped::Refused(Box::new(Refusal::token_unreadable(&path))));
         };
         Ok(Self {
             server: format!("http://127.0.0.1:{port}"),
-            space: option(args, "space", SPACE).to_owned(),
-            data,
+            space,
+            data: Some(data),
             sessions,
-            token,
+            credential: Credential::Kept(token),
         })
     }
 
-    /// Returns a file at `key` for this server, calling as `principal` at `seat`, holding no hold,
+    /// Returns the served munus that `named`, the line's `--server`, else `MUNUS_SERVER`, else
+    /// the profile's `server` names, with the profile's credential.
+    fn served(
+        world: &World,
+        named: Option<&str>,
+        sessions: Sessions,
+        space: String,
+    ) -> Result<Self, Stopped> {
+        let server = if let Some(url) = named {
+            profile::served("--server", url).map_err(act::unread)?
+        } else {
+            let profile = Profile::read(&|name| world.variable(name)).map_err(act::unread)?;
+            let (server, _) = (profile.server())
+                .ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_server())))?;
+            server.clone()
+        };
+        let credential = Credential::Got(act::got(world)?);
+        Ok(Self {
+            server: server.to_string(),
+            space,
+            data: None,
+            sessions,
+            credential,
+        })
+    }
+
+    /// Returns a file at `key` for this server, calling as `principal` at `seat` where it is a
+    /// development server, and as its credential's principal where it is served, holding no hold,
     /// no turn and no act, its turns named by `nonce`, in `worktree`, under the `MUNUS_SESSION`
     /// that `world` sets, where it sets one.
     pub(super) fn file(
@@ -249,12 +321,18 @@ impl Reached {
         worktree: Option<PathBuf>,
         nonce: String,
     ) -> Session {
+        let reach = match &self.data {
+            Some(data) => Reach::Local {
+                data: data.clone(),
+                principal: principal.to_owned(),
+            },
+            None => Reach::Served,
+        };
         Session {
             key: key.to_owned(),
             server: self.server.clone(),
             space: self.space.clone(),
-            data: self.data.clone(),
-            principal: principal.to_owned(),
+            reach,
             seat: seat.to_owned(),
             hold: None,
             worktree,
@@ -281,7 +359,7 @@ impl Reached {
 fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let key = key(world, args.get("key").and_then(Value::as_str))?;
     let role = option(args, "role", ROLE);
-    let reached = Reached::by(world, args)?;
+    let reached = Reached::by(world, args, TEMPLATE)?;
     let seat = format!("{role}/{}", key.text.as_str());
     let at = match &key.origin {
         Origin::Worktree(path) => Some(path.clone()),
@@ -290,11 +368,13 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
     let name = key.text.as_str();
     let start = reached.file(world, (name, name, &seat), at, nonce(world.random())?);
     let Reached {
-        sessions, token, ..
+        sessions,
+        credential,
+        ..
     } = reached;
     let (receipt, kept) = kept_first(
         world,
-        (&sessions, &key, &token),
+        (&sessions, &key, &credential),
         says(PATH, args),
         |found| Ok(found.unwrap_or_else(|| start.clone())),
         |says| {
@@ -316,12 +396,18 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         .and_then(Session::read)
         .unwrap_or(start);
     let hold = receipt.opened.first().ok_or(Error::Plane)?.fact.as_str();
-    Ok(json!({ "register": {
-        "key": begun.key,
-        "seat": begun.seat,
-        "principal": begun.principal,
-        "hold": hold,
-        "server": begun.server,
-        "space": begun.space,
-    }}))
+    let principal = begun
+        .principal()
+        .map(|principal| ("principal", json!(principal)));
+    let shown: Map<String, Value> = [("key", json!(begun.key)), ("seat", json!(begun.seat))]
+        .into_iter()
+        .chain(principal)
+        .chain([
+            ("hold", json!(hold)),
+            ("server", json!(begun.server)),
+            ("space", json!(begun.space)),
+        ])
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    Ok(json!({ "register": shown }))
 }

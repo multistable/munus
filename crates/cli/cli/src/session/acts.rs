@@ -23,22 +23,28 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
 };
 
 /// The reasons that only a session's world gives, which no line of a leaf with no `--key`
-/// provokes in the census's one world: no session at the key, its token unreadable, and a key
-/// that the worktree's name gives at which no session can be kept. The session's tests give each.
-pub(crate) const WORLDLY: [Reason; 3] = [
+/// provokes in the census's one world: no session at the key, its token unreadable, a key that
+/// the worktree's name gives at which no session can be kept, and a served session's credential
+/// that the profile does not name or that the command could not get. The session's tests give
+/// each.
+pub(crate) const WORLDLY: [Reason; 5] = [
     Reason::NoSession,
     Reason::TokenUnreadable,
     Reason::KeyUnusable,
+    Reason::NoCredential,
+    Reason::CredentialUnusable,
 ];
 
 /// The reasons that only a running server relays about any act, which no line that `cli::run`
-/// runs can provoke.
-pub(crate) const RELAYED: [Reason; 5] = [
+/// runs can provoke: among them a credential it did not take, a development server's token or a
+/// served munus's credential got again.
+pub(crate) const RELAYED: [Reason; 6] = [
     Reason::IdConflict,
     Reason::NotHolder,
     Reason::Unauthenticated,
     Reason::UnknownSpace,
     Reason::NotBuilt,
+    Reason::CredentialRefused,
 ];
 
 /// One act's leaf, as declared: its path, summary and template, the word its one positional

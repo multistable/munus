@@ -106,17 +106,19 @@ fn a_retry_is_withheld_from_a_client_of_another_server_or_another_principal() {
     assert_eq!((first.rest().len(), second.rest().len()), (1, 0));
 }
 
-/// A text that does not hold one act, its server and its principal is no retry.
+/// A text that does not hold one act and its server is no retry; one without a principal is the
+/// retry of a client that stated none.
 ///
-/// Scenario: the text of a retry of the act `a1`, changed once in each way: without its principal;
-/// without its server; with a server that is an address and no URL; with a body that is not an
-/// act; and with the id `a2` beside the act `a1`.
+/// Scenario: the text of a retry of the act `a1`, changed once in each way: without its server;
+/// with a server that is an address and no URL; with a body that is not an act; and with the id
+/// `a2` beside the act `a1`. Then the text without its principal.
 ///
 /// Expected behavior:
-/// - each is refused, saying what is missing, that the server is no URL the client calls, what
-///   the wire says of the body, or that the two ids differ.
+/// - each change is refused, saying what is missing, that the server is no URL the client calls,
+///   what the wire says of the body, or that the two ids differ;
+/// - the text without its principal is a retry that names none.
 #[test]
-fn a_text_that_does_not_hold_one_act_its_server_and_its_principal_is_no_retry() {
+fn a_text_that_does_not_hold_one_act_and_its_server_is_no_retry() {
     let body = written(&act());
     let whole = json!({"server": "http://127.0.0.1:7117", "principal": "ana", "space": "dev", "id": "a1", "body": body});
     let without = |field: &str| {
@@ -131,7 +133,6 @@ fn a_text_that_does_not_hold_one_act_its_server_and_its_principal_is_no_retry() 
     };
     let not_an_act = serde_json::from_str::<Act>("{}").unwrap_err();
     let cases = [
-        (without("principal"), "missing field `principal`".to_owned()),
         (without("server"), "missing field `server`".to_owned()),
         (with("server", "127.0.0.1:7117"), Uncallable.to_string()),
         (
@@ -145,6 +146,8 @@ fn a_text_that_does_not_hold_one_act_its_server_and_its_principal_is_no_retry() 
     ];
 
     assert!(serde_json::from_value::<Retry>(whole.clone()).is_ok());
+    let unstated = serde_json::from_value::<Retry>(without("principal")).unwrap();
+    assert_eq!(unstated.principal(), None);
     for (text, said) in cases {
         let refused = serde_json::from_value::<Retry>(text).unwrap_err();
         assert_eq!(refused.to_string(), said);
@@ -275,7 +278,7 @@ fn a_retry_kept_before_an_act_is_sent_is_the_one_its_failure_hands_back() {
         let server = Scripted::start(vec![Step::Drop]);
         let kept = Retry::of(
             &Server::from(server.address()),
-            &principal(),
+            Some(&principal()),
             &space(),
             &act,
         )

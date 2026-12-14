@@ -16,6 +16,13 @@ use wire::{Act, AgentSeat, Text};
 /// The longest a test waits for a server to say something, or to end.
 pub const WITHIN: Duration = Duration::from_secs(3);
 
+/// The longest a test waits for a server's start: its ready line, its first, ends the wait as it
+/// is written, and a server that ends first closes its output, which ends the wait too. So the
+/// wait is on those events, and this bound is met only by a server that neither starts nor ends,
+/// as a start that syncs its directory on a busy machine takes seconds where it takes milliseconds
+/// alone.
+pub const START: Duration = Duration::from_secs(30);
+
 /// The owner's `rule` of the role `agent`, whose seats are keys, open to any principal.
 pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
 
@@ -128,10 +135,9 @@ impl Running {
     }
 
     /// Returns what `server.ready` says, in the form of JSON, once it is written; none where the
-    /// server writes another first line, or none within [`WITHIN`].
+    /// server writes another first line or ends first, or none within [`START`].
     pub fn ready(&self) -> Option<serde_json::Value> {
-        self.out.until(|text| text.contains('\n'));
-        self.first_line()
+        self.ready_within(START)
     }
 
     /// Returns what `server.ready` says, as [`Running::ready`] does, waiting for it up to `within`,

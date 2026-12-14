@@ -182,6 +182,45 @@ fn every_call_states_the_server_the_token_and_the_principal() {
     assert_eq!(stated, vec![expected; 4]);
 }
 
+/// A client made with an issuer's token states no principal, which the token names, and its
+/// retry names none.
+///
+/// Scenario: a scripted server that drops the first connection and answers 401 to the next; a
+/// client made by `Client::issued` sends the act `a1`, then reads a task.
+///
+/// Expected behavior:
+/// - neither request states `munus-principal`, and each carries the token as `Bearer`;
+/// - the act is left unsure, and its retry is written with no `principal`.
+#[test]
+fn a_client_with_an_issuer_s_token_states_no_principal_and_its_retry_names_none() {
+    let server = Scripted::start(vec![Step::Drop, Step::Answer(401, String::new())]);
+    let client = Client::issued(server.address(), TOKEN)
+        .unwrap()
+        .attempts(std::num::NonZeroU32::MIN);
+
+    let failure = client.act(&space(), &act()).unwrap_err();
+    let _read = client.read(&space(), &read());
+
+    for heard in [server.heard(), server.heard()] {
+        let names: Vec<&str> = heard
+            .headers
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert!(!names.contains(&"munus-principal"), "{names:?}");
+        assert!(
+            heard
+                .headers
+                .contains(&("authorization".to_owned(), format!("Bearer {TOKEN}"))),
+            "{:?}",
+            heard.headers
+        );
+    }
+    let retry = failure.retry().unwrap();
+    assert_eq!(retry.principal(), None);
+    assert!(!written(retry).contains("principal"), "{}", written(retry));
+}
+
 /// A space whose name is no segment of a path is written as one.
 ///
 /// Scenario: a scripted server that answers 200 with a task seen; the client reads in the space

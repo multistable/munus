@@ -658,6 +658,34 @@ REASONS: dict[str, Reason] = {
         "Make the act again with an amount of 0 or more.",
         (),
     ),
+    "no_server": Reason(
+        "no_server",
+        "usage",
+        "No server is named for the command to reach.",
+        "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.",
+        (),
+    ),
+    "no_credential": Reason(
+        "no_credential",
+        "usage",
+        "The command has no credential for the server it reaches.",
+        "Name, as `credential` in the profile, a command that prints a credential for the server, or set `MUNUS_TOKEN` to one; never write the credential itself in the profile or on the line.",
+        (),
+    ),
+    "credential_unusable": Reason(
+        "credential_unusable",
+        "generic",
+        "The command got no credential that it can send.",
+        "Where `source` names a command, run it yourself, which says why it printed none, and sign in where it asks; if it timed out, raise `credential_wait`; where it is `MUNUS_TOKEN`, set that to the credential alone. Then call again.",
+        ("source", "why"),
+    ),
+    "credential_refused": Reason(
+        "credential_refused",
+        "unauthenticated",
+        "The server did not take the credential that the command sent.",
+        "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.",
+        ("source",),
+    ),
 }
 
 
@@ -1195,6 +1223,30 @@ class NegativeCost(Refused):
     reason = "negative_cost"
 
 
+class NoServer(Refused):
+    """`no_server`: No server is named for the command to reach."""
+
+    reason = "no_server"
+
+
+class NoCredential(Refused):
+    """`no_credential`: The command has no credential for the server it reaches."""
+
+    reason = "no_credential"
+
+
+class CredentialUnusable(Refused):
+    """`credential_unusable`: The command got no credential that it can send."""
+
+    reason = "credential_unusable"
+
+
+class CredentialRefused(Refused):
+    """`credential_refused`: The server did not take the credential that the command sent."""
+
+    reason = "credential_refused"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1286,4 +1338,8 @@ REFUSALS: dict[str, type[Refused]] = {
     "budget_without_task": BudgetWithoutTask,
     "undeclared_meter": UndeclaredMeter,
     "negative_cost": NegativeCost,
+    "no_server": NoServer,
+    "no_credential": NoCredential,
+    "credential_unusable": CredentialUnusable,
+    "credential_refused": CredentialRefused,
 }

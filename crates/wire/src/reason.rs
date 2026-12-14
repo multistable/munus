@@ -219,6 +219,14 @@ pub enum Reason {
     UndeclaredMeter,
     /// The cost is below zero.
     NegativeCost,
+    /// No server is named for the command to reach.
+    NoServer,
+    /// The command has no credential for the server it reaches.
+    NoCredential,
+    /// The command got no credential that it can send.
+    CredentialUnusable,
+    /// The server did not take the credential that the command sent.
+    CredentialRefused,
 }
 
 impl Reason {
@@ -320,6 +328,10 @@ impl Reason {
         Self::BudgetWithoutTask,
         Self::UndeclaredMeter,
         Self::NegativeCost,
+        Self::NoServer,
+        Self::NoCredential,
+        Self::CredentialUnusable,
+        Self::CredentialRefused,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -425,6 +437,10 @@ impl Reason {
             Self::BudgetWithoutTask => "budget_without_task",
             Self::UndeclaredMeter => "undeclared_meter",
             Self::NegativeCost => "negative_cost",
+            Self::NoServer => "no_server",
+            Self::NoCredential => "no_credential",
+            Self::CredentialUnusable => "credential_unusable",
+            Self::CredentialRefused => "credential_refused",
         }
     }
 }

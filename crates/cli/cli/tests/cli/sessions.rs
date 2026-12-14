@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use client::Retry;
-use munus_cli::session::{Change, Kept, STATE_DIR, Session, Sessions, Stopped, says};
+use munus_cli::session::{Change, Kept, Reach, STATE_DIR, Session, Sessions, Stopped, says};
 use munus_cli::{Call, Plane, SystemRandom, Tree, Unanswered, World, tree_in};
 use serde_json::Value;
 use wire::{
@@ -61,7 +61,7 @@ pub fn kept(id: &str, to: &str) -> Result<Kept, Failed> {
     act.content = Some(wire::Content::new(Value::from("status")));
     let retry = Retry::of(
         &"http://127.0.0.1:7117".parse()?,
-        &Text::new(KEY)?,
+        Some(&Text::new(KEY)?),
         &Text::new("dev")?,
         &act,
     )?;
@@ -337,8 +337,10 @@ impl Place {
             key: key.to_owned(),
             server: "http://127.0.0.1:7117".to_owned(),
             space: "dev".to_owned(),
-            data: self.root().join("data"),
-            principal: key.to_owned(),
+            reach: Reach::Local {
+                data: self.root().join("data"),
+                principal: key.to_owned(),
+            },
             seat: format!("agent/{key}"),
             hold: Some("hold-0".to_owned()),
             worktree: Some(self.root().to_path_buf()),
@@ -355,16 +357,19 @@ impl Place {
         }
     }
 
-    /// Returns the world of this place, `MUNUS_STATE_DIR` and `MUNUS_KEY` set, which calls
-    /// `reading` with the name of each variable it reads.
+    /// Returns the world of this place, `MUNUS_STATE_DIR` and `MUNUS_KEY` set, and `MUNUS_TOKEN`
+    /// to a text the run makes, so that a line reaching a served munus has a credential, which
+    /// calls `reading` with the name of each variable it reads.
     pub fn world_with(&self, reading: impl Fn(&str) + Send + Sync + 'static) -> World {
         let (state, root) = (self.state(), self.root().to_path_buf());
+        let credential = format!("census-{}", std::process::id());
         World::new(
             move |name| {
                 reading(name);
                 match name {
                     STATE_DIR => Some(state.clone().into_os_string()),
                     "MUNUS_KEY" => Some(KEY.into()),
+                    "MUNUS_TOKEN" => Some(credential.clone().into()),
                     _ => None,
                 }
             },
