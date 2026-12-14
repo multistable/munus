@@ -10,7 +10,8 @@ import threading
 
 class Proxy:
     """A proxy on 127.0.0.1 before the server: it passes each call on and loses the answers of
-    the first `lose` calls, closing the connection with no answer. It keeps every body it passed,
+    the first `lose` calls, closing the connection with no answer; where `passing` is set, it
+    first answers that many calls, then loses the next `lose`. It keeps every body it passed,
     and the bearer token each call came with; where `token` is given, it passes each call on with
     that token in its place, so that the server takes a token it did not issue."""
 
@@ -18,6 +19,7 @@ class Proxy:
         host, port = server.removeprefix("http://").split(":")
         self.target = (host, int(port))
         self.lose = lose
+        self.passing = 0
         self.token = token
         self.bodies: list[bytes] = []
         self.tokens: list[str] = []
@@ -41,7 +43,9 @@ class Proxy:
                 with socket.create_connection(self.target) as upstream:
                     upstream.sendall(request)
                     answer = self.read(upstream)
-                if self.lose > 0:
+                if self.passing > 0:
+                    self.passing -= 1
+                elif self.lose > 0:
                     self.lose -= 1
                     continue
                 caller.sendall(answer or b"")
