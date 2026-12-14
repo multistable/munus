@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["the release", "GHCR", "docs/release.md"]
+text = "The program ships as a container image of `linux/amd64` and `linux/arm64`: each Linux archive's own program at `/munus`, on distroless's static base pinned by digest, running as `65532:65532`, built reproducibly by a pinned BuildKit twice and compared. A release lists the image's OCI layout and index in `SHA256SUMS`, so the signed approval covers its digest; a fifth publishing job, `publish-image`, behind the same gate, pushes those bytes to `ghcr.io/<owner>/<repository>:<version>`, refuses unless the registry holds the signed index, and attests its provenance and the two Linux bills. `.github/workflows/image.yml` builds the same image on each push to `main`, pushes it to `main-<commit>` alone and attests it with that workflow's identity, for dev to pin by digest. `doctor --release` checks the base's pin against its registry."

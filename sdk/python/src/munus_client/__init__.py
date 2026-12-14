@@ -2,22 +2,48 @@
 """The client of munus over its HTTP API, in pure Python: `Client` sends the acts, signals and
 reads of the wire's shapes, its typed models generated from the wire's published schemas
 (`munus_client.wire`), and raises the wire's refusals as exceptions of their reasons
-(`munus_client.reasons`), keeping an act's id and bytes across every attempt (`Retry`)."""
+(`munus_client.reasons`), keeping an act's id and bytes across every attempt (`Retry`); a runtime's
+`Turn`, which meets its duty before it attends; and a door's checks of a bell (`Door`), and its
+`reply`."""
 
 from .client import Client
-from .errors import MunusError, NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
+from .door import Door, reply
+from .errors import (
+    BellAltered,
+    BellMalformed,
+    BellRefused,
+    BellStale,
+    BellUnsigned,
+    MunusError,
+    NotTheShape,
+    Refused,
+    Unauthenticated,
+    UnseenTasks,
+    Unreachable,
+    Unsure,
+)
 from .reasons import REASONS, REFUSALS
 from .retry import Retry
+from .turn import Turn
 
 __all__ = [
     "REASONS",
     "REFUSALS",
+    "BellAltered",
+    "BellMalformed",
+    "BellRefused",
+    "BellStale",
+    "BellUnsigned",
     "Client",
+    "Door",
     "MunusError",
     "NotTheShape",
     "Refused",
     "Retry",
+    "Turn",
     "Unauthenticated",
+    "UnseenTasks",
     "Unreachable",
     "Unsure",
+    "reply",
 ]
