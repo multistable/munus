@@ -294,15 +294,21 @@ fn refused_for(role: &Text, cause: &str) -> Result<Charted, Failed> {
 
 /// Returns the charter refused at `role` for what the machine failed with as it made it stand.
 fn refused(role: &Text, failed: &Failed) -> Result<Charted, Failed> {
-    let cause = match failed {
+    refused_for(role, &failure(failed))
+}
+
+/// Returns the words of a charter's refusal for what the machine failed with as it made a role
+/// stand, the cause a host names.
+#[must_use]
+pub fn failure(failed: &Failed) -> String {
+    match failed {
         Failed::NotBuilt(words) => format!("not built: {words}"),
         Failed::Fault(words) => format!("a fault: {words}"),
         Failed::Store(error) => format!("the store failed: {error}"),
         Failed::Unsure(error) => format!(
             "the store did not answer whether a `rule` landed ({error}): start again, which makes it again under the same id"
         ),
-    };
-    refused_for(role, &cause)
+    }
 }
 
 /// Returns `words` as a text of the wire, which a role's name, a code and the module's words

@@ -10,7 +10,12 @@
 //!
 //! One refusal is taken from the host's settings, not the plane's: a `rule` of a role the
 //! settings declare, which the plane would admit, is answered `chartered` (`Machine::chartering`),
-//! after a retry is answered and before anything is written or counted.
+//! after a retry is answered and before anything is written or counted, but under an id beginning
+//! `charter:`, which the wire reads from no client and the host's start makes. The settings are
+//! those roles' one writer while every server on the store runs them, and only here, where
+//! admission is sequenced, does the refusal come after the id, so that a retry stays a read (§9,
+//! clause 3), and after the kernel's own refusals, so that a principal with no power is told the
+//! plane's refusal and learns nothing of the charter (§8.1).
 //!
 //! The answer is given only once the store answers the commit, which it does only once the step
 //! is durable (§8.1, step 6); a store with no failover gives no more than that.

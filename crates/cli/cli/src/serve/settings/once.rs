@@ -4,8 +4,10 @@
 //! and a role's field could be read as no one meant it.
 
 use std::fmt;
+use std::marker::PhantomData;
 
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::map::Entry;
 use serde_json::{Map, Value};
 
 /// Returns the value `text` holds, where it is JSON and no object of it gives a key twice.
@@ -69,12 +71,16 @@ impl<'de> Visitor<'de> for Once {
 
     fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Value, A::Error> {
         let mut object = Map::new();
-        while let Some(key) = access.next_key::<String>()? {
-            if object.contains_key(&key) {
-                return Err(A::Error::custom(format!("the key `{key}` is given twice")));
+        while let Some((key, value)) = access.next_entry_seed(PhantomData::<String>, Self)? {
+            match object.entry(key) {
+                Entry::Vacant(free) => {
+                    free.insert(value);
+                }
+                Entry::Occupied(given) => {
+                    let twice = format!("the key `{}` is given twice", given.key());
+                    return Err(A::Error::custom(twice));
+                }
             }
-            let value = access.next_value_seed(Self)?;
-            object.insert(key, value);
         }
         Ok(Value::Object(object))
     }

@@ -10,8 +10,8 @@
 use cli::serve::settings::{Charter, Eligible};
 use cli::serve::{Applied, Change, Event};
 use cli::{Error, Uncharted};
+use machine::Machine;
 use machine::speak::{self, Admits, Charted, Said};
-use machine::{Failed, Machine};
 use store::Anchor;
 use tokio::runtime::Runtime;
 use wire::Text;
@@ -40,7 +40,7 @@ pub(super) fn applied<S: Kept, A: Anchor + Send + Sync + 'static>(
     match came {
         Err(failed) => Err(Error::Charter(Uncharted {
             role: first.name.clone(),
-            cause: cause(&failed),
+            cause: speak::failure(&failed),
         })),
         Ok(Charted::Refused { role, cause }) => Err(Error::Charter(Uncharted {
             role: role.as_str().to_owned(),
@@ -90,14 +90,4 @@ fn said(charter: &Charter) -> Result<Vec<Said>, Error> {
         })
         .collect::<Result<_, wire::Error>>()
         .map_err(Error::Wire)
-}
-
-/// Returns the words of what the machine failed with as it applied a charter.
-fn cause(failed: &Failed) -> String {
-    match failed {
-        Failed::NotBuilt(words) => format!("not built: {words}"),
-        Failed::Fault(words) => format!("a fault: {words}"),
-        Failed::Store(error) => format!("the store failed: {error}"),
-        Failed::Unsure(error) => format!("the store did not answer: {error}; start again"),
-    }
 }
