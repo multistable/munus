@@ -12,7 +12,7 @@ use std::time::Duration;
 use machine::{Development, Identity};
 use munus_api_http::{Bounds, Clock, Mode, Server, Stop, Unserved};
 use tokio::sync::oneshot;
-use wire::Problem;
+use wire::{Problem, Text};
 
 use crate::scripted::Scripted;
 
@@ -78,8 +78,34 @@ impl Served {
         Self::over(machine, bounds, clock, (development, Mode::Development))
     }
 
+    /// Starts a server as [`Served::start`] does, refusing each `rule` of a role of `chartered`.
+    pub fn chartered(machine: Scripted, chartered: &[&str]) -> Self {
+        let development = Arc::new(Development::new(TOKEN));
+        let roles = (chartered.iter())
+            .map(|role| Text::new(role).unwrap())
+            .collect();
+        Self::serving(
+            machine,
+            QUICK,
+            Clock::System,
+            (development, Mode::Development),
+            roles,
+        )
+    }
+
     /// Starts a server as [`Served::clocked`] does, letting a call in by `identity`, in `mode`.
-    pub fn over(machine: Scripted, bounds: Bounds, clock: Clock, (identity, mode): Seam) -> Self {
+    pub fn over(machine: Scripted, bounds: Bounds, clock: Clock, seam: Seam) -> Self {
+        Self::serving(machine, bounds, clock, seam, Vec::new())
+    }
+
+    /// Starts a server as [`Served::over`] does, refusing each `rule` of a role of `chartered`.
+    fn serving(
+        machine: Scripted,
+        bounds: Bounds,
+        clock: Clock,
+        (identity, mode): Seam,
+        chartered: Vec<Text>,
+    ) -> Self {
         let listening = Listening::bind("127.0.0.1:0").unwrap();
         let address = listening.local_addr().unwrap();
         listening.set_nonblocking(true).unwrap();
@@ -97,6 +123,7 @@ impl Served {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 Server::new(listener, serving, identity, mode, clock)
                     .bounded(bounds)
+                    .chartered(chartered)
                     .run(async { stopped.await.unwrap_or(Stop::Now) })
                     .await
             });

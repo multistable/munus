@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start of the built program in memory and on a directory: its ready line names the address
-//! it listens on, which answers, and takes a body up to the wire's bound; and a start at a port
-//! that is taken prints its one refusal.
+//! it listens on, which answers, and takes a body up to the wire's bound; a start at a port
+//! that is taken prints its one refusal; and a start with a charter (`charter`).
+
+mod charter;
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;

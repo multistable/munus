@@ -25,9 +25,11 @@
 //! wait, which write nothing, are in `speak/reads.rs`.
 //!
 //! What a driving adapter asks of a machine, each of these in the wire's words alone, is [`Speak`],
-//! in `speak/asks.rs`, which every machine speaks.
+//! in `speak/asks.rs`, which every machine speaks. The roles a server's settings declare are made
+//! to stand by the owner's own `rule`s, as the wire carries them, in `speak/charter.rs`.
 
 mod asks;
+mod charter;
 mod forms;
 mod reads;
 mod signals;
@@ -35,6 +37,7 @@ mod signals;
 mod tests;
 
 pub use asks::Speak;
+pub use charter::{Change, Changed, Charted};
 pub use signals::Heard;
 
 use std::collections::BTreeMap;

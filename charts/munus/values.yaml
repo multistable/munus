@@ -46,6 +46,16 @@ doors:
   token:
     audience: ""
 
+# The roles the space's owner declares through the settings, as the server's
+# setting `charter.roles` reads them: each `name`, `match` (`exact` or
+# `prefix`), `lease` (`none`), `scope` (`key` or `none`) and `eligible`
+# (`any`, or a list of the principals it admits). At each start, before it
+# listens, the server makes each stand by the owner's `rule`, and it refuses
+# any other `rule` of them; a role left out stays as it stands. A change
+# changes the settings' checksum, so the pod starts again and applies it.
+charter:
+  roles: []
+
 store:
   # `directory`, the embedded store on a volume of the pod's own; or
   # `postgres`.

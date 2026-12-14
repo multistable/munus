@@ -32,6 +32,7 @@ store.workspace = true
 store-embedded.workspace = true
 store-postgres.workspace = true
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+wire.workspace = true
 
 # The kit's journeys run against the program's own crates: in process, through
 # the machine over the embedded store opened in memory, behind the storage
@@ -49,7 +50,6 @@ client.workspace = true
 kit.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 store-suite.workspace = true
-wire.workspace = true
 # The program served and migrated on Postgres over TLS, as the store's own tests stand it: a CA and
 # the certificate it signs for `127.0.0.1`, made by each run, and a TLS server of the tests' own in
 # front of the tests' Postgres, relaying what follows its handshake; no program ships them.

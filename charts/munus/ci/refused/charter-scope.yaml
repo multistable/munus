@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A role scoped to its seats: a role's scope is `key` or `none`.
+charter:
+  roles:
+    - name: agent
+      match: exact
+      lease: none
+      scope: seat
+      eligible: any

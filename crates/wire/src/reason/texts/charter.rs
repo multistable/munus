@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The texts of the plane's reasons about what the charter holds: a role that does not admit the
 //! principal (`not_eligible`), a role it does not declare (`undeclared`), and a principal with no
-//! power to make the act (`no_power`). Each fix gives the act up and tells the person who runs
-//! munus what the charter needs: an agent never declares a role, and never makes an act again
-//! under a name the plane lists as nearest.
+//! power to make the act (`no_power`); and a `rule` of a role the server's settings declare
+//! (`chartered`). Each fix gives the act up and tells the person who runs munus what the charter
+//! needs: an agent never declares a role, and never makes an act again under a name the plane
+//! lists as nearest.
 
 /// The usual causes of `not_eligible`.
 pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
@@ -26,6 +27,16 @@ pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declare
 
 /// What to do about `no_power`.
 pub(super) const NO_POWER_FIX: &str = "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.";
+
+/// What `chartered` says.
+pub(super) const CHARTERED_MESSAGE: &str =
+    "The role is declared by the server's settings, `charter.roles`, which alone change it.";
+
+/// The usual causes of `chartered`.
+pub(super) const CHARTERED: &str = "The server applies the roles of its settings' `charter.roles` at each start, as the space's owner, before it listens, and refuses every `rule` that names one of them, whoever makes it, so that the settings stay the role's one writer and a start never undoes a change made since. The act is a `rule` of such a role.";
+
+/// What to do about `chartered`.
+pub(super) const CHARTERED_FIX: &str = "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.";
 
 /// The message of `superseded`.
 pub(super) const SUPERSEDED_MESSAGE: &str =

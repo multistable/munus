@@ -2,7 +2,9 @@
 //! A send through the machine meets the lines its space's setting holds: a task with no parent
 //! is never past the line on hops; and an owner's line, once its limit lands, in their place. A
 //! space as the machine makes it: the lines of §6.7 at their defaults, and its first generation,
-//! made once and never guessed.
+//! made once and never guessed; and the roles a start's charter declares in it (`charter`).
+
+mod charter;
 
 use std::collections::BTreeMap;
 

@@ -106,7 +106,7 @@ pub fn page() -> String {
 /// What the page says before its table.
 const INTRODUCTION: &str = "# Settings
 
-Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is its charter, never a setting. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
+Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
 
 A start reads each setting in layers, each over the one before:
 
@@ -125,6 +125,8 @@ The file is read strictly: a key that no setting names, or a value of another ki
 - a file that `doors.token` names is one the server can read, and holds a token; `munus migrate`, which rings no door, does not read it.
 
 With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. The keys are read through no proxy, whatever the environment says. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
+
+With `charter.roles`, the start reads the roles the store holds once its space is made, and makes the owner's `rule` of each role the charter names that the store lacks, or holds with another `scope`, `eligible` or `match`: each under the id `charter:<digest>:<role>:<revision>`, the charter's digest's 64 digits and the revision it read, so that the ledger keeps which charter made each change. The log says each change, `charter.applied`, and each role the store holds that the charter leaves out, `charter.extra`, which it keeps as it stands. A role that cannot be made to stand as the charter says refuses the start, `charter_refused`, before it listens and before any `rule` is made: one whose seats are its keys, `scope = \"key\"`, keeps that scope whatever a `rule` says. While it serves, the server refuses each `rule` that names a role of its charter, `chartered`. Once a space holds a declared role, a take of a role it does not declare is refused `undeclared`: with a charter, every role a runtime takes is one it names.
 
 Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
 
@@ -175,5 +177,19 @@ issuer = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71
 jwks = \"https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys\"
 audience = \"munus\"
 prefix = \"eks\"
+
+[[charter.roles]]
+name = \"agent\"
+match = \"exact\"
+lease = \"none\"
+scope = \"key\"
+eligible = \"any\"
+
+[[charter.roles]]
+name = \"runner\"
+match = \"prefix\"
+lease = \"none\"
+scope = \"none\"
+eligible = [\"app:runner:1\", \"app:runner:2\"]
 ```
 ";

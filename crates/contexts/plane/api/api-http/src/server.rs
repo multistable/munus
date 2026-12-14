@@ -21,6 +21,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use machine::{Failed, Identity, Speak};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use wire::Text;
 
 use crate::clock::Clock;
 use tokio::task::JoinSet;
@@ -133,6 +134,7 @@ impl<M: Speak + 'static> Server<M> {
                 waits: Semaphore::new(Bounds::STANDARD.waits),
                 told: None,
                 phase: watch::Sender::new(Phase::Serving),
+                chartered: Vec::new(),
             },
         }
     }
@@ -144,6 +146,15 @@ impl<M: Speak + 'static> Server<M> {
     #[must_use]
     pub fn telling(mut self, tell: impl Fn(&Failed) + Send + Sync + 'static) -> Self {
         self.serving.told = Some(Box::new(tell));
+        self
+    }
+
+    /// Returns the same server, refusing `chartered` each `rule` that names one of `roles`: the
+    /// roles its host's settings declare, which the host made stand before it listened, and
+    /// whose one writer the settings are.
+    #[must_use]
+    pub fn chartered(mut self, roles: Vec<Text>) -> Self {
+        self.serving.chartered = roles;
         self
     }
 

@@ -422,6 +422,16 @@
       "details": {}
     },
     {
+      "name": "chartered",
+      "code": "refused",
+      "message": "The role is declared by the server's settings, `charter.roles`, which alone change it.",
+      "causes": "The server applies the roles of its settings' `charter.roles` at each start, as the space's owner, before it listens, and refuses every `rule` that names one of them, whoever makes it, so that the settings stay the role's one writer and a start never undoes a change made since. The act is a `rule` of such a role.",
+      "fix": "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.",
+      "details": {
+        "role": "The role the act names, which the server's `charter.roles` declares."
+      }
+    },
+    {
       "name": "settings_refused",
       "code": "generic",
       "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
@@ -523,6 +533,17 @@
       "details": {
         "space": "The space that the store has served and the anchor holds nothing of.",
         "data": "The data directory that keeps the anchor, as `store.data` names it."
+      }
+    },
+    {
+      "name": "charter_refused",
+      "code": "generic",
+      "message": "A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.",
+      "causes": "The plane refused the owner's `rule` that the charter makes for the role, by the code `cause` names; or the role stands with a field that no `rule` takes back, since a rule leaves each field it does not state as it stands: a role whose seats are its keys, `scope = \"key\"`, keeps that scope whatever a charter's `scope = \"none\"` says. A store where a runtime's first take declared the role before the charter named it holds such a role.",
+      "fix": "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.",
+      "details": {
+        "role": "The role of `charter.roles` that could not be made to stand as the charter says.",
+        "cause": "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code, or a field that no `rule` takes back."
       }
     },
     {

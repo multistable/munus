@@ -336,6 +336,13 @@ REASONS: dict[str, Reason] = {
         "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.",
         (),
     ),
+    "chartered": Reason(
+        "chartered",
+        "refused",
+        "The role is declared by the server's settings, `charter.roles`, which alone change it.",
+        "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.",
+        ("role",),
+    ),
     "settings_refused": Reason(
         "settings_refused",
         "generic",
@@ -405,6 +412,13 @@ REASONS: dict[str, Reason] = {
         "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.",
         "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.",
         ("space", "data"),
+    ),
+    "charter_refused": Reason(
+        "charter_refused",
+        "generic",
+        "A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.",
+        "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.",
+        ("role", "cause"),
     ),
     "rate": Reason(
         "rate",
@@ -954,6 +968,12 @@ class NoPower(Refused):
     reason = "no_power"
 
 
+class Chartered(Refused):
+    """`chartered`: The role is declared by the server's settings, `charter.roles`, which alone change it."""
+
+    reason = "chartered"
+
+
 class SettingsRefused(Refused):
     """`settings_refused`: The start's settings hold a value that its mode does not serve, or that no setting takes."""
 
@@ -1012,6 +1032,12 @@ class AnchorUnmatched(Refused):
     """`anchor_unmatched`: The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued."""
 
     reason = "anchor_unmatched"
+
+
+class CharterRefused(Refused):
+    """`charter_refused`: A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start."""
+
+    reason = "charter_refused"
 
 
 class Rate(Refused):
@@ -1305,6 +1331,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "not_eligible": NotEligible,
     "undeclared": Undeclared,
     "no_power": NoPower,
+    "chartered": Chartered,
     "settings_refused": SettingsRefused,
     "door_unreachable": DoorUnreachable,
     "token_refused": TokenRefused,
@@ -1315,6 +1342,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "schema_locked": SchemaLocked,
     "database_refused": DatabaseRefused,
     "anchor_unmatched": AnchorUnmatched,
+    "charter_refused": CharterRefused,
     "rate": Rate,
     "burst": Burst,
     "hops": Hops,

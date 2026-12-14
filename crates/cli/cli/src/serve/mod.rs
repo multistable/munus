@@ -30,8 +30,8 @@
 //! `server.ready` once the server listens, and ends with `server.stopped`
 //! after a signal; a start that does not come to listen prints one refusal
 //! instead, with a note that says what it met and the change: one of
-//! [`UNSTARTED`], for its port, its data directory, the directory's volume or
-//! its store, or `internal_error` for a fault of the program. A failure that repeats is said
+//! [`UNSTARTED`], for its port, its data directory, the directory's volume,
+//! its store or its charter, or `internal_error` for a fault of the program. A failure that repeats is said
 //! once, then by its count; the server never waits on its log, which drops
 //! and counts what it has no room for, and a server whose log nobody reads
 //! still stops at a signal, its last lines unwritten, and exits `1`: about a
@@ -58,7 +58,7 @@ use std::num::NonZeroU32;
 
 pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use data::{FILE, LOCK, locked};
-pub use event::{Event, Failed, Failure, Ready, Why};
+pub use event::{Applied, Change, Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
 use serde_json::{Map, Value, json};
@@ -78,15 +78,15 @@ use settings::{Layers, MODES, Mode, Reading, Settings};
 pub(crate) const PATH: &str = "serve";
 
 /// The reasons of a start that does not come to listen, for what its port, its data directory, the
-/// directory's volume or its store holds, each given with a note of what the start met: the leaf
-/// lists them all.
+/// directory's volume or its store holds, or a role of its charter that could not stand, each given
+/// with a note of what the start met: the leaf lists them all.
 ///
 /// # Examples
 ///
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 8] = [
+pub const UNSTARTED: [Reason; 9] = [
     Reason::PortTaken,
     Reason::DataUnusable,
     Reason::VolumeFull,
@@ -95,15 +95,16 @@ pub const UNSTARTED: [Reason; 8] = [
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,
     Reason::AnchorUnmatched,
+    Reason::CharterRefused,
 ];
 
 /// The reasons of [`UNSTARTED`] that the leaf names unprovoked and states no line for, since no
-/// line the command tree runs can be made to give them: `port_taken`, `store_unopened` and the
-/// refusals of a store on Postgres come of a start the program serves, and `cli::run` serves
-/// nothing; `volume_full` comes of a full volume or quota, which no line can make. The program's
-/// tests give the first, the second and the store's, and the tests of the file system's seam
-/// `volume_full`; `data_unusable` has a line of its own.
-const UNPROVOKED: [Reason; 7] = [
+/// line the command tree runs can be made to give them: `port_taken`, `store_unopened`, the
+/// refusals of a store on Postgres and `charter_refused` come of a start the program serves, and
+/// `cli::run` serves nothing; `volume_full` comes of a full volume or quota, which no line can
+/// make. The program's tests give the first, the second, the store's and the charter's, and the
+/// tests of the file system's seam `volume_full`; `data_unusable` has a line of its own.
+const UNPROVOKED: [Reason; 8] = [
     Reason::PortTaken,
     Reason::VolumeFull,
     Reason::StoreUnopened,
@@ -111,6 +112,7 @@ const UNPROVOKED: [Reason; 7] = [
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,
     Reason::AnchorUnmatched,
+    Reason::CharterRefused,
 ];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it

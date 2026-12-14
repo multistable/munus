@@ -108,6 +108,24 @@ const ANCHOR_UNMATCHED: &[(&str, &str)] = &[
     ),
 ];
 
+/// The key that `chartered` declares: the role the settings declare.
+const CHARTERED: &[(&str, &str)] = &[(
+    "role",
+    "The role the act names, which the server's `charter.roles` declares.",
+)];
+
+/// The keys that `charter_refused` declares: the role and what kept it from standing.
+const CHARTER_REFUSED: &[(&str, &str)] = &[
+    (
+        "role",
+        "The role of `charter.roles` that could not be made to stand as the charter says.",
+    ),
+    (
+        "cause",
+        "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code, or a field that no `rule` takes back.",
+    ),
+];
+
 /// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
@@ -159,6 +177,7 @@ impl Reason {
             | Self::SchemaUnmigrated
             | Self::DatabaseRefused
             | Self::AnchorUnmatched
+            | Self::CharterRefused
             | Self::CredentialUnusable => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
@@ -190,6 +209,7 @@ impl Reason {
             | Self::NotEligible
             | Self::Undeclared
             | Self::NoPower
+            | Self::Chartered
             | Self::Superseded
             | Self::Rate
             | Self::Burst
@@ -290,6 +310,8 @@ impl Reason {
             Self::SchemaLocked => SCHEMA_LOCKED,
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
+            Self::Chartered => CHARTERED,
+            Self::CharterRefused => CHARTER_REFUSED,
             Self::OverBudget => &[(
                 "left",
                 "What is left of the nearest budget above the send, on the meter its sum would pass, as a whole number.",

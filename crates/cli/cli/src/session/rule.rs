@@ -39,11 +39,13 @@ const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [-
 
 /// The reasons that only a running server relays, a lost answer or a profile's credential gives,
 /// which no line that `cli::run` runs in the census's one world, which holds a credential, can
-/// provoke: the plane's refusals of the rule, the transport's, an answer lost, and a credential
-/// none names, the command could not get or the server did not take.
-const UNPROVOKED: [Reason; 10] = [
+/// provoke: the plane's refusals of the rule, a server's of a role its settings declare, the
+/// transport's, an answer lost, and a credential none names, the command could not get or the
+/// server did not take.
+const UNPROVOKED: [Reason; 11] = [
     Reason::NotHolder,
     Reason::BuiltIn,
+    Reason::Chartered,
     Reason::IdConflict,
     Reason::Unauthenticated,
     Reason::UnknownSpace,

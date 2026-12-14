@@ -55,7 +55,7 @@ pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 21] = [
+pub const SETTINGS: [Setting; 22] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -244,6 +244,15 @@ pub const SETTINGS: [Setting; 21] = [
         variable: "MUNUS_DOORS_TOKEN",
         line: Line::None,
         about: "The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token.",
+    },
+    Setting {
+        path: "charter.roles",
+        kind: Kind::Roles,
+        default: None,
+        production: None,
+        variable: "MUNUS_CHARTER_ROLES",
+        line: Line::None,
+        about: "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here: these settings are its one writer. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own.",
     },
 ];
 

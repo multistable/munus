@@ -1,6 +1,6 @@
 # Settings
 
-Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is its charter, never a setting. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
+Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
 
 A start reads each setting in layers, each over the one before:
 
@@ -19,6 +19,8 @@ The file is read strictly: a key that no setting names, or a value of another ki
 - a file that `doors.token` names is one the server can read, and holds a token; `munus migrate`, which rings no door, does not read it.
 
 With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. The keys are read through no proxy, whatever the environment says. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
+
+With `charter.roles`, the start reads the roles the store holds once its space is made, and makes the owner's `rule` of each role the charter names that the store lacks, or holds with another `scope`, `eligible` or `match`: each under the id `charter:<digest>:<role>:<revision>`, the charter's digest's 64 digits and the revision it read, so that the ledger keeps which charter made each change. The log says each change, `charter.applied`, and each role the store holds that the charter leaves out, `charter.extra`, which it keeps as it stands. A role that cannot be made to stand as the charter says refuses the start, `charter_refused`, before it listens and before any `rule` is made: one whose seats are its keys, `scope = "key"`, keeps that scope whatever a `rule` says. While it serves, the server refuses each `rule` that names a role of its charter, `chartered`. Once a space holds a declared role, a take of a role it does not declare is refused `undeclared`: with a charter, every role a runtime takes is one it names.
 
 Each refusal is `settings_refused`, which names the setting, where its value came from (`default`, `mode`, `file`, `environment` or `flag`), and the change it needs. `munus config check` runs the same reading and check with no server, and `munus config show` gives each setting's value and where it came from.
 
@@ -45,6 +47,7 @@ Each refusal is `settings_refused`, which names the setting, where its value cam
 | `identity.issuers` | a list of 1 to 8 tables, each of `issuer`, `jwks`, `audience` and `prefix`, and `org` or not, the first two texts of 1 to 1024 characters, `audience` and `org` of 1 to 128, and `prefix` a lowercase letter then up to 31 lowercase letters, digits and `-` | none | none | `MUNUS_IDENTITY_ISSUERS` | none | The issuers whose tokens `oidc` takes, named there and only there, in the file as `[[identity.issuers]]` tables, or the variable as a JSON list of them: each its `iss`, exactly; `jwks`, the address of its keys, `https`, or `http` on `127.0.0.1` or `localhost`; the `audience` its tokens must name; the `prefix` its subjects are named under, of its own; and, for a platform's issuer, which mints the plane's token for people, operators and runs, `org`, the organisation its tokens must name, the space's. A workload's issuer names none, and its tokens assert no run. |
 | `doors.allow` | a list of at most 32 texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8` | `["127.0.0.1"]` | `[]` | `MUNUS_DOORS_ALLOW` | none | The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names. |
 | `doors.token` | a path of 1 to 4096 characters | none | none | `MUNUS_DOORS_TOKEN` | none | The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token. |
+| `charter.roles` | a list of at most 32 tables, each of `name`, `match`, `lease`, `scope` and `eligible`: `name` a lowercase letter then up to 31 lowercase letters, digits, `-` and `_`, not `owner`, and named by no other table; `match` one of `exact`, `prefix`; `lease` `none`; `scope` one of `key`, `none`; and `eligible` `any`, or a list of 1 to 32 principals, each a text of 1 to 128 characters, and each once | none | none | `MUNUS_CHARTER_ROLES` | none | The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here: these settings are its one writer. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own. |
 
 A file that sets every setting at its default in development:
 
@@ -89,4 +92,18 @@ issuer = "https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71E
 jwks = "https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys"
 audience = "munus"
 prefix = "eks"
+
+[[charter.roles]]
+name = "agent"
+match = "exact"
+lease = "none"
+scope = "key"
+eligible = "any"
+
+[[charter.roles]]
+name = "runner"
+match = "prefix"
+lease = "none"
+scope = "none"
+eligible = ["app:runner:1", "app:runner:2"]
 ```
