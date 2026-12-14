@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["the release", "PyPI", "docs/release.md"]
+text = "The release publishes the Python client of munus's HTTP API, `munus-client` on PyPI, imported as `munus_client`, at the program's version as PyPI spells it: pure Python for Python 3.11 or later with no dependency, one wheel for every platform, typed (`py.typed`), and its source distribution, each built twice and compared, checked, attested with its bill, listed in `SHA256SUMS` under the signed approval and uploaded with the program's wheels by the same trusted publisher. It sends acts, signals, reads and waits with the wire's shapes as typed models generated from its schemas, raises each refusal as the class of its reason, sends an act again under its id byte for byte and raises `Unsure` with its `Retry` where no answer says whether it landed; checks the bells munus rings a door with (`Door`); and runs a runtime's turn (`Turn`), which pulls, meets its duty before its `attend`, ends by one attend, sent again where its answers were lost, and carries what stays held to the next turn at its seat."

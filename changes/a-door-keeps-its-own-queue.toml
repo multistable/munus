@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve"]
+text = "A door keeps its own queue of the first task ready at each key, in the order its hands go, so that a bell reads the same at 1, 10 or 200 keys and reads no message to hand on, where a door over many keys wrote again every first task its hands at once held back and read its message, about 400 reads a bell at 200 keys and 28 seconds to drain; a door opened over a backlog builds its queue at its first pass, a task that leaves the queue takes its entry with it, and a door that no longer hands keeps none. No vector moves."
