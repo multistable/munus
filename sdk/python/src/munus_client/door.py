@@ -3,7 +3,7 @@
 rang, or of a call it made, and the answer it gives. The door is the caller's own route, in
 whatever server it runs; this module reads what came and writes what goes back, and calls nothing.
 
-**The checks**, in order, each raising its refusal (`errors.BellRefused`):
+**The checks**, in order, each raising its refusal (`errors.BellRefused` for a bell):
 
 1. its `authorization` is a bearer token one the caller's check lets in, or is absent and the check
    lets none in, as a server on a laptop rings (`BellUnsigned`): in a cluster, munus's workload
@@ -23,9 +23,13 @@ status 200 and `reply(...)`: `taken`, the runtime has the task in hand and will 
 `refused`, it declines it; or `gone`, its key is gone at this door for the registration's life. A
 bell carries nothing the task says: the runtime reads that with its own credential, by a pull.
 
-**A wake's call** (§8.4, rule 7) is checked as a bell is, raising the same refusals: its token, its
-digest, its shape, the call's (`wake`, `address`, `attempt`, `counts_until`), and its time. One that
-passes is answered with status 200 and `called()`, `ok`: a turn will run at the address. A wake is
+**A wake's call** (§8.4, rule 7) is checked as a bell is, raising the call's own refusals
+(`errors.CallRefused`: `CallUnsigned`, `CallAltered`, `CallMalformed` and `CallStale`): its token,
+its digest, its shape, the call's (`wake`, `address`, `attempt`, `counts_until`), and its time. A
+door that serves both catches `errors.DoorRefused`, the base of either. One that passes is answered
+with status 200 and `called()`, `ok`: a turn will run at the address. A call comes to the bell's
+URL with a bell's headers, so a door tells the two apart by the body: a call names `wake` and no
+`hand`. A wake is
 owed only where the runtime's own card says it may be woken (`Client.card(wakeable=True)`), so a
 door that answers bells alone must not declare it: a call it reads as a bell fails the bell's
 shape, and munus reads its refusal as no answer and calls again until the wake's fold ends.
@@ -38,8 +42,19 @@ import hashlib
 import hmac
 import json
 from collections.abc import Callable, Mapping
+from typing import NamedTuple
 
-from .errors import BellAltered, BellMalformed, BellStale, BellUnsigned
+from .errors import (
+    BellAltered,
+    BellMalformed,
+    BellStale,
+    BellUnsigned,
+    CallAltered,
+    CallMalformed,
+    CallStale,
+    CallUnsigned,
+    DoorRefused,
+)
 from .wire.bell import Bell
 from .wire.call import Call
 from .wire.rung import Reply
@@ -52,6 +67,26 @@ FIELDS = ("hand", "task", "address", "attempt", "counts_until")
 
 #: The fields of a wake's call, each a text; the last two whole numbers.
 CALL_FIELDS = ("wake", "address", "attempt", "counts_until")
+
+
+class Refusals(NamedTuple):
+    """The refusal each of the door's checks raises, for one kind of what comes: a bell or a call."""
+
+    #: Its token is not one the door lets in.
+    unsigned: type[DoorRefused]
+    #: Its digest is not its body's.
+    altered: type[DoorRefused]
+    #: Its body is not its shape.
+    malformed: type[DoorRefused]
+    #: Its `counts_until` has passed.
+    stale: type[DoorRefused]
+
+
+#: What a bell's checks raise.
+BELL_REFUSALS = Refusals(BellUnsigned, BellAltered, BellMalformed, BellStale)
+
+#: What a wake's call's checks raise.
+CALL_REFUSALS = Refusals(CallUnsigned, CallAltered, CallMalformed, CallStale)
 
 
 class Door:
@@ -67,28 +102,29 @@ class Door:
 
     def bell(self, headers: Mapping[str, str], body: bytes) -> Bell:
         """The bell that `body` carries, with `headers` as it came, once every check passes."""
-        return self._checked(headers, body, "bell", FIELDS)  # type: ignore[return-value]
+        return self._checked(headers, body, "bell", FIELDS, BELL_REFUSALS)  # type: ignore[return-value]
 
     def call(self, headers: Mapping[str, str], body: bytes) -> Call:
         """The wake's call that `body` carries, with `headers` as it came, once every check
         passes."""
-        return self._checked(headers, body, "call", CALL_FIELDS)  # type: ignore[return-value]
+        return self._checked(headers, body, "call", CALL_FIELDS, CALL_REFUSALS)  # type: ignore[return-value]
 
     def _checked(
-        self, headers: Mapping[str, str], body: bytes, what: str, fields: tuple[str, ...]
+        self, headers: Mapping[str, str], body: bytes, what: str, fields: tuple[str, ...], refused: Refusals
     ) -> dict[str, str]:
-        """What `body` carries, `what` of `fields`, once every check passes, in their order."""
+        """What `body` carries, `what` of `fields`, once every check passes, in their order, each
+        raising its refusal of `refused`."""
         named = {name.lower(): value for name, value in headers.items()}
         token = bearer(named.get("authorization"))
         if token == "":
-            raise BellUnsigned(f"the {what}'s `authorization` is not a bearer token")
+            raise refused.unsigned(f"the {what}'s `authorization` is not a bearer token")
         if not self.verified(token):
-            raise BellUnsigned(f"the {what}'s bearer token is not one this door lets in")
+            raise refused.unsigned(f"the {what}'s bearer token is not one this door lets in")
         if not digested(named.get("content-digest"), body):
-            raise BellAltered(f"the {what}'s `content-digest` is missing or is not its body's")
-        came = shaped(body, what, fields)
+            raise refused.altered(f"the {what}'s `content-digest` is missing or is not its body's")
+        came = shaped(body, what, fields, refused.malformed)
         if self.now() > int(came["counts_until"]):
-            raise BellStale(f"an answer to the {what} counted until {came['counts_until']}, which has passed")
+            raise refused.stale(f"an answer to the {what} counted until {came['counts_until']}, which has passed")
         return came
 
 
@@ -123,20 +159,25 @@ def digested(header: str | None, body: bytes) -> bool:
     return False
 
 
-def shaped(body: bytes, what: str = "bell", fields: tuple[str, ...] = FIELDS) -> dict[str, str]:
+def shaped(
+    body: bytes,
+    what: str = "bell",
+    fields: tuple[str, ...] = FIELDS,
+    malformed: type[DoorRefused] = BellMalformed,
+) -> dict[str, str]:
     """`body` as `what`, a bell or a call: an object of its `fields`, each a non-empty text, the
-    attempt and the time whole numbers."""
+    attempt and the time whole numbers; else `malformed`, its kind's refusal."""
     try:
         value = json.loads(body)
     except ValueError as error:
-        raise BellMalformed(f"the {what}'s body is not JSON: {error}") from error
+        raise malformed(f"the {what}'s body is not JSON: {error}") from error
     if not isinstance(value, dict):
-        raise BellMalformed(f"the {what}'s body is not an object")
+        raise malformed(f"the {what}'s body is not an object")
     for field in fields:
         text = value.get(field)
         if not isinstance(text, str) or not text:
-            raise BellMalformed(f"the {what} has no `{field}`")
+            raise malformed(f"the {what} has no `{field}`")
     for field in ("attempt", "counts_until"):
         if not (value[field].isascii() and value[field].isdigit()):
-            raise BellMalformed(f"the {what}'s `{field}` is not a whole number: `{value[field]}`")
+            raise malformed(f"the {what}'s `{field}` is not a whole number: `{value[field]}`")
     return {field: value[field] for field in fields}

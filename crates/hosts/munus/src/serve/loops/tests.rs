@@ -11,9 +11,49 @@ use std::task::{Context, Waker};
 use std::time::Duration;
 
 use cli::serve::{Failed as Said, Failure};
+use kernel::shape::hand::{Carries, Outstanding};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
+use kernel::shape::seats::{Door, Seat};
 use machine::Failed;
 
-use super::{holds, kept, refused, said};
+use super::{Made, holds, kept, refusal, refused, said, unsent};
+
+/// The door of the registration `r1` at `http://door.example/bell`, which rings a bell.
+fn door() -> Door {
+    Door {
+        registration: Id("r1".to_owned()),
+        address: Name("http://door.example/bell".to_owned()),
+        carries: Carries::Bell,
+        wait: Time(30),
+        at_once: 1,
+    }
+}
+
+/// The key `agent/run/k0` in the space `dev`.
+fn key() -> Seat {
+    Seat {
+        space: Space(Name("dev".to_owned())),
+        role: Name("agent".to_owned()),
+        point: Name("run/k0".to_owned()),
+    }
+}
+
+/// The bell of the hand `h1` of `t1` at [`key`], first rung at [`door`].
+fn bell() -> Outstanding {
+    Outstanding {
+        id: Id("h1".to_owned()),
+        at: Bookmark {
+            generation: Generation(1),
+            revision: Revision(4),
+        },
+        task: Id("t1".to_owned()),
+        key: key(),
+        door: door(),
+        attempt: 1,
+        carries: Carries::Bell,
+        counts_until: Time(30),
+    }
+}
 
 /// A loop that fails is started again after each failure, and each failure is told, the pause
 /// before each start doubling to at most five seconds.
@@ -155,35 +195,9 @@ fn a_store_that_cannot_be_used_is_said_with_its_cause_and_its_code() {
 #[test]
 fn a_bell_refused_before_it_left_is_said_naming_the_door_and_why() {
     use door_http::Unrung;
-    use kernel::shape::hand::{Carries, Outstanding};
-    use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
-    use kernel::shape::seats::{Door, Seat};
     use machine::{Rung, Unreplied};
 
-    let name = |text: &str| Name(text.to_owned());
-    let bell = Outstanding {
-        id: Id("h1".to_owned()),
-        at: Bookmark {
-            generation: Generation(1),
-            revision: Revision(4),
-        },
-        task: Id("t1".to_owned()),
-        key: Seat {
-            space: Space(name("dev")),
-            role: name("agent"),
-            point: name("run/k0"),
-        },
-        door: Door {
-            registration: Id("r1".to_owned()),
-            address: name("http://door.example/bell"),
-            carries: Carries::Bell,
-            wait: Time(30),
-            at_once: 1,
-        },
-        attempt: 1,
-        carries: Carries::Bell,
-        counts_until: Time(30),
-    };
+    let bell = bell();
     let unreplied = |why: Unrung| Rung::Unreplied(Unreplied::Door(why));
 
     let said = [
@@ -214,6 +228,55 @@ fn a_bell_refused_before_it_left_is_said_naming_the_door_and_why() {
             None,
             None,
         ]
+    );
+}
+
+/// A wake's call refused before it left is told as `wake.refused`, naming the door and why, never
+/// the token, where a bell is told as `bell.refused`: a call is named as a call.
+///
+/// Scenario: the call of the wake owed to `t1`, attempt 1, at the door of the registration `r1`
+/// at `http://door.example/bell`, refused for the door's address; and what the log tells of a
+/// bell refused so (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - the call's refusal is said in `dev`, of the kind `refused`, naming `r1`, the URL and why;
+/// - it is told as `wake.refused`, and a bell refused so as `bell.refused`.
+#[test]
+fn a_wake_s_call_refused_before_it_left_is_told_as_wake_refused() {
+    use door_http::Unrung;
+    use kernel::shape::hand::Call;
+    use machine::Unreplied;
+
+    let call = Call {
+        id: Id("c1".to_owned()),
+        task: Id("t1".to_owned()),
+        key: key(),
+        door: door(),
+        attempt: 1,
+        counts_until: Time(30),
+    };
+    let why = "the door's address 10.0.0.1 is not public";
+
+    let said = unsent(
+        "dev",
+        &door(),
+        &Unreplied::Door(Unrung::Refused(why.to_owned())),
+    );
+
+    let expected = Said {
+        space: "dev".to_owned(),
+        kind: Failure::Refused,
+        note: format!("the door of the registration `r1` at `http://door.example/bell`: {why}"),
+        repeated: 0,
+    };
+    assert_eq!(said, Some(expected.clone()));
+    assert_eq!(
+        refusal(&Made::Call(call))(expected.clone()).name(),
+        "wake.refused"
+    );
+    assert_eq!(
+        refusal(&Made::Bell(bell()))(expected).name(),
+        "bell.refused"
     );
 }
 
