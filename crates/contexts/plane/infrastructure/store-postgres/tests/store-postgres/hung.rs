@@ -304,8 +304,8 @@ fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
         relay.mute_at(b"COMMIT\0");
         let (cut, took) = timed(store.commit(step(1, &["second"]))).await;
         relay.carry();
-        let again = within(store.commit(step(1, &["second"]))).await;
-        let anew = within(store.commit(step(2, &["second"]))).await;
+        let again = Box::pin(within(store.commit(step(1, &["second"])))).await;
+        let anew = Box::pin(within(store.commit(step(2, &["second"])))).await;
         let second = By::Entry(Id("second".to_owned()));
         let read = within(store.read(&home(), second)).await.unwrap();
 
