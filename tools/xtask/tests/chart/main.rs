@@ -48,8 +48,8 @@ fn planted(from: &str, to: &str) -> String {
 /// - cargo ran the program, which checked the rendered settings, written
 ///   under the build folder;
 /// - the check found `MUNUS_DOORS_TOKEN` set to the stage's own file, as the
-///   pod mounts its Secret, and no `MUNUS_STORE_PASSWORD_FILE`, which a store
-///   in a directory refuses.
+///   pod mounts its projected token, and no `MUNUS_STORE_PASSWORD_FILE`, which
+///   a store in a directory refuses.
 #[test]
 fn a_change_under_charts_renders_the_chart_and_the_server_checks_its_settings() {
     let fake = Fake::clean().in_git("M\0charts/munus/values.yaml\0", "");
@@ -256,21 +256,27 @@ fn each_need_of_the_server_s_pod_lost_is_a_finding_at_its_template() {
     }
 }
 
-/// The server receives the doors' token from a Secret it mounts whole, and
-/// a rendering that loses it is a finding.
+/// The server receives the doors' token, the pod's own projected for an
+/// audience, in a volume it mounts whole, and runs as the chart's account; a
+/// rendering that loses either is a finding.
 ///
-/// Scenario: the tree's rendering, which mounts the Secret `door-token` at
-/// `/etc/munus/doors` and sets `doors.token` to its key's file; then the
-/// same with the setting gone, with the mount gone, and with the Secret
-/// mounted by `subPath`.
+/// Scenario: the tree's rendering, which projects the `ServiceAccount` `munus`'s
+/// token for the audience `doors` in the volume `door-token`, mounted at
+/// `/etc/munus/doors`, and sets `doors.token` to its file; then the same with
+/// the setting gone, the mount gone, the volume mounted by `subPath`, the
+/// volume a Secret's, the projection with no audience, and, apart, the pod's
+/// `serviceAccountName` gone.
 ///
 /// Expected behavior:
 /// - the tree's rendering is no finding;
-/// - each case is the one finding that `doors.token` is not a file of a
-///   Secret that the server's container mounts whole.
+/// - each token case is the one finding that `doors.token` is not the file of
+///   the pod's projected token that the server's container mounts whole;
+/// - with no `serviceAccountName`, the one finding is that the pod runs as the
+///   namespace's `default`, not a `ServiceAccount` the chart renders.
 #[test]
-fn the_server_receives_the_doors_token_from_a_secret_it_mounts_whole() {
+fn the_server_receives_its_own_projected_token_mounted_whole_and_runs_as_the_chart_s_account() {
     let mount = "            - name: door-token\n              mountPath: /etc/munus/doors\n              readOnly: true\n";
+    let projected = "          projected:\n            sources:\n              - serviceAccountToken:\n                  audience: \"doors\"\n";
     let cases = [
         ("    token = \"/etc/munus/doors/token\"\n", "", "not given"),
         (mount, "", "/etc/munus/doors/token"),
@@ -279,9 +285,20 @@ fn the_server_receives_the_doors_token_from_a_secret_it_mounts_whole() {
             "            - name: door-token\n              mountPath: /etc/munus/doors\n              subPath: token\n              readOnly: true\n",
             "/etc/munus/doors/token",
         ),
+        (
+            "          projected:\n",
+            "          secret:\n",
+            "/etc/munus/doors/token",
+        ),
+        (
+            projected,
+            "          projected:\n            sources:\n              - serviceAccountToken:\n                  audience: \"\"\n",
+            "/etc/munus/doors/token",
+        ),
     ];
 
     let clean = findings_of(RENDERED);
+    let unnamed = findings_of(&planted("      serviceAccountName: munus\n", ""));
 
     assert_eq!(clean, Vec::<String>::new());
     for (from, to, token) in cases {
@@ -289,9 +306,49 @@ fn the_server_receives_the_doors_token_from_a_secret_it_mounts_whole() {
         assert_eq!(
             found,
             [format!(
-                "[chart] charts/munus/templates/deployment.yaml:1: `doors.token` is {token}, not a file of a Secret that the server's container mounts whole. — fix: Mount the Secret that `doors.token.secret` names, whole, and set `doors.token` to its key's file: a door that checks its caller refuses a bell without the token."
+                "[chart] charts/munus/templates/deployment.yaml:1: `doors.token` is {token}, not the file of the pod's token projected for an audience, which the server's container mounts whole. — fix: Project the ServiceAccount's token for `doors.token.audience` in a volume the server mounts whole, and set `doors.token` to its file: a door that checks its caller refuses a bell without the token, and the kubelet rotates it in place."
             )],
             "{token}"
+        );
+    }
+    assert_eq!(
+        unnamed,
+        [
+            "[chart] charts/munus/templates/deployment.yaml:1: The pod runs as the namespace's `default`, not a ServiceAccount the chart renders. — fix: Render the chart's ServiceAccount and name it in the pod's `serviceAccountName`: a door knows the bell's sender by it."
+        ]
+    );
+}
+
+/// The pods carry the `PriorityClass` that the values name, and a rendering
+/// that loses it, or names another, is a finding at its template.
+///
+/// Scenario: the tree's values name the `PriorityClass` `stores`; helm renders
+/// the tree's chart, then the same with the pod's `priorityClassName` gone,
+/// then with it `other`.
+///
+/// Expected behavior:
+/// - the tree's rendering is no finding;
+/// - each case is the one finding that the pod's `priorityClassName` is not
+///   the values', at `charts/munus/templates/deployment.yaml`.
+#[test]
+fn the_pods_carry_the_priority_class_the_values_name() {
+    let line = "      priorityClassName: stores\n";
+    let cases = [
+        ("", "not given"),
+        ("      priorityClassName: other\n", "other"),
+    ];
+
+    let clean = findings_of(RENDERED);
+
+    assert_eq!(clean, Vec::<String>::new());
+    for (to, class) in cases {
+        let found = findings_of(&planted(line, to));
+        assert_eq!(
+            found,
+            [format!(
+                "[chart] charts/munus/templates/deployment.yaml:1: The pod's `priorityClassName` is {class}, where the values name stores. — fix: Render `priorityClassName` in each pod from the values, as `_helpers.tpl`'s `munus.podAccount` does."
+            )],
+            "{class}"
         );
     }
 }

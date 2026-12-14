@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# A PriorityClass's name that no object can have.
+priorityClassName: Stores_Of_One

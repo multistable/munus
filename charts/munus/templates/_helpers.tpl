@@ -40,6 +40,12 @@ itself, so that the folder's mode is the server's, not the volume's. */ -}}
 {{- define "munus.password" -}}/etc/munus/password{{- end -}}
 {{- define "munus.doors" -}}/etc/munus/doors{{- end -}}
 
+{{- /* The ServiceAccount the pods run as, the chart's own: a door knows the
+bell's sender by its name, under the cluster's issuer. */ -}}
+{{- define "munus.account" -}}
+{{- include "munus.fullname" . -}}
+{{- end -}}
+
 {{- /* The claim of the store's volume: one made beforehand, or the chart's. */ -}}
 {{- define "munus.claim" -}}
 {{- .Values.store.volume.existingClaim | default (include "munus.fullname" .) -}}
@@ -94,13 +100,14 @@ org = {{ . | toJson }}
 
 [doors]
 allow = {{ .Values.doors.allow | toJson }}
-token = {{ printf "%s/%s" (include "munus.doors" .) .Values.doors.token.key | toJson }}
+token = {{ printf "%s/token" (include "munus.doors" .) | toJson }}
 {{ end -}}
 
 {{- /* What the server's pod and the migration's both mount: the settings,
-`/tmp`, the doors' token, and, on Postgres, the CA and the password; each
-Secret whole, never by `subPath`, so that the kubelet's update of a rotated
-one reaches the file the server reads. */ -}}
+`/tmp`, the doors' token, and, on Postgres, the CA and the password; the
+token and each Secret whole, never by `subPath`, so that the kubelet's
+update of a rotated one reaches the file the server reads. The migration
+reads the same settings, whose check holds that the token's file reads. */ -}}
 {{- define "munus.mounts" -}}
 - name: settings
   mountPath: /etc/munus/munus.toml
@@ -132,13 +139,16 @@ one reaches the file the server reads. */ -}}
 - name: tmp
   emptyDir:
     sizeLimit: 64Mi
+{{- /* The pod's own token for the doors' audience, which the Kubernetes API
+refuses: the kubelet writes a new one when four fifths of its hour have
+passed, into a new folder it links in place of the old. */}}
 - name: door-token
-  secret:
-    secretName: {{ .Values.doors.token.secret }}
-    defaultMode: 0440
-    items:
-      - key: {{ .Values.doors.token.key }}
-        path: {{ .Values.doors.token.key }}
+  projected:
+    sources:
+      - serviceAccountToken:
+          audience: {{ .Values.doors.token.audience | toJson }}
+          expirationSeconds: 3600
+          path: token
 {{- if eq .Values.store.kind "postgres" }}
 {{- with .Values.store.postgres.ca }}
 {{- if .configMap }}
@@ -161,6 +171,17 @@ one reaches the file the server reads. */ -}}
         path: {{ .key }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- /* Who the pod runs as, and before what it is preempted: the chart's
+ServiceAccount, whose token is mounted only where the doors' volume projects
+it, and the PriorityClass named. */ -}}
+{{- define "munus.podAccount" -}}
+serviceAccountName: {{ include "munus.account" . }}
+automountServiceAccountToken: false
+{{- with .Values.priorityClassName }}
+priorityClassName: {{ . }}
 {{- end }}
 {{- end -}}
 

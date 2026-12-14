@@ -1,4 +1,22 @@
 ---
+# Source: munus/templates/serviceaccount.yaml
+# SPDX-License-Identifier: Apache-2.0
+# The server's own account: a door knows each bell's sender by it, under the
+# cluster's issuer, from the token the pod projects for the doors' audience.
+# It holds no role, and its token is mounted nowhere else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: munus
+  labels:
+    app.kubernetes.io/name: munus
+    app.kubernetes.io/instance: munus
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: munus-0.0.0
+automountServiceAccountToken: false
+
+---
 # Source: munus/templates/configmap.yaml
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v1
@@ -121,7 +139,9 @@ spec:
         # settings at its start alone.
         checksum/config: a4c724c7dc059ce6658937656cd0b7e74a7be09d2c1c43f869c46dc9e5069877
     spec:
+      serviceAccountName: munus
       automountServiceAccountToken: false
+      priorityClassName: stores
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
@@ -196,12 +216,12 @@ spec:
           emptyDir:
             sizeLimit: 64Mi
         - name: door-token
-          secret:
-            secretName: door-token
-            defaultMode: 0440
-            items:
-              - key: token
-                path: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: "doors"
+                  expirationSeconds: 3600
+                  path: token
         - name: store
           persistentVolumeClaim:
             claimName: munus

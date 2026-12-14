@@ -1,6 +1,6 @@
 # The chart
 
-`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start.
+`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start.
 
 ```sh
 helm install munus charts/munus --namespace munus -f values.yaml
@@ -18,16 +18,23 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | `listen.port`, `listen.drain` | The port the server and its Service listen on, and the seconds a stopped server serves on with `/readyz` failing. |
 | `identity.issuers` | The issuers whose tokens let a call in, as [the settings](settings.md) read `identity.issuers`: at least one. |
 | `doors.allow` | The addresses that are not public which a door's bell may reach. |
-| `doors.token.secret`, `doors.token.key` | The Secret, made beforehand, whose key holds the token each bell carries as `authorization: Bearer`. Required: a door that checks its caller refuses a bell without it. |
+| `doors.token.audience` | The audience of [the doors' token](#the-doors-token), the pod's own, which each bell carries as `authorization: Bearer`. Required: a door that checks its caller refuses a bell without it. |
 | `store.kind` | `directory`, the embedded store on the pod's volume, or `postgres`. |
 | `store.volume.size`, `.storageClassName`, `.existingClaim` | The volume at `/data`: the store, or beside a store on Postgres its anchor. The chart's claim is kept when the release is uninstalled. |
 | `store.postgres.url`, `.migrateUrl`, `.schema`, `.pool`, `.timeout` | A store on Postgres: its address with no password, the database's own address for a migration where `url` goes through a pooler, and the store's settings. |
 | `store.postgres.ca.configMap`, `.key` | The CA bundle the database's certificate is verified against, from a ConfigMap. |
 | `store.postgres.password.secret`, `.key` | The database user's password, from a Secret made beforehand. |
 | `resources`, `nodeSelector`, `tolerations`, `podLabels`, `podAnnotations` | The pod's resources, its placement, and what is added to it. |
-| `networkPolicy.enabled`, `.namespaces` | A NetworkPolicy that admits calls from the namespaces it names alone; off by default. |
+| `priorityClassName` | A PriorityClass made beforehand, as a cluster gives a store of one replica that nothing should preempt; none by default. |
+| `networkPolicy.enabled`, `.namespaces` | A NetworkPolicy that admits calls from the namespaces it names alone, at least one where it is on; off by default. |
 
-The chart renders the settings into `munus.toml`, in a ConfigMap. The pod carries the settings' SHA-256 as `checksum/config`, so a changed setting replaces the pod, since the server reads its settings at its start alone. A Secret is mounted whole as files, never by `subPath`, so a rotated one reaches the files: the server reads the doors' token again at every bell, and the password at each new connection. The chart makes no Secret, and takes no token or password as a value.
+The chart renders the settings into `munus.toml`, in a ConfigMap. The pod carries the settings' SHA-256 as `checksum/config`, so a changed setting replaces the pod, since the server reads its settings at its start alone. The doors' token and each Secret are mounted whole as files, never by `subPath`, so a rotated one reaches the files: the server reads the doors' token again at every bell, and the password at each new connection. The chart makes no Secret, and takes no token or password as a value.
+
+## The doors' token
+
+A bell carries the server's own token, which a door verifies to know that munus rang it. The chart makes a ServiceAccount for the pods, named as the release's objects are, with no role, and projects its token for `doors.token.audience` into `/etc/munus/doors/token`, the file `doors.token` names. The token's `iss` is the cluster's issuer, its `aud` the audience, and its `sub` `system:serviceaccount:<namespace>:<name>`; a door checks all three against the cluster's published keys. The Kubernetes API refuses it, since its audience is not the API's.
+
+The token lives an hour. The kubelet writes a new one when four fifths of its life have passed, into a new folder it links in place of the old in one rename, and the server reads the file again at every bell, so a rotated token needs no restart. No Secret holds it, and none is made beforehand.
 
 ## The store's volume
 
@@ -56,14 +63,14 @@ The pod meets the `restricted` Pod Security profile:
 - its seccomp profile is `RuntimeDefault`;
 - it drops every capability and cannot escalate;
 - its root is read-only, with an `emptyDir` at `/tmp`;
-- it mounts no service account token.
+- it mounts no token for the Kubernetes API: only its account's, projected for the doors' audience.
 
 ## How the chart is checked
 
 The stage `chart` of `cargo xtask verify` runs when a change touches `charts/` or the server's settings:
 
 - for each `charts/munus/ci/<name>-values.yaml`, `helm lint --strict` and `helm template`;
-- the rendered manifests are held to each need above: the replica, `Recreate`, the grace, no `preStop`, the probes, the image by digest, the security, the store's folder below the volume's root, and the doors' token as a file of a Secret mounted whole;
+- the rendered manifests are held to each need above: the replica, `Recreate`, the grace, no `preStop`, the probes, the image by digest, the security, the store's folder below the volume's root, the doors' token projected for an audience and mounted whole, the pod running as the chart's ServiceAccount, and the PriorityClass the values name;
 - `munus config check` runs on the `munus.toml` they render;
 - each `charts/munus/ci/refused/<name>.yaml`, layered over `directory-values.yaml`, must be refused by the schema.
 
@@ -71,12 +78,11 @@ What no rendering shows is how a kubelet leaves a real volume. A local cluster s
 
 1. Create a cluster on `127.0.0.1`.
 2. Make a `local` PersistentVolume, which takes `fsGroup`, as a `hostPath` volume does not.
-3. Make the doors' token Secret.
-4. Push the image to a registry the node reaches, and name it by its digest.
-5. Install the chart.
+3. Push the image to a registry the node reaches, and name it by its digest.
+4. Install the chart.
 
 Then:
 
 - the server comes ready, with `/data/munus` at `2700`, owned by 65532;
-- `munus config check --config /etc/munus/munus.toml`, run in the pod, passes, reading the doors' token from its Secret;
+- `munus config check --config /etc/munus/munus.toml`, run in the pod, passes, reading the doors' token the kubelet projected;
 - after a restart the folder is as the server made it.

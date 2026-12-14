@@ -24,7 +24,7 @@ spec:
         {{- end }}
     spec:
       restartPolicy: Never
-      automountServiceAccountToken: false
+      {{- include "munus.podAccount" . | nindent 6 }}
       enableServiceLinks: false
       securityContext:
         {{- include "munus.podSecurity" . | nindent 8 }}

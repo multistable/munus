@@ -38,12 +38,13 @@ doors:
   # The addresses that are not public which a door's bell may reach.
   allow: []
   # The token each bell carries as `authorization: Bearer`, which a door that
-  # checks its caller needs: the key of a Secret made beforehand, mounted as
-  # a file that the server reads again at every bell, so a rotated token
-  # needs no restart. The chart takes no token as a value.
+  # checks its caller needs: the server's own, its ServiceAccount's token that
+  # the kubelet projects for `audience`, the door's, and writes anew before
+  # it expires; the server reads the file again at every bell, so a rotated
+  # token needs no restart. A door verifies it against the cluster's issuer.
+  # No token is a value, and no Secret holds one.
   token:
-    secret: ""
-    key: token
+    audience: ""
 
 store:
   # `directory`, the embedded store on a volume of the pod's own; or
@@ -74,14 +75,18 @@ store:
       secret: ""
       key: password
 
-# The pod's resources, where it runs, and what is added to it.
+# The pod's resources, where it runs, and what is added to it; a
+# PriorityClass made beforehand, as a cluster gives a store of one replica
+# that nothing should preempt.
 resources: {}
+priorityClassName: ""
 nodeSelector: {}
 tolerations: []
 podLabels: {}
 podAnnotations: {}
 
-# A NetworkPolicy that admits calls from the namespaces it names alone.
+# A NetworkPolicy that admits calls from the namespaces it names alone, at
+# least one where it is enabled.
 networkPolicy:
   enabled: false
   namespaces: []

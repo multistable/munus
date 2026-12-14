@@ -7,10 +7,10 @@
 //! `munus config check` on the `munus.toml` they give the server, so that the
 //! values cannot drift from the settings. Each `ci/refused/<name>.yaml`,
 //! layered over [`BASE`], must be refused by the chart's schema. The program
-//! is the workspace's, run by `cargo run -p munus`; the files that the pod mounts
-//! from Secrets, the doors' token and a store's password, which the check
-//! reads, are given it as files of the stage's own, and [`rendered`] holds
-//! that the settings name the mounted ones.
+//! is the workspace's, run by `cargo run -p munus`; the files that the pod
+//! mounts, the doors' token that the kubelet projects and a store's password
+//! from a Secret, which the check reads, are given it as files of the stage's
+//! own, and [`rendered`] holds that the settings name the mounted ones.
 //!
 //! It runs when the change touches `charts/` or the server's settings. helm
 //! is pinned in this crate's manifest, which `doctor` checks.
@@ -138,10 +138,10 @@ impl<'a> Checker<'a> {
     /// text the chart rendered from those values.
     fn check(&self, shown: &str, name: &str, settings: &str) -> Result<Vec<Finding>, Outcome> {
         let file = self.scratch.join(format!("{name}.toml"));
-        // The pod mounts the doors' token and the database's password from
-        // Secrets; the check reads that each file the settings name holds
-        // one, so the stage gives it files of its own, each holding its own
-        // path.
+        // The pod mounts the doors' token that the kubelet projects and the
+        // database's password from a Secret; the check reads that each file
+        // the settings name holds one, so the stage gives it files of its own,
+        // each holding its own path.
         let token = self.scratch.join("token-file");
         let password = self.scratch.join("password-file");
         let written = self
@@ -261,6 +261,8 @@ fn admit(
         }
     };
     findings.extend(rendered::judged(&manifests));
+    let wanted = system.read(values).ok().and_then(|text| priority(&text));
+    findings.extend(rendered::placed(&manifests, wanted.as_deref()));
     if let Some((_, settings)) = rendered::settings(&manifests) {
         let name = values
             .file_stem()
@@ -268,6 +270,14 @@ fn admit(
         findings.extend(checker.check(&shown, &name, settings)?);
     }
     Ok(findings)
+}
+
+/// The `PriorityClass` that the values' text names, none where it names none or
+/// is not YAML, which helm's lint reports.
+fn priority(text: &str) -> Option<String> {
+    let values: serde_json::Value = serde_saphyr::from_str(text).ok()?;
+    let class = values.get("priorityClassName")?.as_str()?;
+    (!class.is_empty()).then(|| class.to_owned())
 }
 
 /// The finding, at the refused values `shown`, when the chart renders them,

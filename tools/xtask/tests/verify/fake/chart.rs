@@ -5,9 +5,12 @@
 
 use super::{Answer, exits};
 
-/// The chart's file of test values that the fake lists; helm is the fake's,
-/// so what it holds is never read.
-pub const VALUES: (&str, &str) = ("/r/charts/munus/ci/directory-values.yaml", "");
+/// The chart's file of test values that the fake lists, as the tree holds
+/// it: helm is the fake's, and the stage reads the `PriorityClass` it names.
+pub const VALUES: (&str, &str) = (
+    "/r/charts/munus/ci/directory-values.yaml",
+    include_str!("../../../../../charts/munus/ci/directory-values.yaml"),
+);
 
 /// What `helm template munus charts/munus -f charts/munus/ci/directory-values.yaml`
 /// printed of the tree's chart.

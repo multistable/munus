@@ -97,13 +97,17 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "token": {
-          "description": "The Secret, made beforehand, whose key holds the token each bell carries: a door that checks its caller refuses a bell without one.",
+          "description": "The token each bell carries, the pod's ServiceAccount's, projected for the door's audience: a door that checks its caller refuses a bell without one. No token is a value.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["secret", "key"],
+          "required": ["audience"],
           "properties": {
-            "secret": { "type": "string", "minLength": 1 },
-            "key": { "type": "string", "minLength": 1 }
+            "audience": {
+              "description": "The audience the door verifies the token's `aud` against.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
           }
         }
       }
@@ -179,18 +183,27 @@
       }
     },
     "resources": { "type": "object" },
+    "priorityClassName": {
+      "description": "A PriorityClass made beforehand, or none.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$"
+    },
     "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
     "tolerations": { "type": "array", "items": { "type": "object" } },
     "podLabels": { "type": "object", "additionalProperties": { "type": "string" } },
     "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
     "networkPolicy": {
+      "description": "A NetworkPolicy that admits calls from the namespaces it names: at least one where it is enabled, since a selector of no namespace is one Kubernetes refuses.",
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled", "namespaces"],
       "properties": {
         "enabled": { "type": "boolean" },
         "namespaces": { "type": "array", "items": { "type": "string", "minLength": 1 } }
-      }
+      },
+      "if": { "properties": { "enabled": { "const": true } } },
+      "then": { "properties": { "namespaces": { "minItems": 1 } } }
     }
   }
 }

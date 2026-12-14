@@ -5,10 +5,13 @@
 //! hook; readiness on `/readyz` within two or three seconds, and liveness on
 //! `/livez`; the image by its digest alone; the `restricted` profile; the
 //! store in a folder of the volume, never the volume's root, which the
-//! kubelet makes group-writable; and the doors' token, a file of a Secret the
-//! server's container mounts whole, without which a door that checks its
-//! caller refuses every bell. Each is read from the manifests, so a template
-//! that loses one is a finding whatever its values.
+//! kubelet makes group-writable; the doors' token, without which a door that
+//! checks its caller refuses every bell: the token of the pod's own
+//! `ServiceAccount`, the chart's, projected for the doors' audience in a volume
+//! the server's container mounts whole, so that the kubelet's rotation
+//! reaches its file; and the `PriorityClass` the values name. Each is read from
+//! the manifests, so a template that loses one is a finding whatever its
+//! values.
 
 use serde_json::Value;
 use toml::de::{DeTable, DeValue};
@@ -92,8 +95,12 @@ pub fn judged(manifests: &[Manifest]) -> Vec<Finding> {
             "Render one `Deployment` of the server, and its settings in a `ConfigMap` under the key `munus.toml`.",
         ));
     }
+    let accounts: Vec<&Value> = manifests
+        .iter()
+        .filter_map(|manifest| of_kind(manifest, "ServiceAccount")?.pointer("/metadata/name"))
+        .collect();
     for deployment in deployments {
-        let said = server(&deployment.value, read.as_ref());
+        let said = server(&deployment.value, read.as_ref(), &accounts);
         findings.extend(
             said.into_iter()
                 .map(|(message, fix)| finding(&deployment.source, &message, fix)),
@@ -161,8 +168,13 @@ pub fn names(text: &str, table: &str, key: &str) -> bool {
 }
 
 /// What the server's `Deployment` lacks: one replica and `Recreate`, the
-/// grace, the probes, and the store's folder on its volume.
-fn server(deployment: &Value, read: Option<&Read>) -> Vec<(String, &'static str)> {
+/// grace, the probes, the store's folder on its volume, and the doors' token
+/// of one of `accounts`, the `ServiceAccount`s the chart renders.
+fn server(
+    deployment: &Value,
+    read: Option<&Read>,
+    accounts: &[&Value],
+) -> Vec<(String, &'static str)> {
     let mut said = Vec::new();
     if deployment.pointer("/spec/replicas").and_then(Value::as_i64) != Some(1) {
         said.push((
@@ -196,7 +208,7 @@ fn server(deployment: &Value, read: Option<&Read>) -> Vec<(String, &'static str)
             ));
         }
         said.extend(stored(pod, read.data.as_deref()));
-        said.extend(tokened(pod, read.token.as_deref()));
+        said.extend(tokened(pod, read.token.as_deref(), accounts));
     }
     let container = pod.pointer("/containers/0").unwrap_or(&Value::Null);
     said.extend(probed(container));
@@ -273,17 +285,39 @@ fn stored(pod: &Value, data: Option<&str>) -> Vec<(String, &'static str)> {
     }
 }
 
-/// Whether the doors' token is a file of a Secret that the server's container
-/// mounts whole: a door that checks its caller refuses a bell without one,
-/// and a file mounted by `subPath` is never updated when the Secret is.
-fn tokened(pod: &Value, token: Option<&str>) -> Vec<(String, &'static str)> {
-    let secrets: Vec<&Value> = pod
+/// Whether the doors' token is the file of the pod's own token, projected
+/// for an audience in a volume that the server's container mounts whole, and
+/// whether the pod runs as one of `accounts`, the chart's: a door that checks
+/// its caller refuses a bell without the token, and knows its sender by the
+/// account; a file mounted by `subPath` is never updated when the kubelet
+/// rotates the token.
+fn tokened(pod: &Value, token: Option<&str>, accounts: &[&Value]) -> Vec<(String, &'static str)> {
+    let mut said = Vec::new();
+    let account = pod.get("serviceAccountName");
+    if !account.is_some_and(|name| accounts.contains(&name)) {
+        said.push((
+            format!(
+                "The pod runs as {}, not a ServiceAccount the chart renders",
+                account.and_then(Value::as_str).map_or_else(|| "the namespace's `default`".to_owned(), |name| format!("`{name}`"))
+            ),
+            "Render the chart's ServiceAccount and name it in the pod's `serviceAccountName`: a door knows the bell's sender by it.",
+        ));
+    }
+    let projected: Vec<(&Value, &str)> = pod
         .get("volumes")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|volume| volume.pointer("/secret/secretName").is_some())
-        .filter_map(|volume| volume.get("name"))
+        .filter_map(|volume| {
+            let sources = volume.pointer("/projected/sources")?.as_array()?;
+            let file = sources.iter().find_map(|source| {
+                let projection = source.get("serviceAccountToken")?;
+                let audience = projection.get("audience").and_then(Value::as_str)?;
+                (!audience.is_empty()).then_some(())?;
+                projection.get("path").and_then(Value::as_str)
+            })?;
+            Some((volume.get("name")?, file))
+        })
         .collect();
     let received = pod
         .pointer("/containers/0/volumeMounts")
@@ -291,27 +325,51 @@ fn tokened(pod: &Value, token: Option<&str>) -> Vec<(String, &'static str)> {
         .into_iter()
         .flatten()
         .filter(|mount| mount.get("subPath").is_none())
-        .filter(|mount| {
-            mount
-                .get("name")
-                .is_some_and(|name| secrets.contains(&name))
+        .filter_map(|mount| {
+            let root = mount.get("mountPath").and_then(Value::as_str)?;
+            let (_, file) = projected
+                .iter()
+                .find(|(name, _)| mount.get("name") == Some(name))?;
+            Some(format!("{root}/{file}"))
         })
-        .filter_map(|mount| mount.get("mountPath").and_then(Value::as_str))
-        .any(|root| {
-            token
-                .and_then(|token| token.strip_prefix(root))
-                .is_some_and(|rest| rest.len() > 1 && rest.starts_with('/'))
-        });
-    if received {
-        return Vec::new();
+        .any(|path| token == Some(path.as_str()));
+    if !received {
+        said.push((
+            format!(
+                "`doors.token` is {}, not the file of the pod's token projected for an audience, which the server's container mounts whole",
+                token.unwrap_or("not given")
+            ),
+            "Project the ServiceAccount's token for `doors.token.audience` in a volume the server mounts whole, and set `doors.token` to its file: a door that checks its caller refuses a bell without the token, and the kubelet rotates it in place.",
+        ));
     }
-    vec![(
-        format!(
-            "`doors.token` is {}, not a file of a Secret that the server's container mounts whole",
-            token.unwrap_or("not given")
-        ),
-        "Mount the Secret that `doors.token.secret` names, whole, and set `doors.token` to its key's file: a door that checks its caller refuses a bell without the token.",
-    )]
+    said
+}
+
+/// What each pod of the chart lacks of the `PriorityClass` that the values
+/// name, `wanted`, or none where they name none.
+#[must_use]
+pub fn placed(manifests: &[Manifest], wanted: Option<&str>) -> Vec<Finding> {
+    manifests
+        .iter()
+        .filter_map(|manifest| {
+            let pod = match manifest.value.get("kind").and_then(Value::as_str) {
+                Some("Deployment" | "Job") => manifest.value.pointer("/spec/template/spec")?,
+                _ => return None,
+            };
+            let class = pod.get("priorityClassName").and_then(Value::as_str);
+            (class != wanted).then(|| {
+                finding(
+                    &manifest.source,
+                    &format!(
+                        "The pod's `priorityClassName` is {}, where the values name {}",
+                        class.unwrap_or("not given"),
+                        wanted.unwrap_or("none")
+                    ),
+                    "Render `priorityClassName` in each pod from the values, as `_helpers.tpl`'s `munus.podAccount` does.",
+                )
+            })
+        })
+        .collect()
 }
 
 /// What a pod of the chart lacks of the `restricted` profile, and of an
@@ -341,7 +399,7 @@ fn pod_held(pod: &Value) -> Vec<(String, &'static str)> {
                     pointer.trim_start_matches('/').replace('/', "."),
                     wanted.as_str().map_or_else(|| wanted.to_string(), str::to_owned)
                 ),
-                "Render the pod's security as `_helpers.tpl`'s `munus.podSecurity` gives it: the image's user, `OnRootMismatch` so that the kubelet leaves the store's folder as the server made it, and no token mounted.",
+                "Render the pod's security as `_helpers.tpl`'s `munus.podSecurity` and `munus.podAccount` give it: the image's user, `OnRootMismatch` so that the kubelet leaves the store's folder as the server made it, and no token mounted but the doors'.",
             ));
         }
     }

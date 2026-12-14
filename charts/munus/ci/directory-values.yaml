@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The embedded store on the pod's own volume, trusting one issuer; each
-# bell carries the token of the Secret `door-token`.
+# bell carries the pod's token for the doors' audience `doors`; the pod
+# ranks with the PriorityClass `stores`.
 image:
   repository: registry.example/munus
   digest: sha256:ebea40ba57e3513490a0272ed6a95a18083f2a4ef0520bec18c824fa1cc73623
@@ -13,4 +14,5 @@ identity:
       prefix: app
 doors:
   token:
-    secret: door-token
+    audience: doors
+priorityClassName: stores
