@@ -2,13 +2,15 @@
 //! A send's wake (§6.7; §8.4, rule 7): what it owes its address, and what the plane decides of it.
 //!
 //! A send owes a wake where it asks for one, or where the card at its address says arrivals wake
-//! it. The card at an address is the one a live registration of exactly that seat gave; where
-//! several did, a pool's, a wake owed there is not built. A wake owed is decided as the send is
+//! it. The card at an address is the one a live registration at that seat itself gave: of the
+//! seat, or by prefix at the seat's own point, as the reference model's `card_of` compares a
+//! registration's role and region with the seat; a prefix that only covers the seat gives none.
+//! Where several did, a pool's, a wake owed there is not built. A wake owed is decided as the send is
 //! admitted, after every check that may refuse it: deferred by the card where the card says what
 //! runs there may not be woken, or where there is no card; else under the guard on wakes
 //! (`rules::wakes`). The task the send opens keeps what was decided, and a wake granted is owed to
-//! it: called at the next pass where a door serves its address, else once a door's opening makes
-//! the task due. The receipt says what was decided. A gated send's wake is decided at its pass, as
+//! it, whatever becomes of the task: called at the next pass where a door serves its address, else
+//! at the first pass after a door opens over it. The receipt says what was decided. A gated send's wake is decided at its pass, as
 //! a send's is, for the task the pass opens. A send about a fact that opens a task of its own owes
 //! a wake as any send does. A wake owed by a send to a selection, by a send of several copies, and
 //! by a message that joins a task ([`joins`]), are not built.
@@ -88,8 +90,8 @@ pub fn reads(
     }
 }
 
-/// Returns the cards at `to` where they are known: each a live registration of exactly that seat
-/// gave.
+/// Returns the cards at `to` where they are known: each a live registration at that seat itself
+/// gave (`at`).
 pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
     let holders = round.read::<kind::Holders>(to.clone())?;
     let mut cards = Vec::new();
@@ -101,7 +103,7 @@ pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
     Some(cards)
 }
 
-/// Returns the cards at `to`: each a live registration of exactly that seat gave.
+/// Returns the cards at `to`: each a live registration at that seat itself gave (`at`).
 ///
 /// # Errors
 ///
@@ -117,14 +119,34 @@ fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Card>, Stop> {
     Ok(cards)
 }
 
-/// Returns the id of `hold` where it is a live registration of exactly the seat `to`.
+/// Returns the id of `hold` where it is a live registration at the seat `to` itself: of the seat,
+/// or by prefix at the seat's own point, whatever its role's matching, as the reference model's
+/// `card_of` compares a registration's role and region with the seat. A registration whose prefix
+/// only covers `to`, below its own point, gives no card there.
 fn at<'h>(hold: &'h Hold, to: &Seat) -> Option<&'h Id> {
-    match hold {
-        Hold::Live(live) => match (&live.holder, &live.region) {
-            (Holder::Principal(_), Region::Seat(seat)) if seat == to => Some(&live.id),
-            (Holder::Principal(_) | Holder::Seat(_), _) => None,
-        },
-        Hold::Ended(_) => None,
+    let live = match hold {
+        Hold::Live(live) => live,
+        Hold::Ended(_) => return None,
+    };
+    let own = match &live.region {
+        Region::Seat(seat) => seat == to,
+        Region::Prefix {
+            space,
+            role,
+            prefix,
+        } => (space, role, prefix) == (&to.space, &to.role, &to.point),
+        Region::Interval {
+            space: _,
+            role: _,
+            within: _,
+            from: _,
+            to: _,
+        }
+        | Region::All { space: _, role: _ } => false,
+    };
+    match live.holder {
+        Holder::Principal(_) => own.then_some(&live.id),
+        Holder::Seat(_) => None,
     }
 }
 

@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 
 use crate::rules::guards;
 use crate::saying::task;
-use crate::seats::read;
+use crate::seats::{door, read};
 use crate::shape::act::{Gated, Opens};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Fact, Keys};
@@ -127,8 +127,8 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
 /// Returns when `task` falls due by its own clock, as its keys say (§8.2): at its deadline, at the
 /// time its reply is owed by, at its key's next attempt at a door while it waits and is not set
 /// aside, while it is in hand, when its hand at a door is left unfetched, and, while a wake is owed
-/// to it, at the wake's next call and, once called, at its fold's end (§8.4, rule 7); none once it
-/// is closed.
+/// to it, at the wake's next call and, once called, at its fold's end (§8.4, rule 7); once it is
+/// closed, only at what is owed of its wake.
 #[must_use]
 pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
     let envelope = task::envelope(task);
@@ -181,13 +181,14 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
         .into_iter()
         .flatten()
         .min(),
-        Task::Closed(_) => None,
+        Task::Closed(_) => wake,
     }
 }
 
-/// Returns when a wake owed to a task falls due (§8.4, rule 7): at its next call, where a door
-/// serves its address, and, once it was called, at its fold's end, after which it is owed no
-/// more; none where none is owed.
+/// Returns when a wake owed to a task falls due by its own clock, whatever the task's position
+/// (§8.4, rule 7): at its next call, where a door serves its address, and, once it was called, at
+/// its fold's end, after which it is owed no more; at [`door::AWAITED`], which a door's opening
+/// brings forward, where it waits for a door and was never called; none where none is owed.
 fn woken(wake: Option<&Wake>) -> Option<crate::shape::ledger::Time> {
     let (ends, owed) = match wake {
         Some(Wake::Granted(Granted {
@@ -206,20 +207,26 @@ fn woken(wake: Option<&Wake>) -> Option<crate::shape::ledger::Time> {
         )
         | None => return None,
     };
-    [owed.next, (owed.calls > 0).then_some(ends)]
+    let awaited = (owed.next.is_none() && owed.calls == 0).then_some(door::AWAITED);
+    [owed.next, (owed.calls > 0).then_some(ends), awaited]
         .into_iter()
         .flatten()
         .min()
 }
 
-/// The keys of a task whose message is `message`.
+/// The keys of a task whose message is `message`: found within its seat's region while it waits
+/// there, not set aside, or is gated at a cap of it, and, whatever its position, while a wake is
+/// owed to it, so that a read of a region finds each wake owed at the seats it covers (§8.4, rule
+/// 7).
 fn owed(task: &Task, message: Option<&Message>) -> Keys {
     let envelope = task::envelope(task);
     let due = due(task);
     let within = match task {
         Task::Waiting(waiting) if waiting.aside.is_none() => vec![Region::Seat(waiting.to.clone())],
         Task::Gated(gated) => vec![Region::Seat(gated.to.clone())],
-        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => Vec::new(),
+        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            door::owes(task).map_or_else(Vec::new, |_| vec![Region::Seat(task::to(task).clone())])
+        }
     };
     Keys {
         parties: parties(envelope),

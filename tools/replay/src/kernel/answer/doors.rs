@@ -25,9 +25,9 @@ pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
         into.put::<kind::Keyed>(key.clone(), state.keyed.get(key).cloned());
     } else if let Question::Under(region) = question {
         into.put::<kind::Under>(region.clone(), under(space, region));
-    } else if let Question::Owed(seat) = question {
-        let owed = kernel::seats::door::owed(state.facts.values(), seat);
-        into.put::<kind::Owed>(seat.clone(), owed);
+    } else if let Question::Owed(region) = question {
+        let owed = kernel::seats::door::owed(state.facts.values(), region);
+        into.put::<kind::Owed>(region.clone(), owed);
     } else if let Question::Capped(region) = question {
         let capped = kernel::rules::room::capped(state.facts.values(), region);
         into.put::<kind::Capped>(region.clone(), capped);

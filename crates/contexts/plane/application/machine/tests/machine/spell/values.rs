@@ -271,18 +271,9 @@ fn history() -> Box<History> {
     })
 }
 
-/// A task in each of its positions, its wake granted and owed, and a closed one of each ending,
+/// A task in each of its open positions, as [`open`] gives them, and a closed one of each ending,
 /// its wake folded, or deferred by each of the guard, the share and the card.
 pub fn tasks() -> Vec<Task> {
-    let at = |position: fn(Id, Envelope, Id, Seat, Box<History>) -> Task| {
-        position(
-            id("t1"),
-            envelope(),
-            id("m1"),
-            seat("agent", "bo"),
-            history(),
-        )
-    };
     let closed = |(ending, wake): (task::Ending, Option<Wake>)| {
         let mut history = history();
         history.wake = wake;
@@ -297,49 +288,8 @@ pub fn tasks() -> Vec<Task> {
             history,
         })
     };
-    vec![
-        at(|id, envelope, message, to, history| {
-            Task::Gated(task::Gated {
-                id,
-                envelope,
-                message,
-                to,
-                history,
-            })
-        }),
-        at(|id, envelope, message, to, history| {
-            Task::Waiting(Waiting {
-                id,
-                envelope,
-                message,
-                to,
-                taken_on: Some(Time(17)),
-                aside: Some(Time(18)),
-                history,
-            })
-        }),
-        at(|id, envelope, message, to, history| {
-            Task::Taken(Taken {
-                id,
-                envelope,
-                message,
-                to,
-                custody: custody(),
-                taken_on: Some(Time(17)),
-                history,
-            })
-        }),
-        at(|id, envelope, message, to, history| {
-            Task::Working(Working {
-                id,
-                envelope,
-                message,
-                to,
-                custody: custody(),
-                taken_on: Time(17),
-                history,
-            })
-        }),
+    let mut tasks = open();
+    tasks.extend([
         closed((
             task::Ending::Completed(task::By::Answer),
             Some(Wake::Folded),
@@ -353,6 +303,64 @@ pub fn tasks() -> Vec<Task> {
             Some(Wake::Deferred(Deferral::Share)),
         )),
         closed((task::Ending::Expired, Some(Wake::Deferred(Deferral::Card)))),
+    ]);
+    tasks
+}
+
+/// A task in each of its open positions, its wake granted: gated and waiting, owed with its next
+/// call set; taken, answered, owed no more; at work, owed and waiting for a door, never called.
+fn open() -> Vec<Task> {
+    let granted = |owed| {
+        Some(Wake::Granted(Granted {
+            at: Time(19),
+            ends: Time(919),
+            owed,
+        }))
+    };
+    let with = |wake| {
+        let mut history = history();
+        history.wake = wake;
+        history
+    };
+    let (envelope, to) = (envelope(), seat("agent", "bo"));
+    vec![
+        Task::Gated(task::Gated {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            history: history(),
+        }),
+        Task::Waiting(Waiting {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            taken_on: Some(Time(17)),
+            aside: Some(Time(18)),
+            history: history(),
+        }),
+        Task::Taken(Taken {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            custody: custody(),
+            taken_on: Some(Time(17)),
+            history: with(granted(None)),
+        }),
+        Task::Working(Working {
+            id: id("t1"),
+            envelope,
+            message: id("m1"),
+            to,
+            custody: custody(),
+            taken_on: Time(17),
+            history: with(granted(Some(Owed {
+                calls: 0,
+                next: None,
+            }))),
+        }),
     ]
 }
 

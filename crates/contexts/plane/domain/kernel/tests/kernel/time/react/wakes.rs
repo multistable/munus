@@ -2,22 +2,24 @@
 //! The wakes the courier calls (§8.2, step 11; §8.4, rules 7 and 9): a wake granted is recorded
 //! before its call, called at the first pass that finds a door at its address, however late, and
 //! called again on the door's schedule until a door answers `ok` or its fold, counted from the
-//! grant, ends; a door's `ok` ends it; the wakes a seat's party reads; and, over many sends, no
-//! two wakes granted within one fold at one address.
+//! grant, ends, whatever becomes of its task; a door's `ok` ends it; the wakes a seat's party
+//! reads; and, over many sends, no two wakes granted within one fold at one address.
 
 use std::collections::BTreeMap;
 
+use munus_kernel::acts::Canceling;
 use munus_kernel::doors::woke::Woken;
+use munus_kernel::ledger::keys::{self, With};
 use munus_kernel::project::{Seen, Thing};
 use munus_kernel::saying::task;
-use munus_kernel::seats::door::Woke;
+use munus_kernel::seats::door::{self, Woke};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Answers, Asked, Replied, decide};
 use munus_kernel::shape::envelope::Said;
-use munus_kernel::shape::ledger::{Digest, Id, Name, Time};
+use munus_kernel::shape::ledger::{Digest, Fact, Id, Name, Time};
 use munus_kernel::shape::machine::{Decision, Reaction};
-use munus_kernel::shape::seats::Waking;
-use munus_kernel::shape::task::{Granted, Owed, Wake};
+use munus_kernel::shape::seats::{Region, Waking};
+use munus_kernel::shape::task::{Granted, Owed, Task, Wake};
 
 use crate::saying::acts::one;
 use crate::saying::world::World;
@@ -65,6 +67,12 @@ fn owed(world: &World) -> Option<Owed> {
         Some(Some(Wake::Granted(granted))) => granted.owed,
         other => panic!("no wake granted: {other:?}"),
     }
+}
+
+/// The wakes bo's party reads at bo's seat at the world's time.
+fn read(world: &World) -> Seen {
+    let bo = seat("agent", "bo");
+    world.seen("bo", &bo, Thing::Wakes(bo.clone()))
 }
 
 /// What the decider of a door's `ok` decides of `woke` at the world's time, folded into it.
@@ -198,6 +206,72 @@ fn a_wake_at_an_address_no_door_serves_waits_for_one() {
 
     assert_eq!(made, [None, None]);
     assert_eq!(owed(&world), Some(Owed::default()));
+}
+
+/// A wake owed to a task canceled before the courier's first pass falls due on its own time: it is
+/// called all the same, again on the door's schedule within its fold, and read as owed until then.
+///
+/// Scenario: ana asked bo for a wake at 0, under a fold of 900 seconds, and bo's door waits 30
+/// seconds; ana cancels the task at 0; the courier passes at 0, 89, 90, 240 and 510, bo reads the
+/// wakes at its seat, and the courier passes at 1020 (§8.4, rule 7: "called at least once, however
+/// late the courier is").
+///
+/// Expected behavior:
+/// - calls 1 at 0, 2 at 90, 3 at 240 and 4 at 510 are recorded on the closed task, none at 89;
+/// - bo reads `task-1` as owed; at 1020 nothing is recorded, it is owed no more, and bo reads no
+///   wake owed.
+#[test]
+fn a_wake_owed_to_a_task_closed_before_its_first_call_is_called_in_its_fold() {
+    let mut world = called(900);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        munus_kernel::acts::Stated::Cancel(Canceling::Task(one())),
+    );
+
+    let made = calls(&mut world, &[0, 89, 90, 240, 510]);
+    let owed_then = read(&world);
+    let ended = calls(&mut world, &[1020]);
+
+    assert!(matches!(world.task(&one()), Some(Task::Closed(_))));
+    assert_eq!(made, [Some(1), None, Some(2), Some(3), Some(4)]);
+    assert_eq!(owed_then, Seen::Wakes(vec![one()]));
+    assert_eq!(ended, [None]);
+    assert_eq!(owed(&world), None);
+    assert_eq!(read(&world), Seen::Wakes(Vec::new()));
+}
+
+/// A wake that waits for a door, never called, falls due at the last time a store keeps, which a
+/// door opened over its address brings forward; a closed task owed one is due then and found within
+/// its seat, so that it is read as owed and a door's opening finds it.
+///
+/// Scenario: ana asked bo for a wake at 0, and bo's registration has no door; the courier passes at
+/// 0; ana cancels the task; bo reads the wakes at its seat (§8.4, rules 2 and 7).
+///
+/// Expected behavior:
+/// - the closed task falls due at `door::AWAITED`, 2^63 − 1, and is found within bo's seat;
+/// - bo reads `task-1` as owed.
+#[test]
+fn a_closed_task_s_wake_that_waits_for_a_door_falls_due_when_a_door_brings_it() {
+    let mut world = called(900);
+    world.doors.clear();
+    calls(&mut world, &[0]);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        munus_kernel::acts::Stated::Cancel(Canceling::Task(one())),
+    );
+    let bo = seat("agent", "bo");
+
+    let closed = world.task(&one()).cloned().expect("task-1");
+    let owed_then = read(&world);
+
+    assert!(matches!(closed, Task::Closed(_)), "{closed:?}");
+    assert_eq!(keys::due(&closed), Some(door::AWAITED));
+    assert_eq!(door::AWAITED, Time(u64::MAX >> 1));
+    let found = keys::of(&Fact::Task(closed), &With::default()).within;
+    assert_eq!(found, [Region::Seat(bo)]);
+    assert_eq!(owed_then, Seen::Wakes(vec![one()]));
 }
 
 /// bo's party reads the wakes owed at bo, in the order owed, until they are answered.

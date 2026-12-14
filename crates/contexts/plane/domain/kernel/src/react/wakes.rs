@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Step 11 of a pass (§8.2): the wakes that are owed, and the folds that have ended (§8.4, rule 7).
 //!
-//! Each task the pass meets or moves to which a wake is owed is read as the steps before left it,
-//! in the order of their grants. Where its wake was called and its fold, counted from the grant,
-//! has ended, it is owed no more, and nothing is recorded: a wake is called at least once, however
-//! late the pass. Else, where its next call has come, or it waits for a door and a door now serves
-//! its address, the plane's `wake` is recorded on it, stating its address and the call's number,
-//! before the call is made, as a hand is (rule 1); and it is called again once the door's wait has
-//! run out and the schedule's wait after it (rule 9), until a door answers `ok`. Where no door
-//! serves its address, it waits for one, due at no time of its own. A task several live doors
-//! serve, a pool's, and one at a door that pushes, are held. A closed task falls due at no time,
-//! and a wake owed to it is called no more.
+//! Each task the pass meets or moves to which a wake is owed, whatever its position, is read as the
+//! steps before left it, in the order of their grants: a wake falls due by its own clock, and a
+//! task closed since its grant falls due for its wake alone. Where its wake was called and its
+//! fold, counted from the grant, has ended, it is owed no more, and nothing is recorded: a wake is
+//! called at least once, however late the pass. Else, where its next call has come, or it waits
+//! for a door and a door now serves its address, the plane's `wake` is recorded on it, stating its
+//! address and the call's number, before the call is made, as a hand is (rule 1); and it is called
+//! again once the door's wait has run out and the schedule's wait after it (rule 9), until a door
+//! answers `ok`. Where no door serves its address, it waits for one: a door opened over its address
+//! brings it due at once (`doors::open`). A task several live doors serve, a pool's, and one at a
+//! door that pushes, are held.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -57,17 +58,10 @@ enum Standing {
     Call(Owed),
 }
 
-/// Returns where the wake owed to `found` stands at `now`, where one is owed and either its fold
-/// has ended after a call or it may be called; none otherwise, and none for a closed task.
+/// Returns where the wake owed to `found` stands at `now`, whatever the task's position, where one
+/// is owed and either its fold has ended after a call or it may be called; none otherwise.
 fn standing(found: &Task, now: Time) -> Option<Standing> {
-    let granted = match (found, task::history(found).wake) {
-        (Task::Closed(_), _) => return None,
-        (Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_), wake) => match wake
-        {
-            Some(Wake::Granted(granted)) => granted,
-            Some(Wake::Folded | Wake::Deferred(_)) | None => return None,
-        },
-    };
+    let granted = door::owes(found)?;
     let owed = granted.owed?;
     if owed.calls > 0 && now >= granted.ends {
         return Some(Standing::Ended(granted));
@@ -78,22 +72,24 @@ fn standing(found: &Task, now: Time) -> Option<Standing> {
 }
 
 /// Returns `rung` with step 11 recorded after what it holds: for each task the pass meets or
-/// moves, those it moved, `placed`, and `slept`, the tasks gated at a cap it met due and did not
-/// start, each read as the steps before left it, in the order of their grants, to which a wake is
-/// owed, its fold ended, or its call recorded and its next set, as the module says.
+/// moves, those it moved, `placed`, `slept`, the tasks gated at a cap it met due and did not
+/// start, and `closed`, the closed tasks it met due, each read as the steps before left it, in the
+/// order of their grants, to which a wake is owed, its fold ended, or its call recorded and its
+/// next set, as the module says.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the holders of an address or a door is not known.
 pub fn called(
     mut rung: Rung,
-    (placed, slept): (&[(Task, usize)], &[Task]),
+    (placed, slept, closed): (&[(Task, usize)], &[Task], &[Task]),
     round: &mut Round<'_>,
 ) -> Result<Rung, Stop> {
     let now = rung.now();
     let met: Vec<Task> = (rung.tasks().into_iter())
         .chain(placed.iter().map(|(found, _)| found.clone()))
         .chain(slept.iter().cloned())
+        .chain(closed.iter().cloned())
         .collect();
     let mut owed: Vec<(Task, Standing)> = Vec::new();
     for found in &met {

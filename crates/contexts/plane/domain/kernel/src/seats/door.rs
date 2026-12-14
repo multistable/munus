@@ -28,6 +28,13 @@ pub const RETRY: Time = Time(60);
 /// The longest a key waits between two attempts (§8.4, rule 9).
 pub const LONGEST: Time = Time(3600);
 
+/// When a wake that waits for a door and was never called falls due by its own clock: the last
+/// time a store keeps, 2^63 − 1 seconds, which never comes. It is a time all the same, so that a
+/// door opened over its address brings it forward, as it brings forward a task waiting there (rule
+/// 2), whatever the task's position, a closed task's included: so the wake is called at least once
+/// (§8.4, rule 7).
+pub const AWAITED: Time = Time(9_223_372_036_854_775_807);
+
 /// The line on how long a task taken at a door stays unfetched before the plane takes it back
 /// (§4.4, §6.7; §8.2, step 9).
 pub const UNFETCHED: Time = Time(86_400);
@@ -337,34 +344,38 @@ pub fn first<'a>(
     })
 }
 
-/// Returns each of `facts` that is a task at `seat` to which a wake is owed, open, in the order
-/// owed: of their grants, and of their ids among grants at one time (§8.4, rule 7).
+/// Returns each of `facts` that is a task at a seat `region` covers to which a wake is owed,
+/// whatever its position, in the order owed: of their grants, and of their ids among grants at one
+/// time (§8.4, rule 7).
 #[must_use]
-pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, seat: &Seat) -> Vec<Task> {
+pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<Task> {
     let mut owed: Vec<(Time, Task)> = facts
         .filter_map(task::of)
-        .filter(|found| task::to(found) == seat)
-        .filter(|found| task::position(found) != task::Position::Closed)
-        .filter_map(|found| match task::history(found).wake {
-            Some(Wake::Granted(Granted {
-                at,
-                ends: _,
-                owed: Some(_),
-            })) => Some((at, found.clone())),
-            Some(
-                Wake::Granted(Granted {
-                    at: _,
-                    ends: _,
-                    owed: None,
-                })
-                | Wake::Folded
-                | Wake::Deferred(_),
-            )
-            | None => None,
-        })
+        .filter(|found| covers(region, task::to(found)))
+        .filter_map(|found| owes(found).map(|granted| (granted.at, found.clone())))
         .collect();
     owed.sort_by(|(at, found), (other, then)| (at, task::id(found)).cmp(&(other, task::id(then))));
     owed.into_iter().map(|(_, found)| found).collect()
+}
+
+/// Returns the wake owed to `found`, where one is: from its grant until a door answers `ok`, or
+/// its fold ends after a call, whatever becomes of the task meanwhile (§8.4, rule 7).
+#[must_use]
+pub fn owes(found: &Task) -> Option<Granted> {
+    match task::history(found).wake {
+        Some(Wake::Granted(granted)) if granted.owed.is_some() => Some(granted),
+        Some(Wake::Granted(_) | Wake::Folded | Wake::Deferred(_)) | None => None,
+    }
+}
+
+/// Returns whether the wake owed to `found` waits for a door: no door served its address when it
+/// was last to be called, so that its next call has no time until a door opens over it (§8.4, rule
+/// 7).
+#[must_use]
+pub fn awaits(found: &Task) -> bool {
+    owes(found)
+        .and_then(|granted| granted.owed)
+        .is_some_and(|owed| owed.next.is_none())
 }
 
 /// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,
