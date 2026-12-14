@@ -130,7 +130,7 @@ fn parameters() -> Value {
                 "maxLength": ARGUMENT
             },
             "eligible": {
-                "description": "Who may take the role's seats: `any`, given alone, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` beside a principal is refused. Not stated, the role admits its declarer alone, and others where offered a seat; stated in a later `rule` of the role, it replaces what the role admitted, and ends no hold.",
+                "description": "Who may take the role's seats: `any`, given alone, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` beside a principal is refused. Not stated in a role's first `rule`, the role admits its declarer alone, and others where offered a seat, where `--scope key` is stated, and every principal where it is not; not stated in a later `rule`, what the role admits is kept; stated there, it replaces what the role admitted and ends no hold, so a principal it leaves out keeps the holds it has until they end.",
                 "type": "array",
                 "items": {
                     "type": "string",
