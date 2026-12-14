@@ -2,12 +2,14 @@
 //! A relay of the tests' own on `127.0.0.1` in front of the tests' Postgres, which carries each
 //! connection both ways and can end one as a pooler in front of the server does: the next
 //! statement a connection sends once [`Relay::end_next`] is called never reaches the server, and is
-//! answered with a fatal error in its place; the connection stays open past it until
-//! [`Relay::close`]. A test waits until no connection through it is open
-//! ([`Relay::drained`]), which a client's connection ends only once its task has read the end.
+//! answered with the error frame given in its place; the connection stays open past it until
+//! [`Relay::close`]. Once [`Relay::hold`] is called, a connection the server ends stays open to the
+//! client until then too, as a pooler that has not yet read the end keeps it. A test waits until
+//! no connection through it is open ([`Relay::drained`]), which a client's connection ends only
+//! once its task has read the end.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use munus_store_postgres::{Postgres, Schema};
@@ -23,10 +25,24 @@ use crate::tls::upstream;
 /// will.
 const LIMIT: Duration = Duration::from_secs(2);
 
+/// The fields of an error frame, each its code and its text, in their order.
+pub type Frame = &'static [(u8, &'static str)];
+
+/// The frame `PgBouncer` ends a client's connection with (`send_pooler_error`): its severity
+/// `FATAL` in the field `S` alone, never the untranslated `V` a server since 9.6 sends, and its
+/// SQLSTATE `08P01`, which it gives every connection it ends with no code of its own.
+pub const POOLER: Frame = &[
+    (b'S', "FATAL"),
+    (b'C', "08P01"),
+    (b'M', "server conn crashed?"),
+];
+
 /// What a relay and the connections it carries share.
 struct Shared {
-    /// Whether the next statement a connection sends ends it.
-    ending: AtomicBool,
+    /// The frame the next statement a connection sends is answered with, ending it, if any.
+    ending: std::sync::Mutex<Option<Frame>>,
+    /// Whether a connection the server ends stays open to the client until it is to be closed.
+    holding: AtomicBool,
     /// Whether each connection ended is to be closed.
     closing: watch::Sender<bool>,
     /// How many connections through the relay are open.
@@ -48,7 +64,8 @@ impl Relay {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let shared = Arc::new(Shared {
-            ending: AtomicBool::new(false),
+            ending: std::sync::Mutex::new(None),
+            holding: AtomicBool::new(false),
             closing: watch::channel(false).0,
             open: watch::channel(0).0,
         });
@@ -82,9 +99,15 @@ impl Relay {
     }
 
     /// Ends the connection that sends the next statement, as a pooler does: the statement never
-    /// reaches the server, and is answered with a fatal error in its place.
-    pub fn end_next(&self) {
-        self.shared.ending.store(true, Ordering::SeqCst);
+    /// reaches the server, and is answered with `frame` in its place.
+    pub fn end_next(&self, frame: Frame) {
+        *(self.shared.ending.lock()).unwrap_or_else(PoisonError::into_inner) = Some(frame);
+    }
+
+    /// Keeps each connection the server ends from now open to the client until [`Relay::close`],
+    /// as a pooler does until it reads the server's end.
+    pub fn hold(&self) {
+        self.shared.holding.store(true, Ordering::SeqCst);
     }
 
     /// Closes each connection ended, as a pooler does once it has said why.
@@ -113,6 +136,7 @@ async fn carried(from: TcpStream, to: TcpStream, shared: Arc<Shared>) {
         from_server,
         Arc::clone(&to_client),
         Arc::clone(&ended),
+        Arc::clone(&shared),
     ));
     sent(from_client, to_server, &to_client, &ended, &shared).await;
     shared.open.send_modify(|open| *open -= 1);
@@ -135,9 +159,16 @@ async fn sent(
         if ended.load(Ordering::SeqCst) {
             continue;
         }
-        if shared.ending.swap(false, Ordering::SeqCst) {
+        let frame = (shared.ending.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(frame) = frame {
             ended.store(true, Ordering::SeqCst);
-            tokio::spawn(ending(Arc::clone(client), shared.closing.subscribe()));
+            tokio::spawn(ending(
+                Arc::clone(client),
+                frame,
+                shared.closing.subscribe(),
+            ));
             continue;
         }
         if to.write_all(bytes).await.is_err() {
@@ -148,8 +179,14 @@ async fn sent(
 }
 
 /// Carries what the server answers to the client until the server ends, and nothing once the
-/// connection is ended.
-async fn answered(mut from: OwnedReadHalf, to: Arc<Mutex<OwnedWriteHalf>>, ended: Arc<AtomicBool>) {
+/// connection is ended; then closes the client's side, once it is to be closed where the relay
+/// holds what the server ends.
+async fn answered(
+    mut from: OwnedReadHalf,
+    to: Arc<Mutex<OwnedWriteHalf>>,
+    ended: Arc<AtomicBool>,
+    shared: Arc<Shared>,
+) {
     let mut chunk = vec![0; 16 * 1024];
     while let Ok(read) = from.read(&mut chunk).await {
         let Some(bytes) = chunk.get(..read).filter(|bytes| !bytes.is_empty()) else {
@@ -159,30 +196,37 @@ async fn answered(mut from: OwnedReadHalf, to: Arc<Mutex<OwnedWriteHalf>>, ended
             break;
         }
     }
-    if !ended.load(Ordering::SeqCst) {
-        drop(to.lock().await.shutdown().await);
+    if ended.load(Ordering::SeqCst) {
+        return;
     }
+    if shared.holding.load(Ordering::SeqCst) {
+        drop(
+            shared
+                .closing
+                .subscribe()
+                .wait_for(|closing| *closing)
+                .await,
+        );
+    }
+    drop(to.lock().await.shutdown().await);
 }
 
-/// Answers the client of an ended connection with a fatal error, then closes it once `closing`
-/// says so.
-async fn ending(client: Arc<Mutex<OwnedWriteHalf>>, mut closing: watch::Receiver<bool>) {
+/// Answers the client of an ended connection with `frame`, then closes it once `closing` says so.
+async fn ending(
+    client: Arc<Mutex<OwnedWriteHalf>>,
+    frame: Frame,
+    mut closing: watch::Receiver<bool>,
+) {
     let mut client = client.lock().await;
-    drop(client.write_all(&fatal()).await);
+    drop(client.write_all(&framed(frame)).await);
     drop(closing.wait_for(|closing| *closing).await);
     drop(client.shutdown().await);
 }
 
-/// Returns the message of a fatal error as the server's protocol frames it, with the SQLSTATE of a
-/// connection's failure, as a pooler that ends a connection sends one.
-fn fatal() -> Vec<u8> {
+/// Returns the error message of `frame`'s fields as the server's protocol frames it.
+fn framed(frame: Frame) -> Vec<u8> {
     let mut fields = Vec::new();
-    for (field, value) in [
-        (b'S', "FATAL"),
-        (b'V', "FATAL"),
-        (b'C', "08006"),
-        (b'M', "the connection is ended"),
-    ] {
+    for &(field, value) in frame {
         fields.push(field);
         fields.extend_from_slice(value.as_bytes());
         fields.push(0);

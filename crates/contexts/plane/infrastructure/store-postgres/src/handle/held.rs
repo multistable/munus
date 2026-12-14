@@ -3,9 +3,10 @@
 //! which each statement of the call is sent. A statement whose failure ends the connection's
 //! session marks the connection, so that the next call opens another in its place before it sends
 //! anything: a failure of severity `FATAL` or `PANIC`, which the server, or a pooler in front of
-//! it, answers as it ends the session, or the client's own finding that the connection closed. The
-//! server closes the connection after such a failure, but its task may not have read the close by
-//! the time the next call takes it, and that call would send on it and fail too. Held by
+//! it, answers as it ends the session; one whose SQLSTATE says the connection or the server ended,
+//! whatever its severity; or the client's own finding that the connection closed. The server
+//! closes the connection after such a failure, but its task may not have read the close by the
+//! time the next call takes it, and that call would send on it and fail too. Held by
 //! `tests/store-postgres/reopened.rs`.
 
 use std::ops::Deref;
@@ -14,7 +15,7 @@ use std::time::Duration;
 
 use tokio::sync::{MutexGuard, SemaphorePermit, watch};
 use tokio::time::Instant;
-use tokio_postgres::error::{DbError, Severity};
+use tokio_postgres::error::{DbError, Severity, SqlState};
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Error, Row};
 
@@ -208,10 +209,27 @@ impl<'h> Held<'h> {
 }
 
 /// Whether `failure` ends its connection's session: the client found the connection closed, or the
-/// server or a pooler answered an error of severity `FATAL` or `PANIC`, after which it closes it.
+/// server or a pooler answered an error that [`ended`] reads as the session's end.
 fn ends(failure: &Error) -> bool {
-    failure.is_closed()
-        || (failure.as_db_error())
-            .and_then(DbError::parsed_severity)
-            .is_some_and(|severity| matches!(severity, Severity::Fatal | Severity::Panic))
+    failure.is_closed() || failure.as_db_error().is_some_and(ended)
+}
+
+/// Whether `error` is the answer of a server or a pooler that ends the session: its severity is
+/// `FATAL` or `PANIC`, read from the field never translated where it is sent, as a server since
+/// 9.6 does, and from the other where it is not, as `PgBouncer` sends its own; or its SQLSTATE is
+/// of class `08`, a connection's failure, or `57P01` to `57P03`, the server shutting down, so that
+/// a severity in another language is read too. Marking a connection that would have lasted costs a
+/// new one, no failure.
+fn ended(error: &DbError) -> bool {
+    let fatal = match error.parsed_severity() {
+        Some(severity) => matches!(severity, Severity::Fatal | Severity::Panic),
+        None => matches!(error.severity(), "FATAL" | "PANIC"),
+    };
+    let code = error.code();
+    let shutting = [
+        SqlState::ADMIN_SHUTDOWN,
+        SqlState::CRASH_SHUTDOWN,
+        SqlState::CANNOT_CONNECT_NOW,
+    ];
+    fatal || code.code().starts_with("08") || shutting.contains(code)
 }

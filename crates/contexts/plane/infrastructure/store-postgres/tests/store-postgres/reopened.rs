@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A connection the server or a pooler ended, as a restart of the server or a dropped network
-//! does: one found closed as a call takes it, or whose session a call's statement found ended, is
-//! opened again first, so that a call fails only where it met the loss itself; and a commit cut in
-//! flight is never sent again by the store, so that its caller's retry under the act's id lands it
-//! once.
+//! does: one found closed as a call takes it, or whose session a call's statement found ended, its
+//! `COMMIT` among them, by whichever field of the answer says so, is opened again first, so that a
+//! call fails only where it met the loss itself; and a commit cut in flight is never sent again by
+//! the store, so that its caller's retry under the act's id lands it once.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +14,23 @@ use tokio_postgres::types::Type;
 
 use crate::factory::{connected, named, opened, quoted, runtime, waiting};
 use crate::fixture::{head, home, step};
-use crate::relay::Relay;
+use crate::relay::{Frame, POOLER, Relay};
+
+/// Error frames that each say the session ended by one field alone: the severity in the field
+/// never translated, beside one in another language; the severity in its translated field alone;
+/// and, beside a severity in another language, a SQLSTATE of a connection's failure, then one of the
+/// server shutting down. The first two's code, too many connections, says nothing of the end.
+const ALONE: [Frame; 4] = [
+    &[
+        (b'S', "FATALE"),
+        (b'V', "FATAL"),
+        (b'C', "53300"),
+        (b'M', "ended"),
+    ],
+    &[(b'S', "FATAL"), (b'C', "53300"), (b'M', "ended")],
+    &[(b'S', "FATALE"), (b'C', "08006"), (b'M', "ended")],
+    &[(b'S', "FATALE"), (b'C', "57P01"), (b'M', "ended")],
+];
 
 /// How many times a test reads whether the server still holds the connections it ended.
 const LOOKS: u32 = 20_000;
@@ -101,9 +117,10 @@ fn a_connection_the_server_ended_while_no_call_held_it_is_opened_again_and_no_ca
 /// pooler still holds the ended one open and would answer nothing on it.
 ///
 /// Scenario: a store whose space has one step, served through a relay that stands for a pooler;
-/// the relay answers the next statement sent, the handle's read of the step's entry, with a fatal
-/// error in place of the server's answer, and keeps the connection open past it, carrying nothing
-/// more. At once, the handle reads the entry again, then commits a second step.
+/// the relay answers the next statement sent, the handle's read of the step's entry, with the
+/// frame `PgBouncer` ends a connection with, `FATAL` in `S` and no `V`, SQLSTATE `08P01`, in place
+/// of the server's answer, and keeps the connection open past it, carrying nothing more. At once,
+/// the handle reads the entry again, then commits a second step.
 ///
 /// Expected behavior:
 /// - the first read answers `unavailable`;
@@ -117,7 +134,7 @@ fn a_call_answered_by_its_connection_s_end_is_the_one_call_that_fails() {
         store.commit(step(0, &["first"])).await.unwrap();
         let first = || By::Entry(Id("first".to_owned()));
 
-        relay.end_next();
+        relay.end_next(POOLER);
         let lost = store.read(&home(), first()).await;
         let after = store.read(&home(), first()).await;
         let landed = store.commit(step(1, &["second"])).await;
@@ -129,6 +146,88 @@ fn a_call_answered_by_its_connection_s_end_is_the_one_call_that_fails() {
             Ok((head(1), 1))
         );
         assert_eq!(landed, Ok(Commit::Landed(head(2))));
+    });
+}
+
+/// Each field that says a session ended marks the connection alone: a call answered by a frame
+/// that says so by one field only is the one call that fails.
+///
+/// Scenario: a store whose space has one step, served through a relay that stands for a pooler;
+/// for each of four frames, the relay answers the next statement sent, the handle's read of the
+/// step's entry, with the frame in place of the server's answer, keeping the connection open, and
+/// at once the handle reads the entry again. The frames: `FATAL` in `V` alone; `FATAL` in `S` with
+/// no `V`; and, their severity in another language, SQLSTATE `08006`, then `57P01`.
+///
+/// Expected behavior:
+/// - each first read answers `unavailable`;
+/// - each second reads the entry at the head of revision 1, through a fresh connection.
+#[test]
+fn each_field_that_says_a_session_ended_makes_its_call_the_one_that_fails() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store) = relay.opened("alone").await;
+        store.commit(step(0, &["first"])).await.unwrap();
+        let first = || By::Entry(Id("first".to_owned()));
+
+        let mut answered = Vec::new();
+        for frame in ALONE {
+            relay.end_next(frame);
+            let lost = store.read(&home(), first()).await;
+            let after = store.read(&home(), first()).await;
+            answered.push((lost.err(), after.map(|read| (read.head, read.rows.len()))));
+        }
+        relay.close();
+
+        let each = (Some(Error::Unavailable), Ok((head(1), 1)));
+        assert_eq!(answered, vec![each; ALONE.len()]);
+    });
+}
+
+/// A commit whose `COMMIT` is answered by its session's end is the one call that fails: the call
+/// after it, at once, opens a fresh connection, though the ended one stays open to the client, as
+/// a pooler keeps it until it reads the server's end.
+///
+/// Scenario: a store whose space has one step, served through a relay that holds open to the
+/// client each connection the server ends; the tests' own connection adds to the store's schema a
+/// trigger deferred to the commit of each entry, which ends its own session
+/// (`pg_terminate_backend` of its own process), as a server that ends a session at its commit
+/// does. The handle commits a second step, whose `COMMIT` meets the end; at once, it reads the
+/// first step's entry.
+///
+/// Expected behavior:
+/// - the commit answers `unavailable`;
+/// - the read answers the entry at the head of revision 1, through a fresh connection: the second
+///   step never landed.
+#[test]
+fn a_commit_whose_commit_met_its_session_s_end_is_the_one_call_that_fails() {
+    runtime().block_on(async {
+        let admin = connected().await;
+        let relay = Relay::new().await;
+        let (_place, store) = relay.opened("at-commit").await;
+        store.commit(step(0, &["first"])).await.unwrap();
+        let schema = quoted(&named("at-commit", 0));
+        let ends = format!(
+            "CREATE FUNCTION {schema}.ends() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 PERFORM pg_terminate_backend(pg_backend_pid());
+                 PERFORM pg_sleep(5);
+                 RETURN NULL;
+             END $$;
+             CREATE CONSTRAINT TRIGGER ends AFTER INSERT ON {schema}.entry
+                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {schema}.ends()"
+        );
+        admin.batch_execute(&ends).await.unwrap();
+        relay.hold();
+
+        let cut = store.commit(step(1, &["second"])).await;
+        let after = store.read(&home(), By::Entry(Id("first".to_owned()))).await;
+        relay.close();
+
+        assert_eq!(cut, Err(Error::Unavailable));
+        assert_eq!(
+            after.map(|read| (read.head, read.rows.len())),
+            Ok((head(1), 1))
+        );
     });
 }
 
