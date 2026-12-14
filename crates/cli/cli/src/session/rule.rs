@@ -2,7 +2,8 @@
 //! The leaf `rule`: the space's owner declares a role, as a fleet's setup does before its first
 //! session starts, so that every session's start takes a seat of it. It is made as `owner`, called
 //! as the space's owner, `--owner` (`owner`, as `munus serve` names it by default), at the server
-//! whose `--data` it names, as `register` finds one. An agent never declares a role: its fixes say
+//! whose `--data` it names, or at a served munus by its URL with the profile's credential, whose
+//! principal must be the space's owner, as `register` finds one. An agent never declares a role: its fixes say
 //! to tell the person who runs munus.
 //!
 //! The act's retry is kept before its first attempt, as every act's is ([`super::act`]): in a file
@@ -33,10 +34,14 @@ const PATH: &str = "rule";
 /// The seat the owner's file names: no seat, the owner's own.
 const OWNED: &str = "owner";
 
-/// The reasons that only a running server relays, or a lost answer gives, which no line that
-/// `cli::run` runs in the census's one world can provoke: the plane's refusals of the rule, the
-/// transport's, and an answer lost.
-const UNPROVOKED: [Reason; 7] = [
+/// The leaf's template.
+const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [--eligible <eligible>] [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]";
+
+/// The reasons that only a running server relays, a lost answer or a profile's credential gives,
+/// which no line that `cli::run` runs in the census's one world, which holds a credential, can
+/// provoke: the plane's refusals of the rule, the transport's, an answer lost, and a credential
+/// none names, the command could not get or the server did not take.
+const UNPROVOKED: [Reason; 10] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::IdConflict,
@@ -44,6 +49,9 @@ const UNPROVOKED: [Reason; 7] = [
     Reason::UnknownSpace,
     Reason::NotBuilt,
     Reason::Unsure,
+    Reason::NoCredential,
+    Reason::CredentialUnusable,
+    Reason::CredentialRefused,
 ];
 
 /// The longest it runs, in seconds, as an act's leaf does.
@@ -74,11 +82,9 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Declares a role, as the space's owner, at the server whose `--data` it names: a fleet's setup, before its sessions start.",
+            "Declares a role, as the space's owner, at the server whose `--data` it names or at a served munus: a fleet's setup, before its sessions start.",
         )?,
-        Text::new(
-            "munus rule <role> --data <data> [--eligible <eligible>] [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]",
-        )?,
+        Text::new(TEMPLATE)?,
         Effect::Act,
         TIMEOUT,
     );
@@ -88,6 +94,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus rule agent --data data --eligible any --scope key",
         "munus rule review --data data --eligible any --lease none --match prefix --scope key",
         "munus rule agent --data data --owner owner --port 7117 --space dev",
+        "munus rule agent --server http://127.0.0.1:7117 --eligible any --scope key",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -98,7 +105,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             Reason::UnknownOption,
             "munus rule agent --data data --region all",
         ),
-        (Reason::MissingOption, "munus rule agent"),
+        (Reason::NoServer, "munus rule agent"),
         (
             Reason::InvalidValue,
             "munus rule agent --data data --eligible some",
@@ -148,7 +155,7 @@ fn parameters() -> Value {
                 "default": OWNER
             }
         },
-        "required": ["role", "data"],
+        "required": ["role"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
@@ -209,12 +216,12 @@ fn rule(args: &Map<String, Value>, id: Text) -> Act {
 fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
     let owner = option(args, "owner", OWNER);
     let key = key(world, Some(owner))?;
-    let reached = Reached::by(world, args)?;
+    let reached = Reached::by(world, args, TEMPLATE)?;
     let file = reached.file(world, (owner, owner, OWNED), None, String::new());
     let owners = Sessions::owners(&state_directory(world).ok_or(Error::Session)?)?;
     let (receipt, _) = kept_first(
         world,
-        (&owners, &key, &reached.token),
+        (&owners, &key, &reached.credential),
         says(PATH, args),
         |found| Ok(found.unwrap_or_else(|| file.clone())),
         |says| {

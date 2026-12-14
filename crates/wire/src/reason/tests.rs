@@ -157,6 +157,10 @@ fn made(reason: Reason) -> Refusal {
         Reason::BudgetWithoutTask => Refusal::budget_without_task(),
         Reason::UndeclaredMeter => Refusal::undeclared_meter(),
         Reason::NegativeCost => Refusal::negative_cost(),
+        Reason::NoServer => Refusal::no_server(),
+        Reason::NoCredential => Refusal::no_credential(),
+        Reason::CredentialUnusable => Refusal::credential_unusable(&text("s"), &text("w")),
+        Reason::CredentialRefused => Refusal::credential_refused(&text("s")),
     }
 }
 
@@ -354,6 +358,10 @@ fn each_reason_has_its_one_code() {
             ("budget_without_task", Code::InvalidInput),
             ("undeclared_meter", Code::Refused),
             ("negative_cost", Code::InvalidInput),
+            ("no_server", Code::Usage),
+            ("no_credential", Code::Usage),
+            ("credential_unusable", Code::Generic),
+            ("credential_refused", Code::Unauthenticated),
         ]
     );
 }

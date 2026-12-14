@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::Stopped;
-pub use super::record::Session;
+pub use super::record::{Reach, Session};
 use crate::command::{digits, drawn};
 use crate::{Error, Random, World};
 

@@ -3,7 +3,8 @@
 //! mode and its issuers and no token; it takes a call naming any host; and each
 //! call is let in by the issuers its settings name, a development token refused and a token of
 //! the issuer whose keys cannot be read refused as unavailable. The issuer's keys are read from
-//! the address its settings pin, never through a proxy the environment names.
+//! the address its settings pin, never through a proxy the environment names. Every leaf that
+//! speaks to a plane runs against such a start with a profile's credential command (`served`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -18,6 +19,8 @@ use serde_json::{Value, json};
 
 use super::missing;
 use super::running::Running;
+
+mod served;
 
 /// The issuer the settings trust.
 const ISSUER: &str = "https://platform.example/auth";
@@ -63,7 +66,7 @@ struct Listening {
 impl Listening {
     /// Starts a listener that answers each connection, once its request's head is read, with
     /// `answer`, or closes it at once where `answer` is none.
-    fn start(answer: Option<&'static str>) -> Self {
+    fn start(answer: Option<String>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (accepted, stop) = (
@@ -77,7 +80,7 @@ impl Listening {
                     if stop.load(Ordering::SeqCst) {
                         break;
                     }
-                    let (Ok(stream), Some(answer)) = (stream, answer) else {
+                    let (Ok(stream), Some(answer)) = (stream, answer.as_deref()) else {
                         accepted.fetch_add(1, Ordering::SeqCst);
                         continue;
                     };
@@ -233,7 +236,7 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
 /// - the key set's server was reached once, and the listener never.
 #[test]
 fn an_issuer_s_keys_are_read_through_no_proxy() {
-    let keys = Listening::start(Some(r#"{"keys":[]}"#));
+    let keys = Listening::start(Some(r#"{"keys":[]}"#.to_owned()));
     let proxy = Listening::start(None);
     let data = missing("munus-production-proxied");
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("munus-production-proxied");
