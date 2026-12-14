@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An act's life through its session: the session found at the world's key, and its token; the
+//! An act's life through its session: the session found at the world's key, and its credential; the
 //! act's literal retry written into the session's file before its first attempt, keyed by what it
 //! says; the first attempt, or, where the same line was left unsure before, its retry sent again;
 //! and the answer settled. A receipt, or a refusal that no earlier attempt can undo, removes the
-//! retry; a lost answer keeps it, and the leaf answers `unsure` with the act's id.
+//! retry; a lost answer keeps it, and the leaf answers `unsure` with the act's id. Where a served
+//! munus does not take the session's credential, the credential is got again once and the act's
+//! retry sent again, as every call is made again once so ([`renewed`]).
 
 use client::{Retry, Server};
 use serde_json::{Map, Value};
 use wire::{Act, Receipt, Refusal, Text};
 
 use super::Stopped;
-use super::file::{Change, Session, Sessions, state_directory};
+use super::file::{Change, Reach, Session, Sessions, state_directory};
 use super::kept::{Kept, says};
 use super::key::{Key, key, own};
+use crate::bound::cut;
+use crate::profile::credential::{self, Got, Ungot};
+use crate::profile::{Profile, Unread};
 use crate::serve::{FILE, Token};
 use crate::{Call, Error, Unanswered, World, act_id};
 
@@ -52,22 +57,6 @@ pub(crate) fn through(world: &World) -> Result<Through, Stopped> {
     })
 }
 
-/// Returns the token kept in the data directory that `session` names, read at this call.
-///
-/// # Errors
-///
-/// [`Stopped::Refused`] with `token_unreadable`, its path, where it is missing or unreadable to
-/// this user; [`Error::Session`] where the sessions' owner cannot be read.
-pub(crate) fn token(sessions: &Sessions, session: &Session) -> Result<Token, Stopped> {
-    Token::read_kept(&session.data, sessions.owner()?).ok_or_else(|| {
-        let path = session.data.join(FILE).to_string_lossy().into_owned();
-        match Text::new(&crate::bound::cut(&path)) {
-            Ok(path) => Stopped::Refused(Box::new(Refusal::token_unreadable(&path))),
-            Err(fault) => Stopped::from(fault),
-        }
-    })
-}
-
 /// What a leaf sends: an act never sent, with the retry kept for it; or the retry of the same
 /// line, kept from before, sent again.
 pub(crate) enum Sent {
@@ -91,7 +80,7 @@ impl Sent {
 ///
 /// # Errors
 ///
-/// The refusals and faults of [`through`], [`token`], `make` and [`settled`].
+/// The refusals and faults of [`through`], [`credential`], `make` and [`settled`].
 pub(crate) fn acted(
     world: &World,
     path: &str,
@@ -103,7 +92,7 @@ pub(crate) fn acted(
         key,
         session,
     } = through(world)?;
-    let token = token(&sessions, &session)?;
+    let credential = credential(world, &sessions, &session)?;
     let says = says(path, args);
     let sent = sessions.change(key.text.as_str(), world.random(), |found| {
         let mut session = (found.filter(|session| own(world, &key, session)))
@@ -119,7 +108,7 @@ pub(crate) fn acted(
             Sent::First(Box::new(act), kept),
         ))
     })?;
-    let came = send(world, &token, &sent);
+    let came = send(world, &credential, &sent);
     settled(world, &sessions, &key, sent.kept(), came)
 }
 
@@ -132,7 +121,7 @@ pub(crate) fn acted(
 /// What `opened` and `make` stop with, and the refusals and faults of [`settled`].
 pub(crate) fn kept_first(
     world: &World,
-    (sessions, key, token): (&Sessions, &Key, &Token),
+    (sessions, key, credential): (&Sessions, &Key, &Credential),
     says: String,
     opened: impl FnOnce(Option<Session>) -> Result<Session, Stopped>,
     make: impl FnOnce(String) -> Result<(Act, Kept), Stopped>,
@@ -149,7 +138,7 @@ pub(crate) fn kept_first(
             Sent::First(Box::new(act), kept),
         ))
     })?;
-    let came = send(world, token, &sending);
+    let came = send(world, credential, &sending);
     let receipt = settled(world, sessions, key, sending.kept(), came)?;
     Ok((receipt, sending.kept().clone()))
 }
@@ -171,9 +160,10 @@ pub(crate) fn keep(
         .server
         .parse::<Server>()
         .map_err(|_| Error::Session)?;
+    let principal = session.principal().map(Text::new).transpose()?;
     let retry = Retry::of(
         &server,
-        &Text::new(&session.principal)?,
+        principal.as_ref(),
         &Text::new(&session.space)?,
         act,
     )
@@ -186,18 +176,164 @@ pub(crate) fn keep(
     })
 }
 
-/// Sends what `sent` holds, with `token`: the act, or its retry again, each where its retry says.
-pub(crate) fn send(world: &World, token: &Token, sent: &Sent) -> Result<Receipt, Unanswered> {
+/// Sends what `sent` holds, with `credential`: the act, or its retry again, each where its retry
+/// says; and, where a served munus did not take the credential, sends it once more with the
+/// credential got again ([`renewed`]): as it was first sent where no attempt can have landed, since
+/// a call whose credential is not taken records nothing, and as its retry where one may have.
+pub(crate) fn send(
+    world: &World,
+    credential: &Credential,
+    sent: &Sent,
+) -> Result<Receipt, Unanswered> {
     let retry = &sent.kept().retry;
-    let call = Call {
+    let first = |token: &str| match sent {
+        Sent::First(act, _) => world.plane().act(&aimed(retry, token), act),
+        Sent::Again(_) => world.plane().again(&aimed(retry, token), retry),
+    };
+    let came = first(credential.as_str());
+    let landed = matches!(&came, Err(Unanswered::Unauthenticated { kept: true }));
+    renewed(world, credential, came, |token| {
+        if landed {
+            world.plane().again(&aimed(retry, token), retry)
+        } else {
+            first(token)
+        }
+    })
+}
+
+/// What lets a call in.
+#[derive(Debug)]
+pub(crate) enum Credential {
+    /// A development server's token, read from its data directory at this call.
+    Kept(Token),
+    /// A served munus's credential, as this process got it.
+    Got(Got),
+}
+
+impl Credential {
+    /// Returns the text a call carries after `Bearer`.
+    pub(crate) fn as_str(&self) -> &str {
+        match self {
+            Self::Kept(token) => token.as_str(),
+            Self::Got(got) => got.as_str(),
+        }
+    }
+}
+
+/// Returns what lets the calls of `session`, kept among `sessions`, in: its data directory's token,
+/// read at this call, for a development server; the profile's credential for a served munus.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `token_unreadable`, its path, where a development server's token is
+/// missing or unreadable to this user; the refusals of [`got`] for a served munus;
+/// [`Error::Session`] where the sessions' owner cannot be read.
+pub(crate) fn credential(
+    world: &World,
+    sessions: &Sessions,
+    session: &Session,
+) -> Result<Credential, Stopped> {
+    match &session.reach {
+        Reach::Local { data, .. } => Token::read_kept(data, sessions.owner()?)
+            .map(Credential::Kept)
+            .ok_or_else(|| {
+                let path = data.join(FILE).to_string_lossy().into_owned();
+                match Text::new(&cut(&path)) {
+                    Ok(path) => Stopped::Refused(Box::new(Refusal::token_unreadable(&path))),
+                    Err(fault) => Stopped::from(fault),
+                }
+            }),
+        Reach::Served => Ok(Credential::Got(got(world)?)),
+    }
+}
+
+/// Returns a served munus's credential in `world`, as its profile says where it comes from
+/// ([`credential::got`]).
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `invalid_setting` where the profile cannot be read; `no_credential`
+/// where it names none; `credential_unusable`, where it came from and why, where the command or
+/// the variable gave none that a call can carry.
+pub(crate) fn got(world: &World) -> Result<Got, Stopped> {
+    let profile = Profile::read(&|name| world.variable(name)).map_err(unread)?;
+    let Some((source, _)) = profile.source() else {
+        return Err(Stopped::Refused(Box::new(Refusal::no_credential())));
+    };
+    credential::got(source, &|name| world.variable(name), world.fetched()).map_err(ungot)
+}
+
+/// Returns the credential got again in `world` for a call the server did not take `got` for
+/// ([`credential::again`]); none where it is not got again.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `credential_unusable` where the command, run again, gave none that a
+/// call can carry.
+fn got_again(world: &World, got: &Got) -> Result<Option<Got>, Stopped> {
+    credential::again(got, world.fetched()).map_err(ungot)
+}
+
+/// Returns the refusal `invalid_setting` of a profile's setting not understood.
+pub(crate) fn unread(unread: Unread) -> Stopped {
+    match unread.refusal() {
+        Ok(refusal) => Stopped::Refused(Box::new(refusal)),
+        Err(fault) => Stopped::from(fault),
+    }
+}
+
+/// Returns the refusal `credential_unusable` of a credential not got.
+fn ungot(ungot: Ungot) -> Stopped {
+    match ungot.refusal() {
+        Ok(refusal) => Stopped::Refused(Box::new(refusal)),
+        Err(fault) => Stopped::from(fault),
+    }
+}
+
+/// Returns the call that sends `retry` where it says, with `token`.
+fn aimed<'a>(retry: &'a Retry, token: &'a str) -> Call<'a> {
+    Call {
         server: retry.server(),
-        token: token.as_str(),
+        token,
         principal: retry.principal(),
         space: retry.space(),
+    }
+}
+
+/// Returns what came of a call made with `credential`, `came`; but where a served munus did not
+/// take the credential, what came of `again`, made once with the credential got again
+/// ([`got_again`]): an act's retry, or the same call. Where none can be got again, or the
+/// one got again is not taken either, the call is refused `credential_refused`, an act's retry
+/// kept where an attempt may have landed. A development server's token is never read again, and
+/// what came of it stays as it came.
+pub(crate) fn renewed<T>(
+    world: &World,
+    credential: &Credential,
+    came: Result<T, Unanswered>,
+    again: impl FnOnce(&str) -> Result<T, Unanswered>,
+) -> Result<T, Unanswered> {
+    let (Credential::Got(got), Err(Unanswered::Unauthenticated { kept })) = (credential, &came)
+    else {
+        return came;
     };
-    match sent {
-        Sent::First(act, _) => world.plane().act(&call, act),
-        Sent::Again(kept) => world.plane().again(&call, &kept.retry),
+    let kept = *kept;
+    // `credential_refused` of the credential `got`, naming where it came from, an act's retry
+    // kept where `kept` says.
+    let refused = |got: &Got, kept| match got.source() {
+        Ok(source) => Err(Unanswered::Refused {
+            refusal: Box::new(Refusal::credential_refused(&source)),
+            kept,
+        }),
+        Err(fault) => Err(Unanswered::Fault(fault.to_string())),
+    };
+    match got_again(world, got) {
+        Ok(Some(fresh)) => match again(fresh.as_str()) {
+            Err(Unanswered::Unauthenticated { kept: later }) => refused(&fresh, kept || later),
+            other => other,
+        },
+        Ok(None) => refused(got, kept),
+        Err(Stopped::Refused(refusal)) => Err(Unanswered::Refused { refusal, kept }),
+        Err(Stopped::Fault(fault)) => Err(Unanswered::Fault(fault.to_string())),
     }
 }
 
@@ -223,7 +359,10 @@ pub(crate) fn settled(
 ) -> Result<Receipt, Stopped> {
     let decided = matches!(
         &came,
-        Ok(_) | Err(Unanswered::Refused { kept: false, .. } | Unanswered::Fault(_))
+        Ok(_)
+            | Err(Unanswered::Refused { kept: false, .. }
+                | Unanswered::Unauthenticated { kept: false }
+                | Unanswered::Fault(_))
     );
     if decided {
         let opened = (came.as_ref().ok())
@@ -259,11 +398,14 @@ pub(crate) fn settled(
     match came {
         Ok(receipt) => Ok(receipt),
         Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
+        Err(Unanswered::Unauthenticated { kept: false }) => {
+            Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
+        }
         Err(Unanswered::Unreached) => {
             let server = Text::new(&kept.retry.server().to_string())?;
             Err(Stopped::Refused(Box::new(Refusal::not_running(&server))))
         }
-        Err(Unanswered::Unsure) => {
+        Err(Unanswered::Unsure | Unanswered::Unauthenticated { kept: true }) => {
             let id = Text::new(&kept.id)?;
             Err(Stopped::Refused(Box::new(Refusal::unsure(&id))))
         }
@@ -300,6 +442,9 @@ pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, 
     match came {
         Ok(answer) => Ok(answer),
         Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
+        Err(Unanswered::Unauthenticated { .. }) => {
+            Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
+        }
         Err(Unanswered::Unreached) => Err(Stopped::Refused(Box::new(Refusal::not_running(
             &Text::new(server)?,
         )))),
@@ -308,22 +453,29 @@ pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, 
     }
 }
 
-/// Runs `call` with the call `session` makes, `token` read for it.
+/// Runs `call` with the call `session` makes, with `credential`; and once more where a served
+/// munus did not take it, got again ([`renewed`]).
 ///
 /// # Errors
 ///
 /// [`Error::Session`] where the session's server is no URL a client calls; a fault where its
 /// principal or space is no text.
 pub(crate) fn calling<T>(
+    world: &World,
     session: &Session,
-    token: &Token,
-    call: impl FnOnce(&Call<'_>) -> T,
-) -> Result<T, Stopped> {
+    credential: &Credential,
+    call: impl Fn(&Call<'_>) -> Result<T, Unanswered>,
+) -> Result<Result<T, Unanswered>, Stopped> {
     let server = session.server.parse().map_err(|_| Error::Session)?;
-    Ok(call(&Call {
-        server: &server,
-        token: token.as_str(),
-        principal: &Text::new(&session.principal)?,
-        space: &Text::new(&session.space)?,
-    }))
+    let principal = session.principal().map(Text::new).transpose()?;
+    let space = Text::new(&session.space)?;
+    let made = |token: &str| {
+        call(&Call {
+            server: &server,
+            token,
+            principal: principal.as_ref(),
+            space: &space,
+        })
+    };
+    Ok(renewed(world, credential, made(credential.as_str()), made))
 }

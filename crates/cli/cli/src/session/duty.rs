@@ -11,9 +11,8 @@
 use wire::{AgentSeat, Pull, Reason, Refusal, Signal, Signalled, Text};
 
 use super::Stopped;
-use super::act::{called, calling, joined};
+use super::act::{Credential, called, calling, joined};
 use super::file::{Change, Session, Sessions};
-use crate::serve::Token;
 use crate::{Error, World};
 
 impl Session {
@@ -81,7 +80,7 @@ pub(super) fn pull(
     world: &World,
     sessions: &Sessions,
     session: &Session,
-    token: &Token,
+    credential: &Credential,
     turn: &str,
     tasks: &[String],
 ) -> Result<Signalled, Stopped> {
@@ -93,7 +92,7 @@ pub(super) fn pull(
     sessions.amend(&session.key, world.random(), |kept| kept.pulling(tasks))?;
     let came = called(
         &session.server,
-        calling(session, token, |call| {
+        calling(world, session, credential, |call| {
             world.plane().signal(call, &Signal::Pull(pull.clone()))
         })?,
     );

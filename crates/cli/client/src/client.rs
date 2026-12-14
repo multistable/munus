@@ -28,7 +28,7 @@ use crate::retry::Retry;
 use crate::server::Server;
 use crate::verdict::{Ended, Landed};
 
-/// A client of one munus server: the token and the principal it calls with, the session's own seat, and how it times and tries a call again.
+/// A client of one munus server: the token and the principal it calls with, or none where its token names it, the session's own seat, and how it times and tries a call again.
 ///
 /// # Examples
 ///
@@ -47,7 +47,7 @@ use crate::verdict::{Ended, Landed};
 #[derive(Clone, Debug)]
 pub struct Client {
     stated: Stated,
-    principal: Text,
+    principal: Option<Text>,
     seat: Option<AgentSeat>,
     retries: Retries,
 }
@@ -81,18 +81,46 @@ impl Client {
         token: &str,
         principal: &Text,
     ) -> Result<Self, Unsendable> {
+        Self::made(server.into(), token, Some(principal))
+    }
+
+    /// Returns a client of `server`, a [`Server`] or the address of one, that calls with `token`, an issuer's, which names the principal it calls as: it states no principal, since a server believes the token alone where an issuer made it, and its retries name none. Seated nowhere, and timed and tried again as [`Client::new`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Unsendable::Token`] when the token holds a character that a header
+    /// cannot carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::{Client, Unsendable};
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// assert!(Client::issued(server, "an-issuers-token").is_ok());
+    /// assert_eq!(Client::issued(server, "two\nlines").unwrap_err(), Unsendable::Token);
+    /// ```
+    pub fn issued(server: impl Into<Server>, token: &str) -> Result<Self, Unsendable> {
+        Self::made(server.into(), token, None)
+    }
+
+    /// Returns the client of `server` that calls with `token`, stating `principal` where it is
+    /// given.
+    fn made(server: Server, token: &str, principal: Option<&Text>) -> Result<Self, Unsendable> {
         let mut authorization =
             HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unsendable::Token)?;
         authorization.set_sensitive(true);
-        let stated =
-            HeaderValue::try_from(principal.as_str()).map_err(|_| Unsendable::Principal)?;
+        let stated = (principal.map(|principal| HeaderValue::try_from(principal.as_str())))
+            .transpose()
+            .map_err(|_| Unsendable::Principal)?;
         Ok(Self {
             stated: Stated {
-                server: server.into(),
+                server,
                 authorization,
                 principal: stated,
             },
-            principal: principal.clone(),
+            principal: principal.cloned(),
             seat: None,
             retries: Retries::DEFAULT,
         })
@@ -266,7 +294,7 @@ impl Client {
     /// takes, is [withheld](Withheld), sure not to be recorded, as nothing was
     /// sent.
     pub fn act(&self, space: &Text, act: &Act) -> Result<Receipt, Failure> {
-        let retry = Retry::of(&self.stated.server, &self.principal, space, act)
+        let retry = Retry::of(&self.stated.server, self.principal.as_ref(), space, act)
             .map_err(|said| Failure::of(Class::Withheld(Withheld::Unreadable { said })))?;
         self.acted(&retry, Landed::No)
     }
@@ -286,7 +314,7 @@ impl Client {
     pub fn again(&self, retry: &Retry) -> Result<Receipt, Failure> {
         let withheld = if retry.server() != &self.stated.server {
             Some(Withheld::AnotherServer)
-        } else if retry.principal() != &self.principal {
+        } else if retry.principal() != self.principal.as_ref() {
             Some(Withheld::AnotherPrincipal)
         } else {
             None

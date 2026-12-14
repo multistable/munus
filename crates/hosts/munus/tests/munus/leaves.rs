@@ -215,7 +215,7 @@ fn kept(place: &Place, port: &str) -> String {
     let server = format!("http://127.0.0.1:{port}").parse().unwrap();
     let retry = Retry::of(
         &server,
-        &Text::new("ana").unwrap(),
+        Some(&Text::new("ana").unwrap()),
         &Text::new("dev").unwrap(),
         &act,
     )

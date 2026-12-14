@@ -10,7 +10,7 @@ A crate of the row `cli`. It imports `wire` alone of the workspace, and never a 
 - **Every attempt sends the same bytes; only no answer or `transient` is tried again** (`src/retries.rs`), so an act is retried under its id, a refusal never. A dropped wait asks for the seconds left.
 - **An act is sure only of what an answer says of it, over every attempt** (§9, clause 3): the table of `src/lib.rs`, coded in `src/verdict.rs`, held by `tests/client/verdict.rs` and `receipts.rs`; so an act that may have landed is never called decided.
 - **`act` takes an act never sent; one left unsure goes through `again`, in any process,** as the client keeps nothing to tell an id it was given (`Client::act`).
-- **A retry names its server's URL and its principal, outlives the process and holds no token** (`src/retry.rs`), so only its author resends it; it holds the message, so its `Debug` shows none of it. Held by `tests/client/retry.rs`.
+- **A retry names its server's URL and any principal stated, outlives the process and holds no token** (`src/retry.rs`), so only its author resends it; its `Debug` shows none of its message. Held by `tests/client/retry.rs`.
 - **A call past the wire's `BODY_BOUND`, the server's own bound, is withheld,** so an act it would refuse is sure, never unsure from a reset. Held by `tests/client/bound.rs`.
 - **Its tests run against a scripted server on the loopback** (`tests/client/scripted.rs`), with no machine.
 

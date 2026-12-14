@@ -4,7 +4,8 @@
 //! An id is scoped to its author, the principal and the seat it named (§9,
 //! clause 3), so the same bytes sent by another principal are another act. A
 //! retry therefore names its server, by its URL, and its principal beside its
-//! space, its id and its bytes, and only a client of both sends it. It never
+//! space, its id and its bytes, and only a client of both sends it: the
+//! principal its client stated, or none where the client's token names it. It never
 //! holds the token, which is the client's own. It holds the act's bytes whole,
 //! its content among them, so its `Debug` leaves them out.
 
@@ -19,7 +20,7 @@ use crate::server::Server;
 /// The literal retry of an act: its server, the principal it was made by, its space, its id and the bytes it was first sent as, which a retry sends again.
 ///
 /// It is written as one JSON object of those five, `server`, the URL of the
-/// [`Server`], `principal`, `space`, `id` and `body`, the bytes as a text, so
+/// [`Server`], `principal`, left out where the client stated none, `space`, `id` and `body`, the bytes as a text, so
 /// that a command can print it as its next action and a later process can read
 /// it back and send it with [`Client::again`](crate::Client::again). It never
 /// holds the token. A text is refused whose `server` is no URL a client calls,
@@ -55,7 +56,7 @@ use crate::server::Server;
 #[serde(try_from = "Written<'static>")]
 pub struct Retry {
     server: Server,
-    principal: Text,
+    principal: Option<Text>,
     space: Text,
     id: Text,
     body: String,
@@ -67,8 +68,9 @@ pub struct Retry {
 struct Written<'a> {
     /// The URL of the server the act was sent to.
     server: Cow<'a, Server>,
-    /// The principal it was made by.
-    principal: Cow<'a, Text>,
+    /// The principal it was made by, where its client stated one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    principal: Option<Cow<'a, Text>>,
     /// The space it was sent to.
     space: Cow<'a, Text>,
     /// Its id.
@@ -81,7 +83,7 @@ impl Serialize for Retry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         Written {
             server: Cow::Borrowed(&self.server),
-            principal: Cow::Borrowed(&self.principal),
+            principal: self.principal.as_ref().map(Cow::Borrowed),
             space: Cow::Borrowed(&self.space),
             id: Cow::Borrowed(&self.id),
             body: Cow::Borrowed(&self.body),
@@ -119,7 +121,7 @@ impl TryFrom<Written<'static>> for Retry {
         }
         Ok(Self {
             server: written.server.into_owned(),
-            principal: written.principal.into_owned(),
+            principal: written.principal.map(Cow::into_owned),
             space: written.space.into_owned(),
             id,
             body,
@@ -129,7 +131,7 @@ impl TryFrom<Written<'static>> for Retry {
 }
 
 impl Retry {
-    /// Returns the retry of `act`, to be sent to the space `space` of the server `server` by `principal`: the one a [`Failure`](crate::Failure) of the act would hand back, so that a caller may keep it before the act's first attempt, and send it with [`Client::again`](crate::Client::again) whatever that attempt came to.
+    /// Returns the retry of `act`, to be sent to the space `space` of the server `server` by `principal`, or by the principal its client's token names where it is none: the one a [`Failure`](crate::Failure) of the act would hand back, so that a caller may keep it before the act's first attempt, and send it with [`Client::again`](crate::Client::again) whatever that attempt came to.
     ///
     /// # Errors
     ///
@@ -148,18 +150,23 @@ impl Retry {
     /// let nobody = SocketAddr::from(([127, 0, 0, 1], 1));
     /// let (ana, dev) = (Text::new("ana")?, Text::new("dev")?);
     /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Owner);
-    /// let kept = Retry::of(&Server::from(nobody), &ana, &dev, &act)?;
+    /// let kept = Retry::of(&Server::from(nobody), Some(&ana), &dev, &act)?;
     ///
     /// let client = Client::new(nobody, "dev_0123", &ana)?.attempts(NonZeroU32::MIN);
     /// assert_eq!(client.act(&dev, &act).unwrap_err().retry(), Some(&kept));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn of(server: &Server, principal: &Text, space: &Text, act: &Act) -> Result<Self, String> {
+    pub fn of(
+        server: &Server,
+        principal: Option<&Text>,
+        space: &Text,
+        act: &Act,
+    ) -> Result<Self, String> {
         let body = serde_json::to_string(act).map_err(|said| said.to_string())?;
         let (id, digest) = named(&body)?;
         Ok(Self {
             server: server.clone(),
-            principal: principal.clone(),
+            principal: principal.cloned(),
             space: space.clone(),
             id,
             body,
@@ -184,10 +191,11 @@ impl Retry {
         &self.server
     }
 
-    /// Returns the principal the act was made by, to which its id is scoped (§9, clause 3).
+    /// Returns the principal the act was made by, to which its id is scoped (§9, clause 3): the
+    /// one its client stated, or none where the client's token names it.
     #[must_use]
-    pub const fn principal(&self) -> &Text {
-        &self.principal
+    pub const fn principal(&self) -> Option<&Text> {
+        self.principal.as_ref()
     }
 
     /// Returns the space the act was sent to.

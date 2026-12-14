@@ -8,7 +8,9 @@
 //! (`super::settled`), so it passes what `serve` starts and refuses what `serve` refuses, with
 //! the same `settings_refused`. `config show` reads them alone (`super::layered`) and gives each
 //! setting's value and where it came from, so that a whole its mode refuses can still be read: a
-//! value that no setting takes is refused there too.
+//! value that no setting takes is refused there too. It gives the command line's profile beside
+//! them (`crate::profile`): where its file is looked for, and the server, the credential's source
+//! and the output's form, each with where it came from; never a credential.
 
 use std::num::NonZeroU32;
 
@@ -18,7 +20,8 @@ use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 use super::settings::{MODES, SETTINGS, Source};
 use super::{OPTIONS, layered, parameters, settled};
 use crate::command::{Ran, options_alone};
-use crate::{Command, Error, Tree, answer};
+use crate::profile::{self, Origin, Profile};
+use crate::{Command, Error, Form, Tree, answer};
 
 /// The path of the leaf that checks.
 const CHECK: &str = "config check";
@@ -89,7 +92,7 @@ pub(crate) fn show() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(SHOW)?,
         Text::new(
-            "Shows each setting of a server as `munus serve` reads it, and where its value came from: default, mode, file, environment or line.",
+            "Shows each setting of `munus serve` and of the profile, and where its value came from.",
         )?,
         Text::new(&format!("munus {SHOW} {OPTIONS}"))?,
         Effect::Read,
@@ -131,6 +134,29 @@ fn shown() -> Value {
         })
         .collect();
     let paths: Vec<&str> = SETTINGS.iter().map(|setting| setting.path).collect();
+    let held = |value: Value, what: &str| {
+        json!({
+            "type": "object",
+            "description": what,
+            "properties": {
+                "value": value,
+                "source": { "enum": Origin::WORDS }
+            },
+            "required": ["value", "source"],
+            "additionalProperties": false
+        })
+    };
+    let text = json!({ "type": ["string", "null"] });
+    let mut file = held(
+        text.clone(),
+        "Where the profile's file is looked for, none where no variable names a place; and `read`, whether a file was read there.",
+    );
+    if let Some(properties) = file.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.insert("read".to_owned(), json!({ "type": "boolean" }));
+    }
+    if let Some(required) = file.get_mut("required").and_then(Value::as_array_mut) {
+        required.push(json!("read"));
+    }
     json!({
         "type": "object",
         "properties": {
@@ -139,9 +165,20 @@ fn shown() -> Value {
                 "properties": properties,
                 "required": paths,
                 "additionalProperties": false
+            },
+            "profile": {
+                "type": "object",
+                "properties": {
+                    "file": file,
+                    "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
+                    "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`, or the program of the profile's `credential` command; never the credential."),
+                    "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
+                },
+                "required": ["file", "server", "credential", "output"],
+                "additionalProperties": false
             }
         },
-        "required": ["config"],
+        "required": ["config", "profile"],
         "additionalProperties": false
     })
 }
@@ -157,13 +194,46 @@ fn checked(tree: &Tree, args: Map<String, Value>) -> Ran {
     }
 }
 
-/// Reads the settings, and gives each one's value and source.
+/// Reads the settings and the profile, and gives each one's value and source.
 fn showing(tree: &Tree, args: Map<String, Value>) -> Ran {
-    match layered(tree.world(), &args) {
-        Ok(settings) => {
-            let result = json!({ "config": settings.shown() });
-            Ok((Outcome::Result { args, result }, Vec::new()))
-        }
-        Err(refusal) => answer::helped(SHOW, Some(args), *refusal),
-    }
+    let settings = match layered(tree.world(), &args) {
+        Ok(settings) => settings,
+        Err(refusal) => return answer::helped(SHOW, Some(args), *refusal),
+    };
+    let profile = match Profile::read(&|name| tree.world().variable(name)) {
+        Ok(profile) => profile,
+        Err(unread) => return answer::helped(SHOW, Some(args), unread.refusal()?),
+    };
+    let result = json!({ "config": settings.shown(), "profile": profiled(&profile) });
+    Ok((Outcome::Result { args, result }, Vec::new()))
+}
+
+/// Returns each value of `profile` with where it came from: where its file is looked for, the
+/// server, where the credential comes from, never the credential, and the form.
+fn profiled(profile: &Profile) -> Value {
+    let held = |value: Value, origin: Origin| json!({ "value": value, "source": origin.word() });
+    let none = || held(Value::Null, Origin::Default);
+    let file = profile.file().map_or_else(
+        || json!({ "value": null, "source": Origin::Default.word(), "read": false }),
+        |(path, origin, read)| {
+            json!({
+                "value": path.to_string_lossy(),
+                "source": origin.word(),
+                "read": read == profile::Read::Read
+            })
+        },
+    );
+    let server = (profile.server()).map_or_else(none, |(server, origin)| {
+        held(json!(server.to_string()), *origin)
+    });
+    let credential = profile.source().map_or_else(none, |(source, origin)| {
+        let named = match source {
+            profile::Source::Variable => profile::TOKEN,
+            profile::Source::Command(words) => words.first().map_or("", String::as_str),
+        };
+        held(json!(named), *origin)
+    });
+    let (form, origin) = profile.output().unwrap_or((Form::Json, Origin::Default));
+    let output = held(json!(form.word()), origin);
+    json!({ "file": file, "server": server, "credential": credential, "output": output })
 }

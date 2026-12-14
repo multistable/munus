@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The world a leaf runs in: the environment's variables, the working directory, the source of
-//! random bytes, and the plane, which takes an act at a server. One value holds them, kept in the
+//! random bytes, the plane, which takes an act at a server, and the credential a profile's command
+//! printed in this process. One value holds them, kept in the
 //! [`Tree`](crate::Tree), so that a test gives a leaf a world of its own: a state directory of
 //! its own, and a plane that answers as it says, never the machine's own server.
 
@@ -16,16 +17,19 @@ use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Waited};
 
 use super::migrating::Migrating;
 use super::random::{Random, SystemRandom};
+use crate::profile::credential::Fetched;
 
 /// Where an act is taken: the server, by its URL, the token it lets a call in by, the principal
-/// that calls and the space.
+/// that calls, where the call states one, and the space.
 pub struct Call<'a> {
     /// The server's URL.
     pub server: &'a Server,
-    /// The token, read from the server's data directory for this call alone, and never printed.
+    /// The token: a development server's, read from its data directory for this call alone, or a
+    /// served munus's credential, kept in memory for this process alone; never printed.
     pub token: &'a str,
-    /// The principal that makes the act.
-    pub principal: &'a Text,
+    /// The principal that makes the act, where the call states one: a development server's
+    /// session's; none where the token is an issuer's, which names it.
+    pub principal: Option<&'a Text>,
     /// The space the act is made in.
     pub space: &'a Text,
 }
@@ -45,6 +49,12 @@ pub enum Unanswered {
         /// Whether the act's retry is kept.
         kept: bool,
     },
+    /// The server did not take the call's token. `kept` where an earlier attempt of an act may
+    /// still have landed, by the client's table, so that the act's retry is kept.
+    Unauthenticated {
+        /// Whether the act's retry is kept.
+        kept: bool,
+    },
     /// No connection was made to the server: no server answers at its address. An earlier attempt
     /// may have landed, so the act's retry is kept.
     Unreached,
@@ -59,7 +69,8 @@ pub enum Unanswered {
 impl Unanswered {
     /// Returns what the client's `failure` of an act says, by the client's table: a refusal where
     /// the server refused it, its retry kept where an earlier attempt may have landed, unless the
-    /// refusal is the plane's own (409), which the act's id decides; unreached, or unsure, where
+    /// refusal is the plane's own (409), which the act's id decides; unauthenticated where the
+    /// server did not take the token, its retry kept so too; unreached, or unsure, where
     /// the failure hands the act's retry back; and a fault where the client sent nothing it could
     /// send again.
     #[must_use]
@@ -74,11 +85,10 @@ impl Unanswered {
             (Class::Refused(problem), true) if problem.status() == REFUSED => {
                 refused(problem.refusal())
             }
-            (Class::Unauthenticated, false) => refused(&Refusal::unauthenticated()),
+            (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
             (Class::Transport(Transport::Unreached), true) => Self::Unreached,
             (
                 Class::Refused(_)
-                | Class::Unauthenticated
                 | Class::Transport(_)
                 | Class::NotTheShape { .. }
                 | Class::Withheld(_),
@@ -94,7 +104,8 @@ impl Unanswered {
 
 impl Unanswered {
     /// Returns what the client's `failure` of a call that is no act, a signal, a read or a wait,
-    /// says: the server's refusal; unreached where no connection was made; unsure where no whole
+    /// says: the server's refusal; unauthenticated where it did not take the token; unreached where
+    /// no connection was made; unsure where no whole
     /// answer came, which the same call, made again, answers as it would have; and a fault for an
     /// answer of no shape, or a call the client withheld.
     #[must_use]
@@ -105,7 +116,7 @@ impl Unanswered {
         };
         match failure.class() {
             Class::Refused(problem) => refused(problem.refusal()),
-            Class::Unauthenticated => refused(&Refusal::unauthenticated()),
+            Class::Unauthenticated => Self::Unauthenticated { kept: false },
             Class::Transport(Transport::Unreached) => Self::Unreached,
             Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
                 Self::Unsure
@@ -174,10 +185,14 @@ impl SystemPlane {
         }
     }
 
-    /// Returns the client that makes `call`.
+    /// Returns the client that makes `call`: one that states its principal, or, where the call
+    /// states none, one whose token, an issuer's, names it.
     fn client(self, call: &Call<'_>) -> Result<Client, Unanswered> {
-        let client = Client::new(call.server.clone(), call.token, call.principal)
-            .map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
+        let made = match call.principal {
+            Some(principal) => Client::new(call.server.clone(), call.token, principal),
+            None => Client::issued(call.server.clone(), call.token),
+        };
+        let client = made.map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
         Ok(match self.attempts {
             Some(attempts) => client.attempts(attempts),
             None => client,
@@ -235,6 +250,8 @@ struct Held {
     seconds: Box<Seconds>,
     /// The program's composition, where the program gave it one: what migrates a store.
     server: OnceLock<&'static dyn Migrating>,
+    /// The credential the profile's command printed in this process, kept in its memory alone.
+    fetched: Fetched,
 }
 
 /// The time now, in seconds since the Unix epoch.
@@ -299,6 +316,7 @@ impl World {
             plane: Box::new(plane),
             seconds: Box::new(seconds),
             server: OnceLock::new(),
+            fetched: Fetched::default(),
         }))
     }
 
@@ -374,6 +392,12 @@ impl World {
     #[must_use]
     pub fn seconds(&self) -> u64 {
         (self.0.seconds)()
+    }
+
+    /// Returns what this world keeps of the credential its profile's command printed: one
+    /// process's, never written anywhere.
+    pub(crate) fn fetched(&self) -> &Fetched {
+        &self.0.fetched
     }
 }
 

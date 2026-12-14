@@ -39,6 +39,9 @@ tokio = { version = "1.54.1", default-features = false, features = ["net", "rt",
 # machine, served by `api-http` on a runtime of tokio's and called through the
 # client. No program ships them.
 [dev-dependencies]
+# An issuer of the test's own: a key on P-256 the run makes, which signs the credentials a profile's
+# command prints, ES256, as a served munus checks them.
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 # A test's token, made by the run in the form an issuer signs, so that no token is written in the
 # source.
 base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }

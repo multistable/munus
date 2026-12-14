@@ -277,6 +277,10 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::BudgetWithoutTask => Some(Refusal::budget_without_task()),
             Reason::UndeclaredMeter => Some(Refusal::undeclared_meter()),
             Reason::NegativeCost => Some(Refusal::negative_cost()),
+            Reason::NoServer => Some(Refusal::no_server()),
+            Reason::NoCredential => Some(Refusal::no_credential()),
+            Reason::CredentialUnusable => Some(Refusal::credential_unusable(&one, &one)),
+            Reason::CredentialRefused => Some(Refusal::credential_refused(&one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

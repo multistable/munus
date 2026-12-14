@@ -19,13 +19,14 @@ use wire::{
     Reason, Receipt, Refusal, Seen, Shown, Signal, Signalled, Text, Thing,
 };
 
-use super::act::{Sent, Through, acted, called, calling, send, settled, through, token};
+use super::act::{
+    Credential, Sent, Through, acted, called, calling, credential, send, settled, through,
+};
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::Session;
 use super::{Stopped, ran, receipted};
 use crate::command::options_alone;
-use crate::serve::Token;
 use crate::{Command, Error, Ran, Tree, Unanswered, World};
 
 /// The leaf's path.
@@ -130,9 +131,9 @@ pub(crate) fn attended(world: &World) -> Result<Attended, Stopped> {
     let Some(turn) = session.open.clone() else {
         return Err(Stopped::Refused(Box::new(Refusal::no_such_turn())));
     };
-    let token = token(&sessions, &session)?;
-    settle_takes(world, &session, &token)?;
-    let listed = owed_pulls(world, &turn, &token)?;
+    let credential = credential(world, &sessions, &session)?;
+    settle_takes(world, &session, &credential)?;
+    let listed = owed_pulls(world, &turn, &credential)?;
     let session = through(world)?.session;
     let unseen: Vec<Shown> = (listed.into_iter())
         .filter(|shown| {
@@ -146,12 +147,12 @@ pub(crate) fn attended(world: &World) -> Result<Attended, Stopped> {
             unseen,
         ))));
     }
-    reported(world, &token)?;
+    reported(world, &credential)?;
     let args = Map::from_iter([("turn".to_owned(), Value::from(turn))]);
     let came = acted(world, PATH, &args, attend);
     match &came {
         Ok(_) => {
-            let ended = ended_tasks(world, &session, &token);
+            let ended = ended_tasks(world, &session, &credential);
             sessions.amend(key.text.as_str(), world.random(), |kept| {
                 kept.attended(&ended);
             })?;
@@ -189,11 +190,13 @@ pub(crate) enum Attended {
 /// Returns the tasks of the turn that the attend ended: of those printed and still named, each a
 /// read finds closed, as an attend completes what the cursor passed and the seat had not taken on.
 /// A task whose read goes unanswered stays named, and the next pull, which names it, settles it.
-fn ended_tasks(world: &World, session: &Session, token: &Token) -> Vec<String> {
+fn ended_tasks(world: &World, session: &Session, credential: &Credential) -> Vec<String> {
     let closed = |task: &String| -> Result<bool, Stopped> {
         let seat = MadeAs::Seat(Text::new(&session.seat)?);
         let read = Read::new(seat, Thing::Task(Text::new(task)?));
-        let seen = calling(session, token, |call| world.plane().read(call, &read))?;
+        let seen = calling(world, session, credential, |call| {
+            world.plane().read(call, &read)
+        })?;
         Ok(matches!(seen, Ok(Seen::Task(seen)) if seen.position == Open::Known(Position::Closed)))
     };
     (session.shown.iter())
@@ -206,13 +209,13 @@ fn ended_tasks(world: &World, session: &Session, token: &Token) -> Vec<String> {
 /// whose answer is lost again, is held, as the wire's words count a take whose answer was lost,
 /// and owed a pull where one of the turn named it; a take the plane refused is passed over. Only
 /// a fault of the program stops the attend here.
-fn settle_takes(world: &World, session: &Session, token: &Token) -> Result<(), Stopped> {
+fn settle_takes(world: &World, session: &Session, credential: &Credential) -> Result<(), Stopped> {
     for kept in &session.unsure {
         let Some(task) = taken_task(&kept.says) else {
             continue;
         };
         let Through { sessions, key, .. } = through(world)?;
-        let came = send(world, token, &Sent::Again(kept.clone()));
+        let came = send(world, credential, &Sent::Again(kept.clone()));
         let settled = settled(world, &sessions, &key, kept, came);
         if !matches!(&settled, Err(Stopped::Refused(refusal)) if refusal.reason() != &wire::Open::Known(Reason::Unsure))
         {
@@ -240,7 +243,7 @@ fn taken_task(says: &str) -> Option<String> {
 /// session still owes, or once one is refused `not_held`, the first of it alone; an answered pull
 /// meets the duty for what it named, and a pull refused `turn_ended` meets the whole of it.
 /// Returns what the answered pulls listed, which they fetched and showed no one.
-fn owed_pulls(world: &World, turn: &str, token: &Token) -> Result<Vec<Shown>, Stopped> {
+fn owed_pulls(world: &World, turn: &str, credential: &Credential) -> Result<Vec<Shown>, Stopped> {
     let (mut alone, mut unanswered, mut listed) = (false, 0, Vec::new());
     loop {
         let Through {
@@ -252,7 +255,7 @@ fn owed_pulls(world: &World, turn: &str, token: &Token) -> Result<Vec<Shown>, St
             [first, ..] if alone => vec![first.clone()],
             _ => owed,
         };
-        match pull(world, &sessions, &session, token, turn, &named) {
+        match pull(world, &sessions, &session, credential, turn, &named) {
             Ok(Signalled::Pull(kept)) => listed.extend(kept.shown),
             Ok(_) => {}
             Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
@@ -272,14 +275,14 @@ fn owed_pulls(world: &World, turn: &str, token: &Token) -> Result<Vec<Shown>, St
 /// Reports the cursor through the last task the open turn showed whole, so that the attend ends
 /// nothing unseen. A cursor whose answer was lost, or that no server took, leaves the attend to
 /// end less, never more.
-fn reported(world: &World, token: &Token) -> Result<(), Stopped> {
+fn reported(world: &World, credential: &Credential) -> Result<(), Stopped> {
     let Through { session, .. } = through(world)?;
     let Some(last) = session.shown.last() else {
         return Ok(());
     };
     let cursor = Cursor::new(AgentSeat::new(Text::new(&session.seat)?), Text::new(last)?);
-    let came = calling(&session, token, |call| {
-        world.plane().signal(call, &Signal::Cursor(cursor))
+    let came = calling(world, &session, credential, |call| {
+        world.plane().signal(call, &Signal::Cursor(cursor.clone()))
     })?;
     match came {
         Ok(_) | Err(Unanswered::Unsure | Unanswered::Unreached) => Ok(()),

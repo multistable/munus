@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The texts of the reasons that the command line gives about how it reaches a served munus by its
+//! URL: no server named, no credential, none it could get, and one the server did not take. None
+//! quotes a credential: a credential is never shown.
+
+/// What `no_server` says.
+pub(super) const NO_SERVER_MESSAGE: &str = "No server is named for the command to reach.";
+/// The usual causes of `no_server`.
+pub(super) const NO_SERVER: &str = "The line gives neither `--data`, for a development server on this machine, nor `--server`; `MUNUS_SERVER` is unset or empty; and the profile names no `server`, or there is no profile where `munus config show` looks for it.";
+/// What to do about `no_server`.
+pub(super) const NO_SERVER_FIX: &str = "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.";
+/// What `no_credential` says.
+pub(super) const NO_CREDENTIAL_MESSAGE: &str =
+    "The command has no credential for the server it reaches.";
+/// The usual causes of `no_credential`.
+pub(super) const NO_CREDENTIAL: &str = "The command reaches a server by its URL, which takes a credential that an issuer made, not a token from a data directory; `MUNUS_TOKEN` is unset or empty, and the profile names no `credential` command, or there is no profile.";
+/// What to do about `no_credential`.
+pub(super) const NO_CREDENTIAL_FIX: &str = "Name, as `credential` in the profile, a command that prints a credential for the server, or set `MUNUS_TOKEN` to one; never write the credential itself in the profile or on the line.";
+/// What `credential_unusable` says.
+pub(super) const CREDENTIAL_UNUSABLE_MESSAGE: &str =
+    "The command got no credential that it can send.";
+/// The usual causes of `credential_unusable`.
+pub(super) const CREDENTIAL_UNUSABLE: &str = "The profile's `credential` command could not be started, was stopped by a signal, exited with another status than 0, or printed on its standard output nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 16 KiB; or `MUNUS_TOKEN` holds more than one line or such a character. The command's standard error is never read, and nothing it printed is shown.";
+/// What to do about `credential_unusable`.
+pub(super) const CREDENTIAL_UNUSABLE_FIX: &str = "Where `source` names a command, run it yourself, which says why it printed no credential, and sign in where it asks; where it is `MUNUS_TOKEN`, set that to the credential alone. Then make the call again.";
+/// What `credential_refused` says.
+pub(super) const CREDENTIAL_REFUSED_MESSAGE: &str =
+    "The server did not take the credential that the command sent.";
+/// The usual causes of `credential_refused`.
+pub(super) const CREDENTIAL_REFUSED: &str = "The credential has expired, or was made for another server: by an issuer, for an audience or for an organisation that the server's settings do not trust. One that the profile's `credential` command printed was got again once, at the server's first refusal, and refused again.";
+/// What to do about `credential_refused`.
+pub(super) const CREDENTIAL_REFUSED_FIX: &str = "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.";
