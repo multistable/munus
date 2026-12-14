@@ -7,9 +7,11 @@
 //! `munus config check` on the `munus.toml` they give the server, so that the
 //! values cannot drift from the settings. Each `ci/revisions/<name>.yaml`,
 //! layered over each of those values, is rendered again and held by
-//! [`revised`] as an upgrade from the first rendering to the second. Each
-//! `ci/refused/<name>.yaml`, layered over [`BASE`], must be refused by the
-//! chart's schema. The program
+//! [`revised`] as an upgrade from the first rendering to the second. Each of
+//! those values is rendered again released under the longest names Helm
+//! admits, and [`named`] holds every name and label within what Kubernetes
+//! admits. Each `ci/refused/<name>.yaml`, layered over [`BASE`], must be
+//! refused by the chart's schema. The program
 //! is the workspace's, run by `cargo run -p munus`; the files that the pod
 //! mounts, the doors' token that the kubelet projects and a store's password
 //! from a Secret, which the check reads, are given it as files of the stage's
@@ -18,6 +20,7 @@
 //! It runs when the change touches `charts/` or the server's settings. helm
 //! is pinned in this crate's manifest, which `doctor` checks.
 
+pub mod named;
 pub mod rendered;
 pub mod revised;
 pub mod secured;
@@ -49,6 +52,9 @@ pub const BASE: &str = "charts/munus/ci/directory-values.yaml";
 
 /// The server's settings and their check, from the root.
 pub const SETTINGS: &str = "crates/cli/cli/src/serve/";
+
+/// The release the chart is rendered as, but where [`named::RELEASES`] are.
+pub const RELEASE: &str = "munus";
 
 /// What helm says of values that its chart's schema refuses.
 pub const SCHEMA: &str = "values don't meet the specifications of the schema";
@@ -111,6 +117,12 @@ impl Stage for Chart {
                 Err(failed) => return failed,
             };
             based = true;
+            for release in named::RELEASES {
+                match rename(context, system, &helm, values, release) {
+                    Ok(found) => findings.extend(found),
+                    Err(failed) => return failed,
+                }
+            }
             for (revision, changed) in revisions.iter().zip(moved.iter_mut()) {
                 match revise(context, system, &helm, (values, &before), revision) {
                     Ok((found, differs)) => {
@@ -134,7 +146,7 @@ impl Stage for Chart {
         for values in listed(system, &context.root.join(REFUSED), ".yaml") {
             let shown = relative(&values.to_string_lossy(), &context.root);
             let base = context.root.join(BASE);
-            let args = template(context, &[&base, &values]);
+            let args = template(context, RELEASE, &[&base, &values]);
             let output = match helm.launch(
                 system,
                 &Invocation::new("helm", &as_str(&args), &context.root),
@@ -274,7 +286,7 @@ fn admit(
     if !output.succeeded() && findings.is_empty() {
         return Err(helm.judge(&lint, &output, findings));
     }
-    let args = template(context, &[values]);
+    let args = template(context, RELEASE, &[values]);
     let output = helm.launch(
         system,
         &Invocation::new("helm", &as_str(&args), &context.root),
@@ -301,6 +313,7 @@ fn admit(
         }
     };
     findings.extend(rendered::judged(&manifests));
+    findings.extend(named::named(&manifests, RELEASE));
     let wanted = system.read(values).ok().and_then(|text| priority(&text));
     findings.extend(rendered::placed(&manifests, wanted.as_deref()));
     if let Some((_, settings)) = rendered::settings(&manifests) {
@@ -323,7 +336,7 @@ fn revise(
     revision: &Path,
 ) -> Result<(Vec<Finding>, bool), Outcome> {
     let shown = relative(&revision.to_string_lossy(), &context.root);
-    let args = template(context, &[values, revision]);
+    let args = template(context, RELEASE, &[values, revision]);
     let output = helm.launch(
         system,
         &Invocation::new("helm", &as_str(&args), &context.root),
@@ -352,6 +365,41 @@ fn revise(
             true,
         )),
     }
+}
+
+/// The findings of the chart rendered over `values` as `release`, a name Helm
+/// admits: each name and label past what Kubernetes admits, or the chart's
+/// refusal to render.
+fn rename(
+    context: &Context,
+    system: &dyn System,
+    helm: &Tool,
+    values: &Path,
+    release: &str,
+) -> Result<Vec<Finding>, Outcome> {
+    let shown = relative(&values.to_string_lossy(), &context.root);
+    let args = template(context, release, &[values]);
+    let output = helm.launch(
+        system,
+        &Invocation::new("helm", &as_str(&args), &context.root),
+    )?;
+    let manifests = if output.succeeded() {
+        rendered::manifests(&output.stdout, FOLDER)
+            .map_err(|why| format!("what it renders is not YAML: {why}"))
+    } else {
+        Err(output.last_words())
+    };
+    Ok(match manifests {
+        Ok(manifests) => named::named(&manifests, release),
+        Err(why) => vec![at_file(
+            Staged::Chart,
+            &shown,
+            &format!(
+                "The chart does not render these values released as `{release}`, a name Helm admits: {why}"
+            ),
+            "Render every name from the release's within what Kubernetes admits, for every release name of 53 characters.",
+        )],
+    })
 }
 
 /// The `PriorityClass` that the values' text names, none where it names none or
@@ -411,11 +459,12 @@ fn linted(output: &Output) -> Vec<Finding> {
         .collect()
 }
 
-/// `helm template` of the chart over each of `values`, in order.
-fn template(context: &Context, values: &[&Path]) -> Vec<String> {
+/// `helm template` of the chart, released as `release`, over each of
+/// `values`, in order.
+fn template(context: &Context, release: &str, values: &[&Path]) -> Vec<String> {
     let mut args = vec![
         "template".to_owned(),
-        "munus".to_owned(),
+        release.to_owned(),
         context.root.join(FOLDER).to_string_lossy().into_owned(),
     ];
     for file in values {
