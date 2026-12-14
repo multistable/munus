@@ -130,7 +130,8 @@ fn the_owner_s_limit_lands_and_the_repeats_guard_counts_over_the_owner_s_window(
 ///
 /// Expected behavior:
 /// - the send lands;
-/// - it reads the clause of each line admission reads once, nine reads by id, and none twice.
+/// - it reads the clause of each line admission reads once, the three lines on wakes among them,
+///   twelve reads by id, and none twice.
 #[test]
 fn a_send_reads_each_clause_of_the_charter_once() {
     let mut world = World::new("read-once", lines());
@@ -169,7 +170,7 @@ fn a_send_reads_each_clause_of_the_charter_once() {
     once.sort();
     once.dedup();
     assert!(matches!(sent, Ok(Admission::Landed { .. })), "{sent:?}");
-    assert_eq!((clauses.len(), once.len()), (9, 9), "{clauses:?}");
+    assert_eq!((clauses.len(), once.len()), (12, 12), "{clauses:?}");
 }
 
 /// A space as the machine makes it holds each line of §6.7 that a send meets, at the default its

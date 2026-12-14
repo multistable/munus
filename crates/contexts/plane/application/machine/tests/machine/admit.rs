@@ -106,6 +106,7 @@ fn an_act_that_asks_what_the_machine_has_not_built_stops_and_writes_nothing() {
         reply_by: None,
         copies: 1,
         set: None,
+        wake: false,
     });
 
     let stopped = world.act("ana", Some(agent("ana")), selection);

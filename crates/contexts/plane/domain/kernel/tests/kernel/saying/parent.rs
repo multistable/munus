@@ -35,6 +35,7 @@ fn turned() -> World {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         };
         world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
     }
@@ -73,6 +74,7 @@ fn under(turn: Option<Said>, parent: Option<&str>, budget: i64) -> Stated {
         reply_by: None,
         copies: 1,
         set: None,
+        wake: false,
     })
 }
 

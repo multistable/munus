@@ -21,6 +21,7 @@ use replay::replay::{Replayed, vector};
 
 use super::MachineDriver;
 
+mod held;
 mod later;
 
 /// The parts the floor is replayed in.

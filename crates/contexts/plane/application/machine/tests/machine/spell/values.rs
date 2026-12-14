@@ -19,8 +19,8 @@ use kernel::shape::seats::{
     Places, Region, Role, Seat, Token,
 };
 use kernel::shape::task::{
-    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Former, Handing, History,
-    Milestones, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Working,
+    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted, Handing,
+    History, Milestones, Owed, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Wake, Working,
 };
 use store::Keys;
 
@@ -260,21 +260,23 @@ fn history() -> Box<History> {
             }),
         },
         said: Some(Digest("said".to_owned())),
+        wake: Some(Wake::Granted(Granted {
+            at: Time(19),
+            ends: Time(919),
+            owed: Some(Owed {
+                calls: 2,
+                next: Some(Time(21)),
+            }),
+        })),
     })
 }
 
-/// A task in each of its positions, and a closed one of each ending.
+/// A task in each of its open positions, as [`open`] gives them, and a closed one of each ending,
+/// its wake folded, or deferred by each of the guard, the share and the card.
 pub fn tasks() -> Vec<Task> {
-    let at = |position: fn(Id, Envelope, Id, Seat, Box<History>) -> Task| {
-        position(
-            id("t1"),
-            envelope(),
-            id("m1"),
-            seat("agent", "bo"),
-            history(),
-        )
-    };
-    let closed = |ending: task::Ending| {
+    let closed = |(ending, wake): (task::Ending, Option<Wake>)| {
+        let mut history = history();
+        history.wake = wake;
         Task::Closed(Closed {
             id: id("t1"),
             envelope: envelope(),
@@ -283,56 +285,82 @@ pub fn tasks() -> Vec<Task> {
             ended: Time(20),
             ending,
             aside: Some(Time(15)),
-            history: history(),
+            history,
         })
     };
+    let mut tasks = open();
+    tasks.extend([
+        closed((
+            task::Ending::Completed(task::By::Answer),
+            Some(Wake::Folded),
+        )),
+        closed((
+            task::Ending::Refused(Reason::Gone),
+            Some(Wake::Deferred(Deferral::Guard)),
+        )),
+        closed((
+            task::Ending::Canceled(Canceled::Close),
+            Some(Wake::Deferred(Deferral::Share)),
+        )),
+        closed((task::Ending::Expired, Some(Wake::Deferred(Deferral::Card)))),
+    ]);
+    tasks
+}
+
+/// A task in each of its open positions, its wake granted: gated and waiting, owed with its next
+/// call set; taken, answered, owed no more; at work, owed and waiting for a door, never called.
+fn open() -> Vec<Task> {
+    let granted = |owed| {
+        Some(Wake::Granted(Granted {
+            at: Time(19),
+            ends: Time(919),
+            owed,
+        }))
+    };
+    let with = |wake| {
+        let mut history = history();
+        history.wake = wake;
+        history
+    };
+    let (envelope, to) = (envelope(), seat("agent", "bo"));
     vec![
-        at(|id, envelope, message, to, history| {
-            Task::Gated(task::Gated {
-                id,
-                envelope,
-                message,
-                to,
-                history,
-            })
+        Task::Gated(task::Gated {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            history: history(),
         }),
-        at(|id, envelope, message, to, history| {
-            Task::Waiting(Waiting {
-                id,
-                envelope,
-                message,
-                to,
-                taken_on: Some(Time(17)),
-                aside: Some(Time(18)),
-                history,
-            })
+        Task::Waiting(Waiting {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            taken_on: Some(Time(17)),
+            aside: Some(Time(18)),
+            history: history(),
         }),
-        at(|id, envelope, message, to, history| {
-            Task::Taken(Taken {
-                id,
-                envelope,
-                message,
-                to,
-                custody: custody(),
-                taken_on: Some(Time(17)),
-                history,
-            })
+        Task::Taken(Taken {
+            id: id("t1"),
+            envelope: envelope.clone(),
+            message: id("m1"),
+            to: to.clone(),
+            custody: custody(),
+            taken_on: Some(Time(17)),
+            history: with(granted(None)),
         }),
-        at(|id, envelope, message, to, history| {
-            Task::Working(Working {
-                id,
-                envelope,
-                message,
-                to,
-                custody: custody(),
-                taken_on: Time(17),
-                history,
-            })
+        Task::Working(Working {
+            id: id("t1"),
+            envelope,
+            message: id("m1"),
+            to,
+            custody: custody(),
+            taken_on: Time(17),
+            history: with(granted(Some(Owed {
+                calls: 0,
+                next: None,
+            }))),
         }),
-        closed(task::Ending::Completed(task::By::Answer)),
-        closed(task::Ending::Refused(Reason::Gone)),
-        closed(task::Ending::Canceled(Canceled::Close)),
-        closed(task::Ending::Expired),
     ]
 }
 

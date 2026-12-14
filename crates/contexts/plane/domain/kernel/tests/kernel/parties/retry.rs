@@ -94,6 +94,7 @@ fn a_retry_under_its_id_answers_the_act_as_recorded_and_appends_nothing() {
         Some(Receipt {
             refers: Referred::One(Id("task-1".to_owned())),
             outcome: Some(Outcome::Admitted),
+            wake: None,
         })
     );
     assert_eq!(again.entries().count(), 0);
@@ -359,6 +360,7 @@ fn holding(recorded: &Entry) -> Answers {
     );
     world.put::<kind::Entry>(key, Some(recorded.clone()));
     world.put::<kind::Entries>(Id("s1".to_owned()), vec![recorded.clone()]);
+    world.put::<kind::Task>(Id("task-1".to_owned()), None);
     world
 }
 
@@ -388,13 +390,15 @@ fn entry(act: Act, outcome: Outcome, effects: &[&str]) -> Entry {
 }
 
 /// A retry asks, once its principal is known, the entry under its key, then every entry under its
-/// id, and nothing of the act's own checks.
+/// id, then the task its send opened, for the wake decided of it, and nothing of the act's own
+/// checks.
 ///
-/// Scenario: a table world in which `ana`'s send under `s1` is recorded, opening `task-1`, and the
-/// send is made again (§8.1, step 2).
+/// Scenario: a table world in which `ana`'s send under `s1` is recorded, opening `task-1`, which
+/// the world no longer holds, and the send is made again (§8.1, step 2; §8.4, rule 7).
 ///
 /// Expected behavior:
-/// - it takes three rounds: the principal, the entry under its key, and the entries under its id;
+/// - it takes four rounds: the principal, the entry under its key, the entries under its id, and
+///   the task;
 /// - it is answered as a retry, with the task the send opened.
 #[test]
 fn a_retry_asks_its_entry_then_the_entries_under_its_id_and_nothing_of_its_checks() {
@@ -402,7 +406,7 @@ fn a_retry_asks_its_entry_then_the_entries_under_its_id_and_nothing_of_its_check
 
     let (decided, rounds) = converse::<Admit>(&sent("s1", "x"), &holding(&recorded));
 
-    assert_eq!(kinds(&rounds), ["Principal", "Entry", "Entries"]);
+    assert_eq!(kinds(&rounds), ["Principal", "Entry", "Entries", "Task"]);
     let decided = decided.unwrap();
     assert!(decided.retried);
     assert_eq!(

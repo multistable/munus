@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The party the driver reads each thing as: one of its stakeholders, as the driver's module says.
 //! A task, its budget and its message are read as their sender; a set as its sender; a hold as its
-//! holder; a seat and its head as a principal that attends the seat, or, for a seat that parties
+//! holder; a seat, its head and its wakes as a principal that attends the seat, or, for a seat that parties
 //! hold, as a principal that attends the agent's seat that binds it, in the capacity of the seat it
 //! reads; a turn as the holder of the registration that pulled it; a gated act as its author.
 
@@ -33,7 +33,7 @@ pub fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
         Some(Party::Selection(_) | Party::Scope(_) | Party::Plane(_)) | None => None,
     };
     match thing {
-        Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
+        Thing::Seat(seat) | Thing::Head(seat) | Thing::Wakes(seat) => as_seat(seat),
         // A turn is read by the holder of the registration that pulled it, as that hold is.
         Thing::Turn(registration, _, _) | Thing::Door(registration) => {
             reader(space, &Thing::Hold(registration.clone()))

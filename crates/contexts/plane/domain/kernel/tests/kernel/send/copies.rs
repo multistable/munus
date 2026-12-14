@@ -44,6 +44,7 @@ fn copied(to: &Seat, copies: u32, budget: i64, turn: Option<Turned>) -> Stated {
         reply_by: None,
         copies,
         set: None,
+        wake: false,
     })
 }
 
@@ -115,6 +116,7 @@ fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
         Some(Receipt {
             refers: Referred::Several(vec![id("task-1"), id("task-2")]),
             outcome: None,
+            wake: None,
         })
     );
 }

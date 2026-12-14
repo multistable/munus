@@ -56,6 +56,7 @@ pub(crate) fn selected(
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
+        wake: false,
     })
 }
 
@@ -157,6 +158,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
         Some(Receipt {
             refers: Referred::Several(vec![id("task-1"), id("task-2"), id("task-3")]),
             outcome: None,
+            wake: None,
         })
     );
 }
@@ -288,6 +290,7 @@ fn a_selection_of_one_seat_opens_one_task_and_its_receipt_records_no_outcome() {
         Some(Receipt {
             refers: Referred::One(id("task-1")),
             outcome: None,
+            wake: None,
         })
     );
 }
@@ -505,8 +508,8 @@ fn each_address_of_a_selection_is_given_the_budget_and_the_send_draws_their_sum(
 /// to a selection of no seats; to the selection of `agent/bo` and `agent/cy` in two copies, in the
 /// capacity of `hold-9`, and about `task-1`; under a charter's clause that gates a send on an
 /// approval, to the same selection; and, that clause gone and cy's registration given a card
-/// that says it may be woken, to the selection of `agent/bo` and `agent/cy` (§4.7, §5, §8.4, rule 7; the reference model's send
-/// to a selection takes none of these).
+/// that says arrivals wake it, to the selection of `agent/bo` and `agent/cy` (§4.7, §5, §8.4,
+/// rule 7; the reference model's send to a selection takes none of these).
 ///
 /// Expected behavior:
 /// - each stops as not built, in words that name what is not built: no seats, copies, a capacity,
@@ -555,7 +558,7 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
             repeat_safe: false,
             shared_state: false,
             wait: None,
-            waking: munus_kernel::shape::seats::Waking::WhenAsked,
+            waking: munus_kernel::shape::seats::Waking::OnArrival,
         },
     );
     let woken = by(&mut world, "ana", with(|_| {}));
@@ -580,6 +583,6 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
     );
     assert_eq!(
         woken,
-        stopped("a wake, where a registration's card at the address says it may be woken")
+        stopped("a wake owed at an address of a selection (§4.7; §8.4, rule 7)")
     );
 }

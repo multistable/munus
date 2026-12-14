@@ -147,6 +147,7 @@ pub fn checks(
     let receipt = Receipt {
         refers: Referred::One(addition.set.clone()),
         outcome: None,
+        wake: None,
     };
     let counted = messages::counted(&counting);
     let mut verdict = admitted(

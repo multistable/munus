@@ -8,9 +8,12 @@
 //! principal's share of them: where a send's tasks are placed, started or gated, or the send
 //! refused whole. [`room`] says when a task gated at a cap falls due: once a step frees a place
 //! where there was none. [`gate`] says what a clause that gates a send makes it wait for.
+//! [`wakes`] holds the guard on wakes, its fold and each principal's share of it: what the plane
+//! decides of a wake a send owes, and what a wake granted appends.
 
 pub mod caps;
 pub mod gate;
 pub mod guards;
 pub mod messages;
 pub mod room;
+pub mod wakes;

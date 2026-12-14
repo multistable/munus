@@ -353,6 +353,7 @@ pub fn gated(id: &str) -> act::Gated {
             },
             turn: None,
             budgets: Vec::new(),
+            wake: false,
         }),
     })
 }

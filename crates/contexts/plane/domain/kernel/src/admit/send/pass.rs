@@ -10,14 +10,17 @@
 //! `send` of what it holds, opening its task with the deadline counted from its admission, the
 //! parent and the budget its admission fixed, and the turn it stated (§1.1, §1.5, §10), gated
 //! where it is past the cap of unattended tasks or the share of it, as at admission (§6.7). That
-//! send is work under the hold the act names as its capacity, kept as a send's is (§3.2). An end
-//! without a pass releases the draw it held (§1.5).
+//! send is work under the hold the act names as its capacity, kept as a send's is (§3.2). A wake
+//! its send owed is decided for the task it opens, as at a send's admission (`wake`; §8.4, rule
+//! 7). A pass at an address a door serves is not built. An end without a pass releases the draw it
+//! held (§1.5).
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Stated;
 use crate::admit::entry::reaction;
+use crate::admit::send::wake;
 use crate::admit::task::{self, Order};
 use crate::ledger::budget;
 use crate::rules::caps::{self, Past};
@@ -28,7 +31,7 @@ use crate::seats::{region, work};
 use crate::shape::act::{Act, Ended, Ending, Gated, Opens, Waiting};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time};
+use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity};
 use crate::shape::rules::Scope;
@@ -57,12 +60,14 @@ pub struct Passing {
     pub budgets: Vec<Carried>,
     /// The work its pass is under the hold it names as its capacity, where it names one (§3.2).
     pub worked: Option<Worked>,
+    /// What a wake granted at its pass appends (§6.7).
+    pub measures: Vec<Appended>,
 }
 
 /// Names the reads a pass of `waiting` needs: the rules in force, the hold named as its capacity
 /// and that hold's role, the ids its send makes and the holds of its address; then, from those,
-/// the repeats guard's count besides the act where the guard is in force, and the door of each
-/// registration at the address.
+/// the repeats guard's count besides the act where the guard is in force, the door of each
+/// registration at the address, and what the wake its send owes rests on.
 pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>) {
     let opened = opened(&waiting.opens);
     let rules = round.read::<kind::Rules>((Scope::Space(space.clone()), Act::Send));
@@ -93,6 +98,9 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     {
         round.read::<kind::Door>(registration.clone());
     }
+    if let (true, Some(principal)) = (opened.wake, crate::parties::principal(&waiting.author)) {
+        wake::reads_at_pass(&opened.to, rules, principal, now, round);
+    }
 }
 
 /// Returns what the pass of `waiting` makes at `now`, its entries taking the places after
@@ -102,12 +110,13 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
 /// its address (§6.7): past the cap of gated tasks, or its author's share of it, the act ends
 /// refused with that line's code; else its author's `send`, its task gated past the cap of
 /// unattended tasks or the share of it, which is work under the hold it names as its capacity,
-/// kept as a send's is (§3.2).
+/// kept as a send's is (§3.2), with the wake its send owed decided (§8.4, rule 7).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a capacity that
-/// is no hold named by its id, and for a wake on a gated send; [`Stop::Fault`] for an act whose
+/// is no hold named by its id, and for a pass at an address a door serves; [`Stop::Fault`] for an
+/// act whose
 /// author acted as no seat or is no principal, or a capacity whose role is not declared.
 pub fn pass(
     waiting: Waiting,
@@ -165,8 +174,12 @@ pub fn pass(
         Some(live) => Some(work::kept(role(live, round)?, live, now)),
         None => None,
     };
+    let owes = opened(&waiting.opens).wake.then(|| principal.clone());
     let mut passing = passed(waiting, seat, capped, order, now, round)?;
     passing.worked = worked;
+    if let Some(principal) = owes {
+        passing.measures = wake::opened(&mut passing.facts, (rules, &principal), now, round)?;
+    }
     Ok(passing)
 }
 
@@ -217,16 +230,19 @@ fn role<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
 }
 
 /// Stops a pass as not built where it meets what is not built after its capacity and its repeats:
-/// a wake, where a registration at its address has a door (§8.4, rule 7).
+/// an address where a registration has a door, at which the task it opens would be keyed (§5;
+/// §8.4).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a wake.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a door there.
 fn unbuilt(waiting: &Waiting, round: &mut Round<'_>) -> Result<(), Stop> {
     let holders = round.need::<kind::Holders>(opened(&waiting.opens).to.clone())?;
     for registration in holders.iter().filter_map(super::registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {
-            return Err(Stop::NotBuilt(NotBuilt("a wake on a gated send")));
+            return Err(Stop::NotBuilt(NotBuilt(
+                "the pass of a gated send at an address a door serves (§5; §8.4)",
+            )));
         }
     }
     Ok(())
@@ -326,6 +342,7 @@ fn passed(
         heads,
         budgets,
         worked: None,
+        measures: Vec::new(),
     })
 }
 
@@ -382,6 +399,7 @@ pub fn end(
         heads: vec![served],
         budgets: released.budgets,
         worked: None,
+        measures: Vec::new(),
     })
 }
 

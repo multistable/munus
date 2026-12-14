@@ -186,8 +186,9 @@ pub enum Shape {
 
 /// Returns the grammar's effect for a guard's line at admission (§6.7): a cap that holds tasks
 /// unattended, and a principal's share of each cap, make the task wait; every other line a send or
-/// an ask meets refuses it. None for a line by the clock, which has a reaction instead (§8.2), and
-/// for the spend on wakes.
+/// an ask meets refuses it, and the lines on wakes refuse the wake, never the send, which is
+/// deferred (`rules::wakes`). None for a line by the clock, which has a reaction instead (§8.2),
+/// and for the spend on wakes.
 #[must_use]
 pub fn effect(guard: Guard) -> Option<Effect> {
     shaped(guard).map(|(_, effect)| effect)
@@ -203,18 +204,18 @@ pub fn shape(guard: Guard) -> Option<Shape> {
 /// The shape of a guard's bound and the grammar's effect for it at admission, as [`effect`] says.
 const fn shaped(guard: Guard) -> Option<(Shape, Effect)> {
     match guard {
-        Guard::Hops | Guard::Gated | Guard::Selections => Some((Shape::Count, Effect::Refuse)),
+        Guard::Hops | Guard::Gated | Guard::Selections | Guard::Wakes => {
+            Some((Shape::Count, Effect::Refuse))
+        }
         Guard::Rate | Guard::Burst | Guard::Pair => Some((Shape::PerWindow, Effect::Refuse)),
-        Guard::Repeats => Some((Shape::Length, Effect::Refuse)),
+        Guard::Repeats | Guard::Fold => Some((Shape::Length, Effect::Refuse)),
         Guard::Unattended => Some((Shape::Count, Effect::Gate(Gate::Cap))),
         Guard::Share => Some((Shape::Share, Effect::Gate(Gate::Cap))),
+        Guard::WakesShare => Some((Shape::Share, Effect::Refuse)),
         Guard::Showings
         | Guard::Releases
         | Guard::Turns
         | Guard::Unfetched
-        | Guard::Wakes
-        | Guard::Fold
-        | Guard::WakesShare
         | Guard::SpendOnWakes => None,
     }
 }

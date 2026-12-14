@@ -47,9 +47,11 @@ fn spelling_one_s_pinned_bytes_read_as_what_they_were_written_from() {
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).hands, Handing::default());
         assert_eq!(task::history(found).said, None);
+        assert_eq!(task::history(found).wake, None);
         let mut given = found.clone();
         task::parts_mut(&mut given).1.hands = task::history(then).hands.clone();
         task::parts_mut(&mut given).1.said = task::history(then).said.clone();
+        task::parts_mut(&mut given).1.wake = task::history(then).wake;
         if let (Task::Closed(closed), Task::Closed(was)) = (&mut given, then) {
             assert_eq!(closed.aside, None);
             closed.aside = was.aside;

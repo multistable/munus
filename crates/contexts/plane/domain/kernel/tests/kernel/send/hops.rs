@@ -388,7 +388,9 @@ fn with_no_line_on_hops_a_chain_grows_past_the_default() {
 ///
 /// Expected behavior:
 /// - it is admitted;
-/// - none of its rounds asks a `Turn` or an `OpenTurn`.
+/// - none of its rounds asks a `Turn`; the turn open at its seat is asked in its last round alone,
+///   beside the cards at its address, which say whether it owes a wake (§8.4, rule 7), and none of
+///   its checks reads it.
 #[test]
 fn a_joined_message_reads_no_parent_and_hops_does_not_hold_it() {
     let mut world = chain(4, vec![line("hops")]);
@@ -403,9 +405,12 @@ fn a_joined_message_reads_no_parent_and_hops_does_not_hold_it() {
     let joined = by(&mut world, "ana", joining());
 
     assert!(matches!(joined, Ok(Ok(_))), "{joined:?}");
-    let turned = rounds
-        .iter()
-        .flatten()
-        .any(|question| matches!(question, Question::Turn(_) | Question::OpenTurn(_)));
-    assert!(!turned);
+    let asks = |round: &Vec<Question>, kind: fn(&Question) -> bool| round.iter().any(kind);
+    let turned = |question: &Question| matches!(question, Question::Turn(_));
+    let open = |question: &Question| matches!(question, Question::OpenTurn(_));
+    let carded = |question: &Question| matches!(question, Question::Card(_));
+    let (last, before) = rounds.split_last().expect("rounds");
+    assert!(!rounds.iter().any(|round| asks(round, turned)));
+    assert!(!before.iter().any(|round| asks(round, open)));
+    assert!(asks(last, carded));
 }

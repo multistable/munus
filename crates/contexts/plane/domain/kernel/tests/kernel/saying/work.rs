@@ -91,6 +91,7 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
     );
     (world, binding)
@@ -364,6 +365,7 @@ fn registered() -> (World, Id) {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
     );
     world.now = Time(10);

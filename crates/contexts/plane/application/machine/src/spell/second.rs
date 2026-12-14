@@ -16,16 +16,7 @@ pub const SECOND: u64 = 2;
 /// nothing said, and a door's hands an empty queue, where they hold none.
 #[must_use]
 pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
-    if let Some(Value::Object(task)) = object.get_mut("task") {
-        for (_, value) in task.iter_mut() {
-            if let Value::Object(fields) = value
-                && let Some(Value::Object(history)) = fields.get_mut("history")
-                && !history.contains_key("said")
-            {
-                history.insert("said".to_owned(), Value::Null);
-            }
-        }
-    }
+    super::gained(&mut object, "said");
     if let Some(Value::Array(row)) = object.get_mut("hands")
         && let Some(Value::Object(hands)) = row.get_mut(1)
         && !hands.contains_key("queue")
@@ -33,7 +24,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
         hands.insert("queue".to_owned(), Value::Array(Vec::new()));
     }
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::third::THIRD);
     }
     object
 }
