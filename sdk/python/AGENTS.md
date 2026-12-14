@@ -7,12 +7,14 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 - **An act carries the id made before its first attempt, every attempt sends the same bytes, and a call that ends unsure raises `Unsure` with its `Retry`,** so that a lost answer never lands an act twice. Held by `tests/test_retries.py`.
 - **A refusal raises the class of its reason, carrying the problem's code, details and fix,** so that a caller branches on the reason and never on the message. Held by `tests/test_refusals.py`.
 - **The token is the caller's callable's, read at every attempt, a first 401 sending the call once more with it read again, and a client keeps nothing between calls,** so that an issuer's token is fresh and no global slot is read. Held by `tests/test_tokens.py`.
+- **A door does nothing a bell asks until its token, its digest, its shape and its `counts_until` pass, answering a refused one with its status, which munus reads as no reply,** so that only the plane's bells, in time, move a task. Held by `tests/test_door.py`.
+- **A turn attends only once its body returns and its duty is met, a pull again of what an unanswered pull named or what it took again,** so that an `attend` never ends a task its runtime was not shown, and a failed turn ends unfinished. Held by `tests/test_turn.py`.
 - **Its tests call `munus serve` itself, started in development on `127.0.0.1` at a port the system chooses,** never a fake of the wire. Held by `tests/conftest.py`.
 
 ## Map
 
 - `gen.py`: writes `src/munus_client/wire/`, one module of typed models for each schema, and `src/munus_client/reasons.py`, from the wire.
-- `src/munus_client/`: the package: `client.py`, the calls and their retries; `errors.py`; `retry.py`; `digest.py`, an act's digest as the wire computes it.
+- `src/munus_client/`: the package: `client.py`, the calls and their retries, a wait among them; `turn.py`, a runtime's turn and its duty; `door.py`, a door's checks of a bell and its reply; `errors.py`; `retry.py`; `digest.py`, an act's digest as the wire computes it.
 - `tests/`: the suite, against a live server.
 
 ## Language
@@ -20,8 +22,9 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 Owns:
 
 - **retry**: an act left unsure, its bytes as first sent, its id and digest, sent again by `Client.again`.
+- **duty**: what a turn owes before `attend`: the pull again of each task an unanswered pull named, or that it took again, that it still holds.
 
-Reads from below: act, signal, read, receipt, problem, reason, code, as the wire names them.
+Reads from below: act, signal, read, wait, turn, bell, reply, receipt, problem, reason, code, as the wire names them.
 
 ## Commands
 

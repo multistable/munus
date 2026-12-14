@@ -20,7 +20,11 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
   doubles, until it is sure or the client's deadline passes, unsure.
 
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
-deadline.
+deadline. A wait is a read held by the server until what it names has ended or its seconds have
+passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
+
+A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `attend`, meeting the
+duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
 is fresh; in development the principal is stated in `munus-principal`, which the server believes
@@ -42,12 +46,17 @@ from . import digest
 from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
 from .reasons import REFUSALS
 from .retry import Retry
+from .turn import Turn
 from .wire.receipt import Receipt
 from .wire.seen import Seen
 from .wire.signalled import CardKept, DoorKept, PullKept, Signalled
+from .wire.waited import Waited
 
 #: What a call answers in, as its `accept` header states: its shape, or a problem.
 ACCEPTED = "application/json, application/problem+json"
+
+#: How long the server holds a wait that states no seconds, in the store's seconds.
+WAIT = 60
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -268,6 +277,25 @@ class Client:
         """Reads the hold `hold`, made as `as_`: a replica learns the live incarnation so (§3.3)."""
         return self.read(as_, {"hold": hold})
 
+    def wait(self, as_: str, of: dict[str, str], *, seconds: int | None = None) -> Waited:
+        """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
+        passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
+        `not_ended` or `nothing`, with what the waiter sees."""
+        route = "waits" if seconds is None else f"waits?seconds={seconds}"
+        hold = WAIT if seconds is None else seconds
+        return self._call(route, {"as": made_as(as_), "of": of}, hold=hold)  # type: ignore[return-value]
+
+    def wait_task(self, as_: str, task: str, *, seconds: int | None = None) -> Waited:
+        """Waits, made as `as_`, until the task `task` has ended or `seconds` have passed."""
+        return self.wait(as_, {"task": task}, seconds=seconds)
+
+    # Turns.
+
+    def turn(self, seat: str, *, name: str | None = None) -> Turn:
+        """A turn at `seat`, named `name`, or a name of its own: a context whose pulls and acts are
+        made as `seat`, and which ends by `attend` as it closes (§4.6)."""
+        return Turn(self, seat, name)
+
     # The calls.
 
     @staticmethod
@@ -276,15 +304,16 @@ class Client:
         act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
         return {"id": id, **act} if id is not None else act
 
-    def _call(self, route: str, shape: dict[str, Any]) -> Any:
-        """Sends `shape` on `route`, again while no answer comes, and answers what came."""
+    def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0) -> Any:
+        """Sends `shape` on `route`, again while no answer comes, and answers what came; `hold` is
+        how long the server may hold the call before it answers."""
         body = json.dumps(shape, separators=(",", ":"), ensure_ascii=False).encode()
         renewed = False
         pause = self.pause
-        ends = time.monotonic() + self.deadline
+        ends = time.monotonic() + self.deadline + hold
         while True:
             try:
-                status, problem, answer = self._attempt(route, body)
+                status, problem, answer = self._attempt(route, body, hold=hold)
             except _NoAnswer as missing:
                 why = missing.why
             else:
@@ -308,8 +337,9 @@ class Client:
             time.sleep(pause)
             pause = min(pause * 2, self.longest)
 
-    def _attempt(self, route: str, body: bytes) -> tuple[int, dict[str, Any] | None, Any]:
-        """One attempt: its status, and the problem or the answer it carries."""
+    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any]:
+        """One attempt, given the client's timeout and `hold`: its status, and the problem or the
+        answer it carries."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
             "authorization": f"Bearer {self.token()}",
@@ -318,7 +348,7 @@ class Client:
         }
         if self.principal is not None:
             headers["munus-principal"] = self.principal
-        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout + hold)
         try:
             try:
                 connection.connect()

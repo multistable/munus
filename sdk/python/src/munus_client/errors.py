@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
 subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
-its retry; a call the server did not let in; an answer that is not the call's shape; and a read or
-a signal that came to no answer by the client's deadline."""
+its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
+signal that came to no answer by the client's deadline; and, at a door, a bell its checks refuse."""
 
 from __future__ import annotations
 
@@ -65,3 +65,37 @@ class NotTheShape(MunusError):
 
 class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline: why."""
+
+
+class BellRefused(MunusError):
+    """A door's bell that its checks refuse (`door.Door.bell`): the door answers it with `status`,
+    which the plane reads as no reply, and does nothing it asks."""
+
+    #: The status a door answers the bell with.
+    status: int = 400
+
+    def __init__(self, why: str) -> None:
+        self.why = why
+        super().__init__(why)
+
+
+class BellUnsigned(BellRefused):
+    """The bell's bearer token is not one the door's check lets in: it may not be the plane's."""
+
+    status = 401
+
+
+class BellAltered(BellRefused):
+    """The bell's `content-digest` is missing, or is not its body's: the body is not what was
+    signed for."""
+
+
+class BellMalformed(BellRefused):
+    """The bell's body is not a bell's shape."""
+
+
+class BellStale(BellRefused):
+    """The time by which a reply to the bell counts has passed, by the door's clock: a reply would
+    count for nothing, so the hand is not taken."""
+
+    status = 409

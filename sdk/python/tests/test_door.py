@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A door's side of a bell, against a server whose clock is held: a bell that passes the door's
+checks is answered with a reply, which munus reads; one that fails a check is answered with the
+refusal's status, which munus reads as no reply; and each check refuses what it is for."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import uuid
+
+import pytest
+from doorway import Doorway
+
+from munus_client import (
+    BellAltered,
+    BellMalformed,
+    BellRefused,
+    BellStale,
+    BellUnsigned,
+    Client,
+    Door,
+    reply,
+)
+
+
+def laptop(token: str | None) -> bool:
+    """A development door's check: a server on a laptop rings with no token."""
+    return token is None
+
+
+def answering(door: Door, word: str):
+    """A doorway's handler: the door's checks of each bell, then `word` as its reply, or the
+    refusal's status where a check refuses it."""
+
+    def handler(headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
+        try:
+            door.bell(headers, body)
+        except BellRefused as refused:
+            return refused.status, b"{}"
+        return 200, reply(word)  # type: ignore[arg-type]
+
+    return handler
+
+
+def opened(held, doorway: Doorway) -> tuple[Client, str]:
+    """A runtime's registration of a region of `review` of its own, its door at `doorway`: the
+    runtime's client and the region."""
+    name = uuid.uuid4().hex[:8]
+    runtime = held.client(f"runtime-{name}")
+    region = f"review/r-{name}"
+    hold = runtime.register(region)["opened"][0]["fact"]
+    runtime.door(hold, doorway.url)
+    return runtime, region
+
+
+def sender(held) -> tuple[Client, str]:
+    """Ana, registered at her own seat: her client and her seat."""
+    name = f"ana-{uuid.uuid4().hex[:8]}"
+    held.client(name).register(f"agent/{name}")
+    return held.client(name), f"agent/{name}"
+
+
+def test_a_bell_that_passes_the_checks_answered_taken_hands_the_task_to_the_runtime_s_turn(held):
+    """A bell that passes the door's checks and is answered `taken` gives the runtime the task,
+    which its turn pulls and answers, and the sender's wait sees it end.
+
+    Scenario: a runtime registers a region and opens its door; ana sends a task to a key of it;
+    the clock moves a second on, and the door checks the bell and answers `taken`; the runtime's
+    turn at the key pulls the task and answers it; ana waits on the task.
+
+    Expected behavior:
+    - the door got one bell, of the task at the key, its first attempt, answered 200;
+    - the turn's pull showed ana's message;
+    - ana's wait answers `ended`, the task closed, completed by its answer.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    doorway = Doorway(answering(Door(laptop, lambda: moment), "taken"))
+    try:
+        runtime, region = opened(held, doorway)
+        task = ana.send(seat, f"{region}/k1", "status?")["opened"][0]["fact"]
+        held.moved(moment)
+        [(_, body)] = doorway.bells(1)
+        with runtime.turn(f"{region}/k1") as turn:
+            shown = turn.pull([task])["shown"]
+            turn.answer(task, "done")
+        waited = ana.wait_task(seat, task, seconds=0)
+    finally:
+        doorway.close()
+
+    bell = json.loads(body)
+    assert (bell["task"], bell["address"], bell["attempt"]) == (task, f"{region}/k1", "1")
+    assert doorway.answered == [200]
+    assert shown[0]["message"]["text"] == "status?"
+    seen = waited["seen"][0]["task"]
+    assert (waited["waited"], seen["ending"], seen["detail"]) == ("ended", "completed", "answer")
+
+
+def test_each_check_refuses_what_it_is_for_in_a_bell_munus_rang(held):
+    """Each of the door's checks refuses a bell munus rang, changed in what that check is for.
+
+    Scenario: a bell is rung at a door that takes it; then the door's checks read it again, as it
+    came and changed: its body altered; its digest left out; a check that wants a token; a body of
+    another shape with its own digest; and the door's clock at and past `counts_until`.
+
+    Expected behavior:
+    - as it came, and at `counts_until`, it passes, the bell's fields read back;
+    - altered, and with no digest, `BellAltered`;
+    - to the check that wants a token, `BellUnsigned`, whose status is 401;
+    - of another shape, `BellMalformed`;
+    - past `counts_until`, `BellStale`, whose status is 409.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    doorway = Doorway(answering(Door(laptop, lambda: moment), "taken"))
+    try:
+        _, region = opened(held, doorway)
+        task = ana.send(seat, f"{region}/k1", "status?")["opened"][0]["fact"]
+        held.moved(moment)
+        [(headers, body)] = doorway.bells(1)
+    finally:
+        doorway.close()
+    until = int(json.loads(body)["counts_until"])
+    other = b'{"hand":"h","task":"t"}'
+    signed = {**headers, "content-digest": f"sha-256=:{base64.b64encode(hashlib.sha256(other).digest()).decode()}:"}
+    undigested = {name: value for name, value in headers.items() if name.lower() != "content-digest"}
+
+    def at(now: int, verified=laptop) -> Door:
+        return Door(verified, lambda: now)
+
+    assert at(moment).bell(headers, body)["task"] == task
+    assert at(until).bell(headers, body)["counts_until"] == str(until)
+    with pytest.raises(BellAltered):
+        at(moment).bell(headers, body.replace(task.encode(), b"task-0"))
+    with pytest.raises(BellAltered):
+        at(moment).bell(undigested, body)
+    with pytest.raises(BellUnsigned) as unsigned:
+        at(moment, lambda token: token == "the-plane").bell(headers, body)
+    with pytest.raises(BellMalformed):
+        at(moment).bell(signed, other)
+    with pytest.raises(BellStale) as stale:
+        at(until + 1).bell(headers, body)
+    assert (unsigned.value.status, stale.value.status) == (401, 409)
+
+
+def test_a_bell_past_the_time_its_reply_counts_is_refused_and_the_task_stays_untaken(held):
+    """A door whose clock has passed a bell's `counts_until` refuses it, and munus reads no reply.
+
+    Scenario: a runtime's door whose clock reads 31 seconds past the hand's time, beyond the
+    door's wait of 30; ana sends a task to a key of it, and the clock moves a second on.
+
+    Expected behavior:
+    - the door answered the bell 409, its `counts_until` before the door's clock;
+    - the task reads `waiting`: nothing took it.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    doorway = Doorway(answering(Door(laptop, lambda: moment + 31), "taken"))
+    try:
+        _, region = opened(held, doorway)
+        task = ana.send(seat, f"{region}/k1", "status?")["opened"][0]["fact"]
+        held.moved(moment)
+        [(_, body)] = doorway.bells(1)
+        seen = ana.read_task(seat, task)["task"]
+    finally:
+        doorway.close()
+
+    assert doorway.answered == [409]
+    assert int(json.loads(body)["counts_until"]) < moment + 31
+    assert seen["position"] == "waiting"
+
+
+def test_a_reply_of_refused_or_gone_ends_the_task_refused_with_that_reason(held):
+    """A door's reply `refused` ends the task refused `declined`, and `gone` refused `gone`.
+
+    Scenario: a runtime's door that answers `refused` for the key `k1` and `gone` for `k2`; ana
+    sends a task to each, and the clock moves a second on.
+
+    Expected behavior:
+    - each task reads closed, refused: `declined` at `k1`, `gone` at `k2`.
+    """
+    ana, seat = sender(held)
+    moment = held.now() + 1
+    door = Door(laptop, lambda: moment)
+
+    def handler(headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
+        bell = door.bell(headers, body)
+        return 200, reply("refused" if bell["address"].endswith("/k1") else "gone")
+
+    doorway = Doorway(handler)
+    try:
+        _, region = opened(held, doorway)
+        tasks = [ana.send(seat, f"{region}/{key}", "status?")["opened"][0]["fact"] for key in ("k1", "k2")]
+        held.moved(moment)
+        doorway.bells(2)
+        ended = [ana.wait_task(seat, task, seconds=5)["seen"][0]["task"] for task in tasks]
+    finally:
+        doorway.close()
+
+    assert [(seen["ending"], seen["detail"]) for seen in ended] == [("refused", "declined"), ("refused", "gone")]

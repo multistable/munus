@@ -3,7 +3,8 @@
 system chooses on 127.0.0.1, in memory, with no variable: the program `MUNUS_BIN` names, or the one
 `cargo build -p munus` makes from this repository. Each module of tests has its server, stopped
 when the module ends, where the owner has declared `agent`, whose seats are keys, open to any
-principal, and `review`, whose seats match by prefix and whose holds have no lease."""
+principal, and `review`, whose seats match by prefix and whose holds have no lease: `server`, on
+the system's clock, or `held`, whose clock moves only when a test moves it."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import json
 import os
 import subprocess
 import tempfile
+import urllib.request
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -56,10 +58,11 @@ def program() -> Path:
 class Server:
     """`munus serve` in development, on a port the system chooses, in memory."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, held: bool = False) -> None:
         self.folder = tempfile.TemporaryDirectory()
+        clock = ["--clock", "held"] if held else []
         self.process = subprocess.Popen(
-            [str(path), "serve", "--port", "0"],
+            [str(path), "serve", "--port", "0", *clock],
             cwd=self.folder.name,
             env={},
             stdout=subprocess.PIPE,
@@ -74,6 +77,22 @@ class Server:
     def client(self, who: str | None, **settings: float) -> Client:
         """A client of the server, as the principal `who`."""
         return Client(self.api, lambda: self.token, principal=who, **settings)
+
+    def moved(self, to: int) -> int:
+        """Moves the held clock to `to`, in the store's seconds, once its courier has passed there,
+        and answers the time it holds: a time it has passed leaves it where it is."""
+        request = urllib.request.Request(
+            self.api + "/v1/clock",
+            data=json.dumps({"to": str(to)}).encode(),
+            headers={"authorization": f"Bearer {self.token}", "content-type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return int(json.loads(answer.read())["now"])
+
+    def now(self) -> int:
+        """The time the held clock holds, in the store's seconds."""
+        return self.moved(0)
 
     def unattended(self, seat: str) -> str:
         """How many tasks wait unattended at the agent's seat `seat`, as its holder reads it."""
@@ -96,15 +115,30 @@ def munus() -> Path:
     return program()
 
 
-@pytest.fixture(scope="module")
-def server(munus: Path) -> Iterator[Server]:
-    """A server of the module's own, where the owner has declared `agent` and `review`."""
-    started = Server(munus)
-    owner = started.client("owner")
+def started(munus: Path, *, held: bool) -> Server:
+    """A server, its clock held where `held` says, where the owner has declared `agent` and
+    `review`."""
+    running = Server(munus, held=held)
+    owner = running.client("owner")
     for rule in RULES:
         owner.act(rule)
-    yield started
-    started.stop()
+    return running
+
+
+@pytest.fixture(scope="module")
+def server(munus: Path) -> Iterator[Server]:
+    """A server of the module's own, on the system's clock."""
+    running = started(munus, held=False)
+    yield running
+    running.stop()
+
+
+@pytest.fixture(scope="module")
+def held(munus: Path) -> Iterator[Server]:
+    """A server of the module's own, its clock held."""
+    running = started(munus, held=True)
+    yield running
+    running.stop()
 
 
 @pytest.fixture
