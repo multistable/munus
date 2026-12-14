@@ -10,7 +10,7 @@
 //!
 //! | Act | Its values | Its pairs |
 //! |---|---|---|
-//! | `rule` | the role it declares | `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one |
+//! | `rule` | the role it declares | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one |
 //! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
 //! | `send`, which carries its content | the seat it is to | `deadline` and `turn`, each where it states one |
 //! | `answer` | none | `task` |
@@ -37,6 +37,7 @@ use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Digest, Generation, Id, Name, Space, Time};
+use kernel::shape::parties::Principal;
 use kernel::shape::seats::{Eligible, Match, Seat};
 use serde_json::Value;
 use wire::{Act, ActName, Natural, Open, Text};
@@ -54,7 +55,7 @@ type Reading = (
 const READ: [Reading; 9] = [
     (
         ActName::Rule,
-        "the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
+        "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
         rule,
     ),
     (
@@ -214,12 +215,19 @@ impl<'a> Said<'a> {
         }
     }
 
+    /// Returns the value of the pair `name`, where it states one.
+    fn value(&self, name: &str) -> Option<&'a Value> {
+        (self.pairs.iter())
+            .find(|(named, _)| *named == name)
+            .map(|(_, value)| *value)
+    }
+
     /// Returns the text of the pair `name`, where it states one; a value that is not a text is a
     /// form the machine does not read.
     fn text(&self, name: &str) -> Result<Option<&'a str>, Failed> {
-        match self.pairs.iter().find(|(named, _)| *named == name) {
+        match self.value(name) {
             None => Ok(None),
-            Some((_, Value::String(text))) => Ok(Some(text)),
+            Some(Value::String(text)) => Ok(Some(text)),
             Some(_) => Err(self.unread()),
         }
     }
@@ -233,9 +241,9 @@ impl<'a> Said<'a> {
 
     /// Returns the whole number of the pair `name`, in a string, where it states one.
     fn whole(&self, name: &str) -> Result<Option<u64>, Failed> {
-        match self.pairs.iter().find(|(named, _)| *named == name) {
+        match self.value(name) {
             None => Ok(None),
-            Some((_, value)) => serde_json::from_value::<Natural>((*value).clone())
+            Some(value) => serde_json::from_value::<Natural>(value.clone())
                 .map(|natural| Some(natural.get()))
                 .map_err(|_| self.unread()),
         }
@@ -273,15 +281,32 @@ fn seat_of(said: &Said<'_>, value: &str) -> Result<Seat, Failed> {
         .and_then(|text| seat(said.space, &text))
 }
 
-/// Reads a `rule`: the owner's declaration of a role, an agent's where its scope is `key`, with
-/// no lease where it says `none`, whose regions match by `prefix` where it says so (§3.1, §3.2).
+/// Returns the principals `named` lists, in its order, each a text; any other value is a form the
+/// machine does not read.
+fn principals(said: &Said<'_>, named: &[Value]) -> Result<Vec<Principal>, Failed> {
+    (named.iter())
+        .map(|principal| {
+            (principal.as_str())
+                .filter(|name| Text::new(name).is_ok())
+                .map(|name| Principal(Name(name.to_owned())))
+                .ok_or_else(|| said.unread())
+        })
+        .collect()
+}
+
+/// Reads a `rule`: the owner's declaration of a role, an agent's where its scope is `key`, open to
+/// every principal where it says `any`, or to the principals it lists alone, with no lease where
+/// it says `none`, whose regions match by `prefix` where it says so (§3.1, §3.2).
 fn rule(said: &Said<'_>) -> Result<Stated, Failed> {
     let [role] = said.shaped(1..=1, &["eligible", "lease", "match", "scope"])? else {
         return Err(said.unread());
     };
-    let eligible = match said.text("eligible")? {
+    let eligible = match said.value("eligible") {
         None => None,
-        Some("any") => Some(Eligible::Any),
+        Some(Value::String(word)) if word == "any" => Some(Eligible::Any),
+        Some(Value::Array(named)) if !named.is_empty() => {
+            Some(Eligible::Principals(principals(said, named)?))
+        }
         Some(_) => return Err(said.unread()),
     };
     match said.text("lease")? {
