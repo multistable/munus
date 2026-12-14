@@ -21,7 +21,6 @@ use tokio::time::Instant;
 
 use crate::factory::{connected, emptied, named, runtime, url};
 use crate::fixture::{head, home, step};
-use crate::reopened::ended;
 use crate::tls::upstream;
 
 /// How long a test's place waits for a connection.
@@ -159,13 +158,13 @@ fn bounded(relay: &Relay) -> Connect {
 
 /// Returns a new store in a schema of its own under the test's word, made through the tests' own
 /// address, then served through `relay`, and a handle on it opened there.
-async fn through(word: &str, relay: &Relay) -> (Schema, Postgres, String) {
+async fn through(word: &str, relay: &Relay) -> (Schema, Postgres) {
     let name = named(word, 0);
     emptied(&connected().await, &name).await;
     drop(Schema::new(&url(), &name).await.unwrap());
     let place = Schema::served(&bounded(relay), &name).await.unwrap();
     let store = place.open().await.unwrap();
-    (place, store, name)
+    (place, store)
 }
 
 /// Returns what `asked` answered within the test's limit, none where it did not, and how long it
@@ -215,33 +214,30 @@ fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
 /// A connection opened again in a lost one's place, on a server that never answers, is refused
 /// within the place's timeout, and the call after it, on a server that answers again, opens one.
 ///
-/// Scenario: a store served through a relay, with a timeout of half a second, which a read finds
-/// one step; the tests end its connection on the server. The handle reads the step's entry; the
-/// relay carries nothing; the handle reads it again; the relay carries again; it reads once more.
+/// Scenario: a store served through a relay, with a timeout and a bound on an answer of half a
+/// second each, which holds one step; the relay carries nothing; the handle reads the step's
+/// entry, which is cut and loses its connection; it reads it again, which opens one in the lost
+/// one's place; the relay carries again; it reads once more.
 ///
 /// Expected behavior:
-/// - the tests ended its connection;
-/// - the first read answers `unavailable`, its connection lost;
-/// - the second, which opens a connection in its place, answers `unavailable` within the test's
-///   limit, two seconds, and not before the timeout;
+/// - the first read answers `unavailable`, its connection cut;
+/// - the second answers `unavailable` within the test's limit, two seconds, and not before the
+///   timeout;
 /// - the third reads the entry at revision 1, on a fresh connection.
 #[test]
 fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_its_timeout() {
     runtime().block_on(async {
         let relay = Relay::new().await;
-        let (_place, store, name) = through("reopening", &relay).await;
+        let (_place, store) = through("reopening", &relay).await;
         store.commit(step(0, &["first"])).await.unwrap();
         let first = || By::Entry(Id("first".to_owned()));
-        store.read(&home(), first()).await.unwrap();
 
-        let ended = ended(&name, "true").await;
-        let lost = store.read(&home(), first()).await;
         relay.silence();
+        let lost = within(store.read(&home(), first())).await;
         let (reopened, took) = timed(store.read(&home(), first())).await;
         relay.carry();
         let after = within(store.read(&home(), first())).await.unwrap();
 
-        assert!(ended >= 1);
         assert_eq!(lost.err(), Some(Error::Unavailable));
         assert_eq!(reopened.map(Result::err), Some(Some(Error::Unavailable)));
         assert!(took >= TIMEOUT);
@@ -264,7 +260,7 @@ fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_it
 fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
     runtime().block_on(async {
         let relay = Relay::new().await;
-        let (_place, store, _) = through("cut", &relay).await;
+        let (_place, store) = through("cut", &relay).await;
         store.commit(step(0, &["first"])).await.unwrap();
         let first = || By::Entry(Id("first".to_owned()));
 
@@ -298,7 +294,7 @@ fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
 fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
     runtime().block_on(async {
         let relay = Relay::new().await;
-        let (_place, store, _) = through("landed", &relay).await;
+        let (_place, store) = through("landed", &relay).await;
         store.commit(step(0, &["first"])).await.unwrap();
 
         relay.mute_at(b"COMMIT\0");

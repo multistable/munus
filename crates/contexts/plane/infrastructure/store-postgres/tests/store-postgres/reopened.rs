@@ -24,7 +24,7 @@ const RETRIES: usize = 3;
 /// `which`, a condition on the server's view of it, as an administrator or a restart does; waits
 /// until the server holds none of them, then reads once more, so that the store's connection task
 /// has read the end; and returns how many it ended.
-pub async fn ended(name: &str, which: &str) -> i64 {
+async fn ended(name: &str, which: &str) -> i64 {
     let client = connected().await;
     let theirs = format!(
         "FROM pg_catalog.pg_stat_activity
