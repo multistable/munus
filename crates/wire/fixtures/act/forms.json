@@ -32,6 +32,14 @@
       {
         "example": "{\"id\":\"r10\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",\"pf:runner-1\"]]}",
         "because": "A principal is named in a list, as `[\"pf:runner-1\"]`: the one text the plane reads is `any`."
+      },
+      {
+        "example": "{\"id\":\"r11\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[\"\"]]]}",
+        "because": "Each principal the list names is a text of one character at least."
+      },
+      {
+        "example": "{\"id\":\"r12\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[\"ana\",1]]]}",
+        "because": "Each principal the list names is a text, never a number or another value."
       }
     ]
   },
