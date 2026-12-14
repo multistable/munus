@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A send's wake (§6.7; §8.4, rule 7): what it owes its address, and what the plane decides of it.
 //!
-//! A send owes a wake where it asks for one, or where the card at its address says arrivals wake
-//! it. The card at an address is the one a live registration at that seat itself gave: of the
-//! seat, or by prefix at the seat's own point, as the reference model's `card_of` compares a
-//! registration's role and region with the seat; a prefix that only covers the seat gives none.
-//! Where several did, a pool's, a wake owed there is not built. A wake owed is decided as the send is
-//! admitted, after every check that may refuse it: deferred by the card where the card says what
-//! runs there may not be woken, or where there is no card; else under the guard on wakes
-//! (`rules::wakes`). The task the send opens keeps what was decided, and a wake granted is owed to
+//! A send owes a wake where it asks for one, or where the receiver's card says arrivals wake it.
+//! The receiver's card is the one the registration that serves its address gave (`serving`): for
+//! each principal that attends the seat, the registration its acts there are made under, a prefix
+//! that covers the seat included. The reference model's `card_of` reads only a registration of
+//! exactly the seat, which no vector tells apart; this follows the text. Where the registrations of
+//! several principals each gave one, a pool's, a wake owed there is not built. A wake owed is
+//! decided as the send is admitted, after every check that may refuse it: deferred by the card
+//! where the card says what runs there may not be woken, or where there is no card; else under
+//! the guard on wakes (`rules::wakes`). The task the send opens keeps what was decided, and a wake granted is owed to
 //! it, whatever becomes of the task: called at the next pass where a door serves its address, else
 //! at the first pass after a door opens over it. The receipt says what was decided. A gated send's wake is decided at its pass, as
 //! a send's is, for the task the pass opens. A send about a fact that opens a task of its own owes
@@ -18,15 +19,17 @@
 use alloc::vec::Vec;
 
 use crate::admit::send::opens::TASK;
+use crate::parties::acting;
 use crate::rules::wakes;
 use crate::saying::send::{Addressed, Send};
 use crate::saying::task;
+use crate::seats::region;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Appended, Fact, Id, Name, Time};
 use crate::shape::machine::Decision;
 use crate::shape::parties::Principal;
 use crate::shape::rules::Clause;
-use crate::shape::seats::{Card, Hold, Holder, Region, Seat, Waking};
+use crate::shape::seats::{Card, Hold, Holder, Seat, Waking};
 use crate::shape::task::{Deferral, Wake};
 
 /// The stop of a wake owed at an address of a selection, which each address decides.
@@ -38,7 +41,8 @@ const COPIES: &str = "a wake owed by a send of several copies (§4.7; §8.4, rul
 /// The stop of a wake owed by a message that joins a task, which opens none to owe it on.
 const JOINED: &str = "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)";
 
-/// The stop of a wake owed at an address that several registrations' cards describe.
+/// The stop of a wake owed at an address that the registrations of several principals serve, each
+/// with a card.
 const POOL: &str = "a wake owed at an address whose several registrations each gave a card, a \
                     pool (§3.4; §8.4, rule 7)";
 
@@ -90,12 +94,12 @@ pub fn reads(
     }
 }
 
-/// Returns the cards at `to` where they are known: each a live registration at that seat itself
-/// gave (`at`).
+/// Returns the cards at `to` where they are known: each a registration that serves it gave
+/// (`serving`).
 pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
     let holders = round.read::<kind::Holders>(to.clone())?;
     let mut cards = Vec::new();
-    for registration in holders.iter().filter_map(|hold| at(hold, to)) {
+    for registration in serving(to, holders) {
         if let Some(card) = round.read::<kind::Card>(registration.clone())? {
             cards.push(*card);
         }
@@ -103,7 +107,7 @@ pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
     Some(cards)
 }
 
-/// Returns the cards at `to`: each a live registration at that seat itself gave (`at`).
+/// Returns the cards at `to`: each a registration that serves it gave (`serving`).
 ///
 /// # Errors
 ///
@@ -111,7 +115,7 @@ pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
 fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Card>, Stop> {
     let holders = round.need::<kind::Holders>(to.clone())?;
     let mut cards = Vec::new();
-    for registration in holders.iter().filter_map(|hold| at(hold, to)) {
+    for registration in serving(to, holders) {
         if let Some(card) = round.need::<kind::Card>(registration.clone())? {
             cards.push(*card);
         }
@@ -119,35 +123,34 @@ fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Card>, Stop> {
     Ok(cards)
 }
 
-/// Returns the id of `hold` where it is a live registration at the seat `to` itself: of the seat,
-/// or by prefix at the seat's own point, whatever its role's matching, as the reference model's
-/// `card_of` compares a registration's role and region with the seat. A registration whose prefix
-/// only covers `to`, below its own point, gives no card there.
-fn at<'h>(hold: &'h Hold, to: &Seat) -> Option<&'h Id> {
-    let live = match hold {
-        Hold::Live(live) => live,
-        Hold::Ended(_) => return None,
-    };
-    let own = match &live.region {
-        Region::Seat(seat) => seat == to,
-        Region::Prefix {
-            space,
-            role,
-            prefix,
-        } => (space, role, prefix) == (&to.space, &to.role, &to.point),
-        Region::Interval {
-            space: _,
-            role: _,
-            within: _,
-            from: _,
-            to: _,
+/// Returns the ids of the registrations among `holders`, the live holds that cover `to`, that
+/// serve it, whose cards are its receiver's (§8.4, rule 7): for each principal that attends the
+/// seat by a registration of it or of a region of its role that covers it (§2), the one its acts
+/// there are made under, of exactly that seat, else the one begun first (§3.1: "An act at a seat
+/// that more than one hold of its author covers is made under the hold of exactly that seat, and
+/// otherwise under the one of them begun first"), as `Attending::standing` chooses; what is sent
+/// there is handed at that principal's door (§3.4). The registrations of several principals are a
+/// pool's (§3.4).
+fn serving<'h>(to: &Seat, holders: &'h [Hold]) -> Vec<&'h Id> {
+    let mut principals: Vec<&Principal> = Vec::new();
+    for hold in holders {
+        if let Hold::Live(live) = hold
+            && let Holder::Principal(principal) = &live.holder
+            && !principals.contains(&principal)
+        {
+            principals.push(principal);
         }
-        | Region::All { space: _, role: _ } => false,
-    };
-    match live.holder {
-        Holder::Principal(_) => own.then_some(&live.id),
-        Holder::Seat(_) => None,
     }
+    (principals.into_iter())
+        .filter_map(|principal| {
+            let lives = acting::registrations(principal, to, holders);
+            let first = *lives.first()?;
+            let under = (lives.iter())
+                .find(|live| region::exactly(&live.region, to))
+                .map_or(first, |live| *live);
+            Some(&under.id)
+        })
+        .collect()
 }
 
 /// Holds that a message about a fact that joins its task at `to` owes no wake: it asks for none,

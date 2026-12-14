@@ -67,6 +67,8 @@ The runtime may also take the task by acting on it, as a report or an answer doe
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
 
+The card read is the one given by the registration that serves the address, a registration by prefix included: the card of `review/cases` decides a wake at `review/cases/case-1`. Where one principal's registrations of exactly the seat and by a prefix over it both cover it, the one of exactly the seat serves, else the one begun first (§3.1). Where the registrations of several principals serve it, each with a card, munus does not build the wake.
+
 For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
 
 ```json

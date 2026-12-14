@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "docs/doors.md"]
+text = "A send's wake reads the card of the registration that serves its address, a registration by prefix included, as §8.4, rule 7 gives it to the receiver: a runtime registered by prefix at `agent/run`, whose card says it may be woken or that arrivals wake it, is owed a wake for a send to `agent/run/k0`, where only a registration of exactly the address gave a card before, so every wake there was deferred by the card; of one principal's registrations that cover the address, the one of exactly that seat serves, else the one begun first (§3.1), and where several principals' registrations serve it, each with a card, the wake is not built, as before. No vector moves."

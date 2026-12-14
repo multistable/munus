@@ -3,8 +3,8 @@
 //! a wake granted is called at least once, then within its fold, though its task is canceled
 //! before the courier's first pass, taken before any door serves its address, or closed before
 //! one does; a door opened over its address brings it due at once. The card a wake is decided by:
-//! a registration's at its own point, a prefix's included, and none from a prefix that only covers
-//! the address. A wake's call made at its door through the door's port, a door the test scripts,
+//! the receiver's, the card of the registration that serves the address, a prefix that covers it
+//! included. A wake's call made at its door through the door's port, a door the test scripts,
 //! and the door's `ok` taken; and the default lines on wakes, which a space served under none meets
 //! once served again.
 
@@ -60,6 +60,11 @@ fn bo_world(name_of: &str) -> (World, Id) {
 
 /// Gives `registration` of `who` a card saying what runs at its door is woken when asked.
 fn carded(world: &World, who: &str, registration: &Id) {
+    carded_as(world, who, registration, Waking::WhenAsked);
+}
+
+/// Gives `registration` of `who` a card saying what runs at its door is woken as `waking` says.
+fn carded_as(world: &World, who: &str, registration: &Id, waking: Waking) {
     let carding = Carding {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),
@@ -67,7 +72,7 @@ fn carded(world: &World, who: &str, registration: &Id) {
             repeat_safe: false,
             shared_state: false,
             wait: None,
-            waking: Waking::WhenAsked,
+            waking,
         },
     };
     let heard = answered(world.machine.signal::<Describe>(&principal(who), &carding));
@@ -251,18 +256,20 @@ fn a_wake_that_waits_for_a_door_is_called_once_one_opens_whatever_became_of_its_
     assert_eq!(made, [[None, None, Some(1)]; 3]);
 }
 
-/// The card a wake is decided by is a registration's at the address itself: a registration by
-/// prefix gives its card at its own point, and none at a seat its prefix only covers.
+/// The card a wake is decided by is the receiver's, the card of the registration that serves the
+/// address: a registration by prefix gives its card at its own point and at every seat its prefix
+/// covers.
 ///
 /// Scenario: the role `agent` matched by prefix; the runtime registered at `agent/run` with a card
 /// saying what runs at its door is woken when asked; ana sends `agent/run` a task asking for a
-/// wake, then `agent/run/k0` (§8.4, rule 7; the reference model's `card_of`).
+/// wake, then `agent/run/k0` (§2; §3.4; §8.4, rule 7: "where the card says that the receiver may
+/// be woken").
 ///
 /// Expected behavior:
 /// - the wake asked at `agent/run` is granted;
-/// - the one asked at `agent/run/k0` is deferred by the card.
+/// - the one asked at `agent/run/k0` is granted too.
 #[test]
-fn a_prefix_registration_s_card_counts_at_its_own_point_alone() {
+fn a_prefix_registration_s_card_counts_at_every_seat_it_serves() {
     let mut world = World::new("wakes-prefix", waking());
     world.act("owner", None, declared()).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
@@ -273,7 +280,33 @@ fn a_prefix_registration_s_card_counts_at_its_own_point_alone() {
     let under = asked(&mut world, at("run/k0"), "under it").1;
 
     assert_eq!(own, Some(Decision::Granted));
-    assert_eq!(under, Some(Decision::Deferred(Deferral::Card)));
+    assert_eq!(under, Some(Decision::Granted));
+}
+
+/// A card by prefix that says arrivals wake what runs at its door, and so that it may be woken,
+/// makes a send that asks for nothing owe a wake at a key its prefix covers.
+///
+/// Scenario: the role `agent` matched by prefix; the runtime registered at `agent/run` with a card
+/// saying arrivals wake what runs at its door; ana sends `agent/run/k0` a task asking for no wake
+/// (§8.4, rule 7: "or where the receiver's card declares that arrivals wake it").
+///
+/// Expected behavior:
+/// - the send's receipt says a wake was granted.
+#[test]
+fn a_prefix_card_saying_arrivals_wake_owes_a_wake_at_a_key_it_covers() {
+    let mut world = World::new("wakes-prefix-arrivals", waking());
+    world.act("owner", None, declared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded_as(&world, "runtime", &run, Waking::OnArrival);
+
+    let landed = world.act("ana", Some(at("ana")), send(at("run/k0"), "arrives"));
+
+    let wake = match landed {
+        Ok(Admission::Landed { verdict, .. }) => verdict.receipt.and_then(|got| got.wake),
+        other => panic!("the send did not land: {other:?}"),
+    };
+    assert_eq!(wake, Some(Decision::Granted));
 }
 
 /// What bo's world comes to once its door, a wait of 30 seconds, is open and ana's send asking a
