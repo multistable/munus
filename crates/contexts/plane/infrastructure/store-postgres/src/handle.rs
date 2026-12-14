@@ -30,11 +30,13 @@
 //! unavailable, and the next call that takes it opens another first, as for one the server ended.
 //! A cut commit may have landed, as any whose answer was lost. The task cuts only under the
 //! deadline's lock, where the deadline it read is still set and has passed, and closes the
-//! connection before it lets the lock go; a call sets its deadline under the same lock, then reads
-//! whether its connection is closed. So a deadline that passes as a call lets its connection go
-//! either cut it first, and the next call opens another, or was taken off or set again, and cuts
-//! nothing: it never closes a connection a later call took. Neither keepalives nor `tcp_user_timeout` would find a
-//! server that hangs while its host's network answers. Held by `tests/store-postgres/hung.rs`.
+//! connection before it lets the lock go (held by this module's tests); a call takes its deadline
+//! off under the same lock as it lets the connection go, before its slot is free to the next call.
+//! So a deadline that passes as a call lets its connection go either cut it first, before the call
+//! could take the deadline off, and the next call finds the connection closed and opens another;
+//! or was taken off by then, and cuts nothing: it never closes a connection a later call took.
+//! Neither keepalives nor `tcp_user_timeout` would find a server that hangs while its host's
+//! network answers. Held by `tests/store-postgres/hung.rs`.
 //!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
 //! latest time the store gave, which the table `clock` keeps: one statement reads the clock,

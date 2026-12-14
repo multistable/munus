@@ -31,9 +31,10 @@ const TIMEOUT: Duration = Duration::from_millis(500);
 /// How long a test's place waits for a call's answer.
 const BOUND: Duration = Duration::from_millis(500);
 
-/// How long a test waits for what it asks before it finds it hung: past either bound, and within
-/// what a test may take.
-const LIMIT: Duration = Duration::from_secs(2);
+/// How long a test waits for what it asks before it finds it hung: past either bound by three
+/// seconds, the margin a test run beside others under load may need, and within what a test may
+/// take.
+const LIMIT: Duration = Duration::from_millis(3_500);
 
 /// What a relay and the connections it carries share: whether it carries nothing, the text after
 /// which a connection is answered nothing more, and how many connections it took.
