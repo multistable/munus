@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# A munus server in production: one space, its calls let in by an issuer's
+# token, its store on a volume of its own or on Postgres. `values.schema.json`
+# refuses an unknown key and every value the server would refuse. The chart
+# names no cluster, registry, owner or issuer: a deployment's values do.
+
+# The image, by its digest alone: `<registry>/<owner>/<repository>` and
+# `sha256:<digest>`, as the release's `SHA256SUMS` or `image.yml`'s summary
+# gives it. No tag is taken, since a tag can be pushed over.
+image:
+  repository: ""
+  digest: ""
+
+# One server: it holds the store's anchor, a file on a volume one node
+# mounts, and the schema refuses two.
+replicas: 1
+
+# The one space served, and its owner's principal, as an issuer's token
+# names it: `<prefix>:<kind>:<id>`.
+space: dev
+owner: ""
+
+listen:
+  # The port the server and its Service listen on.
+  port: 7117
+  # How many seconds a server stopped by `SIGTERM` serves on with `/readyz`
+  # failing, before it closes and lets the calls in flight end; the pod's
+  # grace covers it, the ten seconds those calls are given, and a margin.
+  drain: 5
+
+identity:
+  # The issuers whose tokens let a call in, each `issuer`, `jwks`,
+  # `audience`, `prefix` and, for a platform's, `org`, as the server's
+  # setting `identity.issuers` reads them.
+  issuers: []
+
+doors:
+  # The addresses that are not public which a door's bell may reach.
+  allow: []
+  # The token each bell carries as `authorization: Bearer`, which a door that
+  # checks its caller needs: the server's own, its ServiceAccount's token that
+  # the kubelet projects for `audience`, the door's, and writes anew before
+  # it expires; the server reads the file again at every bell, so a rotated
+  # token needs no restart. A door verifies it against the cluster's issuer.
+  # No token is a value, and no Secret holds one.
+  token:
+    audience: ""
+
+store:
+  # `directory`, the embedded store on a volume of the pod's own; or
+  # `postgres`.
+  kind: directory
+  # The embedded store's volume, mounted at `/data`; the server keeps its
+  # store in `/data/munus`, a folder it makes itself, owned by its user alone.
+  volume:
+    size: 1Gi
+    # The storage class; the cluster's default where none is given.
+    storageClassName: ""
+    # A claim made beforehand, in place of the one the chart makes.
+    existingClaim: ""
+  # A store on Postgres, where `kind` is `postgres`: its address, with no
+  # password, and the address for migrations where `url` goes through a
+  # pooler, each written into the ConfigMap, so the schema refuses a password
+  # in either, in its user's part or its query; the CA bundle in a ConfigMap
+  # and the password in a Secret, each mounted as a file; and the schema,
+  # pool and timeout.
+  postgres:
+    url: ""
+    migrateUrl: ""
+    schema: munus
+    pool: 8
+    timeout: 10
+    ca:
+      configMap: ""
+      key: ca.pem
+    password:
+      secret: ""
+      key: password
+
+# The pod's resources, where it runs, and what is added to it; a
+# PriorityClass made beforehand, as a cluster gives a store of one replica
+# that nothing should preempt.
+resources: {}
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+podLabels: {}
+podAnnotations: {}
+
+# A NetworkPolicy that admits calls from the namespaces it names alone, at
+# least one where it is enabled.
+networkPolicy:
+  enabled: false
+  namespaces: []

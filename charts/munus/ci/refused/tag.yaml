@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# An image named by a tag: a tag can be pushed over, so the chart takes a digest alone.
+image:
+  repository: registry.example/munus:1.0.0

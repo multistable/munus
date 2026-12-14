@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "munus.fullname" . }}
+  labels:
+    {{- include "munus.labels" . | nindent 4 }}
+data:
+  munus.toml: |
+    {{- include "munus.settings" . | nindent 4 }}

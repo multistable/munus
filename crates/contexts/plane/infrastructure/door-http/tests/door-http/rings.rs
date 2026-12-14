@@ -79,6 +79,52 @@ fn each_reply_is_the_door_s_answer_and_the_bell_carries_its_digest_and_the_token
     }
 }
 
+/// A bell carries the token its file holds when it rings, so a token the kubelet rotated reaches
+/// the next bell, with no restart: the kubelet writes a projected token into a new folder and
+/// swaps the folder's link, `..data`, which the token's file goes through, in one rename.
+///
+/// Scenario: a folder laid out as the kubelet lays out a projected token, `token` linked through
+/// `..data` to a folder holding `tok-1`; one adapter rings a door that answers `taken`; then a new
+/// folder holding `tok-2` is linked in by renaming a new `..data` over the old one, and the old
+/// folder is removed; the same adapter rings again.
+///
+/// Expected behavior:
+/// - the first bell carried `authorization: Bearer tok-1`, and the second `Bearer tok-2`;
+/// - each was answered.
+#[cfg(unix)]
+#[test]
+fn a_bell_carries_the_token_its_file_holds_when_it_rings_after_the_kubelet_rotates_it() {
+    use std::os::unix::fs::symlink;
+
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("door-http-{}-projected", std::process::id()));
+    let _stale = std::fs::remove_dir_all(&folder);
+    let written = |name: &str, token: &str| {
+        std::fs::create_dir_all(folder.join(name)).unwrap();
+        std::fs::write(folder.join(name).join("token"), token).unwrap();
+    };
+    written("..first", "tok-1");
+    symlink("..first", folder.join("..data")).unwrap();
+    symlink("..data/token", folder.join("token")).unwrap();
+    let door = adapter(Some(folder.join("token")));
+    let scripted = Scripted::answering(Some(200), "", r#"{"reply":"taken"}"#);
+
+    let before = rung(&door, &scripted.url, SECOND);
+    written("..second", "tok-2");
+    symlink("..second", folder.join("..data_tmp")).unwrap();
+    std::fs::rename(folder.join("..data_tmp"), folder.join("..data")).unwrap();
+    std::fs::remove_dir_all(folder.join("..first")).unwrap();
+    let after = rung(&door, &scripted.url, SECOND);
+
+    let _removed = std::fs::remove_dir_all(&folder);
+    let taken = Rang::Answered(br#"{"reply":"taken"}"#.to_vec());
+    assert_eq!((before, after), (taken.clone(), taken));
+    let carried: Vec<String> = (scripted.bells().iter())
+        .map(|bell| bell.headers["authorization"].clone())
+        .collect();
+    assert_eq!(carried, ["Bearer tok-1", "Bearer tok-2"]);
+}
+
 /// A bell carries no token where the host names no file, and rings nothing where the file named
 /// gives none.
 ///

@@ -44,9 +44,10 @@ impl Pinned {
             ),
             Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
-            Self::Betterleaks => {
-                format!("Install betterleaks {version} from its release, and put it on `PATH`.")
-            }
+            Self::Betterleaks | Self::Helm => format!(
+                "Install {} {version} from its release, and put it on `PATH`.",
+                self.name()
+            ),
         }
     }
 

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes a setting alone, one that no pod reads but
+# through the settings: the addresses a door's bell may reach.
+doors:
+  allow:
+    - 192.168.0.0/16

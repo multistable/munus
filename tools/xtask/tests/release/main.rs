@@ -8,7 +8,7 @@
 
 #[expect(
     dead_code,
-    reason = "the fake machine serves both test binaries, and this one uses a part of it"
+    reason = "the fake machine serves three test binaries, and this one uses a part of it"
 )]
 #[path = "../verify/fake.rs"]
 mod fake;

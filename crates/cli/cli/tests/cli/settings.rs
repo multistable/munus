@@ -5,7 +5,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use munus_cli::serve::settings::{Layers, Mode, Settings, Source};
+use munus_cli::serve::settings::{Layers, Mode, Reading, Settings, Source};
 use serde_json::{Map, Value, json};
 use wire::Refusal;
 
@@ -174,35 +174,40 @@ fn a_missing_file_or_one_that_is_no_toml_is_refused_naming_config() -> Result<()
 }
 
 /// A workload token's file the server cannot read, or one that holds no token, is refused; one that
-/// holds a token passes.
+/// holds a token passes; a migration, which rings no door, holds none of the three.
 ///
 /// Scenario: `MUNUS_DOORS_TOKEN` naming a file that does not exist, one that holds white space
-/// alone, and one that holds a token, each in a folder of its own, checked as `serve` checks it.
+/// alone, and one that holds a token, each in a folder of its own, checked as `serve` checks it,
+/// then as `migrate` does.
 ///
 /// Expected behavior:
-/// - the first two are `settings_refused` naming `doors.token` from `environment`;
-/// - the third passes.
+/// - as `serve` checks them, the first two are `settings_refused` naming `doors.token` from
+///   `environment`, and the third passes;
+/// - as `migrate` checks them, all three pass.
 #[test]
 fn a_token_s_file_that_cannot_be_read_is_refused() -> Result<(), Failed> {
     let blank = file("token-blank", " \n")?;
     let held = file("token-held", "tok-1\n")?;
     let missing = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("settings-token-missing/token");
-    let readable = |path: &str| -> Result<Option<(String, String)>, Failed> {
+    let readable = |path: &str, reading: Reading| -> Result<Option<(String, String)>, Failed> {
         let settings = read(&json!({}), &[("MUNUS_DOORS_TOKEN", path)])
             .map_err(|refusal| format!("the settings were refused: {refusal:?}"))?;
-        Ok(match settings.readable(None) {
+        Ok(match settings.readable(None, reading) {
             Ok(()) => None,
             Err(refusal) => named(&refusal).map(|(setting, source, _)| (setting, source)),
         })
     };
+    let paths = [missing.to_string_lossy().into_owned(), blank, held];
 
-    let answers = [
-        readable(&missing.to_string_lossy())?,
-        readable(&blank)?,
-        readable(&held)?,
-    ];
+    let served: Vec<_> = (paths.iter())
+        .map(|path| readable(path, Reading::Serving))
+        .collect::<Result<_, _>>()?;
+    let migrated: Vec<_> = (paths.iter())
+        .map(|path| readable(path, Reading::Migrating))
+        .collect::<Result<_, _>>()?;
 
     let refused = Some(("doors.token".to_owned(), "environment".to_owned()));
-    assert_eq!(answers, [refused.clone(), refused, None]);
+    assert_eq!(served, [refused.clone(), refused, None]);
+    assert_eq!(migrated, [None, None, None]);
     Ok(())
 }
