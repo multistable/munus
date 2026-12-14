@@ -4,16 +4,18 @@
 //! store lacks, and the store's time.
 //!
 //! A call takes a free connection of its handle's, and waits for one where every one is held. A
-//! connection the server lost, or that it ended, is opened again at the next call that takes it:
-//! a call that ends with its connection closed leaves it lost, as `Client::is_closed` says, and
-//! the next call first opens one fresh connection in its place, as an opening opens one, within
-//! the place's timeout ([`connect::TIMEOUT`] unless its [`connect::Connect`] names another). A
-//! password given apart from the address is read at each connection, a file's as it stands then. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
-//! one is never handed out again, and a new one is made in its place. The call that met the loss
-//! answers [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was
-//! lost may have landed, and only its caller's retry under the act's id may make it again, which
-//! the ledger then refuses or lands once. A fresh connection that is not opened answers its call,
-//! and the next call tries once more. Held by `tests/store-postgres/reopened.rs`.
+//! connection found closed as a call takes it, as `Client::is_closed` says, is opened again
+//! first, as an opening opens one, within the place's timeout ([`connect::TIMEOUT`] unless its
+//! [`connect::Connect`] names another): one the server or a pooler ended, or the network lost,
+//! whether a call met the loss or the connection's task read it while no call held it. A password
+//! given apart from the address is read at each connection, a file's as it stands then. This is
+//! how deadpool-postgres recycles a connection of `tokio-postgres`: a closed one is never handed
+//! out again, and a new one is made in its place. A call that takes a closed connection has sent
+//! nothing on it, so opening another first is safe; a call that met the loss answers
+//! [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was lost may
+//! have landed, and only its caller's retry under the act's id may make it again, which the ledger
+//! then refuses or lands once. A fresh connection that is not opened answers its call, and the next
+//! call tries once more. Held by `tests/store-postgres/reopened.rs`.
 //!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
 //! latest time the store gave, which the table `clock` keeps: one statement reads the clock,
@@ -109,27 +111,17 @@ pub struct Postgres {
     /// What the handle shares with its place.
     shared: Arc<Shared>,
     /// The handle's own connections, each held by one call at a time.
-    slots: Vec<Mutex<Slot>>,
+    slots: Vec<Mutex<Client>>,
     /// A permit for each connection, so that a call waits only where every one is held.
     free: Semaphore,
 }
 
-/// A handle's connection, and whether a call found it closed.
-#[derive(Debug)]
-struct Slot {
-    /// The connection.
-    client: Client,
-    /// Whether a call ended with it closed, so that the next call opens another in its place.
-    lost: bool,
-}
-
-/// A handle's connection, held for the length of one call: a call that ends with it closed leaves
-/// it lost. Its slot is let go before its permit, so that a call that has a permit finds a slot
-/// free.
+/// A handle's connection, held for the length of one call. Its slot is let go before its permit,
+/// so that a call that has a permit finds a slot free.
 #[derive(Debug)]
 pub(crate) struct Held<'h> {
     /// The handle's slot, locked for the call.
-    slot: MutexGuard<'h, Slot>,
+    slot: MutexGuard<'h, Client>,
     /// The permit the call holds while it holds the slot.
     _permit: SemaphorePermit<'h>,
 }
@@ -138,15 +130,7 @@ impl Deref for Held<'_> {
     type Target = Client;
 
     fn deref(&self) -> &Client {
-        &self.slot.client
-    }
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        if self.slot.client.is_closed() {
-            self.slot.lost = true;
-        }
+        &self.slot
     }
 }
 
@@ -154,14 +138,7 @@ impl Postgres {
     /// Returns a handle on the store `shared` keeps, through the connections its place opened.
     pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Client>) -> Self {
         let free = Semaphore::new(clients.len());
-        let slots = (clients.into_iter())
-            .map(|client| {
-                Mutex::new(Slot {
-                    client,
-                    lost: false,
-                })
-            })
-            .collect();
+        let slots = clients.into_iter().map(Mutex::new).collect();
         Self {
             shared,
             slots,
@@ -169,15 +146,14 @@ impl Postgres {
         }
     }
 
-    /// Returns a connection of the handle's, for one call, once one is free: where a call before
-    /// ended with it closed, one fresh connection opened in its place first, within the place's
-    /// timeout.
+    /// Returns a connection of the handle's, for one call, once one is free: where it is found
+    /// closed, one fresh connection opened in its place first, within the place's timeout.
     ///
     /// # Errors
     ///
     /// [`Error::Unavailable`] where the fresh connection is not opened within the timeout or the
     /// server is not reached, and what an opening answers where a setting or the schema's version
-    /// is not what the store needs; the connection stays lost, and the next call tries again.
+    /// is not what the store needs; the closed connection stays, and the next call tries again.
     pub(crate) async fn client(&self) -> Result<Held<'_>, Error> {
         let permit = self.free.acquire().await.map_err(|_| Error::Unavailable)?;
         let mut slot = match self.slots.iter().find_map(|slot| slot.try_lock().ok()) {
@@ -187,10 +163,9 @@ impl Postgres {
                 None => return Err(Error::Unavailable),
             },
         };
-        if slot.lost {
+        if slot.is_closed() {
             let opened = tokio::time::timeout(self.shared.timeout, connection(&self.shared)).await;
-            slot.client = opened.map_err(|_| Error::Unavailable)??;
-            slot.lost = false;
+            *slot = opened.map_err(|_| Error::Unavailable)??;
         }
         Ok(Held {
             slot,
