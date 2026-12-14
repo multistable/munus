@@ -10,22 +10,21 @@ use super::kept::Kept;
 /// The format the file is written in, which a reader of another refuses.
 const FORMAT: u64 = 1;
 
-/// What a session's file holds: where its server is and what it serves, the data directory its
-/// token is read from, who it is and the seat and hold it took, the worktree it was registered in
+/// What a session's file holds: where its server is and what it serves, how it reaches it, which
+/// says where its token comes from and who it states it is, the seat and hold it took, the worktree it was registered in
 /// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, and the acts whose
 /// answer was lost, each with its literal retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
     /// The key the session is kept at.
     pub key: String,
-    /// The server's URL, `http://127.0.0.1:<port>`.
+    /// The server's URL: `http://127.0.0.1:<port>` for a development server, or the URL the
+    /// profile named for a served one.
     pub server: String,
     /// The space the server serves.
     pub space: String,
-    /// The server's data directory, whose `token` a leaf reads at each call.
-    pub data: PathBuf,
-    /// The principal it calls as: its key.
-    pub principal: String,
+    /// How it reaches the server.
+    pub reach: Reach,
     /// The seat it took, `<role>/<key>`.
     pub seat: String,
     /// The hold its take of the seat began; none while that take's answer is lost.
@@ -60,17 +59,45 @@ pub struct Session {
     pub unsure: Vec<Kept>,
 }
 
+/// How a session reaches its server, which says where each call's token comes from and whether
+/// the call states its principal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// A development server on this machine, started with `--data`: its data directory, whose
+    /// `token` a leaf reads at each call, and the principal the session states, its key.
+    Local {
+        /// The server's data directory.
+        data: PathBuf,
+        /// The principal it calls as.
+        principal: String,
+    },
+    /// A served munus, by its URL: each command gets the profile's credential, an issuer's, which
+    /// names the principal, so the session states none.
+    Served,
+}
+
+/// The word a served session's file writes as its `reach`.
+const SERVED: &str = "served";
+
 impl Session {
+    /// Returns the principal the session states in each call: its key, for a development server;
+    /// none for a served munus, whose credential names it.
+    #[must_use]
+    pub fn principal(&self) -> Option<&str> {
+        match &self.reach {
+            Reach::Local { principal, .. } => Some(principal),
+            Reach::Served => None,
+        }
+    }
+
     /// Returns the file's JSON value.
     #[must_use]
     pub fn value(&self) -> Value {
-        json!({
+        let mut value = json!({
             "format": FORMAT,
             "key": self.key,
             "server": self.server,
             "space": self.space,
-            "data": self.data.to_string_lossy(),
-            "principal": self.principal,
             "seat": self.seat,
             "hold": self.hold,
             "worktree": self.worktree.as_ref().map(|path| path.to_string_lossy()),
@@ -86,11 +113,24 @@ impl Session {
             },
             "taken": self.taken,
             "unsure": self.unsure.iter().map(Kept::value).collect::<Vec<Value>>(),
-        })
+        });
+        if let Some(object) = value.as_object_mut() {
+            match &self.reach {
+                Reach::Local { data, principal } => {
+                    object.insert("data".to_owned(), json!(data.to_string_lossy()));
+                    object.insert("principal".to_owned(), json!(principal));
+                }
+                Reach::Served => {
+                    object.insert("reach".to_owned(), json!(SERVED));
+                }
+            }
+        }
+        value
     }
 
     /// Returns the session the JSON value `value` holds, or none where it holds none of this
-    /// format.
+    /// format: a file with no `reach` reaches a development server, as every file did before a
+    /// session reached a served munus.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -99,12 +139,19 @@ impl Session {
             return None;
         }
         let turn = value.get("turn")?;
+        let reach = match value.get("reach").map(Value::as_str) {
+            None => Reach::Local {
+                data: path("data")?,
+                principal: text("principal")?,
+            },
+            Some(Some(SERVED)) => Reach::Served,
+            Some(_) => return None,
+        };
         Some(Self {
             key: text("key")?,
             server: text("server")?,
             space: text("space")?,
-            data: path("data")?,
-            principal: text("principal")?,
+            reach,
             seat: text("seat")?,
             hold: text("hold"),
             worktree: path("worktree"),

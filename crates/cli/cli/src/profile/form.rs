@@ -3,15 +3,18 @@
 //! line and the process's variables.
 //!
 //! The output is the one line of JSON unless a person asks for the readable
-//! form: with `--human` on the line, or with the variable `MUNUS_OUTPUT`. The
-//! flag wins over the variable. A value of the variable that is not
-//! understood is never read as the default: a line that the parser reads is
+//! form: with `--human` on the line, with the variable `MUNUS_OUTPUT`, or with
+//! `output` in the profile's file (`super`). The flag wins over the
+//! variable, and the variable over the file. A value that is not understood,
+//! the variable's or the profile's, is never read as the default: a line that the parser reads is
 //! refused for it as `invalid_setting`, `--human` or not, and a line that the
 //! parser refuses is refused for the line first. An empty value is no value. Colour is off when
 //! `NO_COLOR` is set to any text that is not empty, and on a stream that is
 //! not a terminal.
 
 use std::ffi::OsString;
+
+use super::{Profile, Unread};
 
 /// The variable that asks for a form, as `--human` does.
 pub const OUTPUT: &str = "MUNUS_OUTPUT";
@@ -42,6 +45,22 @@ impl Form {
     const VALUES: [(&'static str, Self); 2] = [("json", Self::Json), ("human", Self::Human)];
 
     /// Returns the values of `MUNUS_OUTPUT` that are understood, as a refusal states them.
+    /// Returns the form's name, as `MUNUS_OUTPUT` names it.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Human => "human",
+        }
+    }
+
+    /// Returns the form `name` names, `json` or `human`; none for any other name.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Self::VALUES
+            .iter()
+            .find(|(value, _)| *value == name)
+            .map(|(_, form)| *form)
+    }
+
     pub(crate) fn expected() -> String {
         let values: Vec<String> = Self::VALUES
             .iter()
@@ -84,22 +103,33 @@ pub enum Stream {
     Other,
 }
 
-/// What the process's variables say of the output: `MUNUS_OUTPUT` and `NO_COLOR`, as they were set.
+/// What the process's variables and the profile say of the output: the form the profile asks for,
+/// from `MUNUS_OUTPUT` or its file, and `NO_COLOR`, as it was set.
 ///
 /// # Examples
 ///
 /// ```
 /// let settings = munus_cli::Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| "loud".into()));
-/// assert_eq!(settings.form(), Err("loud".to_owned()));
+/// assert_eq!(settings.form().unwrap_err().value, "loud");
 /// ```
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    output: Option<String>,
+    profile: Result<Profile, Unread>,
     no_color: Option<String>,
 }
 
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            profile: Ok(Profile::default()),
+            no_color: None,
+        }
+    }
+}
+
 impl Settings {
-    /// Returns the settings that `variable` gives, which returns a variable's value by its name.
+    /// Returns the settings that `variable` gives, which returns a variable's value by its name,
+    /// and the profile's file that it names, read at this call.
     ///
     /// A value that is not UTF-8 is read with each byte it cannot spell
     /// replaced, so it is refused as a value that is not understood.
@@ -110,19 +140,19 @@ impl Settings {
     /// assert_eq!(munus_cli::Settings::read(|_| None), munus_cli::Settings::default());
     /// ```
     pub fn read(variable: impl Fn(&str) -> Option<OsString>) -> Self {
-        let text =
-            |name| variable(name).map(|value: OsString| value.to_string_lossy().into_owned());
         Self {
-            output: text(OUTPUT),
-            no_color: text(NO_COLOR),
+            profile: Profile::read(&variable),
+            no_color: variable(NO_COLOR).map(|value| value.to_string_lossy().into_owned()),
         }
     }
 
-    /// Returns the form that `MUNUS_OUTPUT` asks for: none when it is unset or empty.
+    /// Returns the form that `MUNUS_OUTPUT` asks for, else the profile's `output`: none when
+    /// neither is set.
     ///
     /// # Errors
     ///
-    /// The value as it was set, when it is neither `json` nor `human`.
+    /// [`Unread`], the setting, its value and what it takes, when the one read is neither `json`
+    /// nor `human`, or the profile cannot be read.
     ///
     /// # Examples
     ///
@@ -130,14 +160,10 @@ impl Settings {
     /// let settings = munus_cli::Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| "json".into()));
     /// assert_eq!(settings.form(), Ok(Some(munus_cli::Form::Json)));
     /// ```
-    pub fn form(&self) -> Result<Option<Form>, String> {
-        match self.output.as_deref() {
-            None | Some("") => Ok(None),
-            Some(value) => Form::VALUES
-                .iter()
-                .find(|(name, _)| *name == value)
-                .map(|(_, form)| Some(*form))
-                .ok_or_else(|| value.to_owned()),
+    pub fn form(&self) -> Result<Option<Form>, Unread> {
+        match &self.profile {
+            Ok(profile) => Ok(profile.output().map(|(form, _)| form)),
+            Err(unread) => Err(unread.clone()),
         }
     }
 
@@ -202,13 +228,18 @@ mod tests {
             settings(&[("MUNUS_OUTPUT", "human")]).form(),
             Ok(Some(Form::Human))
         );
+        let refused = |value: &str| {
+            settings(&[("MUNUS_OUTPUT", value)])
+                .form()
+                .map_err(|unread| (unread.setting, unread.value))
+        };
         assert_eq!(
-            settings(&[("MUNUS_OUTPUT", "Human")]).form(),
-            Err("Human".to_owned())
+            refused("Human"),
+            Err(("MUNUS_OUTPUT".to_owned(), "Human".to_owned()))
         );
         assert_eq!(
-            settings(&[("MUNUS_OUTPUT", "1")]).form(),
-            Err("1".to_owned())
+            refused("1"),
+            Err(("MUNUS_OUTPUT".to_owned(), "1".to_owned()))
         );
     }
 

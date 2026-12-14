@@ -12,12 +12,11 @@ use wire::{
     AgentSeat, Cursor, Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Signal, Text, Thing,
 };
 
-use super::act::{Through, called, through, token};
+use super::act::{Through, called, calling, credential, through};
 use super::acts::{RELAYED, WORLDLY};
 use super::file::Session;
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
-use crate::serve::Token;
 use crate::{Call, Command, Error, Ran, Tree, World};
 
 /// The seconds a wait holds where the line gives none.
@@ -195,40 +194,27 @@ fn reading(
     tree: &Tree,
     args: Map<String, Value>,
     path: &str,
-    ask: impl FnOnce(
-        &World,
-        &Session,
-        &Map<String, Value>,
-        &Call<'_>,
-    ) -> Result<Value, crate::Unanswered>,
+    ask: impl Fn(&World, &Session, &Map<String, Value>, &Call<'_>) -> Result<Value, crate::Unanswered>,
 ) -> Ran {
     let came = answered(tree.world(), &args, ask);
     ran(path, args, came, Vec::new())
 }
 
-/// Makes the call `ask` makes as the session at the world's key, and returns its answer.
+/// Makes the call `ask` makes as the session at the world's key, and returns its answer; made
+/// once more where a served munus did not take the credential, got again.
 fn answered(
     world: &World,
     args: &Map<String, Value>,
-    ask: impl FnOnce(
-        &World,
-        &Session,
-        &Map<String, Value>,
-        &Call<'_>,
-    ) -> Result<Value, crate::Unanswered>,
+    ask: impl Fn(&World, &Session, &Map<String, Value>, &Call<'_>) -> Result<Value, crate::Unanswered>,
 ) -> Result<Value, Stopped> {
     let Through {
         sessions, session, ..
     } = through(world)?;
-    let token: Token = token(&sessions, &session)?;
-    let server = session.server.parse().map_err(|_| Error::Session)?;
-    let call = Call {
-        server: &server,
-        token: token.as_str(),
-        principal: &Text::new(&session.principal)?,
-        space: &Text::new(&session.space)?,
-    };
-    called(&session.server, ask(world, &session, args, &call))
+    let credential = credential(world, &sessions, &session)?;
+    let came = calling(world, &session, &credential, |call| {
+        ask(world, &session, args, call)
+    })?;
+    called(&session.server, came)
 }
 
 /// Returns the text of the argument `name`.

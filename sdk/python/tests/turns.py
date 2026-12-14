@@ -52,7 +52,13 @@ def through(held, seat: str, lose: int = 0) -> tuple[Proxy, Client]:
     """A proxy before the server that loses the first `lose` answers, and the client of the holder
     of `seat` through it, its deadline short."""
     proxy = Proxy(held.api, lose=lose)
-    client = Client(
+    return proxy, beside(held, proxy, seat)
+
+
+def beside(held, proxy: Proxy, seat: str) -> Client:
+    """A client of the holder of `seat` through `proxy`, its deadline short: one more beside the
+    one `through` makes."""
+    return Client(
         proxy.url,
         lambda: held.token,
         principal=seat.removeprefix("agent/"),
@@ -60,4 +66,3 @@ def through(held, seat: str, lose: int = 0) -> tuple[Proxy, Client]:
         pause=0.01,
         longest=0.05,
     )
-    return proxy, client

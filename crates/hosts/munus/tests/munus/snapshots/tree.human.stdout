@@ -15,19 +15,19 @@ result:
         description: Checks a server's settings as `munus serve` reads and checks them, with no server: passed, or refused as `serve` would refuse them.
       -
         path: config show
-        description: Shows each setting of a server as `munus serve` reads it, and where its value came from: default, mode, file, environment or line.
+        description: Shows each setting of `munus serve` and of the profile, and where its value came from.
       -
         path: migrate
         description: Makes or moves forward a store on Postgres, under a lock, through `store.migrate_url`; `--plan` says what it would do.
       -
         path: register
-        description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names.
+        description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.
       -
         path: session
         description: Shows the session at its key, from its file alone: its seat, its server, its turn and its unsure acts.
       -
         path: rule
-        description: Declares a role, as the space's owner, at the server whose `--data` it names: a fleet's setup, before its sessions start.
+        description: Declares a role, as the space's owner, at the server whose `--data` it names or at a served munus: a fleet's setup, before its sessions start.
       -
         path: send
         description: Sends a message to a seat, naming the open turn unless `--turn none`.

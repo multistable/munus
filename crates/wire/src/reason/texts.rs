@@ -11,6 +11,7 @@ mod call;
 mod charter;
 mod fix;
 mod guards;
+mod reach;
 mod start;
 
 use self::fix::fix;
@@ -178,6 +179,10 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::BudgetWithoutTask => acts::BUDGET_WITHOUT_TASK_MESSAGE,
         Reason::UndeclaredMeter => acts::UNDECLARED_METER_MESSAGE,
         Reason::NegativeCost => acts::NEGATIVE_COST_MESSAGE,
+        Reason::NoServer => reach::NO_SERVER_MESSAGE,
+        Reason::NoCredential => reach::NO_CREDENTIAL_MESSAGE,
+        Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_MESSAGE,
+        Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_MESSAGE,
     }
 }
 
@@ -321,6 +326,10 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::BudgetWithoutTask => acts::BUDGET_WITHOUT_TASK,
         Reason::UndeclaredMeter => acts::UNDECLARED_METER,
         Reason::NegativeCost => acts::NEGATIVE_COST,
+        Reason::NoServer => reach::NO_SERVER,
+        Reason::NoCredential => reach::NO_CREDENTIAL,
+        Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE,
+        Reason::CredentialRefused => reach::CREDENTIAL_REFUSED,
     }
 }
 

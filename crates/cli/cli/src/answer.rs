@@ -23,9 +23,8 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use wire::{NextAction, Outcome, Output, Refusal, Text};
 
-use crate::bound::{REFUSAL, cut, echoed, too_long};
+use crate::bound::{REFUSAL, echoed, too_long};
 use crate::command::Ran;
-use crate::form::OUTPUT;
 use crate::line::{Reading, help, read};
 use crate::{Command, Error, Form, Settings, Tree, shell};
 
@@ -136,9 +135,10 @@ impl Answered {
 /// Returns the answer to `words`, the line after the program's name, on
 /// `tree`, under `settings`, with each leaf's limit kept by `clock`.
 ///
-/// The flag `--human` wins over `MUNUS_OUTPUT`. A line that the parser
+/// The flag `--human` wins over `MUNUS_OUTPUT`, and that over the profile's `output`. A line that the parser
 /// refuses carries no `args`; any other output carries the arguments the line
-/// resolved to, and a refusal echoes them, each text cut. A value of `MUNUS_OUTPUT` that is not understood refuses a
+/// resolved to, and a refusal echoes them, each text cut. A value of `MUNUS_OUTPUT` that is not understood, or a
+/// profile that cannot be read, refuses a
 /// line that the parser reads, `--human` or not, as `invalid_setting`, whose
 /// fix says the mend and which offers no next action.
 ///
@@ -189,12 +189,8 @@ pub fn answer(
         Reading::Call { command, args } => {
             let path = Text::new(command.leaf().path.as_str())?;
             let (outcome, next_actions, form) = match variable {
-                Err(value) => {
-                    let refusal = Refusal::invalid_setting(
-                        &Text::new(OUTPUT)?,
-                        &Text::new(&cut(&value))?,
-                        &Text::new(&Form::expected())?,
-                    );
+                Err(unread) => {
+                    let refusal = unread.refusal()?;
                     let outcome = Outcome::Refusal {
                         args: Some(echoed(args)),
                         refusal,

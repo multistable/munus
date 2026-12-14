@@ -2440,6 +2440,117 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "no_server"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "no_credential"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "credential_unusable"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "source",
+                  "why"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "credential_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "unauthenticated"
+              },
+              "details": {
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "source"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -2941,6 +3052,26 @@
           "type": "string",
           "const": "negative_cost",
           "description": "The cost is below zero."
+        },
+        {
+          "type": "string",
+          "const": "no_server",
+          "description": "No server is named for the command to reach."
+        },
+        {
+          "type": "string",
+          "const": "no_credential",
+          "description": "The command has no credential for the server it reaches."
+        },
+        {
+          "type": "string",
+          "const": "credential_unusable",
+          "description": "The command got no credential that it can send."
+        },
+        {
+          "type": "string",
+          "const": "credential_refused",
+          "description": "The server did not take the credential that the command sent."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

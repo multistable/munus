@@ -6,12 +6,14 @@
 //! it become the leaf's arguments. The leaf runs within its time limit, kept
 //! by a [`Clock`] ([`answer`]), and gives one [`wire::Output`], which
 //! [`print()`] writes as one line of JSON, or renders for a person when the line
-//! says `--human` or the variable `MUNUS_OUTPUT` says `human` ([`Form`]).
-//! [`run`] is the outermost writer and [`main`] the program: nothing else
-//! writes to standard output, and the exit status is the output's exit class,
-//! or `1` when the program met a fault of its own. Every refusal is made by
-//! the wire's own constructors, and the bounds on what a line gives and a
-//! refusal echoes are [`bound`]'s.
+//! says `--human`, the variable `MUNUS_OUTPUT` or the [`profile`] says `human`
+//! ([`Form`]). [`run`] is the outermost writer and [`main`] the program: nothing
+//! else writes to standard output, and the exit status is the output's exit
+//! class, or `1` when the program met a fault of its own. Every refusal is made
+//! by the wire's own constructors, and the bounds on what a line gives and a
+//! refusal echoes are [`bound`]'s. A session reaches a development server by its
+//! data directory, or a served munus by the URL and the credential that the
+//! line, the environment or the [`profile`] give.
 //!
 //! # Examples
 //!
@@ -29,9 +31,9 @@ pub mod bound;
 mod command;
 mod describe;
 mod error;
-mod form;
 mod line;
 mod nearest;
+pub mod profile;
 mod render;
 pub mod serve;
 pub mod session;
@@ -46,7 +48,8 @@ pub use command::{
     Tree, Unanswered, World, act_id,
 };
 pub use error::{Database, Error, Unkept, Unstarted};
-pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use line::{HELP, HUMAN, Read, read};
+pub use profile::Unread;
+pub use profile::form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use tree::{tree, tree_in};
 pub use write::{Log, Streams, main, print, run};

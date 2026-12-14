@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
-use super::act::{Sent, Through, send, settled, through, token};
+use super::act::{Sent, Through, credential, send, settled, through};
 use super::acts::{RELAYED, WORLDLY};
 use super::file::{Session, Sessions, state_directory};
 use super::key::{KEY_LONGEST, Key, key};
@@ -139,8 +139,8 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<wire::Receipt,
             Err(fault) => Stopped::from(fault),
         })?;
     let session = session.ok_or(Error::Session)?;
-    let token = token(&sessions, &session)?;
-    let came = send(world, &token, &Sent::Again(kept.clone()));
+    let credential = credential(world, &sessions, &session)?;
+    let came = send(world, &credential, &Sent::Again(kept.clone()));
     settled(world, &sessions, &key, &kept, came)
 }
 

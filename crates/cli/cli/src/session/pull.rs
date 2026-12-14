@@ -22,14 +22,13 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Seen, Text, Thing};
 
-use super::act::{Through, acted, called, calling, through, token};
+use super::act::{Credential, Through, acted, called, calling, credential, through};
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
 use super::reads::task_word;
 use super::{Stopped, made, ran};
 use crate::bound::ARGUMENT;
-use crate::serve::Token;
 use crate::{Command, Error, Ran, Tree, World};
 
 /// The leaf's path.
@@ -113,15 +112,15 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         key,
         session,
     } = through(world)?;
-    let token = token(&sessions, &session)?;
+    let credential = credential(world, &sessions, &session)?;
     let asked = args.get("task").and_then(Value::as_str).map(str::to_owned);
     if asked.is_none() {
-        take_new(world, &session, &token)?;
+        take_new(world, &session, &credential)?;
     }
-    match into_turn(world, &sessions, &key.text, &token, asked.clone()) {
+    match into_turn(world, &sessions, &key.text, &credential, asked.clone()) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
             settle_ended(world)?;
-            into_turn(world, &sessions, &key.text, &token, asked)
+            into_turn(world, &sessions, &key.text, &credential, asked)
         }
         came => came,
     }
@@ -133,7 +132,7 @@ fn into_turn(
     world: &World,
     sessions: &Sessions,
     key: &Text,
-    token: &Token,
+    credential: &Credential,
     asked: Option<String>,
 ) -> Result<Value, Stopped> {
     let (session, tasks) = sessions.change(key.as_str(), world.random(), |found| {
@@ -152,7 +151,7 @@ fn into_turn(
     if tasks.is_empty() {
         return Ok(json!({ "pull": { "turn": turn, "shown": [] } }));
     }
-    let pulling = |tasks: &[String]| pull(world, sessions, &session, token, &turn, tasks);
+    let pulling = |tasks: &[String]| pull(world, sessions, &session, credential, &turn, tasks);
     let signalled = match pulling(&tasks) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::NotHeld) && tasks.len() > 1 => {
             let mut held = Vec::new();
@@ -197,12 +196,14 @@ fn settle_ended(world: &World) -> Result<(), Stopped> {
 /// race is passed over: refused as another's or as ended, or as one the session holds already,
 /// which its file names. A take whose answer was lost stops the pull, its retry kept, as its
 /// `unsure` says.
-fn take_new(world: &World, session: &Session, token: &Token) -> Result<(), Stopped> {
+fn take_new(world: &World, session: &Session, credential: &Credential) -> Result<(), Stopped> {
     let seat = Text::new(&session.seat)?;
     let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
     let seen = called(
         &session.server,
-        calling(session, token, |call| world.plane().read(call, &read))?,
+        calling(world, session, credential, |call| {
+            world.plane().read(call, &read)
+        })?,
     )?;
     let Seen::Seat(counted) = seen else {
         return Ok(());

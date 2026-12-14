@@ -76,7 +76,10 @@ fn result() -> Value {
                 "properties": {
                     "key": { "type": "string" },
                     "seat": { "type": "string" },
-                    "principal": { "type": "string" },
+                    "principal": {
+                        "description": "The principal it states, its key, at a development server; none at a served munus, whose credential names it.",
+                        "type": "string"
+                    },
                     "server": { "type": "string" },
                     "space": { "type": "string" },
                     "turn": {
@@ -91,7 +94,7 @@ fn result() -> Value {
                     },
                     "unsure": { "type": "array", "items": { "type": "string" } }
                 },
-                "required": ["key", "seat", "principal", "server", "space", "turn", "unsure"],
+                "required": ["key", "seat", "server", "space", "turn", "unsure"],
                 "additionalProperties": false
             }
         },
@@ -115,13 +118,31 @@ fn shown(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         .read(key.text.as_str())?
         .filter(|session| own(world, &key, session))
         .ok_or_else(none)?;
-    Ok(json!({ "session": {
-        "key": session.key,
-        "seat": session.seat,
-        "principal": session.principal,
-        "server": session.server,
-        "space": session.space,
-        "turn": { "nonce": session.nonce, "count": session.count, "open": session.open },
-        "unsure": session.unsure.iter().map(|kept| kept.id.as_str()).collect::<Vec<&str>>(),
-    }}))
+    let principal = session
+        .principal()
+        .map(|principal| ("principal", json!(principal)));
+    let shown: Map<String, Value> = [("key", json!(session.key)), ("seat", json!(session.seat))]
+        .into_iter()
+        .chain(principal)
+        .chain([
+            ("server", json!(session.server)),
+            ("space", json!(session.space)),
+            (
+                "turn",
+                json!({ "nonce": session.nonce, "count": session.count, "open": session.open }),
+            ),
+            (
+                "unsure",
+                json!(
+                    session
+                        .unsure
+                        .iter()
+                        .map(|kept| kept.id.as_str())
+                        .collect::<Vec<&str>>()
+                ),
+            ),
+        ])
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    Ok(json!({ "session": shown }))
 }

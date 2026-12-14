@@ -29,8 +29,11 @@ duty before it (`turn.Turn`); a door checks the bells munus rings it with by `do
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
 is fresh; in development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
-the receipt of an act it left unsure that `again` has since settled (`Client.settled`), so that a
-turn whose attend was settled so counts as ended, whoever sent it again.
+what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
+has ended: the receipt that `again` of this client answers of it, however an earlier `again`
+ended (`Client.settled`), so that the turn counts as ended. An attend that another client, or a
+later process, sent again is not this client's to know: the turn counts as ended at its next
+`end`, which sends it again once more and is answered its receipt.
 """
 
 from __future__ import annotations
@@ -113,10 +116,9 @@ class Client:
         self.longest = longest
         self._host = parts.hostname
         self._port = parts.port
-        #: The id of each act this client left unsure, until `again` settles it.
-        self._unsure: set[str] = set()
-        #: The receipt of each act this client left unsure that `again` has since settled, by id.
-        self._settled: dict[str, Receipt] = {}
+        #: Each act a turn watches, by id, until the turn forgets it: its receipt once `again` has
+        #: answered one, none until then.
+        self._watched: dict[str, Receipt | None] = {}
 
     # Acts.
 
@@ -130,25 +132,30 @@ class Client:
         return self.again(retry)
 
     def again(self, retry: Retry) -> Receipt:
-        """Sends `retry` again, byte for byte, and answers the act's receipt; where this client
-        left the act unsure before, it keeps that receipt (`settled`)."""
+        """Sends `retry` again, byte for byte, and answers the act's receipt; where a turn watches
+        the act (`watch`), the client keeps that receipt for it (`settled`), whatever an earlier
+        `again` raised."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
-        unsure = retry.id in self._unsure
-        self._unsure.discard(retry.id)
-        try:
-            receipt = self._sent(retry)
-        except Unsure:
-            self._unsure.add(retry.id)
-            raise
-        if unsure:
-            self._settled[retry.id] = receipt
+        receipt = self._sent(retry)
+        if retry.id in self._watched:
+            self._watched[retry.id] = receipt
         return receipt
 
+    def watch(self, id: str) -> None:
+        """Keeps the receipt that `again` answers of the act `id` from now on, until `forget`: what
+        a turn does with its attend left unsure, so that it counts as ended once this client has
+        settled that attend (`settled`)."""
+        self._watched.setdefault(id, None)
+
+    def forget(self, id: str) -> None:
+        """Keeps nothing more of the act `id`: what a turn does once it has ended."""
+        self._watched.pop(id, None)
+
     def settled(self, id: str) -> Receipt | None:
-        """The receipt of the act `id`, where this client left it unsure and `again` has since
-        settled it; none otherwise."""
-        return self._settled.get(id)
+        """The receipt of the act `id`, where a turn watches it and `again` has since answered it;
+        none otherwise."""
+        return self._watched.get(id)
 
     def _sent(self, retry: Retry) -> Receipt:
         """Sends `retry`, byte for byte, until it is sure or the deadline passes, and answers the

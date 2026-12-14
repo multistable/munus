@@ -28,7 +28,7 @@ pub(crate) use acts::commands as acts;
 pub(crate) use again::command as again;
 pub use attend::DUTY;
 pub(crate) use attend::command as attend;
-pub use file::{Change, NAMED_MAX, STATE_DIR, Session, Sessions, holds, state_directory};
+pub use file::{Change, NAMED_MAX, Reach, STATE_DIR, Session, Sessions, holds, state_directory};
 pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use pull::command as pull;
