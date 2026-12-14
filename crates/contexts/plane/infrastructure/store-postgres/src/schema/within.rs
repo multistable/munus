@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The sixth migration, which makes no table and writes rows: each task still waiting is found
 //! within its seat by the read by overlap of regions, so that a door opened over it finds it
-//! (§8.4). A step writes that row with each task since; a store written before holds none, so the
-//! opening of a store at the fifth version moves it forward ([`forward`]), on the path of the
-//! migrations of its making: under the lock on the table `version`, which then holds 6, the record that it
-//! ran.
+//! (§8.4). A step writes that row with each task since; a store written before holds none, so a
+//! store at the fifth version is given them as it is moved forward (`forward`).
 //!
 //! A task is waiting where the bytes the plane wrote of it, in its spelling 1 or 2, hold the case
 //! `Waiting` with no time it was set aside, as a step's keys find it within its seat; its seat is
@@ -18,44 +16,28 @@ use kernel::shape::ledger::{Name, Space};
 use kernel::shape::seats::{Region, Seat};
 use serde_json::Value;
 use store::kept::cover::cover;
-use tokio_postgres::types::{ToSql, Type};
+use tokio_postgres::Client;
+use tokio_postgres::types::Type;
 
-use super::{BEGIN, LOCK};
 use crate::cover::{Columns, written as covering};
 use crate::fault::fault;
-use crate::handle::{READ_VERSION, Shared, connect};
+use crate::handle::Shared;
 use crate::migration::written;
 use crate::unopened::{Unopened, opened};
 
-/// The version a store is moved forward from at its opening.
-pub(crate) const PREVIOUS: i64 = 5;
+/// The version whose migration these rows are: a store held at a version before it lacks them.
+pub(super) const WITHIN: i64 = 6;
 
 /// The facts whose bytes may be a waiting task's, with their space and id.
 const FOUND: &str = "SELECT space, id, written FROM {s}.fact WHERE position($1 IN written) > 0";
 
-/// Writes the version the migration reached.
-const MOVED: &str = "UPDATE {s}.version SET version = $1";
-
-/// Moves a store at the version [`PREVIOUS`] forward to the next, in one transaction under the
-/// lock on the table `version`, the version read again inside it: the row of each task waiting
-/// within its seat, and then the version. A store at any other version, or none, is left as it
-/// is, for its opening to answer.
+/// Writes the row of each task waiting within its seat, in whatever transaction `client` holds.
 ///
 /// # Errors
 ///
-/// [`Unopened::Store`] when the server is not reached, a statement fails, or a seat is past what a
-/// row holds; nothing is written then, since the transaction ends with the connection.
-pub(crate) async fn forward(shared: &Shared) -> Result<(), Unopened> {
+/// [`Unopened::Store`] when a statement fails, or a seat is past what a row holds.
+pub(super) async fn within(client: &Client, shared: &Shared) -> Result<(), Unopened> {
     let refused = |failure| Unopened::Store(fault(failure));
-    let client = connect(shared).await?;
-    client.batch_execute(BEGIN).await.map_err(refused)?;
-    let lock = written(LOCK, &shared.quoted);
-    client.query_typed(&lock, &[]).await.map_err(refused)?;
-    let read = written(READ_VERSION, &shared.quoted);
-    let holds = client.query_typed_opt(&read, &[]).await.map_err(refused)?;
-    if holds.map(|row| opened::<i64>(&row, 0)).transpose()? != Some(PREVIOUS) {
-        return client.batch_execute("ROLLBACK").await.map_err(refused);
-    }
     let marker: &[u8] = br#""Waiting""#;
     let found = written(FOUND, &shared.quoted);
     let rows = client
@@ -82,14 +64,7 @@ pub(crate) async fn forward(shared: &Shared) -> Result<(), Unopened> {
                 .map_err(refused)?;
         }
     }
-    let next = PREVIOUS + 1;
-    let moved: [(&(dyn ToSql + Sync), Type); 1] = [(&next, Type::INT8)];
-    let version = written(MOVED, &shared.quoted);
-    client
-        .execute_typed(&version, &moved)
-        .await
-        .map_err(refused)?;
-    client.batch_execute("COMMIT").await.map_err(refused)
+    Ok(())
 }
 
 /// Returns the seat of the task the bytes `written` spell, where it is waiting and not set

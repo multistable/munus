@@ -328,8 +328,9 @@ fn ended(transaction: Transaction<'_>, era: i64) -> Result<Heads, Error> {
     Ok(heads)
 }
 
-/// Takes an export's records into a store that holds no ledger, in one `BEGIN IMMEDIATE`; an
-/// export of a store that does not keep a kind this one keeps is refused before it.
+/// Takes an export's records into a store that holds no ledger, in one `BEGIN IMMEDIATE`; a kind
+/// the export's store did not keep is taken as none of it, and an export whose seat's head
+/// advanced past the items it holds is refused before it.
 pub(crate) fn imported(
     connection: &mut Connection,
     records: &[export::Record],

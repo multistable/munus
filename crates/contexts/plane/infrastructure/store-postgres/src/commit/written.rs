@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The second flight of a commit: what a landing step writes, a statement a table over arrays,
-//! and `COMMIT` after them.
+//! and `COMMIT` after them: its entries and their content, each under its author with its place
+//! among the entries of its act (`keys::entry_author`), the facts with their due times, their rows
+//! by party and what each covers, what the step adds to each measure, and what it carries
+//! (`carried`).
 //!
 //! A fact the step names twice is written once, at its last state in the step, with the rows by
 //! party and by region of that state alone, as a store that writes each in turn leaves it. A
@@ -9,11 +12,13 @@
 use std::collections::BTreeMap;
 
 use store::kept::cover::Cover;
+use store::kept::form::places;
 use store::kept::keys::{self, number};
 use store::{Error, Recorded, Step};
 use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
+use super::carried::Carried;
 use crate::Postgres;
 use crate::cover::{self, Columns};
 use crate::fault::fault;
@@ -60,7 +65,7 @@ struct Entries {
     generation: Vec<i64>,
     /// Each entry's time.
     time: Vec<i64>,
-    /// Each entry's author, in its kept form.
+    /// Each entry's author, in its kept form, with its place among the entries of its act.
     author: Vec<Vec<u8>>,
     /// Each entry's id.
     id: Vec<Vec<u8>>,
@@ -114,17 +119,20 @@ struct Writes {
     facts: Facts,
     /// The measures.
     rest: Rest,
+    /// What the step carries.
+    carried: Carried,
 }
 
 impl Writes {
     /// Returns what a step writes.
     fn of(step: &Step, last: &Recorded, regions: &[Vec<Cover>]) -> Result<Self, Error> {
         let mut entries = Entries::default();
-        for made in &step.entries {
+        for (made, place) in step.entries.iter().zip(places(&step.entries)) {
             entries.revision.push(number(made.at.revision.0)?);
             entries.generation.push(number(made.at.generation.0)?);
             entries.time.push(number(made.time.0)?);
-            entries.author.push(keys::author(&made.author).into_bytes());
+            let author = keys::entry_author(&made.author, place);
+            entries.author.push(author.into_bytes());
             entries.id.push(made.id.0.as_bytes().to_vec());
             entries.written.push(made.written.clone());
             entries.content.push(made.content.clone());
@@ -165,6 +173,7 @@ impl Writes {
             entries,
             facts,
             rest,
+            carried: Carried::of(step)?,
         })
     }
 
@@ -257,7 +266,8 @@ impl Writes {
 ///
 /// # Errors
 ///
-/// [`Error::TooLarge`] when the step names more measures than a store's integer counts;
+/// [`Error::TooLarge`] when the step names more measures, or a turn more tasks, than a store's
+/// integer counts;
 /// [`Error::Unavailable`] when a statement fails, which rolls the step back, or when `COMMIT`
 /// does not answer, in which case the step may or may not have landed.
 pub(crate) async fn written(
@@ -271,6 +281,10 @@ pub(crate) async fn written(
     let mut statements = writes.entries(store);
     statements.extend(writes.facts(store));
     statements.extend(writes.rest(store));
+    let carried = writes
+        .carried
+        .statements(store, &writes.space, &writes.revision);
+    statements.extend(carried);
     let mut flight: Vec<_> = statements
         .iter()
         .map(|(text, parameters)| typed(client, text, parameters))

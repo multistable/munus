@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what a fact states it counts in, of the ids counted once, and of a fact left out
-//! (§1.4, §6.7).
+//! The clauses of what a fact states it counts in, of one id it states twice, of the ids counted
+//! once, and of a fact left out (§1.4, §6.7).
 
+use kernel::shape::ledger::{Time, Window};
 use store::{Counted, Ledger};
 
 use super::{Asked, Clause, counted, counting, counts, writing};
@@ -71,6 +72,50 @@ where
             for point in ["s1", "s2"] {
                 let now = counted(&store, &a, ("m", point, None, 9, None)).await?;
                 judge::equal("the count once `g` ended", &now, &due(at(1, 3), 0))?;
+            }
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Holds that a fact that states one id twice in one group counts it from the later of the two times
+/// it states, whichever it states first, as the kernel's `Counts` says (§1.4).
+///
+/// In the space `a`, a step makes `f`, which counts `x` in `m` at `s` from 9 and then from 5, and
+/// `g`, which counts `y` there from 5 and then from 9. Read at 20, a fixed window from 9 up to 10
+/// holds both, and one from 5 up to 9 neither.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger,
+{
+    let clause = Clause::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater;
+    clause.judged(
+        async {
+            let (_place, store, a, era) = opened(factory).await?;
+            let twice = |fact: &str, once: &str, first, then| {
+                let each = vec![counts("m", "s", once, first), counts("m", "s", once, then)];
+                counting(fact, each)
+            };
+            let facts = vec![twice("f", "x", 9, 5), twice("g", "y", 5, 9)];
+            let made = writing(&a, era, EMPTY, "one", facts);
+            judge::landed(&commit(&store, made).await, at(1, 1))?;
+            let fixed = |from, to| {
+                Some(Window::Fixed {
+                    from: Time(from),
+                    to: Time(to),
+                })
+            };
+            for (window, count) in [(fixed(9, 10), 2), (fixed(5, 9), 0)] {
+                let what = format!("the count in {window:?} at 20");
+                let found = counted(&store, &a, ("m", "s", window, 20, None)).await?;
+                judge::equal(&what, &found.count, &count)?;
             }
             Ok(Ran::Held)
         }

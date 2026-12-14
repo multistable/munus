@@ -54,7 +54,7 @@ fn every_clause_of_a_measure_over_live_facts_fails_against_a_store_that_has_buil
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the six names are each distinct.
+/// - the seven names are each distinct.
 #[test]
 fn each_clause_of_a_measure_over_live_facts_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -67,7 +67,7 @@ fn each_clause_of_a_measure_over_live_facts_run_alone_fails_under_its_own_name_a
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 6);
+    assert_eq!(names.len(), 7);
 }
 
 /// A store that lacks a backup is not run on the restore's clause of a measure over live facts, and

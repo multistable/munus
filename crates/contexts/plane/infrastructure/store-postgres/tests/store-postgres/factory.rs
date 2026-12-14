@@ -92,20 +92,51 @@ pub async fn opened(word: &str) -> (Schema, Postgres) {
     (place, store)
 }
 
+/// The tables the seventh migration makes, which a store made at an older version lacks.
+const SEVENTH: [&str; 6] = [
+    "served",
+    "worked",
+    "begun",
+    "counted",
+    "turn",
+    "turn_fetched",
+];
+
+/// Sets the store in the schema `name` back to the version `version`, 5 or 6, as a release that
+/// made it at that version left it, through the tests' own connection: the tables of the later
+/// migrations dropped, and the version written. The sixth migration made no table.
+pub async fn behind(client: &Client, name: &str, version: i64) {
+    let schema = quoted(name);
+    for table in SEVENTH {
+        let dropped = format!("DROP TABLE {schema}.{table}");
+        client.query_typed(&dropped, &[]).await.unwrap();
+    }
+    let set = format!("UPDATE {schema}.version SET version = $1");
+    client
+        .query_typed(&set, &[(&version, Type::INT8)])
+        .await
+        .unwrap();
+}
+
 /// How many times a test reads whether connections wait on a lock before it stops waiting.
 const LOOKS: u32 = 20_000;
 
-/// Waits until `count` connections whose last statement names the schema `name` wait on a lock,
-/// reading the server's own view of them again and again, and says whether they came to. It reads
-/// on a connection of its own, outside any transaction, since the server keeps one view of its
+/// Waits until `count` connections wait on a lock where their last statement names the schema
+/// `name`, or where one that holds what they wait on has a last statement that names it, as a lock
+/// keyed by a fact of the schema's is waited on by a statement that names no table; it reads the
+/// server's own view of them again and again, and says whether they came to. It reads on a
+/// connection of its own, outside any transaction, since the server keeps one view of its
 /// connections for the whole of a transaction.
 pub async fn waiting(name: &str, count: i64) -> bool {
     let client = connected().await;
     for _ in 0..LOOKS {
         let row = client
             .query_typed_one(
-                "SELECT count(*) FROM pg_catalog.pg_stat_activity
-                 WHERE wait_event_type = 'Lock' AND strpos(query, $1) > 0",
+                "SELECT count(*) FROM pg_catalog.pg_stat_activity AS waiter
+                 WHERE waiter.wait_event_type = 'Lock' AND (strpos(waiter.query, $1) > 0
+                     OR EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity AS holder
+                         WHERE holder.pid = ANY (pg_catalog.pg_blocking_pids(waiter.pid))
+                             AND strpos(holder.query, $1) > 0))",
                 &[(&name, Type::TEXT)],
             )
             .await

@@ -10,7 +10,7 @@
 //!
 //! | Module | Its clauses |
 //! |---|---|
-//! | `kept` | what steps and pulls keep, read by each key; a pull over the turn it read; the bound |
+//! | `kept` | what steps and pulls keep, read by each key; a turn named twice; a pull over the turn it read; the bound |
 //! | `across` | the turns across an export and an import, and across a restore |
 //! | `over` | a step's turn over the turn it read; a signal's value kept and rested on as read, and one stating a due time kept only where its fact has not moved |
 
@@ -24,6 +24,7 @@ pub use across::{
 pub use kept::{
     a_number_past_a_store_s_integer_in_a_turn_is_refused_whole,
     a_pull_keeps_its_turn_only_over_the_turn_it_read,
+    a_turn_named_twice_in_one_step_is_kept_at_its_last,
     the_turns_steps_and_pulls_keep_read_back_by_each_key,
 };
 pub use over::{
@@ -50,12 +51,14 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::AnExportAndAnImportKeepTheTurns.name(),
 ///     "an_export_and_an_import_keep_the_turns"
 /// );
-/// assert_eq!(Clause::ALL.len(), 8);
+/// assert_eq!(Clause::ALL.len(), 9);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
     /// [`the_turns_steps_and_pulls_keep_read_back_by_each_key`].
     TheTurnsStepsAndPullsKeepReadBackByEachKey,
+    /// [`a_turn_named_twice_in_one_step_is_kept_at_its_last`].
+    ATurnNamedTwiceInOneStepIsKeptAtItsLast,
     /// [`a_pull_keeps_its_turn_only_over_the_turn_it_read`].
     APullKeepsItsTurnOnlyOverTheTurnItRead,
     /// [`a_number_past_a_store_s_integer_in_a_turn_is_refused_whole`].
@@ -76,6 +79,7 @@ impl Clause {
     /// Every member, in the order the clauses run.
     pub const ALL: &'static [Self] = &[
         Self::TheTurnsStepsAndPullsKeepReadBackByEachKey,
+        Self::ATurnNamedTwiceInOneStepIsKeptAtItsLast,
         Self::APullKeepsItsTurnOnlyOverTheTurnItRead,
         Self::ANumberPastAStoreSIntegerInATurnIsRefusedWhole,
         Self::AnExportAndAnImportKeepTheTurns,
@@ -91,6 +95,9 @@ impl Clause {
         match self {
             Self::TheTurnsStepsAndPullsKeepReadBackByEachKey => {
                 "the_turns_steps_and_pulls_keep_read_back_by_each_key"
+            }
+            Self::ATurnNamedTwiceInOneStepIsKeptAtItsLast => {
+                "a_turn_named_twice_in_one_step_is_kept_at_its_last"
             }
             Self::APullKeepsItsTurnOnlyOverTheTurnItRead => {
                 "a_pull_keeps_its_turn_only_over_the_turn_it_read"
@@ -123,6 +130,10 @@ impl Clause {
                  fetched in the order of the revisions their pulls saw, and by the registration \
                  of those open, each space apart; a refused step keeps none, and a pull moves no \
                  head (§4.6)"
+            }
+            Self::ATurnNamedTwiceInOneStepIsKeptAtItsLast => {
+                "a turn a step names twice is kept at its last, each task it fetched twice at its \
+                 first place (§4.6)"
             }
             Self::APullKeepsItsTurnOnlyOverTheTurnItRead => {
                 "a pull's turn is kept only where the turn under its key is still the one read, \
@@ -177,6 +188,9 @@ where
     match clause {
         Clause::TheTurnsStepsAndPullsKeepReadBackByEachKey => {
             the_turns_steps_and_pulls_keep_read_back_by_each_key(factory).await
+        }
+        Clause::ATurnNamedTwiceInOneStepIsKeptAtItsLast => {
+            a_turn_named_twice_in_one_step_is_kept_at_its_last(factory).await
         }
         Clause::APullKeepsItsTurnOnlyOverTheTurnItRead => {
             a_pull_keeps_its_turn_only_over_the_turn_it_read(factory).await

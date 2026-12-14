@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The group of a step on Postgres: the reads by id, by party, by due time and by overlap of
 //! regions, and the read of one group of a measure over a window, each with the era and the head
-//! it was read at; the store's time; and the commit, which `commit` holds.
+//! it was read at; the reads of what steps carried (`carried`) and of the turns (`turns`); the
+//! store's time; and the commit, which `commit` holds.
 //!
 //! Each read, and the read of a measure, is one statement, which sees one snapshot, so the era, the
 //! head and the rows it gives are of one revision (§8.3): the era and the head joined to what is
@@ -16,16 +17,23 @@
 //! function, so that what a window holds is said in one place, the kernel's.
 
 use kernel::ledger::measure;
-use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::seats::{Region, Seat};
 use store::kept::form::{self, standing};
 use store::kept::keys::{self, natural, number};
-use store::{By, Commit, Era, Error, Ledger, Read, Row, Step, Summed};
+use store::{
+    Begun, By, Commit, Content, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
+    TurnBy, Turns, Work,
+};
 use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
 use crate::commit;
 use crate::cover::{Value, overlapping};
 use crate::fault::{column, fault, text};
+
+mod carried;
+mod turns;
 
 /// The era and the space's head, the head of every read.
 const HEAD: &str = "SELECT era.era, head.generation, head.revision, head.time";
@@ -156,6 +164,39 @@ impl Ledger for Postgres {
         }
         let sum = measure::summed(&amounts, window, now);
         Ok(Summed { era, head, sum })
+    }
+
+    async fn served(&self, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {
+        self.seat_head(space, seat).await
+    }
+
+    async fn begun(&self, space: &Space, region: &Region) -> Result<Begun, Error> {
+        self.keyed_at(space, region).await
+    }
+
+    async fn worked(&self, space: &Space, hold: &Id) -> Result<Work, Error> {
+        self.work(space, hold).await
+    }
+
+    // jscpd:ignore-start: each store states the port's call as the port states it, as the embedded store does
+    async fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        without: Option<&Id>,
+    ) -> Result<Counted, Error> {
+        self.ids(space, group, (window, now), without).await
+    }
+    // jscpd:ignore-end
+
+    async fn turns(&self, space: &Space, by: TurnBy) -> Result<Turns, Error> {
+        self.found(space, &by).await
+    }
+
+    async fn content(&self, space: &Space, at: Bookmark) -> Result<Content, Error> {
+        self.kept_content(space, at).await
     }
 
     async fn time(&self) -> Result<Time, Error> {

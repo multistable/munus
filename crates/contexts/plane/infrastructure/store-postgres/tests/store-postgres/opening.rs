@@ -81,10 +81,10 @@ fn a_new_store_is_made_only_in_a_schema_the_database_holds_and_that_holds_nothin
 ///
 /// Expected behavior:
 /// - both makings come to wait on the table;
-/// - one makes the store, and the other is refused as `Holds`, naming the store at version 6:
+/// - one makes the store, and the other is refused as `Holds`, naming the store at version 7:
 ///   each made its table once more on the unique violation, and the second waited on the first's
 ///   lock;
-/// - the schema then opens as a store at version 6.
+/// - the schema then opens as a store at version 7.
 #[test]
 fn of_two_makings_at_once_of_one_schema_one_makes_the_store_and_the_other_finds_it_made() {
     runtime().block_on(async {
@@ -117,7 +117,7 @@ fn of_two_makings_at_once_of_one_schema_one_makes_the_store_and_the_other_finds_
                 Ok(()),
                 Err(Unopened::Holds {
                     schema: name,
-                    found: "a store at version 6".to_owned()
+                    found: "a store at version 7".to_owned()
                 })
             ]
         );
@@ -132,8 +132,8 @@ fn of_two_makings_at_once_of_one_schema_one_makes_the_store_and_the_other_finds_
 /// not hold, are each opened as a store made before.
 ///
 /// Expected behavior:
-/// - the store opens at version 6;
-/// - at version 1 it is refused as `Version`, holding 1 and reading 6, and a handle on the place
+/// - the store opens at version 7;
+/// - at version 1 it is refused as `Version`, holding 1 and reading 7, and a handle on the place
 ///   opened before answers `unreadable`;
 /// - the empty schema is refused as `Unmade`, and the missing one as `Missing`.
 #[test]
@@ -165,7 +165,7 @@ fn a_store_is_opened_only_at_the_version_the_store_reads_and_only_where_one_was_
         assert_eq!(
             refused,
             [
-                Err(Unopened::Version { holds: 1, reads: 6 }),
+                Err(Unopened::Version { holds: 1, reads: 7 }),
                 Err(Unopened::Unmade { schema: empty }),
                 Err(Unopened::Missing { schema: missing }),
             ]
@@ -229,7 +229,7 @@ fn a_schema_s_name_names_one_schema_whatever_it_holds() {
 
         assert_eq!(landed, Ok(Commit::Landed(head(1))));
         assert_eq!(read.rows.len(), 1);
-        assert_eq!((held, standing), (18, 1));
+        assert_eq!((held, standing), (24, 1));
     });
 }
 

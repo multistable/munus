@@ -2,10 +2,12 @@
 //! The built program on Postgres: `munus migrate`, planned, applied, applied again and raced; a
 //! server in production on the store it made, over TLS to a server of the tests' own in front of
 //! the tests' Postgres; and each refusal of a start on Postgres, printed as its one line: a schema
-//! not migrated, a server it cannot trust, and a user that lacks its rights. Each test makes a
-//! schema of its own, which the store never makes.
+//! not migrated, a server it cannot trust, and a user that lacks its rights; and a runtime's path
+//! through it, end to end (`journey`). Each test makes a schema of its own, which the store never
+//! makes.
 
 mod gate;
+mod journey;
 mod relay;
 mod sql;
 
@@ -22,7 +24,7 @@ use super::missing;
 use super::running::{RULE, Running, act, dev};
 
 /// The version of the store the program reads.
-const READS: i64 = 6;
+const READS: i64 = 7;
 
 /// Returns a name of the test's own, for a schema or a role: `word` and the process.
 fn named(word: &str) -> String {
@@ -103,8 +105,8 @@ fn folders(word: &str) -> (PathBuf, PathBuf) {
 /// stopped by `SIGTERM`.
 ///
 /// Expected behavior:
-/// - the plan and the first migration say the schema held no store and is made at 6, the plan
-///   changing nothing; the second says it held 6 and is current; each exits 0;
+/// - the plan and the first migration say the schema held no store and is made at 7, the plan
+///   changing nothing; the second says it held 7 and is current; each exits 0;
 /// - the server's ready line says production on `postgres`, at its address with TLS, the schema
 ///   and no password; it stops at the signal, exiting 0;
 /// - its data directory holds `anchor` and an empty `lock`, and no `token`.
@@ -175,7 +177,7 @@ fn a_migration_makes_the_store_and_a_production_server_serves_it_over_tls() {
 /// Scenario: an empty schema; two runs of `munus migrate` on the same settings, started together.
 ///
 /// Expected behavior:
-/// - each exits 0; one says it made the store at 6, and the other that it held 6 and is current.
+/// - each exits 0; one says it made the store at 7, and the other that it held 7 and is current.
 #[test]
 fn two_migrations_at_once_make_the_store_once() {
     let database = Database::tests();
@@ -213,7 +215,7 @@ fn two_migrations_at_once_make_the_store_once() {
 /// `munus serve`, and the last three migrated too.
 ///
 /// Expected behavior:
-/// - the first is refused `schema_unmigrated`, holding `none` and reading `6`, its note naming
+/// - the first is refused `schema_unmigrated`, holding `none` and reading `7`, its note naming
 ///   `munus migrate`;
 /// - the second is refused `store_untrusted` by the start and by the migration, its cause naming
 ///   the certificate;
@@ -275,7 +277,7 @@ fn a_start_on_postgres_that_cannot_serve_prints_its_one_refusal() {
     );
     assert_eq!(
         refusal["error"]["details"],
-        json!({ "holds": "none", "reads": "6" })
+        json!({ "holds": "none", "reads": "7" })
     );
     assert!(note.contains("munus migrate"), "{note}");
     let expected = [

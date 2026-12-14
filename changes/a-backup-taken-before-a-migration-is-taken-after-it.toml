@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-store-postgres", "munus-store-embedded", "munus migrate"]
+text = "A backup or an export of a store that did not keep a kind of record, as a store on Postgres before its seventh version did not keep what a step carries, is taken by a restore or an import as holding none of it, as `munus migrate` leaves that store, where it was refused as `incomplete`, so that a backup taken before a migration is taken after it."

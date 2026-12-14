@@ -17,7 +17,7 @@ use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
 use super::{DUE, DUE_AFTER};
-use crate::beside::KEEP;
+use crate::beside::{KEEP, spelled};
 use crate::ledger::{BY_DUE, reading};
 use crate::migration::written;
 use crate::scratch::{connected, made, named, quoted, runtime};
@@ -291,7 +291,7 @@ async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 4] {
         nodes(&ran(client, schema, DUE, &due_list).await),
         nodes(&ran(client, schema, DUE_AFTER, &due_after).await),
         nodes(&planned(client, schema, &reading(BY_DUE), &by_due).await),
-        nodes(&planned(client, schema, KEEP, &keep).await),
+        nodes(&planned(client, schema, &spelled(KEEP), &keep).await),
     ]
 }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what a step and a pull keep of a turn, read back by each key; of a pull's keep
-//! over the turn it read; and of the bound on a turn's numbers.
+//! The clauses of what a step and a pull keep of a turn, read back by each key; of a turn a step
+//! names twice; of a pull's keep over the turn it read; and of the bound on a turn's numbers.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space};
 use store::{Beside, Era, Error, Keep, Ledger, Step, TurnBy, TurnOver, Turns};
@@ -110,6 +110,55 @@ where
             for (in_space, by, due) in reads {
                 let what = format!("the turns of `{}` by {by:?}", in_space.0.0);
                 judge::equal(&what, &read(&store, in_space, by).await?, &due)?;
+            }
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Holds that a turn a step names twice is kept at its last, each task it fetched twice at its first
+/// place (§4.6).
+///
+/// In the space `a`, a step keeps `u` of `r1` as `u first`, which fetched `t1` at revision 1, and
+/// then as `u last`, which fetched `t2` at 1, `t3` at 2, `t2` again at 3 and `t4` at 4, each over
+/// none. Then `u` reads as `u last`, which fetched `t2` at 1, `t3` at 2 and `t4` at 4; `t2` reads
+/// it, and `t1` none.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_turn_named_twice_in_one_step_is_kept_at_its_last<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside,
+{
+    let clause = Clause::ATurnNamedTwiceInOneStepIsKeptAtItsLast;
+    clause.judged(
+        async {
+            let (_place, store, a, era) = opened(factory).await?;
+            let first = turn(("r1", "u"), &[("t1", 1)], "u first");
+            let fetched = [("t2", 1), ("t3", 2), ("t2", 3), ("t4", 4)];
+            let last = turn(("r1", "u"), &fetched, "u last");
+            let over = vec![written_over(first, None), written_over(last, None)];
+            let twice = turning(&a, era, EMPTY, "one", over);
+            judge::landed(&commit(&store, twice).await, at(1, 1))?;
+            let kept = turn(("r1", "u"), &[("t2", 1), ("t3", 2), ("t4", 4)], "u last");
+            let found = |turns| Turns {
+                era,
+                head: at(1, 1),
+                turns,
+            };
+            let id = |text: &str| Id(text.to_owned());
+            let reads = [
+                (key("r1", "u"), found(vec![kept.clone()])),
+                (TurnBy::Fetched(id("t2")), found(vec![kept])),
+                (TurnBy::Fetched(id("t1")), found(Vec::new())),
+            ];
+            for (by, due) in reads {
+                let what = format!("the turns by {by:?}");
+                judge::equal(&what, &read(&store, &a, by).await?, &due)?;
             }
             Ok(Ran::Held)
         }

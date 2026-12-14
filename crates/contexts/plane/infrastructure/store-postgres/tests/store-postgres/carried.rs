@@ -1,419 +1,454 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a step carries that this store does not keep until it builds its reads: what a step
-//! serves to a seat's head, the work under a hold, the holds begun at a region, what a fact
-//! counts in, and the turns. Each read answers not built; a step that serves, carries work or a
-//! turn or states what a fact counts in, and an import that holds any of them, are refused as not
-//! built and write nothing. The content of each entry is kept, and its read answers not built.
-//! So is a step that holds one act's several entries under its author and id.
-//! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
-//! backup say that this store keeps none of them, and a store that does refuses them.
+//! What a write that rests on a turn or a value does beside another writer of it, which the suite
+//! cannot see: a connection of the tests writes the turn or the value, as a pull or a keep does,
+//! and holds its transaction open while the store's write waits on it. A step that opens a turn
+//! read as none, a pull over the turn it read and a keep over the value it read each then find
+//! that it moved, and write nothing over it. And a step held by the tests between its two flights,
+//! while a pull or a keep of what it rests on is made on another handle: of the two, the one that
+//! comes second is told what the first moved, as it is where they come one after the other.
 
-use kernel::shape::ledger::{Generation, Grouped, Id, Measure, Name, Signal, Time};
-use kernel::shape::parties::Party;
-use kernel::shape::seats::{Region, Worked};
-use kernel::shape::turn::{Item, Served};
-use store::kept::export::{self, Kind, Record};
-use store::records::Field;
+use std::sync::Arc;
+
+use kernel::shape::ledger::{Generation, Id, Name, Signal, Time};
+use munus_store_postgres::Postgres;
 use store::{
-    Beside, By, Commit, Counts, Era, Error, Kept, Keys, Ledger, Operator, Sink, Supply, Turn,
-    TurnBy, TurnOver, ValueOver,
+    Beside, By, Commit, Keep, Kept, Keys, Ledger, Moved, Step, Turn, TurnBy, TurnOver, ValueOver,
 };
 
-use crate::factory::{opened, runtime};
-use crate::fixture::{fact, head, home, seat, step};
+use crate::factory::{connected, named, opened, quoted, runtime, waiting};
+use crate::fixture::{fact, head, home, name, step};
 
-/// Bytes kept in memory: a sink that keeps every chunk, and a supply that gives them back whole.
-#[derive(Clone, Debug, Default)]
-struct Bytes(Vec<u8>, bool);
-
-impl Sink for Bytes {
-    fn write(&mut self, chunk: &[u8]) -> impl Future<Output = Result<(), Error>> + Send {
-        self.0.extend_from_slice(chunk);
-        std::future::ready(Ok(()))
+/// Returns the turn `t` of the registration `r` at its first incarnation, written as `written`.
+fn turn(written: &str) -> Turn {
+    Turn {
+        registration: Id("r".to_owned()),
+        incarnation: Generation(1),
+        name: name("t"),
+        open: true,
+        fetched: Vec::new(),
+        written: written.as_bytes().to_vec(),
     }
 }
 
-impl Supply for Bytes {
-    fn read(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + Send {
-        let given = (!self.1).then(|| self.0.clone());
-        self.1 = true;
-        std::future::ready(Ok(given))
-    }
+/// Returns the key of [`turn`].
+fn key() -> (Id, Generation, Name) {
+    (Id("r".to_owned()), Generation(1), name("t"))
 }
 
-/// What a step carries is not kept here yet: each read answers not built, and a step that serves,
-/// a step that carries work and an import that holds an item served are refused as not built.
+/// Returns the bytes of the turn the space holds under [`key`], if any.
+async fn standing<S: Ledger>(store: &S) -> Vec<Vec<u8>> {
+    let (registration, incarnation, named) = key();
+    let by = TurnBy::Key(registration, incarnation, named);
+    let found = store.turns(&home(), by).await.unwrap().turns;
+    found.into_iter().map(|turn| turn.written).collect()
+}
+
+/// A step that opens a turn read as none waits for another writer that opens it beside it, and is
+/// then told the turn moved, writing nothing over it.
 ///
-/// Scenario: on a store with no entry, the reads of a seat's head, of the holds begun at a seat
-/// and of the work under a hold are made; then a step that serves a task to `s1`, and a step
-/// carrying work under `h`, are each committed on the empty head, and then a step that does
-/// neither. An export of the store's time and an item served to `s1` is imported into a second
-/// store.
+/// Scenario: an empty store; a connection of the tests writes the turn `t` of `r` as `theirs`, as
+/// a pull that opens it does, and holds its transaction open; a step on the empty head that writes
+/// that turn as `ours`, read as none, is committed meanwhile, and the other write then committed
+/// (§4.6, §10).
 ///
 /// Expected behavior:
-/// - each of the three reads answers `not_built`;
-/// - the step that serves and the step carrying work each answer `not_built`;
-/// - the step that does neither lands at revision 1, so neither refused step wrote anything;
-/// - the import answers `not_built`, and the second store's head stays empty.
+/// - the step waits on the turn;
+/// - once the other write is committed, the step is told the turn moved;
+/// - the turn reads `theirs`, and nothing of the step is written.
 #[test]
-fn a_step_that_serves_or_works_and_an_import_of_an_item_are_refused_as_not_built() {
+fn a_step_that_opens_a_turn_never_writes_over_one_another_writer_opened_beside_it() {
     runtime().block_on(async {
-        let (_place, store) = opened("carried").await;
-        let (_other, into) = opened("carried into").await;
-        let s1 = seat("agent", "s1");
-        let reads = [
-            store.served(&home(), &s1).await.err(),
-            store.begun(&home(), &Region::Seat(s1.clone())).await.err(),
-            store.worked(&home(), &Id("h".to_owned())).await.err(),
-        ];
-        let mut serving = step(0, &["serve"]);
-        serving.heads = vec![Served {
-            seat: s1.clone(),
-            word: Item::Task,
-            fact: Id("t".to_owned()),
+        let admin = connected().await;
+        let (_place, store) = opened("opened turn").await;
+        let schema = quoted(&named("opened turn", 0));
+        admin.batch_execute("BEGIN").await.unwrap();
+        let opening = format!(
+            "INSERT INTO {schema}.turn (space, registration, incarnation, name, open, written)
+             VALUES ('a', 'r', 1, 't', true, 'theirs')"
+        );
+        admin.query_typed(&opening, &[]).await.unwrap();
+        let mut writing = step(0, &["writes"]);
+        writing.turns = vec![TurnOver {
+            turn: turn("ours"),
+            read: None,
         }];
-        let mut working = step(0, &["work"]);
-        working.worked = Some(Worked {
-            hold: Id("h".to_owned()),
-            at: Time(1),
-            due: None,
-        });
-        let refused = [store.commit(serving).await, store.commit(working).await];
-        let landed = store.commit(step(0, &["neither"])).await;
-        let records = [
-            Record {
-                kind: Kind::Time,
-                fields: vec![Field::Number(1)],
-            },
-            Record {
-                kind: Kind::Served,
-                fields: vec![
-                    Field::Text("a".to_owned()),
-                    Field::Text(store::kept::keys::seat(&s1)),
-                    Field::Number(1),
-                    Field::Text("task".to_owned()),
-                    Field::Text("t".to_owned()),
-                ],
-            },
-        ];
-        let bytes = export::written(&records).unwrap();
-        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
-        let into_head = into
-            .read(&home(), By::Fact(Id("t".to_owned())))
+        let store = Arc::new(store);
+        let behind = Arc::clone(&store);
+        let committing = tokio::spawn(async move { behind.commit(writing).await });
+
+        let waited = waiting(&named("opened turn", 0), 1).await;
+        admin.batch_execute("COMMIT").await.unwrap();
+        let answer = committing.await.unwrap();
+        let turns = standing(&*store).await;
+        let read = store
+            .read(&home(), By::Entry(Id("writes".to_owned())))
             .await
-            .map(|read| read.head);
+            .unwrap();
 
-        assert_eq!(reads, [Some(Error::NotBuilt); 3]);
-        assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
-        assert_eq!(landed, Ok(Commit::Landed(head(1))));
-        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+        assert!(waited);
+        assert_eq!(
+            answer,
+            Ok(Commit::Moved(Moved::Turn {
+                changed: vec![key()]
+            }))
+        );
+        assert_eq!(turns, [b"theirs".to_vec()]);
+        assert_eq!((read.head, read.rows), (head(0), Vec::new()));
     });
 }
 
-/// A step that holds one act's several entries under its author and id is refused as not built,
-/// and writes nothing: this store keeps an author and id once.
+/// A pull waits for another writer of the turn it read, and is then told it moved, writing nothing
+/// over it.
 ///
-/// Scenario: on a real Postgres, a step holds two entries of one author under the id `x`, as a
-/// take an act lands on its way and the act's own entry; then a step holds one entry under `x`
-/// (§9, clause 3).
+/// Scenario: a step opens the turn `t` of `r` as `first`; a connection of the tests writes it as
+/// `theirs`, as a step or a pull does, and holds its transaction open; a pull of it as `ours`,
+/// over `first`, is made meanwhile, and the other write then committed (§4.6).
 ///
 /// Expected behavior:
-/// - the first is refused `not_built`;
-/// - the second lands at revision 1: the first wrote nothing.
+/// - the pull waits on the turn;
+/// - once the other write is committed, the pull says the turn moved;
+/// - the turn reads `theirs`.
 #[test]
-fn a_step_of_one_act_s_several_entries_under_one_id_is_refused_as_not_built() {
+fn a_pull_never_keeps_its_turn_over_another_writer_s_beside_it() {
     runtime().block_on(async {
-        let (_place, store) = opened("one act").await;
+        let admin = connected().await;
+        let (_place, store) = opened("pulled turn").await;
+        let schema = quoted(&named("pulled turn", 0));
+        let mut opening = step(0, &["opens"]);
+        opening.turns = vec![TurnOver {
+            turn: turn("first"),
+            read: None,
+        }];
+        store.commit(opening).await.unwrap();
+        admin.batch_execute("BEGIN").await.unwrap();
+        let moving = format!("UPDATE {schema}.turn SET written = 'theirs'");
+        admin.query_typed(&moving, &[]).await.unwrap();
+        let store = Arc::new(store);
+        let behind = Arc::clone(&store);
+        let pulling = tokio::spawn(async move {
+            behind
+                .pull(&home(), turn("ours"), Some(b"first".as_slice()))
+                .await
+        });
 
-        let twice = store.commit(step(0, &["x", "x"])).await;
-        let once = store.commit(step(0, &["x"])).await;
+        let waited = waiting(&named("pulled turn", 0), 1).await;
+        admin.batch_execute("COMMIT").await.unwrap();
+        let answer = pulling.await.unwrap();
+        let turns = standing(&*store).await;
 
-        assert_eq!(twice, Err(Error::NotBuilt));
-        assert_eq!(once, Ok(Commit::Landed(head(1))));
+        assert!(waited);
+        assert_eq!(answer, Ok(Keep::Moved));
+        assert_eq!(turns, [b"theirs".to_vec()]);
     });
 }
 
-/// The read of an entry's content is not built here, though this store keeps the content with
-/// each entry.
+/// A keep over the value it read waits for another writer of that value, and is then told it
+/// moved, writing nothing over it.
 ///
-/// Scenario: on a real Postgres, a step of one entry with content lands, and the content kept at
-/// its place is read (§1.2).
+/// Scenario: a cursor's value about `f` is kept as `first`; a connection of the tests changes it
+/// to `theirs`, as a keep does, and holds its transaction open; a keep of `ours` over `first` is
+/// made meanwhile, and the change then committed (§1.3).
 ///
 /// Expected behavior:
-/// - the step lands at revision 1;
-/// - the read answers `not_built`.
+/// - the keep waits on the value;
+/// - once the change is committed, the keep says the value moved;
+/// - the value reads `theirs`.
 #[test]
-fn the_read_of_an_entry_s_content_is_not_built_here() {
+fn a_keep_over_a_value_never_writes_over_another_writer_s_beside_it() {
     runtime().block_on(async {
-        let (_place, store) = opened("content").await;
+        let admin = connected().await;
+        let (_place, store) = opened("kept over").await;
+        let schema = quoted(&named("kept over", 0));
+        let f = Id("f".to_owned());
+        let kept = |value: &str| Kept {
+            at: Time(5),
+            value: value.as_bytes().to_vec(),
+            due: None,
+        };
+        store
+            .keep(&home(), Signal::Cursor, &f, kept("first"), head(0))
+            .await
+            .unwrap();
+        admin.batch_execute("BEGIN").await.unwrap();
+        let changed = format!("UPDATE {schema}.signal SET value = 'theirs'");
+        admin.query_typed(&changed, &[]).await.unwrap();
+        let store = Arc::new(store);
+        let behind = Arc::clone(&store);
+        let keeping = tokio::spawn(async move {
+            let over = (Signal::Cursor, &f);
+            let read = Some(b"first".as_slice());
+            behind
+                .keep_over(&home(), over, kept("ours"), head(0), read)
+                .await
+        });
 
-        let landed = store.commit(step(0, &["said"])).await;
-        let read = store.content(&home(), head(1)).await;
+        let waited = waiting(&named("kept over", 0), 1).await;
+        admin.batch_execute("COMMIT").await.unwrap();
+        let answer = keeping.await.unwrap();
+        let value = store
+            .signal(&home(), Signal::Cursor, &Id("f".to_owned()))
+            .await
+            .unwrap()
+            .map(|kept| kept.value);
 
-        assert_eq!(landed, Ok(Commit::Landed(head(1))));
-        assert_eq!(read, Err(Error::NotBuilt));
+        assert!(waited);
+        assert_eq!(answer, Ok(Keep::Moved));
+        assert_eq!(value, Some(b"theirs".to_vec()));
     });
 }
 
-/// An import of an export that holds what this store does not keep is refused as not built, by
-/// each kind, and writes nothing.
+/// Returns the heartbeat that came at `at`, its bytes `t` and that time, stating that its hold
+/// falls due at `due`.
+fn beat(at: u64, due: u64) -> Kept {
+    Kept {
+        at: Time(at),
+        value: format!("t{at}").into_bytes(),
+        due: Some(Time(due)),
+    }
+}
+
+/// Makes the hold `h`, due at 100, at (1, 1), with its heartbeat at 10 kept where `read` is that
+/// heartbeat's bytes, and none where it is none; and returns the step that ends `h` at (1, 2),
+/// resting on the heartbeat as `read` says.
+async fn ending(store: &Postgres, read: Option<&[u8]>) -> Step {
+    let h = Id("h".to_owned());
+    let mut making = step(0, &["make"]);
+    making.facts = vec![fact(
+        "h",
+        "live",
+        Keys {
+            due: Some(Time(100)),
+            ..Keys::default()
+        },
+    )];
+    store.commit(making).await.unwrap();
+    if read.is_some() {
+        let (space, first) = (home(), beat(10, 100));
+        let kept = store.keep(&space, Signal::Heartbeat, &h, first, head(1));
+        kept.await.unwrap();
+    }
+    let mut ending = step(1, &["end"]);
+    ending.values = vec![ValueOver {
+        signal: Signal::Heartbeat,
+        about: h,
+        read: read.map(<[u8]>::to_vec),
+    }];
+    ending.facts = vec![fact("h", "ended", Keys::default())];
+    ending
+}
+
+/// Keeps the heartbeat at 20 about `h`, due at 200, decided at (1, 1), over the one `read` names.
+async fn kept_over(store: &Postgres, read: Option<&[u8]>) -> Result<Keep, store::Error> {
+    let h = Id("h".to_owned());
+    let over = (Signal::Heartbeat, &h);
+    store
+        .keep_over(&home(), over, beat(20, 200), head(1), read)
+        .await
+}
+
+/// Returns the heartbeat about `h` and the bytes of `h`, as the store holds them.
+async fn found(store: &Postgres) -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
+    let h = Id("h".to_owned());
+    let value = store.signal(&home(), Signal::Heartbeat, &h).await.unwrap();
+    let read = store.read(&home(), By::Fact(h)).await.unwrap();
+    let rows = read.rows.into_iter().map(|row| row.written).collect();
+    (value.map(|kept| kept.value), rows)
+}
+
+/// A step that ends a hold resting on its heartbeat, and a keep of a later heartbeat decided before
+/// the end, one after the other: the second is told what the first moved, in either order, and
+/// whether the step read the heartbeat or none.
 ///
-/// Scenario: an export of the store's time and a hold's last work, and one of the store's time and
-/// a fact begun at a region, as a store that keeps them gives them, each imported into a new store.
-/// What varies is the kind; an item served is another test's.
+/// Scenario: for a heartbeat about `h` read at 10 and one read as none, each in a store of its own
+/// in each order: `h` made, due at 100; a step that ends it at (1, 2), resting on the heartbeat as
+/// read; and a keep of the heartbeat at 20, over the one read, decided at (1, 1) and stating 200
+/// (§1.3, §3.2).
 ///
 /// Expected behavior:
-/// - each is refused as not built;
-/// - the store's head stays empty.
+/// - where the step comes first, it lands, and the keep is told `h` moved: the heartbeat stays as
+///   read;
+/// - where the keep comes first, it is kept, and the step is told the heartbeat about `h` changed:
+///   `h` stays live.
 #[test]
-fn an_import_that_holds_work_or_a_hold_begun_is_refused_as_not_built_and_writes_nothing() {
+fn a_step_that_ends_a_hold_and_a_keep_of_its_heartbeat_one_after_the_other_never_both_land() {
     runtime().block_on(async {
-        let text = |value: &str| Field::Text(value.to_owned());
-        let cases = [
-            (
-                "import work",
-                Kind::Worked,
-                vec![text("a"), text("h"), Field::Number(1)],
-            ),
-            (
-                "import begun",
-                Kind::Begun,
-                vec![text("a"), text("all(1:a5:agent)"), text("h")],
-            ),
-        ];
         let mut answers = Vec::new();
-        for (word, kind, fields) in cases {
-            let (_place, into) = opened(word).await;
-            let time = Record {
-                kind: Kind::Time,
-                fields: vec![Field::Number(1)],
-            };
-            let bytes = export::written(&[time, Record { kind, fields }]).unwrap();
-            let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
-            let found = into.read(&home(), By::Fact(Id("h".to_owned()))).await;
-            answers.push((imported, found.map(|read| read.head)));
+        for (n, read) in [Some(&b"t10"[..]), None].into_iter().enumerate() {
+            let (_first, store) = opened(&format!("serial step {n}")).await;
+            let step = ending(&store, read).await;
+            let committed = store.commit(step).await;
+            let kept = kept_over(&store, read).await;
+            answers.push((committed, kept, found(&store).await));
+            let (_second, store) = opened(&format!("serial keep {n}")).await;
+            let step = ending(&store, read).await;
+            let kept = kept_over(&store, read).await;
+            let committed = store.commit(step).await;
+            answers.push((committed, kept, found(&store).await));
         }
 
+        let changed = Commit::Moved(Moved::Signal {
+            changed: vec![(Signal::Heartbeat, Id("h".to_owned()))],
+        });
+        let ended = vec![b"ended".to_vec()];
+        let live = vec![b"live".to_vec()];
         assert_eq!(
             answers,
             [
-                (Err(Error::NotBuilt), Ok(head(0))),
-                (Err(Error::NotBuilt), Ok(head(0)))
+                (
+                    Ok(Commit::Landed(head(2))),
+                    Ok(Keep::Moved),
+                    (Some(b"t10".to_vec()), ended.clone())
+                ),
+                (
+                    Ok(changed.clone()),
+                    Ok(Keep::Kept),
+                    (Some(b"t20".to_vec()), live.clone())
+                ),
+                (Ok(Commit::Landed(head(2))), Ok(Keep::Moved), (None, ended)),
+                (Ok(changed), Ok(Keep::Kept), (Some(b"t20".to_vec()), live)),
             ]
         );
     });
 }
 
-/// An export and a backup of this store say what it does not keep, and this store takes them back.
+/// Holds what a step and a keep made at once came to.
+struct Raced {
+    /// Whether the step and then the keep came to wait.
+    waited: bool,
+    /// What the step answered.
+    committed: Result<Commit, store::Error>,
+    /// What the keep answered.
+    kept: Result<Keep, store::Error>,
+    /// The heartbeat about `h` and the bytes of `h` the store then holds.
+    held: (Option<Vec<u8>>, Vec<Vec<u8>>),
+}
+
+/// Holds the step that ends `h`, resting on its heartbeat as `read` says, between its two flights,
+/// by a connection of the tests that takes the table of content first; makes the keep of the
+/// heartbeat at 20 over `read` on another handle meanwhile; and lets the step go once both wait.
+async fn raced(word: &str, read: Option<&'static [u8]>) -> Raced {
+    let admin = connected().await;
+    let (place, store) = opened(word).await;
+    let beside = place.open().await.unwrap();
+    let schema = named(word, 0);
+    let step = ending(&store, read).await;
+    admin.batch_execute("BEGIN").await.unwrap();
+    let held = format!("LOCK TABLE {}.content IN EXCLUSIVE MODE", quoted(&schema));
+    admin.batch_execute(&held).await.unwrap();
+    let store = Arc::new(store);
+    let behind = Arc::clone(&store);
+    let committing = tokio::spawn(async move { behind.commit(step).await });
+    let paused = waiting(&schema, 1).await;
+    let keeping = tokio::spawn(async move { kept_over(&beside, read).await });
+    let blocked = waiting(&schema, 2).await;
+    admin.batch_execute("COMMIT").await.unwrap();
+    let committed = committing.await.unwrap();
+    let kept = keeping.await.unwrap();
+    Raced {
+        waited: paused && blocked,
+        committed,
+        kept,
+        held: found(&store).await,
+    }
+}
+
+/// A keep of a heartbeat decided before its hold ended waits for the step under way that ends it
+/// resting on the heartbeat it read, and is then told the hold moved.
 ///
-/// Scenario: a store whose one step writes a fact that covers a seat, which this store counts no
-/// hold of; its export and its backup are read, the export is imported into a second store, and the
-/// backup restored into a third (§3.3, rule 3; §9, clause 4).
+/// Scenario: `h` made, due at 100, and its heartbeat at 10 kept; a step that ends `h` resting on
+/// that heartbeat, held by a connection of the tests between its two flights; a keep of the
+/// heartbeat at 20 over it, decided at (1, 1) and stating 200, made on another handle meanwhile;
+/// the step then let go (§1.3, §3.2).
 ///
 /// Expected behavior:
-/// - the export ends with what this store lacks, the items served, the work, the holds begun,
-///   what facts count in, the turns and what they fetched,
-///   and says so to a store that keeps each, which refuses it as incomplete;
-/// - the export holds no fact begun;
-/// - the second store takes the export and the third the backup, each at the head of the step.
+/// - the step and then the keep wait;
+/// - the step lands, and the keep is told `h` moved, as it is where it comes second;
+/// - the heartbeat stays at 10, and `h` reads `ended`.
 #[test]
-fn an_export_and_a_backup_say_what_is_not_kept_and_this_store_takes_them_back() {
+fn a_keep_of_a_heartbeat_beside_a_step_that_ends_its_hold_resting_on_it_is_told_it_moved() {
     runtime().block_on(async {
-        let (_place, store) = opened("lacks").await;
-        let (_second, into) = opened("lacks import").await;
-        let (_third, back) = opened("lacks restore").await;
-        let mut one = step(0, &["one"]);
-        let keys = Keys {
-            regions: vec![Region::Seat(seat("agent", "s1"))],
-            ..Keys::default()
-        };
-        one.facts = vec![fact("h", "h", keys)];
-        store.commit(one).await.unwrap();
-        let (mut exported, mut backed) = (Bytes::default(), Bytes::default());
-        store.export(&mut exported).await.unwrap();
-        store.backup(&mut backed).await.unwrap();
+        let raced = raced("raced beat", Some(b"t10")).await;
 
-        let records = export::read(&exported.0).unwrap();
-        let refused = export::complete(&records, |_| true);
-        let taken = into.import(&mut exported, Era(1)).await;
-        let restored = back.restore(&mut backed, Era(1)).await;
-
-        let lacked = [
-            Kind::Served,
-            Kind::Worked,
-            Kind::Begun,
-            Kind::Counted,
-            Kind::Turn,
-            Kind::Fetched,
-        ];
-        let lacked = export::lacking(&lacked);
-        assert!(records.ends_with(&lacked), "{records:?}");
-        assert!(records.iter().all(|record| record.kind != Kind::Begun));
-        assert_eq!(refused, Err(Error::Incomplete(Kind::Served)));
-        assert_eq!(taken, Ok(vec![(home(), head(1))]));
-        assert_eq!(restored, Ok(vec![(home(), head(1))]));
+        assert!(raced.waited);
+        assert_eq!(raced.committed, Ok(Commit::Landed(head(2))));
+        assert_eq!(raced.kept, Ok(Keep::Moved));
+        let ended = vec![b"ended".to_vec()];
+        assert_eq!(raced.held, (Some(b"t10".to_vec()), ended));
     });
 }
 
-/// What a fact counts in is not kept here yet: its read answers not built, and a step that states
-/// it and an import that holds it are refused as not built, writing nothing.
+/// A first heartbeat decided before its hold ended waits for the step under way that ends it
+/// resting on no heartbeat, and is then told the hold moved: what was read as none is held too.
 ///
-/// Scenario: on a store with no entry, one group of a measure over live facts is read; a step whose
-/// fact counts in a group is committed on the empty head, and then the same step with nothing
-/// counted; an export of the store's time and a fact's count is imported into a second store (§1.4).
+/// Scenario: `h` made, due at 100, with no heartbeat; a step that ends `h` resting on none, held
+/// by a connection of the tests between its two flights; a keep of the heartbeat at 20 over none,
+/// decided at (1, 1) and stating 200, made on another handle meanwhile; the step then let go
+/// (§1.3, §3.2).
 ///
 /// Expected behavior:
-/// - the read answers `not_built`;
-/// - the step that counts answers `not_built`, and the step that does not lands at revision 1;
-/// - the import answers `not_built`, and the second store's head stays empty.
+/// - the step and then the keep wait;
+/// - the step lands, and the keep is told `h` moved;
+/// - no heartbeat stands, and `h` reads `ended`.
 #[test]
-fn what_a_fact_counts_in_is_not_kept_here_yet_and_is_refused_as_not_built() {
+fn a_first_heartbeat_beside_a_step_that_ends_its_hold_resting_on_none_is_told_it_moved() {
     runtime().block_on(async {
-        let (_place, store) = opened("counts").await;
-        let (_other, into) = opened("counts into").await;
-        let measure = Measure {
-            name: Name("unattended".to_owned()),
-        };
-        let group = [Grouped::Party(Party::Seat(seat("agent", "s1")))];
-        let read = store
-            .counted(&home(), (&measure, &group), None, Time(1), None)
-            .await
-            .err();
-        let counts = Counts {
-            measure: measure.clone(),
-            group: group.to_vec(),
-            once: Id("t".to_owned()),
-            since: Time(1),
-        };
-        let keys = Keys {
-            counts: vec![counts],
-            ..Keys::default()
-        };
-        let mut counting = step(0, &["counts"]);
-        counting.facts = vec![fact("t", "t", keys)];
-        let refused = store.commit(counting).await;
-        let mut plain = step(0, &["counts"]);
-        plain.facts = vec![fact("t", "t", Keys::default())];
-        let landed = store.commit(plain).await;
-        let text = |value: &str| Field::Text(value.to_owned());
-        let records = [
-            Record {
-                kind: Kind::Time,
-                fields: vec![Field::Number(1)],
-            },
-            Record {
-                kind: Kind::Counted,
-                fields: vec![
-                    text("a"),
-                    text("t"),
-                    text("unattended"),
-                    text("1*party(seat(1:a5:agent2:s1))"),
-                    text("t"),
-                    Field::Number(1),
-                ],
-            },
-        ];
-        let bytes = export::written(&records).unwrap();
-        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
-        let into_head = into
-            .read(&home(), By::Fact(Id("t".to_owned())))
-            .await
-            .map(|read| read.head);
+        let raced = raced("raced none", None).await;
 
-        assert_eq!(read, Some(Error::NotBuilt));
-        assert_eq!(
-            (refused, landed),
-            (Err(Error::NotBuilt), Ok(Commit::Landed(head(1))))
-        );
-        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+        assert!(raced.waited);
+        assert_eq!(raced.committed, Ok(Commit::Landed(head(2))));
+        assert_eq!(raced.kept, Ok(Keep::Moved));
+        assert_eq!(raced.held, (None, vec![b"ended".to_vec()]));
     });
 }
 
-/// The turns are not kept here yet: each read, a pull's keep and a keep over a value read answer
-/// not built, and a step that carries a turn, one that rests on a value by its bytes and an import
-/// that holds a turn are refused as not built, writing nothing.
+/// A pull of a turn waits for the step under way that moves it over the same turn, and is then
+/// told it moved, writing nothing over it.
 ///
-/// Scenario: on a store with no entry, the turns are read by a key, by a task and by a
-/// registration, a pull keeps a turn, and a cursor's value is kept over none; a step that carries
-/// the turn, and one that rests on the cursor's value, are committed on the empty head, and then
-/// the same step with neither; an export of the store's time and a turn is imported into a second
-/// store (§4.6).
+/// Scenario: a step opens the turn `t` of `r` as `first`; a step that writes it as `ours` over
+/// `first`, held by a connection of the tests between its two flights; a pull of it as `theirs`
+/// over `first`, made on another handle meanwhile; the step then let go (§4.6).
 ///
 /// Expected behavior:
-/// - each read, the pull and the keep over a value answer `not_built`;
-/// - the step that carries the turn and the one that rests on a value answer `not_built`, and the
-///   step that does neither lands at revision 1;
-/// - the import answers `not_built`, and the second store's head stays empty.
+/// - the step and then the pull wait;
+/// - the step lands, and the pull is told the turn moved;
+/// - the turn reads `ours`.
 #[test]
-fn the_turns_are_not_kept_here_yet_and_are_refused_as_not_built() {
+fn a_pull_beside_a_step_that_moves_the_turn_it_read_is_told_it_moved() {
     runtime().block_on(async {
-        let (_place, store) = opened("turns").await;
-        let (_other, into) = opened("turns into").await;
-        let (registration, name) = (Id("r1".to_owned()), Name("u".to_owned()));
-        let turn = Turn {
-            registration: registration.clone(),
-            incarnation: Generation(1),
-            name: name.clone(),
-            open: true,
-            fetched: Vec::new(),
-            written: b"u".to_vec(),
-        };
-        let by = [
-            TurnBy::Key(registration.clone(), Generation(1), name),
-            TurnBy::Fetched(Id("t".to_owned())),
-            TurnBy::Open(registration),
-        ];
-        let mut asked = Vec::new();
-        for each in by {
-            asked.push(store.turns(&home(), each).await.err());
-        }
-        asked.push(store.pull(&home(), turn.clone(), None).await.err());
-        let kept = Kept {
-            at: Time(1),
-            value: b"3".to_vec(),
-            due: None,
-        };
-        let cursor = (Signal::Cursor, &Id("c".to_owned()));
-        let over = store.keep_over(&home(), cursor, kept, head(0), None).await;
-        asked.push(over.err());
-        let mut turning = step(0, &["turns"]);
-        turning.turns = vec![TurnOver { turn, read: None }];
-        let mut resting = step(0, &["turns"]);
-        resting.values = vec![ValueOver {
-            signal: Signal::Cursor,
-            about: Id("c".to_owned()),
+        let admin = connected().await;
+        let (place, store) = opened("raced turn").await;
+        let beside = place.open().await.unwrap();
+        let schema = named("raced turn", 0);
+        let mut opening = step(0, &["opens"]);
+        opening.turns = vec![TurnOver {
+            turn: turn("first"),
             read: None,
         }];
-        let refused = [store.commit(turning).await, store.commit(resting).await];
-        let landed = store.commit(step(0, &["turns"])).await;
-        let text = |value: &str| Field::Text(value.to_owned());
-        let records = [
-            Record {
-                kind: Kind::Time,
-                fields: vec![Field::Number(1)],
-            },
-            Record {
-                kind: Kind::Turn,
-                fields: vec![
-                    text("a"),
-                    text("r1"),
-                    Field::Number(1),
-                    text("u"),
-                    Field::Number(1),
-                    Field::Bytes(b"u".to_vec()),
-                ],
-            },
-        ];
-        let bytes = export::written(&records).unwrap();
-        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
-        let into_head = into
-            .read(&home(), By::Fact(Id("t".to_owned())))
-            .await
-            .map(|read| read.head);
+        store.commit(opening).await.unwrap();
+        let mut moving = step(1, &["moves"]);
+        moving.turns = vec![TurnOver {
+            turn: turn("ours"),
+            read: Some(b"first".to_vec()),
+        }];
+        admin.batch_execute("BEGIN").await.unwrap();
+        let held = format!("LOCK TABLE {}.content IN EXCLUSIVE MODE", quoted(&schema));
+        admin.batch_execute(&held).await.unwrap();
+        let store = Arc::new(store);
+        let behind = Arc::clone(&store);
+        let committing = tokio::spawn(async move { behind.commit(moving).await });
 
-        assert_eq!(asked, [Some(Error::NotBuilt); 5]);
-        assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
-        assert_eq!(landed, Ok(Commit::Landed(head(1))));
-        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+        let paused = waiting(&schema, 1).await;
+        let read = Some(b"first".as_slice());
+        let pulling = tokio::spawn(async move { beside.pull(&home(), turn("theirs"), read).await });
+        let blocked = waiting(&schema, 2).await;
+        admin.batch_execute("COMMIT").await.unwrap();
+        let committed = committing.await.unwrap();
+        let pulled = pulling.await.unwrap();
+        let turns = standing(&*store).await;
+
+        assert!(paused && blocked);
+        assert_eq!(committed, Ok(Commit::Landed(head(2))));
+        assert_eq!(pulled, Ok(Keep::Moved));
+        assert_eq!(turns, [b"ours".to_vec()]);
     });
 }

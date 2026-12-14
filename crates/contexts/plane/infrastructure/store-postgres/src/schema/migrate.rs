@@ -14,8 +14,8 @@ use tokio_postgres::Client;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 
+use super::forward::{forward, movable};
 use super::rights::{Asked, held, serving};
-use super::within::{PREVIOUS, forward};
 use super::{Schema, made};
 use crate::fault::fault;
 use crate::handle::connect::Connect;
@@ -93,7 +93,7 @@ enum Found {
 
 impl Schema {
     /// Makes the store in the schema `schema` of the database `to` names where it holds
-    /// nothing, or moves a store at the version before the store's forward, or does nothing where
+    /// nothing, or moves a store at an older version the store moves forward, or does nothing where
     /// it is at the store's version; and says which. It runs under an advisory lock of the
     /// session's, on a connection of its own to `to`'s address, which must be the database's
     /// own and not a pooler's.
@@ -161,12 +161,12 @@ async fn planned(client: &Client, shared: &Shared, found: Found) -> Result<Migra
     let (migration, asked) = match found {
         Found::Empty => (Migration::Made { to: reads }, Asked::Making),
         Found::At(holds) if holds == reads => (Migration::Current { at: holds }, Asked::Serving),
-        Found::At(holds) if holds == PREVIOUS => (
+        Found::At(holds) if movable(holds) => (
             Migration::Moved {
                 from: holds,
                 to: reads,
             },
-            Asked::Serving,
+            Asked::Making,
         ),
         Found::At(holds) => return Err(Unopened::Version { holds, reads }),
     };
