@@ -6,7 +6,7 @@ name = "munus-postgres-address"
 description = "The address of a Postgres database, read one way: its keys decoded, each given once, each one the store reads, and no password in it."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.2"
+version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

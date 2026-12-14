@@ -6,7 +6,7 @@ name = "munus-egress"
 description = "The outbound call to an address that a user registered, guarded against forged addresses: resolved, checked against the host's policy, connected to as checked, never redirected, capped in time and size."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.2"
+version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

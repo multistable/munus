@@ -6,7 +6,7 @@ name = "munus-store-embedded"
 description = "The embedded store: the store's port kept in SQLite, the one crate that reaches it."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.2"
+version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
