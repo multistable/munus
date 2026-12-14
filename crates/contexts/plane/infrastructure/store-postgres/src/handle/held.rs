@@ -18,7 +18,7 @@ use tokio_postgres::error::{DbError, Severity};
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Error, Row};
 
-use crate::flight::{Answer, Open, Sent};
+use crate::flight::{Answer, Open, Parameters, Sent};
 
 /// A statement's parameters, each with its type.
 type Typed<'a> = [(&'a (dyn ToSql + Sync), Type)];
@@ -174,6 +174,19 @@ impl<'h> Held<'h> {
     /// poll.
     pub(crate) fn fixed(&self, text: &'static str) -> Sent<'_, Answer> {
         Box::pin(async move { self.batch_execute(text).await.map(|()| Vec::new()) })
+    }
+
+    /// Returns the rest of a flight that ends its transaction: each of `statements`, typed, in
+    /// their order, then `COMMIT`.
+    pub(crate) fn committing<'a>(
+        &'a self,
+        statements: &'a [(String, Parameters<'a>)],
+    ) -> Vec<Sent<'a, Answer>> {
+        let mut flight: Vec<_> = (statements.iter())
+            .map(|(text, parameters)| self.typed(text, parameters))
+            .collect();
+        flight.push(self.fixed("COMMIT"));
+        flight
     }
 
     /// Returns the guard of a transaction a flight is about to open on the connection, which sends

@@ -285,12 +285,7 @@ pub(crate) async fn written(
         .carried
         .statements(store, &writes.space, &writes.revision);
     statements.extend(carried);
-    let mut flight: Vec<_> = statements
-        .iter()
-        .map(|(text, parameters)| client.typed(text, parameters))
-        .collect();
-    flight.push(client.fixed("COMMIT"));
-    all(flight)
+    all(client.committing(&statements))
         .await
         .into_iter()
         .find_map(Result::err)

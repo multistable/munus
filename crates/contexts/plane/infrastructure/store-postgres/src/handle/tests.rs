@@ -39,7 +39,7 @@ impl Drop for Probe {
         let (deadline, (told, heard)) = (Arc::clone(&self.deadline), mpsc::channel());
         drop(thread::spawn(move || {
             deadline.send_replace(None);
-            drop(told.send(()));
+            told.send(())
         }));
         let got = heard.recv_timeout(WAITED).is_ok();
         self.through.store(got, Ordering::SeqCst);

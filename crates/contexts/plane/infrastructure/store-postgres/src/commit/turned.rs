@@ -269,12 +269,7 @@ impl Postgres {
             return Ok(Keep::Moved);
         }
         let statements = written.fetched(self, &kept);
-        let mut flight: Vec<_> = statements
-            .iter()
-            .map(|(text, parameters)| client.typed(text, parameters))
-            .collect();
-        flight.push(client.fixed("COMMIT"));
-        let answered = all(flight).await;
+        let answered = all(client.committing(&statements)).await;
         open.ended();
         answered
             .into_iter()

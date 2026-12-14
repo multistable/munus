@@ -296,12 +296,7 @@ impl Postgres {
             statements.push((self.sql(TRIGGERED), Vec::new()));
         }
         statements.push((self.sql(HEADS), Vec::new()));
-        let mut flight: Vec<Sent<'_, Answer>> = statements
-            .iter()
-            .map(|(text, parameters)| client.typed(text, parameters))
-            .collect();
-        flight.push(client.fixed("COMMIT"));
-        let mut answers = all(flight).await;
+        let mut answers = all(client.committing(&statements)).await;
         let committed = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
         let heads = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
         if let Some(failure) = answers.into_iter().find_map(Result::err) {
