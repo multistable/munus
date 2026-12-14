@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A door's reply to a hand through the store (§8.4): the store's time, a conversation with the
-//! kernel's decider of a reply at one head, and what it records committed as one step, with what
-//! it moves at the door beside its facts (`spell::door`). The machine decides nothing: whether the
-//! reply counts, and what it makes of it, are the kernel's. A reply that counts for nothing, and
-//! one whose take is refused, commit nothing.
+//! A door's reply to a hand, and its `ok` to a wake's call, through the store (§8.4, rules 1, 2
+//! and 7): the store's time, a conversation with the kernel's decider of each at one head, and
+//! what it records committed as one step, with what it moves at the door beside its facts
+//! (`spell::door`). The machine decides nothing: whether the reply counts, and what it makes of
+//! it, are the kernel's. A reply that counts for nothing, one whose take is refused, and an `ok`
+//! to a task owed no wake commit nothing.
 //!
-//! The reply acts for no principal: its conversation is read as the space's owner, whom no
-//! question of the decider asks after. A reply that loses its race with another step is decided
-//! again from the store's time, so that two replies to one hand land one: the second finds the
-//! hand ended, and decides nothing.
+//! Neither acts for a principal: its conversation is read as the space's owner, whom no question
+//! of the deciders asks after. One that loses its race with another step is decided again from the
+//! store's time, so that two replies to one hand land one, and two `ok`s to one wake land one: the
+//! second finds the hand ended, or the wake answered, and decides nothing.
 
 use kernel::doors::reply::Receive;
-use kernel::seats::door::Replying;
-use kernel::shape::ask::{Answers, Replied};
+use kernel::doors::woke::Woken;
+use kernel::seats::door::{Replying, Woke};
+use kernel::shape::ask::{Answers, Decider, Replied};
 use store::{Anchor, Beside, Ledger};
 
 use crate::admit::step::{not_built, recorded, rests};
@@ -32,8 +34,26 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// where the head moves under 64 decisions in a row; and unsure, where the commit was made and
     /// not answered.
     pub async fn reply(&self, replying: &Replying) -> Result<Replied, Failed> {
+        self.taken::<Receive>(replying).await
+    }
+
+    /// Takes a door's `ok` to a wake's call: the kernel decides what it records, and that is
+    /// committed as one step; the kernel's `Replied` is answered.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::reply`]'s.
+    pub async fn woke(&self, woke: &Woke) -> Result<Replied, Failed> {
+        self.taken::<Woken>(woke).await
+    }
+
+    /// Takes what a door said, as the decider `D` decides it, again where the head moves.
+    async fn taken<D: Decider<Output = Replied>>(
+        &self,
+        happened: &D::Happened,
+    ) -> Result<Replied, Failed> {
         for _ in 0..AGAIN {
-            match self.replied(replying).await {
+            match self.replied::<D>(happened).await {
                 Ok(replied) => return Ok(replied),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -42,10 +62,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Err(overtaken())
     }
 
-    /// Decides the reply once, from the store's time, and commits what it records.
-    async fn replied(&self, replying: &Replying) -> Result<Replied, Halt> {
+    /// Decides what a door said once, from the store's time, and commits what it records.
+    async fn replied<D: Decider<Output = Replied>>(
+        &self,
+        happened: &D::Happened,
+    ) -> Result<Replied, Halt> {
         let now = self.store.time().await?;
-        match (self.converse::<Receive>(replying, &self.setting.owner, &UNASSERTED, now)).await? {
+        match (self.converse::<D>(happened, &self.setting.owner, &UNASSERTED, now)).await? {
             Conversed::Gave {
                 output,
                 mut asking,

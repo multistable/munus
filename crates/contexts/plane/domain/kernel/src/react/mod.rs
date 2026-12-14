@@ -47,6 +47,7 @@ use alloc::vec::Vec;
 use crate::admit::due::Fallen;
 use crate::admit::task::Order;
 use crate::saying::task;
+use crate::seats::door;
 use crate::shape::act::Gated;
 use crate::shape::ask::{Decider, Fault, Held, Reacted, Round, Stop, kind};
 use crate::shape::ledger::{Fact, Space, Time};
@@ -105,7 +106,7 @@ impl Decider for React {
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(found @ Task::Closed(_)) => closed.push(found.clone()),
+                Fact::Task(found @ Task::Closed(_)) => closed.push(owing(found)?),
                 Fact::Hold(Hold::Ended(_))
                 | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Set(Set::Closed(_))
@@ -172,6 +173,7 @@ impl Decider for React {
         reacted.facts.extend(moved);
         reacted.doors = rung.doors();
         reacted.ended = rung.ended();
+        reacted.calls = rung.calls();
         held.extend(rung.held());
         reacted.held = held;
         Ok(reacted)
@@ -186,8 +188,22 @@ fn same(one: &Fact, other: &Fact) -> bool {
     }
 }
 
-/// The fault of a fact answered as due that falls due at no time: an ended hold, a live hold whose
-/// role has neither a lease nor a term, and any fact of a kind that is never due.
+/// Returns the closed task `found`, answered as due, where a wake is owed to it, for which alone it
+/// falls due (§8.4, rule 7).
+///
+/// # Errors
+///
+/// The fault of a fact that falls due at no time, where it is owed no wake ([`no_time`]).
+fn owing(found: &Task) -> Result<Task, Stop> {
+    match door::owes(found) {
+        Some(_) => Ok(found.clone()),
+        None => Err(no_time()),
+    }
+}
+
+/// The fault of a fact answered as due that falls due at no time: a closed task owed no wake, an
+/// ended hold, a live hold whose role has neither a lease nor a term, and any fact of a kind that is
+/// never due.
 pub(crate) const fn no_time() -> Stop {
     Stop::Fault(Fault("a fact answered as due that falls due at no time"))
 }

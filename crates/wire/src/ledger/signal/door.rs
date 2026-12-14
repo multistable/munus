@@ -79,10 +79,14 @@ impl Door {
 }
 
 /// A registration's card: what its runtime says of itself (§8.4, §12): the wait its door states
-/// for a reply, whether a hand repeated is safe, and whether its runtimes share state.
+/// for a reply, whether a hand repeated is safe, whether its runtimes share state, whether what
+/// runs at its door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7).
 ///
-/// A card that says neither is a runtime whose hands are not safe to repeat and whose runtimes
-/// keep no state in common. A card sent again stands in place of the one before.
+/// A card that says none of these is a runtime whose hands are not safe to repeat, whose runtimes
+/// keep no state in common, and which is never woken. A card sent again stands in place of the
+/// one before. A wake is owed only where the card says the runtime may be woken: a door that
+/// answers bells alone, and no wake's call, does not say so. A card that says arrivals wake its
+/// runtime and that it may not be woken is not built.
 ///
 /// # Examples
 ///
@@ -109,6 +113,36 @@ pub struct Card {
     /// Whether its runtimes share state.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared_state: bool,
+    /// What it declares of waking what runs at its door, each declaration a field of the card.
+    #[serde(flatten)]
+    pub waking: Waking,
+}
+
+/// What a card declares of waking what runs at its door, its two declarations (§8.4, rule 7):
+/// whether it may be woken, and whether each arrival at its seat wakes it, the two its JSON writes
+/// as fields of the card. A card that declares neither is never woken; one that declares arrivals
+/// wake it and that it may not be woken, the machine does not build. They are the specification's
+/// two, so it is no type that grows.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::Card;
+///
+/// let card: Card = serde_json::from_str(r#"{"registration":"r1","wakeable":true}"#)?;
+/// assert!(card.waking.wakeable && !card.waking.arrivals_wake);
+/// assert_eq!(serde_json::to_string(&card)?, r#"{"registration":"r1","wakeable":true}"#);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Waking {
+    /// Whether what runs at its door may be woken (§8.4, rule 7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wakeable: bool,
+    /// Whether each arrival at its seat wakes what runs at its door, where it may be woken (§8.4,
+    /// rule 7).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub arrivals_wake: bool,
 }
 
 /// How a card's fields are read.
@@ -126,13 +160,16 @@ struct CardFields {
     /// Whether its runtimes share state.
     #[serde(default)]
     shared_state: bool,
+    /// What it declares of waking.
+    #[serde(flatten)]
+    waking: Waking,
 }
 
 expect::own_object!(Card, fields CardFields, "a card, which is a JSON object");
 
 impl Card {
-    /// Returns the card of `registration`, stating `wait`, and neither repeat-safe nor sharing
-    /// state.
+    /// Returns the card of `registration`, stating `wait`, neither repeat-safe nor sharing state,
+    /// and never woken.
     #[must_use]
     pub const fn new(registration: Text, wait: Option<Natural>) -> Self {
         Self {
@@ -140,6 +177,10 @@ impl Card {
             wait,
             repeat_safe: false,
             shared_state: false,
+            waking: Waking {
+                wakeable: false,
+                arrivals_wake: false,
+            },
         }
     }
 }

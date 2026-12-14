@@ -1,0 +1,27 @@
+[
+  {
+    "example": "{\"wake\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\"}",
+    "because": "A call names the time by which an answer counts.",
+    "rust": "missing field `counts_until`"
+  },
+  {
+    "example": "{\"wake\":\"t1\",\"address\":\"review/c7\",\"attempt\":1,\"counts_until\":\"1800000030\"}",
+    "because": "An attempt travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `1`"
+  },
+  {
+    "example": "{\"wake\":\"\",\"address\":\"review/c7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\"}",
+    "because": "A call names its wake.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"hand\":\"h1\",\"task\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\"}",
+    "because": "A bell is no call: it names a hand, and no wake.",
+    "rust": "missing field `wake`"
+  },
+  {
+    "example": "[\"t1\"]",
+    "because": "A call is an object, never a list.",
+    "rust": "expected a wake's call, which is a JSON object, not a list"
+  }
+]

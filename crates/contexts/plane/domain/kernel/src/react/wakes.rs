@@ -22,6 +22,7 @@ use crate::saying::task;
 use crate::seats::door;
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
+use crate::shape::hand::Call;
 use crate::shape::ledger::{Fact, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::seats::{Door, Hold, Holder};
@@ -136,8 +137,9 @@ fn granted(found: &Task) -> Option<Time> {
 }
 
 /// Returns `found` with its wake called at `at`, the door that serves its address: the plane's
-/// `wake` on it, stating its address and the call's number, recorded in `rung`; the call counted,
-/// and the next set after the door's wait and the schedule's (rules 7 and 9).
+/// `wake` on it, stating its address and the call's number, recorded in `rung`, and the call put
+/// there to be made, an answer counting until the door's wait runs out; the call counted, and the
+/// next set after the door's wait and the schedule's (rules 7 and 9).
 fn call(rung: &mut Rung, mut found: Task, owed: Owed, at: &Door) -> Task {
     let calls = owed.calls.saturating_add(1);
     let declared = Declared {
@@ -147,13 +149,19 @@ fn call(rung: &mut Rung, mut found: Task, owed: Owed, at: &Door) -> Task {
         ],
         ..Declared::default()
     };
-    let id = task::id(&found).clone();
-    rung.record(|place, now| repeated(Reaction::Wake, declared, (place, now), &[&id], calls));
-    set(
-        &mut found,
-        Some(door::recalled(at, calls, rung.now())),
-        calls,
-    );
+    let task = task::id(&found).clone();
+    let (_, id) =
+        rung.record(|place, now| repeated(Reaction::Wake, declared, (place, now), &[&task], calls));
+    let now = rung.now();
+    rung.call(Call {
+        id,
+        task,
+        key: task::to(&found).clone(),
+        door: at.clone(),
+        attempt: calls,
+        counts_until: Time(now.0.saturating_add(at.wait.0)),
+    });
+    set(&mut found, Some(door::recalled(at, calls, now)), calls);
     found
 }
 

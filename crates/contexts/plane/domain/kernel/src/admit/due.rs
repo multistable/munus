@@ -165,6 +165,7 @@ impl Fallen {
             budgets: self.budgets,
             doors: Vec::new(),
             ended: Vec::new(),
+            calls: Vec::new(),
             held: Vec::new(),
         }
     }

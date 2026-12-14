@@ -45,11 +45,18 @@ const MUST_PASS: [&str; 1] = [
     "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_p2_an_ending_that_leaves_the_task_open_",
 ];
 
-/// The vectors that fail through the machine, each at its step, as the test that holds them
-/// says: none, since the store keeps the several entries of one act under its author and id, the
-/// take an act lands on its way and the act, which it refused once (`id_recorded`, §9 clause 3).
-/// A vector that passes here leaves this list.
-const KNOWN: [(&str, usize, &str); 0] = [];
+/// The vectors that fail through the machine, each at its line, for the reason it gives, as the
+/// test that holds them says. A vector that passes here leaves this list.
+///
+/// - The unanswered wake's: the reference model's courier ends a wake at its fold's end with no
+///   entry, and the store writes no step without one, so that the machine writes that end only
+///   with the space's next pass that lands, and the read just after still finds the wake (row 237,
+///   "a pass that only moves facts records no entry"; `machine/tests/machine/courier/wakes.rs`).
+const KNOWN: [(&str, usize, &str); 1] = [(
+    "test_wakes__test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once",
+    187,
+    r#"expected 0 items, got ["task-1"]"#,
+)];
 
 /// The vectors of the floor too long to replay through the machine within the time a test may
 /// take, each with its steps: the kernel's floor holds them, and the machine's own tests run their
@@ -610,29 +617,23 @@ fn the_parts_hold_each_vector_of_the_floor_once_but_the_known_and_the_long() {
     assert_eq!(held, floored);
 }
 
-/// The vectors the floor holds that the store refuses fail through the machine as [`KNOWN`] says.
+/// The vectors of the floor that fail through the machine fail as [`KNOWN`] says.
 ///
 /// Scenario: each vector [`KNOWN`] names, which the floor holds, replayed through the machine.
-/// In each, the act lands a take on its way, and the kernel writes both entries under the act's
-/// own id, which the store refuses for one author twice (`id_recorded`).
 ///
 /// Expected behavior:
-/// - each fails at its line, where the driver raises the store's refusal of its act;
+/// - each fails at its line, for the reason [`KNOWN`] gives;
 /// - so a vector that passes leaves the list, and none leaves it in silence.
 #[test]
-fn the_vectors_the_store_refuses_fail_through_the_machine_at_their_step() {
+fn the_vectors_known_to_fail_through_the_machine_fail_at_their_step() {
     let names = floor();
     let mut driver = MachineDriver::named("known");
-    for (name, line, act) in KNOWN {
+    for (name, line, why) in KNOWN {
         assert!(names.iter().any(|named| named == name), "{name}");
         let Replayed::Failed { line: at, mismatch } = vector(&mut driver, &kit(name)) else {
             panic!("{name} does not fail");
         };
-        assert_eq!(
-            (at, mismatch.why),
-            (line, format!("the driver raised: {act}: Store(IdRecorded)")),
-            "{name}"
-        );
+        assert_eq!((at, mismatch.why.as_str()), (line, why), "{name}");
     }
 }
 

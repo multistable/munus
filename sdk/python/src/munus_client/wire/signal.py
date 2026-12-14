@@ -80,7 +80,8 @@ SignalCard = TypedDict(
 )
 
 # A registration's card: what its runtime says of itself (§8.4, §12): the wait its door states for a
-# reply, whether a hand repeated is safe, and whether its runtimes share state.
+# reply, whether a hand repeated is safe, whether its runtimes share state, whether what runs at its
+# door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7).
 Card = TypedDict(
     "Card",
     {
@@ -88,6 +89,8 @@ Card = TypedDict(
         "wait": NotRequired[str],
         "repeat_safe": NotRequired[bool],
         "shared_state": NotRequired[bool],
+        "wakeable": NotRequired[bool],
+        "arrivals_wake": NotRequired[bool],
     },
 )
 

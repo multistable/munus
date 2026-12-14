@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A bell and a door's reply as they travel over HTTP: the examples of each, a reply read from an
-//! answer's body, and the compatibility rule on their schemas.
+//! answer's body, and the compatibility rule on their schemas; and, beside them, a wake's call and
+//! the door's answer to it (`calls`).
 
 use munus_wire::{Bell, Reply, Rung};
 use serde_json::json;
 
 use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
 use crate::shapes::shape_breaks;
+
+mod calls;
 
 const BELL_VALID: &str = include_str!("../../fixtures/bell/valid.ndjson");
 const BELL_NEWER: &str = include_str!("../../fixtures/bell/newer.json");

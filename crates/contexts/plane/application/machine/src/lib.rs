@@ -17,6 +17,9 @@
 //! card's values (§8.4); [`Machine::reply`] converses with the kernel's decider of a door's reply
 //! to a hand and commits what it records, with the hands at the door (§8.4), and
 //! [`Machine::ring`] rings a hand's bell through the door's port and takes the reply so;
+//! [`Machine::woke`] converses with the kernel's decider of a door's `ok` to a wake's call and
+//! commits what it records, and [`Machine::call`] makes a wake's call through the same port and
+//! takes an `ok` so (§8.4, rule 7);
 //! [`Machine::read`]
 //! converses with `Project` and commits nothing (§8.3), and [`Machine::content`] and
 //! [`Machine::read_shown`] read the same way what a message says, for a reader the projection shows
@@ -58,6 +61,6 @@ pub use identity::{
 };
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::Shown;
-pub use ring::{Rung, Unreplied};
+pub use ring::{Called, Rung, Unreplied};
 pub use speak::{Acted, Heard, Speak};
 pub use wait::Waited;

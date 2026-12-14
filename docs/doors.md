@@ -63,6 +63,29 @@ A hand with no reply runs out at its wait, and the plane records `unknown`. That
 
 The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
 
+## A wake's call
+
+A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
+
+For each call of a granted wake, munus sends a `POST` to the door's URL, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
+
+```json
+{"wake": "t1", "address": "review/c7", "attempt": "1", "counts_until": "1800000030"}
+```
+
+- `wake` names the wake by the task it is owed to. A call made again names it again.
+- `address` is the seat the task waits at.
+- `attempt` counts the wake's calls, from 1.
+- `counts_until` is the time by which an answer counts, in the store's seconds.
+
+The call carries nothing that was said. The door answers status 200 with a body of the wire's shape `called`:
+
+```json
+{"reply": "ok"}
+```
+
+`ok` says a turn will run at the address. Anything else is no answer, as for a bell. A wake with no answer is called again on the door's schedule: a minute after its wait, doubling to an hour, until the wake's fold ends, 900 seconds from its grant by default. It is one wake of the guard however often it is called.
+
 ## However many doors are due
 
 A pass of the courier records at most 32 hands. What it leaves stays due, and the pass's landing starts the next at once, so every door due is rung in turn, in the order of the sends. A pass that could not be decided within its rounds anyway is logged as `courier.failed`, naming the space, and is not made again until something lands in the space. A fact the pass has no reaction built for, such as a task whose seat two live doors serve, is held: the pass records nothing of it and lands the rest, and the log says `courier.held`, naming the space, the fact and the step. The fact stays due as it stood, so it is never lost, and the next pass meets it again; that pass comes at a step in any space, at the next due time or within ten seconds, never at once for what was held.

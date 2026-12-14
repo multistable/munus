@@ -191,6 +191,10 @@ fn send_leaf() -> Declared {
             "turn".to_owned(),
             json!({ "description": "`none`, for a message sent under no turn.", "enum": ["none"] }),
         ),
+        (
+            "wake".to_owned(),
+            json!({ "description": "Asks for a wake at the seat, which the receipt says was granted, folded or deferred.", "type": "boolean" }),
+        ),
         option(
             "as",
             "What the act is made as, where not the session's seat: another seat, or `owner`.",
@@ -205,7 +209,11 @@ fn send_leaf() -> Declared {
         positional: "to",
         options: options.into_iter().collect(),
         required: &["text"],
-        examples: vec![line(""), line(" --deadline 7200 --turn none")],
+        examples: vec![
+            line(""),
+            line(" --deadline 7200 --turn none"),
+            line(" --wake"),
+        ],
         refusing: vec![
             (
                 Reason::Unsure,
@@ -218,7 +226,7 @@ fn send_leaf() -> Declared {
             (Reason::MissingOption, "munus send agent/bo".to_owned()),
             (Reason::InvalidValue, line(" --turn open")),
             (Reason::InvalidUsage, line(" --within 60 --deadline 7200")),
-            (Reason::UnknownOption, line(" --wake")),
+            (Reason::UnknownOption, line(" --content status")),
         ],
         relayed: &[
             Reason::Repeat,

@@ -147,23 +147,27 @@ fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
 }
 
 /// A fact answered as due that falls due at no time is a fault of the answers, not a reaction:
-/// a fact of a kind that is never due, and a live hold whose role has neither a lease nor a term.
-/// A closed task is no such fact: it falls due for a wake owed to it (§8.4, rule 7).
+/// a fact of a kind that is never due, a closed task owed no wake, and a live hold whose role has
+/// neither a lease nor a term. A closed task owed a wake is no such fact: it falls due for its
+/// wake alone (§8.4, rule 7).
 ///
 /// Scenario: the pass is decided at 5 on answers that give the revision, the role `agent`, which
-/// has neither a lease nor a term, and, as due, in turn: the role itself; ana's live registration
-/// of `agent/ana`; and `task-1`, which ana sent bo and then canceled (§8.2).
+/// has neither a lease nor a term, and, as due, in turn: the role itself; `task-1`, which ana sent
+/// bo, asking for no wake, and then canceled; ana's live registration of `agent/ana`; and the same
+/// closed task, given a wake granted at 0 and owed, its next call at 5 (§8.2).
 ///
 /// Expected behavior:
-/// - the role's and the registration's decisions are each a fault, in words that say the fact
-///   falls due at no time;
-/// - the closed task's is no fault.
+/// - the decisions on the role, on the closed task owed no wake and on the registration are each
+///   a fault, in words that say the fact falls due at no time;
+/// - the decision on the closed task owed a wake is no fault.
 #[test]
 fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
     use munus_kernel::acts::Canceling;
     use munus_kernel::react::React;
+    use munus_kernel::saying::task;
     use munus_kernel::shape::ask::{Answers, decide, kind};
     use munus_kernel::shape::ledger::{Bookmark, Generation, Revision};
+    use munus_kernel::shape::task::{Granted, Owed, Wake};
     let mut canceled = sent(kept);
     canceled.must(
         "ana",
@@ -173,13 +177,30 @@ fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
     let closed = canceled.task(&one()).cloned().expect("task-1");
     let live = crate::talk::registration("ana", &seat("agent", "ana"), 1);
     let agent = crate::talk::agent();
-    assert!(matches!(closed, Task::Closed(_)), "{closed:?}");
+    let owed = match closed.clone() {
+        Task::Closed(mut ended) => {
+            ended.history.wake = Some(Wake::Granted(Granted {
+                at: Time(0),
+                ends: Time(900),
+                owed: Some(Owed {
+                    calls: 0,
+                    next: Some(Time(5)),
+                }),
+            }));
+            Task::Closed(ended)
+        }
+        found @ (Task::Waiting(_) | Task::Gated(_) | Task::Taken(_) | Task::Working(_)) => {
+            panic!("task-1 is not closed: {found:?}")
+        }
+    };
+    assert_eq!(task::history(&closed).wake, None);
     assert_eq!(munus_kernel::seats::read::due(&agent, &live), None);
 
     let decided: Vec<_> = [
         Fact::Role(agent.clone()),
-        Fact::Hold(Hold::Live(live)),
         Fact::Task(closed),
+        Fact::Hold(Hold::Live(live)),
+        Fact::Task(owed),
     ]
     .into_iter()
     .map(|due| {
@@ -202,5 +223,5 @@ fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
             matches!(decided, Err(fault) if fault.0 == "a fact answered as due that falls due at no time")
         })
         .collect();
-    assert_eq!(faults, [true, true, false], "{decided:?}");
+    assert_eq!(faults, [true, true, true, false], "{decided:?}");
 }
