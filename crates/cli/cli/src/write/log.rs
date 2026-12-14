@@ -155,7 +155,9 @@ impl Logs for Log {
                 self.opened(|queue| queue.stopped(line))?;
                 self.awaited(|state| state.stopped.take(), Err(Error::Unread))
             }
-            Event::CourierFailed(_)
+            Event::CharterApplied(_)
+            | Event::CharterExtra(_)
+            | Event::CourierFailed(_)
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
             | Event::BellRefused(_)

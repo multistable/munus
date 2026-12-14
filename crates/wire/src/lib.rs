@@ -173,6 +173,18 @@ pub const ACT_FORMS: &str = include_str!("../fixtures/act/forms.json");
 /// ```
 pub const BODY_BOUND: usize = 1_048_576;
 
+/// How the id of a `rule` that a server's charter makes begins: the wire reads no act whose id
+/// begins so, so that only the server's start makes one, and the plane can trust the mark.
+///
+/// # Examples
+///
+/// ```
+/// let line = r#"{"id":"charter:a","act":"attend","as":"owner","declared":[]}"#;
+/// assert!(serde_json::from_str::<munus_wire::Act>(line).is_err());
+/// assert_eq!(munus_wire::CHARTER, "charter:");
+/// ```
+pub const CHARTER: &str = "charter:";
+
 /// The committed JSON Schema of an entry of the ledger, version 2, as its file holds it.
 ///
 /// Version 2 put a principal's author under the one key `party`, beside the

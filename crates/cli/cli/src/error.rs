@@ -13,8 +13,10 @@ use std::fmt;
 
 use wire::Refusal;
 
+mod charter;
 mod database;
 
+pub use charter::Uncharted;
 pub use database::Database;
 
 /// What stopped the program before it had an output to print.
@@ -58,6 +60,8 @@ pub enum Error {
     /// A store on Postgres refused a start or a migration, for what the store found in its
     /// database, which the message says in the store's words.
     Database(Database),
+    /// A role of the start's `charter.roles` could not be made to stand, as the message says.
+    Charter(Uncharted),
     /// The identity seam's adapter that the start names could not be made: the adapter's words,
     /// which name the issuer and why. The settings' check refuses every issuer that the adapter
     /// would, so what is left is a fault, as a client that could not be made.
@@ -248,6 +252,7 @@ impl fmt::Display for Error {
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Database(why) => write!(formatter, "{why}"),
+            Self::Charter(why) => write!(formatter, "{why}"),
             Self::Unmigrated => formatter.write_str(
                 "a store on Postgres was to be migrated in a world that holds no composition of the program's to migrate it",
             ),
@@ -312,6 +317,7 @@ impl Error {
                 Some(Refusal::store_unopened())
             }
             Self::Database(why) => why.refusal(),
+            Self::Charter(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
             | Self::Unidentified(_)
             | Self::Unmigrated

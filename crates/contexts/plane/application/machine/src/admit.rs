@@ -8,6 +8,15 @@
 //! rests on are the ones read. A read, an advance of the anchor or a commit that finds them moved
 //! decides again, from the time.
 //!
+//! One refusal is taken from the host's settings, not the plane's: a `rule` of a role the
+//! settings declare, which the plane would admit, is answered `chartered` (`Machine::chartering`),
+//! after a retry is answered and before anything is written or counted, but under an id beginning
+//! `charter:`, which the wire reads from no client and the host's start makes. The settings are
+//! those roles' one writer while every server on the store runs them, and only here, where
+//! admission is sequenced, does the refusal come after the id, so that a retry stays a read (§9,
+//! clause 3), and after the kernel's own refusals, so that a principal with no power is told the
+//! plane's refusal and learns nothing of the charter (§8.1).
+//!
 //! The answer is given only once the store answers the commit, which it does only once the step
 //! is durable (§8.1, step 6); a store with no failover gives no more than that.
 
@@ -15,14 +24,16 @@ pub(crate) mod step;
 #[cfg(test)]
 mod tests;
 
-use kernel::acts::Made;
+use kernel::acts::rule::Rule;
+use kernel::acts::{Made, Stated};
 use kernel::admit::Admit;
 use kernel::shape::ask::Verdict;
+use kernel::shape::ledger::Name;
 use kernel::shape::parties::{Attributes, Principal};
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
-use crate::machine::{Admission, Failed, Machine};
+use crate::machine::{Admission, CHARTER, Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Admits the act `made`, made by `acting`, for which the identity seam asserts nothing,
@@ -116,6 +127,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 verdict: Box::new(verdict),
             });
         }
+        if let (Ok(_), Some(role)) = (&verdict.act, chartered(&self.charter, made)) {
+            return Ok(Admission::Chartered { role });
+        }
         let at = if verdict.entries().next().is_some() {
             let step = self.step(&verdict, asking, known, content).await?;
             Some(self.landing(asking, step).await?)
@@ -142,4 +156,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
         }
     }
+}
+
+/// Returns the role that `made` declares, where it is a `rule` of one of `charter`, the roles the
+/// host's settings declare, under an id the host's charter did not make (`charter:`).
+fn chartered(charter: &[Name], made: &Made) -> Option<Name> {
+    let Stated::Rule(Rule::Role { name, .. }) = &made.stated else {
+        return None;
+    };
+    (charter.contains(name) && !made.id.0.starts_with(CHARTER)).then(|| name.clone())
 }

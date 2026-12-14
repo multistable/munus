@@ -102,6 +102,15 @@ org = {{ . | toJson }}
 [doors]
 allow = {{ .Values.doors.allow | toJson }}
 token = {{ printf "%s/token" (include "munus.doors" .) | toJson }}
+{{- range .Values.charter.roles }}
+
+[[charter.roles]]
+name = {{ .name | toJson }}
+match = {{ .match | toJson }}
+lease = {{ .lease | toJson }}
+scope = {{ .scope | toJson }}
+eligible = {{ .eligible | toJson }}
+{{- end }}
 {{ end -}}
 
 {{- /* What the server's pod and the migration's both mount: the settings,

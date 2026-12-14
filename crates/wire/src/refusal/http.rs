@@ -202,6 +202,24 @@ impl Refusal {
         Self::new(Reason::Unavailable, &[])
     }
 
+    /// Returns the refusal of a `rule` that names a role the server's settings declare, in
+    /// `charter.roles`, which alone change it; it declares `role`, the role, as the act named it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::chartered(&Text::new("agent")?);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["role"], "agent");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn chartered(role: &Text) -> Self {
+        Self::new(Reason::Chartered, &[role])
+    }
+
     /// Returns the refusal of a wait that the server did not hold, as it holds as many waits as it
     /// takes; it declares no key, and the answer's `Retry-After` gives a pause.
     ///

@@ -123,6 +123,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
         Reason::Undeclared => charter::UNDECLARED_FIX,
         Reason::NoPower => charter::NO_POWER_FIX,
+        Reason::Chartered => charter::CHARTERED_FIX,
         Reason::SettingsRefused => {
             "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
         }
@@ -135,6 +136,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::SchemaLocked => start::SCHEMA_LOCKED_FIX,
         Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
         Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
+        Reason::CharterRefused => start::CHARTER_REFUSED_FIX,
         Reason::Rate => guards::RATE_FIX,
         Reason::Burst => guards::BURST_FIX,
         Reason::Hops => guards::HOPS_FIX,

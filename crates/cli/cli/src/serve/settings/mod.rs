@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The settings of `munus serve`: how the process runs, never what a space holds, which is its
-//! charter's. Each setting is a row of one table ([`SETTINGS`]).
+//! The settings of `munus serve`: how the process runs, never what a space holds, which its store
+//! keeps; but for the roles the owner declares through them ([`Charter`]), each applied at a start
+//! as a `rule` in the ledger. Each setting is a row of one table ([`SETTINGS`]).
 //!
 //! A start reads them in layers, each over the one before ([`Settings::layered`]):
 //! 1. each setting's default;
@@ -17,9 +18,11 @@
 //! `munus serve`, `munus config check` and `munus config show` read through the same layers, and
 //! the first two check through the same check, so none takes what another refuses.
 
+mod charter;
 mod file;
 mod issuers;
 mod kind;
+mod once;
 mod postgres;
 pub mod schema;
 mod table;
@@ -33,6 +36,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Refusal, Text};
 
+pub use charter::{Charter, Eligible, Role};
 pub use issuers::Issuer;
 pub use table::{
     CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
@@ -297,6 +301,13 @@ impl Settings {
             return Vec::new();
         };
         issuers.iter().filter_map(Issuer::read).collect()
+    }
+
+    /// Returns the roles that `charter.roles` declares, in the order of their names; none where it
+    /// names none.
+    #[must_use]
+    pub fn charter(&self) -> Charter {
+        Charter::read(self.value("charter.roles"))
     }
 
     /// Returns how many seconds a server stopped by `SIGTERM` serves on: `listen.drain`, `0`
