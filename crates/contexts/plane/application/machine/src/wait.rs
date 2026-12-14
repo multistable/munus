@@ -304,6 +304,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
+// jscpd:ignore-start: the closed sum of what a reader sees, matched in full as the workspace asks;
+// the replayer's spelling of a set's head matches the same cases for its own sake
 /// Returns whether what the projection showed has ended: a task closed, or a set closed.
 fn ended(seen: &Seen) -> bool {
     match seen {
@@ -317,9 +319,11 @@ fn ended(seen: &Seen) -> bool {
         | Seen::Budget(_)
         | Seen::Turn { .. }
         | Seen::Gated(_)
-        | Seen::Door { .. } => false,
+        | Seen::Door { .. }
+        | Seen::Wakes(_) => false,
     }
 }
+// jscpd:ignore-end
 
 /// The fault of a read of `what` that showed `seen`, of another kind.
 fn unlike(what: &Thing, seen: &Seen) -> Halt {

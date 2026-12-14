@@ -296,7 +296,8 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
         | Shown::Turn { .. }
         | Shown::Gated(_)
         | Shown::Set(_)
-        | Shown::Door { .. }) => {
+        | Shown::Door { .. }
+        | Shown::Wakes(_)) => {
             return Err(Failed::Fault(format!(
                 "a read the wire names showed {other:?}"
             )));

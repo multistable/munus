@@ -44,6 +44,7 @@ pub(crate) mod opens;
 mod pass;
 pub(crate) mod sight;
 mod under;
+pub(crate) mod wake;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
 /// as, in the capacity it names, the roles of that seat and of each address, the rules that may
@@ -106,6 +107,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
             doors::reads(to, holders, round);
         }
     }
+    wake::reads(send, rules, principal, now, round);
 }
 
 /// Returns the addresses whose own reads a send names in its first half: its one seat, or each
@@ -180,10 +182,10 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// refuses a message said again to an address while the first is unattended there, a message
 /// counting once whatever its copies, and the caps on open tasks gate a task or refuse the send
 /// whole (§6.7); what its budget draws, for every task, from the nearest budget at or above its
-/// parent (§1.5); and no wake owed at any address (§8.4, rule 7). Each of its tasks is stamped with
-/// its depth and its nearest budgets, and each that a cap gates waits there. Admitted in the
-/// capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about a fact
-/// is first decided by `joined`, and goes on here only where it opens a task of its own.
+/// parent (§1.5); and the wake it owes its address, decided (§8.4, rule 7). Each of its tasks is
+/// stamped with its depth and its nearest budgets, and each that a cap gates waits there. Admitted
+/// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about
+/// a fact is first decided by `joined`, and goes on here only where it opens a task of its own.
 ///
 /// # Errors
 ///
@@ -272,7 +274,6 @@ fn decided(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     let seat = acting.seat();
     if let Some(refusal) = undeclared(send, round)? {
         return Ok(refusal);
@@ -306,21 +307,9 @@ fn decided(
         Ok(drawn) => drawn,
         Err(refusal) => return Ok(refusal),
     };
+    let owing = wake::owing(send, round)?;
     if let Some(waits) = gate::waits(rules).map_err(Stop::NotBuilt)? {
-        let to = match &send.to {
-            Addressed::Seat(to) => to,
-            Addressed::Selection(_) => {
-                return not_built(
-                    "a gated send to a selection, whose pass opens a task at each seat",
-                );
-            }
-        };
-        if send.about.is_some() {
-            return not_built("a gated send about a fact, whose pass opens a task about it");
-        }
-        if send.copies != 1 {
-            return not_built("a gated send of several copies, whose pass opens a task for each");
-        }
+        let to = gated::one(send)?;
         let author = acting.author(&lent);
         let gating = gated::Gating {
             to,
@@ -329,6 +318,7 @@ fn decided(
             parent,
             given,
             drawn,
+            arrivals: wake::arrivals(&owing),
         };
         let at = fallen.after(*round.need::<kind::Revision>(())?);
         let mut verdict = gated::admitted_gated(made, send, gating, (at, now), round)?;
@@ -344,7 +334,17 @@ fn decided(
     let mut verdict = doors::handed(verdict, &served, now);
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
-    Ok(verdict)
+    let first = (served.iter())
+        .any(|(at, _)| Some(at) == owing.to())
+        .then_some(now);
+    wake::decided(
+        verdict,
+        owing,
+        first,
+        (rules, counting.principal),
+        now,
+        round,
+    )
 }
 
 /// Returns the refusal of a send, said as `counting`, under `parent` by the guards in force among

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A registration's door and card (§3.4, §8.4): the two signals that open a door and describe
 //! what runs at it, which change no fact and take no revision; and the door's own clauses, its
-//! wait, the hands it may have outstanding and when a key is tried again (rules 2, 4 and 9).
+//! wait, the hands it may have outstanding, when a key is tried again and when a wake is called
+//! again (rules 2, 4, 7 and 9).
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -12,7 +13,7 @@ use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat};
-use crate::shape::task::Task;
+use crate::shape::task::{Granted, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
@@ -26,6 +27,13 @@ pub const RETRY: Time = Time(60);
 
 /// The longest a key waits between two attempts (§8.4, rule 9).
 pub const LONGEST: Time = Time(3600);
+
+/// When a wake that waits for a door and was never called falls due by its own clock: the last
+/// time a store keeps, 2^63 − 1 seconds, which never comes. It is a time all the same, so that a
+/// door opened over its address brings it forward, as it brings forward a task waiting there (rule
+/// 2), whatever the task's position, a closed task's included: so the wake is called at least once
+/// (§8.4, rule 7).
+pub const AWAITED: Time = Time(9_223_372_036_854_775_807);
 
 /// The line on how long a task taken at a door stays unfetched before the plane takes it back
 /// (§4.4, §6.7; §8.2, step 9).
@@ -74,6 +82,16 @@ pub struct Replying {
     pub task: Id,
     /// The reply, where it is one.
     pub answer: Option<Reply>,
+}
+
+/// A door's `ok` to a wake (§8.4, rule 7): the door, by its registration, and the task the wake
+/// named; the runtime will take a turn. Any other answer is no answer, and decides nothing.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Woke {
+    /// The door's registration.
+    pub door: Id,
+    /// The task the wake named.
+    pub task: Id,
 }
 
 /// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
@@ -160,16 +178,33 @@ pub fn next(last: Option<&Ended>) -> Next {
     match last.reply {
         Some(Reply::Gone) => Next::Never,
         Some(Reply::Taken | Reply::Refused) => Next::First,
-        None => {
-            let doubled = 1_u64
-                .checked_shl(last.attempt.saturating_sub(1))
-                .map_or(LONGEST.0, |times| RETRY.0.saturating_mul(times));
-            Next::Again {
-                n: last.attempt.saturating_add(1),
-                at: Time(last.ended.0.saturating_add(doubled.min(LONGEST.0))),
-            }
-        }
+        None => Next::Again {
+            n: last.attempt.saturating_add(1),
+            at: Time(last.ended.0.saturating_add(backoff(last.attempt).0)),
+        },
     }
+}
+
+/// Returns how long after attempt `attempt` went unanswered the next is made (rule 9): a minute,
+/// doubling with each attempt, to an hour.
+#[must_use]
+pub fn backoff(attempt: u32) -> Time {
+    let doubled = 1_u64
+        .checked_shl(attempt.saturating_sub(1))
+        .map_or(LONGEST.0, |times| RETRY.0.saturating_mul(times));
+    Time(doubled.min(LONGEST.0))
+}
+
+/// Returns when a wake called at `door` at `now`, as call `calls`, is called again where no `ok`
+/// came (§8.4, rules 7 and 9): once the door's wait has run out, and the schedule's wait after
+/// it.
+#[must_use]
+pub fn recalled(door: &Door, calls: u32, now: Time) -> Time {
+    Time(
+        now.0
+            .saturating_add(door.wait.0)
+            .saturating_add(backoff(calls).0),
+    )
 }
 
 /// Returns when a door's `hands` next fall due: the earliest time by which a reply to one of them
@@ -307,6 +342,40 @@ pub fn first<'a>(
             id.clone(),
         )
     })
+}
+
+/// Returns each of `facts` that is a task at a seat `region` covers to which a wake is owed,
+/// whatever its position, in the order owed: of their grants, and of their ids among grants at one
+/// time (§8.4, rule 7).
+#[must_use]
+pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<Task> {
+    let mut owed: Vec<(Time, Task)> = facts
+        .filter_map(task::of)
+        .filter(|found| covers(region, task::to(found)))
+        .filter_map(|found| owes(found).map(|granted| (granted.at, found.clone())))
+        .collect();
+    owed.sort_by(|(at, found), (other, then)| (at, task::id(found)).cmp(&(other, task::id(then))));
+    owed.into_iter().map(|(_, found)| found).collect()
+}
+
+/// Returns the wake owed to `found`, where one is: from its grant until a door answers `ok`, or
+/// its fold ends after a call, whatever becomes of the task meanwhile (§8.4, rule 7).
+#[must_use]
+pub fn owes(found: &Task) -> Option<Granted> {
+    match task::history(found).wake {
+        Some(Wake::Granted(granted)) if granted.owed.is_some() => Some(granted),
+        Some(Wake::Granted(_) | Wake::Folded | Wake::Deferred(_)) | None => None,
+    }
+}
+
+/// Returns whether the wake owed to `found` waits for a door: no door served its address when it
+/// was last to be called, so that its next call has no time until a door opens over it (§8.4, rule
+/// 7).
+#[must_use]
+pub fn awaits(found: &Task) -> bool {
+    owes(found)
+        .and_then(|granted| granted.owed)
+        .is_some_and(|owed| owed.next.is_none())
 }
 
 /// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,

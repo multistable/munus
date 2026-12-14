@@ -2,9 +2,9 @@
 //! The kernel's questions about doors (§8.4), answered from what the machine keeps of them: a
 //! registration's door and card from their signals' values beside the ledger; the hands at its
 //! door and the last hand ended at a key from their rows in the facts' table, at the head the
-//! conversation pins; what waits under a region, and what is gated at the caps of its seats, each
-//! from one read by overlap of regions, which reads back the tasks of that position alone
-//! (`spell::case`);
+//! conversation pins; what waits under a region, what is gated at the caps of its seats, and what
+//! is owed a wake at them, each from one read by overlap of regions, which reads back the tasks of
+//! those positions alone (`spell::case`);
 //! and the doors whose hands ran out by a time from the rows a read by due time finds
 //! (`spell::door`).
 
@@ -107,8 +107,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers the tasks a read by overlap of `region` finds within the seats it covers, as the
-    /// question `asked` keeps them, from one read: each waiting under it, not set aside (§8.4), or
-    /// each gated at a cap of one of those seats (§6.7; §8.2, step 7).
+    /// question `asked` keeps them, from one read: each waiting under it, not set aside (§8.4);
+    /// each gated at a cap of one of those seats (§6.7; §8.2, step 7); or each, whatever its
+    /// position, to which a wake is owed (§8.4, rule 7).
     pub(super) async fn within(
         &self,
         asking: &mut Asking<'_>,
@@ -119,14 +120,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let rows = self.rows(asking, By::Region(region.clone())).await?;
         match asked {
             Within::Under => {
-                let facts = tasks_in(&rows, "Waiting")?;
+                let facts = tasks_in(&rows, |case| case == "Waiting")?;
                 let waiting = kernel::seats::door::under(facts.iter(), region);
                 known.put::<kind::Under>(region.clone(), waiting);
             }
             Within::Capped => {
-                let facts = tasks_in(&rows, "Gated")?;
+                let facts = tasks_in(&rows, |case| case == "Gated")?;
                 let capped = kernel::rules::room::capped(facts.iter(), region);
                 known.put::<kind::Capped>(region.clone(), capped);
+            }
+            Within::Owed => {
+                let facts = tasks_in(&rows, |_| true)?;
+                let owed = kernel::seats::door::owed(facts.iter(), region);
+                known.put::<kind::Owed>(region.clone(), owed);
             }
         }
         Ok(())
@@ -146,17 +152,23 @@ pub(super) enum Within {
     Under,
     /// Those gated at a cap: `Capped`.
     Capped,
+    /// Those owed a wake: `Owed`.
+    Owed,
 }
 
-/// Returns the facts of `rows` that may be tasks in the case `case`, each read back: a row the
-/// spelling names as of another kind, or as a task in another case, is left unread (`spell::case`),
-/// so that a read by overlap of regions reads back none of the holds and tasks it finds beside them.
-fn tasks_in(rows: &[store::Row], case: &str) -> Result<Vec<kernel::shape::ledger::Fact>, Halt> {
+/// Returns the facts of `rows` that may be tasks in a case `kept` keeps, each read back: a row the
+/// spelling names as of another kind, or as a task in a case it does not keep, is left unread
+/// (`spell::case`), so that a read by overlap of regions reads back none of the holds and tasks it
+/// finds beside them.
+fn tasks_in(
+    rows: &[store::Row],
+    kept: fn(&str) -> bool,
+) -> Result<Vec<kernel::shape::ledger::Fact>, Halt> {
     let mut facts = Vec::new();
     for row in rows {
         let bytes = row.written.as_slice();
         if spell::kind(bytes).is_some_and(|kind| kind != "task")
-            || spell::case(bytes).is_some_and(|was| was != case)
+            || spell::case(bytes).is_some_and(|was| !kept(was))
         {
             continue;
         }

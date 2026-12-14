@@ -8,8 +8,7 @@
 //! entry: a change that no answer of a step shows until the task is taken.
 
 use replay::driver::{Built, Driver, Fault, Observation};
-use replay::form::Query;
-use replay::kernel::words;
+use replay::form::{Query, words};
 use serde_json::{Map, Value, json};
 
 /// A seat taken.

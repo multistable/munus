@@ -8,6 +8,7 @@ mod doors;
 mod holds;
 mod stops;
 mod tasks;
+mod wakes;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};

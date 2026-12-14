@@ -29,6 +29,7 @@ pub(crate) mod hops;
 pub(crate) mod messages;
 pub(crate) mod selection;
 mod sight;
+pub(crate) mod wakes;
 
 /// ana's send to bo, under the id `s1`.
 pub fn send() -> munus_kernel::acts::Made {
@@ -48,6 +49,7 @@ pub fn send() -> munus_kernel::acts::Made {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
     )
 }
@@ -136,6 +138,7 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
             Some(Receipt {
                 refers: Referred::One(Id("task-1".to_owned())),
                 outcome: Some(Outcome::Admitted),
+                wake: None,
             })
         )
     );
@@ -199,9 +202,8 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 ///
 /// Scenario: a table of ana's send of `x` to bo, each in the world above with one thing
 /// changed: her agent's role states a lease that presence breaks after a silence, which the
-/// model starts counting when its courier first looks; her registration has a turn open at her
-/// seat; the rules hold, beside repeats, a clause that is none of the grammar's guards; bo's
-/// registration has a door. What varies is that thing.
+/// model starts counting when its courier first looks; and the rules hold, beside repeats, a
+/// clause that is none of the grammar's guards. What varies is that thing.
 ///
 /// Expected behavior:
 /// - each stops as not built, at the check it changed, in the specification's words, and
@@ -258,13 +260,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
             send(),
             "a rule that may match a send",
         ),
-        (
-            with(|world| {
-                world.put::<kind::Card>(Id("bo's hold".to_owned()), Some(card()));
-            }),
-            send(),
-            "a wake, where a registration's card at the address says it may be woken",
-        ),
     ]
 }
 
@@ -314,18 +309,9 @@ fn to_nobody() -> munus_kernel::acts::Made {
         reply_by: None,
         copies: 1,
         set: None,
+        wake: false,
     });
     act
-}
-
-/// A card at bo's registration that says what runs at it may be woken where a send asks.
-fn card() -> munus_kernel::shape::seats::Card {
-    munus_kernel::shape::seats::Card {
-        repeat_safe: false,
-        shared_state: false,
-        wait: None,
-        waking: munus_kernel::shape::seats::Waking::WhenAsked,
-    }
 }
 
 /// A refused send's verdict carries nothing of its own.

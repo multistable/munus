@@ -8,7 +8,8 @@
 //!
 //! What the act answered is read again from its own entry, which names the facts it named and
 //! then those it made, in their order (§1.1), by the function that made the first answer: a send
-//! its message and then its tasks and their set, a take the hold or the task it took. Where the
+//! its message and then its tasks and their set, with the wake its one task keeps (§8.4, rule 7),
+//! a take the hold or the task it took. Where the
 //! entries do not say it, the retry stops as not built: a gated act, which may have passed
 //! since; a message that joined a task, whose entry names the task and not the message; an ask;
 //! and another act under the id of one that answered with no fact, whose refusal would name
@@ -19,7 +20,9 @@ use alloc::vec::Vec;
 use crate::acts::{Asking, Made, Stated, Taking, recorded_under};
 use crate::admit::custody;
 use crate::admit::entry::{refusal, retried};
-use crate::admit::send::opens;
+use crate::admit::send::{opens, wake};
+use crate::saying::send::Addressed;
+use crate::saying::task as read;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Id, Outcome};
@@ -142,11 +145,13 @@ fn refers(own: &Entry) -> Result<Option<Id>, Stop> {
 /// Returns what the act `made` answered its author, read again from `own`, its own entry, by the
 /// function that made its first answer: a send's tasks and their set, the hold a take of a seat
 /// began, the task a take of one took with how the send that opened it was recorded; nothing for
-/// every other act the kernel takes (§13).
+/// every other act the kernel takes (§13). A send of one task to one seat says again the wake its
+/// task keeps, which reads the task.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the task a take names is not known; [`Stop::NotBuilt`] for a message that
+/// [`Stop::Ask`] where the task a take names, or a send's one task, is not known;
+/// [`Stop::NotBuilt`] for a message that
 /// joined a task, or an ask; [`Stop::Fault`] for a take recorded of nothing, or of a task the
 /// plane does not have.
 fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
@@ -160,12 +165,20 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
             if ids.is_empty() {
                 return Err(Stop::NotBuilt(NotBuilt(JOINED)));
             }
-            Ok(Some(opens::receipt(&ids, set.as_ref(), &send.to)))
+            let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
+            if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
+                let found = round.need::<kind::Task>(task.clone())?;
+                receipt.wake = (found.as_ref())
+                    .and_then(|found| read::history(found).wake)
+                    .map(|wake| wake::told(&wake));
+            }
+            Ok(Some(receipt))
         }
         Stated::Take(Taking::Seat(_)) => match own.effects.first() {
             Some(hold) => Ok(Some(Receipt {
                 refers: Referred::One(hold.fact.clone()),
                 outcome: None,
+                wake: None,
             })),
             None => Err(Stop::Fault(Fault("a take of a seat recorded of no hold"))),
         },

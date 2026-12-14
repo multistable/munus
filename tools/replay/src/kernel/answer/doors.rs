@@ -2,8 +2,8 @@
 //! The kernel's questions about doors, answered from the driver's space (§8.4): a registration's
 //! door and card, as their signals left them; the hands at its door and the last hand ended at
 //! each of its keys, as the steps that moved them left them; what waits under a region, and what is
-//! gated at the caps of its seats; and the doors whose hands ran out by a time, which the kernel says
-//! (`ledger::state::run_out`).
+//! gated at the caps of its seats; the tasks at a seat owed a wake; and the doors whose hands ran
+//! out by a time, which the kernel says (`ledger::state::run_out`).
 
 use kernel::ledger;
 use kernel::shape::ask::{Answers, Question, kind};
@@ -25,6 +25,9 @@ pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
         into.put::<kind::Keyed>(key.clone(), state.keyed.get(key).cloned());
     } else if let Question::Under(region) = question {
         into.put::<kind::Under>(region.clone(), under(space, region));
+    } else if let Question::Owed(region) = question {
+        let owed = kernel::seats::door::owed(state.facts.values(), region);
+        into.put::<kind::Owed>(region.clone(), owed);
     } else if let Question::Capped(region) = question {
         let capped = kernel::rules::room::capped(state.facts.values(), region);
         into.put::<kind::Capped>(region.clone(), capped);

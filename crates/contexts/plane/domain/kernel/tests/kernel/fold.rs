@@ -171,6 +171,7 @@ fn opened() -> send::Opened {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         },
         &seat("agent", "bo"),
         Sent {

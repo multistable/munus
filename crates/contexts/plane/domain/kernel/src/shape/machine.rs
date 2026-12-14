@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision};
 use crate::shape::parties::Party;
 use crate::shape::seats::{Holder, Seat};
+use crate::shape::task::Deferral;
 
 /// What admission returns for an act it did not admit: the code, the rule, and the values that
 /// §8.1 asks for where its case has them (§8.1, §13). It makes no entry (§1.1).
@@ -46,6 +47,22 @@ pub struct Receipt {
     /// The outcome recorded with it: that of a send, for what it opened; none for a take, and
     /// none for several copies, which record none apart.
     pub outcome: Option<Outcome>,
+    /// What the plane decided of the wake its send owed, where it owed one (§8.4, rule 7).
+    pub wake: Option<Decision>,
+}
+
+/// What a receipt says of the wake a send owed (§8.4, rule 7; §13): decided at its admission, or,
+/// for a gated send, at its pass, which the task it opens carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Decision {
+    /// To be decided at the gated send's pass.
+    AtThePass,
+    /// Granted.
+    Granted,
+    /// Folded into a wake granted less than a fold before.
+    Folded,
+    /// Deferred, and why.
+    Deferred(Deferral),
 }
 
 /// What a receipt refers to: one fact, or the several a send opened at once, in its order (§4.7,

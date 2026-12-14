@@ -67,7 +67,7 @@ use kernel::shape::rules::{Bound, Clause, Effect, Gate, Layer, Modal, Reads, Rol
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Driver, Fault, Observation};
-use crate::form::Query;
+use crate::form::{Query, words};
 pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::{Handed, Transcript};
 use crate::kernel::reader::reader;
@@ -239,6 +239,12 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
             spell::seat(seat, &self.space.start.space).map(Thing::Seat),
         )
     }
+    fn wakes(&self, wakes: &Value) -> Result<Built<Value>, Fault> {
+        self.seen(
+            "wakes",
+            spell::seat(wakes, &self.space.start.space).map(Thing::Wakes),
+        )
+    }
     fn message(&self, message: &Value) -> Result<Built<Value>, Fault> {
         self.seen("message", id(message).map(Thing::Message))
     }
@@ -351,26 +357,6 @@ pub fn read(state: &impl Abstraction, query: &Query) -> Result<Built<Value>, Fau
         } => state.measure(measure, by, absent),
         Query::Record(record) => state.record(record),
         Query::Message(message) => state.message(message),
-    }
-}
-
-/// A step's input in its own words: `act <act>`, `signal <signal>`, `read <kind>` for a read
-/// that is a step (one that is refused), or what it does.
-#[must_use]
-pub fn words(step: &Map<String, Value>) -> String {
-    let field = |key: &str| step.get(key).and_then(Value::as_str).unwrap_or_default();
-    match field("do") {
-        "act" => format!("act {}", field("act")),
-        "signal" => format!("signal {}", field("signal")),
-        "read" => step
-            .get("read")
-            .cloned()
-            .and_then(|query| Query::try_from(query).ok())
-            .map_or_else(
-                || "read".to_owned(),
-                |query| format!("read {}", query.kind()),
-            ),
-        other => other.to_owned(),
     }
 }
 

@@ -16,10 +16,11 @@
 //! of tasks, in the order of the revisions that made them, each closed so standing in what the
 //! pass moves at doors (`closed`); step 7, the start of tasks gated at a
 //! cap, in the order of their opening, those due and those where a deadline brought room
-//! (`rules::room`), each due one it does not start asleep again (`gated`); and, at doors that ring
-//! a bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
-//! yet: no task is taken at a door that pushes, and no door is woken. A pass with nothing due
-//! records nothing.
+//! (`rules::room`), each due one it does not start asleep again (`gated`); at doors that ring a
+//! bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`); and step 11,
+//! the wakes owed and the folds that ended (`wakes`), a closed task's among them, which falls due
+//! for its wake alone. Step 9 has nothing to do yet: no task is taken at a door that pushes. A pass
+//! with nothing due records nothing.
 //!
 //! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
@@ -37,6 +38,7 @@ mod holds;
 mod tasks;
 mod unfetched;
 mod waiting;
+mod wakes;
 
 pub use doors::HANDS;
 
@@ -67,12 +69,21 @@ impl Decider for React {
             return;
         };
         doors::reads(due, now, round);
+        wakes::reads(due, now, round);
         unfetched::reads(due, round);
         gated::reads(due, space, now, round);
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => holds::reads(live, now, round),
                 Fact::Task(found) if gated::waits(found, now) => {}
+                Fact::Task(Task::Closed(_))
+                | Fact::Hold(Hold::Ended(_))
+                | Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Gated(_)
+                | Fact::Offer(_)
+                | Fact::Set(_)
+                | Fact::Clause(_) => {}
                 Fact::Task(found) => {
                     tasks::reads(found, round);
                     if task::unattended(found) && crate::time::deadline::come(found, now).is_some()
@@ -80,13 +91,6 @@ impl Decider for React {
                         crate::rules::room::reads(task::to(found), now, round);
                     }
                 }
-                Fact::Hold(Hold::Ended(_))
-                | Fact::Role(_)
-                | Fact::Message(_)
-                | Fact::Gated(_)
-                | Fact::Offer(_)
-                | Fact::Set(_)
-                | Fact::Clause(_) => {}
             }
         }
     }
@@ -97,11 +101,12 @@ impl Decider for React {
         let mut held = Vec::new();
         let mut lives = Vec::new();
         let mut owed = Vec::new();
+        let mut closed = Vec::new();
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(crate::shape::task::Task::Closed(_))
-                | Fact::Hold(Hold::Ended(_))
+                Fact::Task(found @ Task::Closed(_)) => closed.push(found.clone()),
+                Fact::Hold(Hold::Ended(_))
                 | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Set(Set::Closed(_))
                 | Fact::Role(_)
@@ -152,6 +157,7 @@ impl Decider for React {
             .map(|(registration, _)| registration.clone())
             .collect();
         let rung = waiting::drained(rung, (&placed, &due), round)?;
+        let rung = wakes::called(rung, (&placed, &started.slept, &closed), round)?;
         let mut reacted = fallen.reacted();
         reacted.due.extend(started.entries);
         (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
@@ -180,8 +186,8 @@ fn same(one: &Fact, other: &Fact) -> bool {
     }
 }
 
-/// The fault of a fact answered as due that falls due at no time: a closed task, an ended hold, a
-/// live hold whose role has neither a lease nor a term, and any fact of a kind that is never due.
+/// The fault of a fact answered as due that falls due at no time: an ended hold, a live hold whose
+/// role has neither a lease nor a term, and any fact of a kind that is never due.
 pub(crate) const fn no_time() -> Stop {
     Stop::Fault(Fault("a fact answered as due that falls due at no time"))
 }

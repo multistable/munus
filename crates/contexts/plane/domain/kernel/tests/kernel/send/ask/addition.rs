@@ -101,6 +101,7 @@ fn an_addition_appends_its_members_to_the_expected_set_and_the_line_counts_over_
         Some(Receipt {
             refers: Referred::One(id("set-1")),
             outcome: None,
+            wake: None,
         })
     );
     assert_eq!(
@@ -252,6 +253,7 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
+        wake: false,
     };
     copies.must("ana", Some(seat("agent", "ana")), Stated::Send(send));
 

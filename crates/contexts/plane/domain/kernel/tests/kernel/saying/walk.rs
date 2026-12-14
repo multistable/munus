@@ -31,6 +31,7 @@ fn about(to: Seat, content: u64, task: Id, reply_by: Option<Time>) -> Stated {
         reply_by,
         copies: 1,
         set: None,
+        wake: false,
     })
 }
 
@@ -101,6 +102,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
         2 => Stated::Take(Taking::Task(task)),
         3 => Stated::Report(Report {

@@ -25,8 +25,8 @@ use crate::shape::turn::{Item, Served};
 /// the plane compares and never reads, the deadline its author stated, the budget it gives each of
 /// its tasks on each meter (§1.5), what it said of its turn and the parent it named, the time its
 /// author stated as its expiry, should it wait at a gate (§5), the fact it is about, a time to
-/// reply by (§4.3), how many copies its address is given, and the line its copies close as a set
-/// by (§4.7).
+/// reply by (§4.3), how many copies its address is given, the line its copies close as a set by
+/// (§4.7), and whether it asks for a wake (§8.4, rule 7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// Whom it is to: one seat, or a selection.
@@ -56,6 +56,8 @@ pub struct Send {
     /// How its copies close together as a set, where it states a line (§4.7); without one, each
     /// copy ends by itself.
     pub set: Option<Closing>,
+    /// Whether it asks for a wake at its address (§8.4, rule 7).
+    pub wake: bool,
 }
 
 /// Whom a send is to (§4.7): one seat, which is one address, or a selection, an explicit list of

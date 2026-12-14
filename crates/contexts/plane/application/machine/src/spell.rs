@@ -19,9 +19,10 @@
 //! ([`cursor`]), which holds a blank as a role's does. A heartbeat's value is the time it came
 //! ([`beat`]), kept under its hold's id.
 //!
-//! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time, and
-//! spelling 3 is spelling 2 with what a task's message said and a door's queue; a store written in
-//! spelling 1 or 2 is still read ([`first`], [`second`]), and nothing writes either.
+//! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time,
+//! spelling 3 is spelling 2 with what a task's message said and a door's queue, and spelling 4 is
+//! spelling 3 with the wake decided for a task; a store written in spelling 1, 2 or 3 is still read
+//! ([`first`], [`second`], [`third`]), and nothing writes any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
@@ -31,6 +32,7 @@ pub mod door;
 pub mod first;
 pub mod second;
 mod spelling;
+pub mod third;
 
 use kernel::saying::{task, turn as turned};
 use kernel::shape::ledger::{Entry, Fact, Id, Name, Time};
@@ -44,9 +46,9 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes. It reads it and the two before it, spelling 2
-/// ([`second`]) and spelling 1 ([`first`]).
-pub const SPELLING: u64 = 3;
+/// The number of the spelling this module writes. It reads it and the three before it, spelling 3
+/// ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
+pub const SPELLING: u64 = 4;
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,6 +162,22 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
 /// An [`Unread`] where the bytes are no fact of a spelled kind in the spelling [`SPELLING`].
 pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
     fact_in(&object(bytes)?)
+}
+
+/// Gives the history of the task `object` holds the field `field`, at none, where it holds none:
+/// how a reader of an earlier spelling reads a field a task's history gained since, which no task
+/// of that spelling had.
+fn gained(object: &mut Map<String, Value>, field: &str) {
+    if let Some(Value::Object(task)) = object.get_mut("task") {
+        for (_, value) in task.iter_mut() {
+            if let Value::Object(fields) = value
+                && let Some(Value::Object(history)) = fields.get_mut("history")
+                && !history.contains_key(field)
+            {
+                history.insert(field.to_owned(), Value::Null);
+            }
+        }
+    }
 }
 
 /// Reads a fact back from the object [`fact`] wrote, once read from its bytes ([`object`]).
@@ -323,15 +341,19 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     };
     match object.get("spelling").and_then(Value::as_u64) {
         Some(SPELLING) if object.len() == 2 => Ok(object),
-        Some(second::SECOND) if object.len() == 2 => Ok(second::upgraded(object)),
-        Some(first::FIRST) if object.len() == 2 => Ok(second::upgraded(first::upgraded(object))),
-        Some(SPELLING | second::SECOND | first::FIRST) => Err(Unread(
+        Some(third::THIRD) if object.len() == 2 => Ok(third::upgraded(object)),
+        Some(second::SECOND) if object.len() == 2 => Ok(third::upgraded(second::upgraded(object))),
+        Some(first::FIRST) if object.len() == 2 => {
+            Ok(third::upgraded(second::upgraded(first::upgraded(object))))
+        }
+        Some(SPELLING | third::THIRD | second::SECOND | first::FIRST) => Err(Unread(
             "a spelling that holds other than one value".to_owned(),
         )),
         Some(other) => Err(Unread(format!(
-            "the spelling {other}, where {}, {} and {SPELLING} are read",
+            "the spelling {other}, where {}, {}, {} and {SPELLING} are read",
             first::FIRST,
-            second::SECOND
+            second::SECOND,
+            third::THIRD
         ))),
         None => Err(Unread("bytes that name no spelling".to_owned())),
     }

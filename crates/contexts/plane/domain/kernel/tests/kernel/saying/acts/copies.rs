@@ -41,6 +41,7 @@ fn two(to: &Seat) -> Stated {
         reply_by: None,
         copies: 2,
         set: None,
+        wake: false,
     })
 }
 
