@@ -4,7 +4,7 @@ name = "munus-cli"
 description = "The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.2"
+version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

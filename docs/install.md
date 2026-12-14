@@ -1,18 +1,18 @@
 # Installing and running munus
 
-The current release is `0.1.0-alpha.2`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
+The current release is `0.1.0-alpha.3`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
 
 ## Install
 
 The program is one binary, `munus`, built for macOS (arm64 and x64) and for Linux (arm64 and x64, linked statically, so one binary runs with glibc and with musl). Windows is not built. Each channel installs the same program ([what a release holds](release.md)):
 
 ```sh
-cargo install munus --version 0.1.0-alpha.2   # crates.io: builds it from source
-uvx munus@0.1.0a2 describe                     # PyPI: runs it once; `uv tool install munus==0.1.0a2` keeps it
-npx @munus/munus@0.1.0-alpha.2 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.2` keeps it
+cargo install munus --version 0.1.0-alpha.3   # crates.io: builds it from source
+uvx munus@0.1.0a3 describe                     # PyPI: runs it once; `uv tool install munus==0.1.0a3` keeps it
+npx @munus/munus@0.1.0-alpha.3 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.3` keeps it
 ```
 
-Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a2`; the program is the same.
+Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a3`; the program is the same.
 
 `npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
 
