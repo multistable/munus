@@ -20,6 +20,7 @@ from pathlib import Path
 from producer.image_cases import image_cases
 from producer.archives import archive, npm_package, tar_gz, write_zip
 from producer.bills import bill_crates, cut, differ, linked_crates, named_crates, steady_bom
+from producer.client_cases import client_cases
 from producer.binaries import meets_tags, stand_in_binary
 from producer.licences import build_licence_problems, build_licences, licences_of, lock_problems, locked
 from producer.registries import answer, image_problem, in_range, npm_can_publish, npm_order
@@ -267,6 +268,7 @@ def self_check(release: Release) -> None:
         )
     )
     results.extend(attestations(release))
+    results.extend(client_cases(release))
     results.extend(image_cases(release))
     results.extend(loading())
     for what, passed in results:

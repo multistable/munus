@@ -146,15 +146,23 @@ def wheel_problems(path: Path, release: Release, platform: dict, binary: bytes |
     return problems
 
 
-def check_wheels(release: Release, files: list[Path]) -> None:
-    """Checks each wheel against the one list (`wheel_problems`), by the
-    platform its name gives; exits non-zero on any problem."""
+def check_wheels(release: Release, files: list[Path], others: dict | None = None) -> None:
+    """Checks each file PyPI receives against its one list, by its name: a
+    platform's wheel against `wheel_problems`, for the platform its name
+    gives, and each file `others` names against its own check (the client's
+    wheel and source distribution); exits non-zero on any problem."""
     by_name = {release.wheel_name(platform): platform for platform in release.platforms}
+    others = others or {}
     failed = False
     for file in files:
         platform = by_name.get(file.name)
-        problems = wheel_problems(file, release, platform) if platform else [f"no platform of `{RELEASE.name}` names it"]
+        if platform:
+            problems, held = wheel_problems(file, release, platform), "holds the release's files and no other, at tags PyPI accepts"
+        elif file.name in others:
+            problems, held = others[file.name](file, release), "holds the client's files and no other"
+        else:
+            problems, held = [f"no platform of `{RELEASE.name}` names it, nor is it the client's"], ""
         failed = failed or bool(problems)
-        print(f"{file}: " + ("; ".join(problems) if problems else "holds the release's files and no other, at tags PyPI accepts"))
+        print(f"{file}: " + ("; ".join(problems) if problems else held))
     if failed:
         sys.exit(1)

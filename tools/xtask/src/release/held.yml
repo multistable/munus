@@ -221,6 +221,13 @@
         {
           "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
           "with": {
+            "name": "client",
+            "path": "artefacts"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
             "name": "chooser",
             "path": "artefacts"
           }
@@ -519,9 +526,16 @@
           }
         },
         {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "client",
+            "path": "client"
+          }
+        },
+        {
           "id": "left",
-          "name": "Keep the wheels that PyPI does not hold",
-          "run": "mkdir wheels\npython3 -I packaging/published.py pypi artefacts > left.txt\nwhile read -r wheel; do mv \"$wheel\" wheels/; done < left.txt\nls -l wheels\nif [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi\ncount=$(wc -l < left.txt | tr -d ' ')\necho \"count=$count\" >> \"$GITHUB_OUTPUT\"\n"
+          "name": "Keep the wheels and the client's source distribution that PyPI does not hold, and check each against its list",
+          "run": "mkdir dists\npython3 -I packaging/published.py pypi artefacts/*.whl client/*.whl client/*.tar.gz > left.txt\nwhile read -r file; do mv \"$file\" dists/; done < left.txt\nls -l dists\nif [ -s left.txt ]; then python3 -I packaging/package.py check-wheel dists/*; fi\ncount=$(wc -l < left.txt | tr -d ' ')\necho \"count=$count\" >> \"$GITHUB_OUTPUT\"\n"
         },
         {
           "env": {
@@ -529,7 +543,7 @@
             "EXPIRES": "${{ inputs.expires }}"
           },
           "name": "Check the signed approval, and what this job uploads against the signed sums",
-          "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n"
+          "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload dists/*.whl dists/*.tar.gz\n"
         },
         {
           "env": {
@@ -543,7 +557,7 @@
           "if": "${{ steps.left.outputs.count != '0' }}",
           "uses": "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
           "with": {
-            "packages-dir": "wheels/"
+            "packages-dir": "dists/"
           }
         }
       ],
@@ -703,8 +717,15 @@
           "run": "gh release verify \"$TAG\"\nfor archive in artefacts/*.tar.gz; do\n  gh attestation verify \"$archive\" --repo \"$GITHUB_REPOSITORY\" --signer-workflow \"$WORKFLOW\" --source-ref refs/heads/main\ndone\n"
         },
         {
-          "name": "Each wheel's attestation on PyPI",
-          "run": "pin=$(python3 -I packaging/package.py pin pypi-attestations)\nfor wheel in artefacts/*.whl; do\n  uvx --from \"pypi-attestations==$pin\" pypi-attestations verify pypi --repository \"$REPOSITORY\" \"pypi:$(basename \"$wheel\")\"\ndone\n"
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "client",
+            "path": "client"
+          }
+        },
+        {
+          "name": "The attestation on PyPI of each wheel and of the client's source distribution",
+          "run": "pin=$(python3 -I packaging/package.py pin pypi-attestations)\nfor file in artefacts/*.whl client/*.whl client/*.tar.gz; do\n  uvx --from \"pypi-attestations==$pin\" pypi-attestations verify pypi --repository \"$REPOSITORY\" \"pypi:$(basename \"$file\")\"\ndone\n"
         },
         {
           "name": "The npm packages' signatures and provenance, as installed",

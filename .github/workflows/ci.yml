@@ -577,7 +577,7 @@ jobs:
     if: ${{ contains(needs.plan.outputs.due, 'kept') }}
     runs-on: ubuntu-24.04
     # A build of the workspace's tests from the cache, one of what the change
-    # moves, and each model's environment at each side.
+    # moves, and each model's and client's environment at each side.
     timeout-minutes: 30
     permissions:
       contents: read
@@ -647,10 +647,10 @@ jobs:
         run: |
           git checkout --quiet --detach "$BASE"
           lists="$RUNNER_TEMP/lists/base"
-          mkdir -p "$lists/models"
+          mkdir -p "$lists/models" "$lists/sdk"
           git rev-parse HEAD > "$lists/commit"
           env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --locked --config 'env.SNAPSHOTS=""' > "$lists/nextest.json"
-          for project in models/*/pyproject.toml; do
+          for project in models/*/pyproject.toml sdk/*/pyproject.toml; do
             model=$(dirname "$project")
             (cd "$model" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv/${model//\//-}" HYPOTHESIS_STORAGE_DIRECTORY="$RUNNER_TEMP/hypothesis/${model//\//-}" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > "$lists/$model.txt"
           done
@@ -661,10 +661,10 @@ jobs:
         run: |
           git checkout --quiet --detach "$CHANGE"
           lists="$RUNNER_TEMP/lists/change"
-          mkdir -p "$lists/models"
+          mkdir -p "$lists/models" "$lists/sdk"
           git rev-parse HEAD > "$lists/commit"
           env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --locked --config 'env.SNAPSHOTS=""' > "$lists/nextest.json"
-          for project in models/*/pyproject.toml; do
+          for project in models/*/pyproject.toml sdk/*/pyproject.toml; do
             model=$(dirname "$project")
             (cd "$model" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv/${model//\//-}" HYPOTHESIS_STORAGE_DIRECTORY="$RUNNER_TEMP/hypothesis/${model//\//-}" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > "$lists/$model.txt"
           done
