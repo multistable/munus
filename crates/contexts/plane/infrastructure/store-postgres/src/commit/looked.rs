@@ -3,7 +3,7 @@
 //! the move and so after any wait on it.
 //!
 //! Before it reads the signals it rests on, a step takes the lock keyed by each fact they name
-//! (`beside::LOCKED`), which a keep over a value of one of them takes too, and holds it until it
+//! ([`LOCKED`]), which a keep over a value of one of them takes too, and holds it until it
 //! commits: the keep then reads the fact as the step left it, and the step reads the value as the
 //! keep left it, whichever came first, where a value read as none holds no row to wait on.
 //!
@@ -21,9 +21,9 @@ use store::{Era, Error, Step};
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Row};
 
+use super::LOCKED;
 use super::turned::{Key, Keys};
 use crate::Postgres;
-use crate::beside::LOCKED;
 use crate::fault::{column, fault};
 use crate::flight::{all, fixed, typed};
 

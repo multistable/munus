@@ -30,9 +30,9 @@ use tokio_postgres::Row;
 use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
-use crate::commit::BEGIN;
+use crate::commit::{BEGIN, LOCKED};
 use crate::fault::{column, fault};
-use crate::flight::{Open, Parameters, all, fixed, typed};
+use crate::flight::{Open, all, fixed, typed};
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
 pub(crate) const KEEP: &str = "WITH kept AS (
@@ -79,17 +79,6 @@ const KEEP_FIRST: &str = "WITH kept AS (
         SELECT $1, $2, $3, $4, $5, $6 WHERE {UNMOVED}
         ON CONFLICT DO NOTHING RETURNING 1
     ), {MOVED}";
-
-/// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
-/// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,
-/// each taken once and in the order of the keys, so that two writers that take several never wait
-/// on each other in turn. A key, not a row, so that a fact no row holds yet, or a value none
-/// stands for, is held as well.
-pub(crate) const LOCKED: &str = "SELECT pg_advisory_xact_lock(key) FROM (
-        SELECT DISTINCT hashtextextended('munus fact ' || $1 || ' ' || encode($2, 'hex') || ' '
-            || encode(about, 'hex'), 0) AS key
-        FROM unnest($3::bytea[]) AS about
-    ) AS keys ORDER BY key";
 
 /// A signal's last value.
 const SIGNAL: &str = "SELECT at, value, due FROM {s}.signal
@@ -288,20 +277,6 @@ fn named(space: &Space, signal: Signal, about: &Id) -> [Vec<u8>; 3] {
 }
 
 impl Postgres {
-    /// Returns the parameters of [`LOCKED`] for the facts `abouts` names in the space `space` holds,
-    /// in its kept form.
-    pub(crate) fn locking<'a>(
-        &'a self,
-        space: &'a (dyn ToSql + Sync),
-        abouts: &'a Vec<Vec<u8>>,
-    ) -> Parameters<'a> {
-        vec![
-            (self.schema(), Type::TEXT),
-            (space, Type::BYTEA),
-            (abouts, Type::BYTEA_ARRAY),
-        ]
-    }
-
     /// Runs one statement of the template given, which commits alone.
     async fn statement(
         &self,

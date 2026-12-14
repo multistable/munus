@@ -10,12 +10,12 @@
 //! writer on the same head waits on its row, finds no row to update once the first commits, and is
 //! told the head moved; no lock of the session is taken. Then, each statement after the move and so
 //! after any wait on it: the era, with the head as it stands and the time of the entry the step
-//! follows; the lock keyed by each fact whose signal the step rests on, of the transaction's, which
-//! a keep over a value of that fact takes too (`beside`); each signal the step rests on, by its
-//! time or by its value, `FOR SHARE`, so that no keep changes it before the commit ends; each turn
-//! the step writes, held so that no pull moves it before the commit ends; whether an author already
-//! holds the id of an act the step opens, its first entry under that author and id; and, where the
-//! step makes a fact, whether one is under an id that already names a fact.
+//! follows; the lock keyed by each fact whose signal the step rests on, of the transaction's
+//! ([`LOCKED`]), which a keep over a value of that fact takes too (`beside`); each signal the step
+//! rests on, by its time or by its value, `FOR SHARE`, so that no keep changes it before the commit
+//! ends; each turn the step writes, held so that no pull moves it before the commit ends; whether
+//! an author already holds the id of an act the step opens, its first entry under that author and
+//! id; and, where the step makes a fact, whether one is under an id that already names a fact.
 //!
 //! The checks are then made in the port's order on what the flight read: the era, the head, each
 //! signal by its time and then by its value, every changed one named in the step's order, each
@@ -36,12 +36,13 @@ use store::kept::form::{self, Head, bounded};
 use store::kept::keys;
 use store::{Commit, Error, Moved, Recorded, Step};
 use tokio_postgres::Client;
+use tokio_postgres::types::{ToSql, Type};
 
 use self::looked::{Looked, looked};
 use self::turned::Key;
 use crate::Postgres;
 use crate::fault::fault;
-use crate::flight::Open;
+use crate::flight::{Open, Parameters};
 
 mod carried;
 mod looked;
@@ -52,6 +53,17 @@ mod written;
 /// no value in it. A restore and an import open theirs so too.
 pub(crate) const BEGIN: &str =
     "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '10s'";
+
+/// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
+/// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,
+/// each taken once and in the order of the keys, so that two writers that take several never wait
+/// on each other in turn. A key, not a row, so that a fact no row holds yet, or a value none
+/// stands for, is held as well.
+pub(crate) const LOCKED: &str = "SELECT pg_advisory_xact_lock(key) FROM (
+        SELECT DISTINCT hashtextextended('munus fact ' || $1 || ' ' || encode($2, 'hex') || ' '
+            || encode(about, 'hex'), 0) AS key
+        FROM unnest($3::bytea[]) AS about
+    ) AS keys ORDER BY key";
 
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects, each signal it rests on unchanged, by its time or by its value, and each turn it
@@ -94,6 +106,22 @@ pub(crate) async fn committed(
             rolled_back(&client, &mut open).await?;
             Err(error)
         }
+    }
+}
+
+impl Postgres {
+    /// Returns the parameters of [`LOCKED`] for the facts `abouts` names in the space `space` holds,
+    /// in its kept form.
+    pub(crate) fn locking<'a>(
+        &'a self,
+        space: &'a (dyn ToSql + Sync),
+        abouts: &'a Vec<Vec<u8>>,
+    ) -> Parameters<'a> {
+        vec![
+            (self.schema(), Type::TEXT),
+            (space, Type::BYTEA),
+            (abouts, Type::BYTEA_ARRAY),
+        ]
     }
 }
 
