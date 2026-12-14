@@ -20,8 +20,10 @@ duty is met once each is answered or given up, and once the turn has ended.
 
 **The end** (`Turn.end`): it meets the duty; where the duty's pulls list a task the turn holds that
 its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
-shown, for the caller to handle before it ends the turn again. Otherwise it reports the cursor
-through the last task shown, where one was, so that the `attend` ends nothing unseen, then attends.
+shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
+the turn until it is handed back, so an `end` that raises on a later pull loses none of it, and
+the next `end` hands it back. Otherwise it reports the cursor through the last task shown, where
+one was, so that the `attend` ends nothing unseen, then attends.
 A turn past its line, an hour from its first pull, is told to the caller as `TurnEnded`, whether
 the duty found work or not.
 
@@ -61,6 +63,8 @@ class Turn:
         self.shown: list[str] = []
         #: Each task the turn saw end, or gave back, by its own act.
         self.left: set[str] = set()
+        #: What the duty's pulls listed and `end` has not yet handed back, in the order listed.
+        self.listed: list[Shown] = []
         #: Whether the turn has ended, by `attend` or at its line.
         self.ended = False
 
@@ -134,8 +138,9 @@ class Turn:
         line."""
         if self.ended:
             return []
-        listed = self.duty()
-        unseen = [shown for shown in listed if shown["task"] not in self.shown]
+        self.duty()
+        unseen = [shown for shown in self.listed if shown["task"] not in self.shown]
+        self.listed = []
         if unseen:
             joined(self.shown, [shown["task"] for shown in unseen])
             return unseen
@@ -152,15 +157,15 @@ class Turn:
         self.ended = True
         return []
 
-    def duty(self) -> list[Shown]:
-        """Meets the duty before `attend`: answers what its pulls listed, each task once; nothing
-        once the turn has ended, which its `attend` then tells."""
-        listed: list[Shown] = []
+    def duty(self) -> None:
+        """Meets the duty before `attend`, keeping what its pulls list on the turn, each task once,
+        until `end` hands it back: so a pull that raises loses nothing an earlier one listed. Once
+        the turn has ended it keeps nothing, and its `attend` tells."""
         alone = False
         while True:
             due = [task for task in self.owed if task not in self.left]
             if not due:
-                return listed
+                return
             named = due[:1] if alone else due
             try:
                 kept = self.client.pull(self.seat, self.name, named)
@@ -170,11 +175,12 @@ class Turn:
                 alone = True
                 continue
             except TurnEnded:
-                return []
+                self.listed = []
+                return
             self.owed = [task for task in self.owed if task not in named]
             for shown in kept["shown"]:
-                if all(shown["task"] != seen["task"] for seen in listed):
-                    listed.append(shown)
+                if all(shown["task"] != seen["task"] for seen in self.listed):
+                    self.listed.append(shown)
 
 
 def joined(into: list[str], tasks: list[str]) -> None:

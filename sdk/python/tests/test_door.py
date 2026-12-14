@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import time
 import uuid
 
 import pytest
@@ -62,13 +63,23 @@ def sender(held) -> tuple[Client, str]:
     return held.client(name), f"agent/{name}"
 
 
+def taken(ana: Client, seat: str, task: str) -> None:
+    """Returns once ana's `task` reads `taken`, within ten seconds: munus records a door's
+    `taken` once the door has answered, so a pull made as the answer goes can come before it."""
+    deadline = time.monotonic() + 10
+    while ana.read_task(seat, task)["task"]["position"] != "taken":
+        if time.monotonic() > deadline:
+            raise AssertionError(f"the task does not read taken: {task}")
+        time.sleep(0.01)
+
+
 def test_a_bell_that_passes_the_checks_answered_taken_hands_the_task_to_the_runtime_s_turn(held):
     """A bell that passes the door's checks and is answered `taken` gives the runtime the task,
     which its turn pulls and answers, and the sender's wait sees it end.
 
     Scenario: a runtime registers a region and opens its door; ana sends a task to a key of it;
-    the clock moves a second on, and the door checks the bell and answers `taken`; the runtime's
-    turn at the key pulls the task and answers it; ana waits on the task.
+    the clock moves a second on, and the door checks the bell and answers `taken`; once the task
+    reads `taken`, the runtime's turn at the key pulls it and answers it; ana waits on the task.
 
     Expected behavior:
     - the door got one bell, of the task at the key, its first attempt, answered 200;
@@ -83,6 +94,7 @@ def test_a_bell_that_passes_the_checks_answered_taken_hands_the_task_to_the_runt
         task = ana.send(seat, f"{region}/k1", "status?")["opened"][0]["fact"]
         held.moved(moment)
         [(_, body)] = doorway.bells(1)
+        taken(ana, seat, task)
         with runtime.turn(f"{region}/k1") as turn:
             shown = turn.pull([task])["shown"]
             turn.answer(task, "done")

@@ -12,15 +12,18 @@ from proxy import Proxy
 from munus_client import Client
 
 
-def sent(held, taken: int = 2) -> tuple[Client, str, str, list[str]]:
-    """Ana sends bo two tasks at his seat, `first` and `second`, and bo takes the first `taken` of
-    them: ana's client, her seat, bo's seat and the tasks."""
+def sent(
+    held, taken: int = 2, texts: tuple[str, ...] = ("first", "second")
+) -> tuple[Client, str, str, list[str]]:
+    """Ana sends bo a task at his seat for each of `texts`, in order, `first` and `second` unless
+    told, and bo takes the first `taken` of them: ana's client, her seat, bo's seat and the
+    tasks."""
     ana, bo = (f"{name}-{uuid.uuid4().hex[:8]}" for name in ("ana", "bo"))
     held.client(ana).register(f"agent/{ana}")
     held.client(bo).register(f"agent/{bo}")
     tasks = [
         held.client(ana).send(f"agent/{ana}", f"agent/{bo}", text)["opened"][0]["fact"]
-        for text in ("first", "second")
+        for text in texts
     ]
     for task in tasks[:taken]:
         held.client(bo).take(f"agent/{bo}", task)
