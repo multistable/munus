@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # A munus server in production: one space, its calls let in by an issuer's
 # token, its store on a volume of its own or on Postgres. `values.schema.json`
-# refuses an unknown key and every value the server would refuse. The chart
+# refuses an unknown key and every value the server would refuse, but a role
+# that `charter.roles` names twice, which the server refuses. The chart
 # names no cluster, registry, owner or issuer: a deployment's values do.
 
 # The image, by its digest alone: `<registry>/<owner>/<repository>` and
@@ -45,6 +46,16 @@ doors:
   # No token is a value, and no Secret holds one.
   token:
     audience: ""
+
+# The roles the space's owner declares through the settings, as the server's
+# setting `charter.roles` reads them: each `name`, `match` (`exact` or
+# `prefix`), `lease` (`none`), `scope` (`key` or `none`) and `eligible`
+# (`any`, or a list of the principals it admits). At each start, before it
+# listens, the server makes each stand by the owner's `rule`, and it refuses
+# any other `rule` of them; a role left out stays as it stands. A change
+# changes the settings' checksum, so the pod starts again and applies it.
+charter:
+  roles: []
 
 store:
   # `directory`, the embedded store on a volume of the pod's own; or

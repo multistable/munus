@@ -661,6 +661,17 @@ result:
               if:
                 properties:
                   reason:
+                    const: chartered
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: refused
+            -
+              if:
+                properties:
+                  reason:
                     const: settings_refused
                 required:
                   - reason
@@ -761,6 +772,17 @@ result:
                 properties:
                   reason:
                     const: anchor_unmatched
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: charter_refused
                 required:
                   - reason
               then:
@@ -1433,6 +1455,10 @@ result:
               description: The principal has no power to make the act.
             -
               type: string
+              const: chartered
+              description: The role is declared by the server's settings, `charter.roles`, which alone change it.
+            -
+              type: string
               const: settings_refused
               description: The start's settings hold a value that its mode does not serve, or that no setting takes.
             -
@@ -1471,6 +1497,10 @@ result:
               type: string
               const: anchor_unmatched
               description: The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
+            -
+              type: string
+              const: charter_refused
+              description: A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.
             -
               type: string
               const: rate
@@ -2306,6 +2336,20 @@ result:
               if:
                 properties:
                   name:
+                    const: chartered
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: refused
+                  details:
+                    required:
+                      - role
+            -
+              if:
+                properties:
+                  name:
                     const: settings_refused
                 required:
                   - name
@@ -2447,6 +2491,21 @@ result:
                     required:
                       - space
                       - data
+            -
+              if:
+                properties:
+                  name:
+                    const: charter_refused
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - role
+                      - cause
             -
               if:
                 properties:

@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::identity::Identity;
-use super::settings::{Kind, Layers, Mode, Settings};
+use super::settings::{Charter, Kind, Layers, Mode, Settings};
 use super::store::{self, Storage, shown, stored};
 use super::{Token, locked};
 use crate::Error;
@@ -83,7 +83,8 @@ impl Clock {
 }
 
 /// A server's start: its mode, the address it listens on, the one space it serves, its owner,
-/// its clock, where it keeps what it serves, and how it knows a call's principal.
+/// its clock, where it keeps what it serves, how it knows a call's principal, and the roles its
+/// settings declare.
 ///
 /// # Examples
 ///
@@ -109,6 +110,7 @@ pub struct Serve {
     storage: Storage,
     identity: Identity,
     doors: Doors,
+    charter: Charter,
 }
 
 /// How a server rings a registration's door: the addresses that are not public which a bell may
@@ -224,6 +226,7 @@ impl Serve {
                 allow: settings.allowed(),
                 token: settings.text("doors.token").map(PathBuf::from),
             },
+            charter: settings.charter(),
         })
     }
 
@@ -263,6 +266,7 @@ impl Serve {
             storage,
             identity,
             doors: (start.get("doors").and_then(Doors::read)).ok_or(Error::Json)?,
+            charter: Charter::shown(start.get("charter"))?,
         })
     }
 
@@ -329,8 +333,15 @@ impl Serve {
         &self.doors
     }
 
+    /// Returns the roles its settings declare, which it applies before it listens.
+    #[must_use]
+    pub const fn charter(&self) -> &Charter {
+        &self.charter
+    }
+
     /// Returns the start as a value: its mode, its address, its space and owner, where it keeps
-    /// what it serves, its clock, its token or its issuers, and how it rings doors, in that order.
+    /// what it serves, its clock, its token or its issuers, how it rings doors, and its charter
+    /// where its settings declare one, in that order.
     pub(super) fn value(&self) -> Value {
         let mut value = Map::new();
         value.insert("mode".to_owned(), json!(self.mode.word()));
@@ -342,6 +353,9 @@ impl Serve {
         value.insert("clock".to_owned(), json!(self.clock.name()));
         self.identity.written(&mut value);
         value.insert("doors".to_owned(), self.doors.value());
+        if !self.charter.is_empty() {
+            value.insert("charter".to_owned(), self.charter.value());
+        }
         Value::Object(value)
     }
 }
@@ -378,7 +392,8 @@ pub(super) fn result() -> Value {
                             "token": text
                         },
                         "required": ["allow"]
-                    }
+                    },
+                    "charter": Charter::schema()
                 },
                 "required": ["mode", "api", "drain", "space", "owner", "storage", "clock", "doors"]
             }

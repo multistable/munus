@@ -43,7 +43,14 @@ pub struct Machine<S, A> {
     /// The head at which its courier's pass met the cap of a conversation's rounds, where it did:
     /// the pass is not made again until the head moves.
     pub(crate) stalled: std::sync::Mutex<Option<Bookmark>>,
+    /// The roles its host's settings declare, its charter, each of whose `rule` it refuses
+    /// `chartered`, but its host's own ([`Machine::chartering`]).
+    pub(crate) charter: Vec<Name>,
 }
+
+/// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
+/// begins so, so the host's settings alone make one.
+pub(crate) use wire::CHARTER;
 
 impl<S, A> Machine<S, A> {
     /// Returns the machine that serves the space `setting` names through `store`, keeping its
@@ -58,7 +65,20 @@ impl<S, A> Machine<S, A> {
             follower: Follower::new(),
             stalled: std::sync::Mutex::new(None),
             door: Ringer(None),
+            charter: Vec::new(),
         }
+    }
+
+    /// Returns the same machine, which refuses `chartered` each `rule` of one of `roles`, the
+    /// roles its host's settings declare, that the plane would admit: after the act's id is looked
+    /// up, so that a retry is answered as it was recorded, and after the kernel's judgement, so
+    /// that its refusals come first, and before the commit, so that nothing is written or
+    /// counted. A `rule` under an id that begins `charter:`, which the host's own charter makes,
+    /// is not refused.
+    #[must_use]
+    pub fn chartering(mut self, roles: Vec<Name>) -> Self {
+        self.charter = roles;
+        self
     }
 
     /// Returns the same machine, which holds the URL a door is opened at to what `door`, what
@@ -150,8 +170,8 @@ pub(crate) fn window(clauses: &[Clause]) -> Result<Option<Window>, Stop> {
         .map(Window::Rolling))
 }
 
-/// What the machine answers an act it took to its end: its admission, landed, retried or
-/// refused. Named apart from the kernel's outcome `admitted`, which a refused act does not have.
+/// What the machine answers an act it took to its end: its admission, landed, retried, refused
+/// by its host's settings, or refused. Named apart from the kernel's outcome `admitted`, which a refused act does not have.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Admission {
     /// The act landed: its step is durable, and this is the space's head after it.
@@ -167,6 +187,12 @@ pub enum Admission {
         /// The kernel's verdict: the act's own entry as recorded and its receipt, appending
         /// nothing.
         verdict: Box<Verdict>,
+    },
+    /// The act was a `rule` of a role its host's settings declare, which the plane would have
+    /// admitted ([`Machine::chartering`]): nothing was written or counted.
+    Chartered {
+        /// The role.
+        role: Name,
     },
     /// The kernel refused the act. It was counted; what fell due on its way, where anything did,
     /// was committed alone.

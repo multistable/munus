@@ -6,6 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Map, Value, json};
 
+use super::{charter, once};
 use crate::bound::{ARGUMENT, DIRECTORY};
 
 /// The kind of value a setting takes, which reads a value of a file, a variable or an option.
@@ -30,6 +31,9 @@ pub enum Kind {
     /// `issuer`, `jwks`, `audience` and `prefix`, as [`ISSUER`] gives them, and `org` where it is
     /// named.
     Issuers,
+    /// The roles the settings declare: a list of tables, each a role's five fields, as
+    /// `charter::takes` says.
+    Roles,
     /// The address of a database on Postgres: `postgresql://` or `postgres://`, then up to
     /// [`DIRECTORY`] characters in all.
     Database,
@@ -131,6 +135,7 @@ impl Kind {
                 "a list of 1 to {ISSUERS} tables, each of `issuer`, `jwks`, `audience` and `prefix`, and `org` or not, the first two texts of 1 to {ADDRESS} characters, `audience` and `org` of 1 to {ARGUMENT}, and `prefix` a lowercase letter then up to {} lowercase letters, digits and `-`",
                 PREFIX - 1
             ),
+            Self::Roles => charter::takes(),
             Self::Database => format!(
                 "an address of 1 to {DIRECTORY} characters that begins `postgresql://` or `postgres://`"
             ),
@@ -151,6 +156,7 @@ impl Kind {
             Self::Ranges | Self::Issuers => serde_json::from_str(text)
                 .ok()
                 .and_then(|value| self.value(&value)),
+            Self::Roles => once::read(text).and_then(|value| self.value(&value)),
             Self::Word(_)
             | Self::Address
             | Self::Name
@@ -203,6 +209,7 @@ impl Kind {
                 .filter(|issuers| (1..=ISSUERS).contains(&issuers.len()))
                 .and_then(|issuers| issuers.iter().map(issuer).collect::<Option<Vec<_>>>())
                 .map(Value::Array),
+            Self::Roles => charter::listed(value),
         }
     }
 
@@ -254,6 +261,7 @@ impl Kind {
                 "maxItems": RANGES,
                 "items": { "type": "string", "minLength": 1 }
             }),
+            Self::Roles => charter::schema(),
         }
     }
 }

@@ -39,11 +39,13 @@ const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [-
 
 /// The reasons that only a running server relays, a lost answer or a profile's credential gives,
 /// which no line that `cli::run` runs in the census's one world, which holds a credential, can
-/// provoke: the plane's refusals of the rule, the transport's, an answer lost, and a credential
-/// none names, the command could not get or the server did not take.
-const UNPROVOKED: [Reason; 10] = [
+/// provoke: the plane's refusals of the rule, a server's of a role its settings declare, the
+/// transport's, an answer lost, and a credential none names, the command could not get or the
+/// server did not take.
+const UNPROVOKED: [Reason; 11] = [
     Reason::NotHolder,
     Reason::BuiltIn,
+    Reason::Chartered,
     Reason::IdConflict,
     Reason::Unauthenticated,
     Reason::UnknownSpace,
@@ -95,6 +97,8 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus rule review --data data --eligible any --lease none --match prefix --scope key",
         "munus rule agent --data data --owner owner --port 7117 --space dev",
         "munus rule agent --server http://127.0.0.1:7117 --eligible any --scope key",
+        "munus rule runner --data data --eligible runner-1 --lease none --match prefix --scope key",
+        "munus rule review --data data --eligible ana --eligible bo --scope key",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -108,7 +112,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::NoServer, "munus rule agent"),
         (
             Reason::InvalidValue,
-            "munus rule agent --data data --eligible some",
+            "munus rule agent --data data --lease 90",
         ),
         (Reason::InvalidUsage, "munus rule agent desk --data data"),
     ];
@@ -128,9 +132,13 @@ fn parameters() -> Value {
                 "maxLength": ARGUMENT
             },
             "eligible": {
-                "description": "Who may take the role's seats: `any`, every principal. Not stated, the role admits its declarer alone, and others where offered a seat.",
-                "type": "string",
-                "enum": ["any"]
+                "description": "Who may take the role's seats: `any`, given alone, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` beside a principal is refused. Not stated in a role's first `rule`, the role admits its declarer alone, and others where offered a seat, where `--scope key` is stated, and every principal where it is not; not stated in a later `rule`, what the role admits is kept; stated there, it replaces what the role admitted and ends no hold, so a principal it leaves out keeps the holds it has until they end.",
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": ARGUMENT
+                }
             },
             "lease": {
                 "description": "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release, as a runtime that is only rung registers. Not stated, the role has none either.",
@@ -196,24 +204,59 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, Vec::new())
 }
 
+/// What `--eligible` takes, said where `any` is given beside a principal.
+const ANY_ALONE: &str = "`any` given alone, or principals without it, the option given once for each: state `any` alone, or name principals";
+
 /// Makes the owner's `rule` that `args` name: the role, then `eligible`, `lease`, `match` and
 /// `scope`, in the order of their names, each where it is stated.
 fn rule(args: &Map<String, Value>, id: Text) -> Act {
     let mut act = Act::new(id, ActName::Rule, MadeAs::Owner);
     act.declared = vec![Value::from(option(args, "role", ""))];
     for name in ["eligible", "lease", "match", "scope"] {
-        if let Some(value) = args.get(name).and_then(Value::as_str) {
-            act.declared.push(json!([name, value]));
+        match args.get(name) {
+            Some(Value::Array(named)) => act.declared.push(json!([name, eligible(named)])),
+            Some(Value::String(value)) => act.declared.push(json!([name, value])),
+            Some(_) | None => {}
         }
     }
     act
 }
 
+/// Returns what a `rule` states as `eligible` of the words `named`: `any` where it is the one
+/// word, since it admits every principal, and the list of the principals they name otherwise.
+fn eligible(named: &[Value]) -> Value {
+    match named {
+        [word] if word == "any" => Value::from("any"),
+        _ => Value::Array(named.to_vec()),
+    }
+}
+
+/// Checks that `--eligible` gives `any` alone where it gives it: on the wire a list is always
+/// principals, so `any` beside one names neither every principal nor a list.
+///
+/// # Errors
+///
+/// `invalid_value` of `--eligible`, whose value is `any`, where it is given beside a principal.
+fn alone(args: &Map<String, Value>) -> Result<(), Stopped> {
+    match args.get("eligible") {
+        Some(Value::Array(named)) if named.len() > 1 && named.iter().any(|name| name == "any") => {
+            let refusal = Refusal::invalid_value(
+                &Text::new("--eligible")?,
+                &Text::new("any")?,
+                &Text::new(ANY_ALONE)?,
+            );
+            Err(Stopped::Refused(Box::new(refusal)))
+        }
+        Some(_) | None => Ok(()),
+    }
+}
+
 /// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.
 /// The act's retry is kept first in the owner's own file, among the owners' files apart from every
 /// agent's session, made for this line's server, space and owner, whatever another act kept there
-/// names.
+/// names. `any` beside a principal is refused first, before any act is kept, as [`alone`] says.
 fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
+    alone(args)?;
     let owner = option(args, "owner", OWNER);
     let key = key(world, Some(owner))?;
     let reached = Reached::by(world, args, TEMPLATE)?;

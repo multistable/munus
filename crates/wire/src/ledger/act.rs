@@ -54,7 +54,7 @@ pub struct Act {
     pub generation: Option<Natural>,
     /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
     /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
-    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
     /// It answers any other act, and any other form, as not built.
     pub declared: Vec<Value>,
     /// Its content, which the plane never interprets, where it has one (§1.2).
@@ -71,7 +71,7 @@ pub struct Act {
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "Act", transform = made_as_required)]
 struct ActLine {
-    /// The id its author's client made before it sent the act, scoped to its author (§9, clause 3).
+    /// The id its author's client made before it sent the act, scoped to its author (§9, clause 3); never one beginning `charter:`, the server's own.
     id: Text,
     /// The act: one word of §7's closed set.
     act: Open<ActName>,
@@ -102,7 +102,7 @@ struct ActLine {
     generation: Option<Natural>,
     /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
     /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
-    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
     /// It answers any other act, and any other form, as not built.
     #[serde(deserialize_with = "expect::list")]
     declared: Vec<Value>,
@@ -142,6 +142,12 @@ impl TryFrom<ActLine> for Act {
             .made_as
             .ok_or_else(|| format!("missing field `as`: an act is made as {FORMS}"))?;
         line.declared.iter().try_for_each(check_numbers)?;
+        if line.id.as_str().starts_with(crate::CHARTER) {
+            return Err(format!(
+                "an id beginning `{}` is the server's own, which its charter's `rule`s are made under: an act names another",
+                crate::CHARTER
+            ));
+        }
         Ok(Self {
             id: line.id,
             act: line.act,

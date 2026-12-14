@@ -75,11 +75,12 @@ fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed>
 /// - it lists, asserted whole and in order, `unknown_option`, `invalid_value`,
 ///   `invalid_usage`, `data_unusable`, `settings_refused`, `port_taken`, `volume_full`,
 ///   `store_unopened`, `store_untrusted`, `schema_unmigrated`, `database_refused`,
-///   `anchor_unmatched`, `internal_error`, `timed_out` and `invalid_setting`;
+///   `anchor_unmatched`, `charter_refused`, `internal_error`, `timed_out` and `invalid_setting`;
 /// - its stated lines give, asserted whole, `unknown_option`, `invalid_value`,
 ///   `invalid_usage`, `data_unusable` and `settings_refused`;
 /// - it names unprovoked, asserted whole, `port_taken`, `volume_full`, `store_unopened`,
-///   `store_untrusted`, `schema_unmigrated`, `database_refused` and `anchor_unmatched`.
+///   `store_untrusted`, `schema_unmigrated`, `database_refused`, `anchor_unmatched` and
+///   `charter_refused`.
 #[test]
 fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -120,6 +121,7 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "schema_unmigrated",
             "database_refused",
             "anchor_unmatched",
+            "charter_refused",
             "internal_error",
             "timed_out",
             "invalid_setting"
@@ -144,7 +146,8 @@ fn serve_lists_the_reasons_of_a_start_that_does_not_come_to_listen() -> Result<(
             "store_untrusted",
             "schema_unmigrated",
             "database_refused",
-            "anchor_unmatched"
+            "anchor_unmatched",
+            "charter_refused"
         ]
     );
     Ok(())

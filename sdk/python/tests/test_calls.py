@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every call of the client against a live server in development: the acts `send`, `take`,
-`answer`, `refuse`, `release`, `attend` and the take of a seat that registers; the signals `pull`,
-`door` and `card`; and the reads of a task and of a hold, each answered in the wire's shape."""
+`answer`, `refuse`, `release`, `attend`, the take of a seat that registers, and the owner's `rule`;
+the signals `pull`, `door` and `card`; and the reads of a task and of a hold, each answered in the
+wire's shape."""
 
 from __future__ import annotations
 
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import NotBuilt, TurnEnded
+from munus_client.reasons import NotBuilt, NotEligible, TurnEnded
 
 import pytest
 
@@ -144,6 +145,94 @@ def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(ser
     joined = runtime.register(seat, incarnation=1)["opened"][0]["fact"]
 
     assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
+
+
+def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_replaces_them(server):
+    """A role the owner declares for named principals admits each of them and no other, and a later
+    rule of the role naming another replaces them, ending no hold.
+
+    Scenario: the owner rules a role of its own, keyed, eligible to ana and bo, in that order; ana
+    registers one of its seats, bo another, then cy a third; the owner rules the role again,
+    eligible to cy alone; cy registers again, ana a fourth seat, and ana reads the hold she began.
+
+    Expected behavior:
+    - ana's take lands and so does bo's: the list's first principal and its last are both admitted;
+    - cy's first take is refused `not_eligible`, with its words;
+    - after the second rule, cy's take lands, and ana's is refused `not_eligible`;
+    - ana's first hold still reads live.
+    """
+    role = f"desk{uuid.uuid4().hex[:8]}"
+    names = {who: f"{who}-{uuid.uuid4().hex[:8]}" for who in ("ana", "bo", "cy")}
+    owner = server.client("owner")
+    ana, bo, cy = (server.client(names[who]) for who in ("ana", "bo", "cy"))
+
+    owner.rule(role, eligible=[names["ana"], names["bo"]], scope="key")
+    held = ana.register(f"{role}/a")["opened"][0]["fact"]
+    bo.register(f"{role}/b")
+    with pytest.raises(NotEligible) as before:
+        cy.register(f"{role}/c")
+    owner.rule(role, eligible=[names["cy"]])
+    cy.register(f"{role}/c")
+    with pytest.raises(NotEligible):
+        ana.register(f"{role}/d")
+    seen = ana.read_hold(f"{role}/a", held)["hold"]
+
+    assert before.value.message == "The role does not admit the principal that would take its seat."
+    assert seen["live"] is True, seen
+
+
+def test_any_alone_opens_a_role_and_any_in_a_list_names_a_principal(server):
+    """`any`, the bare word, admits every principal; in a list it names a principal so called: on
+    the wire a list is always principals.
+
+    Scenario: the owner rules a role of its own, keyed, eligible to `["any"]`; ana registers one of
+    its seats; the owner rules the role again, eligible `"any"`; ana registers again.
+
+    Expected behavior:
+    - under `["any"]`, ana's take is refused `not_eligible`;
+    - under `"any"`, ana's take lands.
+    """
+    role = f"open{uuid.uuid4().hex[:8]}"
+    owner = server.client("owner")
+    ana = server.client(f"ana-{uuid.uuid4().hex[:8]}")
+
+    owner.rule(role, eligible=["any"], scope="key")
+    with pytest.raises(NotEligible):
+        ana.register(f"{role}/a")
+    owner.rule(role, eligible="any")
+    receipt = ana.register(f"{role}/a")
+
+    assert receipt["opened"], receipt
+
+
+def test_a_rule_whose_eligible_is_another_text_or_names_nobody_is_refused_before_it_is_sent(server):
+    """`eligible` is `any` or a sequence of one principal at least: the client refuses another text,
+    and an empty sequence, before anything is sent, and sends a tuple as the list it is.
+
+    Scenario: the owner rules a role of its own with `eligible="pf:runner-1"`, then with
+    `eligible=[]`, then with `eligible=()`; then with `eligible=("ana", "bo")`; ana registers one of
+    its seats.
+
+    Expected behavior:
+    - each of the first three raises `ValueError` before it is sent: the plane would refuse each as
+      a form it does not read, which is no `ValueError`;
+    - the tuple's rule lands, and ana's take lands under it.
+    """
+    role = f"named{uuid.uuid4().hex[:8]}"
+    owner = server.client("owner")
+    ana = server.client("ana")
+    refused = []
+
+    for eligible in ("pf:runner-1", [], ()):
+        with pytest.raises(ValueError) as raised:
+            owner.rule(role, eligible=eligible, scope="key")
+        refused.append(str(raised.value))
+    owner.rule(role, eligible=("ana", "bo"), scope="key")
+    receipt = ana.register(f"{role}/a")
+
+    assert "a principal is named as `['pf:runner-1']`" in refused[0], refused
+    assert refused[1:] == ["`eligible` names one principal at least, or is `any`"] * 2, refused
+    assert receipt["opened"], receipt
 
 
 def test_a_registration_s_door_and_card_are_kept(server):

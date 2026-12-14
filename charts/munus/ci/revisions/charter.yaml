@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the roles the settings declare alone: the pod
+# starts again, and its start applies them before it listens.
+charter:
+  roles:
+    - name: agent
+      match: prefix
+      lease: none
+      scope: key
+      eligible: any
