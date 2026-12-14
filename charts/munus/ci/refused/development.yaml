@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# Development's mode, which listens on 127.0.0.1 alone, where no Service reaches it.
+mode: development

@@ -8,9 +8,9 @@
 //!   `mismatch`ed is listed and left out, as `ignored` or by the reason
 //!   nextest gives (`default-filter`, …). A suite whose `status` is not
 //!   `listed` holds no test that runs.
-//! - **pytest's collection** (`models/<model>.txt`, `pytest --collect-only
-//!   -q`): each line before the first empty one that holds `::` is a node
-//!   id, which runs.
+//! - **pytest's collection** (`models/<model>.txt`, and `sdk/<client>.txt`
+//!   for a client, `pytest --collect-only -q`): each line before the first
+//!   empty one that holds `::` is a node id, which runs.
 //!
 //! A list that cannot be read, or that holds no test, is no list: the job
 //! fails rather than judge against it.

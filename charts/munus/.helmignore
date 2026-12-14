@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# What no install reads: the chart's own test values, and its licence
+# annotation.
+ci/
+REUSE.toml

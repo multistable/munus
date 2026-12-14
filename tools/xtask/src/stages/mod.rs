@@ -6,6 +6,7 @@
 //! Each stage reads its tool's own report into findings. A tool that exits
 //! non-zero and reports nothing that reads as a finding has failed.
 
+pub mod chart;
 pub mod clippy;
 pub mod dependencies;
 pub mod dependents;
@@ -42,8 +43,8 @@ use crate::system::{Invocation, System};
 /// [`jscpd`], the lints on the guides of [`guides`],
 /// the known findings and the trailers of [`crate::known`], the generated
 /// files of `gen::Gen`, then the tests, the kit's vectors replayed against
-/// the kernel by [`replay`], then
-/// one run of tests for each model. `graph` is what the doc tests read of the
+/// the kernel by [`replay`], the release's checks, the chart of [`chart`],
+/// then one run of tests for each model. `graph` is what the doc tests read of the
 /// workspace. Each stage whose findings `known.toml` may hold is wrapped by
 /// [`crate::known::listed::listed`].
 ///
@@ -76,6 +77,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(replay::Replay),
         Box::new(doctest::Doctest::new(graph)),
         Box::new(crate::release::Release),
+        Box::new(chart::Chart),
     ]);
     for model in &context.models {
         stages.push(Box::new(pytest::Pytest::new(model)));

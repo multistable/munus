@@ -161,25 +161,33 @@ fn nextest(tests: &[(&str, &str)]) -> String {
 }
 
 /// A machine whose base and change list `base` and `change`, with the
-/// model `models/m` collected as `collected` at each side, the trailers
-/// `trailers`, and each folder's commit as given.
+/// model `models/m` collected as `collected` at each side, the client
+/// `sdk/c` collecting [`CLIENT`] at each, the trailers `trailers`, and each
+/// folder's commit as given.
 fn machine(lists: [(&str, String, &str); 2], trailers: &str) -> Machine {
+    with_client(lists, [CLIENT, CLIENT], trailers)
+}
+
+/// The machine of [`machine`], with the client `sdk/c` collecting
+/// `clients`, the base's then the change's.
+fn with_client(lists: [(&str, String, &str); 2], clients: [&str; 2], trailers: &str) -> Machine {
     let mut files = Vec::new();
-    for (side, nextest, collected) in lists {
+    for ((side, nextest, collected), client) in lists.into_iter().zip(clients) {
         let (folder, commit) = side.split_once('@').unwrap_or((side, ""));
         files.push((format!("/t/{folder}/commit"), format!("{commit}\n")));
         files.push((format!("/t/{folder}/nextest.json"), nextest));
         if !collected.is_empty() {
             files.push((format!("/t/{folder}/models/m.txt"), collected.to_owned()));
         }
+        files.push((format!("/t/{folder}/sdk/c.txt"), client.to_owned()));
     }
-    let models = "models/m/pyproject.toml\nmodels/m/tests/test_a.py\n";
+    let projects = "models/m/pyproject.toml\nmodels/m/tests/test_a.py\nsdk/c/pyproject.toml\nsdk/c/tests/test_c.py\nsdk/README.md\n";
     let answers = [
         ("git rev-parse --show-toplevel", "/r\n"),
         ("git rev-parse --verify b0^{commit}", "b0\n"),
         ("git rev-parse --verify HEAD", "c0\n"),
-        ("git ls-tree -r --name-only b0 -- models", models),
-        ("git ls-tree -r --name-only c0 -- models", models),
+        ("git ls-tree -r --name-only b0 -- models sdk", projects),
+        ("git ls-tree -r --name-only c0 -- models sdk", projects),
         (
             "git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) b0..HEAD",
             trailers,
@@ -193,6 +201,9 @@ fn machine(lists: [(&str, String, &str); 2], trailers: &str) -> Machine {
     .to_vec();
     Machine::new(files, answers)
 }
+
+/// pytest's collection of the client `sdk/c`: one test.
+const CLIENT: &str = "tests/test_c.py::test_y\n\n1 test collected\n";
 
 /// pytest's collection of `models/m`: two cases of one test.
 const BOTH: &str =
@@ -388,6 +399,37 @@ fn a_lost_case_of_a_model_is_found_and_its_function_s_trailer_admits_it() {
     );
     assert_eq!((function.0, function.1.len()), (Exit::Clean, 0));
     assert_eq!((case.0, case.1.len()), (Exit::Findings, 1));
+}
+
+/// A client's test that the change does not collect is found as a model's
+/// is: the job lists the clients of `sdk/` beside the models.
+///
+/// Scenario: the client `sdk/c` collects `test_y` at the base and `test_z`
+/// in its place in the change; the model and the crate keep every test; no
+/// trailer.
+///
+/// Expected behavior:
+/// - `ci kept` exits 1 with one finding, at `sdk/c/tests/test_c.py:1`, for
+///   the test `tests/test_c.py::test_y` of `sdk/c`.
+#[test]
+fn a_lost_test_of_a_client_is_found_as_a_model_s_is() {
+    let rust = nextest(&[("m::tests::kept", "runs")]);
+    let machine = with_client(
+        [("base@b0", rust.clone(), BOTH), ("change@c0", rust, BOTH)],
+        [CLIENT, "tests/test_c.py::test_z\n\n1 test collected\n"],
+        "",
+    );
+
+    let (exit, stdout, _) = kept(&machine, BASE, "/t/base", "/t/change");
+
+    assert_eq!(exit, Exit::Findings);
+    assert!(
+        stdout.len() == 1
+            && stdout[0].starts_with(
+                "[TEST-016] sdk/c/tests/test_c.py:1: The change's runner does not collect the test `tests/test_c.py::test_y` of `sdk/c`"
+            ),
+        "{stdout:?}"
+    );
 }
 
 /// Two lists of one tree, or a list that is missing, cut or empty, are the

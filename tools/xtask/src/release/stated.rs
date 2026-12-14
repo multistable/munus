@@ -2,7 +2,8 @@
 //! The two homes of what a release states, and the files that may not state
 //! it again. The version is `version` of `[workspace.package]` in the root
 //! `Cargo.toml`, which every published crate inherits; the scope on npm and
-//! the project on `PyPI` are `npm-scope` and `pypi-project` of
+//! the projects on `PyPI`, the program's and the Python client's, are
+//! `npm-scope`, `pypi-project` and `pypi-client-project` of
 //! `packaging/release.toml`. A line of the workflow, or of a file under
 //! `packaging/` other than the home, that spells the scope or the version is a
 //! finding at that line: that file is to read it from its home. Where else the
@@ -88,8 +89,10 @@ pub struct Stated {
     pub version: String,
     /// The scope on npm, such as `@munus`.
     pub scope: String,
-    /// The project on `PyPI`.
+    /// The program's project on `PyPI`.
     pub project: String,
+    /// The Python client's project on `PyPI`.
+    pub client: String,
     /// The published crates that promise a stable interface.
     pub stable: Vec<String>,
     /// The published crates that promise nothing, each at `0.0.N`.
@@ -98,7 +101,7 @@ pub struct Stated {
 
 impl Stated {
     /// Reads the version from the root `Cargo.toml`, and the scope and the
-    /// project from `packaging/release.toml`.
+    /// projects from `packaging/release.toml`.
     ///
     /// # Errors
     ///
@@ -123,6 +126,7 @@ impl Stated {
                 .map_err(found)?,
             scope: key(&home, HOME, &["npm-scope"]).map_err(found)?,
             project: key(&home, HOME, &["pypi-project"]).map_err(found)?,
+            client: key(&home, HOME, &["pypi-client-project"]).map_err(found)?,
             stable: list(&home, "stable-crates").map_err(found)?,
             internal: list(&home, "internal-crates").map_err(found)?,
         })
@@ -144,6 +148,7 @@ impl Stated {
             version: "0.1.0".to_owned(),
             scope: "@munus".to_owned(),
             project: "munus".to_owned(),
+            client: "munus-client".to_owned(),
             stable: vec!["munus".to_owned(), "munus-wire".to_owned()],
             internal: vec!["munus-cli".to_owned()],
         }

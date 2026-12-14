@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: munus
+description: One munus server, serving one space of an agent network, from an image pinned by its digest.
+type: application
+# The program's version has one home, `version` of `[workspace.package]` in
+# the root `Cargo.toml`: a chart packaged for a release takes it there, as
+# `helm package --version --app-version`. From the tree, the chart is 0.0.0.
+version: 0.0.0
+appVersion: 0.0.0
+home: https://github.com/raufer/munus

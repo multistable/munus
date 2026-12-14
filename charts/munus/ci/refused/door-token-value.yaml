@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# The doors' token as a value: the token is the pod's own, projected.
+doors:
+  token:
+    value: from-the-values

@@ -5,7 +5,8 @@
 //! that the one list of what a wheel may hold refuses it, and holds `PyPI`'s
 //! rule for a platform tag, the tags against a binary's header, the locks,
 //! the build tools' licences, npm's order, the npm packages' lack of install
-//! scripts and the one gzip. `packaging/review.py check` holds which release
+//! scripts and the one gzip, and plants each fault in the Python client's
+//! good wheel and source distribution as well. `packaging/review.py check` holds which release
 //! is the last. `packaging/gate.py check` holds each condition of the gate,
 //! and `packaging/published.py cases` each registry's whole path, on recorded
 //! answers of GitHub and of the registries. `packaging/approval.py check`
@@ -31,10 +32,10 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 /// Each script of `packaging/` that `uv` runs with its own cases: its path,
 /// the argument that runs them, and how many cases it holds.
 pub const SCRIPTS: [(&str, &str, usize); 5] = [
-    ("packaging/package.py", "check", 92),
+    ("packaging/package.py", "check", 118),
     ("packaging/review.py", "check", 9),
     ("packaging/gate.py", "check", 17),
-    ("packaging/published.py", "cases", 13),
+    ("packaging/published.py", "cases", 15),
     ("packaging/approval.py", "check", 60),
 ];
 

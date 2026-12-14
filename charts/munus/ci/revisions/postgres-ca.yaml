@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the ConfigMap of a store on Postgres's CA alone,
+# its key unchanged, so the settings are the same.
+store:
+  postgres:
+    ca:
+      configMap: other-database-ca
+      key: ca.pem

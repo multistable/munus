@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the image alone.
+image:
+  digest: sha256:1111111111111111111111111111111111111111111111111111111111111111

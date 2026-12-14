@@ -72,7 +72,7 @@ use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{Ran, options_alone};
 use crate::{Answered, Command, Error, Tree, World, answer};
-use settings::{Layers, MODES, Mode, Settings};
+use settings::{Layers, MODES, Mode, Reading, Settings};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "serve";
@@ -217,7 +217,7 @@ pub(crate) fn parameters() -> Value {
 /// made, or kept where it is stored, and gives it as the result; refused `settings_refused` with
 /// the leaf's help where the settings are.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let settings = match settled(tree.world(), &args) {
+    let settings = match settled(tree.world(), &args, Reading::Serving) {
         Ok(settings) => settings,
         Err(refusal) => return answer::helped(PATH, Some(args), *refusal),
     };
@@ -231,17 +231,21 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Returns the settings that the line's `args` give in `world`, over their defaults, the file and
-/// the variables, once checked against their mode, and the workload token's file found readable:
-/// what `serve` and `config check` read.
+/// the variables, once checked against their mode, and each file that `reading` reads found
+/// readable: what `serve` and `config check` read, and `migrate`, which reads no workload token.
 ///
 /// # Errors
 ///
 /// `settings_refused`, as [`Settings::layered`], [`Settings::check`] and [`Settings::readable`]
 /// give it.
-pub(crate) fn settled(world: &World, args: &Map<String, Value>) -> Result<Settings, Box<Refusal>> {
+pub(crate) fn settled(
+    world: &World,
+    args: &Map<String, Value>,
+    reading: Reading,
+) -> Result<Settings, Box<Refusal>> {
     let settings = layered(world, args)?;
     settings.check()?;
-    settings.readable(world.directory())?;
+    settings.readable(world.directory(), reading)?;
     Ok(settings)
 }
 

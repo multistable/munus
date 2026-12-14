@@ -9,6 +9,8 @@ use std::time::Instant;
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Output, RunError, System};
 
+#[path = "fake/chart.rs"]
+pub mod chart;
 #[path = "fake/release.rs"]
 pub mod release;
 
@@ -47,13 +49,13 @@ pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
 /// beside the others.
 pub fn metadata(uv_pin: &str) -> String {
     format!(
-        r#"{{"packages":[{{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"name":"xtask","kind":["lib"]}},{{"name":"xtask","kind":["bin"]}},{{"name":"verify","kind":["test"]}}],"metadata":{{"pins":{{"ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"{uv_pin}","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0"}}}}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}}"#
+        r#"{{"packages":[{{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"name":"xtask","kind":["lib"]}},{{"name":"xtask","kind":["bin"]}},{{"name":"verify","kind":["test"]}}],"metadata":{{"pins":{{"ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"{uv_pin}","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0","helm":"4.3.2"}}}}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}}"#
     )
 }
 
 pub fn manifest(uv_pin: &str) -> String {
     format!(
-        "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nast-grep = \"0.51.3\"\ncargo-nextest = \"0.9.152\"\nuv = \"{uv_pin}\"\nreuse = \"6.3.0\"\ncargo-deny = \"0.21.0\"\ncargo-shear = \"1.14.0\"\njscpd = \"5.4.3\"\nzizmor = \"1.32.0\"\nbetterleaks = \"1.10.0\"\n"
+        "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nast-grep = \"0.51.3\"\ncargo-nextest = \"0.9.152\"\nuv = \"{uv_pin}\"\nreuse = \"6.3.0\"\ncargo-deny = \"0.21.0\"\ncargo-shear = \"1.14.0\"\njscpd = \"5.4.3\"\nzizmor = \"1.32.0\"\nbetterleaks = \"1.10.0\"\nhelm = \"4.3.2\"\n"
     )
 }
 
@@ -164,6 +166,7 @@ impl Fake {
             ),
         ];
         answers.extend(release::answers());
+        answers.extend(chart::answers());
         // Anything else succeeds and prints nothing; it stays last.
         answers.push(("", exits(0, "")));
         Self {
@@ -178,6 +181,7 @@ impl Fake {
                 (PathBuf::from(MAP.0), MAP.1.to_owned()),
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
+                (PathBuf::from(chart::VALUES.0), chart::VALUES.1.to_owned()),
                 (
                     PathBuf::from(release::RELEASE_HOME.0),
                     release::RELEASE_HOME.1.to_owned(),

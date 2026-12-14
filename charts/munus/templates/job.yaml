@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+{{- /* The migration's pod, rendered once: the Job's template, and the source
+of its name. */ -}}
+{{- define "munus.migration" -}}
+metadata:
+  labels:
+    app.kubernetes.io/component: migrate
+    {{- with .Values.podLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    # A changed setting runs the migration again, on the new settings.
+    checksum/config: {{ include "munus.settings" . | sha256sum }}
+spec:
+  restartPolicy: Never
+  {{- include "munus.podAccount" . | nindent 2 }}
+  enableServiceLinks: false
+  securityContext:
+    {{- include "munus.podSecurity" . | nindent 4 }}
+  containers:
+    - name: migrate
+      image: {{ include "munus.image" . }}
+      imagePullPolicy: IfNotPresent
+      args:
+        - migrate
+        - --config
+        - {{ include "munus.config" . }}
+      securityContext:
+        {{- include "munus.containerSecurity" . | nindent 8 }}
+      {{- with .Values.resources }}
+      resources:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumeMounts:
+        {{- include "munus.mounts" . | nindent 8 }}
+  volumes:
+    {{- include "munus.volumes" . | nindent 4 }}
+  {{- with .Values.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end -}}
+
+{{- if eq .Values.store.kind "postgres" }}
+{{- /* A store on Postgres is migrated by this Job, before or beside the
+server, which refuses a schema the program does not read until it is done.
+Kubernetes refuses a Job's pod changed in place, so the Job is named from a
+hash of its whole rendered pod: the image, the settings through their
+checksum, the resources, the placement, the labels, the account and every
+volume it mounts. Any value the pod reads renames it, and a release whose
+pod is unchanged keeps the Job, which does not run again. No Helm hook runs
+it: a release applied by a controller runs it alike.
+
+Kubernetes labels the Job's pod with the Job's name, and a label's value
+holds 63 bytes at most: so the name's base is cut to 44 characters, which
+`-migrate-` and the hash's ten fill to 63, for every release name Helm
+admits. */}}
+{{- $pod := include "munus.migration" . }}
+{{- $base := include "munus.fullname" . | trunc 44 | trimSuffix "-" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-migrate-%s" $base ($pod | sha256sum | trunc 10) }}
+  labels:
+    {{- include "munus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 3
+  template:
+    {{- $pod | nindent 4 }}
+{{- end }}

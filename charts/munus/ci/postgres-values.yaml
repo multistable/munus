@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store on Postgres through a pooler, its CA and password mounted as files,
+# trusting a platform's issuer and a cluster's; a door inside the network;
+# the NetworkPolicy on.
+image:
+  repository: registry.example:5000/team/munus
+  digest: sha256:ebea40ba57e3513490a0272ed6a95a18083f2a4ef0520bec18c824fa1cc73623
+space: deals
+owner: app:operator:1
+listen:
+  port: 8080
+  drain: 15
+identity:
+  issuers:
+    - issuer: platform
+      jwks: https://platform.example/auth/jwks.json
+      audience: munus
+      prefix: app
+      org: org-1
+    - issuer: https://cluster.example/id/1
+      jwks: https://cluster.example/id/1/keys
+      audience: munus
+      prefix: cluster
+doors:
+  allow:
+    - 10.0.0.0/8
+  token:
+    audience: https://doors.example
+store:
+  kind: postgres
+  volume:
+    size: 100Mi
+    storageClassName: fast
+  postgres:
+    url: postgresql://munus@pooler.example:6432/munus
+    migrateUrl: postgresql://munus@db.example:5432/munus
+    schema: deals
+    pool: 4
+    timeout: 5
+    ca:
+      configMap: database-ca
+      key: ca.pem
+    password:
+      secret: database
+      key: password
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+networkPolicy:
+  enabled: true
+  namespaces:
+    - callers
