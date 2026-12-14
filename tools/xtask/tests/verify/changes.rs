@@ -27,9 +27,10 @@ fn skipped(err: &[String]) -> Vec<String> {
 /// - `verify` passes and prints no finding;
 /// - its first note names the empty change against `main`;
 /// - each stage of the list, `features` after `shear`, `replay` after
-///   `nextest` and `release` after `doctest`, notes that nothing changed, and
+///   `nextest`, `release` after `doctest` and `chart` after it, notes that
+///   nothing changed, and
 ///   none of their programs ran;
-/// - its last note says it ran 0 of 24 stages.
+/// - its last note says it ran 0 of 25 stages.
 #[test]
 fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     let fake = Fake::clean().in_git("", "");
@@ -68,6 +69,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
             "replay",
             "doctest",
             "release",
+            "chart",
             "models/rebuild-1",
             "models/reference"
         ]
@@ -75,7 +77,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     );
     assert_eq!(
         run.err.last().map(String::as_str),
-        Some("note: `verify` ran 0 of 24 stage(s) in 0.00 s.")
+        Some("note: `verify` ran 0 of 25 stage(s) in 0.00 s.")
     );
     assert!(
         !fake.ran("cargo clippy")

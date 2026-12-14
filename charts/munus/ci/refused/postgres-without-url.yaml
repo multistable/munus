@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store on Postgres with no address.
+store:
+  kind: postgres

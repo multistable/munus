@@ -8,7 +8,7 @@
 
 #[expect(
     dead_code,
-    reason = "the fake machine serves both test binaries, and this one uses a part of it"
+    reason = "the fake machine serves three test binaries, and this one uses a part of it"
 )]
 #[path = "../verify/fake.rs"]
 mod fake;
@@ -486,7 +486,8 @@ fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
 ///
 /// Scenario: the producer's manifests with the version of the first platform's
 /// npm package, and no other, at `0.0.9`; and, apart, with the wheel's
-/// `METADATA` naming `0.0.9` in its one `Version:` line.
+/// `METADATA` naming `0.0.9` in its one `Version:` line, the client's
+/// metadata at the version.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
@@ -502,8 +503,8 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
         "\"version\":\"0.0.9\"",
         1,
     );
-    let metadata =
-        release_manifests().replace(&format!("Version: {}", python(&now)), "Version: 0.0.9");
+    let held = format!("Name: munus\\nVersion: {}", python(&now));
+    let metadata = release_manifests().replace(&held, "Name: munus\\nVersion: 0.0.9");
 
     let first = found(&tree().answering("package.py manifests", exits(0, &platform)));
     let second = found(&tree().answering("package.py manifests", exits(0, &metadata)));
@@ -650,11 +651,11 @@ fn a_published_crate_that_states_its_own_version_is_a_finding_at_that_line() {
 ///
 /// Scenario: a workspace with the published crate `munus-wire`, and a change of
 /// one file at a time: `packaging/release.toml`, the release's workflow, the
-/// root `Cargo.toml` and the crate's manifest; then the crate's source and
-/// `Cargo.lock`. What varies is the changed file.
+/// root `Cargo.toml`, the crate's manifest and the Python client's project;
+/// then the crate's source and `Cargo.lock`. What varies is the changed file.
 ///
 /// Expected behavior:
-/// - each of the first four runs the stage;
+/// - each of the first five runs the stage;
 /// - each of the last two skips it.
 #[test]
 fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing_else() {
@@ -673,6 +674,7 @@ fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing
         "M\0.github/workflows/release.yml\0",
         "M\0Cargo.toml\0",
         "M\0crates/wire/Cargo.toml\0",
+        "M\0sdk/python/pyproject.toml\0",
     ] {
         assert_eq!(decide(path), Decision::Run, "{path}");
     }

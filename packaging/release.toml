@@ -3,11 +3,17 @@
 # here: every artefact takes `version` of `[workspace.package]` in the root
 # `Cargo.toml`. `package.py` and `.github/workflows/release.yml` read this
 # file, and the stage `release` of `cargo xtask verify` holds that nothing else
-# states the scope, the project or the version. `docs/release.md` says what a
+# states the scope, the projects or the version. `docs/release.md` says what a
 # release is.
 
-# The project on PyPI that the wheels go to.
+# The project on PyPI that the program's wheels go to.
 pypi-project = "munus"
+
+# The project on PyPI of the Python client, `sdk/python`: one wheel for every
+# platform and its source distribution, at the program's version as PyPI
+# spells it. `sdk/python/pyproject.toml` names it too, and the stage holds the
+# two alike.
+pypi-client-project = "munus-client"
 
 # Each published crate, as stable or as internal. A stable crate promises its
 # interface and carries the program's version, `version` of

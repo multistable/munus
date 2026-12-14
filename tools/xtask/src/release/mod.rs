@@ -55,6 +55,10 @@ pub const WORKFLOW: &str = ".github/workflows/release.yml";
 /// The folder of the release's own files, from the root.
 const PACKAGING: &str = "packaging/";
 
+/// The Python client's project, from the root: the one home of the name,
+/// the version and the dependencies the producer holds to the release.
+const CLIENT_PROJECT: &str = "sdk/python/pyproject.toml";
+
 /// Every artefact of a release takes the workspace's one version, the scope
 /// and the project are stated once, and nothing publishes but behind the
 /// gate.
@@ -78,6 +82,7 @@ impl Stage for Release {
             .any(|member| context.change.touches(&member.manifest));
         if manifests
             || context.change.touches(PACKAGING)
+            || context.change.touches(CLIENT_PROJECT)
             || context.change.touches(WORKFLOW)
             || context.change.touches("Cargo.toml")
             || context.change.touches(".github/")
@@ -89,7 +94,7 @@ impl Stage for Release {
             Decision::Run
         } else {
             Decision::Skip(context.change.untouched(
-                "nothing of a release: not `packaging/`, a file under `.github/`, its page, the root `Cargo.toml`, a published crate's manifest, or a file that configures a credentialed job (`WOKEN` of `guarded/configured.rs`)",
+                "nothing of a release: not `packaging/`, the client's `sdk/python/pyproject.toml`, a file under `.github/`, its page, the root `Cargo.toml`, a published crate's manifest, or a file that configures a credentialed job (`WOKEN` of `guarded/configured.rs`)",
             ))
         }
     }

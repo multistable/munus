@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# A store on Postgres whose address for migrations names a key in
+# percent-encoding, which the server decodes, here `password`: the address is
+# written into a ConfigMap, and the password comes from
+# `store.postgres.password.secret` alone. The value is empty: the key alone is
+# refused.
+store:
+  kind: postgres
+  postgres:
+    url: postgresql://munus@db.example:5432/munus
+    migrateUrl: postgresql://munus@db.example:5432/munus?pass%77ord=

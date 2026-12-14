@@ -44,6 +44,7 @@ uv = "0.13.6"
 reuse = "6.3.0"
 zizmor = "1.32.0"
 betterleaks = "1.10.0"
+helm = "4.3.2"
 cargo-cyclonedx = "0.5.10"
 cargo-about = "0.9.3"
 twine = "7.0.0"
@@ -58,9 +59,10 @@ pypi-attestations = "0.0.31"
 # `cargo-shear-x86_64-unknown-linux-gnu.tar.gz`,
 # `app-x86_64-unknown-linux-gnu.zip` (ast-grep),
 # `zizmor-x86_64-unknown-linux-gnu.tar.gz`, `jscpd-linux-x64-gnu.tar.gz`,
-# `pnpm-linux-x64`, `uv-x86_64-unknown-linux-gnu.tar.gz` and
-# `betterleaks_<version>_linux_x64.tar.gz`. A pin moves with its checksum, or
-# CI fails the tool.
+# `pnpm-linux-x64`, `uv-x86_64-unknown-linux-gnu.tar.gz`,
+# `betterleaks_<version>_linux_x64.tar.gz` and
+# `helm-v<version>-linux-amd64.tar.gz`. A pin moves with its checksum, or CI
+# fails the tool.
 [package.metadata.checksums]
 cargo-nextest = "sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
 cargo-deny = "sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903"
@@ -71,6 +73,7 @@ jscpd = "sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c
 pnpm = "sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0"
 uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
 betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
+helm = "sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983"
 
 # The images of containers a stage starts, each by a tag and the digest of its
 # index of platforms; `doctor` asks none, since no program of the machine says

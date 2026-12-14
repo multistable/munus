@@ -34,7 +34,7 @@
 //! - the doc tests, which nextest does not run, and whatever runs outside
 //!   nextest and pytest;
 //! - a test skipped as it runs, which is listed: pytest's counts in the
-//!   stage of each model find it, and a Rust test cannot skip itself but by
+//!   stage of each model and client find it, and a Rust test cannot skip itself but by
 //!   returning.
 
 pub mod lists;
@@ -43,6 +43,7 @@ pub mod named;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::context::{MODELS, SDK};
 use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::known::branch::{self, TEST_CHANGE};
@@ -60,9 +61,10 @@ pub const COMMIT: &str = "commit";
 /// The file of a side's folder that holds nextest's list.
 pub const NEXTEST: &str = "nextest.json";
 
-/// The folder of a side's folder that holds each model's collection, as
-/// `<model's name>.txt`; a model is a folder of `models/`.
-pub const MODELS: &str = "models";
+/// The folders whose projects pytest collects, one `uv` project each: the
+/// models, and the clients of `sdk/`. A side's folder holds each project's
+/// collection at the project's path, as `<folder>/<name>.txt`.
+pub const PROJECTS: [&str; 2] = [MODELS, SDK];
 
 /// Judges the lists in `base` and `change`, the base listed at `against`.
 #[must_use]
@@ -181,9 +183,8 @@ fn side(
             "The {which}'s list of nextest cannot be judged. {why}"
         ))
     })?;
-    for model in models(system, root, commit)? {
-        let name = model.strip_prefix(&format!("{MODELS}/")).unwrap_or(&model);
-        let path = folder.join(MODELS).join(format!("{name}.txt"));
+    for model in projects(system, root, commit)? {
+        let path = folder.join(format!("{model}.txt"));
         lists::pytest(&read(&path)?, &model, &mut listed).map_err(|why| {
             failure(&format!(
                 "The {which}'s collection of `{model}` cannot be judged. {why}"
@@ -193,23 +194,27 @@ fn side(
     Ok(listed)
 }
 
-/// Each model that the tree at `commit` holds: a folder of `models/` with
-/// its `pyproject.toml`, as the job lists them.
-fn models(system: &dyn System, root: &Path, commit: &str) -> Result<BTreeSet<String>, ToolFailure> {
-    Ok(git(
-        system,
-        root,
-        &["ls-tree", "-r", "--name-only", commit, "--", MODELS],
-    )?
-    .lines()
-    .filter_map(|file| {
-        let parts: Vec<&str> = file.split('/').collect();
-        match parts.as_slice() {
-            [MODELS, model, "pyproject.toml"] => Some(format!("{MODELS}/{model}")),
-            _ => None,
-        }
-    })
-    .collect())
+/// Each project that the tree at `commit` holds: a folder of `models/` or
+/// `sdk/` with its `pyproject.toml`, as the job lists them.
+fn projects(
+    system: &dyn System,
+    root: &Path,
+    commit: &str,
+) -> Result<BTreeSet<String>, ToolFailure> {
+    let mut args = vec!["ls-tree", "-r", "--name-only", commit, "--"];
+    args.extend(PROJECTS);
+    Ok(git(system, root, &args)?
+        .lines()
+        .filter_map(|file| {
+            let parts: Vec<&str> = file.split('/').collect();
+            match parts.as_slice() {
+                [top, project, "pyproject.toml"] if PROJECTS.contains(top) => {
+                    Some(format!("{top}/{project}"))
+                }
+                _ => None,
+            }
+        })
+        .collect())
 }
 
 /// The files of the base under the crate of each lost Rust test.

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the pods' resources alone.
+resources:
+  requests:
+    cpu: 250m
+    memory: 128Mi

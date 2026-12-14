@@ -112,6 +112,38 @@ impl Source {
     }
 }
 
+/// What a run reads of the files its settings name, which [`Settings::readable`] holds: a server's
+/// run, `serve` and `config check`, reads the workload token's file and the password's; a
+/// migration's reads the password's alone, since it rings no door.
+///
+/// # Examples
+///
+/// ```
+/// use munus_cli::serve::settings::Reading;
+///
+/// assert!(Reading::Serving.reads("doors.token"));
+/// assert!(!Reading::Migrating.reads("doors.token"));
+/// assert!(Reading::Migrating.reads("store.password_file"));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// `serve` and `config check`: each bell carries the token, and the store gives the password.
+    Serving,
+    /// `munus migrate`: the store gives the password, and no bell is rung.
+    Migrating,
+}
+
+impl Reading {
+    /// Whether the run reads the file that the setting `path` names.
+    #[must_use]
+    pub fn reads(self, path: &str) -> bool {
+        match self {
+            Self::Serving => true,
+            Self::Migrating => path != "doors.token",
+        }
+    }
+}
+
 /// Where a start reads its settings from, beside their defaults: the line's options, `config`
 /// among them, the process's variables, and the working directory a relative `config` is in.
 pub struct Layers<'a> {
@@ -210,16 +242,17 @@ impl Settings {
         })
     }
 
-    /// Holds that the files `doors.token` and `store.password_file` name, where they name one,
-    /// are each one this process can read and that holds what it is for, their paths read from
-    /// `directory` where they are relative: a bell carries the token read from the first at every
-    /// bell, and the store gives the password read from the second at each new connection; one
-    /// that holds none would be refused by every door, or by the database.
+    /// Holds that each file `reading` reads, of those `doors.token` and `store.password_file`
+    /// name, where they name one, is one this process can read and that holds what it is for, its
+    /// path read from `directory` where it is relative: a bell carries the token read from the
+    /// first at every bell, and the store gives the password read from the second at each new
+    /// connection; one that holds none would be refused by every door, or by the database. A
+    /// migration reads the second alone: it rings no door.
     ///
     /// # Errors
     ///
     /// `settings_refused` naming the first that is not, where its value came from, and the change.
-    pub fn readable(&self, directory: Option<&Path>) -> Result<(), Box<Refusal>> {
+    pub fn readable(&self, directory: Option<&Path>, reading: Reading) -> Result<(), Box<Refusal>> {
         let files = [
             (
                 "doors.token",
@@ -231,6 +264,9 @@ impl Settings {
             ),
         ];
         for (path, change) in files {
+            if !reading.reads(path) {
+                continue;
+            }
             let Some(named) = self.text(path) else {
                 continue;
             };
