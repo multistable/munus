@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A runtime's registration of a prefix through the leaves: the owner's `rule` of a role whose
-//! seats match by prefix and whose holds have no lease, a replica's start that presents the live
+//! seats match by prefix and whose holds have no lease, open to any principal or to those it
+//! names, a replica's start that presents the live
 //! incarnation, and a read of the hold that tells it; and a start refused `superseded`, which
 //! offers the replaced runtime no way back.
 
@@ -97,6 +98,133 @@ fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Resul
             ])
         )
     );
+    Ok(())
+}
+
+/// `--eligible` is given once for each principal a role admits, and the rule states their list in
+/// the line's order; `any` given alone states `any`.
+///
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible cases`;
+/// with `--eligible ana --eligible=bo`; and with `--eligible any` (§3.2).
+///
+/// Expected behavior:
+/// - each prints its receipt;
+/// - the plane is given three rules, declaring `review` then `["eligible",["cases"]]`,
+///   `["eligible",["ana","bo"]]` and `["eligible","any"]`.
+#[test]
+fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(), Failed> {
+    let place = Place::new("named-rule")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 3] = [
+        &["--eligible", "cases"],
+        &["--eligible", "ana", "--eligible=bo"],
+        &["--eligible", "any"],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        assert_eq!(line["ok"], true, "{line}");
+    }
+    let declared: Vec<Value> = (given(&place)?.iter())
+        .map(|act| act["declared"].clone())
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            json!(["review", ["eligible", ["cases"]]]),
+            json!(["review", ["eligible", ["ana", "bo"]]]),
+            json!(["review", ["eligible", "any"]]),
+        ]
+    );
+    Ok(())
+}
+
+/// `any` beside a principal is refused before any act: on the wire a list is always principals,
+/// and `any` is only the bare word, so the line says to state `any` alone or name principals.
+///
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible ana
+/// --eligible any`; with `--eligible any --eligible ana`, `any` first; and with `--eligible any
+/// --eligible any` (§3.2).
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, whose `option` is `--eligible`, whose `value` is `any`, and
+///   whose `expected` says to state `any` alone, or name principals;
+/// - the plane is given nothing.
+#[test]
+fn any_beside_a_principal_is_refused_before_any_act() -> Result<(), Failed> {
+    let place = Place::new("any-beside")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 3] = [
+        &["--eligible", "ana", "--eligible", "any"],
+        &["--eligible", "any", "--eligible", "ana"],
+        &["--eligible", "any", "--eligible", "any"],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        let details = &line["error"]["details"];
+        assert_eq!(
+            (
+                &line["error"]["reason"],
+                &details["option"],
+                &details["value"]
+            ),
+            (&json!("invalid_value"), &json!("--eligible"), &json!("any")),
+            "{line}"
+        );
+        let expected = details["expected"].as_str().unwrap_or_default();
+        assert!(
+            expected.ends_with("state `any` alone, or name principals"),
+            "{line}"
+        );
+    }
+    assert_eq!(given(&place)?, Vec::<Value>::new());
+    Ok(())
+}
+
+/// `--eligible` names a principal by a text of one character at least: an empty one is refused
+/// before any act, naming the option.
+///
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible ""`;
+/// with `--eligible=`; and with `--eligible ana --eligible ""` (§3.2).
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, whose `option` is `--eligible`;
+/// - the plane is given nothing.
+#[test]
+fn an_empty_principal_is_refused_before_any_act() -> Result<(), Failed> {
+    let place = Place::new("empty-principal")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 3] = [
+        &["--eligible", ""],
+        &["--eligible="],
+        &["--eligible", "ana", "--eligible", ""],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        assert_eq!(
+            (
+                &line["error"]["reason"],
+                &line["error"]["details"]["option"]
+            ),
+            (&json!("invalid_value"), &json!("--eligible")),
+            "{line}"
+        );
+    }
+    assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
 

@@ -42,8 +42,8 @@ import http.client
 import json
 import time
 import uuid
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Sequence
+from typing import Any, Literal
 from urllib.parse import quote, urlsplit
 
 from . import digest
@@ -72,6 +72,24 @@ def refusal(problem: dict[str, Any]) -> Refused:
 def made_as(seat: str) -> str | dict[str, str]:
     """What an act or a read is made as: `owner`, for the scope's owner, or an agent's seat."""
     return "owner" if seat == "owner" else {"seat": seat}
+
+
+def _eligible(eligible: Literal["any"] | Sequence[str] | None) -> str | list[str] | None:
+    """What a `rule` states as `eligible`: `any`, the bare word, which admits every principal, or
+    the list of the principals that alone may; on the wire a list is always principals, so `["any"]`
+    names a principal so called. Raises `ValueError` for another text, which would be read as no
+    form, and for an empty sequence, which names nobody."""
+    if eligible is None or eligible == "any":
+        return eligible
+    if isinstance(eligible, str):
+        raise ValueError(
+            f"`eligible` is `any` or a sequence of principals, not the text `{eligible}`: "
+            f"a principal is named as `[{eligible!r}]`"
+        )
+    named = list(eligible)
+    if not named:
+        raise ValueError("`eligible` names one principal at least, or is `any`")
+    return named
 
 
 class _NoAnswer(Exception):
@@ -250,6 +268,31 @@ class Client:
         if incarnation is not None:
             declared.append(["incarnation", str(incarnation)])
         return self.act(self._act("take", seat, declared, id))
+
+    def rule(
+        self,
+        role: str,
+        *,
+        eligible: Literal["any"] | Sequence[str] | None = None,
+        lease: str | None = None,
+        match: str | None = None,
+        scope: str | None = None,
+        id: str | None = None,
+    ) -> Receipt:
+        """Declares `role`, made as the space's owner (§3.1, §3.2): who may take its seats,
+        `eligible`, `any` or the principals that alone may, a sequence of one at least; its `lease`,
+        `none`; how a take's seat covers its seats, `match`, `exact` or `prefix`; and its `scope`,
+        `key`; each where given. A later rule of the role replaces what it states of it, and ends no
+        hold: a principal it leaves out keeps the holds it has until they end.
+
+        Raises `ValueError`, before anything is sent, where `eligible` is a text other than `any` or
+        an empty sequence."""
+        declared: list[Any] = [role]
+        stated = (("eligible", _eligible(eligible)), ("lease", lease), ("match", match), ("scope", scope))
+        for name, value in stated:
+            if value is not None:
+                declared.append([name, value])
+        return self.act(self._act("rule", "owner", declared, id))
 
     def attend(self, as_: str, turn: str, *, id: str | None = None) -> Receipt:
         """Ends the turn `turn`, made as `as_` (§4.6)."""

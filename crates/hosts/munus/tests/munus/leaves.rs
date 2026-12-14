@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every leaf that exists, run as the built program against a running `munus serve --data`: a
 //! session's start in an empty charter, which declares its role; the owner's `rule`, a fleet's
-//! setup, and the charter's refusals of a start and of a rule (`not_eligible`, `undeclared`,
-//! `no_power`); a send from one session to another, its take, its answer, its refusal, its release
+//! setup, among them a role open to the principals it names alone, and the charter's refusals of a
+//! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to another, its take, its answer, its refusal, its release
 //! and its cancel; and `again`, which sends a kept act byte for byte. Each leaf runs as a process of its own, with a state directory
 //! of the test's own and the key each session is kept at, as an agent runs it.
 
@@ -307,6 +307,64 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     assert_eq!(second["fix"], wire::Reason::NotEligible.fix(), "{second}");
 }
 
+/// A role the owner rules for named principals, as a fleet's runtimes that are only rung, admits
+/// each of them and no other, and a later rule of the role naming another replaces them.
+///
+/// Scenario: a running munus; `munus rule review --data data --port <its port> --eligible cases
+/// --eligible desk --lease none --match prefix --scope key`; `munus register --role review` as
+/// `cases`, as `desk`, then as `other`; then `munus rule review` naming `other` alone, and the
+/// start as `other` again.
+///
+/// Expected behavior:
+/// - each rule prints its receipt; `cases`'s start takes `review/cases`, and `desk`'s
+///   `review/desk`;
+/// - `other`'s first start is refused `not_eligible`, the wire's reason with its message and fix;
+/// - `other`'s second start takes `review/other`.
+#[test]
+fn a_role_ruled_for_named_principals_admits_each_of_them_alone() {
+    let place = Place::made("named");
+    let (_running, port) = served(&place);
+    let port = port.to_string();
+    let rule = |named: &[&str]| {
+        let mut words = vec!["rule", "review", "--data", "data", "--port", &port];
+        for name in named {
+            words.extend(["--eligible", name]);
+        }
+        words.extend(["--lease", "none", "--match", "prefix", "--scope", "key"]);
+        leaf(&place, "setup", &words)
+    };
+    let start = |key: &str| {
+        let words = [
+            "register", "--data", "data", "--port", &port, "--role", "review",
+        ];
+        leaf(&place, key, &words)
+    };
+
+    let ruled = rule(&["cases", "desk"]);
+    let seats = [start("cases"), start("desk")];
+    let refused = start("other");
+    let renamed = rule(&["other"]);
+    let admitted = start("other");
+
+    assert_eq!((&ruled["ok"], &renamed["ok"]), (&json!(true), &json!(true)));
+    let taken: Vec<&Value> = (seats.iter())
+        .map(|started| &started["result"]["register"]["seat"])
+        .collect();
+    assert_eq!(taken, [&json!("review/cases"), &json!("review/desk")]);
+    assert_eq!(refused["error"]["reason"], "not_eligible", "{refused}");
+    assert_eq!(
+        (&refused["error"]["message"], &refused["fix"]),
+        (
+            &json!(wire::Reason::NotEligible.message()),
+            &json!(wire::Reason::NotEligible.fix())
+        )
+    );
+    assert_eq!(
+        admitted["result"]["register"]["seat"], "review/other",
+        "{admitted}"
+    );
+}
+
 /// A `rule` made as `owner` by another principal than the space's owner is refused, its act kept
 /// apart from that principal's own session, and one made by the owner lands.
 ///
@@ -353,21 +411,36 @@ fn a_rule_by_another_than_the_owner_is_refused() {
     }
 }
 
-/// The words of the owner's command that a refusal's fix names, as the registry writes it, with
-/// `<role>` as `role`, `<data>` as the test's `data`, and the running munus's `port` after them,
-/// since the test's server is not at the default port.
-fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
+/// The words of the first owner's command that a refusal's fix names, as the registry writes it,
+/// with `<role>` as `role`, `<principal>` as the refused start's `key`, the option before
+/// `<admitted>` given once for each of `admitted`, the principals the test knows the role admits,
+/// `<data>` as the test's `data`, and the running munus's `port` after them, since the test's
+/// server is not at the default port.
+fn fix_s_command(
+    refusal: &Value,
+    (role, key): (&str, &str),
+    admitted: &[&str],
+    port: &str,
+) -> Vec<String> {
     let fix = refusal["fix"].as_str().unwrap();
     let line = (fix.split('`').skip(1).step_by(2))
         .find(|quoted| quoted.starts_with("munus rule "))
         .unwrap_or_else(|| panic!("no `munus rule` in the fix: {fix}"));
-    let mut words: Vec<String> = (line.split_whitespace().skip(1))
-        .map(|word| match word {
-            "<role>" => role.to_owned(),
-            "<data>" => "data".to_owned(),
-            other => other.to_owned(),
-        })
-        .collect();
+    let mut words: Vec<String> = Vec::new();
+    for word in line.split_whitespace().skip(1) {
+        match word {
+            "<role>" => words.push(role.to_owned()),
+            "<principal>" => words.push(key.to_owned()),
+            "<data>" => words.push("data".to_owned()),
+            "<admitted>" => {
+                let option = words.pop().unwrap_or_default();
+                for principal in admitted {
+                    words.extend([option.clone(), (*principal).to_owned()]);
+                }
+            }
+            other => words.push(other.to_owned()),
+        }
+    }
     words.extend(["--port".to_owned(), port.to_owned()]);
     words
 }
@@ -377,13 +450,17 @@ fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
 ///
 /// Scenario: a running munus whose charter is empty; `ana` starts a session, which declares `agent`
 /// for her alone; `bo`'s start is refused `not_eligible`, and `cy`'s at `--role desk`
-/// `undeclared`. Each refusal's fix names the owner's `munus rule` line: run with `<role>` filled
-/// (`agent`, then `desk`), `<data>` as `data` and the running munus's port; then each start again.
+/// `undeclared`. Each refusal's fix names the owner's `munus rule` line, the first it quotes: run
+/// with `<role>` filled (`agent`, then `desk`), `<principal>` as the refused start's key (`bo`, in
+/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), `<data>` as
+/// `data` and the running munus's port; then each start again, and `ana`'s again.
 ///
 /// Expected behavior:
 /// - `bo`'s first start is refused `not_eligible` and `cy`'s `undeclared`;
 /// - each fix's command prints its receipt;
-/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`.
+/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`;
+/// - `ana`'s start after the fix takes `agent/ana`: following the fix shuts out no principal the
+///   role admitted.
 #[test]
 fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let place = Place::made("fixes");
@@ -398,22 +475,27 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let first = start("ana", "agent");
 
     let mut outcomes = Vec::new();
-    for (key, role, reason) in [
-        ("bo", "agent", "not_eligible"),
-        ("cy", "desk", "undeclared"),
+    for (key, role, reason, admitted) in [
+        ("bo", "agent", "not_eligible", &["ana"][..]),
+        ("cy", "desk", "undeclared", &[]),
     ] {
         let refused = start(key, role);
         assert_eq!(refused["error"]["reason"], reason, "{refused}");
-        let command = fix_s_command(&refused, role, &port);
+        let command = fix_s_command(&refused, (role, key), admitted, &port);
         let words: Vec<&str> = command.iter().map(String::as_str).collect();
         let ruled = leaf(&place, "setup", &words);
         let admitted = start(key, role);
         outcomes.push((ruled, admitted));
     }
+    let declarer = start("ana", "agent");
 
     assert_eq!(first["ok"], true, "{first}");
     for ((ruled, admitted), seat) in outcomes.iter().zip(["agent/bo", "desk/cy"]) {
         assert_eq!(ruled["ok"], true, "{ruled}");
         assert_eq!(admitted["result"]["register"]["seat"], seat, "{admitted}");
     }
+    assert_eq!(
+        declarer["result"]["register"]["seat"], "agent/ana",
+        "{declarer}"
+    );
 }
