@@ -8,7 +8,7 @@
 //! one, past the lock keyed by their fact. Neither keepalives nor `tcp_user_timeout` would find any
 //! of these, since the relay's host answers both.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -35,10 +35,12 @@ const BOUND: Duration = Duration::from_millis(500);
 /// what a test may take.
 const LIMIT: Duration = Duration::from_secs(2);
 
-/// What a relay and the connections it carries share: whether it carries nothing, and the text
-/// after which a connection is answered nothing more.
+/// What a relay and the connections it carries share: whether it carries nothing, the text after
+/// which a connection is answered nothing more, and how many connections it took.
 #[derive(Default)]
 struct Carrying {
+    /// How many connections it took.
+    taken: AtomicUsize,
     /// Whether nothing is carried, either way, on any connection.
     silent: AtomicBool,
     /// The text that, once a connection sends it, ends what it is answered.
@@ -64,6 +66,7 @@ impl Relay {
         let shared = Arc::clone(&carrying);
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
+                shared.taken.fetch_add(1, Ordering::SeqCst);
                 let Ok(to) = TcpStream::connect(server).await else {
                     continue;
                 };
@@ -79,6 +82,11 @@ impl Relay {
         let user = address.get_user().unwrap_or_default();
         let database = address.get_dbname().unwrap_or_default();
         format!("postgresql://{user}@127.0.0.1:{}/{database}", self.port)
+    }
+
+    /// Returns how many connections it took.
+    fn taken(&self) -> usize {
+        self.carrying.taken.load(Ordering::SeqCst)
     }
 
     /// Carries nothing more, on any connection, which each stays open.
@@ -263,7 +271,9 @@ fn a_migration_on_a_server_that_stops_answering_at_the_rights_is_refused_within_
 /// step's entry, then reads it again.
 ///
 /// Expected behavior:
-/// - each read finds the entry, once.
+/// - each read finds the entry, once;
+/// - the relay takes no connection more after the commit: none was cut and opened again, which a
+///   call would not see.
 #[test]
 fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
     runtime().block_on(async {
@@ -272,6 +282,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
         Box::pin(within(store.commit(step(0, &["first"]))))
             .await
             .unwrap();
+        let taken = relay.taken();
         tokio::time::sleep(BOUND * 2).await;
 
         let first = || By::Entry(Id("first".to_owned()));
@@ -283,6 +294,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
             again.map(|read| read.rows.len()),
         );
         assert_eq!(rows, (Ok(1), Ok(1)));
+        assert_eq!(relay.taken(), taken);
     });
 }
 

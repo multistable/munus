@@ -27,7 +27,12 @@
 //! deadline on its connection as it takes it, and takes it off as it lets it go; where the deadline
 //! passes first, the connection's task ends, which closes it, so that the call answers
 //! unavailable, and the next call that takes it opens another first, as for one the server ended.
-//! A cut commit may have landed, as any whose answer was lost. Neither keepalives nor `tcp_user_timeout` would find a
+//! A cut commit may have landed, as any whose answer was lost. The task cuts only under the
+//! deadline's lock, where the deadline it read is still set and has passed, and closes the
+//! connection before it lets the lock go; a call sets its deadline under the same lock, then reads
+//! whether its connection is closed. So a deadline that passes as a call lets its connection go
+//! either cut it first, and the next call opens another, or was taken off or set again, and cuts
+//! nothing: it never closes a connection a later call took. Neither keepalives nor `tcp_user_timeout` would find a
 //! server that hangs while its host's network answers. Held by `tests/store-postgres/hung.rs`.
 //!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
@@ -37,7 +42,7 @@
 
 use std::future::{pending, poll_fn};
 use std::ops::Deref;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -53,6 +58,8 @@ use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
 
 pub(crate) mod connect;
+#[cfg(test)]
+mod tests;
 pub(crate) mod tls;
 
 use tls::{Transport, untrusted};
@@ -205,8 +212,8 @@ impl Postgres {
     }
 
     /// Returns a connection of the handle's, for one call, once one is free, its deadline set at
-    /// the place's bound on an answer: where it is found closed, one fresh connection opened in its
-    /// place first, within the place's timeout.
+    /// the place's bound on an answer: where it is found closed once that is set, one fresh
+    /// connection opened in its place first, within the place's timeout, its deadline set so too.
     ///
     /// # Errors
     ///
@@ -222,10 +229,11 @@ impl Postgres {
                 None => return Err(Error::Unavailable),
             },
         };
+        slot.arm(self.shared.answered);
         if slot.is_closed() {
             *slot = connection(&self.shared).await?;
+            slot.arm(self.shared.answered);
         }
-        slot.arm(self.shared.answered);
         Ok(Held {
             slot,
             _permit: permit,
@@ -363,47 +371,72 @@ enum Woke {
     Moved,
     /// Its client was let go, and no deadline is set again.
     Gone,
-    /// Its deadline passed.
+    /// Its deadline passed, as it was read before.
     Passed,
 }
 
-/// Runs `connection` until it ends, or until the deadline `deadline` reads passes, which cuts it:
-/// the connection is dropped, its socket closed, and each statement in flight on it answers that
-/// it closed. Once its client is let go, the last deadline set still stands.
+/// Runs `connection` until it ends, or until the deadline `deadline` reads passes, which cuts it
+/// where that deadline is still set, read again under its lock: the connection is dropped before
+/// the lock is let go, its socket closed, and each statement in flight on it answers that it
+/// closed. A deadline set again, or taken off, by then cuts nothing. Once its client is let go,
+/// the last deadline set still stands.
 async fn cut<C: Future>(connection: C, mut deadline: watch::Receiver<Option<Instant>>) {
-    let mut connection = pin!(connection);
+    let mut connection = Box::pin(connection);
     let mut watching = true;
     loop {
-        let at = *deadline.borrow_and_update();
-        let mut moved = pin!(deadline.changed());
-        let mut passed = pin!(async move {
-            match at {
-                Some(at) => sleep_until(at).await,
-                None => pending().await,
-            }
-        });
-        let woke = poll_fn(|context| {
-            if connection.as_mut().poll(context).is_ready() {
-                return Poll::Ready(Woke::Ended);
-            }
-            if watching {
-                match moved.as_mut().poll(context) {
-                    Poll::Ready(Ok(())) => return Poll::Ready(Woke::Moved),
-                    Poll::Ready(Err(_)) => return Poll::Ready(Woke::Gone),
-                    Poll::Pending => {}
+        let woke = {
+            let at = *deadline.borrow_and_update();
+            let mut moved = pin!(deadline.changed());
+            let mut passed = pin!(async move {
+                match at {
+                    Some(at) => sleep_until(at).await,
+                    None => pending().await,
                 }
-            }
-            if passed.as_mut().poll(context).is_ready() {
-                return Poll::Ready(Woke::Passed);
-            }
-            Poll::Pending
-        })
-        .await;
+            });
+            poll_fn(|context| {
+                if connection.as_mut().poll(context).is_ready() {
+                    return Poll::Ready(Woke::Ended);
+                }
+                if watching {
+                    match moved.as_mut().poll(context) {
+                        Poll::Ready(Ok(())) => return Poll::Ready(Woke::Moved),
+                        Poll::Ready(Err(_)) => return Poll::Ready(Woke::Gone),
+                        Poll::Pending => {}
+                    }
+                }
+                if passed.as_mut().poll(context).is_ready() {
+                    return Poll::Ready(Woke::Passed);
+                }
+                Poll::Pending
+            })
+            .await
+        };
         match woke {
-            Woke::Ended | Woke::Passed => return,
+            Woke::Ended => return,
+            Woke::Passed => match kept(connection, &deadline) {
+                Some(again) => connection = again,
+                None => return,
+            },
             Woke::Moved => {}
             Woke::Gone => watching = false,
         }
+    }
+}
+
+/// Returns `connection` where the deadline `deadline` holds, read again under its lock, no longer
+/// stands passed, as one a call set again or took off since it was read; else drops it before it
+/// lets the lock go, which cuts it, so that a call that sets its deadline after reads it closed.
+fn kept<C>(
+    connection: Pin<Box<C>>,
+    deadline: &watch::Receiver<Option<Instant>>,
+) -> Option<Pin<Box<C>>> {
+    let set = deadline.borrow();
+    if set.is_some_and(|at| at <= Instant::now()) {
+        drop(connection);
+        drop(set);
+        None
+    } else {
+        Some(connection)
     }
 }
 
