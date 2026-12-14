@@ -2,8 +2,8 @@
 //! A server's opening and `munus migrate`'s: a store served only at the store's version, moving
 //! nothing; a migration that makes an empty schema's store, moves one at an older version it moves
 //! forward, does nothing to a current one, and refuses a newer one; two migrations at once, of
-//! which one makes the store; one that waits on another's lock past its bound, refused; the
-//! rights each needs; a password read from its file at each new
+//! which one makes the store; one that waits on another's lock past its bound, refused, and one
+//! that holds it, waiting on a table past that bound; the rights each needs; a password read from its file at each new
 //! connection, and named by no refusal; and a pooled handle's connections.
 
 use std::num::NonZeroUsize;
@@ -259,6 +259,44 @@ fn a_migration_waits_on_another_s_lock_at_most_its_bound_then_is_refused_as_lock
         assert_eq!(waited.ok().map(Result::err), Some(Some(locked)));
         assert!(took >= BOUND);
         assert_eq!(after, Ok(Migration::Made { to: READS }));
+    });
+}
+
+/// A migration's bound on its wait for the lock ends with the lock's transaction: holding the
+/// lock, it waits on a table as long as another holds it, and moves the store.
+///
+/// Scenario: a store set back to version 6; the tests' own connection holds its table `version`
+/// in a transaction for twice a bound on an answer of half a second, then ends it; a migration
+/// with that bound runs meanwhile.
+///
+/// Expected behavior:
+/// - the migration moves the store from 6 to 7, within the test's limit, three seconds, and not
+///   before the table is let go.
+#[test]
+fn a_migration_holding_its_lock_waits_on_a_table_past_its_bound_and_moves_the_store() {
+    runtime().block_on(async {
+        let schema = named("waits", 0);
+        let (admin, holder) = (connected().await, connected().await);
+        emptied(&admin, &schema).await;
+        drop(Schema::new(&url(), &schema).await.unwrap());
+        behind(&admin, &schema, 6).await;
+        let table = format!("{}.version", quoted(&schema));
+        let holding = format!("BEGIN; LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE");
+        holder.batch_execute(&holding).await.unwrap();
+        let to = Connect::new(url()).answered(BOUND);
+
+        let started = Instant::now();
+        let let_go = tokio::spawn(async move {
+            tokio::time::sleep(BOUND * 2).await;
+            holder.batch_execute("COMMIT").await.unwrap();
+        });
+        let moved = tokio::time::timeout(LIMIT, Schema::migrate(&to, &schema)).await;
+        let took = started.elapsed();
+        let_go.await.unwrap();
+
+        let from_6 = Migration::Moved { from: 6, to: READS };
+        assert_eq!(moved.ok(), Some(Ok(from_6)));
+        assert!(took >= BOUND * 2, "{took:?}");
     });
 }
 

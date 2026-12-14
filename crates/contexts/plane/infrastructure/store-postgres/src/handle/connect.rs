@@ -177,3 +177,26 @@ impl From<&str> for Connect {
         Self::new(url)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::ANSWERED;
+    use crate::commit::BEGIN;
+
+    /// A call's answer is waited for thirty seconds where its place names no other: past the ten
+    /// seconds a commit waits on a lock, so that a commit that waits its whole lock wait is
+    /// refused by the server, never cut by its own bound.
+    ///
+    /// Scenario: the bound on an answer a place has by default, and the opening of a commit's
+    /// transaction.
+    ///
+    /// Expected behavior:
+    /// - the bound is thirty seconds; the commit's transaction waits ten seconds on a lock.
+    #[test]
+    fn a_call_is_answered_within_thirty_seconds_past_the_ten_a_commit_waits_on_a_lock() {
+        assert_eq!(ANSWERED, Duration::from_secs(30));
+        assert!(BEGIN.ends_with("SET LOCAL lock_timeout = '10s'"), "{BEGIN}");
+    }
+}
