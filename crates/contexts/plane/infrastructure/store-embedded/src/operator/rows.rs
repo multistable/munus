@@ -277,8 +277,8 @@ fn covered(record: &Record) -> Result<(String, String, Cover), Error> {
 }
 
 /// Writes every record into a store on `connection`, in whatever transaction it holds, building
-/// again the rows of what each fact covers. A record the store cannot take, one that repeats a
-/// key among them, is unreadable.
+/// again the rows of what each fact covers, and nothing of a kind the export's store did not keep.
+/// A record the store cannot take, one that repeats a key among them, is unreadable.
 pub(crate) fn fill(connection: &Connection, records: &[Record]) -> Result<(), Error> {
     let mut covers: BTreeMap<(String, String), Vec<Cover>> = BTreeMap::new();
     let mut prepared =
@@ -287,6 +287,10 @@ pub(crate) fn fill(connection: &Connection, records: &[Record]) -> Result<(), Er
         .prepare("INSERT INTO content (space, revision, content) VALUES (?1, ?2, ?3)")
         .map_err(fault)?;
     for record in records {
+        // A kind the export's store did not keep is none of it, which writes nothing.
+        if record.kind == Kind::Lacks {
+            continue;
+        }
         let place = Kind::ALL.iter().position(|kind| *kind == record.kind);
         let Some(statement) = place
             .and_then(|place| prepared.get_mut(place))

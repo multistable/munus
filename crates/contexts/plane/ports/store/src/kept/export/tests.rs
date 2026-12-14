@@ -177,29 +177,36 @@ fn an_export_of_the_first_format_is_refused() {
     );
 }
 
-/// An export of a store that does not keep a kind is refused by a store that keeps it, and taken
-/// by one that does not.
+/// An export of a store that did not keep a kind is taken as holding none of it, by a store that
+/// keeps it and by one that does not.
 ///
-/// Scenario: an export of a store that keeps no item served, no work and no hold begun, read by a
+/// Scenario: an export of a store that kept no item served, no work and no hold begun, read by a
 /// store that keeps every kind, by one that keeps every kind but the items and the work, and by one
-/// that keeps none of the three; and an export that says nothing of what it lacks, read by a store
-/// that keeps every kind.
+/// that keeps none of the three; the same with a seat's head advanced by 1, read by a store that
+/// keeps every kind; and an export that says nothing of what it lacks, read by a store that keeps
+/// every kind.
 ///
 /// Expected behavior:
-/// - the first is refused as incomplete, with the items served, the first it lacks;
-/// - the second is refused as incomplete, with the holds begun;
-/// - the third takes it, and the store that keeps every kind takes the export that lacks nothing;
-/// - the first refusal says which kind, in these words.
+/// - each of the first three takes it, as it takes the export that lacks nothing;
+/// - the one whose seat's head advanced is refused as incomplete, with the items served: the items
+///   it did not keep are none, and the head advanced past none.
 #[test]
-fn an_export_of_a_store_that_does_not_keep_a_kind_is_refused_by_a_store_that_keeps_it() {
+fn an_export_of_a_store_that_did_not_keep_a_kind_is_taken_as_holding_none_of_it() {
     let lacked = [Kind::Served, Kind::Worked, Kind::Begun];
     let export = written(&lacking(&lacked)).and_then(|bytes| read(&bytes));
     let records = export.unwrap_or_default();
+    let text = |value: &str| Field::Text(value.to_owned());
+    let advanced = Record {
+        kind: Kind::SeatHead,
+        fields: vec![text("a"), text("s"), Field::Number(1)],
+    };
+    let headed: Vec<Record> = std::iter::once(advanced).chain(records.clone()).collect();
 
     let answers = [
         complete(&records, |_| true),
         complete(&records, |kind| !lacked[..2].contains(&kind)),
         complete(&records, |kind| !lacked.contains(&kind)),
+        complete(&headed, |_| true),
         complete(&[least(Kind::Time)], |_| true),
     ];
 
@@ -207,19 +214,12 @@ fn an_export_of_a_store_that_does_not_keep_a_kind_is_refused_by_a_store_that_kee
     assert_eq!(
         answers,
         [
-            Err(crate::Error::Incomplete(Kind::Served)),
-            Err(crate::Error::Incomplete(Kind::Begun)),
             Ok(()),
+            Ok(()),
+            Ok(()),
+            Err(crate::Error::Incomplete(Kind::Served)),
             Ok(()),
         ]
-    );
-    assert_eq!(
-        answers[0].map_err(|error| error.to_string()),
-        Err(
-            "what is taken is of a store that kept less than the store it is taken into keeps: not \
-             every record of `served`"
-                .to_owned()
-        )
     );
 }
 

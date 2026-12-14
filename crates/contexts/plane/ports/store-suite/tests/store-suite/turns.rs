@@ -54,7 +54,7 @@ fn every_clause_of_the_turns_fails_against_a_store_that_has_built_nothing() {
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the eight names are each distinct.
+/// - the nine names are each distinct.
 #[test]
 fn each_clause_of_the_turns_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -67,7 +67,7 @@ fn each_clause_of_the_turns_run_alone_fails_under_its_own_name_and_sentence() {
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 8);
+    assert_eq!(names.len(), 9);
 }
 
 /// A store that lacks a backup is not run on the restore's clause of the turns, and

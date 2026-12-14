@@ -203,6 +203,11 @@ impl Postgres {
         written(template, &self.shared.quoted)
     }
 
+    /// Returns the schema's name, as it was given.
+    pub(crate) fn schema(&self) -> &String {
+        &self.shared.name
+    }
+
     /// Returns the store's time: the database's clock, or the latest the store gave where the
     /// clock ran back.
     ///

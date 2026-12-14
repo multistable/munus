@@ -3,7 +3,8 @@
 //! match by prefix and whose holds have no lease, the runtime's one registration over every key
 //! under its seat, its door on this machine ringing a task sent to a key under it before the door
 //! opened and one sent after; a replica joining the live incarnation it read; a new start fencing
-//! the former; and a release of the registration, which the machine does not build.
+//! the former; and a release of the registration, which the machine does not build. Its door is
+//! the one the runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -22,7 +23,7 @@ const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["review
 
 /// A door on `127.0.0.1` that answers every bell `{"reply":"taken"}` and tells each bell's body,
 /// until it is dropped.
-struct Door {
+pub(super) struct Door {
     /// Where it listens.
     address: SocketAddr,
     /// Each bell's body, as it is rung.
@@ -35,7 +36,7 @@ struct Door {
 
 impl Door {
     /// Opens the door, on a port the system chooses.
-    fn open() -> Self {
+    pub(super) fn open() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, bells) = channel();
@@ -62,13 +63,13 @@ impl Door {
     }
 
     /// Returns its URL.
-    fn url(&self) -> String {
+    pub(super) fn url(&self) -> String {
         format!("http://{}/bell", self.address)
     }
 
     /// Returns the task of each bell rung so far, once `count` have been, waiting at most
     /// [`WITHIN`] for each; those rung by then where fewer have been.
-    fn rung(&mut self, count: usize) -> Vec<String> {
+    pub(super) fn rung(&mut self, count: usize) -> Vec<String> {
         while self.rung.len() < count {
             let Ok(bell) = self.bells.recv_timeout(WITHIN) else {
                 break;

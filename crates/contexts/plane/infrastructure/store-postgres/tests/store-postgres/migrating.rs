@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A server's opening and `munus migrate`'s: a store served only at the store's version, moving
-//! nothing; a migration that makes an empty schema's store, moves one at the version before
+//! nothing; a migration that makes an empty schema's store, moves one at an older version it moves
 //! forward, does nothing to a current one, and refuses a newer one; two migrations at once, of
 //! which one makes the store; the rights each needs; a password read from its file at each new
 //! connection, and named by no refusal; and a pooled handle's connections.
@@ -10,10 +10,10 @@ use std::num::NonZeroUsize;
 use munus_store_postgres::{Connect, Migration, Password, Schema, Unopened};
 use tokio_postgres::types::Type;
 
-use crate::factory::{connected, emptied, named, quoted, runtime, url};
+use crate::factory::{behind, connected, emptied, named, quoted, runtime, url};
 
 /// The version the store reads: the number of its migrations.
-const READS: i64 = 6;
+const READS: i64 = 7;
 
 /// Returns what an opening answered, without the place it opened.
 fn answered(opened: Result<Schema, Unopened>) -> Result<(), Unopened> {
@@ -38,18 +38,19 @@ async fn versioned(schema: &str, version: i64) {
         .unwrap();
 }
 
-/// A migration makes an empty schema's store, then does nothing; a store at the version before is
-/// moved forward; a server opens each only once it is at the store's version.
+/// A migration makes an empty schema's store, then does nothing; a store at the fifth or the sixth
+/// version is moved forward; a server opens each only once it is at the store's version.
 ///
-/// Scenario: an empty schema is served, planned, migrated twice, planned and served; then its
-/// version is set back to 5, the version before, which differs in no table, and it is served,
-/// planned, migrated and served again.
+/// Scenario: an empty schema is served, planned, migrated twice, planned and served; then it is
+/// set back to version 5, as a release at that version made it, and it is served, planned,
+/// migrated and served again; then set back to version 6 so too, and planned and migrated.
 ///
 /// Expected behavior:
 /// - the empty schema is refused to the server as `Unmade`; the plan and the first migration say
-///   `Made` at 6; the second migration and the plan after say `Current` at 6; the server opens it;
-/// - at 5 the server refuses it as `Version`, holding 5 and reading 6; the plan and the migration
-///   say `Moved` from 5 to 6; the server opens it.
+///   `Made` at 7; the second migration and the plan after say `Current` at 7; the server opens it;
+/// - at 5 the server refuses it as `Version`, holding 5 and reading 7; the plan and the migration
+///   say `Moved` from 5 to 7; the server opens it;
+/// - at 6 the plan and the migration say `Moved` from 6 to 7.
 #[test]
 fn a_migration_makes_or_moves_the_store_once_and_a_server_opens_it_only_then() {
     runtime().block_on(async {
@@ -65,13 +66,18 @@ fn a_migration_makes_or_moves_the_store_once_and_a_server_opens_it_only_then() {
             Schema::planned(&to, &schema).await,
         ];
         let opened = answered(Schema::served(&to, &schema).await);
-        versioned(&schema, 5).await;
-        let behind = answered(Schema::served(&to, &schema).await);
+        behind(&connected().await, &schema, 5).await;
+        let older = answered(Schema::served(&to, &schema).await);
         let moved = [
             Schema::planned(&to, &schema).await,
             Schema::migrate(&to, &schema).await,
         ];
         let reopened = answered(Schema::served(&to, &schema).await);
+        behind(&connected().await, &schema, 6).await;
+        let sixth = [
+            Schema::planned(&to, &schema).await,
+            Schema::migrate(&to, &schema).await,
+        ];
 
         assert_eq!(
             unmade,
@@ -90,7 +96,7 @@ fn a_migration_makes_or_moves_the_store_once_and_a_server_opens_it_only_then() {
         );
         assert_eq!(opened, Ok(()));
         assert_eq!(
-            behind,
+            older,
             Err(Unopened::Version {
                 holds: 5,
                 reads: READS
@@ -99,17 +105,19 @@ fn a_migration_makes_or_moves_the_store_once_and_a_server_opens_it_only_then() {
         let forward = Migration::Moved { from: 5, to: READS };
         assert_eq!(moved, [Ok(forward), Ok(forward)]);
         assert_eq!(reopened, Ok(()));
+        let forward = Migration::Moved { from: 6, to: READS };
+        assert_eq!(sixth, [Ok(forward), Ok(forward)]);
     });
 }
 
 /// A migration never moves a store back, nor makes a schema, nor takes one that holds another's.
 ///
-/// Scenario: a store is made and its version set to 7, newer than the store reads; it is served,
+/// Scenario: a store is made and its version set to 8, newer than the store reads; it is served,
 /// planned and migrated. A schema the database does not hold, and one that holds a table of
 /// another's, are each migrated.
 ///
 /// Expected behavior:
-/// - the newer store is refused by each as `Version`, holding 7 and reading 6, and stays at 7;
+/// - the newer store is refused by each as `Version`, holding 8 and reading 7, and stays at 8;
 /// - the missing schema is refused as `Missing`, and not made;
 /// - the other's schema is refused as `Holds`, naming its table.
 #[test]
@@ -119,7 +127,7 @@ fn a_migration_never_moves_a_store_back_nor_makes_a_schema_nor_takes_another_s()
         let (newer, missing, other) = (named("newer", 0), named("nowhere", 0), named("another", 0));
         emptied(&admin, &newer).await;
         Schema::new(&url(), &newer).await.unwrap();
-        versioned(&newer, 7).await;
+        versioned(&newer, 8).await;
         let dropped = format!("DROP SCHEMA IF EXISTS {} CASCADE", quoted(&missing));
         admin.query_typed(&dropped, &[]).await.unwrap();
         emptied(&admin, &other).await;
@@ -144,7 +152,7 @@ fn a_migration_never_moves_a_store_back_nor_makes_a_schema_nor_takes_another_s()
             .get(0);
 
         let ahead = Unopened::Version {
-            holds: 7,
+            holds: 8,
             reads: READS,
         };
         assert_eq!(
@@ -160,7 +168,7 @@ fn a_migration_never_moves_a_store_back_nor_makes_a_schema_nor_takes_another_s()
                 }),
             ]
         );
-        assert_eq!(still, 7);
+        assert_eq!(still, 8);
     });
 }
 
@@ -171,8 +179,8 @@ fn a_migration_never_moves_a_store_back_nor_makes_a_schema_nor_takes_another_s()
 /// connection of its own.
 ///
 /// Expected behavior:
-/// - one says `Made` at 6 and the other `Current` at 6;
-/// - the schema holds the store at 6, which a server opens.
+/// - one says `Made` at 7 and the other `Current` at 7;
+/// - the schema holds the store at 7, which a server opens.
 #[test]
 fn two_migrations_at_once_make_the_store_once() {
     runtime().block_on(async {
@@ -204,13 +212,16 @@ fn two_migrations_at_once_make_the_store_once() {
 ///
 /// Scenario: a store is made in one schema, and another is left empty; a role of the test's own,
 /// which may log in, is granted nothing, then `USAGE` on both, then each table's rights on the
-/// store's. It is served and migrated as that role at each grant.
+/// store's. It is served and migrated as that role at each grant; then the store is set back to
+/// version 6, as a release at that version made it, and migrated as that role.
 ///
 /// Expected behavior:
 /// - with nothing granted, the server is refused for lacking `USAGE`;
 /// - with `USAGE`, the server is refused for lacking a table's rights, naming the table, and the
 ///   migration of the empty schema for lacking `CREATE`;
-/// - with each table's rights, the server opens the store.
+/// - with each table's rights, the server opens the store;
+/// - the migration that would move it forward, which makes tables, is refused for lacking
+///   `CREATE`.
 #[test]
 fn a_server_and_a_migration_each_need_their_rights_and_name_the_first_lacked() {
     runtime().block_on(async {
@@ -245,6 +256,8 @@ fn a_server_and_a_migration_each_need_their_rights_and_name_the_first_lacked() {
         ))
         .await;
         let granted = answered(Schema::served(&to, &made).await);
+        behind(&admin, &made, 6).await;
+        let moving = Schema::migrate(&to, &made).await.map(drop);
         ask(format!("DROP OWNED BY {}", quoted(&role))).await;
         ask(format!("DROP ROLE {}", quoted(&role))).await;
 
@@ -266,6 +279,7 @@ fn a_server_and_a_migration_each_need_their_rights_and_name_the_first_lacked() {
             ]
         );
         assert_eq!(granted, Ok(()));
+        assert_eq!(moving, lacks(&made, "`CREATE`"));
     });
 }
 

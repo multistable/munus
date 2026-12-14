@@ -22,7 +22,7 @@
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |
 //! | `cover_seat`, `cover_prefix`, `cover_interval`, `cover_every` | the index by overlap of regions, a table for each kind, each keyed first by its space and its fact (`cover` says what each read seeks) |
 //! | `appended` | each amount a step adds to one group of a measure, at the time of the step's last entry |
-//! | `seat_head` | how far each seat's head has advanced; nothing writes it until the store keeps what a step serves, and a backup made by a store that counted here names nothing it lacks |
+//! | `seat_head` | how far each seat's head has advanced, which a step that serves moves |
 //!
 //! The second keeps what takes no revision:
 //!
@@ -40,7 +40,20 @@
 //! only the items it gives, however many facts are due at one time, where `fact_due` read every
 //! fact due at the time it began at. `fact_due` stays, since no migration drops anything. The sixth
 //! makes nothing: it writes, for each task still waiting, the row that finds it within its seat
-//! (`schema::within`), and is the one migration a store made before is moved forward by.
+//! (`schema::within`).
+//!
+//! The seventh keeps what a step carries beside its entries and facts, and the turns:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `served` | each item a step served to a seat's head, at its place there, from 1 |
+//! | `worked` | the last work under each hold: when it came |
+//! | `begun` | each fact ever keyed at a region, by the region's exact kept form, once |
+//! | `counted` | what each fact counts in, of the measures over live facts; the index on the space and the fact serves a step that moves the fact |
+//! | `turn` | each turn, by its registration, that registration's incarnation and its name; the index on those open serves the read of a registration's open turns |
+//! | `turn_fetched` | each task a turn fetched, with the revision its pull saw and its place in the turn's list; the index on the task serves the read of the turns that showed it |
+//!
+//! A store made at the fifth or the sixth version is moved forward (`schema::forward`).
 //!
 //! The table `version` is made apart, before every migration and in the same transaction, so
 //! that two openings at once of one schema wait on its lock (`schema`).
@@ -162,8 +175,41 @@ const DUE_LIST: &[&str] =
 /// The sixth migration: no statement; its rows are `schema::within`'s.
 const WITHIN: &[&str] = &[];
 
+/// The seventh migration: what a step carries, and the turns.
+const CARRIED: &[&str] = &[
+    "CREATE TABLE {s}.served (
+        space bytea NOT NULL, seat bytea NOT NULL, place bigint NOT NULL, word bytea NOT NULL,
+        fact bytea NOT NULL, PRIMARY KEY (space, seat, place)
+    )",
+    "CREATE TABLE {s}.worked (
+        space bytea NOT NULL, hold bytea NOT NULL, at bigint NOT NULL, PRIMARY KEY (space, hold)
+    )",
+    "CREATE TABLE {s}.begun (
+        space bytea NOT NULL, region bytea NOT NULL, fact bytea NOT NULL,
+        PRIMARY KEY (space, region, fact)
+    )",
+    "CREATE TABLE {s}.counted (
+        space bytea NOT NULL, measure bytea NOT NULL, grouped bytea NOT NULL, fact bytea NOT NULL,
+        once bytea NOT NULL, since bigint NOT NULL,
+        PRIMARY KEY (space, measure, grouped, fact, once)
+    )",
+    "CREATE INDEX counted_fact ON {s}.counted (space, fact)",
+    "CREATE TABLE {s}.turn (
+        space bytea NOT NULL, registration bytea NOT NULL, incarnation bigint NOT NULL,
+        name bytea NOT NULL, open boolean NOT NULL, written bytea NOT NULL,
+        PRIMARY KEY (space, registration, incarnation, name)
+    )",
+    "CREATE INDEX turn_open ON {s}.turn (space, registration, incarnation, name) WHERE open",
+    "CREATE TABLE {s}.turn_fetched (
+        space bytea NOT NULL, registration bytea NOT NULL, incarnation bigint NOT NULL,
+        name bytea NOT NULL, task bytea NOT NULL, revision bigint NOT NULL, place bigint NOT NULL,
+        PRIMARY KEY (space, registration, incarnation, name, task)
+    )",
+    "CREATE INDEX turn_fetched_task ON {s}.turn_fetched (space, task, revision)",
+];
+
 /// Every migration, in the order it is applied, each its statements in order.
-pub(crate) const MIGRATIONS: [&[&str]; 6] = [PATH, BESIDE, DUE, CURSOR, DUE_LIST, WITHIN];
+pub(crate) const MIGRATIONS: [&[&str]; 7] = [PATH, BESIDE, DUE, CURSOR, DUE_LIST, WITHIN, CARRIED];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
 #[must_use]
@@ -192,13 +238,14 @@ mod tests {
     /// A database keeps what its migrations made, so a migration that has landed never changes:
     /// a change to a statement's text, a space or a comment included, changes its hash here and
     /// fails the test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 6] = [
+    const LANDED: [u64; 7] = [
         0xf944_898f_ce21_c1df,
         0x5710_0796_dd96_5342,
         0xd86b_c84f_7a11_9794,
         0x0f0d_aa53_d550_b902,
         0x0e90_7e7d_978e_8692,
         0xcbf2_9ce4_8422_2325,
+        0xe213_c492_49cf_c6ec,
     ];
 
     /// Returns the 64-bit FNV-1a hash of a migration's statements, each followed by a new line.
@@ -283,7 +330,7 @@ mod tests {
     /// - each is quoted in double quotes, a double quote within it doubled;
     /// - the statement names the quoted schema where the template marks it, and nothing else of
     ///   it changes;
-    /// - the store reads version 6, the number of its migrations.
+    /// - the store reads version 7, the number of its migrations.
     #[test]
     fn a_schema_s_name_is_one_quoted_identifier_whatever_it_holds_and_every_statement_names_it() {
         let names = ["munus", "Munus", "a\"; DROP TABLE x; --", "two words"];
@@ -305,6 +352,6 @@ mod tests {
             PATH[1].replace(SCHEMA, "\"a\"\"; DROP TABLE x; --\"")
         );
         assert!(statement.starts_with("INSERT INTO \"a\"\"; DROP TABLE x; --\".era"));
-        assert_eq!(version(), 6);
+        assert_eq!(version(), 7);
     }
 }
