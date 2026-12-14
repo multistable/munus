@@ -48,8 +48,9 @@ pub trait Operator {
     ///
     /// [`Error::StaleEra`] when `era` is not after the store's, and nothing is put back;
     /// [`Error::Unreadable`] when the supply holds no backup of this adapter;
-    /// [`Error::Incomplete`] when it holds one of a store that kept less of a kind of record than
-    /// this one keeps, with the kind; what the supply answers; [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`]
+    /// [`Error::Incomplete`] when it holds fewer records of a kind than what else it holds says
+    /// there were, with the kind, a kind the store it is of did not keep taken as none; what the
+    /// supply answers; [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`]
     /// when the store has not built the call.
     fn restore<S: Supply + Send>(
         &self,
@@ -77,10 +78,11 @@ pub trait Operator {
     /// [`Error::NotEmpty`] when the store holds a ledger, which it does when any space of it
     /// holds an entry; [`Error::StaleEra`] when `era` is not
     /// after the store's; [`Error::OtherFormat`] when the supply holds an export in another
-    /// format, with its number; [`Error::Incomplete`] when it holds one of a store that kept less of
-    /// a kind of record than this one keeps, with the kind; [`Error::Unreadable`] when it holds no
-    /// export, or one whose records do not fit together; what the supply answers; [`Error::Unavailable`] when the store does not answer;
-    /// [`Error::NotBuilt`] when the store has not built the call.
+    /// format, with its number; [`Error::Incomplete`] when it holds fewer records of a kind than
+    /// what else it holds says there were, with the kind, a kind the store it is of did not keep
+    /// taken as none; [`Error::Unreadable`] when it holds no export, or one whose records do not
+    /// fit together; what the supply answers; [`Error::Unavailable`] when the store does not
+    /// answer; [`Error::NotBuilt`] when the store has not built the call.
     fn import<S: Supply + Send>(
         &self,
         from: &mut S,

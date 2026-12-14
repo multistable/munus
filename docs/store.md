@@ -87,7 +87,7 @@ An export is one format for every store, number 4, which may change until the fi
 - a key is kept in the form the embedded store writes it;
 - it ends with a byte 255, the count of records before it, and the 64-bit FNV-1a hash of every byte before the hash.
 
-It carries no era, which an import is given, and none of a store's own index rows, which an import builds again. An import refuses an export in another format as `other_format`, with its number; an export of a store that does not keep a kind the importing store keeps, or whose seat's head advanced past the items it holds, as `incomplete`, with the kind; and as unreadable another opening, a kind out of order, a field that does not read, another count or another hash. The hash finds an export torn, cut or changed by accident; it is no defence against a change made on purpose.
+It carries no era, which an import is given, and none of a store's own index rows, which an import builds again. An import refuses an export in another format as `other_format`, with its number; an export whose seat's head advanced past the items it holds as `incomplete`, with the kind; and as unreadable another opening, a kind out of order, a field that does not read, another count or another hash. The hash finds an export torn, cut or changed by accident; it is no defence against a change made on purpose. A kind an export says its store did not keep is taken as none of it, by an import and by a restore alike, as that store moved forward by `munus migrate` holds none of it: a backup or an export taken before a migration is taken after it.
 
 ## Ending a process in the middle of a commit
 

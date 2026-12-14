@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An export of a store that does not keep what this one does is refused, and writes nothing; this
-//! store's own lacks nothing, and is taken.
+//! An export of a store that did not keep what this one does is taken as holding none of it, and a
+//! seat's head it advanced past no item served is refused; this store's own lacks nothing.
 
 use store::Error;
 use store::kept::export::{Kind, Record, lacking};
@@ -17,45 +17,34 @@ fn plain() -> Vec<Record> {
     export::read(&bytes).unwrap()
 }
 
-/// An export of a store that does not keep what a step carries is refused as incomplete, by each
-/// kind it lacks, and writes nothing.
+/// An export of a store that did not keep what a step carries is taken as holding none of it.
 ///
-/// Scenario: an export that says its store keeps no item served, one that says so of the work
-/// under a hold, one of the holds begun at a region, and one of all three, as the store on Postgres
-/// gives it; each imported into a new store in memory, which is then given the same export with
-/// nothing said of what it lacks. What varies is what it lacks.
+/// Scenario: an export that says its store kept no item served, one that says so of the work under
+/// a hold, one of the holds begun at a region, and one of all three, as the store on Postgres gave
+/// it before it kept them; each imported into a new store in memory, and the same export with
+/// nothing said of what it lacks imported into another. What varies is what it lacks.
 ///
 /// Expected behavior:
-/// - each is refused as incomplete, with the kind, the items served where it lacks all three;
-/// - nothing was written: the store then takes the whole export, at era 1.
+/// - each is taken, at era 1, with the heads the export that says nothing of what it lacks gives.
 #[test]
-fn an_export_of_a_store_that_does_not_keep_what_a_step_carries_is_refused_and_writes_nothing() {
+fn an_export_of_a_store_that_did_not_keep_what_a_step_carries_is_taken_as_holding_none_of_it() {
     let cases: [&[Kind]; 4] = [
         &[Kind::Served],
         &[Kind::Worked],
         &[Kind::Begun],
         &[Kind::Served, Kind::Worked, Kind::Begun],
     ];
+    let plainly = imported(&mut memory("lacks, plainly").connection(), &plain(), 1);
 
     let answers = cases.map(|lacked| {
         let into = memory(&format!("lacks, into {lacked:?}"));
         let mut records = plain();
         records.extend(lacking(lacked));
-        let refused = imported(&mut into.connection(), &records, 1);
-        let taken = imported(&mut into.connection(), &plain(), 1).is_ok();
-        (refused, taken)
+        imported(&mut into.connection(), &records, 1)
     });
 
-    let incomplete = |kind| (Err(Error::Incomplete(kind)), true);
-    assert_eq!(
-        answers,
-        [
-            incomplete(Kind::Served),
-            incomplete(Kind::Worked),
-            incomplete(Kind::Begun),
-            incomplete(Kind::Served),
-        ]
-    );
+    assert!(plainly.is_ok());
+    assert_eq!(answers, [(); 4].map(|()| plainly.clone()));
 }
 
 /// A seat's head with no item served is refused, and never taken as an empty head.

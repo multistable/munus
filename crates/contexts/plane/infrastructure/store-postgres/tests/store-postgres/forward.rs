@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A store a release before this one wrote, moved forward at its opening: each task it holds still
 //! waiting is found within its seat, where a door opened over it reads what waits (§8.4); and one
-//! at the version before keeps what a step carries once moved.
+//! at the version before keeps what a step carries once moved, and what it held beside the ledger
+//! once `munus migrate` moved it; and a backup and an export such a store gave are taken as
+//! holding none of what it did not keep.
 
-use kernel::shape::ledger::{Generation, Id, Space, Time};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Signal, Space, Time};
+use kernel::shape::machine::{Refusal, Values};
+use kernel::shape::parties::{Author, Principal};
 use kernel::shape::seats::{Region, Seat, Worked};
 use kernel::shape::turn::{Item, Served};
-use munus_store_postgres::Schema;
-use store::{By, Commit, Keys, Ledger, Turn, TurnBy, TurnOver};
+use munus_store_postgres::{Connect, Migration, Postgres, Schema, version};
+use store::kept::export::{self, Kind};
+use store::records::{self, Format};
+use store::{
+    Beside, By, Commit, Era, Followers, Kept, Keys, Ledger, Operator, Turn, TurnBy, TurnOver,
+};
 
-use crate::factory::{behind, connected, emptied, named, quoted, runtime, url};
+use crate::factory::{behind, connected, emptied, named, opened, quoted, runtime, url};
 use crate::fixture::{fact, head, home, name, seat, step};
+use crate::operating::{BACKUP, Bytes, supply};
 
 /// Returns the line of the waiting task among the values the plane's spelling 1 wrote, pinned
 /// beside the plane's own reader of them: set aside, at 18.
@@ -158,5 +167,180 @@ fn a_store_at_the_sixth_version_keeps_its_ledger_and_then_what_a_step_carries_on
             [Item::Task]
         );
         assert_eq!((worked, turns), (Some(Time(5)), vec![turn]));
+    });
+}
+
+/// Returns the value `bytes` that came at 5, stating `due`.
+fn value(bytes: &[u8], due: Option<Time>) -> Kept {
+    Kept {
+        at: Time(5),
+        value: bytes.to_vec(),
+        due,
+    }
+}
+
+/// Returns the refusal the owner `o` is counted for.
+fn counting() -> (Refusal, Author) {
+    let refusal = Refusal {
+        code: name("not_holder"),
+        rule: None,
+        values: Values::None,
+    };
+    (refusal, Author::Owner(Principal(name("o"))))
+}
+
+/// Holds what a store holds beside the ledger of the space `a`.
+#[derive(Debug, PartialEq, Eq)]
+struct Held {
+    /// The heartbeat about `h`.
+    beat: Option<Kept>,
+    /// The cursor's value about `f`.
+    cursor: Option<Kept>,
+    /// The follower `reader`'s saved cursor.
+    saved: Option<Bookmark>,
+    /// The last time the plane could admit anything.
+    able: Option<Time>,
+    /// The count of [`counting`]'s refusal, once more counted.
+    counted: u64,
+}
+
+/// Returns what the store holds beside the ledger of the space `a`.
+async fn beside(store: &Postgres) -> Held {
+    let space = home();
+    let (h, f) = (Id("h".to_owned()), Id("f".to_owned()));
+    let beat = store.signal(&space, Signal::Heartbeat, &h).await.unwrap();
+    let cursor = store.signal(&space, Signal::Cursor, &f).await.unwrap();
+    let saved = store.cursor(&name("reader"), &space).await.unwrap();
+    let able = store.last_able(&space).await.unwrap();
+    let (refusal, author) = counting();
+    let counted = store.count(&space, &refusal, &author).await.unwrap();
+    Held {
+        beat,
+        cursor,
+        saved,
+        able,
+        counted,
+    }
+}
+
+/// A store at the sixth version keeps what it holds beside the ledger once `munus migrate` moves it
+/// forward.
+///
+/// Scenario: a store in a schema holds one step, a heartbeat about `h` stating a due time, a
+/// cursor's value about `f`, the follower `reader`'s saved cursor, the last time the plane could
+/// admit anything and one refusal counted; the tests' own connection sets the schema back to
+/// version 6, as a release at that version made it. `munus migrate`'s call then moves it, and the
+/// store is opened (§1.3; §9, clause 7).
+///
+/// Expected behavior:
+/// - the migration moves the store from 6 to the version the store reads;
+/// - each of those reads back as it was written, and the refusal counts 2 once counted again.
+#[test]
+fn a_store_at_the_sixth_version_keeps_what_it_holds_beside_the_ledger_once_migrated() {
+    runtime().block_on(async {
+        let admin = connected().await;
+        let schema = named("sixth beside", 0);
+        emptied(&admin, &schema).await;
+        let made = Schema::new(&url(), &schema).await.unwrap();
+        let store = made.open().await.unwrap();
+        let space = home();
+        store.commit(step(0, &["first"])).await.unwrap();
+        let (h, f) = (Id("h".to_owned()), Id("f".to_owned()));
+        let beat = value(b"beat", Some(Time(150)));
+        store
+            .keep(&space, Signal::Heartbeat, &h, beat, head(1))
+            .await
+            .unwrap();
+        let cursor = value(b"pos1", None);
+        store
+            .keep(&space, Signal::Cursor, &f, cursor, head(1))
+            .await
+            .unwrap();
+        store.save(&name("reader"), &space, head(1)).await.unwrap();
+        store.keep_last_able(&space, Time(7)).await.unwrap();
+        let (refusal, author) = counting();
+        store.count(&space, &refusal, &author).await.unwrap();
+        drop((store, made));
+        behind(&admin, &schema, 6).await;
+
+        let migrated = Schema::migrate(&Connect::new(url()), &schema).await;
+        let store = Schema::at(&url(), &schema)
+            .await
+            .unwrap()
+            .open()
+            .await
+            .unwrap();
+        let held = beside(&store).await;
+
+        assert_eq!(
+            migrated,
+            Ok(Migration::Moved {
+                from: 6,
+                to: version()
+            })
+        );
+        assert_eq!(
+            held,
+            Held {
+                beat: Some(value(b"beat", Some(Time(150)))),
+                cursor: Some(value(b"pos1", None)),
+                saved: Some(head(1)),
+                able: Some(Time(7)),
+                counted: 2,
+            }
+        );
+    });
+}
+
+/// The kinds a store at the sixth version did not keep, each of a table the seventh made.
+const UNKEPT: [Kind; 6] = [
+    Kind::Served,
+    Kind::Worked,
+    Kind::Begun,
+    Kind::Counted,
+    Kind::Turn,
+    Kind::Fetched,
+];
+
+/// Returns the bytes in `format` of the records `bytes` holds in it, with the records that say
+/// their store kept none of [`UNKEPT`] among them at their kind's place, as a store at the sixth
+/// version wrote them.
+fn sixth(format: &Format, bytes: &[u8]) -> Vec<u8> {
+    let mut held: Vec<export::Record> = records::read(format, bytes).unwrap();
+    let at = held.iter().position(|record| record.kind > Kind::Lacks);
+    let at = at.unwrap_or(held.len());
+    held.splice(at..at, export::lacking(&UNKEPT));
+    records::written(format, &held).unwrap()
+}
+
+/// A backup and an export a store at the sixth version gave are taken as holding none of what it
+/// did not keep: a backup taken before `munus migrate` restores after it.
+///
+/// Scenario: a store holds one step; its backup and its export, each with the records that say its
+/// store kept no item served, no work under a hold, no hold begun, nothing counted, no turn and no
+/// task a turn fetched, as a store at the sixth version wrote them; the backup restored into the
+/// store at era 1, and the export imported into an empty store at era 1.
+///
+/// Expected behavior:
+/// - each is taken, the space's head at revision 1.
+#[test]
+fn a_backup_and_an_export_of_the_sixth_version_are_taken_as_holding_none_of_what_it_did_not_keep() {
+    runtime().block_on(async {
+        let (_place, store) = opened("sixth taken").await;
+        let (_empty, empty) = opened("sixth into").await;
+        store.commit(step(0, &["first"])).await.unwrap();
+        let (mut backup, mut export) = (Bytes::default(), Bytes::default());
+        store.backup(&mut backup).await.unwrap();
+        store.export(&mut export).await.unwrap();
+        let opening = b"munus export\n";
+        let number = records::numbered(opening, &export.0).unwrap();
+        let backup = sixth(&BACKUP, &backup.0);
+        let export = sixth(&Format { opening, number }, &export.0);
+
+        let restored = store.restore(&mut supply(&backup), Era(1)).await;
+        let imported = empty.import(&mut supply(&export), Era(1)).await;
+
+        let heads = Ok(vec![(home(), head(1))]);
+        assert_eq!((restored, imported), (heads.clone(), heads));
     });
 }

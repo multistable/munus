@@ -92,28 +92,28 @@ pub fn lacking(kinds: &[Kind]) -> Vec<Record> {
         .collect()
 }
 
-/// Holds that the store an export is of kept every kind that the store taking it keeps, as `keeps`
-/// says: one that did not has nothing to say of what it held of that kind. Where the store taking it
-/// keeps the items served, each seat's head must also have advanced by the items the export holds
-/// for it, at the places from 1, so that a head is never taken with items it was never given.
+/// Holds that an export's records are whole for a store that keeps the kinds `keeps` says. A kind
+/// the store the export is of did not keep is taken as none of it: the same store, moved forward
+/// to keep that kind, holds none of it either, since its migration writes nothing of a kind it did
+/// not keep, so that a backup or an export taken before a migration is taken as the migration
+/// leaves the store. Where the store taking it keeps the items served, each seat's head must have
+/// advanced by the items the export holds for it, at the places from 1, so that a head is never
+/// taken with items it was never given: of a store that did not keep them, none.
 ///
 /// # Errors
 ///
-/// [`Error::Incomplete`], with the first kind it lacks that this store keeps, or the items served
-/// where a seat's head advanced past those it holds; [`Error::Unreadable`] when a record names no
-/// kind a store can lack, or items stand at places their head never reached.
+/// [`Error::Incomplete`], with the items served, where a seat's head advanced past those it holds;
+/// [`Error::Unreadable`] when a record names no kind a store can lack, or items stand at places
+/// their head never reached.
 pub fn complete(records: &[Record], keeps: impl Fn(Kind) -> bool) -> Result<(), Error> {
     for record in records.iter().filter(|record| record.kind == Kind::Lacks) {
         let [Field::Number(named)] = record.fields.as_slice() else {
             return Err(Error::Unreadable);
         };
-        let lacked = Kind::ALL
+        Kind::ALL
             .into_iter()
             .find(|kind| *kind != Kind::Lacks && place(*kind) == *named)
             .ok_or(Error::Unreadable)?;
-        if keeps(lacked) {
-            return Err(Error::Incomplete(lacked));
-        }
     }
     if keeps(Kind::Served) {
         heads(records)?;

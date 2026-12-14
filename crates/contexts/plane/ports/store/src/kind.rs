@@ -50,7 +50,8 @@ pub enum Kind {
     /// A fact ever keyed at a region: the space, the region in its kept form and the fact.
     Begun,
     /// A kind of record the store the export is of does not keep: that kind's place among the
-    /// kinds, from 1. So an export that holds none of a kind says whether there were none.
+    /// kinds, from 1. A store that keeps the kind takes it as none of it, as a store moved forward
+    /// to keep it holds none.
     Lacks,
     /// What a fact counts in: the space, the fact, the measure, the group in its kept form, the id
     /// counted once and when it began to count.
