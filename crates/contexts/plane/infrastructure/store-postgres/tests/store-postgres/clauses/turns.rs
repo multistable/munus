@@ -41,6 +41,27 @@ fn the_turns_steps_and_pulls_keep_read_back_by_each_key() {
     assert_eq!(ran, Ok(Ran::Held));
 }
 
+/// A turn a step names twice is kept at its last, each task it fetched twice at its first place
+/// (§4.6).
+///
+/// Scenario: the storage suite's clause `a_turn_named_twice_in_one_step_is_kept_at_its_last`, of its
+/// group of the turns, run alone by its member through `turns::run` on places that are each a
+/// schema of a real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn a_turn_named_twice_in_one_step_is_kept_at_its_last() {
+    let factory = Schemas::named(word(Clause::ATurnNamedTwiceInOneStepIsKeptAtItsLast));
+
+    let ran = runtime().block_on(turns::run(
+        Clause::ATurnNamedTwiceInOneStepIsKeptAtItsLast,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
 /// A pull's turn is kept only where the turn under its key is still the one read, or none was read
 /// and none stands; a turn a step or another pull moved since is not written (§1.3, §4.6).
 ///

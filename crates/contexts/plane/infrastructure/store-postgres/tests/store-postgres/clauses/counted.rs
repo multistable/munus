@@ -40,6 +40,30 @@ fn a_fact_counts_in_each_group_it_states_until_its_next_step() {
     assert_eq!(ran, Ok(Ran::Held));
 }
 
+/// A fact that states one id twice in one group counts it from the later of the two times it
+/// states, whichever it states first (§1.4).
+///
+/// Scenario: the storage suite's clause
+/// `a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later`, of its group of what
+/// counts, run alone by its member through `counted::run` on places that are each a schema of a
+/// real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later() {
+    let factory = Schemas::named(word(
+        Clause::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater,
+    ));
+
+    let ran = runtime().block_on(counted::run(
+        Clause::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
 /// An id counts once whatever facts count it, until the last of them stops, and a fact left out
 /// leaves the others that count the same id (§1.4, §6.7).
 ///

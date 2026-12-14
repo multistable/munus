@@ -8,7 +8,7 @@
 //!
 //! | Module | Its clauses |
 //! |---|---|
-//! | `stated` | what a fact states, the ids counted once, and a fact left out |
+//! | `stated` | what a fact states, one id stated twice, the ids counted once, and a fact left out |
 //! | `window` | the window, and a number past what a store's integer holds |
 //! | `across` | what counts, across an export and an import, and across a restore |
 
@@ -21,6 +21,7 @@ pub use across::{
 };
 pub use stated::{
     a_fact_counts_in_each_group_it_states_until_its_next_step,
+    a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later,
     an_id_counts_once_and_a_fact_is_left_out_by_its_own_id,
 };
 pub use window::{
@@ -47,12 +48,14 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::AnExportAndAnImportKeepWhatCounts.name(),
 ///     "an_export_and_an_import_keep_what_counts"
 /// );
-/// assert_eq!(Clause::ALL.len(), 6);
+/// assert_eq!(Clause::ALL.len(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
     /// [`a_fact_counts_in_each_group_it_states_until_its_next_step`].
     AFactCountsInEachGroupItStatesUntilItsNextStep,
+    /// [`a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later`].
+    AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater,
     /// [`an_id_counts_once_and_a_fact_is_left_out_by_its_own_id`].
     AnIdCountsOnceAndAFactIsLeftOutByItsOwnId,
     /// [`a_window_holds_what_began_to_count_inside_it`].
@@ -69,6 +72,7 @@ impl Clause {
     /// Every member, in the order the clauses run.
     pub const ALL: &'static [Self] = &[
         Self::AFactCountsInEachGroupItStatesUntilItsNextStep,
+        Self::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater,
         Self::AnIdCountsOnceAndAFactIsLeftOutByItsOwnId,
         Self::AWindowHoldsWhatBeganToCountInsideIt,
         Self::ANumberPastAStoreSIntegerInWhatCountsIsRefusedWhole,
@@ -82,6 +86,9 @@ impl Clause {
         match self {
             Self::AFactCountsInEachGroupItStatesUntilItsNextStep => {
                 "a_fact_counts_in_each_group_it_states_until_its_next_step"
+            }
+            Self::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater => {
+                "a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later"
             }
             Self::AnIdCountsOnceAndAFactIsLeftOutByItsOwnId => {
                 "an_id_counts_once_and_a_fact_is_left_out_by_its_own_id"
@@ -107,6 +114,10 @@ impl Clause {
                 "what a fact's last step states it counts in is what it counts in, in each \
                  group, each measure and each space apart, and a refused step changes nothing \
                  of it (§1.4)"
+            }
+            Self::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater => {
+                "a fact that states one id twice in one group counts it from the later of the two \
+                 times it states, whichever it states first (§1.4)"
             }
             Self::AnIdCountsOnceAndAFactIsLeftOutByItsOwnId => {
                 "an id counts once whatever facts count it, until the last of them stops, and a \
@@ -152,6 +163,9 @@ where
     match clause {
         Clause::AFactCountsInEachGroupItStatesUntilItsNextStep => {
             a_fact_counts_in_each_group_it_states_until_its_next_step(factory).await
+        }
+        Clause::AFactThatStatesOneIdTwiceInAGroupCountsItFromTheLater => {
+            a_fact_that_states_one_id_twice_in_a_group_counts_it_from_the_later(factory).await
         }
         Clause::AnIdCountsOnceAndAFactIsLeftOutByItsOwnId => {
             an_id_counts_once_and_a_fact_is_left_out_by_its_own_id(factory).await

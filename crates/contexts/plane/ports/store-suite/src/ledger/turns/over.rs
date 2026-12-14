@@ -223,8 +223,9 @@ async fn keeps<B: Beside>(
 /// (1, 2), due at 250, is kept, and `h` falls due by 250. One decided at (1, 9), past the head, a
 /// place the space does not hold, due at 400, finds `h` moved, as decided on what is gone, and
 /// writes nothing: the one decided at (1, 2) is still kept. Progress about `h` decided at (1, 1),
-/// stating no due time, is kept over none, since it says nothing of when `h` falls due; and a
-/// heartbeat about `ghost`, which no fact is, stating 5, is kept over none and moves nothing.
+/// stating 350, over none, finds `h` moved, as a first value does, and writes nothing; stating no
+/// due time, it is kept over none, since it says nothing of when `h` falls due; and a heartbeat
+/// about `ghost`, which no fact is, stating 5, is kept over none and moves nothing.
 ///
 /// # Errors
 ///
@@ -243,39 +244,20 @@ where
             let beat = (Signal::Heartbeat, &h);
             let one = holding(&a, era, EMPTY, "one", 100);
             judge::landed(&commit(&store, one).await, at(1, 1))?;
-            let first = (at(1, 1), None, Keep::Kept);
-            keeps(
-                &store,
-                (&a, "the first heartbeat"),
-                beat,
-                (10, Some(150)),
-                first,
-            )
-            .await?;
+            let (what, first) = ((&a, "the first heartbeat"), (at(1, 1), None, Keep::Kept));
+            keeps(&store, what, beat, (10, Some(150)), first).await?;
             due_by(&store, &a, 150).await?;
             let two = holding(&a, era, at(1, 1), "two", 200);
             judge::landed(&commit(&store, two).await, at(1, 2))?;
             let stale = (at(1, 1), Some(&b"10"[..]), Keep::Moved);
-            keeps(
-                &store,
-                (&a, "a heartbeat on a moved fact"),
-                beat,
-                (20, Some(300)),
-                stale,
-            )
-            .await?;
+            let what = (&a, "a heartbeat on a moved fact");
+            keeps(&store, what, beat, (20, Some(300)), stale).await?;
             let last = answered("signal", store.signal(&a, Signal::Heartbeat, &h).await)?;
             judge::equal("the heartbeat kept", &last, &Some(came(10, Some(150))))?;
             due_by(&store, &a, 200).await?;
             let fresh = (at(1, 2), Some(&b"10"[..]), Keep::Kept);
-            keeps(
-                &store,
-                (&a, "a heartbeat on the fact"),
-                beat,
-                (30, Some(250)),
-                fresh,
-            )
-            .await?;
+            let what = (&a, "a heartbeat on the fact");
+            keeps(&store, what, beat, (30, Some(250)), fresh).await?;
             due_by(&store, &a, 250).await?;
             let past = (at(1, 9), Some(&b"30"[..]), Keep::Moved);
             let what = (&a, "a heartbeat decided past the head");
@@ -287,6 +269,11 @@ where
                 &Some(came(30, Some(250))),
             )?;
             let progress = (Signal::Progress, &h);
+            let first = (at(1, 1), None, Keep::Moved);
+            let what = (&a, "a first value on a moved fact");
+            keeps(&store, what, progress, (35, Some(350)), first).await?;
+            let none = answered("signal", store.signal(&a, Signal::Progress, &h).await)?;
+            judge::equal("no progress kept", &none, &None)?;
             let none = (at(1, 1), None, Keep::Kept);
             keeps(
                 &store,
