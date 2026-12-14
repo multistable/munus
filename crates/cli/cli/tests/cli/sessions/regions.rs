@@ -102,10 +102,10 @@ fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Resul
 }
 
 /// `--eligible` is given once for each principal a role admits, and the rule states their list in
-/// the line's order; `any` among them states `any`.
+/// the line's order; `any` given alone states `any`.
 ///
 /// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible cases`;
-/// with `--eligible ana --eligible=bo`; and with `--eligible ana --eligible any` (§3.2).
+/// with `--eligible ana --eligible=bo`; and with `--eligible any` (§3.2).
 ///
 /// Expected behavior:
 /// - each prints its receipt;
@@ -119,7 +119,7 @@ fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(
     let lines: [&[&str]; 3] = [
         &["--eligible", "cases"],
         &["--eligible", "ana", "--eligible=bo"],
-        &["--eligible", "ana", "--eligible", "any"],
+        &["--eligible", "any"],
     ];
 
     let printed = (lines.iter())
@@ -140,6 +140,51 @@ fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(
             json!(["review", ["eligible", "any"]]),
         ]
     );
+    Ok(())
+}
+
+/// `any` beside a principal is refused before any act: on the wire a list is always principals,
+/// and `any` is only the bare word, so the line says to state `any` alone or name principals.
+///
+/// Scenario: in a place, two lines of `munus rule review --data data`: with `--eligible ana
+/// --eligible any`; and with `--eligible any --eligible any` (§3.2).
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, whose `option` is `--eligible`, whose `value` is `any`, and
+///   whose `expected` says to state `any` alone, or name principals;
+/// - the plane is given nothing.
+#[test]
+fn any_beside_a_principal_is_refused_before_any_act() -> Result<(), Failed> {
+    let place = Place::new("any-beside")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 2] = [
+        &["--eligible", "ana", "--eligible", "any"],
+        &["--eligible", "any", "--eligible", "any"],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        let details = &line["error"]["details"];
+        assert_eq!(
+            (
+                &line["error"]["reason"],
+                &details["option"],
+                &details["value"]
+            ),
+            (&json!("invalid_value"), &json!("--eligible"), &json!("any")),
+            "{line}"
+        );
+        let expected = details["expected"].as_str().unwrap_or_default();
+        assert!(
+            expected.ends_with("state `any` alone, or name principals"),
+            "{line}"
+        );
+    }
+    assert!(given(&place)?.is_empty());
     Ok(())
 }
 

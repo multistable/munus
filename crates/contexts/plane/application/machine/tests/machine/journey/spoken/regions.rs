@@ -280,6 +280,34 @@ fn a_role_that_names_principals_admits_each_of_them_and_no_other() {
     assert_eq!(world.ledger().len(), 3);
 }
 
+/// A list is always principals: `any` in a list names a principal so called, and opens the role to
+/// no other, while the bare word `any` is what admits every principal.
+///
+/// Scenario: in a space with the journey's lines, the owner rules `review` eligible to `["any"]`,
+/// its seats matched by prefix, no lease; ana takes `review/desk`; the principal `any` takes
+/// `review/cases` (§3.2, `eligible`).
+///
+/// Expected behavior:
+/// - ana's take is refused `not_eligible`;
+/// - the principal `any`'s take opens a hold.
+#[test]
+fn any_in_a_list_names_a_principal_and_opens_the_role_to_no_other() {
+    let world = World::new("regions-any-named", lines());
+    opened_or_ruled(&world, "owner", &ruled("o1", r#"["any"]"#, PREFIX));
+
+    let other = spoken(&world, "ana", &taken("a1", "desk"));
+    let named = spoken(&world, "any", &taken("n1", "cases"));
+
+    assert_eq!(
+        other,
+        Ok(Acted::Refused {
+            refusal: wire::Refusal::not_eligible(),
+            rule: None
+        })
+    );
+    assert!(matches!(named, Ok(Acted::Receipt(_))), "{named:?}");
+}
+
 /// A later rule of a role that states `eligible` again replaces whom the role admits, and ends no
 /// hold already taken: a principal it leaves out keeps its hold, live, but can neither take
 /// another seat, nor start again at its own, nor join it as a replica.

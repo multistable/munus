@@ -181,6 +181,30 @@ def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_rep
     assert seen["live"] is True, seen
 
 
+def test_any_alone_opens_a_role_and_any_in_a_list_names_a_principal(server):
+    """`any`, the bare word, admits every principal; in a list it names a principal so called: on
+    the wire a list is always principals.
+
+    Scenario: the owner rules a role of its own, keyed, eligible to `["any"]`; ana registers one of
+    its seats; the owner rules the role again, eligible `"any"`; ana registers again.
+
+    Expected behavior:
+    - under `["any"]`, ana's take is refused `not_eligible`;
+    - under `"any"`, ana's take lands.
+    """
+    role = f"open{uuid.uuid4().hex[:8]}"
+    owner = server.client("owner")
+    ana = server.client(f"ana-{uuid.uuid4().hex[:8]}")
+
+    owner.rule(role, eligible=["any"], scope="key")
+    with pytest.raises(NotEligible):
+        ana.register(f"{role}/a")
+    owner.rule(role, eligible="any")
+    receipt = ana.register(f"{role}/a")
+
+    assert receipt["opened"], receipt
+
+
 def test_a_registration_s_door_and_card_are_kept(server):
     """A registration's door and card are kept as its runtime states them.
 

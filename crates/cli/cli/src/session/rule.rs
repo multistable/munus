@@ -130,7 +130,7 @@ fn parameters() -> Value {
                 "maxLength": ARGUMENT
             },
             "eligible": {
-                "description": "Who may take the role's seats: `any`, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` among principals is `any`. Not stated, the role admits its declarer alone, and others where offered a seat; stated in a later `rule` of the role, it replaces what the role admitted, and ends no hold.",
+                "description": "Who may take the role's seats: `any`, given alone, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` beside a principal is refused. Not stated, the role admits its declarer alone, and others where offered a seat; stated in a later `rule` of the role, it replaces what the role admitted, and ends no hold.",
                 "type": "array",
                 "items": {
                     "type": "string",
@@ -202,6 +202,9 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, Vec::new())
 }
 
+/// What `--eligible` takes, said where `any` is given beside a principal.
+const ANY_ALONE: &str = "`any` given alone, or principals without it, the option given once for each: state `any` alone, or name principals";
+
 /// Makes the owner's `rule` that `args` name: the role, then `eligible`, `lease`, `match` and
 /// `scope`, in the order of their names, each where it is stated.
 fn rule(args: &Map<String, Value>, id: Text) -> Act {
@@ -217,21 +220,41 @@ fn rule(args: &Map<String, Value>, id: Text) -> Act {
     act
 }
 
-/// Returns what a `rule` states as `eligible` of the words `named`: `any` where one of them is
-/// `any`, since it admits every principal, and the list of the principals they name otherwise.
+/// Returns what a `rule` states as `eligible` of the words `named`: `any` where it is the one
+/// word, since it admits every principal, and the list of the principals they name otherwise.
 fn eligible(named: &[Value]) -> Value {
-    if named.iter().any(|name| name == "any") {
-        Value::from("any")
-    } else {
-        Value::Array(named.to_vec())
+    match named {
+        [word] if word == "any" => Value::from("any"),
+        _ => Value::Array(named.to_vec()),
+    }
+}
+
+/// Checks that `--eligible` gives `any` alone where it gives it: on the wire a list is always
+/// principals, so `any` beside one names neither every principal nor a list.
+///
+/// # Errors
+///
+/// `invalid_value` of `--eligible`, whose value is `any`, where it is given beside a principal.
+fn alone(args: &Map<String, Value>) -> Result<(), Stopped> {
+    match args.get("eligible") {
+        Some(Value::Array(named)) if named.len() > 1 && named.iter().any(|name| name == "any") => {
+            let refusal = Refusal::invalid_value(
+                &Text::new("--eligible")?,
+                &Text::new("any")?,
+                &Text::new(ANY_ALONE)?,
+            );
+            Err(Stopped::Refused(Box::new(refusal)))
+        }
+        Some(_) | None => Ok(()),
     }
 }
 
 /// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.
 /// The act's retry is kept first in the owner's own file, among the owners' files apart from every
 /// agent's session, made for this line's server, space and owner, whatever another act kept there
-/// names.
+/// names. `any` beside a principal is refused first, before any act is kept, as [`alone`] says.
 fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
+    alone(args)?;
     let owner = option(args, "owner", OWNER);
     let key = key(world, Some(owner))?;
     let reached = Reached::by(world, args, TEMPLATE)?;
