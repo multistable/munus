@@ -12,7 +12,8 @@
 //!
 //! A tool that only the release runs, such as `cargo-cyclonedx`, is pinned in
 //! the same table and checked where the release runs: `doctor --release`
-//! checks those tools alone, and `doctor` all the others.
+//! checks those tools alone, and `doctor` all the others. `doctor --release`
+//! checks the container image's base too, against its registry ([`base`]).
 //!
 //! A program that a command runs and no pin fixes is [`programs`]'s:
 //! `doctor --land` checks that `gh`, which `cargo xtask land` runs, starts
@@ -27,6 +28,7 @@ use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::system::{Invocation, System};
 use pins::ENGINES;
 
+pub mod base;
 mod fix;
 pub mod lockfile;
 pub mod pins;
@@ -358,6 +360,9 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
             ),
             &fix,
         ));
+    }
+    if tools == Tools::Release {
+        outcome.absorb(base::check(context, system));
     }
     outcome.settle();
     outcome

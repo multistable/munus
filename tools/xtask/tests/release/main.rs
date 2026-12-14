@@ -16,6 +16,7 @@ mod fake;
 mod all;
 mod doctor;
 mod forms;
+mod image;
 mod listed;
 mod numbers;
 mod signers;
@@ -35,6 +36,10 @@ use fake::{Fake, ROOT_MANIFEST, exits, metadata};
 const WORKFLOW: (&str, &str) = (
     "/r/.github/workflows/release.yml",
     include_str!("../../../../.github/workflows/release.yml"),
+);
+const IMAGE: (&str, &str) = (
+    "/r/.github/workflows/image.yml",
+    include_str!("../../../../.github/workflows/image.yml"),
 );
 const PRODUCER: (&str, &str) = (
     "/r/packaging/package.py",
@@ -88,6 +93,7 @@ pub(crate) fn release_next_minor(suffix: &str) -> String {
 fn tree() -> Fake {
     Fake::clean()
         .with_file(WORKFLOW.0, WORKFLOW.1)
+        .with_file(IMAGE.0, IMAGE.1)
         .with_file(PRODUCER.0, PRODUCER.1)
         .with_file(PUBLISHED.0, PUBLISHED.1)
         .with_file(LAUNCHER.0, LAUNCHER.1)
@@ -515,14 +521,14 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
 /// `--report`.
 ///
 /// Expected behavior:
-/// - the stage runs with no tool failure and gives fifteen findings;
-/// - five of them hold
+/// - the stage runs with no tool failure and gives eighteen findings;
+/// - six of them hold
 ///   ``differs from what `tools/xtask/src/release/held.yml` holds``;
-/// - five of them hold `which is not the step the stage states there`, one
+/// - six of them hold `which is not the step the stage states there`, one
 ///   for each gate of a job bound to the environment;
-/// - five of them hold ``does not run `packaging/gate.py` ``, and they are
+/// - six of them hold ``does not run `packaging/gate.py` ``, and they are
 ///   paired in turn with `publish-crates`, `publish-pypi`, `publish-npm`,
-///   `publish-github` and `rehearse-tag`: each one paired opens at its job's
+///   `publish-image`, `publish-github` and `rehearse-tag`: each one paired opens at its job's
 ///   line of the workflow
 ///   and holds
 ///   ``does not run `packaging/gate.py` as its first step after the checkout``.
@@ -549,14 +555,15 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
         .filter(|line| line.contains("which is not the step the stage states there"))
         .collect();
 
-    assert_eq!(found.len(), 15, "{found:?}");
-    assert_eq!(recorded.len(), 5, "{found:?}");
-    assert_eq!(stated.len(), 5, "{found:?}");
-    assert_eq!(gate.len(), 5, "{found:?}");
+    assert_eq!(found.len(), 18, "{found:?}");
+    assert_eq!(recorded.len(), 6, "{found:?}");
+    assert_eq!(stated.len(), 6, "{found:?}");
+    assert_eq!(gate.len(), 6, "{found:?}");
     for (line, job) in gate.iter().zip([
         "publish-crates",
         "publish-pypi",
         "publish-npm",
+        "publish-image",
         "publish-github",
         "rehearse-tag",
     ]) {

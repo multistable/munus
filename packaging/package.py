@@ -59,6 +59,26 @@ Run with `uv run --no-project packaging/package.py <command>`:
   commit: its time from `SOURCE_DATE_EPOCH`, its serial from its content.
 - `image-digest` pulls `IMAGE` (the PyPI action's image, by its tag) and
   refuses unless its digest is `IMAGE_DIGEST`, the recorded one.
+- `image-context --archives A --out D` writes into D the image's build
+  context: `image/Containerfile`, and the program of each Linux archive in A
+  as `munus-<architecture>`, its bytes as the archive holds them.
+- `image-pack --layout L --archives A --out D` holds the OCI layout L that
+  `docker buildx` wrote to the image the release states (one index of
+  `linux/amd64` and `linux/arm64`, each running as `65532:65532` from
+  `/munus`, the program of its archive in A, byte for byte) and writes it
+  into D as `munus-<version>-image.oci.tar`, the same bytes on any machine,
+  and its index as `munus-<version>-image-index.json`, whose SHA-256 is the
+  image's digest.
+- `image-pushed --index I` refuses unless what standard input holds, the
+  index a registry gives back for the image pushed, is the index I that the
+  sums name, byte for byte, and prints its digest.
+- `image-pin base|buildkit|buildx` prints the image's base or BuildKit, by
+  digest, or the version of `buildx` that builds it.
+- `image-name archive|index` prints the name of the image's layout, as one
+  tar, or of its index.
+The image's commands take, in place of the release's archives, a folder of
+`<target>/munus` for each Linux target, as `.github/workflows/image.yml`
+builds them on `main`.
 - `notices-name` prints the name of the notices as a file of the release.
 - `check` runs the producer's own cases, for the stage `release`.
 
@@ -108,6 +128,7 @@ from producer.archives import archive, npm_package, write_bytes
 from producer.bills import boms, notices_cover, steady_boms
 from producer.binaries import meets_tags
 from producer.cases import self_check
+from producer.image import context as image_context, pack as image_pack, pushed as image_pushed
 from producer.licences import build_licences
 from producer.registries import NPM_PUBLISHES, answer, image_problem, npm_can_publish, npm_order
 from producer.release import LAUNCHER, PROGRAM, ROOT, Release, read_toml
@@ -153,6 +174,16 @@ def main() -> None:
     commands.add_parser("check")
     commands.add_parser("notices-name")
     commands.add_parser("image-digest")
+    image = commands.add_parser("image-context")
+    image.add_argument("--archives", required=True, type=Path)
+    image.add_argument("--out", required=True, type=Path)
+    packed = commands.add_parser("image-pack")
+    packed.add_argument("--layout", required=True, type=Path)
+    packed.add_argument("--archives", required=True, type=Path)
+    packed.add_argument("--out", required=True, type=Path)
+    commands.add_parser("image-pushed").add_argument("--index", required=True, type=Path)
+    commands.add_parser("image-pin").add_argument("name", choices=["base", "buildkit", "buildx"])
+    commands.add_parser("image-name").add_argument("name", choices=["archive", "index"])
     commands.add_parser("steady-bom").add_argument("files", nargs="+", type=Path)
     commands.add_parser("build-licences")
     commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
@@ -194,6 +225,18 @@ def main() -> None:
         print(release.notices_file())
     elif args.command == "steady-bom":
         steady_boms(args.files)
+    elif args.command == "image-context":
+        for written in image_context(release, args.archives, args.out):
+            print(written)
+    elif args.command == "image-pack":
+        for written in image_pack(release, args.layout, args.archives, args.out):
+            print(written)
+    elif args.command == "image-pushed":
+        print(f"the registry holds {image_pushed(args.index, sys.stdin.buffer.read())}, the image the sums name")
+    elif args.command == "image-pin":
+        print(release.image[args.name])
+    elif args.command == "image-name":
+        print(release.image_archive() if args.name == "archive" else release.image_index())
     elif args.command == "image-digest":
         image, wanted = os.environ["IMAGE"], os.environ["IMAGE_DIGEST"]
         problem = image_problem(image, wanted)
@@ -228,6 +271,7 @@ def main() -> None:
     elif args.command == "files":
         files = [name for bundle in release.bundles() for name in [*bundle["subjects"], bundle["bom"]]]
         files.append(release.notices_file())
+        files += [release.image_archive(), release.image_index()]
         print("\n".join(sorted(files)))
     elif args.command == "manifests":
         packages = [release.platform_manifest(platform) for platform in release.platforms]
