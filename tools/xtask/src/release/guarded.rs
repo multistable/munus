@@ -13,10 +13,13 @@
 //! that its npm can publish by trusted publishing before it publishes. [`stated`] holds the jobs that
 //! hold a credential or the sums step by step to the forms the stage
 //! states, [`reach`] that every job a stated job reads is stated too,
-//! [`sums`] that the sums are uploaded once, and [`configured`] what
-//! configures a credentialed job from beyond `packaging/` and `.github/`.
+//! [`sums`] that the sums are uploaded once, [`configured`] what
+//! configures a credentialed job from beyond `packaging/` and `.github/`,
+//! and [`main_image`] the workflow of the image of each push to `main`,
+//! whole.
 
 pub mod configured;
+pub mod main_image;
 pub mod minted;
 pub mod reach;
 pub mod stated;
@@ -55,10 +58,11 @@ const EPOCH: &str = "export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"";
 /// Each publishing job, how its upload is known (an executed line that holds
 /// the text, or the action it uses), and the files it uploads, as the
 /// approval's `--upload` names them.
-const UPLOADS: [(&str, &str, &str); 4] = [
+const UPLOADS: [(&str, &str, &str); 5] = [
     ("publish-npm", "npm publish", "artefacts/*.tgz"),
     ("publish-crates", "cargo publish", "attested/*.crate"),
     ("publish-pypi", PYPI_ACTION, "wheels/*.whl"),
+    ("publish-image", "skopeo copy", "image/*"),
     (
         "publish-github",
         "gh release create",
@@ -67,7 +71,11 @@ const UPLOADS: [(&str, &str, &str); 4] = [
 ];
 
 /// What uploads to a registry or a release, wherever it runs.
-const UPLOADING: [&str; 9] = [
+const UPLOADING: [&str; 13] = [
+    "skopeo copy",
+    "docker push",
+    "docker buildx build --push",
+    "--output type=registry",
     "cargo publish",
     "npm publish",
     "npm stage publish",
@@ -283,10 +291,11 @@ mod tests {
     fn jobs() -> String {
         let epoch = "          export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\n";
         format!(
-            "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n          npm publish --provenance x.tgz\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
+            "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n          npm publish --provenance x.tgz\n  publish-image:\n    steps:\n{}      - run: skopeo copy --all oci-archive:image/a.tar docker://ghcr.io/a/b:1\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
             approve("attested/*.crate"),
             approve("wheels/*.whl"),
             approve("artefacts/*.tgz"),
+            approve("image/*"),
             approve(
                 "artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json"
             ),
@@ -304,7 +313,7 @@ mod tests {
     /// The rule on guarded steps passes a workflow with each guarded step in
     /// its one form.
     ///
-    /// Scenario: a workflow whose four publishing jobs each download the run's
+    /// Scenario: a workflow whose five publishing jobs each download the run's
     /// digests to `sums` and check the signed approval over them and the files
     /// the job uploads, in a step of its own, with only the image's check or
     /// crates.io's credential between it and the upload; whose `approval`

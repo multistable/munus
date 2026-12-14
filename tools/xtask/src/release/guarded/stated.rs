@@ -32,7 +32,7 @@ const STATED_PATH: &str = "tools/xtask/src/release/guarded/stated.yml";
 const WORKFLOW_KEYS: [&str; 2] = ["defaults", "env"];
 
 /// A value as a finding shows it: a string as it is, anything else as JSON.
-fn shown(value: Option<&Value>) -> String {
+pub(crate) fn shown(value: Option<&Value>) -> String {
     match value {
         None => "nothing".to_owned(),
         Some(Value::String(text)) => text.clone(),
@@ -90,7 +90,7 @@ fn differing_key(step: &Value, stated: &Value) -> Option<(String, String, String
 
 /// The finding of the first step of `job` that is not the stated one, or of
 /// a step more or fewer than stated.
-fn steps(name: &str, job: &Value, stated: &Value) -> Option<(String, String)> {
+pub(crate) fn steps(name: &str, job: &Value, stated: &Value) -> Option<(String, String)> {
     let (held, wanted) = (parsed::steps(job), parsed::steps(stated));
     for (index, (step, want)) in held.iter().zip(wanted).enumerate() {
         let number = index + 1;
@@ -132,7 +132,7 @@ fn steps(name: &str, job: &Value, stated: &Value) -> Option<(String, String)> {
 
 /// The finding of the first key of `job` itself, but `name` and `steps`,
 /// that it holds otherwise than stated.
-fn keys(job: &Value, stated: &Value) -> Option<(String, String)> {
+pub(crate) fn keys(job: &Value, stated: &Value) -> Option<(String, String)> {
     let names = |value: &Value| -> Vec<String> {
         value
             .as_object()
@@ -167,7 +167,12 @@ pub fn stated(text: &str) -> Vec<Finding> {
 /// The jobs whose form `stated.yml` states, by id.
 #[must_use]
 pub fn names() -> Vec<String> {
-    parsed::document(STATED).map_or_default(|forms| {
+    job_names(STATED)
+}
+
+/// The jobs whose form `forms` states, by id.
+pub(crate) fn job_names(forms: &str) -> Vec<String> {
+    parsed::document(forms).map_or_default(|forms| {
         parsed::jobs(&forms)
             .into_iter()
             .map(|(name, _)| name.to_owned())
