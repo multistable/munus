@@ -35,7 +35,6 @@ use kernel::shape::ledger::{Generation, Id, Name, Signal};
 use store::kept::form::{self, Head, bounded};
 use store::kept::keys;
 use store::{Commit, Error, Moved, Recorded, Step};
-use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
 use self::looked::{Looked, looked};
@@ -43,6 +42,7 @@ use self::turned::Key;
 use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Parameters};
+use crate::handle::Held;
 
 mod carried;
 mod looked;
@@ -85,7 +85,7 @@ pub(crate) async fn committed(
     bounded(step)?;
     let regions = form::regions(step)?;
     let client = store.client().await?;
-    let mut open = Open::on(&client);
+    let mut open = client.open();
     let looked = looked(store, &client, step, opening).await;
     point();
     let decided = match looked {
@@ -131,7 +131,7 @@ impl Postgres {
 ///
 /// [`Error::Unavailable`] when the server does not answer, so that a transaction never stays open
 /// unseen on a connection a call gave back.
-pub(crate) async fn rolled_back(client: &Client, open: &mut Open<'_>) -> Result<(), Error> {
+pub(crate) async fn rolled_back(client: &Held<'_>, open: &mut Open<'_>) -> Result<(), Error> {
     let answered = client.batch_execute("ROLLBACK").await;
     open.ended();
     answered.map_err(fault)

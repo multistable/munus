@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-store-postgres", "munus serve"]
+text = "A store on Postgres opens a connection again as a call takes it where the server, a pooler in front of it or the network ended it, so that only a call that met the end answers `unavailable`, where the call after it could answer `unavailable` too, on a connection already closed. A call's deadline that passes just as the call lets its connection go cuts it before the next call takes it, or not at all, where it could cut the connection under the next call, which then answered `unavailable` though its own deadline had not passed."

@@ -15,14 +15,14 @@ use store::kept::cover::Cover;
 use store::kept::form::places;
 use store::kept::keys::{self, number};
 use store::{Error, Recorded, Step};
-use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
 use super::carried::Carried;
 use crate::Postgres;
 use crate::cover::{self, Columns};
 use crate::fault::fault;
-use crate::flight::{Parameters, all, fixed, typed};
+use crate::flight::{Parameters, all};
+use crate::handle::Held;
 
 /// Writes a step's entries.
 const ENTRIES: &str =
@@ -272,7 +272,7 @@ impl Writes {
 /// does not answer, in which case the step may or may not have landed.
 pub(crate) async fn written(
     store: &Postgres,
-    client: &Client,
+    client: &Held<'_>,
     step: &Step,
     last: &Recorded,
     regions: &[Vec<Cover>],
@@ -285,12 +285,7 @@ pub(crate) async fn written(
         .carried
         .statements(store, &writes.space, &writes.revision);
     statements.extend(carried);
-    let mut flight: Vec<_> = statements
-        .iter()
-        .map(|(text, parameters)| typed(client, text, parameters))
-        .collect();
-    flight.push(fixed(client, "COMMIT"));
-    all(flight)
+    all(client.committing(&statements))
         .await
         .into_iter()
         .find_map(Result::err)
