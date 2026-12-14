@@ -16,7 +16,7 @@ A runtime opens its registration's door with the signal `door`, sent as its regi
 
 A registration whose role's seats match by prefix covers its seat and every seat under it, so one door serves them all: the registration of `review/cases` is rung a task sent to `review/cases/case-1`, and the bell's `address` says which. Its replicas share the door, each having joined the live incarnation; the [install guide](install.md) says how a runtime registers so.
 
-A door opened again stands in place of the one before. The answer says the door as it stands, and how many tasks already waiting under the registration it made due to be handed, which are rung at once. The signal `card` says what the runtime says of itself: its wait, whether a hand repeated is safe, and whether its runtimes share state.
+A door opened again stands in place of the one before. The answer says the door as it stands, and how many tasks already waiting under the registration it made due to be handed, which are rung at once. The signal `card` says what the runtime says of itself: its wait, whether a hand repeated is safe, whether its runtimes share state, and its two declarations of waking (§8.4, rule 7): `wakeable`, that what runs at its door may be woken, and `arrivals_wake`, that each arrival at its seat wakes it. A card that declares neither is never woken. One that says arrivals wake it must also say it is `wakeable`: munus does not build a card that says arrivals wake a runtime that may not be woken.
 
 A door at a URL where no bell can ever be rung is refused as it opens, `door_unreachable`, naming the URL and why: a scheme other than `http`, a user or a password, or a host written as an address the server does not allow (below). A host given as a name is held to the same rule at each bell, since it may resolve to another address each time.
 
@@ -67,7 +67,7 @@ The runtime may also take the task by acting on it, as a report or an answer doe
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
 
-For each call of a granted wake, munus sends a `POST` to the door's URL, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
+For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
 
 ```json
 {"wake": "t1", "address": "review/c7", "attempt": "1", "counts_until": "1800000030"}
@@ -77,6 +77,8 @@ For each call of a granted wake, munus sends a `POST` to the door's URL, with th
 - `address` is the seat the task waits at.
 - `attempt` counts the wake's calls, from 1.
 - `counts_until` is the time by which an answer counts, in the store's seconds.
+
+A door tells a call from a bell by its body alone, since the URL and the headers are the same: a call names `wake` and no `hand`, and a bell names `hand` and `task` and no `wake`.
 
 The call carries nothing that was said. The door answers status 200 with a body of the wire's shape `called`:
 
