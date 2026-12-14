@@ -159,6 +159,7 @@ impl Logs for Log {
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
             | Event::BellRefused(_)
+            | Event::WakeRefused(_)
             | Event::CallFailed(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);

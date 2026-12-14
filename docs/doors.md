@@ -86,7 +86,7 @@ The call carries nothing that was said. The door answers status 200 with a body 
 {"reply": "ok"}
 ```
 
-`ok` says a turn will run at the address. Anything else is no answer, as for a bell. A wake with no answer is called again on the door's schedule: a minute after its wait, doubling to an hour, until the wake's fold ends, 900 seconds from its grant by default. It is one wake of the guard however often it is called.
+`ok` says a turn will run at the address. Anything else is no answer, as for a bell. A wake with no answer is called again on the door's schedule: a minute after its wait, doubling to an hour, until the wake's fold ends, 900 seconds from its grant by default. It is one wake of the guard however often it is called. A call refused before it leaves, as a bell can be, is never sent: the server's log says it as `wake.refused`, naming the door's registration, its URL and why, never the token, and the wake is called again on its schedule.
 
 ## However many doors are due
 
