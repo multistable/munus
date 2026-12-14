@@ -185,11 +185,13 @@ async fn within<T>(asked: impl Future<Output = T>) -> T {
 }
 
 /// A start on a server that never answers is refused within its timeout, whether the server takes
-/// no handshake or answers it and then nothing more.
+/// no handshake or answers it and then nothing more: not the server's settings, not the user's
+/// rights, not the store's version.
 ///
-/// Scenario: a relay that carries nothing; then another that stops answering a connection once it
-/// asks the server's settings, after its handshake. A server's start, `Schema::served`, through
-/// each, with a timeout of half a second.
+/// Scenario: a relay that carries nothing; then three that stop answering a connection once it
+/// asks, after its handshake, the server's settings, the user's rights on the schema, or the
+/// store's version. A server's start, `Schema::served`, through each at once, with a timeout of
+/// half a second.
 ///
 /// Expected behavior:
 /// - each start answers within the test's limit, two seconds, and not before its timeout;
@@ -199,17 +201,88 @@ fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
     runtime().block_on(async {
         let silent = Relay::new().await;
         silent.silence();
-        let muted = Relay::new().await;
-        muted.mute_at(b"server_version_num");
+        let (settings, rights, version) =
+            (Relay::new().await, Relay::new().await, Relay::new().await);
+        settings.mute_at(b"server_version_num");
+        rights.mute_at(b"has_schema_privilege");
+        version.mute_at(b"SELECT version FROM");
         let schema = named("unanswered", 0);
+        let start = |relay: &Relay| {
+            let (to, schema) = (bounded(relay), schema.clone());
+            tokio::spawn(async move { timed(Schema::served(&to, &schema)).await })
+        };
 
-        let (handshake, before) = timed(Schema::served(&bounded(&silent), &schema)).await;
-        let (settings, after) = timed(Schema::served(&bounded(&muted), &schema)).await;
+        let starts = [&silent, &settings, &rights, &version].map(start);
+        let mut answered = Vec::new();
+        for started in starts {
+            let (answer, took) = started.await.unwrap();
+            answered.push((answer.map(Result::err), took >= TIMEOUT));
+        }
 
         let unavailable = Some(Some(Unopened::Store(Error::Unavailable)));
-        assert_eq!(handshake.map(Result::err), unavailable);
-        assert_eq!(settings.map(Result::err), unavailable);
-        assert!(before >= TIMEOUT && after >= TIMEOUT);
+        assert_eq!(answered, vec![(unavailable, true); 4]);
+    });
+}
+
+/// A migration, applied or planned, on a server that stops answering at the user's rights is
+/// refused within its timeout, as a start is.
+///
+/// Scenario: a relay that stops answering a connection once it asks the user's rights on the
+/// schema, after its handshake and the server's settings; `Schema::migrate` and
+/// `Schema::planned` through it at once, with a timeout of half a second.
+///
+/// Expected behavior:
+/// - each answers within the test's limit, two seconds, and not before its timeout;
+/// - each is refused as the store unavailable.
+#[test]
+fn a_migration_on_a_server_that_stops_answering_at_the_rights_is_refused_within_its_timeout() {
+    runtime().block_on(async {
+        let muted = Relay::new().await;
+        muted.mute_at(b"has_schema_privilege");
+        let (schema, to) = (named("unchecked", 0), bounded(&muted));
+
+        let planning = {
+            let (to, schema) = (to.clone(), schema.clone());
+            tokio::spawn(async move { timed(Schema::planned(&to, &schema)).await })
+        };
+        let (applied, applying) = timed(Schema::migrate(&to, &schema)).await;
+        let (planned, planning) = planning.await.unwrap();
+
+        let unavailable = Some(Some(Unopened::Store(Error::Unavailable)));
+        assert_eq!(applied.map(Result::err), unavailable);
+        assert_eq!(planned.map(Result::err), unavailable);
+        assert!(applying >= TIMEOUT && planning >= TIMEOUT);
+    });
+}
+
+/// A connection idle past the place's bound on an answer is not cut: a call takes its deadline
+/// off as it lets the connection go, and the next sets its own.
+///
+/// Scenario: a store served through a relay that carries everything, with a bound on an answer of
+/// half a second, which commits one step; the handle idles for twice the bound; it reads the
+/// step's entry, then reads it again.
+///
+/// Expected behavior:
+/// - each read finds the entry, once.
+#[test]
+fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
+    runtime().block_on(async {
+        let relay = Relay::new().await;
+        let (_place, store) = through("idle", &relay).await;
+        Box::pin(within(store.commit(step(0, &["first"]))))
+            .await
+            .unwrap();
+        tokio::time::sleep(BOUND * 2).await;
+
+        let first = || By::Entry(Id("first".to_owned()));
+        let read = within(store.read(&home(), first())).await;
+        let again = within(store.read(&home(), first())).await;
+
+        let rows = (
+            read.map(|read| read.rows.len()),
+            again.map(|read| read.rows.len()),
+        );
+        assert_eq!(rows, (Ok(1), Ok(1)));
     });
 }
 

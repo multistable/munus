@@ -9,8 +9,15 @@
 //! at once, the second waits for the first's lock, then finds the store made, and does nothing.
 //! It waits at most the place's bound on an answer ([`Connect::answered`]), as `lock_timeout` set
 //! for the transaction it takes the lock in, which leaves no setting on the session; past it, it
-//! is refused as [`Unopened::Locked`]. A migration that was killed lets its lock go only once the
-//! statement it had in flight ends, since the server ends its session only then.
+//! is refused as [`Unopened::Locked`], having changed nothing. A migration that was killed lets its
+//! lock go only once the statement it had in flight ends, since the server ends its session only
+//! then.
+//!
+//! A migration, planned or applied, is bounded by the place's timeout up to its rights check, that
+//! check included, as a server's start is: a server that hangs before then refuses it as the store
+//! unavailable. Past it, its one bound is on the wait for the lock: what it reads and makes after,
+//! a plan's reads among them, waits on the server as long as the server takes, since a change to
+//! a large store's tables takes as long as it takes, and a migration is run by hand.
 //! The store makes its own tables and nothing else: never a database, a schema, a role or an
 //! extension; and it never moves a store back to an older version.
 
@@ -24,7 +31,7 @@ use super::{BEGIN, Schema, made};
 use crate::fault::fault;
 use crate::flight::Open;
 use crate::handle::connect::Connect;
-use crate::handle::{HELD, READ_VERSION, Shared, connect};
+use crate::handle::{Connected, HELD, READ_VERSION, Shared, opening};
 use crate::migration::{version, written};
 use crate::unopened::{Unopened, opened};
 
@@ -119,9 +126,7 @@ impl Schema {
     /// lock past the place's bound on an answer; and as [`Schema::served`] for the server, its TLS
     /// and its settings.
     pub async fn migrate(to: &Connect, schema: &str) -> Result<Migration, Unopened> {
-        let shared = super::shared(to, schema)?;
-        let client = connect(&shared).await?;
-        serving(&client, &shared).await?;
+        let (shared, client) = checked(to, schema).await?;
         let key = key(schema);
         let named: [(&(dyn ToSql + Sync), Type); 1] = [(&key, Type::TEXT)];
         locked(&client, &shared, &named).await?;
@@ -138,12 +143,25 @@ impl Schema {
     ///
     /// As [`Schema::migrate`] would refuse.
     pub async fn planned(to: &Connect, schema: &str) -> Result<Migration, Unopened> {
-        let shared = super::shared(to, schema)?;
-        let client = connect(&shared).await?;
-        serving(&client, &shared).await?;
+        let (shared, client) = checked(to, schema).await?;
         let found = found(&client, &shared).await?;
         planned(&client, &shared, found).await
     }
+}
+
+/// Returns what a migration's place shares, for the schema `schema` of the database `to` names,
+/// and its connection, once the user's rights are read within the opening's timeout, which is
+/// then taken off.
+///
+/// # Errors
+///
+/// As [`Schema::served`] for the server, its TLS, its settings and the user's rights.
+async fn checked(to: &Connect, schema: &str) -> Result<(Shared, Connected), Unopened> {
+    let shared = super::shared(to, schema)?;
+    let client = opening(&shared).await?;
+    serving(&client, &shared).await?;
+    client.disarm();
+    Ok((shared, client))
 }
 
 /// Returns the lock's key for the schema `schema`.

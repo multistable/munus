@@ -14,11 +14,13 @@
 //! the ledger then refuses or lands once. A fresh connection that is not opened answers its call,
 //! and the next call tries once more. Held by `tests/store-postgres/reopened.rs`.
 //!
-//! No wait on the server is left without a bound, since a server that hangs, or a network that
-//! drops what it carries, answers nothing and closes nothing. An opening, a place's or one in a
+//! No wait of a server's on its store is left without a bound, since a server that hangs, or a
+//! network that drops what it carries, answers nothing and closes nothing; a migration's are, but
+//! for its wait on another's lock ([`crate::Schema::migrate`]). An opening, a place's or one in a
 //! lost connection's place, is bounded whole by the place's timeout ([`connect::TIMEOUT`] unless
 //! its [`connect::Connect`] names another): the driver's handshake, then each statement it sends,
-//! which the connection's task cuts once the timeout has passed. A call waits for the server at
+//! the user's rights read at a start among them, which the connection's task cuts once the
+//! timeout has passed. A call waits for the server at
 //! most the place's bound on an answer ([`connect::ANSWERED`] unless it names another): it sets a
 //! deadline on its connection as it takes it, and takes it off as it lets it go; where the deadline
 //! passes first, the connection's task ends, which closes it, so that the call answers
@@ -167,7 +169,7 @@ impl Connected {
     }
 
     /// Takes the deadline off.
-    fn disarm(&self) {
+    pub(crate) fn disarm(&self) {
         self.deadline.send_replace(None);
     }
 }
@@ -281,14 +283,6 @@ impl Store for Postgres {
     }
 }
 
-/// Returns a connection to the database, its task running on the place's runtime, once its
-/// settings are read back as the store needs them, within the place's timeout.
-pub(crate) async fn connect(shared: &Shared) -> Result<Connected, Unopened> {
-    let connected = opening(shared).await?;
-    connected.disarm();
-    Ok(connected)
-}
-
 /// Returns a handle's connection once the schema's version is read back as the one the store
 /// reads, within the place's timeout: the one its place opens, and each one opened again once it
 /// was lost.
@@ -320,10 +314,12 @@ pub(crate) async fn connection(shared: &Shared) -> Result<Connected, Unopened> {
     }
 }
 
-/// Returns a connection to the database once its settings are read back as the store needs them,
-/// its deadline still set at the place's timeout from its start: the driver's handshake is bounded
-/// by it, and each statement after it by the connection's task, which cuts it there.
-async fn opening(shared: &Shared) -> Result<Connected, Unopened> {
+/// Returns a connection to the database, its task running on the place's runtime, once its
+/// settings are read back as the store needs them, its deadline still set at the place's timeout
+/// from its start: the driver's handshake is bounded by it, and each statement after it by the
+/// connection's task, which cuts it there, until its caller takes the deadline off. So what the
+/// caller reads first, the version or the user's rights, is bounded with the opening.
+pub(crate) async fn opening(shared: &Shared) -> Result<Connected, Unopened> {
     let at = Instant::now().checked_add(shared.timeout);
     let mut config = shared.config.clone();
     config.connect_timeout(shared.timeout);
