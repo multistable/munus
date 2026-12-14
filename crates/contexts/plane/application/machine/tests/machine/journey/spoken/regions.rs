@@ -245,26 +245,31 @@ fn a_release_of_a_registration_of_a_prefix_is_not_built() {
     assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
 }
 
-/// A role whose rule names its runtime's principal admits that runtime alone: its registration
+/// A role whose rule names principals admits each of them, and no other: each one's registration
 /// lands, and another principal's take of a seat of the role is refused.
 ///
 /// Scenario: in a space with the journey's lines, the owner rules `review` eligible to bo and the
 /// runtime, in that order, its seats matched by prefix, no lease; the runtime takes
-/// `review/cases`; ana takes `review/desk` (§3.2, `eligible` naming principals; §3.1).
+/// `review/cases`; bo takes `review/desk`; ana takes `review/other` (§3.2, `eligible` naming
+/// principals; §3.1).
 ///
 /// Expected behavior:
-/// - the runtime's take opens a hold, which it reads live;
+/// - the runtime's take and bo's each open a hold, which each reads live: the list's first
+///   principal and its last are both admitted;
 /// - ana's take is refused `not_eligible`, the wire's reason with its words, by no guard;
-/// - the ledger holds the rule and the runtime's take, and nothing else.
+/// - the ledger holds the rule and the two takes, and nothing else.
 #[test]
-fn a_role_that_names_its_runtime_s_principal_admits_that_runtime_alone() {
+fn a_role_that_names_principals_admits_each_of_them_and_no_other() {
     let world = World::new("regions-named", lines());
     opened_or_ruled(&world, "owner", &ruled("o1", r#"["bo","runtime"]"#, PREFIX));
 
-    let hold = opened(&world, "runtime", &taken("r1", "cases"));
-    let other = spoken(&world, "ana", &taken("a1", "desk"));
+    let runtime = opened(&world, "runtime", &taken("r1", "cases"));
+    let bo = opened(&world, "bo", &taken("b1", "desk"));
+    let other = spoken(&world, "ana", &taken("a1", "other"));
 
-    assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+    let live = |who: &str, seat: &str, hold: &str| matches!(seen_by(&world, (who, seat), hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live);
+    assert!(live("runtime", "review/cases", &runtime));
+    assert!(live("bo", "review/desk", &bo));
     assert_eq!(
         other,
         Ok(Acted::Refused {
@@ -272,7 +277,7 @@ fn a_role_that_names_its_runtime_s_principal_admits_that_runtime_alone() {
             rule: None
         })
     );
-    assert_eq!(world.ledger().len(), 2);
+    assert_eq!(world.ledger().len(), 3);
 }
 
 /// A later rule of a role that states `eligible` again replaces whom the role admits, and ends no

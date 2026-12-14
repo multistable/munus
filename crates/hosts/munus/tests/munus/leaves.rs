@@ -307,39 +307,30 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     assert_eq!(second["fix"], wire::Reason::NotEligible.fix(), "{second}");
 }
 
-/// A role the owner rules for a named principal, as a fleet's runtime that is only rung, admits it
-/// alone, and a later rule of the role naming another replaces it.
+/// A role the owner rules for named principals, as a fleet's runtimes that are only rung, admits
+/// each of them and no other, and a later rule of the role naming another replaces them.
 ///
 /// Scenario: a running munus; `munus rule review --data data --port <its port> --eligible cases
-/// --lease none --match prefix --scope key`; `munus register --role review` as `cases`, then as
-/// `desk`; then `munus rule review` naming `desk` alone, and the start as `desk` again.
+/// --eligible desk --lease none --match prefix --scope key`; `munus register --role review` as
+/// `cases`, as `desk`, then as `other`; then `munus rule review` naming `other` alone, and the
+/// start as `other` again.
 ///
 /// Expected behavior:
-/// - each rule prints its receipt, and `cases`'s start takes `review/cases`;
-/// - `desk`'s first start is refused `not_eligible`, the wire's reason with its message and fix;
-/// - `desk`'s second start takes `review/desk`.
+/// - each rule prints its receipt; `cases`'s start takes `review/cases`, and `desk`'s
+///   `review/desk`;
+/// - `other`'s first start is refused `not_eligible`, the wire's reason with its message and fix;
+/// - `other`'s second start takes `review/other`.
 #[test]
-fn a_role_ruled_for_a_named_principal_admits_it_alone() {
+fn a_role_ruled_for_named_principals_admits_each_of_them_alone() {
     let place = Place::made("named");
     let (_running, port) = served(&place);
     let port = port.to_string();
-    let rule = |named: &str| {
-        let words = [
-            "rule",
-            "review",
-            "--data",
-            "data",
-            "--port",
-            &port,
-            "--eligible",
-            named,
-            "--lease",
-            "none",
-            "--match",
-            "prefix",
-            "--scope",
-            "key",
-        ];
+    let rule = |named: &[&str]| {
+        let mut words = vec!["rule", "review", "--data", "data", "--port", &port];
+        for name in named {
+            words.extend(["--eligible", name]);
+        }
+        words.extend(["--lease", "none", "--match", "prefix", "--scope", "key"]);
         leaf(&place, "setup", &words)
     };
     let start = |key: &str| {
@@ -349,17 +340,17 @@ fn a_role_ruled_for_a_named_principal_admits_it_alone() {
         leaf(&place, key, &words)
     };
 
-    let ruled = rule("cases");
-    let runtime = start("cases");
-    let refused = start("desk");
-    let renamed = rule("desk");
-    let admitted = start("desk");
+    let ruled = rule(&["cases", "desk"]);
+    let seats = [start("cases"), start("desk")];
+    let refused = start("other");
+    let renamed = rule(&["other"]);
+    let admitted = start("other");
 
     assert_eq!((&ruled["ok"], &renamed["ok"]), (&json!(true), &json!(true)));
-    assert_eq!(
-        runtime["result"]["register"]["seat"], "review/cases",
-        "{runtime}"
-    );
+    let taken: Vec<&Value> = (seats.iter())
+        .map(|started| &started["result"]["register"]["seat"])
+        .collect();
+    assert_eq!(taken, [&json!("review/cases"), &json!("review/desk")]);
     assert_eq!(refused["error"]["reason"], "not_eligible", "{refused}");
     assert_eq!(
         (&refused["error"]["message"], &refused["fix"]),
@@ -369,7 +360,7 @@ fn a_role_ruled_for_a_named_principal_admits_it_alone() {
         )
     );
     assert_eq!(
-        admitted["result"]["register"]["seat"], "review/desk",
+        admitted["result"]["register"]["seat"], "review/other",
         "{admitted}"
     );
 }

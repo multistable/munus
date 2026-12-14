@@ -147,31 +147,34 @@ def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(ser
     assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
 
 
-def test_a_rule_naming_principals_admits_them_alone_and_a_later_rule_replaces_them(server):
-    """A role the owner declares for named principals admits those alone, and a later rule of the
-    role naming others replaces them, ending no hold.
+def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_replaces_them(server):
+    """A role the owner declares for named principals admits each of them and no other, and a later
+    rule of the role naming another replaces them, ending no hold.
 
-    Scenario: the owner rules a role of its own, keyed, eligible to ana alone; ana registers one
-    of its seats, then bo another; the owner rules the role again, eligible to bo alone; bo
-    registers that seat again, ana another, and ana reads the hold she began.
+    Scenario: the owner rules a role of its own, keyed, eligible to ana and bo, in that order; ana
+    registers one of its seats, bo another, then cy a third; the owner rules the role again,
+    eligible to cy alone; cy registers again, ana a fourth seat, and ana reads the hold she began.
 
     Expected behavior:
-    - ana's first take lands, and bo's is refused `not_eligible`, with its words;
-    - after the second rule, bo's take lands, and ana's is refused `not_eligible`;
+    - ana's take lands and so does bo's: the list's first principal and its last are both admitted;
+    - cy's first take is refused `not_eligible`, with its words;
+    - after the second rule, cy's take lands, and ana's is refused `not_eligible`;
     - ana's first hold still reads live.
     """
     role = f"desk{uuid.uuid4().hex[:8]}"
-    ana_name, bo_name = f"ana-{uuid.uuid4().hex[:8]}", f"bo-{uuid.uuid4().hex[:8]}"
-    owner, ana, bo = server.client("owner"), server.client(ana_name), server.client(bo_name)
+    names = {who: f"{who}-{uuid.uuid4().hex[:8]}" for who in ("ana", "bo", "cy")}
+    owner = server.client("owner")
+    ana, bo, cy = (server.client(names[who]) for who in ("ana", "bo", "cy"))
 
-    owner.rule(role, eligible=[ana_name], scope="key")
+    owner.rule(role, eligible=[names["ana"], names["bo"]], scope="key")
     held = ana.register(f"{role}/a")["opened"][0]["fact"]
-    with pytest.raises(NotEligible) as before:
-        bo.register(f"{role}/b")
-    owner.rule(role, eligible=[bo_name])
     bo.register(f"{role}/b")
+    with pytest.raises(NotEligible) as before:
+        cy.register(f"{role}/c")
+    owner.rule(role, eligible=[names["cy"]])
+    cy.register(f"{role}/c")
     with pytest.raises(NotEligible):
-        ana.register(f"{role}/c")
+        ana.register(f"{role}/d")
     seen = ana.read_hold(f"{role}/a", held)["hold"]
 
     assert before.value.message == "The role does not admit the principal that would take its seat."
