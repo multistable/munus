@@ -12,7 +12,9 @@ Run in a publishing job, with the registry reachable:
 
 - `published.py crates DIR` prints `-p NAME` for each `.crate` in DIR that
   crates.io does not hold, for `cargo publish`.
-- `published.py pypi DIR` prints each wheel in DIR that PyPI does not hold.
+- `published.py pypi FILE...` prints each wheel and source distribution
+  FILE, in the order given, that PyPI does not hold; a project PyPI does not
+  hold yet holds none of them.
 - `published.py npm FILE...` prints each package FILE, in the order given,
   that npm does not hold.
 - `published.py github TAG FILE...` prints each FILE that the release TAG
@@ -142,13 +144,21 @@ def crates(folder: Path, ask=fetch, versions=crate_versions) -> None:
             print(f"-p {name}")
 
 
-def pypi(folder: Path, ask=fetch) -> None:
-    wheels = sorted(folder.glob("*.whl"))
-    for wheel in wheels:
-        project, python_version = wheel.name.split("-")[:2]
+def pypi(files: list[Path], ask=fetch) -> None:
+    """Each of `files` that PyPI does not hold, by the project and version
+    its name gives: a wheel's first two parts, and a source distribution's
+    two, `<project>-<version>.tar.gz`; any other file stops the job."""
+    for file in files:
+        if file.name.endswith(".whl"):
+            parts = file.name.split("-")[:2]
+        elif file.name.endswith(".tar.gz") and file.name.count("-") == 1:
+            parts = file.name.removesuffix(".tar.gz").split("-")
+        else:
+            sys.exit(f"published.py: `{file.name}` is neither a wheel nor a source distribution, `<project>-<version>.tar.gz`, and PyPI receives no other file.")
+        project, python_version = parts
         answer = ask(f"https://pypi.org/pypi/{project}/{python_version}/json")
-        if decide(pypi_held(answer, wheel.name), sha256(wheel), f"`{wheel.name}`") == "publish":
-            print(wheel)
+        if decide(pypi_held(answer, file.name), sha256(file), f"`{file.name}`") == "publish":
+            print(file)
 
 
 def npm(packages: list[Path], run=subprocess.run) -> None:
@@ -246,7 +256,15 @@ def path_cases() -> None:
             ("PyPI holds the same digest", held(digest), ""),
             ("PyPI holds other bytes", held("0" * 64), "stop"),
         ]:
-            results.append((f"pypi: when {when}, `{'the wheel' if wanted == str(wheel) else wanted or 'nothing'}`", outcome(lambda: pypi(wheels, lambda url: answer)) == wanted))
+            results.append((f"pypi: when {when}, `{'the wheel' if wanted == str(wheel) else wanted or 'nothing'}`", outcome(lambda: pypi([wheel], lambda url: answer)) == wanted))
+        sdist = wheels / "case_client-1.0.0.tar.gz"
+        sdist.write_bytes(b"sdist")
+        asked = []
+        both = outcome(lambda: pypi([wheel, sdist], lambda url: asked.append(url) or ""))
+        results.append(("pypi: when PyPI holds no version of a project, a source distribution is published beside the wheel, each asked of by its own project", both == f"{wheel}\n{sdist}" and asked == ["https://pypi.org/pypi/munus/1.0.0/json", "https://pypi.org/pypi/case_client/1.0.0/json"]))
+        archive = wheels / "munus-1.0.0-x86_64-unknown-linux-musl.tar.gz"
+        archive.write_bytes(b"archive")
+        results.append(("pypi: an archive of the program, which is no source distribution, stops the job", outcome(lambda: pypi([archive], lambda url: "")) == "exit"))
 
         package = root / "case-x-1.0.0.tgz"
         manifest = json.dumps({"name": "@case/x", "version": "1.0.0"}).encode()
@@ -290,8 +308,8 @@ def main() -> None:
     try:
         if len(args) == 2 and args[0] == "crates":
             crates(Path(args[1]))
-        elif len(args) == 2 and args[0] == "pypi":
-            pypi(Path(args[1]))
+        elif len(args) >= 2 and args[0] == "pypi":
+            pypi([Path(arg) for arg in args[1:]])
         elif len(args) > 1 and args[0] == "npm":
             npm([Path(arg) for arg in args[1:]])
         elif len(args) > 2 and args[0] == "github":
@@ -301,7 +319,7 @@ def main() -> None:
         elif args == ["cases"]:
             path_cases()
         else:
-            sys.exit("Usage: published.py crates DIR | pypi DIR | npm FILE... | github TAG FILE... | check CASES | cases")
+            sys.exit("Usage: published.py crates DIR | pypi FILE... | npm FILE... | github TAG FILE... | check CASES | cases")
     except Stop as stop:
         sys.exit(str(stop))
 

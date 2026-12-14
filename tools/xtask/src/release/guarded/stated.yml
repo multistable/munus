@@ -192,6 +192,46 @@ jobs:
           path: out/*.crate
           if-no-files-found: error
           retention-days: 14
+  client:
+    name: Python client
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Read uv's pin
+        run: |
+          uv=$(python3 -I packaging/package.py pin uv)
+          echo "uv=$uv" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ steps.pins.outputs.uv }}
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock, and check their licences
+        run: |
+          uv venv --no-config --python "$(python3 -I packaging/package.py runtime python)" wheel-env
+          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+          wheel-env/bin/python -I packaging/package.py build-licences
+      - name: Write the client's wheel and source distribution (by hatchling), each built twice and the wheel again from the source distribution, and its bill of materials
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          wheel-env/bin/python --version
+          wheel-env/bin/python -I packaging/package.py client --out out
+          shasum -a 256 out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client
+          path: |
+            out/*.whl
+            out/*.tar.gz
+            out/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
   chooser:
     name: npm package that chooses
     needs: [plan, build]
@@ -302,7 +342,7 @@ jobs:
           retention-days: 14
   digests:
     name: digests
-    needs: [build, crates, chooser, boms]
+    needs: [build, crates, client, chooser, boms]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -534,14 +574,18 @@ jobs:
           pattern: platform-*
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: client
       - id: left
-        name: Keep the wheels that PyPI does not hold
+        name: Keep the wheels and the client's source distribution that PyPI does not hold, and check each against its list
         run: |
-          mkdir wheels
-          python3 -I packaging/published.py pypi artefacts > left.txt
-          while read -r wheel; do mv "$wheel" wheels/; done < left.txt
-          ls -l wheels
-          if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi
+          mkdir dists
+          python3 -I packaging/published.py pypi artefacts/*.whl client/*.whl client/*.tar.gz > left.txt
+          while read -r file; do mv "$file" dists/; done < left.txt
+          ls -l dists
+          if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel dists/*; fi
           count=$(wc -l < left.txt | tr -d ' ')
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Check the signed approval, and what this job uploads against the signed sums
@@ -550,7 +594,7 @@ jobs:
           EXPIRES: ${{ inputs.expires }}
         run: |
           shopt -s nullglob
-          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload dists/*.whl dists/*.tar.gz
       - name: Check the PyPI action's image by its digest, seconds before the action pulls the same tag
         env:
           IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
@@ -559,7 +603,7 @@ jobs:
       - if: ${{ steps.left.outputs.count != '0' }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          packages-dir: wheels/
+          packages-dir: dists/
   publish-npm:
     name: publish to npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
@@ -657,6 +701,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: crates
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
           path: artefacts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

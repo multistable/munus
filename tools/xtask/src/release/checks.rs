@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the producer, `packaging/package.py`, writes, judged against what
 //! the homes state: the name of every file a release holds carries the
-//! workspace's version, a wheel's name the project, an npm package's the
-//! scope; every npm package is in the scope, at the version, and carries
-//! `NOTICE`; a platform's package is named by Node's words for its `os` and
-//! `cpu`; the package that chooses depends on each platform's package at the
-//! version; and the wheels' `METADATA` names the project at the version. Each
-//! finding falls on the producer.
+//! workspace's version, a wheel's name one of the projects, an npm package's
+//! the scope, and each of the Python client's files the client's project;
+//! every npm package is in the scope, at the version, and carries `NOTICE`; a
+//! platform's package is named by Node's words for its `os` and `cpu`; the
+//! package that chooses depends on each platform's package at the version;
+//! and the wheels' `METADATA` names the project at the version, and the
+//! client's the client's project. Each finding falls on the producer.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -41,6 +42,7 @@ pub fn at_producer(message: &str, fix: &str) -> Finding {
 pub fn names(listing: &str, stated: &Stated, internal: Option<&str>) -> Vec<Finding> {
     let version = &stated.version;
     let wheel = format!("{}-", stated.project.replace('-', "_"));
+    let client = format!("{}-", stated.client.replace('-', "_"));
     let npm = format!("{}-", stated.scope.trim_start_matches('@'));
     let mut findings = Vec::new();
     let names: Vec<&str> = listing
@@ -84,8 +86,9 @@ pub fn names(listing: &str, stated: &Stated, internal: Option<&str>) -> Vec<Find
             ));
             continue;
         }
-        // A wheel carries the version as PyPI spells it.
-        let carried = if extension(name) == Some("whl") {
+        // A wheel, and each file of the Python client, carries the version
+        // as PyPI spells it.
+        let carried = if extension(name) == Some("whl") || name.starts_with(&client) {
             &python
         } else {
             version
@@ -96,10 +99,14 @@ pub fn names(listing: &str, stated: &Stated, internal: Option<&str>) -> Vec<Find
                 "Take the version from `version` of `[workspace.package]` in the root `Cargo.toml`, as every artefact does.",
             ));
         }
-        if extension(name) == Some("whl") && !name.starts_with(&wheel) {
+        if extension(name) == Some("whl") && !name.starts_with(&wheel) && !name.starts_with(&client)
+        {
             findings.push(at_producer(
-                &format!("The wheel `{name}` is not of the project `{}` that `packaging/release.toml` states", stated.project),
-                "Name each wheel from `pypi-project` of `packaging/release.toml`.",
+                &format!(
+                    "The wheel `{name}` is not of the project `{}` nor of `{}` that `packaging/release.toml` states",
+                    stated.project, stated.client
+                ),
+                "Name each wheel from `pypi-project` or `pypi-client-project` of `packaging/release.toml`.",
             ));
         }
         if extension(name) == Some("tgz") && !name.starts_with(&npm) {
@@ -169,6 +176,22 @@ pub fn manifests(text: &str, stated: &Stated) -> Vec<Finding> {
             field("Name: "),
             field("Version: "),
             stated.project,
+            stated.python()
+        ));
+    }
+    let client = text_of(&manifests, "client");
+    let named = |key: &str| {
+        client
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_default()
+    };
+    if named("Name: ") != stated.client || named("Version: ") != stated.python() {
+        faults.push(format!(
+            "The client's metadata names `{}` at `{}`, and the release is the client's project `{}` at `{}`",
+            named("Name: "),
+            named("Version: "),
+            stated.client,
             stated.python()
         ));
     }
@@ -277,23 +300,27 @@ mod tests {
     /// outside what the homes state.
     ///
     /// Scenario: the homes state the version `0.1.0`, the scope `@munus` and
-    /// the project `munus`; the producer lists five files: an archive and a
-    /// crate as they must be, a wheel at `0.0.9`, an npm package outside the
-    /// scope, and a wheel of another project; and, apart, the producer lists
-    /// nothing.
+    /// the projects `munus` and `munus-client`; the producer lists eight
+    /// files: an archive and a crate as they must be, a wheel at `0.0.9`, an
+    /// npm package outside the scope, a wheel of another project, and the
+    /// client's wheel, source distribution and bill as they must be; and,
+    /// apart, the producer lists nothing.
     ///
     /// Expected behavior:
-    /// - the five give three findings;
+    /// - the eight give three findings;
     /// - the first message opens with
     ///   ``The artefact `munus-0.0.9-py3-none-macosx_11_0_arm64.whl` does not carry``;
     /// - the second opens with
     ///   ``The npm package `other-darwin-arm64-0.1.0.tgz` is not in the scope `@munus` ``;
     /// - the third opens with
     ///   ``The wheel `munus_x-0.1.0-py3-none-any.whl` is not of the project `munus` ``;
+    /// - with a pre-release's version, `0.1.0-alpha.1`, the client's files
+    ///   carry `PyPI`'s spelling, `0.1.0a1`, and its source distribution at the
+    ///   program's spelling is one finding.
     /// - an empty listing gives one finding.
     #[test]
     fn a_name_without_the_version_or_outside_the_homes_is_a_finding() {
-        let listing = "munus-0.1.0-x86_64-apple-darwin.tar.gz\nmunus-wire-0.1.0.crate\nmunus-0.0.9-py3-none-macosx_11_0_arm64.whl\nother-darwin-arm64-0.1.0.tgz\nmunus_x-0.1.0-py3-none-any.whl\n";
+        let listing = "munus-0.1.0-x86_64-apple-darwin.tar.gz\nmunus-wire-0.1.0.crate\nmunus-0.0.9-py3-none-macosx_11_0_arm64.whl\nother-darwin-arm64-0.1.0.tgz\nmunus_x-0.1.0-py3-none-any.whl\nmunus_client-0.1.0-py3-none-any.whl\nmunus_client-0.1.0.tar.gz\nmunus_client-0.1.0.cdx.json\n";
 
         let found: Vec<String> = names(listing, &stated(), None)
             .iter()
@@ -311,12 +338,34 @@ mod tests {
             "The wheel `munus_x-0.1.0-py3-none-any.whl` is not of the project `munus`"
         ));
         assert_eq!(names("", &stated(), None).len(), 1);
+        let pre = Stated {
+            version: "0.1.0-alpha.1".to_owned(),
+            ..stated()
+        };
+        let spelled = names(
+            "munus_client-0.1.0a1-py3-none-any.whl\nmunus_client-0.1.0a1.tar.gz\nmunus_client-0.1.0a1.cdx.json\nmunus_client-0.1.0-alpha.1.tar.gz\n",
+            &pre,
+            None,
+        );
+        assert_eq!(spelled.len(), 1, "{spelled:?}");
+        assert!(
+            spelled[0]
+                .message
+                .starts_with("The artefact `munus_client-0.1.0-alpha.1.tar.gz` does not carry")
+        );
     }
 
-    /// What the producer's `manifests` print, with one platform.
+    /// What the producer's `manifests` print, with one platform, and the
+    /// client named `client`.
     fn printed(chooser_version: &str, os: &str, metadata_version: &str) -> String {
+        named(chooser_version, os, metadata_version, "munus-client")
+    }
+
+    /// What the producer's `manifests` print, with one platform, and the
+    /// client's project `client`.
+    fn named(chooser_version: &str, os: &str, metadata_version: &str, client: &str) -> String {
         format!(
-            r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"0.1.0","os":["{os}"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{chooser_version}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {metadata_version}\n\nVersion: 9.9.9\n"}}"#
+            r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"0.1.0","os":["{os}"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{chooser_version}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {metadata_version}\n\nVersion: 9.9.9\n","client":"Name: {client}\nVersion: 0.1.0\n"}}"#
         )
     }
 
@@ -329,8 +378,9 @@ mod tests {
     /// wheel's `METADATA`, whose body holds a second `Version:` line; then the
     /// same with the package that chooses depending on the platform's at
     /// `^0.1.0`; with the platform's `os` as `macos`; with `METADATA` naming
-    /// `0.0.9`; a package `@other/x` at `0.2.0` with no files and no optional
-    /// dependencies, and no metadata; and a text that is not JSON.
+    /// `0.0.9`; with the client's metadata naming `munus-other`; a package
+    /// `@other/x` at `0.2.0` with no files and no optional dependencies, and
+    /// no metadata; and a text that is not JSON.
     ///
     /// Expected behavior:
     /// - as printed, no finding;
@@ -340,6 +390,8 @@ mod tests {
     ///   ``is for `os` `macos` and `cpu` `arm64` ``;
     /// - `0.0.9` gives a first finding whose message holds
     ///   `` `METADATA` names `munus` at `0.0.9` ``;
+    /// - `munus-other` gives one finding, whose message holds
+    ///   ``The client's metadata names `munus-other` at `0.1.0` ``;
     /// - for the other package, some finding holds
     ///   ``is outside the scope `@munus` ``, some finding holds
     ///   ``is at `0.2.0` ``, some finding holds ``names no `NOTICE` ``, and
@@ -370,6 +422,12 @@ mod tests {
         assert!(
             metadata[0].contains("`METADATA` names `munus` at `0.0.9`"),
             "{metadata:?}"
+        );
+        let other = found(&named("0.1.0", "darwin", "0.1.0", "munus-other"));
+        assert_eq!(other.len(), 1, "{other:?}");
+        assert!(
+            other[0].contains("The client's metadata names `munus-other` at `0.1.0`"),
+            "{other:?}"
         );
         let bare = found(
             r#"{"packages":[{"name":"@other/x","version":"0.2.0","optionalDependencies":{}}],"metadata":""}"#,

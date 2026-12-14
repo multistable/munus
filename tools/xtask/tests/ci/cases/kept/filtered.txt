@@ -15,7 +15,7 @@ a0864707863230a1551e60b018f7dd3503cb23e1
 exit 0
 c9f978885ba40fa3172c8409f8e955e9265e3c5a
 
-=== $ git ls-tree -r --name-only a0864707863230a1551e60b018f7dd3503cb23e1 -- models
+=== $ git ls-tree -r --name-only a0864707863230a1551e60b018f7dd3503cb23e1 -- models sdk
 exit 0
 models/AGENTS.md
 models/reference/README.md
@@ -97,7 +97,7 @@ models/reference/variants/results_places_on_a_task.txt
 models/reference/variants/tasks_places_on_a_task.py
 models/reference/variants/test_hypotheses_places_on_a_task.py
 
-=== $ git ls-tree -r --name-only c9f978885ba40fa3172c8409f8e955e9265e3c5a -- models
+=== $ git ls-tree -r --name-only c9f978885ba40fa3172c8409f8e955e9265e3c5a -- models sdk
 exit 0
 models/AGENTS.md
 models/reference/README.md

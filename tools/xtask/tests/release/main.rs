@@ -480,7 +480,8 @@ fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
 ///
 /// Scenario: the producer's manifests with the version of the first platform's
 /// npm package, and no other, at `0.0.9`; and, apart, with the wheel's
-/// `METADATA` naming `0.0.9` in its one `Version:` line.
+/// `METADATA` naming `0.0.9` in its one `Version:` line, the client's
+/// metadata at the version.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
@@ -496,8 +497,10 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
         "\"version\":\"0.0.9\"",
         1,
     );
-    let metadata =
-        release_manifests().replace(&format!("Version: {}", python(&now)), "Version: 0.0.9");
+    let metadata = release_manifests().replace(
+        &format!("Name: munus\\nVersion: {}", python(&now)),
+        "Name: munus\\nVersion: 0.0.9",
+    );
 
     let first = found(&tree().answering("package.py manifests", exits(0, &platform)));
     let second = found(&tree().answering("package.py manifests", exits(0, &metadata)));

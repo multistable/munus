@@ -12,9 +12,9 @@ dev = [
     "pytest>=9.2.0",
 ]
 
-# Not yet built or published: how its wheel takes the program's version, in place of `0.0.0`, and
-# reaches PyPI is the release's to say (`packaging/release.toml`), so the project is not installed,
-# and its suite reads the package from `src/`.
+# Not installed here, and its suite reads the package from `src/`: the release builds the wheel and
+# the source distribution (`packaging/package.py client`), stamped with the program's version as
+# PyPI spells it, in place of `0.0.0`, and names the project from `packaging/release.toml`.
 [tool.uv]
 package = false
 

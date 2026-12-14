@@ -31,12 +31,12 @@ pub fn release_listing() -> String {
 }
 
 /// The producer's part of the files a release holds, at the program's version
-/// `v` and the internal crates' `n`, a wheel's name spelling `v` as `PyPI`
-/// does.
+/// `v` and the internal crates' `n`, a wheel's name, and each of the Python
+/// client's files, spelling `v` as `PyPI` does.
 pub fn release_listing_at(v: &str, n: &str) -> String {
     let p = python(v);
     format!(
-        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{p}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-cli-{n}.crate\nmunus-cli-{n}.crate.cdx.json\nmunus-munus-{v}.tgz\n"
+        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{p}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-cli-{n}.crate\nmunus-cli-{n}.crate.cdx.json\nmunus-munus-{v}.tgz\nmunus_client-{p}-py3-none-any.whl\nmunus_client-{p}.tar.gz\nmunus_client-{p}.cdx.json\n"
     )
 }
 
@@ -65,11 +65,11 @@ pub fn release_manifests() -> String {
 }
 
 /// What the producer's `manifests` print, with one platform, at `v`, the
-/// metadata spelling it as `PyPI` does.
+/// wheels' metadata and the client's spelling it as `PyPI` does.
 pub fn release_manifests_at(v: &str) -> String {
     let p = python(v);
     format!(
-        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {p}\n"}}"#
+        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {p}\n","client":"Name: munus-client\nVersion: {p}\n"}}"#
     )
 }
 

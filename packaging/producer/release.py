@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What `release.toml` and the workspace state, read once: the release's paths, names and versions, and the project that hatchling builds."""
+"""What `release.toml` and the workspace state, read once: the release's paths, names and versions, and the project that hatchling builds a platform's wheel from."""
 
 import json
 import re
@@ -20,6 +20,10 @@ UV_LOCK = ROOT / "packaging" / "musl" / "uv.txt"
 POLICY = ROOT / "deny.toml"
 PROGRAM = "munus"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
+# The Python client: its project, whose own `pyproject.toml` names it, and its
+# package, which its wheel and source distribution hold.
+CLIENT = ROOT / "sdk" / "python"
+CLIENT_PACKAGE = "munus_client"
 # The licence files each archive, wheel and npm package holds: the project's
 # own, and the notices of every crate the program links, which the job
 # `notices` writes with cargo-about (`packaging/notices/`) and `platform` and
@@ -77,6 +81,7 @@ class Release:
         workspace = read_toml(ROOT / "Cargo.toml")
         crate = read_toml(PROGRAM_CRATE / "Cargo.toml")
         self.project: str = release["pypi-project"]
+        self.client: str = release["pypi-client-project"]
         self.scope: str = release["npm-scope"]
         self.platforms: list[dict] = release["platform"]
         self.exceptions: list[dict] = release.get("build-licence-exception", [])
@@ -111,6 +116,20 @@ class Release:
         name = self.project.replace("-", "_")
         return f"{name}-{self.python_version}-py3-none-{'.'.join(platform['wheel'])}.whl"
 
+    def client_stem(self) -> str:
+        """The client's files' common start: the project, as a wheel spells
+        it, and the version, as PyPI spells it."""
+        return f"{self.client.replace('-', '_')}-{self.python_version}"
+
+    def client_wheel(self) -> str:
+        return f"{self.client_stem()}-py3-none-any.whl"
+
+    def client_sdist(self) -> str:
+        return f"{self.client_stem()}.tar.gz"
+
+    def client_bom(self) -> str:
+        return f"{self.client_stem()}.cdx.json"
+
     def notices_file(self) -> str:
         """The notices as a file of the release, beside the archives."""
         return f"{PROGRAM}-{self.version}-third-party-notices.txt"
@@ -121,8 +140,9 @@ class Release:
 
     def bundles(self) -> list[dict]:
         """Each bill of materials and the artefacts it describes: a platform's
-        archive, wheel and npm package hold one program; each crate and the
-        package that chooses are their own."""
+        archive, wheel and npm package hold one program; each crate, the
+        package that chooses and the Python client are their own, the client's
+        wheel and source distribution one bundle."""
         bundles = [
             {
                 "name": platform["target"],
@@ -136,6 +156,7 @@ class Release:
             bundles.append({"name": crate, "subjects": [subject], "bom": f"{subject}.cdx.json"})
         chooser = self.npm_file(PROGRAM)
         bundles.append({"name": "npm", "subjects": [chooser], "bom": f"{chooser}.cdx.json"})
+        bundles.append({"name": "client", "subjects": [self.client_wheel(), self.client_sdist()], "bom": self.client_bom()})
         return bundles
 
     def attestations(self, bundles: Path, subjects: Path, name: str | None = None) -> list[str]:

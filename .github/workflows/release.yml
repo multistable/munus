@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The release: builds the program for each platform of packaging/release.toml,
-# packs every artefact, writes each one's bill of materials, attests them, and
-# proves that `uvx` and `npx` run the program from the files alone. Started by
+# packs every artefact, builds the Python client's wheel and source
+# distribution, writes each one's bill of materials, attests them, and proves
+# that `uvx` and `npx` run the program from the files alone and that the
+# client installs from its wheel. Started by
 # hand, it is a dry run unless `publish` is ticked; then, from `main` alone and
 # only on a public repository, with a person's signed approval of this
 # commit and these checksums (packaging/approval.py, the inputs `approval`
@@ -233,6 +235,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The Python client, pure Python: one wheel for every platform and its
+  # source distribution, at the program's version, built once by hatchling
+  # from the lock, as a platform's wheel is.
+  client:
+    name: Python client
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Read uv's pin
+        run: |
+          uv=$(python3 -I packaging/package.py pin uv)
+          echo "uv=$uv" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ steps.pins.outputs.uv }}
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock, and check their licences
+        run: |
+          uv venv --no-config --python "$(python3 -I packaging/package.py runtime python)" wheel-env
+          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+          wheel-env/bin/python -I packaging/package.py build-licences
+      - name: Write the client's wheel and source distribution (by hatchling), each built twice and the wheel again from the source distribution, and its bill of materials
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          wheel-env/bin/python --version
+          wheel-env/bin/python -I packaging/package.py client --out out
+          shasum -a 256 out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client
+          path: |
+            out/*.whl
+            out/*.tar.gz
+            out/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   chooser:
     name: npm package that chooses
     needs: [plan, build]
@@ -345,7 +391,7 @@ jobs:
 
   digests:
     name: digests
-    needs: [build, crates, chooser, boms]
+    needs: [build, crates, client, chooser, boms]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -459,7 +505,7 @@ jobs:
 
   prove:
     name: run ${{ matrix.target }} by uvx and npx
-    needs: [plan, build, chooser]
+    needs: [plan, build, client, chooser]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     permissions:
@@ -519,6 +565,18 @@ jobs:
           uv --version
           uvx --offline --no-index --no-config --isolated --from "artefacts/$WHEEL" munus describe | tee uvx.txt
           python3 -I packaging/package.py answer uvx.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: client
+      - name: Check the client's wheel and source distribution against their lists and with the maintained validators, and install the wheel with uvx, with no index
+        run: |
+          python3 -I packaging/package.py check-wheel client/*.whl client/*.tar.gz
+          twine=$(python3 -I packaging/package.py pin twine)
+          contents=$(python3 -I packaging/package.py pin check-wheel-contents)
+          uvx --from "twine==$twine" twine check --strict client/*.whl client/*.tar.gz
+          uvx --from "check-wheel-contents==$contents" check-wheel-contents client/*.whl
+          uvx --offline --no-index --no-config --isolated --from client/*.whl python -I packaging/package.py installed
       - name: Publish the platform's npm package and the package that chooses as a dry run, as `publish-npm` publishes them, with no registry
         run: |
           # The tag and each file's argument as `publish-npm` gives them; no
@@ -719,14 +777,18 @@ jobs:
           pattern: platform-*
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: client
       - id: left
-        name: Keep the wheels that PyPI does not hold
+        name: Keep the wheels and the client's source distribution that PyPI does not hold, and check each against its list
         run: |
-          mkdir wheels
-          python3 -I packaging/published.py pypi artefacts > left.txt
-          while read -r wheel; do mv "$wheel" wheels/; done < left.txt
-          ls -l wheels
-          if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi
+          mkdir dists
+          python3 -I packaging/published.py pypi artefacts/*.whl client/*.whl client/*.tar.gz > left.txt
+          while read -r file; do mv "$file" dists/; done < left.txt
+          ls -l dists
+          if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel dists/*; fi
           count=$(wc -l < left.txt | tr -d ' ')
           echo "count=$count" >> "$GITHUB_OUTPUT"
       - name: Check the signed approval, and what this job uploads against the signed sums
@@ -735,7 +797,7 @@ jobs:
           EXPIRES: ${{ inputs.expires }}
         run: |
           shopt -s nullglob
-          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload dists/*.whl dists/*.tar.gz
       - name: Check the PyPI action's image by its digest, seconds before the action pulls the same tag
         env:
           IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
@@ -744,7 +806,7 @@ jobs:
       - if: ${{ steps.left.outputs.count != '0' }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
-          packages-dir: wheels/
+          packages-dir: dists/
 
   publish-npm:
     name: publish to npm
@@ -846,6 +908,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: crates
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
           path: artefacts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1039,11 +1105,15 @@ jobs:
           for archive in artefacts/*.tar.gz; do
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main
           done
-      - name: Each wheel's attestation on PyPI
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: client
+      - name: The attestation on PyPI of each wheel and of the client's source distribution
         run: |
           pin=$(python3 -I packaging/package.py pin pypi-attestations)
-          for wheel in artefacts/*.whl; do
-            uvx --from "pypi-attestations==$pin" pypi-attestations verify pypi --repository "$REPOSITORY" "pypi:$(basename "$wheel")"
+          for file in artefacts/*.whl client/*.whl client/*.tar.gz; do
+            uvx --from "pypi-attestations==$pin" pypi-attestations verify pypi --repository "$REPOSITORY" "pypi:$(basename "$file")"
           done
       - name: The npm packages' signatures and provenance, as installed
         run: | # zizmor: ignore[adhoc-packages] the package just published is the subject

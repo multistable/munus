@@ -127,8 +127,8 @@ pub fn publishing(text: &str) -> Vec<Finding> {
     );
     need(
         "publish-pypi",
-        "does not check each wheel against the list and PyPI's tag rule before it uploads",
-        &format!("Run `python3 -I {CHECK_WHEEL} wheels/*.whl` in a step before the upload."),
+        "does not check each wheel and source distribution against its list, and each wheel against PyPI's tag rule, before it uploads",
+        &format!("Run `python3 -I {CHECK_WHEEL} dists/*` in a step before the upload."),
         &|job| matches!((parsed::step_running(job, CHECK_WHEEL), uses(job, PYPI_ACTION)), (Some(check), Some(upload)) if check < upload),
     );
     need(

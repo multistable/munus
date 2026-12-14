@@ -58,7 +58,7 @@ const EPOCH: &str = "export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"";
 const UPLOADS: [(&str, &str, &str); 4] = [
     ("publish-npm", "npm publish", "artefacts/*.tgz"),
     ("publish-crates", "cargo publish", "attested/*.crate"),
-    ("publish-pypi", PYPI_ACTION, "wheels/*.whl"),
+    ("publish-pypi", PYPI_ACTION, "dists/*.whl dists/*.tar.gz"),
     (
         "publish-github",
         "gh release create",
@@ -285,7 +285,7 @@ mod tests {
         format!(
             "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n          npm publish --provenance x.tgz\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
             approve("attested/*.crate"),
-            approve("wheels/*.whl"),
+            approve("dists/*.whl dists/*.tar.gz"),
             approve("artefacts/*.tgz"),
             approve(
                 "artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json"
