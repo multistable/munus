@@ -67,7 +67,11 @@ The runtime may also take the task by acting on it, as a report or an answer doe
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
 
-The card read is the one given by the registration that serves the address, a registration by prefix included: the card of `review/cases` decides a wake at `review/cases/case-1`. Where one principal's registrations of exactly the seat and by a prefix over it both cover it, the one of exactly the seat serves, else the one begun first (§3.1). Where the registrations of several principals serve it, each with a card, munus does not build the wake.
+The card read is the one given by the registration that serves the address, a registration by prefix included: the card of `review/cases` decides a wake at `review/cases/case-1`. Where several registrations of one principal cover the address, the one of exactly the seat serves, and otherwise the one begun first. That is §3.1's rule for the hold an act is made under; the text says nothing of which registration receives, and munus reads the same rule for it. Where the registrations of several principals serve the address, it is a pool (§3.4), and munus does not build the wake, whatever their cards say.
+
+A wake is called only at the door of the registration whose card decided it. Until that registration opens a door, the wake waits. While another registration over the address has a door open, each pass holds the wake as not built, and that other door is never called.
+
+munus does not build a wake owed by a message that joins a task, at an address of a selection, or by a send of several copies, and such a send is refused as not built. A card by prefix that says arrivals wake it owes a wake at every key it covers. So once it says so, a message that joins a task at one of those keys, or a send to a selection that holds one, is refused, though it asks for no wake.
 
 For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
 

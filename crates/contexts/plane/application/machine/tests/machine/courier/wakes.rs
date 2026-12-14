@@ -4,16 +4,19 @@
 //! before the courier's first pass, taken before any door serves its address, or closed before
 //! one does; a door opened over its address brings it due at once. The card a wake is decided by:
 //! the receiver's, the card of the registration that serves the address, a prefix that covers it
-//! included. A wake's call made at its door through the door's port, a door the test scripts,
-//! and the door's `ok` taken; and the default lines on wakes, which a space served under none meets
-//! once served again.
+//! included; several principals there are a pool, whose wake is not built; and the wake is called
+//! at that registration's door alone. A wake's call made at its door through the door's port, a
+//! door the test scripts, and the door's `ok` taken; and the default lines on wakes, which a space
+//! served under none meets once served again.
 
 use std::time::Duration;
 
 use door::{Rang, Unrung};
+use kernel::acts::rule::Rule;
 use kernel::acts::{Canceling, Stated};
 use kernel::doors::open::{Describe, Open};
 use kernel::project::{Seen, Thing};
+use kernel::seats::declare::Declaration;
 use kernel::seats::door::{Carding, Opening};
 use kernel::shape::act::Act;
 use kernel::shape::hand::{Call, Carries};
@@ -21,9 +24,9 @@ use kernel::shape::ledger::{Id, Time};
 use kernel::shape::machine::{Decision, Reaction, Referred};
 use kernel::shape::parties::Credential;
 use kernel::shape::rules::{Bound, Line, Share};
-use kernel::shape::seats::{Card, Seat, Waking};
+use kernel::shape::seats::{Card, Places, Seat, Waking};
 use kernel::shape::task::Deferral;
-use munus_machine::{Admission, Called, Pass, Standing, Unreplied};
+use munus_machine::{Admission, Called, Failed, Pass, Standing, Unreplied};
 
 use super::doors::{at, declared, register as by_prefix, registered};
 use super::rung::Scripted;
@@ -307,6 +310,130 @@ fn a_prefix_card_saying_arrivals_wake_owes_a_wake_at_a_key_it_covers() {
         other => panic!("the send did not land: {other:?}"),
     };
     assert_eq!(wake, Some(Decision::Granted));
+}
+
+/// The owner's declaration of the role `agent`, matched by prefix, of two places, so that two
+/// registrations may cover one seat.
+fn shared() -> Stated {
+    let Stated::Rule(Rule::Role { name, declaration }) = declared() else {
+        panic!("a role's declaration");
+    };
+    let places = Some(Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    let declaration = Declaration {
+        places,
+        ..declaration
+    };
+    Stated::Rule(Rule::Role { name, declaration })
+}
+
+/// The registrations of two principals that serve one address are a pool, whatever their cards
+/// say: a wake owed there is not built, and no door is called.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; the runtime registers `agent/run`,
+/// its card saying arrivals wake what runs at its door, and opens no door; another principal
+/// registers `agent/run/k0`, gives no card, and opens its door; ana sends `agent/run/k0` a task
+/// asking no wake, and the courier passes at 0 (§3.4: "several runtimes run at one address, which
+/// is a pool"; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - the send stops as not built, a wake at a pool;
+/// - the pass at 0 calls no wake and rings no door.
+#[test]
+fn a_pool_of_two_principals_with_one_card_owes_no_wake_and_calls_no_door() {
+    let mut world = World::new("wakes-pool-one-card", waking());
+    world.act("owner", None, shared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded_as(&world, "runtime", &run, Waking::OnArrival);
+    let key = registered(world.act("other", None, by_prefix("run/k0")));
+    opened(&world, "other", &key);
+
+    let came = world.act("ana", Some(at("ana")), send(at("run/k0"), "to a pool"));
+    world.at(0);
+    let pass = world.react().unwrap();
+
+    let pool = "a wake owed at an address that the registrations of several principals serve, a \
+                pool (§3.4; §8.4, rule 7)";
+    assert!(
+        matches!(&came, Err(Failed::NotBuilt(what)) if what == pool),
+        "{came:?}"
+    );
+    assert!(pass.calls().is_empty(), "{:?}", pass.calls());
+    assert!(pass.bells().is_empty(), "{:?}", pass.bells());
+}
+
+/// The words of a wake held because its serving registration opens no door where another does.
+const ELSEWHERE: &str = "a wake called at an address whose serving registration opens no door, \
+                         where another registration that covers it opens one (§3.1; §8.4, rule 7)";
+
+/// A wake is called only at the door of the registration whose card it was decided by, the one
+/// that serves its address: where that one opens no door and another registration over the
+/// address does, the wake is held as not built and never called at the other's door, and it is
+/// called once its own door opens.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; in two worlds the runtime
+/// registers `agent/run`, then `agent/run/k0`. In one, `agent/run`'s card says it is woken when
+/// asked and `agent/run/k0`'s that it may not be woken, and ana asks a wake at `agent/run/k0/x`,
+/// which `agent/run`, begun first, serves; in the other, the cards the other way round, ana asks a
+/// wake at `agent/run/k0`, which it serves. In each, only the door of the registration that does
+/// not serve the address is open; the courier passes at 0; the serving registration's door opens at
+/// 10, and the courier passes (§3.1; §3.4: "the door of the principal"; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - in each, the wake is granted; the pass at 0 calls nothing and holds the task, its serving
+///   registration opening no door where another does;
+/// - the pass at 10 calls it once, at the serving registration's door.
+#[test]
+fn a_wake_is_called_only_at_the_door_of_the_registration_whose_card_decided_it() {
+    let made = [("run/k0/x", true), ("run/k0", false)].map(|(to, nested)| {
+        let mut world = World::new(&format!("wakes-elsewhere-{nested}"), waking());
+        world.act("owner", None, shared()).unwrap();
+        world.act("ana", None, by_prefix("ana")).unwrap();
+        let (wide, narrow) = if nested {
+            (Waking::WhenAsked, Waking::Not)
+        } else {
+            (Waking::Not, Waking::WhenAsked)
+        };
+        let run = registered(world.act("runtime", None, by_prefix("run")));
+        carded_as(&world, "runtime", &run, wide);
+        let key = registered(world.act("runtime", None, by_prefix("run/k0")));
+        carded_as(&world, "runtime", &key, narrow);
+        let (serving, elsewhere) = if nested { (run, key) } else { (key, run) };
+        opened(&world, "runtime", &elsewhere);
+        let (task, decision) = asked(&mut world, at(to), "wake me");
+        let named = |id: &Id| match id {
+            id if *id == serving => "serving",
+            id if *id == task => "the task",
+            _ => "another",
+        };
+
+        world.at(0);
+        let first = world.react().unwrap();
+        world.at(10);
+        opened(&world, "runtime", &serving);
+        let then = world.react().unwrap();
+
+        let doors = |pass: &Pass| -> Vec<&str> {
+            (pass.calls().iter())
+                .map(|call| named(&call.door.registration))
+                .collect()
+        };
+        let held: Vec<(&str, &str)> = (first.held().iter())
+            .map(|held| (named(&held.fact), held.words))
+            .collect();
+        (decision, doors(&first), held, doors(&then))
+    });
+
+    let one = (
+        Some(Decision::Granted),
+        Vec::new(),
+        vec![("the task", ELSEWHERE)],
+        vec!["serving"],
+    );
+    assert_eq!(made, [one.clone(), one]);
 }
 
 /// What bo's world comes to once its door, a wait of 30 seconds, is open and ana's send asking a

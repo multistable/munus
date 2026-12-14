@@ -2,11 +2,12 @@
 //! A send's wake (§6.7; §8.4, rule 7): what it owes its address, and what the plane decides of it.
 //!
 //! A send owes a wake where it asks for one, or where the receiver's card says arrivals wake it.
-//! The receiver's card is the one the registration that serves its address gave (`serving`): for
-//! each principal that attends the seat, the registration its acts there are made under, a prefix
-//! that covers the seat included. The reference model's `card_of` reads only a registration of
-//! exactly the seat, which no vector tells apart; this follows the text. Where the registrations of
-//! several principals each gave one, a pool's, a wake owed there is not built. A wake owed is
+//! The receiver's card is the one the registration that serves its address gave
+//! (`acting::serving`): the registration its principal's acts there are made under, a prefix that
+//! covers the seat included. The reference model's `card_of` reads only a registration of exactly
+//! the seat, which no vector tells apart; this follows the text. Where the registrations of
+//! several principals serve it, a pool's, a wake owed there is not built, whatever their cards say.
+//! A wake owed is
 //! decided as the send is admitted, after every check that may refuse it: deferred by the card
 //! where the card says what runs there may not be woken, or where there is no card; else under
 //! the guard on wakes (`rules::wakes`). The task the send opens keeps what was decided, and a wake
@@ -15,7 +16,9 @@
 //! was decided. A gated send's wake is decided at its pass, as a send's is, for the task the pass
 //! opens. A send about a fact that opens a task of its own owes
 //! a wake as any send does. A wake owed by a send to a selection, by a send of several copies, and
-//! by a message that joins a task ([`joins`]), are not built.
+//! by a message that joins a task ([`joins`]), are not built: where a card by prefix says arrivals
+//! wake it, a quiet send to a selection holding a key it covers, and a message that joins a task at
+//! one, stop there.
 
 use alloc::vec::Vec;
 
@@ -24,13 +27,12 @@ use crate::parties::acting;
 use crate::rules::wakes;
 use crate::saying::send::{Addressed, Send};
 use crate::saying::task;
-use crate::seats::region;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Appended, Fact, Id, Name, Time};
+use crate::shape::ledger::{Appended, Fact, Name, Time};
 use crate::shape::machine::Decision;
 use crate::shape::parties::Principal;
 use crate::shape::rules::Clause;
-use crate::shape::seats::{Card, Hold, Holder, Seat, Waking};
+use crate::shape::seats::{Card, Seat, Waking};
 use crate::shape::task::{Deferral, Wake};
 
 /// The stop of a wake owed at an address of a selection, which each address decides.
@@ -42,10 +44,9 @@ const COPIES: &str = "a wake owed by a send of several copies (§4.7; §8.4, rul
 /// The stop of a wake owed by a message that joins a task, which opens none to owe it on.
 const JOINED: &str = "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)";
 
-/// The stop of a wake owed at an address that the registrations of several principals serve, each
-/// with a card.
-const POOL: &str = "a wake owed at an address whose several registrations each gave a card, a \
-                    pool (§3.4; §8.4, rule 7)";
+/// The stop of a wake owed at an address that the registrations of several principals serve.
+const POOL: &str = "a wake owed at an address that the registrations of several principals serve, \
+                    a pool (§3.4; §8.4, rule 7)";
 
 /// What a send owes of a wake at its one address.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,69 +90,59 @@ pub fn reads(
     }
     let cards = known(to, round);
     let owed = send.wake || cards.as_ref().is_some_and(|cards| arrives(cards));
-    let forbidden = cards.is_some_and(|cards| !cards.iter().any(wakeable));
-    if owed && !forbidden {
+    if owed && !cards.is_some_and(|cards| forbidden(&cards)) {
         wakes::reads(rules, to, principal, now, round);
     }
 }
 
-/// Returns the cards at `to` where they are known: each a registration that serves it gave
-/// (`serving`).
-pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Card>> {
+/// Returns the cards at `to` where they are known: for each registration that serves it
+/// (`acting::serving`), one for each principal that attends it, the card it gave, none where it
+/// gave none.
+pub fn known(to: &Seat, round: &mut Round<'_>) -> Option<Vec<Option<Card>>> {
     let holders = round.read::<kind::Holders>(to.clone())?;
     let mut cards = Vec::new();
-    for registration in serving(to, holders) {
-        if let Some(card) = round.read::<kind::Card>(registration.clone())? {
-            cards.push(*card);
-        }
+    for registration in acting::serving(to, holders) {
+        cards.push(*round.read::<kind::Card>(registration.id.clone())?);
     }
     Some(cards)
 }
 
-/// Returns the cards at `to`: each a registration that serves it gave (`serving`).
+/// Returns the cards at `to`: for each registration that serves it (`acting::serving`), one for
+/// each principal that attends it, the card it gave, none where it gave none.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the holders of the seat or a registration's card is not known.
-fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Card>, Stop> {
+fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Option<Card>>, Stop> {
     let holders = round.need::<kind::Holders>(to.clone())?;
     let mut cards = Vec::new();
-    for registration in serving(to, holders) {
-        if let Some(card) = round.need::<kind::Card>(registration.clone())? {
-            cards.push(*card);
-        }
+    for registration in acting::serving(to, holders) {
+        cards.push(*round.need::<kind::Card>(registration.id.clone())?);
     }
     Ok(cards)
 }
 
-/// Returns the ids of the registrations among `holders`, the live holds that cover `to`, that
-/// serve it, whose cards are its receiver's (§8.4, rule 7): for each principal that attends the
-/// seat by a registration of it or of a region of its role that covers it (§2), the one its acts
-/// there are made under, of exactly that seat, else the one begun first (§3.1: "An act at a seat
-/// that more than one hold of its author covers is made under the hold of exactly that seat, and
-/// otherwise under the one of them begun first"), as `Attending::standing` chooses; what is sent
-/// there is handed at that principal's door (§3.4). The registrations of several principals are a
-/// pool's (§3.4).
-fn serving<'h>(to: &Seat, holders: &'h [Hold]) -> Vec<&'h Id> {
-    let mut principals: Vec<&Principal> = Vec::new();
-    for hold in holders {
-        if let Hold::Live(live) = hold
-            && let Holder::Principal(principal) = &live.holder
-            && !principals.contains(&principal)
-        {
-            principals.push(principal);
-        }
+/// Returns the card a wake owed at an address is decided by, among `cards`, those of the
+/// registrations that serve it: the one principal's that attends it, none where it gave none or
+/// none attends it.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] where several principals' registrations serve it, a pool, whatever their
+/// cards say (§3.4).
+fn receiver(cards: &[Option<Card>]) -> Result<Option<Card>, Stop> {
+    match cards {
+        [] => Ok(None),
+        [card] => Ok(*card),
+        [_, _, ..] => Err(Stop::NotBuilt(NotBuilt(POOL))),
     }
-    (principals.into_iter())
-        .filter_map(|principal| {
-            let lives = acting::registrations(principal, to, holders);
-            let first = *lives.first()?;
-            let under = (lives.iter())
-                .find(|live| region::exactly(&live.region, to))
-                .map_or(first, |live| *live);
-            Some(&under.id)
-        })
-        .collect()
+}
+
+/// Returns whether a wake owed where the registrations that serve an address gave `cards` is never
+/// decided by the guard on wakes: no card there says what runs at its door may be woken, or it is a
+/// pool's.
+fn forbidden(cards: &[Option<Card>]) -> bool {
+    !receiver(cards).is_ok_and(|card| card.is_some_and(|card| wakeable(&card)))
 }
 
 /// Holds that a message about a fact that joins its task at `to` owes no wake: it asks for none,
@@ -170,8 +161,8 @@ pub fn joins(send: &Send, to: &Seat, round: &mut Round<'_>) -> Result<(), Stop> 
 }
 
 /// Returns whether a card among `cards` says arrivals wake what runs at its door.
-fn arrives(cards: &[Card]) -> bool {
-    cards.iter().any(|card| match card.waking {
+fn arrives(cards: &[Option<Card>]) -> bool {
+    cards.iter().flatten().any(|card| match card.waking {
         Waking::OnArrival => true,
         Waking::Not | Waking::WhenAsked => false,
     })
@@ -191,8 +182,8 @@ fn wakeable(card: &Card) -> bool {
 /// # Errors
 ///
 /// [`Stop::Ask`] where the holders of an address or a card is not known; [`Stop::NotBuilt`] for a
-/// wake owed at an address of a selection, by a send of several copies, or at an address several
-/// registrations' cards describe.
+/// wake owed at an address of a selection, by a send of several copies, or at an address that the
+/// registrations of several principals serve, a pool.
 pub fn owing(send: &Send, round: &mut Round<'_>) -> Result<Owing, Stop> {
     let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     let to = match &send.to {
@@ -214,11 +205,7 @@ pub fn owing(send: &Send, round: &mut Round<'_>) -> Result<Owing, Stop> {
     if send.copies != 1 {
         return not_built(COPIES);
     }
-    match cards.as_slice() {
-        [] => Ok(Owing::Wake(to.clone(), None)),
-        [card] => Ok(Owing::Wake(to.clone(), Some(*card))),
-        [_, _, ..] => not_built(POOL),
-    }
+    Ok(Owing::Wake(to.clone(), receiver(&cards)?))
 }
 
 /// Returns whether `owing` holds a card that says arrivals wake its door, which a gated send keeps
@@ -226,7 +213,7 @@ pub fn owing(send: &Send, round: &mut Round<'_>) -> Result<Owing, Stop> {
 #[must_use]
 pub fn arrivals(owing: &Owing) -> bool {
     match owing {
-        Owing::Wake(_, card) => arrives(card.as_slice()),
+        Owing::Wake(_, card) => arrives(&[*card]),
         Owing::Nothing => false,
     }
 }
@@ -274,8 +261,8 @@ pub fn decided(
 /// # Errors
 ///
 /// [`Stop::Ask`] where the cards at its address or a sum the guard reads is not known;
-/// [`Stop::NotBuilt`] where several registrations' cards describe it; [`Stop::Fault`] for a pass
-/// that opened no task; as [`decide`].
+/// [`Stop::NotBuilt`] where the registrations of several principals serve it, a pool;
+/// [`Stop::Fault`] for a pass that opened no task; as [`decide`].
 pub fn opened(
     facts: &mut [Fact],
     (rules, principal): (&[Clause], &Principal),
@@ -285,11 +272,7 @@ pub fn opened(
     let to = (facts.iter().find_map(task::of))
         .map(|found| task::to(found).clone())
         .ok_or(Stop::Fault(Fault("a pass that opened no task")))?;
-    let card = match cards(&to, round)?.as_slice() {
-        [] => None,
-        [card] => Some(*card),
-        [_, _, ..] => return Err(Stop::NotBuilt(NotBuilt(POOL))),
-    };
+    let card = receiver(&cards(&to, round)?)?;
     let (wake, appended) = decide(card.as_ref(), (&to, None), (rules, principal), now, round)?;
     for fact in facts {
         if let Fact::Task(found) = fact {
@@ -308,8 +291,8 @@ pub fn reads_at_pass(
     now: Time,
     round: &mut Round<'_>,
 ) {
-    let forbidden = known(to, round).is_some_and(|cards| !cards.iter().any(wakeable));
-    if let (Some(rules), false) = (rules, forbidden) {
+    let barred = known(to, round).is_some_and(|cards| forbidden(&cards));
+    if let (Some(rules), false) = (rules, barred) {
         wakes::reads(rules, to, principal, now, round);
     }
 }

@@ -2,12 +2,13 @@
 //! The card a send's wake reads is the receiver's: the card of the registration that serves its
 //! address, a prefix that covers it included (§8.4, rule 7). Of one principal's registrations that
 //! cover a seat, the one of exactly that seat serves, else the one begun first (§3.1); the
-//! registrations of several principals are a pool (§3.4); and where the one that serves gave no
-//! card, nothing there may be woken.
+//! registrations of several principals are a pool (§3.4), whatever their cards say; where the one
+//! that serves gave no card, nothing there may be woken; and a joining message and a selection read
+//! the same card, so a card by prefix that says arrivals wake it stops both at a key it covers.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking, Witnessed};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::take::Take;
@@ -161,30 +162,61 @@ fn of_one_principal_s_registrations_the_one_of_exactly_the_seat_serves_else_the_
     );
 }
 
-/// The registrations of several principals that serve one seat are a pool's, whichever covers it
-/// by prefix: where each gave a card, a wake owed there is not built.
+/// Of two prefixes of one principal that cover a seat, neither of exactly it, the one begun first
+/// serves it, whichever is wider.
 ///
-/// Scenario: `runner` of two places; the runtime registers `runner/pool` and another principal
-/// `runner/pool/k0`, each card saying arrivals wake what runs there; ana sends `runner/pool/k0` a
-/// task asking no wake (§3.4: "several runtimes run at one address, which is a pool"; §8.4, rule 7).
+/// Scenario: `runner` of two places; the runtime registers `runner/pool/k0`, its card saying
+/// arrivals wake what runs there, then `runner/pool`, its card saying it is woken only when asked;
+/// ana sends a task asking no wake to `runner/pool/k0/x`, which both cover, then to
+/// `runner/pool/k1`, which only `runner/pool` covers (§3.1: "and otherwise under the one of them
+/// begun first"; §8.4, rule 7).
 ///
 /// Expected behavior:
-/// - the send stops as not built, a wake at a pool.
+/// - the send to `runner/pool/k0/x` is granted a wake, as `runner/pool/k0`'s card says;
+/// - the one to `runner/pool/k1` owes none, as `runner/pool`'s card says.
+#[test]
+fn of_two_prefixes_of_one_principal_over_a_seat_the_one_begun_first_serves_however_narrow() {
+    let mut world = space_of(2);
+    registered(&mut world, "runtime", "pool/k0", Some(Waking::OnArrival));
+    registered(&mut world, "runtime", "pool", Some(Waking::WhenAsked));
+
+    let under = decided(&mut world, quiet(&runner("pool/k0/x"), "under both"));
+    let beside = decided(&mut world, quiet(&runner("pool/k1"), "under one"));
+
+    assert_eq!([under, beside], [Some(Decision::Granted), None]);
+}
+
+/// The registrations of several principals that serve one seat are a pool's, whichever covers it
+/// by prefix: a wake owed there is not built, whatever their cards say.
+///
+/// Scenario: `runner` of two places; in three spaces the runtime registers `runner/pool` and
+/// another principal `runner/pool/k0`; both cards say arrivals wake what runs there, or only the
+/// runtime's, the other giving none, or only the other's; in each, ana sends `runner/pool/k0` a
+/// task asking no wake (§3.4: "several runtimes run at one address, which is a pool"; §8.4, rule
+/// 7).
+///
+/// Expected behavior:
+/// - in each space, the send stops as not built, a wake at a pool.
 #[test]
 fn the_registrations_of_two_principals_serving_one_seat_are_a_pool_whose_wake_is_not_built() {
-    let mut world = space_of(2);
-    registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
-    registered(&mut world, "other", "pool/k0", Some(Waking::OnArrival));
-    let stated = quiet(&runner("pool/k0"), "to a pool");
+    let arrives = Some(Waking::OnArrival);
+    let came = [(arrives, arrives), (arrives, None), (None, arrives)].map(|(prefix, key)| {
+        let mut world = space_of(2);
+        registered(&mut world, "runtime", "pool", prefix);
+        registered(&mut world, "other", "pool/k0", key);
+        let stated = quiet(&runner("pool/k0"), "to a pool");
+        by(&mut world, "ana", Stated::Send(stated)).map(|_| ())
+    });
 
-    let came = by(&mut world, "ana", Stated::Send(stated));
-
+    let pool = "a wake owed at an address that the registrations of several principals serve, a \
+                pool (§3.4; §8.4, rule 7)";
     assert_eq!(
-        came.map(|_| ()),
-        Err(NotBuilt(
-            "a wake owed at an address whose several registrations each gave a card, a pool \
-             (§3.4; §8.4, rule 7)"
-        ))
+        came,
+        [
+            Err(NotBuilt(pool)),
+            Err(NotBuilt(pool)),
+            Err(NotBuilt(pool))
+        ]
     );
 }
 
@@ -257,4 +289,50 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
     );
     assert!(matches!(approved, Ok(Ok(_))), "{approved:?}");
     assert!(matches!(kept[..], [Some(Wake::Granted(_))]), "{kept:?}");
+}
+
+/// A message that joins a task, and a send to a selection, read the card of the registration that
+/// serves each address, a prefix's included: where a card by prefix says arrivals wake what runs
+/// there, a quiet message that joins a task at a key it covers, and a quiet send to a selection
+/// that holds one, owe a wake that is not built.
+///
+/// Scenario: `runner` of one place; the runtime registers `runner/pool`, its card saying arrivals
+/// wake what runs there; ana sends `runner/pool/k0` a task asking no wake, then a message asking
+/// none about that task, which joins it, and a task asking none to the selection `runner/pool/k0`
+/// and `runner/pool/k1` (§4.3, §4.7; §8.4, rule 7: "or where the receiver's card declares that
+/// arrivals wake it").
+///
+/// Expected behavior:
+/// - the first send is granted a wake;
+/// - the joining message stops as not built, a wake owed by a message that joins a task;
+/// - the send to the selection stops as not built, a wake owed at an address of a selection.
+#[test]
+fn a_prefix_card_saying_arrivals_wake_stops_a_quiet_join_and_selection_at_a_key_it_covers() {
+    let mut world = space_of(1);
+    registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
+    let first = decided(&mut world, quiet(&runner("pool/k0"), "opens a task"));
+    let joined = Send {
+        about: Some(one()),
+        ..quiet(&runner("pool/k0"), "about it")
+    };
+    let selection = Send {
+        to: Addressed::Selection(vec![runner("pool/k0"), runner("pool/k1")]),
+        ..quiet(&runner("pool/k0"), "to both")
+    };
+
+    let came =
+        [joined, selection].map(|stated| by(&mut world, "ana", Stated::Send(stated)).map(|_| ()));
+
+    assert_eq!(first, Some(Decision::Granted));
+    assert_eq!(
+        came,
+        [
+            Err(NotBuilt(
+                "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)"
+            )),
+            Err(NotBuilt(
+                "a wake owed at an address of a selection (§4.7; §8.4, rule 7)"
+            )),
+        ]
+    );
 }

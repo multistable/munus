@@ -207,6 +207,37 @@ pub fn registrations<'r>(principal: &Principal, seat: &Seat, holders: &'r [Hold]
     lives
 }
 
+/// Returns the registrations among `holders`, the live holds of `seat`, that serve it, one for
+/// each principal that attends it (§2), in the order the principals first appear there: the one
+/// its acts there are made under, of exactly that seat, else the one begun first (§3.1: "An act at
+/// a seat that more than one hold of its author covers is made under the hold of exactly that
+/// seat, and otherwise under the one of them begun first"), as [`Attending::standing`] chooses.
+/// §3.1 rules which hold an act is made under; that the same one receives what is sent there, its
+/// card read and its door called, is a reading of it, not its text. What is sent there is handed at
+/// the door of that principal (§3.4), and the registrations of several principals are a pool's.
+#[must_use]
+pub fn serving<'r>(seat: &Seat, holders: &'r [Hold]) -> Vec<&'r Live> {
+    let mut principals: Vec<&Principal> = Vec::new();
+    for hold in holders {
+        if let Hold::Live(live) = hold
+            && let Holder::Principal(principal) = &live.holder
+            && !principals.contains(&principal)
+        {
+            principals.push(principal);
+        }
+    }
+    (principals.into_iter())
+        .filter_map(|principal| {
+            let lives = registrations(principal, seat, holders);
+            let first = *lives.first()?;
+            let under = (lives.iter())
+                .find(|live| region::exactly(&live.region, seat))
+                .map_or(first, |live| *live);
+            Some(under)
+        })
+        .collect()
+}
+
 /// The place of the take that began `live`, the one order in which holds are brought up to date
 /// (§8.1, step 4; §8.2): its token's generation, then the take's revision, as admission orders
 /// every hold it brings.

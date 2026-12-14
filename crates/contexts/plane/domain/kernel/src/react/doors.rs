@@ -37,7 +37,7 @@ use crate::shape::turn::{Item, Served};
 const POOL: &str = "a task whose seat several live doors serve, a pool (§8.4, rule 2)";
 
 /// The stop of a pass at a door that pushes.
-const PUSH: &str = "a hand at a door that pushes the task's content (§8.4, rule 2)";
+pub(super) const PUSH: &str = "a hand at a door that pushes the task's content (§8.4, rule 2)";
 
 /// The most hands one pass records. What a pass leaves stays due at its time, so the next pass,
 /// which the landing of this one starts at once, hands it in the same order: no amount of work due
