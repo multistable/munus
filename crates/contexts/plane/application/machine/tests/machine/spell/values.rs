@@ -19,8 +19,8 @@ use kernel::shape::seats::{
     Places, Region, Role, Seat, Token,
 };
 use kernel::shape::task::{
-    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Former, Handing, History,
-    Milestones, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Working,
+    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted, Handing,
+    History, Milestones, Owed, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Wake, Working,
 };
 use store::Keys;
 
@@ -260,10 +260,19 @@ fn history() -> Box<History> {
             }),
         },
         said: Some(Digest("said".to_owned())),
+        wake: Some(Wake::Granted(Granted {
+            at: Time(19),
+            ends: Time(919),
+            owed: Some(Owed {
+                calls: 2,
+                next: Some(Time(21)),
+            }),
+        })),
     })
 }
 
-/// A task in each of its positions, and a closed one of each ending.
+/// A task in each of its positions, its wake granted and owed, and a closed one of each ending,
+/// its wake folded, or deferred by each of the guard, the share and the card.
 pub fn tasks() -> Vec<Task> {
     let at = |position: fn(Id, Envelope, Id, Seat, Box<History>) -> Task| {
         position(
@@ -274,7 +283,9 @@ pub fn tasks() -> Vec<Task> {
             history(),
         )
     };
-    let closed = |ending: task::Ending| {
+    let closed = |(ending, wake): (task::Ending, Option<Wake>)| {
+        let mut history = history();
+        history.wake = wake;
         Task::Closed(Closed {
             id: id("t1"),
             envelope: envelope(),
@@ -283,7 +294,7 @@ pub fn tasks() -> Vec<Task> {
             ended: Time(20),
             ending,
             aside: Some(Time(15)),
-            history: history(),
+            history,
         })
     };
     vec![
@@ -329,10 +340,19 @@ pub fn tasks() -> Vec<Task> {
                 history,
             })
         }),
-        closed(task::Ending::Completed(task::By::Answer)),
-        closed(task::Ending::Refused(Reason::Gone)),
-        closed(task::Ending::Canceled(Canceled::Close)),
-        closed(task::Ending::Expired),
+        closed((
+            task::Ending::Completed(task::By::Answer),
+            Some(Wake::Folded),
+        )),
+        closed((
+            task::Ending::Refused(Reason::Gone),
+            Some(Wake::Deferred(Deferral::Guard)),
+        )),
+        closed((
+            task::Ending::Canceled(Canceled::Close),
+            Some(Wake::Deferred(Deferral::Share)),
+        )),
+        closed((task::Ending::Expired, Some(Wake::Deferred(Deferral::Card)))),
     ]
 }
 

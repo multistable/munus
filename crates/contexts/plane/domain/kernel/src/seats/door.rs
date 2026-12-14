@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A registration's door and card (§3.4, §8.4): the two signals that open a door and describe
 //! what runs at it, which change no fact and take no revision; and the door's own clauses, its
-//! wait, the hands it may have outstanding and when a key is tried again (rules 2, 4 and 9).
+//! wait, the hands it may have outstanding, when a key is tried again and when a wake is called
+//! again (rules 2, 4, 7 and 9).
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -12,7 +13,7 @@ use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat};
-use crate::shape::task::Task;
+use crate::shape::task::{Granted, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
@@ -74,6 +75,16 @@ pub struct Replying {
     pub task: Id,
     /// The reply, where it is one.
     pub answer: Option<Reply>,
+}
+
+/// A door's `ok` to a wake (§8.4, rule 7): the door, by its registration, and the task the wake
+/// named; the runtime will take a turn. Any other answer is no answer, and decides nothing.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Woke {
+    /// The door's registration.
+    pub door: Id,
+    /// The task the wake named.
+    pub task: Id,
 }
 
 /// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
@@ -160,16 +171,33 @@ pub fn next(last: Option<&Ended>) -> Next {
     match last.reply {
         Some(Reply::Gone) => Next::Never,
         Some(Reply::Taken | Reply::Refused) => Next::First,
-        None => {
-            let doubled = 1_u64
-                .checked_shl(last.attempt.saturating_sub(1))
-                .map_or(LONGEST.0, |times| RETRY.0.saturating_mul(times));
-            Next::Again {
-                n: last.attempt.saturating_add(1),
-                at: Time(last.ended.0.saturating_add(doubled.min(LONGEST.0))),
-            }
-        }
+        None => Next::Again {
+            n: last.attempt.saturating_add(1),
+            at: Time(last.ended.0.saturating_add(backoff(last.attempt).0)),
+        },
     }
+}
+
+/// Returns how long after attempt `attempt` went unanswered the next is made (rule 9): a minute,
+/// doubling with each attempt, to an hour.
+#[must_use]
+pub fn backoff(attempt: u32) -> Time {
+    let doubled = 1_u64
+        .checked_shl(attempt.saturating_sub(1))
+        .map_or(LONGEST.0, |times| RETRY.0.saturating_mul(times));
+    Time(doubled.min(LONGEST.0))
+}
+
+/// Returns when a wake called at `door` at `now`, as call `calls`, is called again where no `ok`
+/// came (§8.4, rules 7 and 9): once the door's wait has run out, and the schedule's wait after
+/// it.
+#[must_use]
+pub fn recalled(door: &Door, calls: u32, now: Time) -> Time {
+    Time(
+        now.0
+            .saturating_add(door.wait.0)
+            .saturating_add(backoff(calls).0),
+    )
 }
 
 /// Returns when a door's `hands` next fall due: the earliest time by which a reply to one of them
@@ -307,6 +335,36 @@ pub fn first<'a>(
             id.clone(),
         )
     })
+}
+
+/// Returns each of `facts` that is a task at `seat` to which a wake is owed, open, in the order
+/// owed: of their grants, and of their ids among grants at one time (§8.4, rule 7).
+#[must_use]
+pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, seat: &Seat) -> Vec<Task> {
+    let mut owed: Vec<(Time, Task)> = facts
+        .filter_map(task::of)
+        .filter(|found| task::to(found) == seat)
+        .filter(|found| task::position(found) != task::Position::Closed)
+        .filter_map(|found| match task::history(found).wake {
+            Some(Wake::Granted(Granted {
+                at,
+                ends: _,
+                owed: Some(_),
+            })) => Some((at, found.clone())),
+            Some(
+                Wake::Granted(Granted {
+                    at: _,
+                    ends: _,
+                    owed: None,
+                })
+                | Wake::Folded
+                | Wake::Deferred(_),
+            )
+            | None => None,
+        })
+        .collect();
+    owed.sort_by(|(at, found), (other, then)| (at, task::id(found)).cmp(&(other, task::id(then))));
+    owed.into_iter().map(|(_, found)| found).collect()
 }
 
 /// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,

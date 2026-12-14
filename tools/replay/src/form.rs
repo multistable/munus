@@ -457,3 +457,23 @@ pub fn read(text: &str) -> Result<Vector, Refused> {
     })?;
     Ok(Vector { head, steps })
 }
+
+/// A step's input in its own words: `act <act>`, `signal <signal>`, `read <kind>` for a read
+/// that is a step (one that is refused), or what it does.
+#[must_use]
+pub fn words(step: &Map<String, Value>) -> String {
+    let field = |key: &str| step.get(key).and_then(Value::as_str).unwrap_or_default();
+    match field("do") {
+        "act" => format!("act {}", field("act")),
+        "signal" => format!("signal {}", field("signal")),
+        "read" => step
+            .get("read")
+            .cloned()
+            .and_then(|query| Query::try_from(query).ok())
+            .map_or_else(
+                || "read".to_owned(),
+                |query| format!("read {}", query.kind()),
+            ),
+        other => other.to_owned(),
+    }
+}

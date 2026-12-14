@@ -56,15 +56,15 @@ pub struct Lines {
     pub share: Option<Share>,
 }
 
-/// Returns the caps in force among `rules` and the share.
+/// Returns the line of `guard`, a share of a cap, in force among `rules`; none where it has none.
 ///
 /// # Errors
 ///
-/// As `guards::line` for each line; [`Stop::Fault`] for a share's line that is no share.
-pub fn lines(rules: &[Clause]) -> Result<Lines, Stop> {
-    let share = match guards::line(rules, Guard::Share)?.map(|line| &line.bound) {
-        None => None,
-        Some(Bound::Share(share)) => Some(*share),
+/// As `guards::line`; [`Stop::Fault`] for a share's line that is no share.
+pub fn share(rules: &[Clause], guard: Guard) -> Result<Option<Share>, Stop> {
+    match guards::line(rules, guard)?.map(|line| &line.bound) {
+        None => Ok(None),
+        Some(Bound::Share(share)) => Ok(Some(*share)),
         Some(
             Bound::Count(_)
             | Bound::PerWindow {
@@ -72,8 +72,17 @@ pub fn lines(rules: &[Clause]) -> Result<Lines, Stop> {
                 window: _,
             }
             | Bound::Length(_),
-        ) => return Err(Stop::Fault(Fault("a share's line that is no share"))),
-    };
+        ) => Err(Stop::Fault(Fault("a share's line that is no share"))),
+    }
+}
+
+/// Returns the caps in force among `rules` and the share.
+///
+/// # Errors
+///
+/// As `guards::line` for each line; [`Stop::Fault`] for a share's line that is no share.
+pub fn lines(rules: &[Clause]) -> Result<Lines, Stop> {
+    let share = share(rules, Guard::Share)?;
     Ok(Lines {
         unattended: guards::count(rules, Guard::Unattended)?,
         gated: guards::count(rules, Guard::Gated)?,

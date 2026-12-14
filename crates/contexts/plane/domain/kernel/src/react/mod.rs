@@ -16,10 +16,10 @@
 //! of tasks, in the order of the revisions that made them, each closed so standing in what the
 //! pass moves at doors (`closed`); step 7, the start of tasks gated at a
 //! cap, in the order of their opening, those due and those where a deadline brought room
-//! (`rules::room`), each due one it does not start asleep again (`gated`); and, at doors that ring
-//! a bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`). Step 9 and step 11 have nothing to do
-//! yet: no task is taken at a door that pushes, and no door is woken. A pass with nothing due
-//! records nothing.
+//! (`rules::room`), each due one it does not start asleep again (`gated`); at doors that ring a
+//! bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`); and step 11,
+//! the wakes owed and the folds that ended (`wakes`). Step 9 has nothing to do yet: no task is
+//! taken at a door that pushes. A pass with nothing due records nothing.
 //!
 //! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
@@ -37,6 +37,7 @@ mod holds;
 mod tasks;
 mod unfetched;
 mod waiting;
+mod wakes;
 
 pub use doors::HANDS;
 
@@ -67,6 +68,7 @@ impl Decider for React {
             return;
         };
         doors::reads(due, now, round);
+        wakes::reads(due, now, round);
         unfetched::reads(due, round);
         gated::reads(due, space, now, round);
         for fact in due {
@@ -152,6 +154,7 @@ impl Decider for React {
             .map(|(registration, _)| registration.clone())
             .collect();
         let rung = waiting::drained(rung, (&placed, &due), round)?;
+        let rung = wakes::called(rung, (&placed, &started.slept), round)?;
         let mut reacted = fallen.reacted();
         reacted.due.extend(started.entries);
         (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));

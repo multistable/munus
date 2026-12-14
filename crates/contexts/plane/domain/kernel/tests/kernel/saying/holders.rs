@@ -105,6 +105,7 @@ fn sent_to_review() -> World {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
     );
     world

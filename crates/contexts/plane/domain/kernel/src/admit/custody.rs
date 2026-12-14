@@ -283,6 +283,7 @@ pub fn receipt(id: &Id, found: &Task) -> Receipt {
             Some(_) => Outcome::Gated,
             None => Outcome::Admitted,
         }),
+        wake: None,
     }
 }
 

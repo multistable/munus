@@ -17,12 +17,13 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::acts::Made;
+use crate::acts::{Made, Stated};
 use crate::admit::custody::{self, Lands};
 use crate::admit::due::Fallen;
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
 use crate::admit::send::sight::{Seated, Seer, Thread};
+use crate::admit::send::wake;
 use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
 use crate::rules::guards;
@@ -30,7 +31,7 @@ use crate::rules::messages::{self, Sent};
 use crate::saying::{
     joined::{self, Side},
     on::Stands,
-    send::{self, Saying, Send},
+    send::{self, Addressed, Saying, Send},
     task as read,
 };
 use crate::shape::act::Act;
@@ -48,10 +49,16 @@ use crate::shape::turn::{Item, Served};
 const MESSAGE: &str = "message";
 
 /// Names the reads a send about a fact needs once its id is looked up: what every act on the task
-/// it is about needs, the address's role, the rules that may match and the id of its message;
-/// and, where no task has the fact's id, the other facts it may be.
+/// it is about needs, the address's role, the rules that may match and the id of its message,
+/// and the cards at its address, which say whether it owes a wake; and, where no task has the
+/// fact's id, the other facts it may be.
 pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'_>) {
     task::reads(made, principal, about, round);
+    if let Stated::Send(send) = &made.stated
+        && let Addressed::Seat(to) = &send.to
+    {
+        wake::known(to, round);
+    }
     if let Some(None) = round.read::<kind::Task>(about.clone()) {
         round.read::<kind::Message>(about.clone());
         round.read::<kind::Set>(about.clone());
@@ -128,6 +135,7 @@ pub fn checks(
             "a joined message that states a line, which it takes none of (§4.7)",
         )));
     }
+    wake::joins(send, to, round)?;
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     let counting = Sent {
         principal,
@@ -423,6 +431,7 @@ fn admitted(said: Said, landed: Option<Entry>, found: Task, to: Seat) -> Verdict
         Some(Receipt {
             refers: Referred::One(said.id),
             outcome: None,
+            wake: None,
         }),
     )
 }

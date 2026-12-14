@@ -6,7 +6,8 @@
 //! its checks say what the reader sees. A reader reads as the seat it attends and as the seat it
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
-//! the grade of the envelope, which holds every field that is read of them; a gated act's
+//! the grade of the envelope, which holds every field that is read of them, and a seat's party
+//! reads the wakes owed at it (`wakes`); a gated act's
 //! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
 //! the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it at the
 //! grade of its audience as well, which a send stamps as theirs alone at the grade of content
@@ -19,6 +20,8 @@
 mod door;
 mod gated;
 pub mod owner;
+mod turns;
+mod wakes;
 
 use alloc::vec::Vec;
 
@@ -33,7 +36,7 @@ use crate::shape::ledger::{Carried, Generation, Grouped, Id, Measure, Meter, Nam
 use crate::shape::machine::Grade;
 use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
-use crate::shape::seats::{Hold, Holder, Live, Seat, Token};
+use crate::shape::seats::{Hold, Holder, Seat, Token};
 use crate::shape::task::Task;
 use crate::shape::turn::{Served, Turn};
 
@@ -81,6 +84,8 @@ pub enum Thing {
     Set(Id),
     /// A registration's door, with its hands, by the registration (§8.4).
     Door(Id),
+    /// The tasks at a seat to which a wake is owed (§8.4, rule 7).
+    Wakes(Seat),
 }
 
 /// What a reader sees of a thing.
@@ -140,6 +145,8 @@ pub enum Seen {
         /// Its hands.
         hands: crate::shape::hand::Hands,
     },
+    /// The tasks at a seat to which a wake is owed, by their ids, in the order owed (§8.4).
+    Wakes(Vec<Id>),
 }
 
 /// The decider of a read (§8.3).
@@ -222,6 +229,7 @@ impl Decider for Project {
                 round.read::<kind::Set>(id.clone());
             }
             Thing::Door(registration) => door::reads(registration, round),
+            Thing::Wakes(seat) => wakes::reads(seat, round),
             Thing::Seat(seat) => {
                 round.read::<kind::Holders>(seat.clone());
                 round.read::<kind::Role>(seat.role.clone());
@@ -268,7 +276,7 @@ impl Decider for Project {
                         "a reader of a turn its registration did not pull",
                     )));
                 }
-                turn_seen((registration, *incarnation, name), now, round)
+                turns::seen((registration, *incarnation, name), now, round)
             }
             Thing::Message(id) => match round.need::<kind::Message>(id.clone())? {
                 None => Ok(Seen::Nothing),
@@ -287,6 +295,10 @@ impl Decider for Project {
                 }
             },
             Thing::Door(registration) => door::seen(registration, &attending, round),
+            Thing::Wakes(at) => {
+                own(at, &party)?;
+                wakes::seen(at, round)
+            }
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
@@ -456,33 +468,6 @@ fn own(read: &Seat, seat: &As<'_>) -> Result<(), Stop> {
         Ok(())
     } else {
         Err(Stop::NotBuilt(NotBuilt(ANOTHER_SEAT)))
-    }
-}
-
-/// What a reader sees of a turn its registration pulled (§4.6): the turn, and whether it is open
-/// at `now`: not ended, within its hour, and its registration live at the turn's incarnation.
-fn turn_seen(
-    (registration, incarnation, name): (&Id, Generation, &Name),
-    now: Time,
-    round: &mut Round<'_>,
-) -> Result<Seen, Stop> {
-    let key = (registration.clone(), incarnation, name.clone());
-    let Some(found) = round.need::<kind::Turn>(key)? else {
-        return Ok(Seen::Nothing);
-    };
-    let live = live(round.need::<kind::Hold>(registration.clone())?.as_ref());
-    let open = turn::open(found, now) && live.is_some_and(|live| live.generation == incarnation);
-    Ok(Seen::Turn {
-        turn: found.clone(),
-        open,
-    })
-}
-
-/// Returns a hold, where it is live.
-const fn live(hold: Option<&Hold>) -> Option<&Live> {
-    match hold {
-        Some(Hold::Live(live)) => Some(live),
-        Some(Hold::Ended(_)) | None => None,
     }
 }
 

@@ -221,6 +221,10 @@ impl World {
                 let capped = munus_kernel::rules::room::capped(state.facts.values(), region);
                 known.put::<kind::Capped>(region.clone(), capped);
             }
+            Question::Owed(seat) => {
+                let owed = munus_kernel::seats::door::owed(state.facts.values(), seat);
+                known.put::<kind::Owed>(seat.clone(), owed);
+            }
             Question::RunOut(at) => {
                 known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
             }

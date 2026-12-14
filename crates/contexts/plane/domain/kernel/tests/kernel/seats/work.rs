@@ -193,6 +193,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         }),
     };
     world.decided(&made)

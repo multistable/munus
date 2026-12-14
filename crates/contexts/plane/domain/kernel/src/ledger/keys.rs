@@ -20,7 +20,7 @@ use crate::shape::ledger::{Fact, Keys};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::{Message, Set};
 use crate::shape::seats::{Ending, Hold, Holder, Offering, Region, Role};
-use crate::shape::task::{Taken, Task, Working};
+use crate::shape::task::{Granted, Taken, Task, Wake, Working};
 
 /// What a fact's keys need besides the fact: a hold's role, which says when it next falls due,
 /// and a task's message, whose content's digest `repeats` groups it by (§3.2, §6.7). Each other
@@ -126,14 +126,17 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
 
 /// Returns when `task` falls due by its own clock, as its keys say (§8.2): at its deadline, at the
 /// time its reply is owed by, at its key's next attempt at a door while it waits and is not set
-/// aside, and, while it is in hand, when its hand at a door is left unfetched; none once it is
-/// closed.
+/// aside, while it is in hand, when its hand at a door is left unfetched, and, while a wake is owed
+/// to it, at the wake's next call and, once called, at its fold's end (§8.4, rule 7); none once it
+/// is closed.
 #[must_use]
 pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
     let envelope = task::envelope(task);
-    let reply = task::history(task).pause.reply.map(|open| open.by);
+    let history = task::history(task);
+    let reply = history.pause.reply.map(|open| open.by);
+    let wake = woken(history.wake.as_ref());
     match task {
-        Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next]
+        Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next, wake]
             .into_iter()
             .flatten()
             .min(),
@@ -145,6 +148,7 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
                 .hands
                 .next
                 .filter(|_| waiting.aside.is_none()),
+            wake,
         ]
         .into_iter()
         .flatten()
@@ -172,12 +176,40 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
             custody.milestones.handed.map(|handed| {
                 crate::shape::ledger::Time(handed.0.saturating_add(crate::seats::door::UNFETCHED.0))
             }),
+            wake,
         ]
         .into_iter()
         .flatten()
         .min(),
         Task::Closed(_) => None,
     }
+}
+
+/// Returns when a wake owed to a task falls due (§8.4, rule 7): at its next call, where a door
+/// serves its address, and, once it was called, at its fold's end, after which it is owed no
+/// more; none where none is owed.
+fn woken(wake: Option<&Wake>) -> Option<crate::shape::ledger::Time> {
+    let (ends, owed) = match wake {
+        Some(Wake::Granted(Granted {
+            at: _,
+            ends,
+            owed: Some(owed),
+        })) => (*ends, owed),
+        Some(
+            Wake::Granted(Granted {
+                at: _,
+                ends: _,
+                owed: None,
+            })
+            | Wake::Folded
+            | Wake::Deferred(_),
+        )
+        | None => return None,
+    };
+    [owed.next, (owed.calls > 0).then_some(ends)]
+        .into_iter()
+        .flatten()
+        .min()
 }
 
 /// The keys of a task whose message is `message`.

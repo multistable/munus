@@ -273,16 +273,16 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
     }
 }
 
-/// What a pass meets after it is read again and has not built stops it as not built: a wake at an
-/// address whose registration has a door.
+/// What a pass meets after it is read again and has not built stops it as not built: an address
+/// a door serves, at which the task it opens would be keyed to be handed.
 ///
 /// Scenario: the owner approves `gated-1`, ana's send to bo, at 0, and bo's registration has a door
-/// (§5, §8.4, rule 7).
+/// (§5; §8.4, rule 2).
 ///
 /// Expected behavior:
-/// - it stops as not built, as a wake on a gated send.
+/// - it stops as not built, as the pass of a gated send at an address a door serves.
 #[test]
-fn a_wake_a_pass_meets_stops_it_as_not_built() {
+fn a_pass_at_an_address_a_door_serves_stops_it_as_not_built() {
     let mut woken = approving(Gated::Waiting(waiting()), 0);
     woken.put::<kind::Door>(
         Id("bo's hold".to_owned()),
@@ -299,7 +299,12 @@ fn a_wake_a_pass_meets_stops_it_as_not_built() {
         .0
         .map(|_| ());
 
-    assert_eq!(decided, Err(NotBuilt("a wake on a gated send")));
+    assert_eq!(
+        decided,
+        Err(NotBuilt(
+            "the pass of a gated send at an address a door serves (§5; §8.4)"
+        ))
+    );
 }
 
 /// A pass is work under the hold its act names as its capacity, kept as a send's is: the hold's

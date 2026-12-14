@@ -30,7 +30,7 @@ use kernel::shape::seats::{Breaks, Eligible, Lease, Match, Places, Seat};
 use serde_json::{Map, Value};
 
 use crate::driver::Built;
-use crate::kernel::words;
+use crate::form::words;
 use crate::names::canonical;
 
 /// The fields of a step that say who made it and how it is named, which its digest leaves out.

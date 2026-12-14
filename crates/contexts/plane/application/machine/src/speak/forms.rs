@@ -344,6 +344,7 @@ fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         reply_by: None,
         copies: 1,
         set: None,
+        wake: false,
     }))
 }
 

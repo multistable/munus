@@ -225,6 +225,7 @@ const fn shows(seen: &Seen) -> Shows<'_> {
         | Seen::Seat { .. }
         | Seen::Hold { .. }
         | Seen::Door { .. }
+        | Seen::Wakes(_)
         | Seen::Nothing => Shows::Else,
     }
 }

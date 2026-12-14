@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The wakes the courier calls (§8.2, step 11; §8.4, rules 7 and 9): a wake granted is recorded
+//! before its call, called at the first pass that finds a door at its address, however late, and
+//! called again on the door's schedule until a door answers `ok` or its fold, counted from the
+//! grant, ends; a door's `ok` ends it; the wakes a seat's party reads; and, over many sends, no
+//! two wakes granted within one fold at one address.
+
+use std::collections::BTreeMap;
+
+use munus_kernel::doors::woke::Woken;
+use munus_kernel::project::{Seen, Thing};
+use munus_kernel::saying::task;
+use munus_kernel::seats::door::Woke;
+use munus_kernel::shape::act::Act;
+use munus_kernel::shape::ask::{Answers, Asked, Replied, decide};
+use munus_kernel::shape::envelope::Said;
+use munus_kernel::shape::ledger::{Digest, Id, Name, Time};
+use munus_kernel::shape::machine::{Decision, Reaction};
+use munus_kernel::shape::seats::Waking;
+use munus_kernel::shape::task::{Granted, Owed, Wake};
+
+use crate::saying::acts::one;
+use crate::saying::world::World;
+use crate::send::wakes::{asking, registration, woken};
+use crate::talk::seat;
+
+/// The world of `woken` where bo's registration has a door that waits 30 seconds, in which ana
+/// asked bo for a wake at 0, under a fold of `fold` seconds.
+fn called(fold: u64) -> World {
+    let mut world = woken(Waking::WhenAsked, 12, fold);
+    let door = registration(&world, "bo");
+    world.doors.push(door);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        munus_kernel::acts::Stated::Send(asking()),
+    );
+    world
+}
+
+/// The wake each pass at `times` records, as the call's number it states; none for a pass that
+/// records none.
+fn calls(world: &mut World, times: &[u64]) -> Vec<Option<i64>> {
+    times
+        .iter()
+        .map(|now| {
+            world.now = Time(*now);
+            let reacted = world.react().expect("a pass");
+            let woke: Vec<i64> = (reacted.due.iter())
+                .filter(|entry| entry.act == Act::Reaction(Reaction::Wake))
+                .filter_map(|entry| match entry.declared.said.as_slice() {
+                    [Said::Seat(_), Said::Number(n)] => Some(*n),
+                    _ => None,
+                })
+                .collect();
+            assert!(woke.len() <= 1, "{woke:?}");
+            woke.first().copied()
+        })
+        .collect()
+}
+
+/// What the wake owed to `task-1` stands at.
+fn owed(world: &World) -> Option<Owed> {
+    match world.task(&one()).map(|found| task::history(found).wake) {
+        Some(Some(Wake::Granted(granted))) => granted.owed,
+        other => panic!("no wake granted: {other:?}"),
+    }
+}
+
+/// What the decider of a door's `ok` decides of `woke` at the world's time, folded into it.
+fn answered(world: &mut World, woke: &Woke) -> Replied {
+    let mut known = Answers::default();
+    let mut handed = BTreeMap::new();
+    for _ in 0..8 {
+        match decide::<Woken>(woke, world.now, &known).expect("answers that fit") {
+            Asked::Output(replied) => {
+                let state = std::mem::take(&mut world.state);
+                world.state = munus_kernel::ledger::replied(state, &replied);
+                return replied;
+            }
+            Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+            Asked::Questions(questions) => {
+                for question in &questions {
+                    world.answer(question, &mut handed, &mut known);
+                }
+            }
+        }
+    }
+    panic!("no output in 8 rounds")
+}
+
+/// A wake granted is recorded, then called, at the first pass; one with no answer is called again
+/// once the door's wait has run out and the schedule's wait after it, a minute doubling, until the
+/// fold counted from the grant ends; then it is owed no more, and nothing is recorded.
+///
+/// Scenario: ana asked bo for a wake at 0, under a fold of 900 seconds, and bo's door waits 30
+/// seconds; the courier passes at 0, 89, 90, 240, 510 and 1020, and no door answers (§8.4, rules 7
+/// and 9).
+///
+/// Expected behavior:
+/// - the plane's `wake` is recorded at 0, stating bo and call 1, then calls 2 at 90 and 3 at 240,
+///   none at 89; at 510 call 4, its next past the fold's end at 900;
+/// - at 1020 nothing is recorded, and the wake is owed no more.
+#[test]
+fn an_unanswered_wake_is_called_again_on_the_door_s_schedule_until_its_fold_ends() {
+    let mut world = called(900);
+
+    let made = calls(&mut world, &[0, 89, 90, 240, 510]);
+    let next = owed(&world).and_then(|owed| owed.next);
+    let ended = calls(&mut world, &[1020]);
+
+    assert_eq!(made, [Some(1), None, Some(2), Some(3), Some(4)]);
+    assert_eq!(next, Some(Time(1020)));
+    assert_eq!(ended, [None]);
+    assert_eq!(owed(&world), None);
+}
+
+/// A wake granted is called at least once, however late the courier comes, and then, its fold
+/// over, no more.
+///
+/// Scenario: ana asked bo for a wake at 0, under a fold of 900 seconds; the courier first passes at
+/// 5000, then at 5090 (§8.4, rule 7: "called at least once, however late the courier is").
+///
+/// Expected behavior:
+/// - at 5000 call 1 is recorded; at 5090, when it would be called again, nothing, and it is owed
+///   no more.
+#[test]
+fn a_granted_wake_is_called_once_though_the_courier_comes_after_its_fold() {
+    let mut world = called(900);
+
+    let made = calls(&mut world, &[5000, 5090]);
+
+    assert_eq!(made, [Some(1), None]);
+    assert_eq!(owed(&world), None);
+}
+
+/// A door's `ok` ends the wake: the plane records its `wake` stating `ok` on the task, and the wake
+/// is called no more; an `ok` to a task owed no wake decides nothing.
+///
+/// Scenario: ana asked bo for a wake at 0; the courier calls it at 0; bo's door answers `ok` at 10;
+/// the courier passes at 90; the door answers `ok` again at 100 (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - the first `ok` records one entry, the plane's `wake` stating `ok`, naming `task-1`, and the
+///   wake is owed no more, its grant kept;
+/// - the pass at 90 calls nothing; the second `ok` decides nothing.
+#[test]
+fn a_wake_answered_ok_is_not_called_again() {
+    let mut world = called(900);
+    calls(&mut world, &[0]);
+    let woke = Woke {
+        door: registration(&world, "bo"),
+        task: one(),
+    };
+
+    world.now = Time(10);
+    let first = answered(&mut world, &woke);
+    let after = calls(&mut world, &[90]);
+    world.now = Time(100);
+    let again = answered(&mut world, &woke);
+
+    let said: Vec<(Vec<Said>, Vec<Id>)> = (first.entries.iter())
+        .map(|entry| {
+            let named = entry.effects.iter().map(|effect| effect.fact.clone());
+            (entry.declared.said.clone(), named.collect())
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [(vec![Said::Name(Name("ok".to_owned()))], vec![one()])]
+    );
+    assert_eq!(
+        world.task(&one()).map(|found| task::history(found).wake),
+        Some(Some(Wake::Granted(Granted {
+            at: Time(0),
+            ends: Time(900),
+            owed: None,
+        })))
+    );
+    assert_eq!(after, [None]);
+    assert_eq!(again, Replied::default());
+}
+
+/// A wake owed at an address no door serves waits for one: the pass calls nothing, and keeps it
+/// owed with no call made.
+///
+/// Scenario: ana asked bo for a wake at 0, and bo's registration has no door; the courier passes
+/// at 0 and at 2000 (§8.4, rules 2 and 7).
+///
+/// Expected behavior:
+/// - neither pass records a wake, and the wake is still owed, never called and with no next call.
+#[test]
+fn a_wake_at_an_address_no_door_serves_waits_for_one() {
+    let mut world = called(900);
+    world.doors.clear();
+
+    let made = calls(&mut world, &[0, 2000]);
+
+    assert_eq!(made, [None, None]);
+    assert_eq!(owed(&world), Some(Owed::default()));
+}
+
+/// bo's party reads the wakes owed at bo, in the order owed, until they are answered.
+///
+/// Scenario: ana asked bo for a wake at 0, and the courier called it; bo reads the wakes at its
+/// seat; then its door answers `ok`, and bo reads them again (§8.4, rule 7; §13, `{wakes}`).
+///
+/// Expected behavior:
+/// - bo first reads `task-1`, then nothing.
+#[test]
+fn a_seat_s_party_reads_the_wakes_owed_at_it_until_they_are_answered() {
+    let mut world = called(900);
+    calls(&mut world, &[0]);
+    let bo = seat("agent", "bo");
+
+    let before = world.seen("bo", &bo, Thing::Wakes(bo.clone()));
+    let woke = Woke {
+        door: registration(&world, "bo"),
+        task: one(),
+    };
+    answered(&mut world, &woke);
+    let after = world.seen("bo", &bo, Thing::Wakes(bo.clone()));
+
+    assert_eq!(before, Seen::Wakes(vec![one()]));
+    assert_eq!(after, Seen::Wakes(Vec::new()));
+}
+
+/// Whatever the senders and the times, no two wakes are granted within one fold at one address,
+/// and each wake asked inside the fold of one granted is folded into it.
+///
+/// Scenario: 60 sends to bo, each asking for a wake, by ana, cy and di in turn, at times a fixed
+/// generator spreads from 0 by steps of up to 400 seconds, under a fold of 900 seconds and lines
+/// that defer none (§6.7; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - each two wakes granted are at least 900 seconds apart;
+/// - each wake folded was asked less than 900 seconds after the last one granted.
+#[test]
+fn within_a_fold_an_address_is_granted_one_wake() {
+    let mut world = woken(Waking::WhenAsked, 10_000, 900);
+    world.lines.pop();
+    let mut seed: u64 = 7;
+    let mut now = 0;
+    let mut granted: Vec<u64> = Vec::new();
+    for n in 0..60 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        now += (seed >> 33) % 401;
+        world.now = Time(now);
+        let who = ["ana", "cy", "di"][n % 3];
+        let mut stated = asking();
+        stated.content = Digest(format!("x {n}"));
+        let came = world.must(
+            who,
+            Some(seat("agent", who)),
+            munus_kernel::acts::Stated::Send(stated),
+        );
+        match came.receipt.and_then(|receipt| receipt.wake) {
+            Some(Decision::Granted) => granted.push(now),
+            Some(Decision::Folded) => {
+                let last = granted.last().copied().unwrap_or(u64::MAX);
+                assert!(now - last < 900, "folded at {now} after {last}");
+            }
+            other => panic!("the wake at {now} came to {other:?}"),
+        }
+    }
+
+    assert!(granted.len() > 3, "{granted:?}");
+    assert!(
+        granted.windows(2).all(|pair| pair[1] - pair[0] >= 900),
+        "{granted:?}"
+    );
+}

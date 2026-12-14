@@ -88,9 +88,11 @@ impl Decider for OwnerProject {
             | Thing::Hold(_)
             | Thing::Turn(..)
             | Thing::Door(_) => Err(Stop::NotBuilt(NotBuilt(UNSEEN))),
-            Thing::Seat(_) | Thing::Head(_) | Thing::Budget(..) | Thing::Gated(_) => {
-                Err(Stop::NotBuilt(NotBuilt(ELSE)))
-            }
+            Thing::Seat(_)
+            | Thing::Head(_)
+            | Thing::Budget(..)
+            | Thing::Gated(_)
+            | Thing::Wakes(_) => Err(Stop::NotBuilt(NotBuilt(ELSE))),
         }
     }
 }
@@ -109,6 +111,7 @@ fn owner_head(read: &OwnerRead) -> Option<&Seat> {
         | Thing::Turn(..)
         | Thing::Gated(_)
         | Thing::Set(_)
-        | Thing::Door(_) => None,
+        | Thing::Door(_)
+        | Thing::Wakes(_) => None,
     }
 }

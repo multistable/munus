@@ -39,6 +39,7 @@ fn waiting(id: &str, waits: Waits) -> Fact {
             stamp: Stamp::default(),
             turn: None,
             budgets: Vec::new(),
+            wake: false,
         }),
     }))
 }

@@ -73,6 +73,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 reply_by: None,
                 copies: 1,
                 set: None,
+                wake: false,
             }),
         );
     }

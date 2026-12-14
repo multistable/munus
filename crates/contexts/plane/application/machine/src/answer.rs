@@ -109,6 +109,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Members(_)
             | Question::Grant(_)
             | Question::Waiting(_)
+            | Question::Owed(_)
             | Question::Budget(_)
             | Question::Meter(_)
             | Question::Live(_)

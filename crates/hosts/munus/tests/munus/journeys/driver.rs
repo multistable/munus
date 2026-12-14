@@ -242,6 +242,7 @@ impl Driver for InProcess {
             reply_by: None,
             copies: 1,
             set: None,
+            wake: false,
         });
         let admitted = self.admit(
             &from.0,

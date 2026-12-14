@@ -330,6 +330,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
+        wake: false,
     };
     copies.must("ana", Some(seat("agent", "ana")), Stated::Send(send));
 
