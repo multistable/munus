@@ -11,8 +11,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `bundles --within D` prints each bill of materials with the artefacts it
   describes, all in D, as the workflow's matrix.
 - `files` prints every file a release holds, one a line, sorted.
-- `manifests` prints, as JSON, the `package.json` of each npm package and the
-  wheels' `METADATA`, which need no binary, for the stage `release` to judge.
+- `manifests` prints, as JSON, the `package.json` of each npm package, the
+  wheels' `METADATA` and the client's, which need no binary, for the stage
+  `release` to judge.
 - `crates` prints the crates that are published, one a line, in the order of
   `members` of the root `Cargo.toml`.
 - `boms --out D` writes into D, with `cargo cyclonedx`, the bill of
@@ -37,10 +38,18 @@ Run with `uv run --no-project packaging/package.py <command>`:
   package that chooses whose optional dependencies are the platforms'
   packages in P, as local files, so that `npm sbom` lists all four from a
   lockfile, whatever the runner's platform. It is never packed.
-- `check-wheel FILE...` checks each wheel against the one list of what a
-  wheel of the release may hold, and its tags against PyPI's own rule;
-  every wheel is checked so when it is written, again where it is run, and
-  before it is uploaded.
+- `check-wheel FILE...` checks each file PyPI receives against the one list
+  of what it may hold, by its name: a platform's wheel, and its tags against
+  PyPI's own rule, and the client's wheel and source distribution; every such
+  file is checked so when it is written, again where it is run, and before it
+  is uploaded.
+- `installed`, run by the interpreter of an environment made from the
+  client's wheel alone, refuses unless it holds the client at the version,
+  and nothing else, and its package imports.
+- `client --out D` writes into D the Python client's wheel and source
+  distribution, at the program's version, by hatchling, so it runs with the
+  interpreter of an environment installed from `wheel/build.txt`; and the
+  client's bill of materials, from `SOURCE_DATE_EPOCH`.
 - `npm-order --within D` prints the npm packages in D in the order npm
   receives them: every platform's, then the package that chooses.
 - `build-licences` checks the licence of every package of the build's
@@ -85,10 +94,11 @@ builds them on `main`.
 Every artefact takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
 `VERSION`, and its names from `release.toml`; nothing here states either. The
-standard library only, but for the wheel, which hatchling writes from the
-lock's environment through `wheel/hatch_build.py`; every file it writes is
-the same for the same input, byte for byte, whatever machine or Node writes
-it: the npm packages are packed here, not by `npm pack`, and the wheel is
+standard library only, but for the wheels and the client's source
+distribution, which hatchling writes from the lock's environment, a platform's
+wheel through `wheel/hatch_build.py`; every file it writes is the same for the
+same input, byte for byte, whatever machine or Node writes it: the npm
+packages are packed here, not by `npm pack`, and each of hatchling's files is
 built twice and refused unless both builds are the same bytes.
 """
 
@@ -101,6 +111,7 @@ import argparse
 import importlib.util
 import json
 import os
+import tomllib
 from pathlib import Path
 
 
@@ -127,6 +138,7 @@ own("producer")
 from producer.archives import archive, npm_package, write_bytes
 from producer.bills import boms, notices_cover, steady_boms
 from producer.binaries import meets_tags
+from producer.client import client, client_checks, client_project, installed
 from producer.cases import self_check
 from producer.image import context as image_context, pack as image_pack, pushed as image_pushed
 from producer.licences import build_licences
@@ -170,6 +182,8 @@ def main() -> None:
     cover.add_argument("--notices", required=True, type=Path)
     cover.add_argument("--boms", required=True, type=Path)
     commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
+    commands.add_parser("client").add_argument("--out", required=True, type=Path)
+    commands.add_parser("installed")
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
     commands.add_parser("notices-name")
@@ -216,7 +230,12 @@ def main() -> None:
     elif args.command == "crates":
         print("\n".join(release.crates))
     elif args.command == "check-wheel":
-        check_wheels(release, args.files)
+        check_wheels(release, args.files, client_checks(release))
+    elif args.command == "client":
+        for written in client(release, args.out):
+            print(written)
+    elif args.command == "installed":
+        installed(release)
     elif args.command == "npm-order":
         print("\n".join(f"{args.within.rstrip('/')}/{name}" for name in npm_order(release)))
     elif args.command == "check":
@@ -276,7 +295,9 @@ def main() -> None:
     elif args.command == "manifests":
         packages = [release.platform_manifest(platform) for platform in release.platforms]
         packages.append(release.chooser_manifest())
-        print(json.dumps({"packages": packages, "metadata": release.metadata()}))
+        project = tomllib.loads(client_project(release))["project"]
+        stated = f"Name: {project['name']}\nVersion: {project['version']}\n"
+        print(json.dumps({"packages": packages, "metadata": release.metadata(), "client": stated}))
     elif args.command == "attestations":
         print("\n".join(release.attestations(args.bundles, args.subjects, args.name)))
     elif args.command == "bundles":
