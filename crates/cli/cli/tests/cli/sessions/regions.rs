@@ -146,8 +146,9 @@ fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(
 /// `any` beside a principal is refused before any act: on the wire a list is always principals,
 /// and `any` is only the bare word, so the line says to state `any` alone or name principals.
 ///
-/// Scenario: in a place, two lines of `munus rule review --data data`: with `--eligible ana
-/// --eligible any`; and with `--eligible any --eligible any` (§3.2).
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible ana
+/// --eligible any`; with `--eligible any --eligible ana`, `any` first; and with `--eligible any
+/// --eligible any` (§3.2).
 ///
 /// Expected behavior:
 /// - each is refused `invalid_value`, whose `option` is `--eligible`, whose `value` is `any`, and
@@ -158,8 +159,9 @@ fn any_beside_a_principal_is_refused_before_any_act() -> Result<(), Failed> {
     let place = Place::new("any-beside")?;
     let tree = place.tree(&[])?;
     let rule = ["rule", "review", "--data", "data"];
-    let lines: [&[&str]; 2] = [
+    let lines: [&[&str]; 3] = [
         &["--eligible", "ana", "--eligible", "any"],
+        &["--eligible", "any", "--eligible", "ana"],
         &["--eligible", "any", "--eligible", "any"],
     ];
 
