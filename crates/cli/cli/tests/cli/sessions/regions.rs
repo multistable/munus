@@ -143,6 +143,44 @@ fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(
     Ok(())
 }
 
+/// `--eligible` names a principal by a text of one character at least: an empty one is refused
+/// before any act, naming the option.
+///
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible ""`;
+/// with `--eligible=`; and with `--eligible ana --eligible ""` (§3.2).
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, whose `option` is `--eligible`;
+/// - the plane is given nothing.
+#[test]
+fn an_empty_principal_is_refused_before_any_act() -> Result<(), Failed> {
+    let place = Place::new("empty-principal")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 3] = [
+        &["--eligible", ""],
+        &["--eligible="],
+        &["--eligible", "ana", "--eligible", ""],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        assert_eq!(
+            (
+                &line["error"]["reason"],
+                &line["error"]["details"]["option"]
+            ),
+            (&json!("invalid_value"), &json!("--eligible")),
+            "{line}"
+        );
+    }
+    assert!(given(&place)?.is_empty());
+    Ok(())
+}
+
 /// A replica's start presents the live incarnation, which it read from the registration, so that
 /// it joins it; a start that presents none takes the seat anew.
 ///
