@@ -184,7 +184,7 @@ fn any_beside_a_principal_is_refused_before_any_act() -> Result<(), Failed> {
             "{line}"
         );
     }
-    assert!(given(&place)?.is_empty());
+    assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
 
@@ -222,7 +222,7 @@ fn an_empty_principal_is_refused_before_any_act() -> Result<(), Failed> {
             "{line}"
         );
     }
-    assert!(given(&place)?.is_empty());
+    assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
 
