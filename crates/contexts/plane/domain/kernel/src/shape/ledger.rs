@@ -301,6 +301,9 @@ pub enum Fact {
     /// A clause in force put by an act, by its scope and its name: an owner's line of §6.7, a
     /// clause of its scope's charter (§6.1, §6.7).
     Clause(crate::shape::rules::Clause),
+    /// The attribute of identity a scope's charter names, by its scope, which a `rule` of
+    /// `count_by` puts (§6.7, §10).
+    Attribute(crate::shape::rules::Attribute),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).
@@ -317,6 +320,17 @@ pub enum Grouped {
     About(Option<Id>),
     /// A principal: the rate and the burst count "the messages one principal says" (§6.7).
     Principal(Principal),
+    /// A principal together with the value that the identity seam asserts for an act, of the
+    /// attribute the charter names: where it names one, the rate, the burst and the shares count
+    /// "in that principal's place the principal together with the value" (§6.7, §10). A value is
+    /// never empty: a principal for which the seam asserts none counts as itself, by
+    /// [`Grouped::Principal`].
+    Asserted {
+        /// The principal.
+        principal: Principal,
+        /// The value asserted for the act.
+        value: String,
+    },
 }
 
 /// A number the plane keeps about the record, a declared name of a closed list, taken over live

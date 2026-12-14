@@ -57,6 +57,9 @@ pub struct State {
     pub offers: BTreeSet<Offer>,
     /// Each clause an act put, by its scope and its name: an owner's lines (§6.7).
     pub clauses: BTreeMap<(Scope, Name), Clause>,
+    /// The attribute each scope's charter names for its guards to count by, by its scope, where a
+    /// `count_by` named one; none where the last cleared it (§6.7, §10).
+    pub attributes: BTreeMap<Scope, Option<Name>>,
     /// Each door opened, by its registration (§3.4, §8.4).
     pub doors: BTreeMap<Id, Door>,
     /// Each card given, by its registration (§8.4, §12).
@@ -260,7 +263,7 @@ pub fn stated(mut state: State, facts: &[Fact]) -> State {
 }
 
 /// Returns the id a fact is kept under among the facts of a state, where it is kept there: a
-/// role, an offer and a clause are kept by their own keys, and fall due at no time.
+/// role, an offer, a clause and an attribute are kept by their own keys, and fall due at no time.
 #[must_use]
 pub fn id(fact: &Fact) -> Option<&Id> {
     match fact {
@@ -269,13 +272,13 @@ pub fn id(fact: &Fact) -> Option<&Id> {
         Fact::Task(found) => Some(task::id(found)),
         Fact::Gated(gated) => Some(crate::time::gated::id(gated)),
         Fact::Set(set) => Some(crate::saying::set::id(set)),
-        Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) => None,
+        Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) | Fact::Attribute(_) => None,
     }
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
 /// plane made for it, an offer by whom it is to and what it is of, a clause by its scope and its
-/// name, any other fact by its id.
+/// name, an attribute by its scope, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -307,6 +310,11 @@ fn put(mut state: State, fact: &Fact) -> State {
             state
                 .clauses
                 .insert((clause.scope.clone(), clause.name.clone()), clause.clone());
+        }
+        Fact::Attribute(attribute) => {
+            state
+                .attributes
+                .insert(attribute.scope.clone(), attribute.name.clone());
         }
     }
     state

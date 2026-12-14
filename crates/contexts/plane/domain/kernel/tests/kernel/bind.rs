@@ -313,7 +313,8 @@ fn each_check_a_binding_meets_is_decided_and_none_stops_its_take() {
                 | Fact::Gated(_)
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_) => None,
+                | Fact::Clause(_)
+                | Fact::Attribute(_) => None,
             }),
             Err(refusal) => Some(format!("{} {:?}", refusal.code.0, refusal.values)),
         }

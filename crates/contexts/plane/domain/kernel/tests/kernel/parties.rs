@@ -162,7 +162,7 @@ fn a_send_in_the_capacity_of_a_hold_its_seat_holds_is_admitted_naming_it() {
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Attribute Measure Holders Revision Made Made",
             "OpenTurn Role Door Card Keyed"
         ]
     );

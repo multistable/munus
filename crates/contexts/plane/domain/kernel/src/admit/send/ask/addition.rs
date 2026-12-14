@@ -19,6 +19,7 @@ use crate::admit::send::ask::guarded;
 use crate::ledger::order::next;
 use crate::parties::capacity::InCapacity;
 use crate::rules::messages::{self, Sent};
+use crate::rules::unit;
 use crate::saying::ask::{self, Addition, Member};
 use crate::saying::selection;
 use crate::saying::set as owing;
@@ -30,10 +31,11 @@ use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
 
 /// Names every read an addition needs once its id is looked up: what every act that names a set
-/// needs, and the rules that may match.
+/// needs, the rules that may match, and the unit it is counted as.
 pub fn reads(made: &Made, addition: &Addition, principal: &Principal, round: &mut Round<'_>) {
     owed::set::reads(made, principal, &addition.set, round);
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask));
+    unit::read(made, principal, round);
 }
 
 /// Names the reads of an addition's lookups, as [`lookups`] makes them: the role of each member
@@ -128,7 +130,7 @@ pub fn checks(
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
     let counting = Sent {
-        principal,
+        unit: unit::need(made, principal, round)?,
         from: seat,
         to: core::slice::from_ref(seat),
         reach: u32::try_from(members.len()).unwrap_or(u32::MAX),

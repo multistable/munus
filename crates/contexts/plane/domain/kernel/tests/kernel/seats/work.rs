@@ -126,7 +126,7 @@ fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Attribute Measure Holders Revision Made Made",
             "OpenTurn Role Door Card Keyed",
             "Signal Worked"
         ]
@@ -253,7 +253,8 @@ fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_),
+            | Fact::Clause(_)
+            | Fact::Attribute(_),
         )
         | None => None,
     }

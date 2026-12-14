@@ -11,7 +11,7 @@ use munus_kernel::seats::offer;
 use munus_kernel::shape::ask::{Answers, Question, kind};
 use munus_kernel::shape::hand::Hands;
 use munus_kernel::shape::ledger::{Entry, Generation, Id, Time};
-use munus_kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
+use munus_kernel::shape::parties::{Author, Capacity, Chain, Principal};
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
 
 use super::facts::{as_gated, as_hold, as_message, as_set, as_task, copies, waiting};
@@ -34,7 +34,7 @@ impl World {
         match question {
             Question::Principal(credential) => known.put::<kind::Principal>(
                 credential.clone(),
-                (Principal(name(&credential.0)), Attributes::new()),
+                (Principal(name(&credential.0)), self.asserting.clone()),
             ),
             Question::Entry(key) => {
                 let found = state
@@ -121,6 +121,10 @@ impl World {
                 lines.extend(munus_kernel::ledger::state::clauses(state, &key.0).cloned());
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
+            }
+            Question::Attribute(scope) => {
+                let named = state.attributes.get(scope).cloned().flatten();
+                known.put::<kind::Attribute>(scope.clone(), named);
             }
             Question::Measure(key) => {
                 let counted = self.counted(&key.0, &key.1, key.2, None);

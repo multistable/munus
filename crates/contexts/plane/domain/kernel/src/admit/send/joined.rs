@@ -27,6 +27,7 @@ use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
 use crate::rules::guards;
 use crate::rules::messages::{self, Sent};
+use crate::rules::unit;
 use crate::saying::{
     joined::{self, Side},
     on::Stands,
@@ -48,7 +49,8 @@ use crate::shape::turn::{Item, Served};
 const MESSAGE: &str = "message";
 
 /// Names the reads a send about a fact needs once its id is looked up: what every act on the task
-/// it is about needs, the address's role, the rules that may match and the id of its message;
+/// it is about needs, the address's role, the rules that may match, the unit it is counted as and
+/// the id of its message;
 /// and, where no task has the fact's id, the other facts it may be.
 pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'_>) {
     task::reads(made, principal, about, round);
@@ -59,6 +61,7 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
         round.read::<kind::Gated>(about.clone());
     }
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    unit::read(made, principal, round);
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
 }
 
@@ -130,7 +133,7 @@ pub fn checks(
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     let counting = Sent {
-        principal,
+        unit: unit::need(made, principal, round)?,
         from: on.seat,
         to: core::slice::from_ref(to),
         reach: 1,

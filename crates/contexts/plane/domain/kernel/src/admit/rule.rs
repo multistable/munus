@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A `rule` by the scope's owner (§6.1, §8.1): one that declares a role (§3.2), or one that sets
-//! lines of §6.7 to other values, in `limit`.
+//! A `rule` by the scope's owner (§6.1, §8.1): one that declares a role (§3.2), one that sets
+//! lines of §6.7 to other values, in `limit`, or one that names the attribute the guards count
+//! by, in `count_by` (§6.7, §10).
 
+mod count_by;
 mod limit;
 
 use alloc::vec;
@@ -23,7 +25,8 @@ use crate::shape::seats::{Hold, Region};
 /// as, where it is made as one, with what falls due on its registration, the scope's owner, the
 /// role as it stands where it declares one, and every hold of it where it stands, which an
 /// amendment states again, and the revision its answers are read at. A limit reads nothing else:
-/// the lines it sets replace the ones in force, whatever they are (§6.7).
+/// the lines it sets replace the ones in force, whatever they are (§6.7); nor does a `count_by`,
+/// whose attribute replaces the one named before (§10).
 pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<'_>) {
     due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
@@ -36,7 +39,7 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
                 round.read::<kind::Overlapping>(every(made, name));
             }
         }
-        Rule::Limit { lines: _ } => {}
+        Rule::Limit { lines: _ } | Rule::CountBy { attribute: _ } => {}
     }
     round.read::<kind::Revision>(());
 }
@@ -46,13 +49,13 @@ pub fn reads(made: &Made, rule: &Rule, principal: &Principal, round: &mut Round<
 /// (§1.1), and else an act that names no seat is refused `not_holder` (§2); what falls due on
 /// every registration by which its author attends its seat is recorded first, and an author none
 /// of whose registrations survives is refused `not_holder` with those ends (step 4); then a role
-/// is declared once (§3.2), or refused as `declare` refuses it, and a limit is the owner's
-/// (`limit::checks`), its verdict carrying what fell due.
+/// is declared once (§3.2), or refused as `declare` refuses it, and a limit and a `count_by` are
+/// the owner's (`limit::checks`, `count_by::checks`), its verdict carrying what fell due.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a rule in a
-/// capacity, and as `limit::checks` for a limit.
+/// capacity, and as `limit::checks` for a limit and `count_by::checks` for a `count_by`.
 pub fn checks(
     made: &Made,
     rule: &Rule,
@@ -84,6 +87,9 @@ pub fn checks(
             round,
         )?,
         Rule::Limit { lines } => limit::checks(made, lines, (author, owns), stepped, now)?,
+        Rule::CountBy { attribute } => {
+            count_by::checks(made, attribute.as_ref(), (author, owns), stepped, now)?
+        }
     };
     Ok(fallen.carried(verdict))
 }

@@ -23,6 +23,7 @@ use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
 use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
+use crate::rules::unit;
 use crate::rules::{caps, gate};
 use crate::saying::send::{self as said, Addressed, Send};
 use crate::saying::{copies, selection};
@@ -47,7 +48,7 @@ mod under;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
 /// as, in the capacity it names, the roles of that seat and of each address, the rules that may
-/// match, its group of the repeats guard at each address, each meter its budget names that is not
+/// match, the unit it is counted as, its group of the repeats guard at each address, each meter its budget names that is not
 /// built in, the holds of each address, the revision and the ids it makes; then, from those
 /// answers, the turn its registration has open at the seat, what its capacity needs, the door of
 /// each registration at each address, and what `ahead` names; and, for a send about a fact to one
@@ -69,12 +70,13 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     }
     let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    let unit = unit::read(made, principal, round);
     if opens {
         opened(send, rules, round);
     }
     gated::reads(rules, round);
-    if let Some(Ok(lines)) = rules.map(|rules| caps::lines(rules)) {
-        caps::reads(&lines, principal, apart(&send.to, rules), now, round);
+    if let (Some(Ok(lines)), Some(unit)) = (rules.map(|rules| caps::lines(rules)), unit) {
+        caps::reads(&lines, &unit, apart(&send.to, rules), now, round);
     }
     for to in apart(&send.to, rules) {
         round.read::<kind::Measure>(repeats(seat, to, send, now));
@@ -289,7 +291,7 @@ fn decided(
         Err(refusal) => return Ok(refusal),
     };
     let counting = Sent {
-        principal: acting.principal(),
+        unit: unit::need(made, acting.principal(), round)?,
         from: seat,
         to: said::addresses(&send.to),
         reach: said::tasks(send),
@@ -298,7 +300,7 @@ fn decided(
         return Ok(refusal);
     }
     let tasks = opens::seats(send);
-    let placed = match caps::placed(&caps::lines(rules)?, counting.principal, &tasks, now, round)? {
+    let placed = match caps::placed(&caps::lines(rules)?, &counting.unit, &tasks, now, round)? {
         Ok(placed) => placed,
         Err(past) => return Ok(refused(past.code(), Some(caps::RULE))),
     };
@@ -325,6 +327,7 @@ fn decided(
         let gating = gated::Gating {
             to,
             author,
+            unit: counting.unit,
             waits,
             parent,
             given,
@@ -339,7 +342,7 @@ fn decided(
     let author = acting.author(&lent);
     let at = fallen.after(*round.need::<kind::Revision>(())?);
     let under = (parent, given, drawn);
-    let by = (seat, author);
+    let by = (seat, author, counting.unit);
     let verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
     let mut verdict = doors::handed(verdict, &served, now);
     verdict.measures = messages::counted(&counting);

@@ -73,7 +73,8 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::Attribute(_) => None,
         })
         .unwrap();
     world.must(
@@ -345,7 +346,8 @@ fn registered() -> (World, Id) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::Attribute(_) => None,
         })
         .unwrap();
     world.must("ana", None, take("ana"));

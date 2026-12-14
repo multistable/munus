@@ -27,6 +27,7 @@ use crate::parties::capacity::InCapacity;
 use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
+use crate::rules::unit;
 use crate::saying::ask::{self, Ask, Member, Opening};
 use crate::saying::send::{self, Saying};
 use crate::saying::{selection, task};
@@ -43,7 +44,7 @@ use crate::shape::turn::{Item, Served};
 /// Names every read an ask needs once its id is looked up: the chain at the seat it is made as, its
 /// role and what falls due on its registration, the revision, the role of the seat it is `to` and
 /// of each member that is a seat, every role's name where one is not declared, the rules that may
-/// match, and the ids of its message and its set; then, from those answers, the turn its
+/// match, the unit it is counted as, and the ids of its message and its set; then, from those answers, the turn its
 /// registration has open at the seat.
 pub fn reads(made: &Made, ask: &Ask, principal: &Principal, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
@@ -53,6 +54,7 @@ pub fn reads(made: &Made, ask: &Ask, principal: &Principal, round: &mut Round<'_
     round.read::<kind::Revision>(());
     looked_up(&ask.to, &ask.expected, round);
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask));
+    unit::read(made, principal, round);
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(SET.into()), 1));
     if let Some(Some(chain)) = round.read::<kind::Chain>((principal.clone(), seat.clone(), None)) {
@@ -130,7 +132,7 @@ pub fn checks(
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
     let counting = Sent {
-        principal: attending.principal(),
+        unit: unit::need(made, attending.principal(), round)?,
         from: attending.seat(),
         to: core::slice::from_ref(&ask.to),
         reach: u32::try_from(expected.len()).unwrap_or(u32::MAX),

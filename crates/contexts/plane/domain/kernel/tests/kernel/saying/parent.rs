@@ -182,6 +182,7 @@ fn a_send_under_a_turn_has_its_parent_its_stamp_and_draws_its_budget() {
         Stamp {
             depth: 2,
             nearest: vec![(money(), Id("task-1".to_owned()))],
+            asserted: None,
         }
     );
     let carried = world
@@ -205,6 +206,7 @@ fn a_send_under_a_turn_has_its_parent_its_stamp_and_draws_its_budget() {
         Stamp {
             depth: 2,
             nearest: Vec::new(),
+            asserted: None,
         }
     );
     assert_eq!(
@@ -222,6 +224,7 @@ fn a_send_under_a_turn_has_its_parent_its_stamp_and_draws_its_budget() {
         Stamp {
             depth: 3,
             nearest: vec![(money(), Id("task-3".to_owned()))],
+            asserted: None,
         }
     );
     relay(&mut world, "ana", "task-5", "bo");
@@ -231,6 +234,7 @@ fn a_send_under_a_turn_has_its_parent_its_stamp_and_draws_its_budget() {
         Stamp {
             depth: 4,
             nearest: vec![(money(), Id("task-3".to_owned()))],
+            asserted: None,
         }
     );
     world.must("bo", bo(), under(Some(Said::None), None, 0));

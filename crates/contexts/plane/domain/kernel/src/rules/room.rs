@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What wakes a task gated at a cap (§6.7; §8.2, step 7). A gated task starts at the courier's
-//! pass once its address and its principal's share have room for it, and it falls due only when
-//! room may have come, never at every pass: it sleeps from its opening, where its address or its
-//! principal's share had none, and again at each pass that finds none for it (`react::gated`).
+//! pass once its address and its unit's share have room for it (`rules::unit`), and it falls due
+//! only when room may have come, never at every pass: it sleeps from its opening, where its address
+//! or its unit's share had none, and again at each pass that finds none for it (`react::gated`).
 //!
 //! A step that frees a place at an address, a task there unattended before it and not after, closed
-//! or taken on, wakes the tasks gated there where the address, or the share of the principal whose
-//! task it freed, had no room before the step and has room after it: each is due at once, as the
+//! or taken on, wakes the tasks gated there where the address, or the share of the unit whose task
+//! it freed, had no room before the step and has room after it: each is due at once, as the
 //! step leaves it, found within its seat by one read ([`kind::Capped`]). A place freed where there
 //! was room already wakes nothing, since no task gated there waited for it; and a step that frees
 //! a place at an address with no task gated there reads no more than that count. A step that puts
@@ -18,11 +18,11 @@ use alloc::vec::Vec;
 
 use crate::rules::caps;
 use crate::rules::guards::{self, Guard};
+use crate::rules::unit::Unit;
 use crate::saying::task;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Fact, Grouped, Space, Time};
-use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Region, Seat};
 use crate::shape::task::Task;
@@ -135,7 +135,7 @@ fn awake(mut facts: Vec<Fact>, gated: &[&Task], now: Time) -> Vec<Fact> {
 
 /// Returns each task gated at an address where the tasks `freed`, as they stood before a step,
 /// free places and so bring room where there was none: where the address, or the share of the
-/// principal whose task freed one, had no room before the step and has room after it, as the
+/// unit whose task freed one, had no room before the step and has room after it, as the
 /// store's counts at `now` say, each task gated there, as the store holds it.
 ///
 /// # Errors
@@ -147,10 +147,13 @@ pub fn roomed<'a>(
     now: Time,
     round: &mut Round<'a>,
 ) -> Result<Vec<&'a Task>, Stop> {
-    let mut places: BTreeMap<(&Seat, Option<&Principal>), i64> = BTreeMap::new();
+    let mut places: BTreeMap<(&Seat, Option<Unit<'_>>), i64> = BTreeMap::new();
     for found in freed {
-        let principal = crate::parties::principal(&task::envelope(found).source.author);
-        let place = places.entry((task::to(found), principal)).or_default();
+        let unit = Unit::stamped(
+            &task::envelope(found).source.author,
+            &task::history(found).stamp,
+        );
+        let place = places.entry((task::to(found), unit)).or_default();
         *place = place.saturating_add(1);
     }
     let gated = guards::measure(Guard::Gated);
@@ -195,34 +198,29 @@ fn gated_in<'a>(regions: &[Region], round: &mut Round<'a>) -> Result<Vec<&'a Tas
     Ok(gated)
 }
 
-/// The room a step makes at an address where tasks wait gated: what each principal whose tasks it
-/// frees there frees, and the reads that say whether that brings room where there was none.
+/// The room a step makes at an address where tasks wait gated: what each unit whose tasks it frees
+/// there frees, and the reads that say whether that brings room where there was none.
 struct Room<'s> {
     /// The address.
     seat: &'s Seat,
-    /// The group of each principal's share of its cap, where the task freed has a principal, with
-    /// how many places that principal's tasks free.
+    /// The group of each unit's share of its cap, where the task freed has a principal, with how
+    /// many places that unit's tasks free.
     mine: Vec<(Option<Vec<Grouped>>, i64)>,
 }
 
 impl<'s> Room<'s> {
-    /// Returns the room the step makes at `seat`, `places` saying how many places each principal's
+    /// Returns the room the step makes at `seat`, `places` saying how many places each unit's
     /// tasks free at each address, and names its reads at `now`: the clauses that bound a send in
-    /// the seat's space, and the count of unattended tasks at the seat and each such principal's.
+    /// the seat's space, and the count of unattended tasks at the seat and each such unit's.
     fn of(
         seat: &'s Seat,
-        places: &BTreeMap<(&Seat, Option<&Principal>), i64>,
+        places: &BTreeMap<(&Seat, Option<Unit<'_>>), i64>,
         now: Time,
         round: &mut Round<'_>,
     ) -> Self {
         let mine: Vec<(Option<Vec<Grouped>>, i64)> = (places.iter())
             .filter(|((at, _), _)| *at == seat)
-            .map(|((_, principal), freed)| {
-                (
-                    principal.map(|principal| caps::mine(seat, principal)),
-                    *freed,
-                )
-            })
+            .map(|((_, unit), freed)| (unit.map(|unit| caps::mine(seat, &unit)), *freed))
             .collect();
         let unattended = guards::measure(Guard::Unattended);
         round.read::<kind::Rules>((Scope::Space(seat.space.clone()), Act::Send));
@@ -233,9 +231,9 @@ impl<'s> Room<'s> {
         Self { seat, mine }
     }
 
-    /// Returns whether the step brings room to the seat for a task like one of the principals'
+    /// Returns whether the step brings room to the seat for a task like one of the units'
     /// whose tasks it frees there, where there was none: under the clauses, its count of
-    /// unattended tasks, and each such principal's, as the store answers them, has none, and
+    /// unattended tasks, and each such unit's, as the store answers them, has none, and
     /// that count less what the step frees has. Where those clauses hold a line the kernel has not
     /// built, it says no: the pass holds what is gated there.
     ///

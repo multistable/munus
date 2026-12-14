@@ -129,7 +129,8 @@ pub fn repeated(
             | crate::shape::envelope::Said::Digest(_)
             | crate::shape::envelope::Said::Number(_)
             | crate::shape::envelope::Said::Waits(_)
-            | crate::shape::envelope::Said::Lines(_) => None,
+            | crate::shape::envelope::Said::Lines(_)
+            | crate::shape::envelope::Said::Nothing => None,
         }))
         .collect();
     let id = derived(reaction, &on, at.generation, count);

@@ -393,7 +393,7 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Role Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Role Rules Attribute Measure Holders Revision Made Made",
             "Made Made OpenTurn"
         ]
     );

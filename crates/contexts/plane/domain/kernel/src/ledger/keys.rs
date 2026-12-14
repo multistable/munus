@@ -60,7 +60,7 @@ pub struct With<'a> {
 #[must_use]
 pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
     match fact {
-        Fact::Role(_) | Fact::Clause(_) => Keys::default(),
+        Fact::Role(_) | Fact::Clause(_) | Fact::Attribute(_) => Keys::default(),
         Fact::Hold(hold) => held(hold, with.role),
         Fact::Message(message) => Keys {
             parties: parties(&message.envelope),

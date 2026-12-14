@@ -166,6 +166,9 @@ questions! {
     /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).
     Rules, rules: (crate::shape::rules::Scope, crate::shape::act::Act)
         => alloc::vec::Vec<crate::shape::rules::Clause>;
+    /// The attribute of identity a scope's charter names for its guards to count by, where it
+    /// names one: none where no `count_by` named one, or the last cleared it (§6.7, §10).
+    Attribute, attribute: crate::shape::rules::Scope => Option<crate::shape::ledger::Name>;
     /// One group of a measure over live facts, by the values it is grouped by, read at a time:
     /// a count of the distinct ids that the facts it selects there count, each id once, so that a
     /// message's copies count once (§6.7), which an index keeps and no verdict appends to;

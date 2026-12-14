@@ -272,6 +272,7 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
     world.put::<kind::Holders>(ana.clone(), vec![Hold::Live(registration("ana", &ana, 2))]);
     world.put::<kind::Role>(name("agent"), Some(agent()));
     world.put::<kind::Rules>((scope(), Act::Send), lines);
+    world.put::<kind::Attribute>(scope(), None);
     world.put::<kind::Measure>(
         (
             Measure {
@@ -320,7 +321,8 @@ pub fn live_hold(fact: &Fact) -> Option<Id> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::Attribute(_) => None,
     }
 }
 
@@ -350,6 +352,7 @@ pub fn gated(id: &str) -> act::Gated {
             stamp: Stamp {
                 depth: 1,
                 nearest: Vec::new(),
+                asserted: None,
             },
             turn: None,
             budgets: Vec::new(),

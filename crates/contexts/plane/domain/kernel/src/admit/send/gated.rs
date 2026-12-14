@@ -14,6 +14,7 @@ use crate::admit::entry::{admitted, stating};
 use crate::ledger::budget;
 use crate::ledger::order::next;
 use crate::rules::gate;
+use crate::rules::unit::Unit;
 use crate::saying::send::Send;
 use crate::saying::{stamp, task};
 use crate::shape::act::{Gated, Waiting, Waits};
@@ -30,15 +31,17 @@ use crate::time::{expiry, gated};
 /// The word of the kind of fact whose id the plane makes for a gated act (§9, clause 3).
 pub const GATED: &str = "gated act";
 
-/// What a send that a rule gates was admitted with: the one seat it is to, its author, what it
-/// waits for, the task its turn gave it as its parent, the budget it gives its task on each meter,
-/// and each budget above at its new numbers once it drew.
+/// What a send that a rule gates was admitted with: the one seat it is to, its author, the unit it
+/// was counted as, what it waits for, the task its turn gave it as its parent, the budget it gives
+/// its task on each meter, and each budget above at its new numbers once it drew.
 #[derive(Clone, Debug)]
 pub struct Gating<'a> {
     /// The seat it is to: a gated send to a selection is not built.
     pub to: &'a Seat,
     /// Its author, as its entry records it.
     pub author: Author,
+    /// The unit it was counted as, which its stamp keeps: its pass counts its task so (§6.7).
+    pub unit: Unit<'a>,
     /// What it waits for.
     pub waits: Waits,
     /// Its parent, where it has one (§10).
@@ -60,7 +63,7 @@ pub fn reads(rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// Returns the verdict of `send`, which a rule gates, once every check of its admission passed
 /// (§5, §8.1): its entry, `gated`, at the place after `at`, after what fell due on its way,
 /// stating what it waits for and naming the gated act; the gated act, waiting from `now` until it
-/// expires; each budget above it at its new numbers, and the budget it gives, held under the
+/// expires, stamped with the unit it was counted as; each budget above it at its new numbers, and the budget it gives, held under the
 /// gated act's id; and the receipt, the gated act, `gated`.
 ///
 /// # Errors
@@ -85,7 +88,7 @@ pub fn admitted_gated(
         gating.to,
         now,
         gating.parent.map(|parent| task::id(parent).clone()),
-        stamp::stamped(gating.parent),
+        gating.unit.stamp(stamp::stamped(gating.parent)),
         gating.given.clone(),
     );
     let waiting = Waiting {

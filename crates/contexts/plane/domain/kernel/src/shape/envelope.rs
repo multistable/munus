@@ -170,6 +170,9 @@ pub enum Said {
     Waits(crate::shape::act::Waits),
     /// The lines a limit sets, each by its name, in the order the act named them (§6.7).
     Lines(Vec<(Name, crate::shape::rules::Line)>),
+    /// Nothing, where the act named none: the attribute a `count_by` that clears it names
+    /// (§10), which `declared` writes as `null`.
+    Nothing,
 }
 
 /// What was recorded about a fact, by the plane or a witness (§1.2, §4.5, §6.4).

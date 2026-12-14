@@ -189,6 +189,7 @@ fn opened() -> send::Opened {
             stamp: munus_kernel::shape::task::Stamp {
                 depth: 1,
                 nearest: Vec::new(),
+                asserted: None,
             },
             set: None,
         },

@@ -70,7 +70,8 @@ fn set(world: &World) -> Set {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Clause(_),
+            | Fact::Clause(_)
+            | Fact::Attribute(_),
         )
         | None => panic!("no set `set-1`"),
     }
@@ -216,7 +217,7 @@ fn an_ask_names_its_reads_in_its_first_half() {
         vec![
             "Principal",
             "Entry",
-            "Chain Role Holders Revision Rules Made Made",
+            "Chain Role Holders Revision Rules Attribute Made Made",
             "OpenTurn",
         ]
     );

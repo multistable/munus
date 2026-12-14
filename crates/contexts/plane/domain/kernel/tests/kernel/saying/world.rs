@@ -53,6 +53,9 @@ pub struct World {
     /// every other is not declared.
     pub meters:
         BTreeMap<munus_kernel::shape::ledger::Meter, Vec<munus_kernel::shape::parties::Party>>,
+    /// The attributes the identity seam asserts for each act made from now on, beside its
+    /// principal; none by default.
+    pub asserting: munus_kernel::shape::parties::Attributes,
 }
 
 /// What an act came to: admitted or gated, with its verdict; refused, with its refusal; or a

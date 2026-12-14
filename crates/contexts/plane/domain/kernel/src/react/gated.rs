@@ -20,6 +20,7 @@ use crate::admit::entry::reaction;
 use crate::admit::task::Order;
 use crate::rules::caps;
 use crate::rules::guards::{self, Guard};
+use crate::rules::unit::Unit;
 use crate::saying::{send, task};
 use crate::shape::act::Act;
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
@@ -220,12 +221,16 @@ fn gated(found: &Task) -> bool {
 }
 
 /// Returns the groups of the cap of unattended tasks a task gated at its address is counted by:
-/// its address, then its address and its principal, where it has one (`caps::at`, `caps::mine`).
+/// its address, then its address and the unit it counts as, where its sender is a principal
+/// (`caps::at`, `caps::mine`, `rules::unit`).
 fn groups(found: &Task) -> Vec<Vec<Grouped>> {
     let to = task::to(found);
-    let principal = crate::parties::principal(&task::envelope(found).source.author);
+    let unit = Unit::stamped(
+        &task::envelope(found).source.author,
+        &task::history(found).stamp,
+    );
     core::iter::once(caps::at(to))
-        .chain(principal.map(|principal| caps::mine(to, principal)))
+        .chain(unit.map(|unit| caps::mine(to, &unit)))
         .collect()
 }
 

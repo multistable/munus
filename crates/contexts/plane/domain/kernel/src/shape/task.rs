@@ -4,6 +4,7 @@
 //! position, a task carries its [`History`]: how it opened and what has happened to it since.
 
 use alloc::boxed::Box;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::envelope::Envelope;
@@ -200,15 +201,20 @@ pub struct Reply {
     pub by: Time,
 }
 
-/// What a task is stamped with when it opens (§1.5, §6.7, §10), so that neither is a walk of
-/// questions: its depth in the chain of parents, and on each meter the task that carries the
-/// nearest budget at or above its parent.
+/// What a task is stamped with when it opens (§1.5, §6.7, §10), so that none is a walk of
+/// questions: its depth in the chain of parents, on each meter the task that carries the nearest
+/// budget at or above its parent, and the value it counts with.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Stamp {
     /// Its depth: 1 for a task with no parent, one more than its parent's otherwise.
     pub depth: u32,
     /// On each meter, the task that carries the nearest budget at or above its parent.
     pub nearest: Vec<(Meter, Id)>,
+    /// The value the identity seam asserted for the act that opened it, of the attribute the
+    /// charter named then, which the shares count it with beside its sender's principal; none
+    /// where that act was counted as its principal alone. "A task counts, until it ends, as the
+    /// act that opened it was counted" (§6.7), whatever the charter names later.
+    pub asserted: Option<String>,
 }
 
 /// An act a custodian made on a task, by the registration and incarnation it was made under, and

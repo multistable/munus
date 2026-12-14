@@ -15,6 +15,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::rules::caps;
+use crate::rules::unit::Unit;
 use crate::saying::stamp;
 use crate::saying::task::{self, Position};
 use crate::shape::act::{Opens, Waiting};
@@ -392,7 +393,8 @@ pub(crate) fn measure(guard: Guard) -> Measure {
 
 /// Returns each group a task counts in, with what it counts there once and since when (§1.4,
 /// §6.7): while it is unattended, in `unattended`, and while it reads as gated, in `gated`, each at
-/// its address and at its address and the principal that sent it (`caps`); and while it is either,
+/// its address and at its address and the unit it is counted as (`caps`, `rules::unit`): the
+/// principal that sent it, with the value its stamp keeps; and while it is either,
 /// where its sender is a seat, in `repeats` by [`group`], by what its message said as the task
 /// keeps it, else as `message`, its message, says, its message once whatever its copies: a task
 /// gated at a cap counts for the repeats guard (§6.7). Each count runs since it started.
@@ -401,11 +403,11 @@ pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
     let envelope = task::envelope(task);
     let to = task::to(task);
     let since = envelope.lifetime.started;
-    let principal = crate::parties::principal(&envelope.source.author);
+    let unit = Unit::stamped(&envelope.source.author, &task::history(task).stamp);
     let at = |guard: Guard| {
         let once = task::id(task);
         let mut groups = vec![caps::at(to)];
-        groups.extend(principal.map(|principal| caps::mine(to, principal)));
+        groups.extend(unit.map(|unit| caps::mine(to, &unit)));
         groups.into_iter().map(move |group| Counts {
             measure: measure(guard),
             group,

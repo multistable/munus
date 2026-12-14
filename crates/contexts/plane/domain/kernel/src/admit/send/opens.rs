@@ -15,6 +15,7 @@ use crate::ledger::budget;
 use crate::ledger::order::next;
 use crate::rules::caps::Past;
 use crate::rules::guards::{self, Guard};
+use crate::rules::unit::Unit;
 use crate::saying::send::{self, Addressed, Send, Sent, gated};
 use crate::saying::set::{self, Opening};
 use crate::saying::{copies, selection, stamp, task};
@@ -101,6 +102,7 @@ pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 /// §4.7): its entry at the place after `at`, what was recorded before it, naming its message, each task in order
 /// and, under a line, its set, and stating a selection's digest; the message, to its seat or to
 /// its selection; a task waiting at each address for each copy, all under one parent and one stamp,
+/// which keeps the unit the send was counted as,
 /// each carrying the budget the send gives, the draw above being their sum; each served to its
 /// address's head as a `task`; under a line, the set, open, with every copy's deadline; and its
 /// receipt. Each task `capped` past a cap, in the order of [`seats`], waits at it instead, served
@@ -115,7 +117,7 @@ pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 pub fn opened(
     made: &Made,
     send: &Send,
-    (seat, author): (&Seat, Author),
+    (seat, author, unit): (&Seat, Author, Unit<'_>),
     (parent, given, drawn): Under<'_>,
     capped: &[Option<Past>],
     (at, now): (Bookmark, Time),
@@ -148,7 +150,7 @@ pub fn opened(
         task: first.clone(),
         budgets: given,
         parent: parent.map(|parent| task::id(parent).clone()),
-        stamp: stamp::stamped(parent),
+        stamp: unit.stamp(stamp::stamped(parent)),
         set: set_id.clone(),
     };
     let mut opened = send::opened(send, address, making, now);

@@ -144,7 +144,7 @@ fn a_send_of_copies_names_the_ids_of_its_copies_in_its_first_half() {
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Role Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Role Rules Attribute Measure Holders Revision Made Made",
             "Made OpenTurn"
         ]
     );
@@ -321,6 +321,7 @@ fn every_copy_is_opened_under_one_parent_and_carries_the_budget_whose_draw_is_th
             Stamp {
                 depth: 2,
                 nearest: vec![(money(), id("task-1"))],
+                asserted: None,
             }
         );
         let carried = world.state.budgets.get(&(id(copy), money())).unwrap();

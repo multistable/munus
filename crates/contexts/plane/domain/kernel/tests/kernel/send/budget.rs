@@ -71,7 +71,7 @@ fn a_send_that_names_no_turn_gives_its_task_each_budget_whole_drawn_on_nothing()
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Attribute Measure Holders Revision Made Made",
             "OpenTurn Door Card Keyed"
         ]
     );
@@ -128,7 +128,7 @@ fn a_budget_on_a_meter_neither_built_in_nor_declared_is_refused_and_a_declared_o
 
     assert_eq!(
         kinds(&rounds).get(2).map(String::as_str),
-        Some("Chain Role Holders Rules Measure Meter Holders Revision Made Made")
+        Some("Chain Role Holders Rules Attribute Measure Meter Holders Revision Made Made")
     );
     assert_eq!(refused, Ok(refused_whole("undeclared_meter", None)));
     let given = given.unwrap();

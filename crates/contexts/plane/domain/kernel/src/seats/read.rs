@@ -151,6 +151,7 @@ pub const fn hold(fact: &Fact) -> Option<&Hold> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::Attribute(_) => None,
     }
 }

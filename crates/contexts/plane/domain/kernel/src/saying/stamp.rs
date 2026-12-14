@@ -11,13 +11,16 @@ use crate::shape::task::{Stamp, Task};
 
 /// Returns the stamp of a task opened under `parent`, or under none (§10): its depth is one more
 /// than its parent's, 1 with none; and on each meter the nearest budget at or above the parent is
-/// the parent's own where it carries one there, and else the nearest above the parent.
+/// the parent's own where it carries one there, and else the nearest above the parent. It keeps no
+/// value asserted: the act that opens the task counts it, and stamps that value
+/// (`rules::unit::Unit::stamp`), never its parent's.
 #[must_use]
 pub fn stamped(parent: Option<&Task>) -> Stamp {
     let Some(parent) = parent else {
         return Stamp {
             depth: 1,
             nearest: Vec::new(),
+            asserted: None,
         };
     };
     let above = &task::history(parent).stamp;
@@ -38,6 +41,7 @@ pub fn stamped(parent: Option<&Task>) -> Stamp {
     Stamp {
         depth: above.depth.saturating_add(1),
         nearest,
+        asserted: None,
     }
 }
 

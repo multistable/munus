@@ -79,7 +79,7 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Measure Holders Revision Made Made",
+            "Chain Role Holders Rules Attribute Measure Holders Revision Made Made",
             "OpenTurn Door Card Keyed"
         ]
     );

@@ -141,6 +141,19 @@ pub enum Reads {
     Line(Line),
 }
 
+/// The attribute of identity that a scope's charter names, as a declared name, for its guards
+/// to count by: where it names one, the rate, the burst and the shares count a principal together
+/// with the value the identity seam asserts for an act (§6.7). It is named once, and a `rule` of
+/// `count_by` that names none clears it; it is for the guards alone, never eligibility,
+/// `distinct_from` or `revoke` (§10).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Attribute {
+    /// The scope whose charter names it.
+    pub scope: Scope,
+    /// The attribute's declared name; none once a `count_by` that names none cleared it.
+    pub name: Option<Name>,
+}
+
 /// **line**: a threshold on a measure (§6.2), by its bound.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Line {

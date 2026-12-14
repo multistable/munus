@@ -251,8 +251,9 @@ impl Stated {
     }
 
     /// Returns what the act's entry records of what it stated alone (§1.1): a role's name for a
-    /// `rule` that declares it, and `limit` with, as its field `lines`, each line it sets for one
-    /// that sets lines (a name read as no line is refused before any entry is made); a seat's role
+    /// `rule` that declares it, `limit` with, as its field `lines`, each line it sets for one
+    /// that sets lines (a name read as no line is refused before any entry is made), and
+    /// `count_by` with the attribute it names, or nothing, for one that names it; a seat's role
     /// and point for a `take` of a seat, the address and what it said of its turn for a `send`,
     /// the seat it is to and its turn for an `ask` and `add` for an addition to one, the deadline
     /// for an `amend`, the turn for an `attend`, and how a hold ended for a `release` and a
@@ -278,6 +279,10 @@ impl Stated {
                 fields.push((Name("lines".into()), Said::Lines(set)));
                 vec![Said::Name(Name("limit".into()))]
             }
+            Self::Rule(rule::Rule::CountBy { attribute }) => vec![
+                Said::Name(Name(rule::COUNT_BY.into())),
+                attribute.clone().map_or(Said::Nothing, Said::Name),
+            ],
             Self::Take(Taking::Seat(take)) => vec![
                 Said::Name(take.seat.role.clone()),
                 Said::Name(take.seat.point.clone()),

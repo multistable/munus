@@ -7,10 +7,13 @@
 //! it is past each, and what it appends. [`caps`] holds the caps on open tasks and each
 //! principal's share of them: where a send's tasks are placed, started or gated, or the send
 //! refused whole. [`room`] says when a task gated at a cap falls due: once a step frees a place
-//! where there was none. [`gate`] says what a clause that gates a send makes it wait for.
+//! where there was none. [`gate`] says what a clause that gates a send makes it wait for. [`unit`]
+//! says what one principal's sends are counted as, by the rate, the burst and the shares: the
+//! principal, or the principal together with a value asserted for the act (§6.7, §10).
 
 pub mod caps;
 pub mod gate;
 pub mod guards;
 pub mod messages;
 pub mod room;
+pub mod unit;

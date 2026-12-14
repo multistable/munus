@@ -86,7 +86,8 @@ impl Decider for React {
                 | Fact::Gated(_)
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_) => {}
+                | Fact::Clause(_)
+                | Fact::Attribute(_) => {}
             }
         }
     }
@@ -107,7 +108,8 @@ impl Decider for React {
                 | Fact::Role(_)
                 | Fact::Message(_)
                 | Fact::Offer(_)
-                | Fact::Clause(_) => return Err(no_time()),
+                | Fact::Clause(_)
+                | Fact::Attribute(_) => return Err(no_time()),
                 Fact::Task(found) => owed.push(found),
                 Fact::Gated(Gated::Waiting(waiting)) => held.push(Held {
                     fact: waiting.id.clone(),

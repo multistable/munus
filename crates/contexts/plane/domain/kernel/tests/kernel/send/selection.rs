@@ -186,7 +186,7 @@ fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Measure Measure Holders Holders Revision Made Made",
+            "Chain Role Holders Rules Attribute Measure Measure Holders Holders Revision Made Made",
             "Made Digest OpenTurn Door Card Keyed Door Card Keyed"
         ]
     );
@@ -217,7 +217,7 @@ fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Revision Made Made"
+            "Chain Role Holders Rules Attribute Revision Made Made"
         ]
     );
 }
@@ -252,7 +252,7 @@ fn a_selection_past_the_grammar_s_line_names_no_address_s_own_reads() {
         [
             "Principal",
             "Entry",
-            "Chain Role Holders Rules Revision Made Made"
+            "Chain Role Holders Rules Attribute Revision Made Made"
         ]
     );
 }

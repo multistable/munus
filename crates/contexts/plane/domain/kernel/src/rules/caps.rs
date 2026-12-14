@@ -7,15 +7,17 @@
 //! past the cap of gated tasks, or its principal's share of it, the send is refused whole. A send's
 //! tasks are counted one by one, in the order of its addresses, each with those before it, each cap
 //! before its share. A cap is a measure over live facts at the address, and a principal's share
-//! reads the same measure at the address and the principal (`guards::counts`). The principal is
-//! the one the act is made by: a charter's attribute of identity is not built.
+//! reads the same measure at the address and the unit the principal's act is counted as
+//! (`rules::unit`, `guards::counts`): where the charter names an attribute of identity, each value
+//! asserted has a share of its own, and only the cap bounds them together.
 
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 use crate::rules::guards::{self, Guard};
+use crate::rules::unit::Unit;
 use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::ledger::{Grouped, Measure, Time};
-use crate::shape::parties::{Party, Principal};
+use crate::shape::parties::Party;
 use crate::shape::rules::{Bound, Clause, Share};
 use crate::shape::seats::Seat;
 
@@ -87,36 +89,33 @@ pub fn at(to: &Seat) -> Vec<Grouped> {
     vec![Grouped::Party(Party::Seat(to.clone()))]
 }
 
-/// Returns the group of `principal`'s share of a cap at the address `to`.
+/// Returns the group of the share of a cap at the address `to` that `unit` counts against.
 #[must_use]
-pub fn mine(to: &Seat, principal: &Principal) -> Vec<Grouped> {
-    vec![
-        Grouped::Party(Party::Seat(to.clone())),
-        Grouped::Principal(principal.clone()),
-    ]
+pub fn mine(to: &Seat, unit: &Unit<'_>) -> Vec<Grouped> {
+    vec![Grouped::Party(Party::Seat(to.clone())), unit.group()]
 }
 
 /// The counts a send's tasks are placed by at one address: its unattended and its gated tasks,
-/// and the principal's own of each, with what the send's tasks before add.
+/// and the unit's own of each, with what the send's tasks before add.
 #[derive(Clone, Copy, Debug, Default)]
 struct Held {
     /// Its unattended tasks.
     unattended: i64,
-    /// The principal's unattended tasks.
+    /// The unit's unattended tasks.
     mine: i64,
     /// Its gated tasks.
     gated: i64,
-    /// The principal's gated tasks.
+    /// The unit's gated tasks.
     gated_mine: i64,
 }
 
-/// Returns the key of each count `lines` read at the address `to` for `principal` at `now`: none
-/// where there is no cap of unattended tasks, which alone gates a task; else its count, and the
-/// count of gated tasks where that cap has a line, each with the principal's own where there is a
-/// share, in [`Held`]'s order.
+/// Returns the key of each count `lines` read at the address `to` for `unit` at `now`: none where
+/// there is no cap of unattended tasks, which alone gates a task; else its count, and the count of
+/// gated tasks where that cap has a line, each with the unit's own where there is a share, in
+/// [`Held`]'s order.
 fn keys(
     lines: &Lines,
-    principal: &Principal,
+    unit: &Unit<'_>,
     to: &Seat,
     now: Time,
 ) -> Vec<(Measure, Vec<Grouped>, Time)> {
@@ -133,29 +132,23 @@ fn keys(
         }
         keys.push((guards::measure(guard), at(to), now));
         if lines.share.is_some() {
-            keys.push((guards::measure(guard), mine(to, principal), now));
+            keys.push((guards::measure(guard), mine(to, unit), now));
         }
     }
     keys
 }
 
 /// Names the count of each cap in force, and of the share, at each address of `addresses` for
-/// `principal` at `now`: every read a send's tasks are placed by.
-pub fn reads(
-    lines: &Lines,
-    principal: &Principal,
-    addresses: &[Seat],
-    now: Time,
-    round: &mut Round<'_>,
-) {
+/// `unit` at `now`: every read a send's tasks are placed by.
+pub fn reads(lines: &Lines, unit: &Unit<'_>, addresses: &[Seat], now: Time, round: &mut Round<'_>) {
     for to in addresses {
-        for key in keys(lines, principal, to, now) {
+        for key in keys(lines, unit, to, now) {
             round.read::<kind::Measure>(key);
         }
     }
 }
 
-/// Returns where each task a send by `principal` opens at `now` is placed, its addresses in order,
+/// Returns where each task a send counted as `unit` opens at `now` is placed, its addresses in order,
 /// one for each task (§6.7): none where it starts, or the line past which it is gated; or the line
 /// past which the send is refused whole. Each is counted with those before it. Every count is read
 /// before any is compared.
@@ -165,7 +158,7 @@ pub fn reads(
 /// [`Stop::Ask`] where a count it rests on is not known; [`Stop::Fault`] for a count below 0.
 pub fn placed(
     lines: &Lines,
-    principal: &Principal,
+    unit: &Unit<'_>,
     tasks: &[&Seat],
     now: Time,
     round: &mut Round<'_>,
@@ -179,7 +172,7 @@ pub fn placed(
         if held.contains_key(to) {
             continue;
         }
-        let found: Vec<Option<i64>> = keys(lines, principal, to, now)
+        let found: Vec<Option<i64>> = keys(lines, unit, to, now)
             .into_iter()
             .map(|key| round.read::<kind::Measure>(key).copied())
             .collect();
@@ -227,9 +220,9 @@ pub fn placed(
 }
 
 /// Returns whether a task gated at an address that has `all` unattended tasks, `mine` of them its
-/// principal's where it has one, starts under `lines` (§6.7; §8.2, step 7): where starting it
-/// brings neither the address past the cap of unattended tasks nor its principal past its share of
-/// it, compared as a send's task is; always where that cap has no line.
+/// unit's where it has one, starts under `lines` (§6.7; §8.2, step 7): where starting it brings
+/// neither the address past the cap of unattended tasks nor its unit past its share of it,
+/// compared as a send's task is; always where that cap has no line.
 ///
 /// # Errors
 ///
@@ -243,7 +236,7 @@ pub fn room(lines: &Lines, all: i64, mine: Option<i64>) -> Result<bool, Stop> {
 }
 
 /// Returns the line one more task is past where an address has `all` of a cap's tasks and the
-/// principal `mine` of them, under the cap `cap` and `share` of it: the cap, where `all` with the
+/// unit `mine` of them, under the cap `cap` and `share` of it: the cap, where `all` with the
 /// task is more than it; else the share, where `mine` with the task is more than the share of the
 /// cap, compared exactly; else none (§6.2: a count is past a line when it is more than its number,
 /// the act counted with itself).

@@ -22,6 +22,7 @@ use crate::admit::task::{self, Order};
 use crate::ledger::budget;
 use crate::rules::caps::{self, Past};
 use crate::rules::guards::{self, Guard};
+use crate::rules::unit::Unit;
 use crate::saying::send::{self, Sent};
 use crate::saying::task as read;
 use crate::seats::{region, work};
@@ -76,12 +77,12 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     {
         round.read::<kind::Without>(repeats(waiting, seat, now));
     }
-    if let (Some(Ok(lines)), Some(principal)) = (
+    if let (Some(Ok(lines)), Some(unit)) = (
         rules.map(|rules| caps::lines(rules)),
-        crate::parties::principal(&waiting.author),
+        Unit::stamped(&waiting.author, &opened.stamp),
     ) {
         let to = core::slice::from_ref(&opened.to);
-        caps::reads(&lines, principal, to, now, round);
+        caps::reads(&lines, &unit, to, now, round);
     }
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
@@ -99,7 +100,8 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
 /// `order`'s, each budget of a chain read as `moved` leaves it (§5): its capacity read again, a
 /// hold no longer live ending it `capacity_gone`; then the repeats guard, the act itself left out,
 /// a message said again ending it `repeat`; else the plane's `pass`, then the caps on open tasks at
-/// its address (§6.7): past the cap of gated tasks, or its author's share of it, the act ends
+/// its address (§6.7): past the cap of gated tasks, or the share of it of the unit its author was
+/// counted as at its admission, which its stamp keeps, the act ends
 /// refused with that line's code; else its author's `send`, its task gated past the cap of
 /// unattended tasks or the share of it, which is work under the hold it names as its capacity,
 /// kept as a send's is (§3.2).
@@ -153,11 +155,11 @@ pub fn pass(
         );
     }
     unbuilt(&waiting, round)?;
-    let principal = crate::parties::principal(&waiting.author).ok_or(Stop::Fault(Fault(
-        "a gated act whose author is no principal",
-    )))?;
+    let unit = Unit::stamped(&waiting.author, &opened(&waiting.opens).stamp).ok_or(Stop::Fault(
+        Fault("a gated act whose author is no principal"),
+    ))?;
     let to = [&opened(&waiting.opens).to];
-    let capped = match caps::placed(&caps::lines(rules)?, principal, &to, now, round)? {
+    let capped = match caps::placed(&caps::lines(rules)?, &unit, &to, now, round)? {
         Ok(placed) => placed.first().copied().flatten(),
         Err(past) => return refused(waiting, past, moved, order, now, round),
     };

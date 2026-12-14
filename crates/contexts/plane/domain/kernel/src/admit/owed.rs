@@ -16,6 +16,7 @@ use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
 use crate::rules::guards;
 use crate::rules::messages::{self, Sent};
+use crate::rules::unit;
 use crate::saying::amend::{self, Amend, Amended};
 use crate::saying::custody;
 use crate::saying::send::{self, Saying};
@@ -49,10 +50,12 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 }
 
 /// Names every read an amendment needs once its id is looked up: what every act of a task's
-/// sender needs, the rules that may match and the id of the message it leaves.
+/// sender needs, the rules that may match, the unit it is counted as and the id of the message it
+/// leaves.
 pub fn amend_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     reads(made, principal, id, round);
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    unit::read(made, principal, round);
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
 }
 
@@ -264,9 +267,14 @@ pub fn cancel(
 /// and that address, and counts once against each (§6.7); a later deadline holds at once under a
 /// new generation, and an earlier one is an offer to its custodian.
 ///
+/// The text counts the message an amend leaves as any act's, by the value the identity seam
+/// asserts for it where the charter names an attribute (§6.7); the reference model counts it as its
+/// principal alone. Where the charter names one, an amend stops before its guards, as not built.
+///
 /// # Errors
 ///
-/// As [`cancel`]; and as the guards on messages for their lines and their sums.
+/// As [`cancel`]; and as the guards on messages for their lines and their sums. [`Stop::NotBuilt`]
+/// for an amend in a scope whose charter names an attribute of identity.
 pub fn amend(
     made: &Made,
     amend: &Amend,
@@ -283,8 +291,16 @@ pub fn amend(
         return Ok(refused("no_change", None));
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    if round
+        .need::<kind::Attribute>(Scope::Space(made.space.clone()))?
+        .is_some()
+    {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an amend under an attribute the charter names",
+        )));
+    }
     let counting = Sent {
-        principal,
+        unit: unit::need(made, principal, round)?,
         from: found.seat,
         to: core::slice::from_ref(read::to(&found.task)),
         reach: 1,

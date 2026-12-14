@@ -7,6 +7,10 @@ use crate::seats::declare::Declaration;
 use crate::shape::ledger::Name;
 use crate::shape::rules::Line;
 
+/// The word a `rule` that names the attribute the guards count by states first, which its entry
+/// records (§10's table of entry forms).
+pub const COUNT_BY: &str = "count_by";
+
 /// What a `rule` changes; closed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rule {
@@ -22,6 +26,12 @@ pub enum Rule {
     Limit {
         /// Each line it names, in the order named.
         lines: Vec<Limited>,
+    },
+    /// It names the attribute of identity the guards count by, or names none and clears it
+    /// (§6.7, §10).
+    CountBy {
+        /// The attribute's declared name; none to clear it.
+        attribute: Option<Name>,
     },
 }
 
