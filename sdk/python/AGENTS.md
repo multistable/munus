@@ -6,10 +6,10 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 - **Its models and its reasons are what `gen.py` writes from the wire's schemas and registry, never edited,** so that they are the wire's. Held by `tests/test_generated.py`, which the stage `sdk/python` runs whenever `crates/` changes.
 - **An act carries the id made before its first attempt, every attempt sends the same bytes, and a call that ends unsure raises `Unsure` with its `Retry`,** so that a lost answer never lands an act twice. Held by `tests/test_retries.py`.
 - **A refusal raises the class of its reason, carrying the problem's code, details and fix,** so that a caller branches on the reason and never on the message. Held by `tests/test_refusals.py`.
-- **The token is the caller's callable's, read at every attempt, a first 401 sending the call once more with it read again, and a client keeps nothing between calls,** so that an issuer's token is fresh and no global slot is read. Held by `tests/test_tokens.py`.
+- **The token is the caller's callable's, read at every attempt, a first 401 sending the call once more with it read again, and a client keeps no token between calls,** so that an issuer's token is fresh and no global slot is read. Held by `tests/test_tokens.py`.
 - **A door does nothing a bell asks until its bearer token, its digest, its shape and its `counts_until` pass, answering a refused one with its status, which munus reads as no reply,** so that only the plane's bells, in time, move a task. Held by `tests/test_door.py`.
 - **A turn attends only once its body returns, its duty is met and every task it holds was shown to its caller, reporting the cursor through the last shown first; a task counts as shown once a pull of the turn returned it to the caller, and what a duty's pull lists stays on the turn until it is handed back,** so that an `attend` ends what its runtime saw and nothing else, and a failed turn ends unfinished. Held by `tests/test_turn.py` and `tests/test_duty.py`.
-- **A turn that has ended carries each task it showed or owed that stays held, and the next turn at the seat owes its carry to the duty; a carried task no longer held is given up quietly,** so that a task shown after the cursor's is shown again and ended, never left `taken` to its deadline, nor ended unseen. Held by `tests/test_carry.py`.
+- **A turn ends by one attend: one left unsure is sent again under its id, by `again` or a further `end`, and once settled the turn has ended, a further `end` sending nothing; only a turn no pull opened ends quietly where the plane does not know it. A turn that has ended carries each task it showed or owed that stays held, and the next turn at the seat owes its carry to the duty; a carried task no longer held is given up quietly,** so that a task shown after the cursor's is shown again and ended, never ended unseen, and stays `taken` to its deadline only where its turn's attend is never settled or the run keeps no carry. Held by `tests/test_carry.py`.
 - **Its tests call `munus serve` itself, started in development on `127.0.0.1` at a port the system chooses,** never a fake of the wire. Held by `tests/conftest.py`.
 
 ## Map
@@ -22,7 +22,7 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 
 Owns:
 
-- **retry**: an act left unsure, its bytes as first sent, its id and digest, sent again by `Client.again`.
+- **retry**: an act left unsure, its bytes as first sent, its id and digest, sent again by `Client.again`; **settled** once that answers its receipt.
 - **duty**: what a turn owes before `attend`: the pull again of each task an unanswered pull named, or that it took again after the turn fetched it, or that the turn before it carried, that it still holds.
 - **carry**: what an ended turn gives the next turn at its seat: each task it showed or owed that still stays held, its attend having left it.
 - **shown**: of a task in a turn, returned to the caller by a pull of the turn; what the cursor reports, and the attend may end.

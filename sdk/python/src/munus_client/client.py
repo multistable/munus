@@ -28,8 +28,9 @@ duty before it (`turn.Turn`); a door checks the bells munus rings it with by `do
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
 is fresh; in development the principal is stated in `munus-principal`, which the server believes
-there alone. The client keeps nothing between calls, and holds no state of its own beside what it
-was made with.
+there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
+the receipt of an act it left unsure that `again` has since settled (`Client.settled`), so that a
+turn whose attend was settled so counts as ended, whoever sent it again.
 """
 
 from __future__ import annotations
@@ -112,6 +113,10 @@ class Client:
         self.longest = longest
         self._host = parts.hostname
         self._port = parts.port
+        #: The id of each act this client left unsure, until `again` settles it.
+        self._unsure: set[str] = set()
+        #: The receipt of each act this client left unsure that `again` has since settled, by id.
+        self._settled: dict[str, Receipt] = {}
 
     # Acts.
 
@@ -125,9 +130,29 @@ class Client:
         return self.again(retry)
 
     def again(self, retry: Retry) -> Receipt:
-        """Sends `retry` again, byte for byte, and answers the act's receipt."""
+        """Sends `retry` again, byte for byte, and answers the act's receipt; where this client
+        left the act unsure before, it keeps that receipt (`settled`)."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
+        unsure = retry.id in self._unsure
+        self._unsure.discard(retry.id)
+        try:
+            receipt = self._sent(retry)
+        except Unsure:
+            self._unsure.add(retry.id)
+            raise
+        if unsure:
+            self._settled[retry.id] = receipt
+        return receipt
+
+    def settled(self, id: str) -> Receipt | None:
+        """The receipt of the act `id`, where this client left it unsure and `again` has since
+        settled it; none otherwise."""
+        return self._settled.get(id)
+
+    def _sent(self, retry: Retry) -> Receipt:
+        """Sends `retry`, byte for byte, until it is sure or the deadline passes, and answers the
+        act's receipt."""
         landed = renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline
