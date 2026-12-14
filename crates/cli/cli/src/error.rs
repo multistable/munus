@@ -60,8 +60,7 @@ pub enum Error {
     /// A store on Postgres refused a start or a migration, for what the store found in its
     /// database, which the message says in the store's words.
     Database(Database),
-    /// A role that the start's `charter.roles` declares could not be made to stand as the charter
-    /// says, which the message says why: the server listens only once every role stands.
+    /// A role of the start's `charter.roles` could not be made to stand, as the message says.
     Charter(Uncharted),
     /// The identity seam's adapter that the start names could not be made: the adapter's words,
     /// which name the issuer and why. The settings' check refuses every issuer that the adapter
