@@ -5,7 +5,8 @@
 //! once another changed its role made anew; a role no `rule` can make stand, and a `rule` the
 //! machine does not read, refused before anything is written; a role another principal declared
 //! amended by the owner; a role held to what the settings say, not to its `rule`, a lease among
-//! it; and what the machine failed with refusing the charter at its role.
+//! it, and its principals as a set; and what the machine failed with refusing the charter at its
+//! role.
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
@@ -32,6 +33,20 @@ fn role(role: &str, scope: Option<&str>, matching: &str) -> Charting {
     };
     let scope = scope.map_or(String::new(), |scope| format!(r#",["scope","{scope}"]"#));
     let pairs = format!(r#"["eligible","any"],["lease","none"],["match","{matching}"]{scope}"#);
+    (said, rule(role, &pairs))
+}
+
+/// `role`, matched exactly, its seats its keys, eligible to `principals`, named in that order.
+fn named(role: &str, principals: &[&str]) -> Charting {
+    let said = Said {
+        role: text(role),
+        keys: true,
+        matching: text("exact"),
+        eligible: Admits::Principals(principals.iter().map(|principal| text(principal)).collect()),
+    };
+    let listed = serde_json::to_string(principals).unwrap();
+    let pairs =
+        format!(r#"["eligible",{listed}],["lease","none"],["match","exact"],["scope","key"]"#);
     (said, rule(role, &pairs))
 }
 
@@ -414,4 +429,47 @@ fn a_role_that_stands_with_a_lease_refuses_the_charter() {
         cause: text("the role does not stand as the charter says once its `rule` was answered"),
     };
     assert_eq!(charter, refused);
+}
+
+/// A charter naming principals declares its role for them alone, and finds it standing with the
+/// same principals named in any order; one naming fewer amends it.
+///
+/// Scenario: a space the machine made; the charter of `a`'s digest declaring `agent`, matched
+/// exactly, its seats its keys, eligible to `app:b` then `app:a`; `app:c` takes `agent/c`; the
+/// charter of `b`'s digest, the same role naming `app:a` then `app:b`; the charter of `c`'s digest
+/// naming `app:a` alone; then `app:b` takes `agent/b` (§3.2, `eligible`).
+///
+/// Expected behavior:
+/// - `a`'s declares `agent`, read at 0;
+/// - `app:c`'s take is refused `not_eligible`;
+/// - `b`'s changes nothing: the same principals in another order are the same set;
+/// - `c`'s amends `agent`, read at 1;
+/// - `app:b`'s take is then refused `not_eligible`.
+#[test]
+fn a_charter_naming_principals_stands_with_them_in_any_order() {
+    let mut world = World::new("charter-named", Vec::new());
+
+    let first = charted(&world, "a", &[named("agent", &["app:b", "app:a"])]);
+    let stranger = world.act("app:c", None, register("c"));
+    let again = charted(&world, "b", &[named("agent", &["app:a", "app:b"])]);
+    let fewer = charted(&world, "c", &[named("agent", &["app:a"])]);
+    let dropped = world.act("app:b", None, register("b"));
+
+    assert_eq!(
+        first,
+        stood(vec![changed("agent", Change::Declared, "a", 0)], &[])
+    );
+    assert_eq!(again, stood(Vec::new(), &[]));
+    assert_eq!(
+        fewer,
+        stood(vec![changed("agent", Change::Amended, "c", 1)], &[])
+    );
+    let codes = [stranger, dropped].map(|came| match came {
+        Ok(Admission::Refused { verdict, .. }) => verdict.act.err().map(|refusal| refusal.code),
+        other => panic!("not refused by the plane: {other:?}"),
+    });
+    assert_eq!(
+        codes,
+        [Some(name("not_eligible")), Some(name("not_eligible"))]
+    );
 }

@@ -3,8 +3,9 @@
 //! each role made to stand before the server listens, told to the log after its ready line, and
 //! found standing at a restart, which names the roles the charter leaves out; a `rule` of each
 //! chartered role refused `chartered` while it serves, after the plane's own refusal, and a take
-//! of a role no one declared refused `undeclared`; a store whose role no `rule` can make stand refused `charter_refused`;
-//! and a start refused at its port that made its charter stand first.
+//! of a role no one declared refused `undeclared`; a store whose role no `rule` can make stand
+//! refused `charter_refused`; a start refused at its port that made its charter stand first; and a
+//! charter naming principals, which admits them alone.
 
 use std::path::{Path, PathBuf};
 
@@ -231,4 +232,28 @@ fn a_start_refused_at_its_port_made_its_charter_stand_before_it_bound() {
     assert_eq!(line["error"]["reason"], "port_taken", "{printed}");
     assert!(ready.is_some(), "{}", third.err());
     assert_eq!(lines, [extra("runner")]);
+}
+
+/// A charter naming principals admits them alone: a role it declares for one principal is taken
+/// by that one, and refused to another `not_eligible`.
+///
+/// Scenario: a start in memory whose charter declares `agent`, matched exactly, its seats its
+/// keys, eligible to `ana` alone; ana registers at `agent/ana`, then bo at `agent/bo`.
+///
+/// Expected behavior:
+/// - ana's registration lands;
+/// - bo's is refused 409 `not_eligible`.
+#[test]
+fn a_charter_naming_principals_admits_them_alone() {
+    let running = started(
+        "0",
+        None,
+        r#"[{"name":"agent","match":"exact","lease":"none","scope":"key","eligible":["ana"]}]"#,
+    );
+
+    let ana = running.client("ana").act(&dev(), &registration("ana"));
+    let bo = refused(running.client("bo").act(&dev(), &registration("bo")));
+
+    assert!(ana.is_ok(), "{ana:?}");
+    assert_eq!((bo.0, bo.1), (409, Open::Known(Reason::NotEligible)));
 }
