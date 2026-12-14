@@ -205,6 +205,36 @@ def test_any_alone_opens_a_role_and_any_in_a_list_names_a_principal(server):
     assert receipt["opened"], receipt
 
 
+def test_a_rule_whose_eligible_is_another_text_or_names_nobody_is_refused_before_it_is_sent(server):
+    """`eligible` is `any` or a sequence of one principal at least: the client refuses another text,
+    and an empty sequence, before anything is sent, and sends a tuple as the list it is.
+
+    Scenario: the owner rules a role of its own with `eligible="pf:runner-1"`, then with
+    `eligible=[]`, then with `eligible=()`; then with `eligible=("ana", "bo")`; ana registers one of
+    its seats.
+
+    Expected behavior:
+    - each of the first three raises `ValueError` before it is sent: the plane would refuse each as
+      a form it does not read, which is no `ValueError`;
+    - the tuple's rule lands, and ana's take lands under it.
+    """
+    role = f"named{uuid.uuid4().hex[:8]}"
+    owner = server.client("owner")
+    ana = server.client("ana")
+    refused = []
+
+    for eligible in ("pf:runner-1", [], ()):
+        with pytest.raises(ValueError) as raised:
+            owner.rule(role, eligible=eligible, scope="key")
+        refused.append(str(raised.value))
+    owner.rule(role, eligible=("ana", "bo"), scope="key")
+    receipt = ana.register(f"{role}/a")
+
+    assert "a principal is named as `['pf:runner-1']`" in refused[0], refused
+    assert refused[1:] == ["`eligible` names one principal at least, or is `any`"] * 2, refused
+    assert receipt["opened"], receipt
+
+
 def test_a_registration_s_door_and_card_are_kept(server):
     """A registration's door and card are kept as its runtime states them.
 
