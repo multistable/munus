@@ -365,6 +365,43 @@ fn a_pool_of_two_principals_with_one_card_owes_no_wake_and_calls_no_door() {
     assert!(pass.bells().is_empty(), "{:?}", pass.bells());
 }
 
+/// A wake granted while one principal served its address is held as a pool's once a registration
+/// of another principal serves it too, and called at no door: which principal's card decided it is
+/// no longer one.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; the runtime registers `agent/run`,
+/// its card saying it is woken when asked, and opens its door; ana asks a wake at `agent/run/k0`;
+/// another principal then registers `agent/run/k0`, giving no card and opening no door; the
+/// courier passes at 0 (§3.4: "several runtimes run at one address, which is a pool"; §8.4, rule
+/// 7).
+///
+/// Expected behavior:
+/// - the wake is granted;
+/// - the pass at 0 calls nothing, and holds the task as a pool's.
+#[test]
+fn a_wake_whose_address_a_second_principal_comes_to_serve_is_held_as_a_pool_s() {
+    let mut world = World::new("wakes-pool-later", waking());
+    world.act("owner", None, shared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded(&world, "runtime", &run);
+    opened(&world, "runtime", &run);
+    let (task, decision) = asked(&mut world, at("run/k0"), "wake me");
+    registered(world.act("other", None, by_prefix("run/k0")));
+
+    world.at(0);
+    let pass = world.react().unwrap();
+
+    let held: Vec<(Id, &str)> = (pass.held().iter())
+        .map(|held| (held.fact.clone(), held.words))
+        .collect();
+    let pool = "a wake called at an address that the registrations of several principals serve, a \
+                pool (§3.4; §8.4, rule 7)";
+    assert_eq!(decision, Some(Decision::Granted));
+    assert!(pass.calls().is_empty(), "{:?}", pass.calls());
+    assert_eq!(held, [(task, pool)]);
+}
+
 /// The words of a wake held because its serving registration opens no door where another does.
 const ELSEWHERE: &str = "a wake called at an address whose serving registration opens no door, \
                          where another registration that covers it opens one (§3.1; §8.4, rule 7)";
