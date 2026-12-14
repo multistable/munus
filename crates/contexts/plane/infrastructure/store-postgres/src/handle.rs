@@ -6,8 +6,7 @@
 //! A call takes a free connection of its handle's, and waits for one where every one is held. A
 //! connection the server lost, or that it ended, is opened again at the next call that takes it:
 //! a call that ends with its connection closed leaves it lost, as `Client::is_closed` says, and
-//! the next call first opens one fresh connection in its place, as an opening opens one, within
-//! the place's timeout ([`connect::TIMEOUT`] unless its [`connect::Connect`] names another). A
+//! the next call first opens one fresh connection in its place, as an opening opens one. A
 //! password given apart from the address is read at each connection, a file's as it stands then. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
 //! one is never handed out again, and a new one is made in its place. The call that met the loss
 //! answers [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was
@@ -15,19 +14,38 @@
 //! the ledger then refuses or lands once. A fresh connection that is not opened answers its call,
 //! and the next call tries once more. Held by `tests/store-postgres/reopened.rs`.
 //!
+//! No wait of a server's on its store is left without a bound, since a server that hangs, or a
+//! network that drops what it carries, answers nothing and closes nothing; a migration's are, but
+//! for its wait on another's lock ([`crate::Schema::migrate`]). An opening, a place's or one in a
+//! lost connection's place, is bounded whole by the place's timeout ([`connect::TIMEOUT`] unless
+//! its [`connect::Connect`] names another): the driver's handshake, then each statement it sends,
+//! the user's rights read at a start among them, which the connection's task cuts once the
+//! timeout has passed. A call waits for the server at
+//! most the place's bound on an answer ([`connect::ANSWERED`] unless it names another): it sets a
+//! deadline on its connection as it takes it, and takes it off as it lets it go; where the deadline
+//! passes first, the connection's task ends, which closes it, so that the call answers
+//! unavailable and leaves its connection lost, as one the server ended. A cut commit may have
+//! landed, as any whose answer was lost. Neither keepalives nor `tcp_user_timeout` would find a
+//! server that hangs while its host's network answers. Held by `tests/store-postgres/hung.rs`.
+//!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
 //! latest time the store gave, which the table `clock` keeps: one statement reads the clock,
 //! moves the kept time forward where the clock is past it, and answers the later of the two, so
 //! that every handle and every process on one store shares it.
 
+use std::future::{pending, poll_fn};
 use std::ops::Deref;
+use std::pin::pin;
 use std::sync::Arc;
+use std::task::Poll;
+use std::time::Duration;
 
 use kernel::shape::ledger::Time;
 use store::kept::keys::natural;
 use store::{Capability, Error, Store};
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit};
+use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit, watch};
+use tokio::time::{Instant, sleep_until};
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
@@ -93,7 +111,9 @@ pub(crate) struct Shared {
     /// The password given apart from the address, read at each connection.
     pub(crate) password: Option<connect::Password>,
     /// How long a connection is waited for.
-    pub(crate) timeout: std::time::Duration,
+    pub(crate) timeout: Duration,
+    /// How long a call's answer is waited for.
+    pub(crate) answered: Duration,
     /// The schema's name, as it was given.
     pub(crate) name: String,
     /// The schema's name as an identifier in a statement's text.
@@ -118,9 +138,40 @@ pub struct Postgres {
 #[derive(Debug)]
 struct Slot {
     /// The connection.
-    client: Client,
+    connected: Connected,
     /// Whether a call ended with it closed, so that the next call opens another in its place.
     lost: bool,
+}
+
+/// A connection the store opened: its client, and the deadline its task cuts it at, none while
+/// nothing waits on the server.
+#[derive(Debug)]
+pub(crate) struct Connected {
+    /// The client.
+    client: Client,
+    /// The deadline, as the connection's task reads it.
+    deadline: watch::Sender<Option<Instant>>,
+}
+
+impl Deref for Connected {
+    type Target = Client;
+
+    fn deref(&self) -> &Client {
+        &self.client
+    }
+}
+
+impl Connected {
+    /// Sets the deadline `bound` from now, or none where that is past what a time holds.
+    fn arm(&self, bound: Duration) {
+        self.deadline
+            .send_replace(Instant::now().checked_add(bound));
+    }
+
+    /// Takes the deadline off.
+    pub(crate) fn disarm(&self) {
+        self.deadline.send_replace(None);
+    }
 }
 
 /// A handle's connection, held for the length of one call: a call that ends with it closed leaves
@@ -138,13 +189,14 @@ impl Deref for Held<'_> {
     type Target = Client;
 
     fn deref(&self) -> &Client {
-        &self.slot.client
+        &self.slot.connected
     }
 }
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
-        if self.slot.client.is_closed() {
+        self.slot.connected.disarm();
+        if self.slot.connected.is_closed() {
             self.slot.lost = true;
         }
     }
@@ -152,12 +204,12 @@ impl Drop for Held<'_> {
 
 impl Postgres {
     /// Returns a handle on the store `shared` keeps, through the connections its place opened.
-    pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Client>) -> Self {
+    pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Connected>) -> Self {
         let free = Semaphore::new(clients.len());
         let slots = (clients.into_iter())
-            .map(|client| {
+            .map(|connected| {
                 Mutex::new(Slot {
-                    client,
+                    connected,
                     lost: false,
                 })
             })
@@ -169,9 +221,9 @@ impl Postgres {
         }
     }
 
-    /// Returns a connection of the handle's, for one call, once one is free: where a call before
-    /// ended with it closed, one fresh connection opened in its place first, within the place's
-    /// timeout.
+    /// Returns a connection of the handle's, for one call, once one is free, its deadline set at
+    /// the place's bound on an answer: where a call before ended with it closed, one fresh
+    /// connection opened in its place first, within the place's timeout.
     ///
     /// # Errors
     ///
@@ -188,10 +240,10 @@ impl Postgres {
             },
         };
         if slot.lost {
-            let opened = tokio::time::timeout(self.shared.timeout, connection(&self.shared)).await;
-            slot.client = opened.map_err(|_| Error::Unavailable)??;
+            slot.connected = connection(&self.shared).await?;
             slot.lost = false;
         }
+        slot.connected.arm(self.shared.answered);
         Ok(Held {
             slot,
             _permit: permit,
@@ -231,54 +283,11 @@ impl Store for Postgres {
     }
 }
 
-/// Returns a connection to the database, its task running on the place's runtime, once its
-/// settings are read back as the store needs them.
-pub(crate) async fn connect(shared: &Shared) -> Result<Client, Unopened> {
-    // The connection's task ends when its client is dropped, or with the failure that ends it,
-    // which each call of the client answers in its place.
-    let mut config = shared.config.clone();
-    config.connect_timeout(shared.timeout);
-    if let Some(password) = &shared.password {
-        config.password(password.read()?);
-    }
-    let client = match &shared.transport {
-        Transport::Plain => {
-            let (client, connection) =
-                (config.connect(NoTls).await).map_err(|failure| Unopened::Store(fault(failure)))?;
-            drop(shared.runtime.spawn(async move { drop(connection.await) }));
-            client
-        }
-        Transport::Verified(verifying) => {
-            let refused = |failure: tokio_postgres::Error| match untrusted(&failure) {
-                Some(cause) => Unopened::Untrusted {
-                    bundle: verifying.bundle.clone(),
-                    cause,
-                },
-                None => Unopened::Store(fault(failure)),
-            };
-            let (client, connection) =
-                (config.connect(verifying.clone()).await).map_err(refused)?;
-            drop(shared.runtime.spawn(async move { drop(connection.await) }));
-            client
-        }
-    };
-    let found = client
-        .query_typed_one(SETTINGS, &[])
-        .await
-        .map_err(|failure| Unopened::Store(fault(failure)))?;
-    settled(Settings {
-        server: opened(&found, 0)?,
-        fsync: opened(&found, 1)?,
-        synchronous_commit: opened(&found, 2)?,
-        full_page_writes: opened(&found, 3)?,
-    })?;
-    Ok(client)
-}
-
 /// Returns a handle's connection once the schema's version is read back as the one the store
-/// reads: the one its place opens, and each one opened again once it was lost.
-pub(crate) async fn connection(shared: &Shared) -> Result<Client, Unopened> {
-    let client = connect(shared).await?;
+/// reads, within the place's timeout: the one its place opens, and each one opened again once it
+/// was lost.
+pub(crate) async fn connection(shared: &Shared) -> Result<Connected, Unopened> {
+    let client = opening(shared).await?;
     let read = client
         .query_typed_opt(&written(READ_VERSION, &shared.quoted), &[])
         .await;
@@ -298,7 +307,121 @@ pub(crate) async fn connection(shared: &Shared) -> Result<Client, Unopened> {
             holds,
             reads: version(),
         }),
-        Some(_) => Ok(client),
+        Some(_) => {
+            client.disarm();
+            Ok(client)
+        }
+    }
+}
+
+/// Returns a connection to the database, its task running on the place's runtime, once its
+/// settings are read back as the store needs them, its deadline still set at the place's timeout
+/// from its start: the driver's handshake is bounded by it, and each statement after it by the
+/// connection's task, which cuts it there, until its caller takes the deadline off. So what the
+/// caller reads first, the version or the user's rights, is bounded with the opening.
+pub(crate) async fn opening(shared: &Shared) -> Result<Connected, Unopened> {
+    let at = Instant::now().checked_add(shared.timeout);
+    let mut config = shared.config.clone();
+    config.connect_timeout(shared.timeout);
+    if let Some(password) = &shared.password {
+        config.password(password.read()?);
+    }
+    let unanswered = |_| Unopened::Store(Error::Unavailable);
+    let client = match &shared.transport {
+        Transport::Plain => {
+            let handshake = tokio::time::timeout(shared.timeout, config.connect(NoTls));
+            let (client, connection) = (handshake.await.map_err(unanswered)?)
+                .map_err(|failure| Unopened::Store(fault(failure)))?;
+            watched(shared, client, connection, at)
+        }
+        Transport::Verified(verifying) => {
+            let refused = |failure: tokio_postgres::Error| match untrusted(&failure) {
+                Some(cause) => Unopened::Untrusted {
+                    bundle: verifying.bundle.clone(),
+                    cause,
+                },
+                None => Unopened::Store(fault(failure)),
+            };
+            let handshake = tokio::time::timeout(shared.timeout, config.connect(verifying.clone()));
+            let (client, connection) = (handshake.await.map_err(unanswered)?).map_err(refused)?;
+            watched(shared, client, connection, at)
+        }
+    };
+    let found = client
+        .query_typed_one(SETTINGS, &[])
+        .await
+        .map_err(|failure| Unopened::Store(fault(failure)))?;
+    settled(Settings {
+        server: opened(&found, 0)?,
+        fsync: opened(&found, 1)?,
+        synchronous_commit: opened(&found, 2)?,
+        full_page_writes: opened(&found, 3)?,
+    })?;
+    Ok(client)
+}
+
+/// Returns the connection of `client`, its task, which runs `connection`, spawned on the place's
+/// runtime under the deadline `at`.
+fn watched<C>(shared: &Shared, client: Client, connection: C, at: Option<Instant>) -> Connected
+where
+    C: Future + Send + 'static,
+{
+    let (deadline, read) = watch::channel(at);
+    // The connection's task ends when its client is dropped, or with the failure that ends it,
+    // which each call of the client answers in its place, or once its deadline passes.
+    drop(shared.runtime.spawn(cut(connection, read)));
+    Connected { client, deadline }
+}
+
+/// What a connection's task woke to.
+enum Woke {
+    /// The connection ended.
+    Ended,
+    /// Its deadline was set again, or taken off.
+    Moved,
+    /// Its client was let go, and no deadline is set again.
+    Gone,
+    /// Its deadline passed.
+    Passed,
+}
+
+/// Runs `connection` until it ends, or until the deadline `deadline` reads passes, which cuts it:
+/// the connection is dropped, its socket closed, and each statement in flight on it answers that
+/// it closed. Once its client is let go, the last deadline set still stands.
+async fn cut<C: Future>(connection: C, mut deadline: watch::Receiver<Option<Instant>>) {
+    let mut connection = pin!(connection);
+    let mut watching = true;
+    loop {
+        let at = *deadline.borrow_and_update();
+        let mut moved = pin!(deadline.changed());
+        let mut passed = pin!(async move {
+            match at {
+                Some(at) => sleep_until(at).await,
+                None => pending().await,
+            }
+        });
+        let woke = poll_fn(|context| {
+            if connection.as_mut().poll(context).is_ready() {
+                return Poll::Ready(Woke::Ended);
+            }
+            if watching {
+                match moved.as_mut().poll(context) {
+                    Poll::Ready(Ok(())) => return Poll::Ready(Woke::Moved),
+                    Poll::Ready(Err(_)) => return Poll::Ready(Woke::Gone),
+                    Poll::Pending => {}
+                }
+            }
+            if passed.as_mut().poll(context).is_ready() {
+                return Poll::Ready(Woke::Passed);
+            }
+            Poll::Pending
+        })
+        .await;
+        match woke {
+            Woke::Ended | Woke::Passed => return,
+            Woke::Moved => {}
+            Woke::Gone => watching = false,
+        }
     }
 }
 

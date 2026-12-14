@@ -2,7 +2,7 @@
 //! The store on Postgres's tests, on a real Postgres that `MUNUS_TEST_POSTGRES_URL` names: each
 //! clause of the storage suite's groups, a test of its own, but the kill harness's, which the
 //! crate's unit tests run; how a store is opened and refused, and one written before moved
-//! forward; and what the suite cannot see: the clock that runs back, a commit beside the era's
+//! forward; a server that hangs, behind a relay of the tests' own; and what the suite cannot see: the clock that runs back, a commit beside the era's
 //! move and beside a keep, a call dropped before it ends, what a step keeps that no call reads
 //! back, a write that rests on a turn or a value beside another writer of it, a backup's bytes,
 //! and what a restore does beside a writer and on its failure; and TLS, against servers of the tests' own in
@@ -22,6 +22,8 @@ mod factory;
 mod fixture;
 #[cfg(test)]
 mod forward;
+#[cfg(test)]
+mod hung;
 #[cfg(test)]
 mod migrating;
 #[cfg(test)]

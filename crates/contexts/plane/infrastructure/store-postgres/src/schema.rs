@@ -33,7 +33,7 @@ use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Sent, all};
 use crate::handle::connect::Connect;
-use crate::handle::{HELD, READ_VERSION, Shared, connect, connection};
+use crate::handle::{HELD, READ_VERSION, Shared, connection, opening};
 use crate::migration::{MIGRATIONS, VERSION, quoted, version, written};
 use crate::unopened::{Unopened, opened};
 
@@ -92,11 +92,12 @@ impl Schema {
     /// no such schema; [`Unopened::Holds`] when the schema holds anything, a store among them.
     pub async fn new(url: &str, schema: &str) -> Result<Self, Unopened> {
         let shared = shared(&Connect::new(url), schema)?;
-        let client = connect(&shared).await?;
+        let client = opening(&shared).await?;
         let held = client
             .query_typed_one(HELD, &[(&schema, Type::TEXT)])
             .await
             .map_err(|failure| Unopened::Store(fault(failure)))?;
+        client.disarm();
         let (exists, found): (bool, Option<String>) = (opened(&held, 0)?, opened(&held, 1)?);
         if !exists {
             return Err(Unopened::Missing {
@@ -153,7 +154,10 @@ impl Schema {
     /// none; [`Unopened::Rights`] where the user lacks a right serving needs.
     pub async fn served(to: &Connect, schema: &str) -> Result<Self, Unopened> {
         let shared = shared(to, schema)?;
-        rights::serving(&connect(&shared).await?, &shared).await?;
+        // The rights are read within the opening's timeout, as its settings are.
+        let checking = opening(&shared).await?;
+        rights::serving(&checking, &shared).await?;
+        drop(checking);
         drop(connection(&shared).await?);
         Ok(Self {
             shared: Arc::new(shared),
@@ -209,6 +213,7 @@ fn shared(connect: &Connect, schema: &str) -> Result<Shared, Unopened> {
         transport,
         password: connect.password.clone(),
         timeout: connect.timeout,
+        answered: connect.answered,
         name: schema.to_owned(),
         quoted: quoted(schema),
         runtime,

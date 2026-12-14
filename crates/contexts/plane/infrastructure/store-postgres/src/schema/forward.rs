@@ -14,7 +14,7 @@ use tokio_postgres::types::{ToSql, Type};
 use super::within::{WITHIN, within};
 use super::{BEGIN, LOCK};
 use crate::fault::fault;
-use crate::handle::{READ_VERSION, Shared, connect};
+use crate::handle::{READ_VERSION, Shared, opening};
 use crate::migration::{MIGRATIONS, version, written};
 use crate::unopened::{Unopened, opened};
 
@@ -40,7 +40,8 @@ pub(crate) fn movable(holds: i64) -> bool {
 /// row holds; nothing is written then, since the transaction ends with the connection.
 pub(crate) async fn forward(shared: &Shared) -> Result<(), Unopened> {
     let refused = |failure| Unopened::Store(fault(failure));
-    let client = connect(shared).await?;
+    let client = opening(shared).await?;
+    client.disarm();
     client.batch_execute(BEGIN).await.map_err(refused)?;
     let lock = written(LOCK, &shared.quoted);
     client.query_typed(&lock, &[]).await.map_err(refused)?;

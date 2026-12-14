@@ -3,12 +3,14 @@
 //! its port, its data directory, its store, the volume the directory is on, and its settings;
 //! and of those `munus migrate` shares with it, of the store's database.
 //!
-//! Each but the settings', `store_untrusted`, `schema_unmigrated`, `database_refused` and
-//! `anchor_unmatched` declares no key: what the start met is the program's note to say, in its own words, and each fix is the
-//! one change that clears every case of its reason. A refused setting declares which, where its
-//! value came from and the change it needs, since each setting has a change of its own; a store
-//! that is not trusted, or whose database refuses, declares what the store found, since its causes
-//! need each its own change; an unmigrated schema declares the version it holds and the one read.
+//! Each but the settings', `store_untrusted`, `schema_unmigrated`, `schema_locked`,
+//! `database_refused` and `anchor_unmatched` declares no key: what the start met is the program's
+//! note to say, in its own words, and each fix is the one change that clears every case of its
+//! reason. A refused setting declares which, where its value came from and the change it needs,
+//! since each setting has a change of its own; a store that is not trusted, or whose database
+//! refuses, declares what the store found, since its causes need each its own change; an
+//! unmigrated schema declares the version it holds and the one read; a locked one, the schema and
+//! how long the migration waited for its lock.
 
 use crate::{Reason, Refusal, Text};
 
@@ -133,6 +135,25 @@ impl Refusal {
     #[must_use]
     pub fn schema_unmigrated(holds: &Text, reads: &Text) -> Self {
         Self::new(Reason::SchemaUnmigrated, &[holds, reads])
+    }
+
+    /// Returns the refusal of a migration that waited for the lock another migration of the schema
+    /// holds, and changed nothing; it declares `schema`, the schema, and `waited`, how many
+    /// seconds it waited.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::schema_locked(&Text::new("munus")?, &Text::new("30")?);
+    /// assert_eq!(refusal.code(), Code::Transient);
+    /// assert_eq!(refusal.details()["waited"], "30");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn schema_locked(schema: &Text, waited: &Text) -> Self {
+        Self::new(Reason::SchemaLocked, &[schema, waited])
     }
 
     /// Returns the refusal of a start or a migration whose store's database refuses what it needs

@@ -7,6 +7,18 @@
 //! migration's own to the address it is given: the direct one, never a pooler's, since a
 //! transaction pooler hands a session to another client between statements. Of two migrations
 //! at once, the second waits for the first's lock, then finds the store made, and does nothing.
+//! It waits at most the place's bound on an answer ([`Connect::answered`]), as `lock_timeout` set
+//! for the transaction it takes the lock in, which leaves no setting on the session; past it, it
+//! is refused as [`Unopened::Locked`], having changed nothing. A migration that was killed lets its
+//! lock go only once the statement it had in flight ends, since the server ends its session only
+//! then.
+//!
+//! A migration, planned or applied, is bounded by the place's timeout up to its rights check, that
+//! check included, as a server's start is: a server that hangs before then refuses it as the store
+//! unavailable. Past it, it bounds only its wait for another migration's lock: a server that hangs
+//! then, at the lock's own statements, or in what it reads and makes after, a plan's reads among
+//! them, is waited for as long as it takes, since a change to a large store's tables takes as long
+//! as it takes, and a migration is run by hand.
 //! The store makes its own tables and nothing else: never a database, a schema, a role or an
 //! extension; and it never moves a store back to an older version.
 
@@ -16,10 +28,11 @@ use tokio_postgres::types::{ToSql, Type};
 
 use super::forward::{forward, movable};
 use super::rights::{Asked, held, serving};
-use super::{Schema, made};
+use super::{BEGIN, Schema, made};
 use crate::fault::fault;
+use crate::flight::Open;
 use crate::handle::connect::Connect;
-use crate::handle::{HELD, READ_VERSION, Shared, connect};
+use crate::handle::{Connected, HELD, READ_VERSION, Shared, opening};
 use crate::migration::{version, written};
 use crate::unopened::{Unopened, opened};
 
@@ -29,6 +42,12 @@ const LOCK: &str = "SELECT pg_advisory_lock(hashtextextended($1, 0))";
 
 /// Gives the migration's lock back.
 const UNLOCK: &str = "SELECT pg_advisory_unlock(hashtextextended($1, 0))";
+
+/// Bounds a wait on a lock, in milliseconds, for the transaction alone.
+const BOUND: &str = "SELECT set_config('lock_timeout', $1, true)";
+
+/// The longest `lock_timeout` takes, in milliseconds: what an `int` holds.
+const LONGEST: u128 = 2_147_483_647;
 
 /// What a migration does, or would do, to a schema.
 ///
@@ -104,18 +123,14 @@ impl Schema {
     /// makes; [`Unopened::Holds`] where the schema holds what is not the store's;
     /// [`Unopened::Version`] where it holds a store at a version this store cannot move forward,
     /// a newer one among them, which it never moves back; [`Unopened::Rights`] where the user
-    /// lacks a right the migration needs; and as [`Schema::served`] for the server, its TLS and its
-    /// settings.
+    /// lacks a right the migration needs; [`Unopened::Locked`] where another migration held the
+    /// lock past the place's bound on an answer; and as [`Schema::served`] for the server, its TLS
+    /// and its settings.
     pub async fn migrate(to: &Connect, schema: &str) -> Result<Migration, Unopened> {
-        let shared = super::shared(to, schema)?;
-        let client = connect(&shared).await?;
-        serving(&client, &shared).await?;
+        let (shared, client) = checked(to, schema).await?;
         let key = key(schema);
         let named: [(&(dyn ToSql + Sync), Type); 1] = [(&key, Type::TEXT)];
-        client
-            .query_typed(LOCK, &named)
-            .await
-            .map_err(|failure| Unopened::Store(fault(failure)))?;
+        locked(&client, &shared, &named).await?;
         let migrated = migrated(&client, &shared).await;
         // The lock ends with the session where the unlock is lost; the connection ends here.
         drop(client.query_typed(UNLOCK, &named).await);
@@ -129,17 +144,66 @@ impl Schema {
     ///
     /// As [`Schema::migrate`] would refuse.
     pub async fn planned(to: &Connect, schema: &str) -> Result<Migration, Unopened> {
-        let shared = super::shared(to, schema)?;
-        let client = connect(&shared).await?;
-        serving(&client, &shared).await?;
+        let (shared, client) = checked(to, schema).await?;
         let found = found(&client, &shared).await?;
         planned(&client, &shared, found).await
     }
 }
 
+/// Returns what a migration's place shares, for the schema `schema` of the database `to` names,
+/// and its connection, once the user's rights are read within the opening's timeout, which is
+/// then taken off.
+///
+/// # Errors
+///
+/// As [`Schema::served`] for the server, its TLS, its settings and the user's rights.
+async fn checked(to: &Connect, schema: &str) -> Result<(Shared, Connected), Unopened> {
+    let shared = super::shared(to, schema)?;
+    let client = opening(&shared).await?;
+    serving(&client, &shared).await?;
+    client.disarm();
+    Ok((shared, client))
+}
+
 /// Returns the lock's key for the schema `schema`.
 fn key(schema: &str) -> String {
     format!("munus migrate {schema}")
+}
+
+/// Takes the migration's lock, a key of `named`, for the session, waiting for it at most the
+/// place's bound on an answer, in a transaction of its own: the bound ends with the transaction,
+/// and the lock outlives it, as a session's lock does.
+///
+/// # Errors
+///
+/// [`Unopened::Locked`] where another session held it past the bound, and [`Unopened::Store`]
+/// where a statement failed otherwise.
+async fn locked(
+    client: &Client,
+    shared: &Shared,
+    named: &[(&(dyn ToSql + Sync), Type)],
+) -> Result<(), Unopened> {
+    let bound = shared.answered.as_millis().clamp(1, LONGEST).to_string();
+    let mut open = Open::on(client);
+    let taken = async {
+        client.batch_execute(BEGIN).await?;
+        client.query_typed(BOUND, &[(&bound, Type::TEXT)]).await?;
+        client.query_typed(LOCK, named).await?;
+        client.batch_execute("COMMIT").await
+    };
+    match taken.await {
+        Ok(()) => {
+            open.ended();
+            Ok(())
+        }
+        Err(failure) if failure.code() == Some(&SqlState::LOCK_NOT_AVAILABLE) => {
+            Err(Unopened::Locked {
+                schema: shared.name.clone(),
+                waited: shared.answered,
+            })
+        }
+        Err(failure) => Err(Unopened::Store(fault(failure))),
+    }
 }
 
 /// Does what the schema needs, under the lock: what [`planned`] says, made.
