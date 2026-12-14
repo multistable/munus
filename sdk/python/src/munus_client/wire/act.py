@@ -19,6 +19,7 @@ Act = TypedDict(
         "generation": NotRequired[str],
         "declared": list[Any],
         "content": NotRequired[Any],
+        "wake": NotRequired[bool],
     },
 )
 

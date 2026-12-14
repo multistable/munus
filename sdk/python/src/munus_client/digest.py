@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """An act's digest, to which its id is bound (§9, clause 3), as the wire computes it: the SHA-256 of
-the act's hashed form, `{"act": …}` holding every field of the act but its id, its content replaced
-by `content_digest`, the SHA-256 of `{"content": …}`, each in the canonical JSON of RFC 8785. A
+the act's hashed form, `{"act": …}` holding every field of the act but its id and whether a send
+asks for a wake, as the reference model's send digest leaves it out, its content replaced by
+`content_digest`, the SHA-256 of `{"content": …}`, each in the canonical JSON of RFC 8785. A
 receipt names the digest of the act it records, so the client knows its own act's receipt by it."""
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def sha256(text: str) -> str:
 
 def of(act: dict[str, Any]) -> str:
     """The digest of `act`, an act as the wire spells it."""
-    hashed = {key: value for key, value in act.items() if key not in ("id", "content")}
+    hashed = {key: value for key, value in act.items() if key not in ("id", "content", "wake")}
     if "content" in act:
         hashed["content_digest"] = sha256(canonical({"content": act["content"]}))
     return sha256(canonical({"act": hashed}))

@@ -320,7 +320,7 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         return Ok(Hearing::Door(opening(credential, door)?));
     }
     if let Signal::Card(card) = signal {
-        return Ok(Hearing::Card(carding(credential, card)));
+        return Ok(Hearing::Card(carding(credential, card)?));
     }
     Err(Failed::NotBuilt(format!(
         "the machine hears a pull, a cursor, a door or a card from the wire, and no other \
@@ -349,18 +349,38 @@ fn opening(credential: Credential, door: &wire::Door) -> Result<Opening, Failed>
     })
 }
 
-/// Returns the kernel's card that `card` carries, sent with `credential`: a runtime never woken.
-fn carding(credential: Credential, card: &wire::Card) -> Carding {
-    Carding {
+/// Returns the kernel's card that `card` carries, sent with `credential`: what runs at its door
+/// woken by each arrival, where the card says it may be woken and that arrivals wake it; woken
+/// where a send asks, where it says only that it may be woken; and never woken where it says
+/// neither (§8.4, rule 7).
+///
+/// # Errors
+///
+/// Not built, for a card that says arrivals wake its runtime and that it may not be woken, which
+/// the kernel's card cannot say.
+fn carding(credential: Credential, card: &wire::Card) -> Result<Carding, Failed> {
+    let waking = match (card.waking.wakeable, card.waking.arrivals_wake) {
+        (true, true) => Waking::OnArrival,
+        (true, false) => Waking::WhenAsked,
+        (false, false) => Waking::Not,
+        (false, true) => {
+            return Err(Failed::NotBuilt(
+                "a card that says arrivals wake its runtime and that it may not be woken, which \
+                 the kernel's card cannot say (§8.4, rule 7)"
+                    .to_owned(),
+            ));
+        }
+    };
+    Ok(Carding {
         credential,
         registration: Id(card.registration.as_str().to_owned()),
         card: Card {
             repeat_safe: card.repeat_safe,
             shared_state: card.shared_state,
             wait: card.wait.as_ref().map(|wait| Time(wait.get())),
-            waking: Waking::Not,
+            waking,
         },
-    }
+    })
 }
 
 /// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store

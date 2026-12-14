@@ -247,6 +247,15 @@ impl World {
         answered(self.machine.admit(&principal(who), &made, b"content"))
     }
 
+    /// Another machine on the same store and anchor, serving the same space under the setting a
+    /// server's start makes (`Setting::new`), each line of §6.7 at its default: a restart of this
+    /// release over a space an earlier one served.
+    pub fn restarted(&self) -> Machine<Store, Shared> {
+        let store = Moving::new(Faults::new(self.place.open().unwrap()));
+        let setting = Setting::new(space(), principal("owner"));
+        Machine::new(store, self.anchor.clone(), setting)
+    }
+
     /// Another machine on the same store and anchor, serving the space `name`, which it made,
     /// so the anchor names its first generation, and whose owner is `owner`.
     pub fn serving(&self, name: &str) -> Machine<Store, Shared> {

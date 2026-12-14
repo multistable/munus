@@ -2,12 +2,33 @@
 //! The hand (§8.4): the plane's call at a door, which offers a task, in its position; and what
 //! the plane keeps of a door between its calls, its hands outstanding and the last that ended at
 //! each key. Neither is a fact: no entry's effects name them, and the plane keeps them beside the
-//! ledger, moved only by the steps that record a hand, its end and a door's status.
+//! ledger, moved only by the steps that record a hand, its end and a door's status. And a wake's
+//! call at a door ([`Call`]), which the plane records, then makes, as it does a hand's, and keeps
+//! nothing of beside the wake its task owes (rule 7).
 
 use alloc::vec::Vec;
 
 use crate::shape::ledger::{Bookmark, Id, Time};
 use crate::shape::seats::{Door, Seat};
+
+/// A wake's call at a door (§8.4, rule 7): recorded, then made, as a hand is. It names the wake,
+/// by the task it is owed to, the address, the attempt and the time by which an answer counts,
+/// and carries nothing that was said.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Call {
+    /// The call's id: its entry's.
+    pub id: Id,
+    /// The task the wake is owed to, which names the wake.
+    pub task: Id,
+    /// The address it wakes: the task's seat.
+    pub key: Seat,
+    /// The door it is made at.
+    pub door: Door,
+    /// The attempt it is: the wake's calls, this one counted (rule 9).
+    pub attempt: u32,
+    /// The time by which an answer counts: the door's wait after the call.
+    pub counts_until: Time,
+}
 
 /// **hand**: the plane's call at a door that offers a task, in its position: outstanding from
 /// its call until it ends (§8.4, rule 4).

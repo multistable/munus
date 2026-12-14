@@ -41,11 +41,14 @@ use std::collections::BTreeMap;
 
 use kernel::acts::{Made, Stated, Taking};
 use kernel::shape::ledger::{Digest, Id, Name, Outcome, Space};
-use kernel::shape::machine::{self, Referred, Values};
+use kernel::shape::machine::{self, Decision, Referred, Values};
 use kernel::shape::parties::{Attributes, Credential, Principal};
 use kernel::shape::seats::{Holder, Seat};
+use kernel::shape::task::Deferral;
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text};
+use wire::{
+    Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text, Wake, WakeDecision,
+};
 
 use crate::machine::{Admission, Failed, Machine};
 
@@ -179,8 +182,8 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 }
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
-/// and its digest, the outcome recorded with what it opened, and each fact it opened or holds, of
-/// the kind its act opens.
+/// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
+/// kind its act opens, and the decision on the wake it asked for or owed, where it decided one.
 fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
     let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let Some(answered) = answered else {
@@ -207,7 +210,25 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
             Outcome::Applied { due: _ } => ActOutcome::Applied,
         })
     });
+    receipt.wake = answered.wake.map(wake);
     Ok(receipt)
+}
+
+/// Returns the wire's words for the decision on a wake that a receipt carries (§13, `{receipt}`
+/// `wake`): `granted`, and `at the pass` for a gated send's, with no reason; `folded`, by the
+/// fold; and `deferred`, by the guard, the principal's share or the card.
+fn wake(decision: Decision) -> Wake {
+    let (decision, why) = match decision {
+        Decision::Granted => (WakeDecision::Granted, None),
+        Decision::AtThePass => (WakeDecision::AtThePass, None),
+        Decision::Folded => (WakeDecision::Folded, Some("fold")),
+        Decision::Deferred(Deferral::Guard) => (WakeDecision::Deferred, Some("guard")),
+        Decision::Deferred(Deferral::Share) => (WakeDecision::Deferred, Some("share")),
+        Decision::Deferred(Deferral::Card) => (WakeDecision::Deferred, Some("card")),
+    };
+    let mut wake = Wake::new(decision);
+    wake.why = why.and_then(|why| Text::new(why).ok());
+    wake
 }
 
 /// Returns the kind of what an act that states `stated` and was recorded with `outcome` opens or

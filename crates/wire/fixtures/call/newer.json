@@ -1,0 +1,6 @@
+[
+  {
+    "example": "{\"wake\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\",\"signature\":\"…\"}",
+    "written_back": "{\"wake\":\"t1\",\"address\":\"review/c7\",\"attempt\":\"1\",\"counts_until\":\"1800000030\"}"
+  }
+]

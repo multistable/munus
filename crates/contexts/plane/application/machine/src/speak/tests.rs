@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The receipt of a gated act: what a send gated at its admission waits as is named by its own
-//! kind, never as a task, which no wire form reaches yet; the one lookup by which an act's and a
-//! signal's refusal each find a reason; and the reason of each code of the kernel's, a signal's
-//! among them.
+//! kind, never as a task, which no wire form reaches yet; the wake a receipt says, in each of its
+//! decisions; the one lookup by which an act's and a signal's refusal each find a reason; and the
+//! reason of each code of the kernel's, a signal's among them.
 
 use kernel::shape::ledger::{Amount, Id, Name, Outcome, Space};
-use kernel::shape::machine::{Receipt as Answered, Referred, Refusal, Values};
+use kernel::shape::machine::{Decision, Receipt as Answered, Referred, Refusal, Values};
+use kernel::shape::task::Deferral;
 use wire::{Act, ActOutcome, Fact, FactKind, Open, Reason, Text};
 
-use super::{Acted, REASONS, made, reason, receipt, refused};
+use super::{Acted, REASONS, made, reason, receipt, refused, wake};
 use crate::machine::Failed;
 
 /// The facts the receipt of the act `line` names, made by bo, where the kernel answered it with
@@ -53,6 +54,45 @@ fn a_gated_send_s_receipt_names_its_gated_act_by_its_own_kind() {
 
     assert_eq!(sent, (one(FactKind::GatedAct, "gated-1"), gated.clone()));
     assert_eq!(taken, (one(FactKind::Task, "task-1"), gated));
+}
+
+/// A receipt says the wake its send decided in the words of the specification's `{receipt}` row,
+/// each decision with its reason, and a gated send's as decided at its pass, with none.
+///
+/// Scenario: each decision the kernel makes on a wake, spelled as the wire's receipt carries it
+/// (§13, `{receipt}` `wake`: "`{decision, why}`, the decision `granted`, `folded` or `deferred`,
+/// with its reason as `why`; for a gated send that asked one, the gated act's reads `{decision: at
+/// the pass, why: none}`").
+///
+/// Expected behavior:
+/// - `granted` and `at_the_pass` carry no reason;
+/// - `folded` carries `fold`, and `deferred` the guard, the share or the card that deferred it.
+#[test]
+fn a_receipt_says_each_wake_decided_with_its_reason() {
+    let decisions = [
+        Decision::Granted,
+        Decision::AtThePass,
+        Decision::Folded,
+        Decision::Deferred(Deferral::Guard),
+        Decision::Deferred(Deferral::Share),
+        Decision::Deferred(Deferral::Card),
+    ];
+
+    let said: Vec<String> = (decisions.into_iter())
+        .map(|decision| serde_json::to_string(&wake(decision)).unwrap())
+        .collect();
+
+    assert_eq!(
+        said,
+        [
+            r#"{"decision":"granted"}"#,
+            r#"{"decision":"at_the_pass"}"#,
+            r#"{"decision":"folded","why":"fold"}"#,
+            r#"{"decision":"deferred","why":"guard"}"#,
+            r#"{"decision":"deferred","why":"share"}"#,
+            r#"{"decision":"deferred","why":"card"}"#,
+        ]
+    );
 }
 
 /// Each reason that the wire's registry holds for the plane is the answer to the kernel's code of
