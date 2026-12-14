@@ -37,6 +37,7 @@ use crate::handle::{HELD, READ_VERSION, Shared, connect, connection};
 use crate::migration::{MIGRATIONS, VERSION, quoted, version, written};
 use crate::unopened::{Unopened, opened};
 
+mod forward;
 mod migrate;
 mod rights;
 mod within;
@@ -116,8 +117,8 @@ impl Schema {
     }
 
     /// Returns a store made before in the schema `schema` of the database `url` names, which
-    /// handles of other processes may hold at once: a store at the version before the store's is
-    /// moved forward first, on the migration's path (`within`).
+    /// handles of other processes may hold at once: a store at an older version the store moves is
+    /// moved forward first, on the migration's path (`forward`).
     ///
     /// # Errors
     ///
@@ -128,11 +129,8 @@ impl Schema {
     pub async fn at(url: &str, schema: &str) -> Result<Self, Unopened> {
         let shared = shared(&Connect::new(url), schema)?;
         match connection(&shared).await {
-            Err(Unopened::Version {
-                holds: within::PREVIOUS,
-                ..
-            }) => {
-                within::forward(&shared).await?;
+            Err(Unopened::Version { holds, .. }) if forward::movable(holds) => {
+                forward::forward(&shared).await?;
                 drop(connection(&shared).await?);
             }
             opened => drop(opened?),

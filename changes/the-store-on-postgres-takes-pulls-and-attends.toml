@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-store-postgres", "munus serve", "munus migrate"]
+text = "The store on Postgres keeps every group a step carries, as the embedded store does, what each seat was served, the work a hold keeps due, the regions begun, the counts, the turns and the values a signal keeps, so that a runtime registers, takes, pulls, answers and attends on Postgres, where a take was refused `not_built`, each turn and value a write rests on written only over the one it read; its seventh migration makes their tables, and `munus migrate` moves a store made at the fifth or sixth version forward, which needs `CREATE` on the schema."

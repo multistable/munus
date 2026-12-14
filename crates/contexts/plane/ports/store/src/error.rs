@@ -75,8 +75,9 @@ pub enum Error {
     TooLarge,
     /// What is imported is an export in this format, and not in the one this version reads.
     OtherFormat(u64),
-    /// What is imported or restored is of a store that kept less of this kind of record than the
-    /// store asked to take it keeps: none of it, or fewer than what else it holds says there were.
+    /// What is imported or restored holds fewer records of this kind than what else it holds says
+    /// there were, as a seat's head advanced past the items served it holds: a kind the store it is
+    /// of did not keep is none of it, and is taken so.
     Incomplete(Kind),
     /// The store cannot be used as it stands, for its cause: no call made again succeeds until
     /// someone changes its place, its volume, its files or its server.

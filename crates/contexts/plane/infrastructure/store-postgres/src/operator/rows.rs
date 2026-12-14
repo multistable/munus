@@ -5,9 +5,10 @@
 //! which orders keys by their bytes as the embedded store does, so that both stores give one
 //! ledger's records in one order. A field is read and written by its kind's shape: a number and an
 //! amount are a `bigint`, a text and bytes a `bytea`, and a number that may be none a `bigint` that
-//! may be null. Each kind is written by one statement over arrays, a batch of records at a time:
-//! an entry with its content; a refusal's count keeping the larger where the store counts it
-//! already; the store's time moving only forward. The regions a fact covers are built again, for
+//! may be null, and whether a turn is open a `boolean`, read and written as the number 1 or 0.
+//! Each kind is written by one statement over arrays, a batch of records at a time: an entry with
+//! its content; a refusal's count keeping the larger where the store counts it already; the
+//! store's time moving only forward; a task a turn fetched at the next place of its turn's list. The regions a fact covers are built again, for
 //! each space, by the rows `cover` writes, an interval at its fork.
 
 use std::collections::BTreeMap;
@@ -30,9 +31,8 @@ use crate::flight::Parameters;
 const BATCH: usize = 10_000;
 
 /// Returns the statement that reads every record of a kind, in its fields' order and the order
-/// of its key; none for what a step serves, the work under a hold and the holds begun at a region,
-/// which this store does not keep until it builds their reads, so an export of it holds
-/// none, and says that it keeps none (`lacked`); none for what a store does not keep.
+/// of its key; none for the records that say what a store does not keep, since this one keeps
+/// every kind.
 pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Time => "SELECT latest FROM {s}.clock",
@@ -75,27 +75,30 @@ pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
             "SELECT space, follower, generation, revision FROM {s}.cursor
              ORDER BY space, follower"
         }
-        Kind::Served
-        | Kind::Worked
-        | Kind::Begun
-        | Kind::Lacks
-        | Kind::Counted
-        | Kind::Turn
-        | Kind::Fetched => return None,
+        Kind::Served => {
+            "SELECT space, seat, place, word, fact FROM {s}.served ORDER BY space, seat, place"
+        }
+        Kind::Worked => "SELECT space, hold, at FROM {s}.worked ORDER BY space, hold",
+        Kind::Begun => "SELECT space, region, fact FROM {s}.begun ORDER BY space, region, fact",
+        Kind::Counted => {
+            "SELECT space, fact, measure, grouped, once, since FROM {s}.counted
+             ORDER BY space, fact, measure, grouped, once"
+        }
+        Kind::Turn => {
+            "SELECT space, registration, incarnation, name, open::integer::bigint, written
+             FROM {s}.turn ORDER BY space, registration, incarnation, name"
+        }
+        Kind::Fetched => {
+            "SELECT space, registration, incarnation, name, task, revision FROM {s}.turn_fetched
+             ORDER BY space, registration, incarnation, name, place"
+        }
+        Kind::Lacks => return None,
     })
 }
 
-/// Returns the kinds of record this store does not keep, which its export and its backup name.
-pub(super) fn lacked() -> Vec<Kind> {
-    Kind::ALL
-        .into_iter()
-        .filter(|kind| *kind != Kind::Lacks && drained(*kind).is_none())
-        .collect()
-}
-
 /// Returns the statement that writes a batch of records of a kind, each field an array in the
-/// fields' order; none for the regions a fact covers, which `cover` writes, and for what this
-/// store does not keep yet, which an import refuses.
+/// fields' order; none for the regions a fact covers, which `cover` writes, and for the records
+/// that say what a store does not keep, which write nothing.
 const fn filled(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Time => {
@@ -125,17 +128,7 @@ const fn filled(kind: Kind) -> Option<&'static str> {
             "INSERT INTO {s}.fact_party (space, fact, party)
              SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bytea[])"
         }
-        Kind::Seat
-        | Kind::Prefix
-        | Kind::Interval
-        | Kind::Every
-        | Kind::Served
-        | Kind::Worked
-        | Kind::Begun
-        | Kind::Lacks
-        | Kind::Counted
-        | Kind::Turn
-        | Kind::Fetched => return None,
+        Kind::Seat | Kind::Prefix | Kind::Interval | Kind::Every | Kind::Lacks => return None,
         Kind::Appended => {
             "INSERT INTO {s}.appended (space, revision, place, measure, grouped, time, amount)
              SELECT * FROM unnest($1::bytea[], $2::bigint[], $3::bigint[], $4::bytea[],
@@ -158,8 +151,46 @@ const fn filled(kind: Kind) -> Option<&'static str> {
             "INSERT INTO {s}.cursor (space, follower, generation, revision)
              SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bigint[], $4::bigint[])"
         }
+        Kind::Served => {
+            "INSERT INTO {s}.served (space, seat, place, word, fact)
+             SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bigint[], $4::bytea[],
+                 $5::bytea[])"
+        }
+        Kind::Worked => {
+            "INSERT INTO {s}.worked (space, hold, at)
+             SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bigint[])"
+        }
+        Kind::Begun => {
+            "INSERT INTO {s}.begun (space, region, fact)
+             SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bytea[])"
+        }
+        Kind::Counted => {
+            "INSERT INTO {s}.counted (space, fact, measure, grouped, once, since)
+             SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bytea[], $4::bytea[],
+                 $5::bytea[], $6::bigint[])"
+        }
+        Kind::Turn => {
+            "INSERT INTO {s}.turn (space, registration, incarnation, name, open, written)
+             SELECT space, registration, incarnation, name, open <> 0, written
+             FROM unnest($1::bytea[], $2::bytea[], $3::bigint[], $4::bytea[], $5::bigint[],
+                 $6::bytea[]) AS made (space, registration, incarnation, name, open, written)"
+        }
+        Kind::Fetched => FETCHED,
     })
 }
+
+/// Writes the tasks turns fetched, each at the next place of its turn's list, in the order given:
+/// an export holds each turn's tasks in their order, and a batch may begin within a turn's.
+const FETCHED: &str =
+    "INSERT INTO {s}.turn_fetched (space, registration, incarnation, name, task, revision, place)
+    SELECT made.space, made.registration, made.incarnation, made.name, made.task, made.revision,
+        (SELECT count(*) FROM {s}.turn_fetched AS listed WHERE listed.space = made.space
+            AND listed.registration = made.registration
+            AND listed.incarnation = made.incarnation AND listed.name = made.name)
+        + row_number() OVER (PARTITION BY made.space, made.registration, made.incarnation,
+            made.name ORDER BY made.at) - 1
+    FROM unnest($1::bytea[], $2::bytea[], $3::bigint[], $4::bytea[], $5::bytea[], $6::bigint[])
+        WITH ORDINALITY AS made (space, registration, incarnation, name, task, revision, at)";
 
 /// Writes counts of refusals, keeping the larger where the store already counts one: a refusal's
 /// count never goes back, as the plane's counts of ids do not (§9, clause 3).
@@ -273,21 +304,16 @@ impl Filled {
     /// # Errors
     ///
     /// [`Error::Unreadable`] when a record is not of its kind's shape, or an interval's first
-    /// number is after its last; [`Error::NotBuilt`] when the records hold what a step served,
-    /// work under a hold, a hold begun at a region or what a fact counts in, which this store does
-    /// not keep yet;
-    /// [`Error::Incomplete`] when they are of a store that does not keep a kind this one keeps.
+    /// number is after its last; [`Error::Incomplete`] when they are of a store that does not keep
+    /// a kind this one keeps, or hold items served past their seat's head.
     pub(super) fn of(records: &[Record]) -> Result<Self, Error> {
         export::complete(records, |kind| drained(kind).is_some())?;
         let mut made = Self::default();
         for kind in Kind::ALL {
-            let of_kind: Vec<&Record> = records.iter().filter(|each| each.kind == kind).collect();
-            if drained(kind).is_none() {
-                if of_kind.is_empty() || kind == Kind::Lacks {
-                    continue;
-                }
-                return Err(Error::NotBuilt);
+            if kind == Kind::Lacks {
+                continue;
             }
+            let of_kind: Vec<&Record> = records.iter().filter(|each| each.kind == kind).collect();
             let Some(template) = filled(kind) else {
                 for record in of_kind {
                     made.cover(record)?;

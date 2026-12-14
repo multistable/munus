@@ -59,17 +59,19 @@ const READING: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
 /// The era's fence: the table every commit moves the head in, taken before any other.
 const FENCE: &str = "LOCK TABLE {s}.head IN EXCLUSIVE MODE";
 
-/// Every other table a restore or an import writes, `signal` before `fact` as a keep takes them.
+/// Every other table a restore or an import writes, `signal` before `fact` as a keep takes them,
+/// and `turn` before `turn_fetched` as a pull does.
 const LOCKED: &str = "LOCK TABLE {s}.signal, {s}.fact, {s}.entry, {s}.content, {s}.fact_party,
     {s}.cover_seat, {s}.cover_prefix, {s}.cover_interval, {s}.cover_every, {s}.appended,
-    {s}.seat_head, {s}.last_able, {s}.cursor, {s}.refusal, {s}.clock, {s}.era IN EXCLUSIVE MODE";
+    {s}.seat_head, {s}.served, {s}.worked, {s}.begun, {s}.counted, {s}.turn, {s}.turn_fetched,
+    {s}.last_able, {s}.cursor, {s}.refusal, {s}.clock, {s}.era IN EXCLUSIVE MODE";
 
 /// The store's era, and whether any space holds an entry.
 const STANDING: &str = "SELECT era, EXISTS (SELECT 1 FROM {s}.head) FROM {s}.era";
 
 /// The tables a restore empties before it puts back a backup's records: all but the era, the
 /// store's time and the counts of refusals.
-const RESTORED: [&str; 14] = [
+const RESTORED: [&str; 20] = [
     "head",
     "entry",
     "content",
@@ -81,6 +83,12 @@ const RESTORED: [&str; 14] = [
     "cover_every",
     "appended",
     "seat_head",
+    "served",
+    "worked",
+    "begun",
+    "counted",
+    "turn",
+    "turn_fetched",
     "signal",
     "last_able",
     "cursor",
@@ -195,7 +203,7 @@ fn refused(failure: tokio_postgres::Error) -> Error {
 
 impl Postgres {
     /// Returns every record the store holds, kind by kind in the export's order, read in one
-    /// flight of one snapshot that writes nothing, and then what it does not keep.
+    /// flight of one snapshot that writes nothing.
     async fn drained(&self) -> Result<Vec<Record>, Error> {
         let (kinds, texts): (Vec<Kind>, Vec<String>) = Kind::ALL
             .iter()
@@ -220,7 +228,6 @@ impl Postgres {
                 records.push(rows::record(*kind, row)?);
             }
         }
-        records.extend(export::lacking(&rows::lacked()));
         Ok(records)
     }
 

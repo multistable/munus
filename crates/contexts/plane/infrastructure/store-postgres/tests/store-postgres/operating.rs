@@ -17,14 +17,14 @@ use crate::factory::{connected, named, opened, quoted, runtime, url, waiting};
 use crate::fixture::{head, home, name, step};
 
 /// The format of a backup of the store on Postgres, as its bytes state it.
-const BACKUP: Format = Format {
+pub const BACKUP: Format = Format {
     opening: b"munus postgres backup\n",
     number: 1,
 };
 
 /// Bytes kept in memory: a sink that keeps every chunk, and a supply that gives them back whole.
 #[derive(Clone, Debug, Default)]
-struct Bytes(Vec<u8>, bool);
+pub struct Bytes(pub Vec<u8>, pub bool);
 
 impl Sink for Bytes {
     fn write(&mut self, chunk: &[u8]) -> impl Future<Output = Result<(), Error>> + Send {
@@ -42,7 +42,7 @@ impl Supply for Bytes {
 }
 
 /// Returns the bytes given, as a supply.
-fn supply(bytes: &[u8]) -> Bytes {
+pub fn supply(bytes: &[u8]) -> Bytes {
     Bytes(bytes.to_vec(), false)
 }
 
