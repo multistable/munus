@@ -9,10 +9,11 @@
 //! several principals each gave one, a pool's, a wake owed there is not built. A wake owed is
 //! decided as the send is admitted, after every check that may refuse it: deferred by the card
 //! where the card says what runs there may not be woken, or where there is no card; else under
-//! the guard on wakes (`rules::wakes`). The task the send opens keeps what was decided, and a wake granted is owed to
-//! it, whatever becomes of the task: called at the next pass where a door serves its address, else
-//! at the first pass after a door opens over it. The receipt says what was decided. A gated send's wake is decided at its pass, as
-//! a send's is, for the task the pass opens. A send about a fact that opens a task of its own owes
+//! the guard on wakes (`rules::wakes`). The task the send opens keeps what was decided, and a wake
+//! granted is owed to it, whatever becomes of the task: called at the next pass where a door
+//! serves its address, else at the first pass after a door opens over it. The receipt says what
+//! was decided. A gated send's wake is decided at its pass, as a send's is, for the task the pass
+//! opens. A send about a fact that opens a task of its own owes
 //! a wake as any send does. A wake owed by a send to a selection, by a send of several copies, and
 //! by a message that joins a task ([`joins`]), are not built.
 
