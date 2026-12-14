@@ -95,6 +95,8 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus rule review --data data --eligible any --lease none --match prefix --scope key",
         "munus rule agent --data data --owner owner --port 7117 --space dev",
         "munus rule agent --server http://127.0.0.1:7117 --eligible any --scope key",
+        "munus rule runner --data data --eligible runner-1 --lease none --match prefix --scope key",
+        "munus rule review --data data --eligible ana --eligible bo --scope key",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -108,7 +110,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::NoServer, "munus rule agent"),
         (
             Reason::InvalidValue,
-            "munus rule agent --data data --eligible some",
+            "munus rule agent --data data --lease 90",
         ),
         (Reason::InvalidUsage, "munus rule agent desk --data data"),
     ];
@@ -128,9 +130,13 @@ fn parameters() -> Value {
                 "maxLength": ARGUMENT
             },
             "eligible": {
-                "description": "Who may take the role's seats: `any`, every principal. Not stated, the role admits its declarer alone, and others where offered a seat.",
-                "type": "string",
-                "enum": ["any"]
+                "description": "Who may take the role's seats: `any`, every principal; or a principal, the option given once for each, so that those alone may take them, as a runtime that is only rung is named by its own. `any` among principals is `any`. Not stated, the role admits its declarer alone, and others where offered a seat; stated in a later `rule` of the role, it replaces what the role admitted, and ends no hold.",
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": ARGUMENT
+                }
             },
             "lease": {
                 "description": "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release, as a runtime that is only rung registers. Not stated, the role has none either.",
@@ -202,11 +208,23 @@ fn rule(args: &Map<String, Value>, id: Text) -> Act {
     let mut act = Act::new(id, ActName::Rule, MadeAs::Owner);
     act.declared = vec![Value::from(option(args, "role", ""))];
     for name in ["eligible", "lease", "match", "scope"] {
-        if let Some(value) = args.get(name).and_then(Value::as_str) {
-            act.declared.push(json!([name, value]));
+        match args.get(name) {
+            Some(Value::Array(named)) => act.declared.push(json!([name, eligible(named)])),
+            Some(Value::String(value)) => act.declared.push(json!([name, value])),
+            Some(_) | None => {}
         }
     }
     act
+}
+
+/// Returns what a `rule` states as `eligible` of the words `named`: `any` where one of them is
+/// `any`, since it admits every principal, and the list of the principals they name otherwise.
+fn eligible(named: &[Value]) -> Value {
+    if named.iter().any(|name| name == "any") {
+        Value::from("any")
+    } else {
+        Value::Array(named.to_vec())
+    }
 }
 
 /// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.

@@ -251,6 +251,26 @@ class Client:
             declared.append(["incarnation", str(incarnation)])
         return self.act(self._act("take", seat, declared, id))
 
+    def rule(
+        self,
+        role: str,
+        *,
+        eligible: str | list[str] | None = None,
+        lease: str | None = None,
+        match: str | None = None,
+        scope: str | None = None,
+        id: str | None = None,
+    ) -> Receipt:
+        """Declares `role`, made as the space's owner (§3.1, §3.2): who may take its seats,
+        `eligible`, `any` or the list of the principals that alone may; its `lease`, `none`; how a
+        take's seat covers its seats, `match`, `exact` or `prefix`; and its `scope`, `key`; each where
+        given. A later rule of the role replaces what it states of it, and ends no hold."""
+        declared: list[Any] = [role]
+        for name, value in (("eligible", eligible), ("lease", lease), ("match", match), ("scope", scope)):
+            if value is not None:
+                declared.append([name, list(value) if isinstance(value, list) else value])
+        return self.act(self._act("rule", "owner", declared, id))
+
     def attend(self, as_: str, turn: str, *, id: str | None = None) -> Receipt:
         """Ends the turn `turn`, made as `as_` (§4.6)."""
         return self.act(self._act("attend", as_, [turn], id))

@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every call of the client against a live server in development: the acts `send`, `take`,
-`answer`, `refuse`, `release`, `attend` and the take of a seat that registers; the signals `pull`,
-`door` and `card`; and the reads of a task and of a hold, each answered in the wire's shape."""
+`answer`, `refuse`, `release`, `attend`, the take of a seat that registers, and the owner's `rule`;
+the signals `pull`, `door` and `card`; and the reads of a task and of a hold, each answered in the
+wire's shape."""
 
 from __future__ import annotations
 
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import NotBuilt, TurnEnded
+from munus_client.reasons import NotBuilt, NotEligible, TurnEnded
 
 import pytest
 
@@ -144,6 +145,37 @@ def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(ser
     joined = runtime.register(seat, incarnation=1)["opened"][0]["fact"]
 
     assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
+
+
+def test_a_rule_naming_principals_admits_them_alone_and_a_later_rule_replaces_them(server):
+    """A role the owner declares for named principals admits those alone, and a later rule of the
+    role naming others replaces them, ending no hold.
+
+    Scenario: the owner rules a role of its own, keyed, eligible to ana alone; ana registers one
+    of its seats, then bo another; the owner rules the role again, eligible to bo alone; bo
+    registers that seat again, ana another, and ana reads the hold she began.
+
+    Expected behavior:
+    - ana's first take lands, and bo's is refused `not_eligible`, with its words;
+    - after the second rule, bo's take lands, and ana's is refused `not_eligible`;
+    - ana's first hold still reads live.
+    """
+    role = f"desk{uuid.uuid4().hex[:8]}"
+    ana_name, bo_name = f"ana-{uuid.uuid4().hex[:8]}", f"bo-{uuid.uuid4().hex[:8]}"
+    owner, ana, bo = server.client("owner"), server.client(ana_name), server.client(bo_name)
+
+    owner.rule(role, eligible=[ana_name], scope="key")
+    held = ana.register(f"{role}/a")["opened"][0]["fact"]
+    with pytest.raises(NotEligible) as before:
+        bo.register(f"{role}/b")
+    owner.rule(role, eligible=[bo_name])
+    bo.register(f"{role}/b")
+    with pytest.raises(NotEligible):
+        ana.register(f"{role}/c")
+    seen = ana.read_hold(f"{role}/a", held)["hold"]
+
+    assert before.value.message == "The role does not admit the principal that would take its seat."
+    assert seen["live"] is True, seen
 
 
 def test_a_registration_s_door_and_card_are_kept(server):

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A runtime's registration of a prefix through the leaves: the owner's `rule` of a role whose
-//! seats match by prefix and whose holds have no lease, a replica's start that presents the live
+//! seats match by prefix and whose holds have no lease, open to any principal or to those it
+//! names, a replica's start that presents the live
 //! incarnation, and a read of the hold that tells it; and a start refused `superseded`, which
 //! offers the replaced runtime no way back.
 
@@ -96,6 +97,48 @@ fn a_rule_declares_a_role_matched_by_prefix_whose_holds_have_no_lease() -> Resul
                 ["scope", "key"]
             ])
         )
+    );
+    Ok(())
+}
+
+/// `--eligible` is given once for each principal a role admits, and the rule states their list in
+/// the line's order; `any` among them states `any`.
+///
+/// Scenario: in a place, three lines of `munus rule review --data data`: with `--eligible cases`;
+/// with `--eligible ana --eligible=bo`; and with `--eligible ana --eligible any` (§3.2).
+///
+/// Expected behavior:
+/// - each prints its receipt;
+/// - the plane is given three rules, declaring `review` then `["eligible",["cases"]]`,
+///   `["eligible",["ana","bo"]]` and `["eligible","any"]`.
+#[test]
+fn a_rule_names_each_principal_its_role_admits_in_the_line_s_order() -> Result<(), Failed> {
+    let place = Place::new("named-rule")?;
+    let tree = place.tree(&[])?;
+    let rule = ["rule", "review", "--data", "data"];
+    let lines: [&[&str]; 3] = [
+        &["--eligible", "cases"],
+        &["--eligible", "ana", "--eligible=bo"],
+        &["--eligible", "ana", "--eligible", "any"],
+    ];
+
+    let printed = (lines.iter())
+        .map(|named| answered(&tree, &[&rule[..], named].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    for line in &printed {
+        assert_eq!(line["ok"], true, "{line}");
+    }
+    let declared: Vec<Value> = (given(&place)?.iter())
+        .map(|act| act["declared"].clone())
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            json!(["review", ["eligible", ["cases"]]]),
+            json!(["review", ["eligible", ["ana", "bo"]]]),
+            json!(["review", ["eligible", "any"]]),
+        ]
     );
     Ok(())
 }

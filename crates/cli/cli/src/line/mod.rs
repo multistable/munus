@@ -5,7 +5,8 @@
 //! A word that starts with `-` and is longer than it is a flag, wherever it
 //! stands, so a flag written before its command is read as the command's;
 //! `--` ends the flags, and every word after it is a positional one. An
-//! option takes its value as `--name value` or `--name=value`. The path is the
+//! option takes its value as `--name value` or `--name=value`, once; an option
+//! whose argument is a list, once for each of its values. The path is the
 //! longest run of the line's first positional words that is a leaf's path. A
 //! line with no such words asks for the tree, as `describe` does, and
 //! `<path> --help` is read as `describe <path>`. A line of more than
@@ -20,7 +21,7 @@
 mod options;
 mod refused;
 
-use options::{Broken, Takes, check, declared, spelt, typed, widest};
+use options::{Broken, Takes, check, declared, listed, spelt, typed, widest};
 pub(crate) use refused::help;
 use refused::{misread, unknown_command, unknown_option};
 use serde_json::{Map, Value};
@@ -253,9 +254,10 @@ fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
 type Split<'w> = (Vec<&'w str>, Map<String, Value>, bool);
 
 /// Returns the words of `words` after the `taken` words of `command`'s path,
-/// with the options that the leaf declares read into their arguments, or the
-/// refusal of a flag it does not take, of an option given twice or without
-/// its value, of a flag given a value, or of a value not of its type.
+/// with the options that the leaf declares read into their arguments, a list's
+/// values in the line's order, or the refusal of a flag it does not take, of an
+/// option but a list's given twice, of one given without its value, of a flag
+/// given a value, or of a value not of its type.
 fn split<'t, 'w>(
     command: &'t Command,
     words: &[&'w str],
@@ -291,7 +293,8 @@ fn split<'t, 'w>(
         let Some(option) = options.iter().find(|option| option.flag == name) else {
             return unknown_option(Some(command), word).map(Err);
         };
-        if args.contains_key(&option.property) {
+        let listed = listed(leaf, &option.property);
+        if args.contains_key(&option.property) && !listed {
             return usage().map(Err);
         }
         let value = match (option.takes, inline) {
@@ -315,7 +318,15 @@ fn split<'t, 'w>(
                 }
             }
         };
-        args.insert(option.property.clone(), value);
+        match args.get_mut(&option.property) {
+            Some(Value::Array(values)) => values.push(value),
+            Some(_) | None if listed => {
+                args.insert(option.property.clone(), Value::Array(vec![value]));
+            }
+            Some(_) | None => {
+                args.insert(option.property.clone(), value);
+            }
+        }
     }
     Ok(Ok((rest, args, help)))
 }

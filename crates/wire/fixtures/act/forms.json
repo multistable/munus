@@ -1,11 +1,12 @@
 [
   {
     "act": "rule",
-    "form": "the role it declares, then `eligible`, which is `any`, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
+    "form": "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
     "valid": [
       "{\"id\":\"r1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
       "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}",
-      "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
+      "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}",
+      "{\"id\":\"r8\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[\"pf:runner-1\"]],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
     ],
     "invalid": [
       {
@@ -23,6 +24,14 @@
       {
         "example": "{\"id\":\"r7\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"match\",\"interval\"]]}",
         "because": "The plane reads a `match` of `exact` or `prefix`."
+      },
+      {
+        "example": "{\"id\":\"r9\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[]]]}",
+        "because": "A list of the principals the role admits names one at least."
+      },
+      {
+        "example": "{\"id\":\"r10\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",\"pf:runner-1\"]]}",
+        "because": "A principal is named in a list, as `[\"pf:runner-1\"]`: the one text the plane reads is `any`."
       }
     ]
   },

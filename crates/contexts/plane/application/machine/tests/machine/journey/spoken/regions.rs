@@ -2,8 +2,8 @@
 //! A registration of a prefix over the wire (§3.1; §3.3; §3.4): a role whose seats match by
 //! prefix and whose holds have no lease, a runtime's one registration covering every key under
 //! its seat, its door ringing a task at any of them, before it opened and after; a replica that
-//! presents the live incarnation, which it reads from its registration, joining it; and a new
-//! start fencing the former.
+//! presents the live incarnation, which it reads from its registration, joining it; a new start
+//! fencing the former; and a role that admits the principals it names alone (§3.2).
 
 use kernel::seats::door::Replying;
 use kernel::shape::hand::Reply;
@@ -20,6 +20,24 @@ const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["review",
 
 /// The owner's rule of `agent`: any principal eligible, a key's.
 const AGENT: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
+
+/// The pairs of the rule of `review` after its eligibility: no lease, matched by prefix, a key's.
+const PREFIX: &str = r#",["lease","none"],["match","prefix"],["scope","key"]"#;
+
+/// The owner's rule of `review` under the id `id`, eligible to the principals `named`, a list in
+/// the wire's form, then the pairs `rest`.
+fn ruled(id: &str, named: &str, rest: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","act":"rule","as":"owner","declared":["review",["eligible",{named}]{rest}]}}"#
+    )
+}
+
+/// A take of `review/<key>` as that seat, under the id `id`.
+fn taken(id: &str, key: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","act":"take","as":{{"seat":"review/{key}"}},"declared":["review/{key}"]}}"#
+    )
+}
 
 /// Ana's registration of `agent/ana`.
 const ANA: &str = r#"{"id":"a1","act":"take","as":{"seat":"agent/ana"},"declared":["agent/ana"]}"#;
@@ -225,6 +243,73 @@ fn a_release_of_a_registration_of_a_prefix_is_not_built() {
         ))
     );
     assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+}
+
+/// A role whose rule names its runtime's principal admits that runtime alone: its registration
+/// lands, and another principal's take of a seat of the role is refused.
+///
+/// Scenario: in a space with the journey's lines, the owner rules `review` eligible to bo and the
+/// runtime, in that order, its seats matched by prefix, no lease; the runtime takes
+/// `review/cases`; ana takes `review/desk` (§3.2, `eligible` naming principals; §3.1).
+///
+/// Expected behavior:
+/// - the runtime's take opens a hold, which it reads live;
+/// - ana's take is refused `not_eligible`, the wire's reason with its words, by no guard;
+/// - the ledger holds the rule and the runtime's take, and nothing else.
+#[test]
+fn a_role_that_names_its_runtime_s_principal_admits_that_runtime_alone() {
+    let world = World::new("regions-named", lines());
+    opened_or_ruled(&world, "owner", &ruled("o1", r#"["bo","runtime"]"#, PREFIX));
+
+    let hold = opened(&world, "runtime", &taken("r1", "cases"));
+    let other = spoken(&world, "ana", &taken("a1", "desk"));
+
+    assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+    assert_eq!(
+        other,
+        Ok(Acted::Refused {
+            refusal: wire::Refusal::not_eligible(),
+            rule: None
+        })
+    );
+    assert_eq!(world.ledger().len(), 2);
+}
+
+/// A later rule of a role that states `eligible` again replaces whom the role admits, and ends no
+/// hold already taken.
+///
+/// Scenario: in the space above, whose `review` admits any principal, the owner rules `review`
+/// eligible to the runtime alone; ana's take of `review/desk` and the runtime's of `review/cases`
+/// follow; then the owner rules `review` again, stating its eligibility alone, to ana; the
+/// runtime takes `review/more`, and ana `review/desk` (§3.2, a change to a role revokes nobody).
+///
+/// Expected behavior:
+/// - under the first list, ana's take is refused `not_eligible` and the runtime's lands;
+/// - under the second, the runtime's take is refused `not_eligible` and ana's lands;
+/// - the runtime's hold of `review/cases` still reads live, a prefix: the rule's other fields
+///   were kept.
+#[test]
+fn a_later_rule_that_names_others_replaces_the_list_and_ends_no_hold() {
+    let world = declared("regions-renamed");
+    let refused = Ok(Acted::Refused {
+        refusal: wire::Refusal::not_eligible(),
+        rule: None,
+    });
+    opened_or_ruled(&world, "owner", &ruled("o3", r#"["runtime"]"#, PREFIX));
+
+    let first = spoken(&world, "ana", &taken("a2", "desk"));
+    let hold = opened(&world, "runtime", &taken("r1", "cases"));
+    opened_or_ruled(&world, "owner", &ruled("o4", r#"["ana"]"#, ""));
+    let runtime = spoken(&world, "runtime", &taken("r2", "more"));
+    let ana = spoken(&world, "ana", &taken("a3", "desk"));
+
+    assert_eq!((first, runtime), (refused.clone(), refused));
+    assert!(matches!(ana, Ok(Acted::Receipt(_))), "{ana:?}");
+    let read = seen(&world, &hold);
+    assert!(
+        matches!(&read, Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live && seen_hold.prefix),
+        "{read:?}"
+    );
 }
 
 /// A hold read by a principal that does not hold it answers as a hold no id names does: nothing,

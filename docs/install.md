@@ -56,6 +56,14 @@ munus rule review --data <dir> --eligible any --lease none --match prefix --scop
 munus register --data <dir> --key cases --role review
 ```
 
+`--eligible any` lets any principal take a seat of the role, a registration of a prefix among them. The safer form names the runtime's principal instead, so that its registration alone may take the role's seats. At a development server a registration's principal is its key, `cases` here; at a served munus, its credential's:
+
+```sh
+munus rule review --data <dir> --eligible cases --lease none --match prefix --scope key
+```
+
+`--eligible` is given once for each principal the role admits, and a later `munus rule` of the role that states it replaces the list, ending no hold already taken.
+
 The registration of `review/cases` covers every seat under it, `review/cases/case-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key cases --role review --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
 
 ## Ask the program

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every leaf that exists, run as the built program against a running `munus serve --data`: a
 //! session's start in an empty charter, which declares its role; the owner's `rule`, a fleet's
-//! setup, and the charter's refusals of a start and of a rule (`not_eligible`, `undeclared`,
-//! `no_power`); a send from one session to another, its take, its answer, its refusal, its release
+//! setup, among them a role open to the principals it names alone, and the charter's refusals of a
+//! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to another, its take, its answer, its refusal, its release
 //! and its cancel; and `again`, which sends a kept act byte for byte. Each leaf runs as a process of its own, with a state directory
 //! of the test's own and the key each session is kept at, as an agent runs it.
 
@@ -305,6 +305,73 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     assert_eq!(first["ok"], true, "{first}");
     assert_eq!(second["error"]["reason"], "not_eligible", "{second}");
     assert_eq!(second["fix"], wire::Reason::NotEligible.fix(), "{second}");
+}
+
+/// A role the owner rules for a named principal, as a fleet's runtime that is only rung, admits it
+/// alone, and a later rule of the role naming another replaces it.
+///
+/// Scenario: a running munus; `munus rule review --data data --port <its port> --eligible cases
+/// --lease none --match prefix --scope key`; `munus register --role review` as `cases`, then as
+/// `desk`; then `munus rule review` naming `desk` alone, and the start as `desk` again.
+///
+/// Expected behavior:
+/// - each rule prints its receipt, and `cases`'s start takes `review/cases`;
+/// - `desk`'s first start is refused `not_eligible`, the wire's reason with its message and fix;
+/// - `desk`'s second start takes `review/desk`.
+#[test]
+fn a_role_ruled_for_a_named_principal_admits_it_alone() {
+    let place = Place::made("named");
+    let (_running, port) = served(&place);
+    let port = port.to_string();
+    let rule = |named: &str| {
+        let words = [
+            "rule",
+            "review",
+            "--data",
+            "data",
+            "--port",
+            &port,
+            "--eligible",
+            named,
+            "--lease",
+            "none",
+            "--match",
+            "prefix",
+            "--scope",
+            "key",
+        ];
+        leaf(&place, "setup", &words)
+    };
+    let start = |key: &str| {
+        let words = [
+            "register", "--data", "data", "--port", &port, "--role", "review",
+        ];
+        leaf(&place, key, &words)
+    };
+
+    let ruled = rule("cases");
+    let runtime = start("cases");
+    let refused = start("desk");
+    let renamed = rule("desk");
+    let admitted = start("desk");
+
+    assert_eq!((&ruled["ok"], &renamed["ok"]), (&json!(true), &json!(true)));
+    assert_eq!(
+        runtime["result"]["register"]["seat"], "review/cases",
+        "{runtime}"
+    );
+    assert_eq!(refused["error"]["reason"], "not_eligible", "{refused}");
+    assert_eq!(
+        (&refused["error"]["message"], &refused["fix"]),
+        (
+            &json!(wire::Reason::NotEligible.message()),
+            &json!(wire::Reason::NotEligible.fix())
+        )
+    );
+    assert_eq!(
+        admitted["result"]["register"]["seat"], "review/desk",
+        "{admitted}"
+    );
 }
 
 /// A `rule` made as `owner` by another principal than the space's owner is refused, its act kept

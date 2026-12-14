@@ -10,7 +10,9 @@
 //! other property is a positional argument, written `<name>`. Each argument
 //! is checked against what its property declares of these: `type` (`string`,
 //! `integer`, `boolean`), `enum`, `minLength`, `maxLength`, `minimum`,
-//! `maximum`; and every name in `required` must be given.
+//! `maximum`; and every name in `required` must be given. An option whose
+//! property is of the type `array` is given once for each of its values, each
+//! checked against the property's `items`; any other is given once.
 
 use serde_json::{Map, Value};
 use wire::Leaf;
@@ -97,13 +99,37 @@ fn schema<'l>(leaf: &'l Leaf, property: &str) -> Option<&'l Map<String, Value>> 
         .and_then(Value::as_object)
 }
 
-/// Returns `given`, a value as the line wrote it, as the argument that `property` declares.
+/// Returns whether `property` of `leaf` is a list, whose option is given once for each value.
+pub(super) fn listed(leaf: &Leaf, property: &str) -> bool {
+    kind(schema(leaf, property)) == Some("array")
+}
+
+/// Returns the type that `declared` names, where it names one.
+fn kind(declared: Option<&Map<String, Value>>) -> Option<&str> {
+    declared
+        .and_then(|schema| schema.get("type"))
+        .and_then(Value::as_str)
+}
+
+/// Returns what each value of a property declared `declared` meets: its `items` where it is a
+/// list, and its own declaration otherwise.
+fn each(declared: Option<&Map<String, Value>>) -> Option<&Map<String, Value>> {
+    match kind(declared) {
+        Some("array") => declared
+            .and_then(|schema| schema.get("items"))
+            .and_then(Value::as_object),
+        _ => declared,
+    }
+}
+
+/// Returns `given`, a value as the line wrote it, as the argument that `property` declares, or as
+/// one of its values where it is a list.
 ///
 /// # Errors
 ///
 /// The sentence of what the property takes, when `given` is not of its type.
 pub(super) fn typed(leaf: &Leaf, property: &str, given: &str) -> Result<Value, String> {
-    let declared = schema(leaf, property);
+    let declared = each(schema(leaf, property));
     match declared
         .and_then(|schema| schema.get("type"))
         .and_then(Value::as_str)
@@ -148,6 +174,10 @@ fn meets(declared: Option<&Map<String, Value>>, value: &Value) -> bool {
     let Some(declared) = declared else {
         return true;
     };
+    if let (Some("array"), Value::Array(values)) = (kind(Some(declared)), value) {
+        let items = each(Some(declared));
+        return values.iter().all(|value| meets(items, value));
+    }
     let number = |key: &str| declared.get(key).and_then(Value::as_i64);
     let size = |key: &str| declared.get(key).and_then(Value::as_u64);
     let in_enum = declared
@@ -165,7 +195,7 @@ fn meets(declared: Option<&Map<String, Value>>, value: &Value) -> bool {
                 && number("maximum").is_none_or(|most| given <= most)
         }),
         (Some("boolean"), Value::Bool(_)) => true,
-        (Some("string" | "integer" | "boolean"), _) => false,
+        (Some("string" | "integer" | "boolean" | "array"), _) => false,
         (Some(_) | None, _) => true,
     };
     in_enum && typed
@@ -173,6 +203,12 @@ fn meets(declared: Option<&Map<String, Value>>, value: &Value) -> bool {
 
 /// Returns the sentence of what `declared` takes, from its type, its range, its length or its members.
 fn expected(declared: Option<&Map<String, Value>>) -> String {
+    if kind(declared) == Some("array") {
+        return format!(
+            "{}, the option given once for each",
+            expected(each(declared))
+        );
+    }
     let get = |key: &str| declared.and_then(|schema| schema.get(key));
     if let Some(members) = get("enum").and_then(Value::as_array) {
         let names: Vec<String> = members
@@ -204,7 +240,7 @@ mod tests {
     use serde_json::{Map, Value, json};
     use wire::{Effect, Leaf, Path, Text};
 
-    use super::{Broken, Declared, Takes, check, declared, spelt, typed};
+    use super::{Broken, Declared, Takes, check, declared, listed, spelt, typed};
 
     /// Returns a leaf of `template`, whose `parameters` are `parameters`.
     fn leaf(template: &str, parameters: Value) -> Leaf {
@@ -330,5 +366,42 @@ mod tests {
         assert_eq!(check(&pick, &args(json!({ "key": "word" }))), None);
         let taken = Broken::Value("key".to_owned(), "one of `leaf`, `word`".to_owned());
         assert_eq!(check(&pick, &args(json!({ "key": "code" }))), Some(taken));
+    }
+
+    /// An option whose property is a list is given once for each value, each typed and checked
+    /// against the list's `items`.
+    ///
+    /// Scenario: a leaf of the template `munus copy <what> [--to <to>]`, whose `parameters`
+    /// declare `to` a list of texts of 1 to 3 characters and `what` a text; values given for
+    /// `to` as the line writes them, and lists of them.
+    ///
+    /// Expected behavior:
+    /// - `to` is a list, and `what` is not;
+    /// - `ana` for `to` is read as the text `ana`, a value of the list;
+    /// - `to` `["ana","bo"]` breaks nothing;
+    /// - `to` `["ana","dora"]` breaks `to`, which takes `a text of 1 to 3 characters, the option
+    ///   given once for each`, and so does `to` given as a text, not a list.
+    #[test]
+    fn a_list_s_option_is_given_once_for_each_value_each_checked_against_its_items() {
+        let copy = leaf(
+            "munus copy <what> [--to <to>]",
+            json!({ "type": "object", "properties": {
+                "what": { "type": "string" },
+                "to": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 3 } }
+            } }),
+        );
+        let broken = Some(Broken::Value(
+            "to".to_owned(),
+            "a text of 1 to 3 characters, the option given once for each".to_owned(),
+        ));
+
+        assert_eq!((listed(&copy, "to"), listed(&copy, "what")), (true, false));
+        assert_eq!(typed(&copy, "to", "ana"), Ok(json!("ana")));
+        assert_eq!(check(&copy, &args(json!({ "to": ["ana", "bo"] }))), None);
+        assert_eq!(
+            check(&copy, &args(json!({ "to": ["ana", "dora"] }))),
+            broken
+        );
+        assert_eq!(check(&copy, &args(json!({ "to": "ana" }))), broken);
     }
 }
