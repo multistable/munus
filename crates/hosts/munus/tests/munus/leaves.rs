@@ -411,10 +411,11 @@ fn a_rule_by_another_than_the_owner_is_refused() {
     }
 }
 
-/// The words of the owner's command that a refusal's fix names, as the registry writes it, with
-/// `<role>` as `role`, `<data>` as the test's `data`, and the running munus's `port` after them,
-/// since the test's server is not at the default port.
-fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
+/// The words of the first owner's command that a refusal's fix names, as the registry writes it,
+/// with `<role>` as `role`, `<principal>` as the refused start's `key`, `<data>` as the test's
+/// `data`, and the running munus's `port` after them, since the test's server is not at the
+/// default port.
+fn fix_s_command(refusal: &Value, (role, key): (&str, &str), port: &str) -> Vec<String> {
     let fix = refusal["fix"].as_str().unwrap();
     let line = (fix.split('`').skip(1).step_by(2))
         .find(|quoted| quoted.starts_with("munus rule "))
@@ -422,6 +423,7 @@ fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
     let mut words: Vec<String> = (line.split_whitespace().skip(1))
         .map(|word| match word {
             "<role>" => role.to_owned(),
+            "<principal>" => key.to_owned(),
             "<data>" => "data".to_owned(),
             other => other.to_owned(),
         })
@@ -435,8 +437,9 @@ fn fix_s_command(refusal: &Value, role: &str, port: &str) -> Vec<String> {
 ///
 /// Scenario: a running munus whose charter is empty; `ana` starts a session, which declares `agent`
 /// for her alone; `bo`'s start is refused `not_eligible`, and `cy`'s at `--role desk`
-/// `undeclared`. Each refusal's fix names the owner's `munus rule` line: run with `<role>` filled
-/// (`agent`, then `desk`), `<data>` as `data` and the running munus's port; then each start again.
+/// `undeclared`. Each refusal's fix names the owner's `munus rule` line, the first it quotes: run
+/// with `<role>` filled (`agent`, then `desk`), `<principal>` as the refused start's key (`bo`, in
+/// `not_eligible`'s), `<data>` as `data` and the running munus's port; then each start again.
 ///
 /// Expected behavior:
 /// - `bo`'s first start is refused `not_eligible` and `cy`'s `undeclared`;
@@ -462,7 +465,7 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     ] {
         let refused = start(key, role);
         assert_eq!(refused["error"]["reason"], reason, "{refused}");
-        let command = fix_s_command(&refused, role, &port);
+        let command = fix_s_command(&refused, (role, key), &port);
         let words: Vec<&str> = command.iter().map(String::as_str).collect();
         let ruled = leaf(&place, "setup", &words);
         let admitted = start(key, role);

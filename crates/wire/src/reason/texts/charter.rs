@@ -9,7 +9,7 @@
 pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
 
 /// What to do about `not_eligible`.
-pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus that the role does not admit this principal; the space's owner opens it with `munus rule <role> --data <data> --eligible any --scope key`.";
+pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the space's owner names this principal in the role's `eligible` list, beside the others, `munus rule <role> --data <data> --eligible <principal> --scope key`, or states `any`, opening the role.";
 
 /// The message of `undeclared`.
 pub(super) const UNDECLARED_MESSAGE: &str =
@@ -51,9 +51,12 @@ mod tests {
     /// Expected behavior:
     /// - each begins `Give the act up, and tell the person who runs munus`;
     /// - each quotes `munus rule` only as what the space's owner does, after the person is told;
-    /// - `not_eligible`'s and `undeclared`'s quote the whole line that admits a fleet's starts,
-    ///   `munus rule <role> --data <data> --eligible any --scope key`: a role whose seats are not
-    ///   keyed still refuses a start, and a line with no `--data` is refused `missing_option`;
+    /// - `undeclared`'s quotes the whole line that admits a fleet's starts, `munus rule <role>
+    ///   --data <data> --eligible any --scope key`: a role whose seats are not keyed still refuses
+    ///   a start, and a line with no `--data` is refused `missing_option`;
+    /// - `not_eligible`'s quotes the whole line that names the principal in the role's list,
+    ///   `munus rule <role> --data <data> --eligible <principal> --scope key`, and states `any`
+    ///   only after it, never quoting `--eligible any`;
     /// - `undeclared`'s says never to act again under a name that `nearest` lists.
     #[test]
     fn each_charter_reason_s_fix_gives_the_act_up_and_tells_the_person() {
@@ -70,15 +73,22 @@ mod tests {
                 "{reason:?}: {fix}"
             );
         }
-        for reason in [Reason::NotEligible, Reason::Undeclared] {
-            assert!(
-                reason
-                    .fix()
-                    .contains("`munus rule <role> --data <data> --eligible any --scope key`"),
-                "{reason:?}: {}",
-                reason.fix()
-            );
-        }
+        assert!(
+            Reason::Undeclared
+                .fix()
+                .contains("`munus rule <role> --data <data> --eligible any --scope key`"),
+            "{}",
+            Reason::Undeclared.fix()
+        );
+        let fix = Reason::NotEligible.fix();
+        let named =
+            fix.find("`munus rule <role> --data <data> --eligible <principal> --scope key`");
+        let opened = fix.find("states `any`");
+        assert!(
+            matches!((named, opened), (Some(named), Some(opened)) if named < opened),
+            "{fix}"
+        );
+        assert!(!fix.contains("--eligible any"), "{fix}");
         assert!(
             Reason::Undeclared
                 .fix()
