@@ -102,13 +102,15 @@ def test_each_check_refuses_what_it_is_for_in_a_bell_munus_rang(held):
     """Each of the door's checks refuses a bell munus rang, changed in what that check is for.
 
     Scenario: a bell is rung at a door that takes it; then the door's checks read it again, as it
-    came and changed: its body altered; its digest left out; a check that wants a token; a body of
-    another shape with its own digest; and the door's clock at and past `counts_until`.
+    came and changed: its body altered; its digest left out; a check that wants a token; an
+    `authorization` that is not a bearer token, or bears none, to a check that lets no token in; a
+    body of another shape with its own digest; and the door's clock at and past `counts_until`.
 
     Expected behavior:
     - as it came, and at `counts_until`, it passes, the bell's fields read back;
     - altered, and with no digest, `BellAltered`;
     - to the check that wants a token, `BellUnsigned`, whose status is 401;
+    - with an `authorization` that bears no token, `BellUnsigned` though the check lets none in;
     - of another shape, `BellMalformed`;
     - past `counts_until`, `BellStale`, whose status is 409.
     """
@@ -138,6 +140,9 @@ def test_each_check_refuses_what_it_is_for_in_a_bell_munus_rang(held):
         at(moment).bell(undigested, body)
     with pytest.raises(BellUnsigned) as unsigned:
         at(moment, lambda token: token == "the-plane").bell(headers, body)
+    for authorization in ("Basic " + "x" * 8, "Bearer "):
+        with pytest.raises(BellUnsigned):
+            at(moment).bell({**headers, "authorization": authorization}, body)
     with pytest.raises(BellMalformed):
         at(moment).bell(signed, other)
     with pytest.raises(BellStale) as stale:

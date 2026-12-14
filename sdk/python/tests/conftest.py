@@ -68,9 +68,13 @@ class Server:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        assert self.process.stdout is not None
-        ready = json.loads(self.process.stdout.readline())
-        assert ready["event"] == "server.ready", ready
+        try:
+            assert self.process.stdout is not None
+            ready = json.loads(self.process.stdout.readline())
+            assert ready["event"] == "server.ready", ready
+        except BaseException:
+            self.stop()
+            raise
         self.api: str = ready["api"]
         self.token: str = ready["token"]
 
@@ -117,11 +121,15 @@ def munus() -> Path:
 
 def started(munus: Path, *, held: bool) -> Server:
     """A server, its clock held where `held` says, where the owner has declared `agent` and
-    `review`."""
+    `review`; stopped where declaring them fails, so that no server outlives its setup."""
     running = Server(munus, held=held)
-    owner = running.client("owner")
-    for rule in RULES:
-        owner.act(rule)
+    try:
+        owner = running.client("owner")
+        for rule in RULES:
+            owner.act(rule)
+    except BaseException:
+        running.stop()
+        raise
     return running
 
 

@@ -1,22 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A runtime's turn at a seat (§4.6), and the duty it ends with.
+"""A runtime's turn at a seat (§4.6), and how it ends: an `attend` ends only what its caller saw.
 
-A turn is opened by its first pull, which fetches tasks the runtime holds into it and shows their
-messages, and is ended by `attend`, naming it. Inside it the runtime answers, refuses or gives back
-what it was shown, and may take a task again; `Turn` makes each act as the turn's seat.
+A turn is opened by its first pull, which fetches tasks the runtime holds into it, and is ended by
+`attend`, naming it, which completes each task the turn fetched that the cursor shows was shown
+and that nothing else ended. Inside it the runtime answers, refuses or gives back what it was
+shown, and may take a task again; `Turn` makes each act as the turn's seat.
+
+**What counts as shown.** A task counts as shown once a pull of the turn has returned it to the
+caller, and only then: what `Turn.pull` answers, and what `Turn.end` hands back. The duty's own
+pulls show nothing.
 
 **The duty before `attend`.** An `attend` may end any task its turn fetched, and the plane cannot
-know which answers reached the runtime. So where a pull of the turn went unanswered, or the
-runtime took again a task the turn had fetched, a take whose answer was lost counting as held, the
-turn pulls again before it attends, naming each such task it has not seen end or given back. A pull
-refused `not_held` is made again a task at a time, each refused one given up. The duty is met once
-such a pull is answered or nothing named is still held; and where a pull is refused `turn_ended`,
-the turn has ended and no `attend` is made.
+know which answers reached the runtime. So where a pull of the turn went unanswered, which may have
+fetched what it named, or the runtime took again a task the turn had fetched, a take whose answer
+was lost counting as held, the turn pulls again before it attends, naming each such task it has not
+seen end or given back. A pull refused, `not_held` or otherwise, fetched nothing, and owes nothing.
+A duty's pull refused `not_held` is made again a task at a time, each refused one given up; the
+duty is met once each is answered or given up, and once the turn has ended.
 
-**Leaving the turn.** A turn whose body returns meets the duty and attends. One whose body raises
-neither pulls nor attends: the turn ends unfinished at its line, so that a task its runtime cannot
-get through is counted towards being set aside, and never completed for an attention it did not
-get.
+**The end** (`Turn.end`): it meets the duty; where the duty's pulls list a task the turn holds that
+its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
+shown, for the caller to handle before it ends the turn again. Otherwise it reports the cursor
+through the last task shown, where one was, so that the `attend` ends nothing unseen, then attends.
+A turn past its line, an hour from its first pull, is told to the caller as `TurnEnded`, whether
+the duty found work or not.
+
+**As a context**, a turn whose body returns ends, raising `UnseenTasks` where tasks are handed
+back, the turn still open; one whose body raises neither pulls nor attends, and ends unfinished at
+its line, so that a task its runtime cannot get through is counted towards being set aside, never
+completed for an attention it did not get.
 """
 
 from __future__ import annotations
@@ -25,29 +37,31 @@ import uuid
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
-from .errors import Unreachable, Unsure
+from .errors import UnseenTasks, Unreachable, Unsure
 from .reasons import NotHeld, TurnEnded
 from .wire.receipt import Receipt
-from .wire.signalled import PullKept
+from .wire.signalled import PullKept, Shown
 
 if TYPE_CHECKING:
     from .client import Client
 
 
 class Turn:
-    """A turn named `name` at `seat`, made by `client`: a context, attended as it closes."""
+    """A turn named `name` at `seat`, made by `client`: ended by `end`, or as its context closes."""
 
     def __init__(self, client: Client, seat: str, name: str | None = None) -> None:
         self.client = client
         self.seat = seat
         self.name = name if name is not None else "t-" + uuid.uuid4().hex
-        #: Each task a pull of the turn named, answered or not, in the order first named.
-        self.named: list[str] = []
-        #: Each task the duty names again before `attend`.
+        #: Each task the turn may have fetched: named by a pull answered, or come to no answer.
+        self.fetched: list[str] = []
+        #: Each task the duty names again before `attend`, in the order first owed.
         self.owed: list[str] = []
+        #: Each task shown to the caller, by a pull's answer or by `end`, in the order shown.
+        self.shown: list[str] = []
         #: Each task the turn saw end, or gave back, by its own act.
         self.left: set[str] = set()
-        #: Whether the turn has ended, by `attend` or as a pull refused `turn_ended` told.
+        #: Whether the turn has ended, by `attend` or at its line.
         self.ended = False
 
     def __enter__(self) -> Turn:
@@ -59,21 +73,25 @@ class Turn:
         error: BaseException | None,
         trace: TracebackType | None,
     ) -> None:
-        if kind is None and not self.ended and self.settled():
-            self.client.attend(self.seat, self.name)
-            self.ended = True
+        if kind is None:
+            unseen = self.end()
+            if unseen:
+                raise UnseenTasks(self, unseen)
 
     def pull(self, tasks: list[str]) -> PullKept:
-        """Fetches `tasks`, held at the turn's seat, into the turn, and answers what it showed. A
-        pull that comes to no answer is owed again before the turn attends."""
-        for task in tasks:
-            if task not in self.named:
-                self.named.append(task)
+        """Fetches `tasks`, held at the turn's seat, into the turn, and answers what it shows the
+        caller. A pull that comes to no answer may have fetched them, and is owed again before the
+        turn attends; a refused one fetched nothing."""
         try:
-            return self.client.pull(self.seat, self.name, tasks)
+            kept = self.client.pull(self.seat, self.name, tasks)
         except Unreachable:
-            self.owe(tasks)
+            joined(self.fetched, tasks)
+            joined(self.owed, tasks)
             raise
+        joined(self.fetched, tasks)
+        self.owed = [task for task in self.owed if task not in tasks]
+        joined(self.shown, [shown["task"] for shown in kept["shown"]])
+        return kept
 
     def answer(self, task: str, content: Any) -> Receipt:
         """Answers `task` with `content`, which completes it."""
@@ -88,50 +106,79 @@ class Turn:
         return self.leaving(task, self.client.release(self.seat, task=task))
 
     def take(self, task: str) -> Receipt:
-        """Takes `task` into custody, again where the turn fetched it before: then it is owed to
-        the pull before `attend`, and so it is where the take's answer was lost."""
-        again = task in self.named
+        """Takes `task` into custody, again where the turn may have fetched it: then it is owed to
+        the duty before `attend`, and so it is where the take's answer was lost."""
         try:
             receipt = self.client.take(self.seat, task)
         except Unsure:
-            if again:
-                self.owe([task])
+            self.holding(task)
             raise
-        self.left.discard(task)
-        if again:
-            self.owe([task])
+        self.holding(task)
         return receipt
+
+    def holding(self, task: str) -> None:
+        """Notes that the turn holds `task` again, by a take that landed or may have: owed to the
+        duty where the turn may have fetched it."""
+        self.left.discard(task)
+        if task in self.fetched:
+            joined(self.owed, [task])
 
     def leaving(self, task: str, receipt: Receipt) -> Receipt:
         """Notes that `task` has ended, or was given back, by the act `receipt` records."""
         self.left.add(task)
         return receipt
 
-    def owe(self, tasks: list[str]) -> None:
-        """Owes `tasks` to the pull before `attend`."""
-        for task in tasks:
-            if task not in self.owed:
-                self.owed.append(task)
-
-    def settled(self) -> bool:
-        """Meets the duty before `attend`: answers whether the turn is still open to attend."""
-        due = [task for task in self.owed if task not in self.left]
-        if not due:
-            return True
+    def end(self) -> list[Shown]:
+        """Ends the turn: answers the tasks its duty found that the caller was never shown, the
+        turn left open, or nothing once it has attended. Raises `TurnEnded` for a turn past its
+        line."""
+        if self.ended:
+            return []
+        listed = self.duty()
+        unseen = [shown for shown in listed if shown["task"] not in self.shown]
+        if unseen:
+            joined(self.shown, [shown["task"] for shown in unseen])
+            return unseen
+        if self.shown:
+            try:
+                self.client.cursor(self.seat, self.shown[-1])
+            except Unreachable:
+                pass
         try:
-            self.client.pull(self.seat, self.name, due)
-            return True
-        except NotHeld:
-            pass
+            self.client.attend(self.seat, self.name)
         except TurnEnded:
             self.ended = True
-            return False
-        for task in due:
+            raise
+        self.ended = True
+        return []
+
+    def duty(self) -> list[Shown]:
+        """Meets the duty before `attend`: answers what its pulls listed, each task once; nothing
+        once the turn has ended, which its `attend` then tells."""
+        listed: list[Shown] = []
+        alone = False
+        while True:
+            due = [task for task in self.owed if task not in self.left]
+            if not due:
+                return listed
+            named = due[:1] if alone else due
             try:
-                self.client.pull(self.seat, self.name, [task])
+                kept = self.client.pull(self.seat, self.name, named)
             except NotHeld:
+                if alone:
+                    self.owed.remove(named[0])
+                alone = True
                 continue
             except TurnEnded:
-                self.ended = True
-                return False
-        return True
+                return []
+            self.owed = [task for task in self.owed if task not in named]
+            for shown in kept["shown"]:
+                if all(shown["task"] != seen["task"] for seen in listed):
+                    listed.append(shown)
+
+
+def joined(into: list[str], tasks: list[str]) -> None:
+    """Adds each of `tasks` to `into` that it does not hold, in order."""
+    for task in tasks:
+        if task not in into:
+            into.append(task)

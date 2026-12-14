@@ -18,6 +18,7 @@ from .errors import (
     NotTheShape,
     Refused,
     Unauthenticated,
+    UnseenTasks,
     Unreachable,
     Unsure,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "Retry",
     "Turn",
     "Unauthenticated",
+    "UnseenTasks",
     "Unreachable",
     "Unsure",
     "reply",

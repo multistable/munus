@@ -49,7 +49,7 @@ from .retry import Retry
 from .turn import Turn
 from .wire.receipt import Receipt
 from .wire.seen import Seen
-from .wire.signalled import CardKept, DoorKept, PullKept, Signalled
+from .wire.signalled import CardKept, CursorKept, DoorKept, PullKept, Signalled
 from .wire.waited import Waited
 
 #: What a call answers in, as its `accept` header states: its shape, or a problem.
@@ -232,6 +232,12 @@ class Client:
         if at is not None:
             pull["at"] = at
         return self.signal({"pull": pull})["pull"]  # type: ignore[typeddict-item]
+
+    def cursor(self, as_: str, task: str) -> CursorKept:
+        """Reports, made as `as_`, that its runtime has shown its agent every task through `task`
+        on the seat's head, after the showing: what an `attend` may end (§4.6, §7)."""
+        signal = {"cursor": {"as": made_as(as_), "task": task}}
+        return self.signal(signal)["cursor"]  # type: ignore[typeddict-item]
 
     def door(
         self, registration: str, url: str, *, wait: int | None = None, at_once: int | None = None

@@ -5,10 +5,13 @@ what came and writes what goes back, and calls nothing.
 
 **The checks**, in order, each raising its refusal (`errors.BellRefused`):
 
-1. its bearer token, or none where it carries none, as a server on a laptop rings, is one the
-   caller's check lets in (`BellUnsigned`): in a cluster, munus's workload token;
-2. its `content-digest`, `sha-256=:<base64>:` as RFC 9530 writes it, is its body's (`BellAltered`),
-   so that the body is what the token was sent with;
+1. its `authorization` is a bearer token one the caller's check lets in, or is absent and the check
+   lets none in, as a server on a laptop rings (`BellUnsigned`): in a cluster, munus's workload
+   token; any other `authorization` is refused, never read as none;
+2. its `content-digest`, `sha-256=:<base64>:` as RFC 9530 writes it, is its body's (`BellAltered`):
+   the body arrived as it was sent. The digest is no signature, since it is not keyed: the token
+   alone says the bell is munus's, so a door takes the bell's task and address as a hint, and the
+   pull of its turn as what it holds;
 3. its body is a bell's shape (`BellMalformed`);
 4. its `counts_until` has not passed by the door's clock, in the store's seconds (`BellStale`): a
    reply past it counts for nothing, so a door that took the task then would hold a task munus
@@ -54,7 +57,10 @@ class Door:
     def bell(self, headers: Mapping[str, str], body: bytes) -> Bell:
         """The bell that `body` carries, with `headers` as it came, once every check passes."""
         named = {name.lower(): value for name, value in headers.items()}
-        if not self.verified(bearer(named.get("authorization"))):
+        token = bearer(named.get("authorization"))
+        if token == "":
+            raise BellUnsigned("the bell's `authorization` is not a bearer token")
+        if not self.verified(token):
             raise BellUnsigned("the bell's bearer token is not one this door lets in")
         if not digested(named.get("content-digest"), body):
             raise BellAltered("the bell's `content-digest` is missing or is not its body's")
@@ -71,7 +77,7 @@ def reply(word: Reply) -> bytes:
 
 def bearer(authorization: str | None) -> str | None:
     """The token an `authorization` header bears; `None` for none, and an empty text for a header
-    that is not a bearer's, which no check should let in."""
+    that is not a bearer's or bears nothing, which the door refuses before any check."""
     if authorization is None:
         return None
     scheme, _, token = authorization.strip().partition(" ")

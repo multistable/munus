@@ -1,80 +1,101 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A runtime's turn and its duty, against a server whose clock is held: a turn pulls, acts and
-ends by `attend`; one whose body raises is left to end unfinished; and before it attends, a turn
-whose pull went unanswered, or that took again a task it fetched, pulls again, giving up each task
-it no longer holds, and attends nothing once the turn has ended."""
+"""How a runtime's turn ends, against a server whose clock is held: it reports the cursor through
+the last task its caller was shown, then attends, so that a task shown and left unanswered is
+completed by attention and nothing unseen is; a task a refused pull named is never fetched by the
+end; a turn whose body raises is left to end unfinished; and a turn past its line is told."""
 
 from __future__ import annotations
 
-import json
-import uuid
-
 import pytest
-from proxy import Proxy
+from turns import calls, sent, through
 
-from munus_client import Client, Unreachable
-from munus_client.reasons import TurnEnded
-
-
-def taken(held) -> tuple[Client, str, str, list[str]]:
-    """Ana sends bo two tasks at his seat, and bo takes both: ana's client, her seat, bo's seat and
-    the tasks."""
-    ana, bo = (f"{name}-{uuid.uuid4().hex[:8]}" for name in ("ana", "bo"))
-    held.client(ana).register(f"agent/{ana}")
-    held.client(bo).register(f"agent/{bo}")
-    tasks = [
-        held.client(ana).send(f"agent/{ana}", f"agent/{bo}", text)["opened"][0]["fact"]
-        for text in ("first", "second")
-    ]
-    for task in tasks:
-        held.client(bo).take(f"agent/{bo}", task)
-    return held.client(ana), f"agent/{ana}", f"agent/{bo}", tasks
+from munus_client.reasons import NotHeld, TurnEnded
 
 
-def calls(bodies: list[bytes]) -> list[tuple[str, list[str]]]:
-    """Each body a proxy passed, as the call it is and what it names: a pull and its tasks, or an
-    act and its declared task or turn."""
-    named = []
-    for body in bodies:
-        shape = json.loads(body)
-        if "pull" in shape:
-            named.append(("pull", shape["pull"]["tasks"]))
-        else:
-            declared = shape["declared"]
-            named.append((shape["act"], [item[1] if isinstance(item, list) else item for item in declared]))
-    return named
+def test_a_turn_pulls_answers_and_ends_by_its_cursor_and_attend(held):
+    """A turn whose body returns reports the cursor through what it showed, then attends.
 
-
-def lost(held, bo: str) -> tuple[Proxy, Client]:
-    """A proxy before the server that loses every answer until told otherwise, and bo's client
-    through it, its deadline short."""
-    proxy = Proxy(held.api, lose=1_000_000)
-    return proxy, Client(proxy.url, lambda: held.token, principal=bo, deadline=0.3, pause=0.01, longest=0.05)
-
-
-def test_a_turn_pulls_answers_and_ends_by_attend(held):
-    """A turn whose body returns ends by `attend`, after the acts it made.
-
-    Scenario: bo's turn at his seat pulls the first task, answers it, and returns; then bo pulls in
-    that turn again.
+    Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls the first task,
+    answers it, and returns; then bo pulls in that turn again.
 
     Expected behavior:
-    - the pull showed ana's first message;
-    - the task reads closed, completed by its answer;
+    - the calls are the pull, the answer, the cursor through the task, and the attend;
+    - the pull showed ana's first message, and the task reads completed by its answer;
     - the pull after the turn raises `TurnEnded`.
     """
-    ana, seat, at, (task, _) = taken(held)
+    ana, seat, at, (task, _) = sent(held)
+    proxy, bo = through(held, at)
+    try:
+        with bo.turn(at) as turn:
+            shown = turn.pull([task])["shown"]
+            turn.answer(task, "done")
+    finally:
+        proxy.close()
+    seen = ana.read_task(seat, task)["task"]
+
+    assert calls(proxy.bodies) == [("pull", [task]), ("answer", [task]), ("cursor", [task]), ("attend", [turn.name])]
+    assert shown[0]["message"]["text"] == "first"
+    assert (seen["ending"], seen["detail"]) == ("completed", "answer")
+    with pytest.raises(TurnEnded):
+        held.client(at.removeprefix("agent/")).pull(at, turn.name, [task])
+
+
+def test_a_task_a_turn_showed_and_left_unanswered_is_completed_by_attention(held):
+    """A task a turn showed its caller and that nothing else ended is completed by the attend.
+
+    Scenario: bo's turn at his seat pulls the first task and returns, answering nothing; ana waits
+    on each task for no seconds.
+
+    Expected behavior:
+    - the first task has ended, completed by attention;
+    - the second, which no pull fetched, is still `taken`.
+    """
+    ana, seat, at, (first, second) = sent(held)
     bo = held.client(at.removeprefix("agent/"))
 
     with bo.turn(at) as turn:
-        shown = turn.pull([task])["shown"]
-        turn.answer(task, "done")
-    seen = ana.read_task(seat, task)["task"]
+        turn.pull([first])
+    waited = [ana.wait_task(seat, task, seconds=0) for task in (first, second)]
 
-    assert shown[0]["message"]["text"] == "first"
-    assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
-    with pytest.raises(TurnEnded):
-        bo.pull(at, turn.name, [task])
+    seen = [each["seen"][0]["task"] for each in waited]
+    assert (waited[0]["waited"], seen[0]["ending"], seen[0]["detail"]) == ("ended", "completed", "attention")
+    assert (waited[1]["waited"], seen[1]["position"]) == ("not_ended", "taken")
+
+
+def test_a_task_a_refused_pull_named_then_taken_is_never_fetched_by_the_end(held):
+    """A pull refused `not_held` fetched nothing, so a task it named and the turn then took is not
+    taken again, and the end neither pulls nor ends it.
+
+    Scenario: bo holds the first task, not the second; his turn, through a proxy that loses
+    nothing, pulls both and is refused `not_held`; it takes the second to keep for later, pulls the
+    first, and returns.
+
+    Expected behavior:
+    - the calls are the refused pull, the take, the pull of the first, the cursor through it, and
+      the attend: no pull of the second;
+    - the first reads completed by attention; the second is still `taken`.
+    """
+    ana, seat, at, (first, second) = sent(held, taken=1)
+    proxy, bo = through(held, at)
+    try:
+        with bo.turn(at) as turn:
+            with pytest.raises(NotHeld):
+                turn.pull([first, second])
+            turn.take(second)
+            turn.pull([first])
+    finally:
+        proxy.close()
+    ended, kept = (ana.read_task(seat, task)["task"] for task in (first, second))
+
+    assert calls(proxy.bodies) == [
+        ("pull", [first, second]),
+        ("take", [second]),
+        ("pull", [first]),
+        ("cursor", [first]),
+        ("attend", [turn.name]),
+    ]
+    assert (ended["ending"], ended["detail"]) == ("completed", "attention")
+    assert kept["position"] == "taken"
 
 
 def test_a_turn_whose_body_raises_neither_pulls_again_nor_attends(held):
@@ -87,7 +108,7 @@ def test_a_turn_whose_body_raises_neither_pulls_again_nor_attends(held):
     - a pull in that turn is still answered, so no `attend` ended it;
     - the task still reads `taken`.
     """
-    ana, seat, at, (task, _) = taken(held)
+    ana, seat, at, (task, _) = sent(held)
     bo = held.client(at.removeprefix("agent/"))
 
     with pytest.raises(RuntimeError, match="the runtime failed"):
@@ -99,115 +120,22 @@ def test_a_turn_whose_body_raises_neither_pulls_again_nor_attends(held):
     assert ana.read_task(seat, task)["task"]["position"] == "taken"
 
 
-def test_a_turn_whose_pull_went_unanswered_pulls_again_before_it_attends(held):
-    """A turn whose pull came to no answer names its tasks in a pull again before `attend`.
+def test_a_turn_past_its_line_with_nothing_owed_is_told_turn_ended(held):
+    """A turn whose body ran past its line of an hour, owing nothing, raises `TurnEnded` as it
+    closes, as one that owed a pull does.
 
-    Scenario: bo's turn pulls both tasks through a proxy that loses every answer, so the pull
-    raises `Unreachable`; then the proxy passes answers, and the turn's body returns.
+    Scenario: bo's turn at his seat pulls the first task; the clock moves past the hour from that
+    pull; the body returns.
 
     Expected behavior:
-    - after the proxy passes answers, the turn pulls both tasks again, then attends its turn;
-    - a pull after the turn raises `TurnEnded`.
+    - the turn's close raises `TurnEnded`, and the turn says it has ended.
     """
-    _, _, at, tasks = taken(held)
-    proxy, bo = lost(held, at.removeprefix("agent/"))
-    try:
-        with bo.turn(at) as turn:
-            with pytest.raises(Unreachable):
-                turn.pull(tasks)
-            proxy.lose = 0
-            mark = len(proxy.bodies)
-    finally:
-        proxy.close()
+    _, _, at, (task, _) = sent(held)
+    bo = held.client(at.removeprefix("agent/"))
 
-    assert calls(proxy.bodies[mark:]) == [("pull", tasks), ("attend", [turn.name])]
     with pytest.raises(TurnEnded):
-        held.client(at.removeprefix("agent/")).pull(at, turn.name, tasks)
-
-
-def test_a_turn_that_took_again_a_task_it_fetched_pulls_it_again_before_it_attends(held):
-    """A turn that gave back a task it fetched and took it again names it in a pull before
-    `attend`.
-
-    Scenario: bo's turn, through a proxy that loses nothing, pulls the first task, releases it,
-    takes it again, and returns.
-
-    Expected behavior:
-    - the calls are the pull, the release, the take, a pull of that task again, and the attend.
-    """
-    _, _, at, (task, _) = taken(held)
-    proxy = Proxy(held.api, lose=0)
-    bo = Client(proxy.url, lambda: held.token, principal=at.removeprefix("agent/"))
-    try:
         with bo.turn(at) as turn:
             turn.pull([task])
-            turn.release(task)
-            turn.take(task)
-    finally:
-        proxy.close()
-
-    assert calls(proxy.bodies) == [
-        ("pull", [task]),
-        ("release", [task]),
-        ("take", [task]),
-        ("pull", [task]),
-        ("attend", [turn.name]),
-    ]
-
-
-def test_the_pull_again_gives_up_each_task_no_longer_held_a_task_at_a_time(held):
-    """A pull before `attend` refused `not_held` is made again a task at a time, giving up each
-    task refused.
-
-    Scenario: bo's turn pulls both tasks through a proxy that loses every answer; ana then cancels
-    the first; the proxy passes answers, and the turn's body returns.
-
-    Expected behavior:
-    - after the proxy passes answers, the turn pulls both, refused; the first alone, refused; the
-      second alone, answered; then attends its turn.
-    """
-    ana, seat, at, (first, second) = taken(held)
-    proxy, bo = lost(held, at.removeprefix("agent/"))
-    try:
-        with bo.turn(at) as turn:
-            with pytest.raises(Unreachable):
-                turn.pull([first, second])
-            ana.act({"act": "cancel", "as": {"seat": seat}, "declared": [["task", first]]})
-            proxy.lose = 0
-            mark = len(proxy.bodies)
-    finally:
-        proxy.close()
-
-    assert calls(proxy.bodies[mark:]) == [
-        ("pull", [first, second]),
-        ("pull", [first]),
-        ("pull", [second]),
-        ("attend", [turn.name]),
-    ]
-
-
-def test_a_turn_that_has_ended_by_the_time_of_its_duty_attends_nothing(held):
-    """A pull before `attend` refused `turn_ended` meets the duty, and no `attend` is made.
-
-    Scenario: bo's turn pulls the first task through a proxy that loses every answer; the clock
-    then moves past the turn's line of an hour from its first pull; the proxy passes answers, and
-    the turn's body returns.
-
-    Expected behavior:
-    - after the proxy passes answers, the turn pulls the task again, and makes no other call;
-    - the turn says it has ended.
-    """
-    _, _, at, (task, _) = taken(held)
-    proxy, bo = lost(held, at.removeprefix("agent/"))
-    try:
-        with bo.turn(at) as turn:
-            with pytest.raises(Unreachable):
-                turn.pull([task])
             held.moved(held.now() + 3_601)
-            proxy.lose = 0
-            mark = len(proxy.bodies)
-    finally:
-        proxy.close()
 
-    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
     assert turn.ended

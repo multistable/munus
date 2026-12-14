@@ -2,7 +2,8 @@
 """What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
 subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
 its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
-signal that came to no answer by the client's deadline; and, at a door, a bell its checks refuse."""
+signal that came to no answer by the client's deadline; at a door, a bell its checks refuse; and a
+turn whose end found tasks its caller was never shown."""
 
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .retry import Retry
+    from .turn import Turn
+    from .wire.signalled import Shown
 
 
 class MunusError(Exception):
@@ -80,14 +83,15 @@ class BellRefused(MunusError):
 
 
 class BellUnsigned(BellRefused):
-    """The bell's bearer token is not one the door's check lets in: it may not be the plane's."""
+    """The bell's `authorization` is not a bearer token, or its token is not one the door's check
+    lets in: it may not be the plane's."""
 
     status = 401
 
 
 class BellAltered(BellRefused):
-    """The bell's `content-digest` is missing, or is not its body's: the body is not what was
-    signed for."""
+    """The bell's `content-digest` is missing, or is not its body's: the body did not arrive as it
+    was sent. The digest is no signature: only the token says the bell is munus's."""
 
 
 class BellMalformed(BellRefused):
@@ -99,3 +103,15 @@ class BellStale(BellRefused):
     count for nothing, so the hand is not taken."""
 
     status = 409
+
+
+class UnseenTasks(MunusError):
+    """A turn's end found tasks it holds that its caller was never shown: no cursor and no
+    `attend` were made, and the turn is open. `tasks` are those tasks, now shown, each with its
+    message; handle them, then end the `turn` again."""
+
+    def __init__(self, turn: Turn, tasks: list[Shown]) -> None:
+        self.turn = turn
+        self.tasks = tasks
+        names = ", ".join(shown["task"] for shown in tasks)
+        super().__init__(f"the turn `{turn.name}` holds tasks its caller was never shown: {names}")
