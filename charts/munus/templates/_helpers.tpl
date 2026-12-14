@@ -3,8 +3,9 @@ SPDX-License-Identifier: Apache-2.0
 */ -}}
 
 {{- /* The name of every object: the release's, with `munus` after it unless
-it holds it already, held to 52 characters so that a suffix still fits a
-Kubernetes name. */ -}}
+it holds it already, held to 52 characters, within a Kubernetes name of 63
+with a short suffix. A name with a longer suffix cuts this one further, as
+the migration's Job does. */ -}}
 {{- define "munus.fullname" -}}
 {{- if contains .Chart.Name .Release.Name -}}
 {{- .Release.Name | trunc 52 | trimSuffix "-" -}}

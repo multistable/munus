@@ -138,9 +138,9 @@
           "required": ["url", "migrateUrl", "schema", "pool", "timeout", "ca", "password"],
           "properties": {
             "url": {
-              "description": "`postgresql://<user>@<host>:<port>/<database>`, with no password: none in its user's part, and no `password=` in its query, in any case, nor a key written in percent-encoding, which the server decodes. The password comes from `store.postgres.password.secret`, never from a value, since this address is written into a ConfigMap.",
+              "description": "`postgresql://<user>@<host>:<port>/<database>`, with no password: none in its user's part, which the server reads up to the last `@` before the path, so one `@` alone; and no `password=` in its query, in any case, nor a key written in percent-encoding, which the server decodes. The password comes from `store.postgres.password.secret`, never from a value, since this address is written into a ConfigMap.",
               "type": "string",
-              "pattern": "^(|postgres(ql)?://[^:@/]+@.+)$",
+              "pattern": "^(|postgres(ql)?://[^:@/?]+@([^@/?]+([/?].*)?|[/?].*))$",
               "not": {
                 "anyOf": [
                   { "pattern": "[?&][pP][aA][sS][sS][wW][oO][rR][dD]=" },
@@ -151,7 +151,7 @@
             "migrateUrl": {
               "description": "The database's own address for `munus migrate`, where `url` goes through a pooler; with no password, as `url`.",
               "type": "string",
-              "pattern": "^(|postgres(ql)?://[^:@/]+@.+)$",
+              "pattern": "^(|postgres(ql)?://[^:@/?]+@([^@/?]+([/?].*)?|[/?].*))$",
               "not": {
                 "anyOf": [
                   { "pattern": "[?&][pP][aA][sS][sS][wW][oO][rR][dD]=" },

@@ -21,7 +21,7 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | `doors.token.audience` | The audience of [the doors' token](#the-doors-token), the pod's own, which each bell carries as `authorization: Bearer`. Required: a door that checks its caller refuses a bell without it. |
 | `store.kind` | `directory`, the embedded store on the pod's volume, or `postgres`. |
 | `store.volume.size`, `.storageClassName`, `.existingClaim` | The volume at `/data`: the store, or beside a store on Postgres its anchor. The chart's claim is kept when the release is uninstalled. |
-| `store.postgres.url`, `.migrateUrl`, `.schema`, `.pool`, `.timeout` | A store on Postgres: its address, the database's own address for a migration where `url` goes through a pooler, and the store's settings. Both addresses are written into the ConfigMap, so the schema refuses a password in either: in its user's part, as `password=` in its query in any case, or under a key written in percent-encoding, which the server decodes. |
+| `store.postgres.url`, `.migrateUrl`, `.schema`, `.pool`, `.timeout` | A store on Postgres: its address, the database's own address for a migration where `url` goes through a pooler, and the store's settings. Both addresses are written into the ConfigMap, so the schema refuses a password in either: in its user's part, which the server reads up to the last `@` before the path, so an address holds one `@` there; as `password=` in its query in any case, or under a key written in percent-encoding, which the server decodes. |
 | `store.postgres.ca.configMap`, `.key` | The CA bundle the database's certificate is verified against, from a ConfigMap. |
 | `store.postgres.password.secret`, `.key` | The database user's password, from a Secret made beforehand: the one place a password is given. |
 | `resources`, `nodeSelector`, `tolerations`, `podLabels`, `podAnnotations` | The pod's resources, its placement, and what is added to it. |
@@ -48,7 +48,7 @@ Where the kubelet does change the whole volume again, as after a restore that ch
 
 The server keeps its store in `store.postgres.schema` of the database, and its anchor on the volume. A Job runs `munus migrate` with the same settings, under no Helm hook, so a controller that applies the release runs it alike; of the files they name it reads the password's alone, and mounts no doors' token. The server refuses a schema the program does not read until the Job is done, and restarts until it is.
 
-Kubernetes refuses a Job's pod changed in place, and an upgrade it refuses leaves the release failed, as every upgrade after it. So the Job's name is a hash of its whole rendered pod: the image, the settings through their SHA-256, the resources, the placement, the labels, the account and every volume it mounts. An upgrade that changes any value the pod reads renames the Job, which runs the migration again, and one that changes none keeps it, and runs nothing.
+Kubernetes refuses a Job's pod changed in place, and an upgrade it refuses leaves the release failed, as every upgrade after it. So the Job's name is a hash of its whole rendered pod: the image, the settings through their SHA-256, the resources, the placement, the labels, the account and every volume it mounts. An upgrade that changes any value the pod reads renames the Job, which runs the migration again, and one that changes none keeps it, and runs nothing. Kubernetes labels the Job's pod with the Job's name, which a label's 63 bytes hold: so the name's base, the release's, is cut to 44 characters, and `<base>-migrate-<hash>` fits 63 for every release name Helm admits.
 
 A rollback across a migration cannot start. `munus migrate` never moves a store back, and a server refuses a schema newer than its program reads, so the release's earlier revision restarts until a newer program serves it. Roll forward: a release that mends the fault, on the same schema or a newer one.
 
@@ -80,6 +80,7 @@ The stage `chart` of `cargo xtask verify` runs when a change touches `charts/` o
 - the rendered manifests are held to each need above: the replica, `Recreate`, the grace, no `preStop`, the probes, a listen address they reach, the image by digest, the security, the store's folder below the volume's root, the claim kept by an uninstall, the doors' token projected for an audience and mounted whole by the server's pod and by no other, the pod running as the chart's ServiceAccount, and the PriorityClass the values name;
 - `munus config check` runs on the `munus.toml` they render;
 - each `charts/munus/ci/revisions/<name>.yaml`, one value a pod reads, is layered over each file of values and rendered again, as an upgrade: the migration's Job must be renamed where its pod changed, and where the settings changed, and the server's pod must change with the settings; a revision that changes nothing over any file of values is a finding;
+- each file of values is rendered again released under two names of 53 characters, the longest Helm admits, one holding `munus` and one not: every name must fit what Kubernetes admits of its kind, 63 bytes for a Service's and a Job's and 253 for any other, and every label's value 63 bytes;
 - each `charts/munus/ci/refused/<name>.yaml`, layered over `directory-values.yaml`, must be refused by the schema.
 
 What no rendering shows is how a kubelet leaves a real volume. A local cluster shows it, as with kind:
@@ -94,4 +95,5 @@ Then:
 - the server comes ready, with `/data/munus` at `2700`, owned by 65532;
 - `munus config check --config /etc/munus/munus.toml`, run in the pod, passes, reading the doors' token the kubelet projected;
 - after a restart the folder is as the server made it;
-- on Postgres, an upgrade that changes one value the migration's pod reads, as `resources`, succeeds, its Job renamed.
+- on Postgres, an upgrade that changes one value the migration's pod reads, as `resources`, succeeds, its Job renamed;
+- on Postgres, a release named in 53 characters, the longest Helm admits, installs.
