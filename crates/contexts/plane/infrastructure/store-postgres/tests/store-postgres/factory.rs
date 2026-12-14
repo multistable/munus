@@ -92,6 +92,32 @@ pub async fn opened(word: &str) -> (Schema, Postgres) {
     (place, store)
 }
 
+/// The tables the seventh migration makes, which a store made at an older version lacks.
+const SEVENTH: [&str; 6] = [
+    "served",
+    "worked",
+    "begun",
+    "counted",
+    "turn",
+    "turn_fetched",
+];
+
+/// Sets the store in the schema `name` back to the version `version`, 5 or 6, as a release that
+/// made it at that version left it, through the tests' own connection: the tables of the later
+/// migrations dropped, and the version written. The sixth migration made no table.
+pub async fn behind(client: &Client, name: &str, version: i64) {
+    let schema = quoted(name);
+    for table in SEVENTH {
+        let dropped = format!("DROP TABLE {schema}.{table}");
+        client.query_typed(&dropped, &[]).await.unwrap();
+    }
+    let set = format!("UPDATE {schema}.version SET version = $1");
+    client
+        .query_typed(&set, &[(&version, Type::INT8)])
+        .await
+        .unwrap();
+}
+
 /// How many times a test reads whether connections wait on a lock before it stops waiting.
 const LOOKS: u32 = 20_000;
 

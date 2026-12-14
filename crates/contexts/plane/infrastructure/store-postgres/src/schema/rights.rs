@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rights the user an address names must hold on its schema: to serve the store, `USAGE` on
-//! the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on each table there; to make it,
-//! `USAGE` and `CREATE` on the schema too. Each is read from the server's own functions
+//! the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on each table there; to make it, or
+//! move it forward, `CREATE` on the schema too. Each is read from the server's own functions
 //! (`has_schema_privilege`, `has_table_privilege`), one right at a time, since a list of rights
 //! asks whether any is held. The store never grants itself a right.
 
@@ -32,9 +32,9 @@ const HELD: &str = "SELECT
 /// What the store asks of the user's rights.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Asked {
-    /// Serving the store, or moving it forward: `USAGE`, and each table's rights.
+    /// Serving the store: `USAGE`, and each table's rights.
     Serving,
-    /// Making it: `CREATE` too.
+    /// Making it, or moving it forward, which makes tables: `CREATE` too.
     Making,
 }
 
