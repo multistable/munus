@@ -203,7 +203,7 @@ async fn within<T>(asked: impl Future<Output = T>) -> T {
 /// half a second.
 ///
 /// Expected behavior:
-/// - each start answers within the test's limit, two seconds, and not before its timeout;
+/// - each start answers within the test's limit, 3.5 s, and not before its timeout;
 /// - each is refused as the store unavailable.
 #[test]
 fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
@@ -241,7 +241,7 @@ fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
 /// `Schema::planned` through it at once, with a timeout of half a second.
 ///
 /// Expected behavior:
-/// - each answers within the test's limit, two seconds, and not before its timeout;
+/// - each answers within the test's limit, 3.5 s, and not before its timeout;
 /// - each is refused as the store unavailable.
 #[test]
 fn a_migration_on_a_server_that_stops_answering_at_the_rights_is_refused_within_its_timeout() {
@@ -309,7 +309,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
 ///
 /// Expected behavior:
 /// - the first read answers `unavailable`, its connection cut;
-/// - the second answers `unavailable` within the test's limit, two seconds, and not before the
+/// - the second answers `unavailable` within the test's limit, 3.5 s, and not before the
 ///   timeout;
 /// - the third reads the entry at revision 1, on a fresh connection.
 #[test]
@@ -341,7 +341,7 @@ fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_it
 /// again; the handle reads it again.
 ///
 /// Expected behavior:
-/// - the first read answers `unavailable` within the test's limit, two seconds, and not before
+/// - the first read answers `unavailable` within the test's limit, 3.5 s, and not before
 ///   the bound;
 /// - the second reads the entry at revision 1, on a fresh connection.
 #[test]
@@ -373,7 +373,7 @@ fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
 /// after the head it reads, as a retry read again does.
 ///
 /// Expected behavior:
-/// - the cut commit answers `unavailable` within the test's limit, two seconds, and not before
+/// - the cut commit answers `unavailable` within the test's limit, 3.5 s, and not before
 ///   the bound;
 /// - the same step is told the head moved to revision 2, where the cut commit landed it;
 /// - the step after it is refused, its entry's id recorded;
@@ -411,7 +411,7 @@ fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
 /// resting on none; the relay carries again; the handle reads the heartbeat and `h`.
 ///
 /// Expected behavior:
-/// - the keep and the step each answer `unavailable` within the test's limit, two seconds, and
+/// - the keep and the step each answer `unavailable` within the test's limit, 3.5 s, and
 ///   not before the bound;
 /// - the heartbeat stands at 20, which the keep's one flight wrote and committed before its
 ///   answers were lost;
