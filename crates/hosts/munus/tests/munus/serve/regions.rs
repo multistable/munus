@@ -3,7 +3,8 @@
 //! match by prefix and whose holds have no lease, the runtime's one registration over every key
 //! under its seat, its door on this machine ringing a task sent to a key under it before the door
 //! opened and one sent after; a replica joining the live incarnation it read; a new start fencing
-//! the former; and a release of the registration, which the machine does not build.
+//! the former; and a release of the registration, which the machine does not build. Its door is
+//! the one the runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
