@@ -106,10 +106,7 @@ impl Decider for React {
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(found @ Task::Closed(_)) => match door::owes(found) {
-                    Some(_) => closed.push(found.clone()),
-                    None => return Err(no_time()),
-                },
+                Fact::Task(found @ Task::Closed(_)) => closed.push(owing(found)?),
                 Fact::Hold(Hold::Ended(_))
                 | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Set(Set::Closed(_))
@@ -188,6 +185,19 @@ fn same(one: &Fact, other: &Fact) -> bool {
     match (one, other) {
         (Fact::Task(one), Fact::Task(other)) => task::id(one) == task::id(other),
         _ => false,
+    }
+}
+
+/// Returns the closed task `found`, answered as due, where a wake is owed to it, for which alone it
+/// falls due (§8.4, rule 7).
+///
+/// # Errors
+///
+/// The fault of a fact that falls due at no time, where it is owed no wake ([`no_time`]).
+fn owing(found: &Task) -> Result<Task, Stop> {
+    match door::owes(found) {
+        Some(_) => Ok(found.clone()),
+        None => Err(no_time()),
     }
 }
 
