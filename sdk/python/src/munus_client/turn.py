@@ -31,6 +31,17 @@ the duty found work or not.
 back, the turn still open; one whose body raises neither pulls nor attends, and ends unfinished at
 its line, so that a task its runtime cannot get through is counted towards being set aside, never
 completed for an attention it did not get.
+
+**The carry** (`Turn.carried`). The cursor runs through the last task shown, in the order of the
+seat's head, so a task shown out of that order, after the cursor's, stays held and `taken` once the
+turn has ended. Once it has ended, `carried` gives the tasks that stay so: each the turn showed or
+still owed, that it did not see end or give back, and that a read does not find closed, a task
+whose read comes to no answer staying. The run keeps that list, and the next turn at the seat takes
+it as its `carry` and owes each task to its duty, so that its end pulls each again and hands it
+back, shown, before its cursor and `attend` can end it. A carried task that has since ended, or
+been given back, is refused `not_held` and given up, as any owed task is; and a turn whose pulls
+were all refused, which the plane never opened, ends with nothing to attend. A turn that has not
+ended carries nothing.
 """
 
 from __future__ import annotations
@@ -39,8 +50,8 @@ import uuid
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
-from .errors import UnseenTasks, Unreachable, Unsure
-from .reasons import NotHeld, TurnEnded
+from .errors import Refused, UnseenTasks, Unreachable, Unsure
+from .reasons import NoSuchTurn, NotHeld, TurnEnded
 from .wire.receipt import Receipt
 from .wire.signalled import PullKept, Shown
 
@@ -49,16 +60,20 @@ if TYPE_CHECKING:
 
 
 class Turn:
-    """A turn named `name` at `seat`, made by `client`: ended by `end`, or as its context closes."""
+    """A turn named `name` at `seat`, made by `client`, owing the tasks of `carry`, what the turn
+    before it at the seat `carried`: ended by `end`, or as its context closes."""
 
-    def __init__(self, client: Client, seat: str, name: str | None = None) -> None:
+    def __init__(
+        self, client: Client, seat: str, name: str | None = None, carry: list[str] | None = None
+    ) -> None:
         self.client = client
         self.seat = seat
         self.name = name if name is not None else "t-" + uuid.uuid4().hex
-        #: Each task the turn may have fetched: named by a pull answered, or come to no answer.
-        self.fetched: list[str] = []
-        #: Each task the duty names again before `attend`, in the order first owed.
-        self.owed: list[str] = []
+        #: Each task the turn may have fetched: named by a pull answered, or come to no answer, or
+        #: carried, which its duty pulls.
+        self.fetched: list[str] = list(carry or [])
+        #: Each task the duty names again before `attend`, in the order first owed, the carry first.
+        self.owed: list[str] = list(carry or [])
         #: Each task shown to the caller, by a pull's answer or by `end`, in the order shown.
         self.shown: list[str] = []
         #: Each task the turn saw end, or gave back, by its own act.
@@ -67,6 +82,8 @@ class Turn:
         self.listed: list[Shown] = []
         #: Whether the turn has ended, by `attend` or at its line.
         self.ended = False
+        #: Whether a pull of the turn was answered, which opens it.
+        self.opened = False
 
     def __enter__(self) -> Turn:
         return self
@@ -93,6 +110,7 @@ class Turn:
             joined(self.owed, tasks)
             raise
         joined(self.fetched, tasks)
+        self.opened = True
         self.owed = [task for task in self.owed if task not in tasks]
         joined(self.shown, [shown["task"] for shown in kept["shown"]])
         return kept
@@ -134,8 +152,8 @@ class Turn:
 
     def end(self) -> list[Shown]:
         """Ends the turn: answers the tasks its duty found that the caller was never shown, the
-        turn left open, or nothing once it has attended. Raises `TurnEnded` for a turn past its
-        line."""
+        turn left open, or nothing once it has attended, or found it was never opened. Raises
+        `TurnEnded` for a turn past its line."""
         if self.ended:
             return []
         self.duty()
@@ -154,8 +172,31 @@ class Turn:
         except TurnEnded:
             self.ended = True
             raise
+        except NoSuchTurn:
+            if self.opened:
+                raise
         self.ended = True
         return []
+
+    def carried(self) -> list[str]:
+        """The tasks that stay held once the turn has ended, for the next turn at the seat to take
+        as its `carry`: each the turn showed or still owed, that it did not see end or give back,
+        and that a read does not find closed, a task whose read comes to no answer, or is refused,
+        staying. A turn that has not ended carries nothing."""
+        if not self.ended:
+            return []
+        staying: list[str] = []
+        for task in [*self.shown, *self.owed]:
+            if task in self.left or task in staying:
+                continue
+            try:
+                seen = self.client.read_task(self.seat, task)
+            except (Unreachable, Refused):
+                staying.append(task)
+                continue
+            if not ("task" in seen and seen["task"]["position"] == "closed"):
+                staying.append(task)
+        return staying
 
     def duty(self) -> None:
         """Meets the duty before `attend`, keeping what its pulls list on the turn, each task once,
@@ -169,6 +210,7 @@ class Turn:
             named = due[:1] if alone else due
             try:
                 kept = self.client.pull(self.seat, self.name, named)
+                self.opened = True
             except NotHeld:
                 if alone:
                     self.owed.remove(named[0])

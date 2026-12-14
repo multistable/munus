@@ -297,10 +297,11 @@ class Client:
 
     # Turns.
 
-    def turn(self, seat: str, *, name: str | None = None) -> Turn:
+    def turn(self, seat: str, *, name: str | None = None, carry: list[str] | None = None) -> Turn:
         """A turn at `seat`, named `name`, or a name of its own: a context whose pulls and acts are
-        made as `seat`, and which ends by `attend` as it closes (§4.6)."""
-        return Turn(self, seat, name)
+        made as `seat`, and which ends by `attend` as it closes (§4.6), owing the tasks of `carry`,
+        what the turn before it at the seat `carried`."""
+        return Turn(self, seat, name, carry)
 
     # The calls.
 
