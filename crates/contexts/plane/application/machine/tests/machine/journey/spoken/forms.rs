@@ -382,15 +382,24 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
 #[test]
 fn an_act_other_than_a_send_that_asks_for_a_wake_stops_as_not_built() {
     let acts = [
-        ("bo", "cancel", r#""as":{"seat":"agent/bo"},"declared":[["task","t1"]]"#),
-        ("bo", "take", r#""as":{"seat":"agent/bo"},"declared":["agent/bo"]"#),
+        (
+            "bo",
+            "cancel",
+            r#""as":{"seat":"agent/bo"},"declared":[["task","t1"]]"#,
+        ),
+        (
+            "bo",
+            "take",
+            r#""as":{"seat":"agent/bo"},"declared":["agent/bo"]"#,
+        ),
         ("owner", "rule", r#""as":"owner","declared":["agent"]"#),
     ];
 
     for (by, word, rest) in acts {
         let asking = format!(r#"{{"id":"w1","act":"{word}",{rest},"wake":true}}"#);
         let quiet = format!(r#"{{"id":"w2","act":"{word}",{rest}}}"#);
-        let stop = format!("a wake asked by a `{word}`, where only a send asks for one (§8.4, rule 7)");
+        let stop =
+            format!("a wake asked by a `{word}`, where only a send asks for one (§8.4, rule 7)");
         assert_eq!(read(by, &asking), Err(Failed::NotBuilt(stop)), "{asking}");
         assert!(read(by, &quiet).is_ok(), "{quiet}");
     }

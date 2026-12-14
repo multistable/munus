@@ -257,7 +257,11 @@ fn a_wake_s_call_refused_before_it_left_is_told_as_wake_refused() {
     };
     let why = "the door's address 10.0.0.1 is not public";
 
-    let said = unsent("dev", &door(), &Unreplied::Door(Unrung::Refused(why.to_owned())));
+    let said = unsent(
+        "dev",
+        &door(),
+        &Unreplied::Door(Unrung::Refused(why.to_owned())),
+    );
 
     let expected = Said {
         space: "dev".to_owned(),
@@ -266,8 +270,14 @@ fn a_wake_s_call_refused_before_it_left_is_told_as_wake_refused() {
         repeated: 0,
     };
     assert_eq!(said, Some(expected.clone()));
-    assert_eq!(refusal(&Made::Call(call))(expected.clone()).name(), "wake.refused");
-    assert_eq!(refusal(&Made::Bell(bell()))(expected).name(), "bell.refused");
+    assert_eq!(
+        refusal(&Made::Call(call))(expected.clone()).name(),
+        "wake.refused"
+    );
+    assert_eq!(
+        refusal(&Made::Bell(bell()))(expected).name(),
+        "bell.refused"
+    );
 }
 
 /// What a pass held is said as `courier.held`, a line for each reaction not built that it met, in
