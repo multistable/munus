@@ -8,8 +8,8 @@ import warnings
 from pathlib import Path
 
 from producer.archives import tar_gz, write_zip
-from producer.client import CLIENT, CLIENT_LICENCES, client, client_fields, modules, sdist_problems, sources, wheel_problems
-from producer.release import EPOCH_SECONDS, ROOT, Release
+from producer.client import CLIENT, CLIENT_LICENCES, MARKER, client, client_fields, modules, sdist_problems, sources, wheel_problems
+from producer.release import CLIENT_PACKAGE, EPOCH_SECONDS, ROOT, Release
 from producer.wheels import record_line
 
 
@@ -66,6 +66,7 @@ def client_cases(release: Release) -> list[tuple[str, bool]]:
 
         wheel_planted("holds-one-more-file", recorded([*wheel_files, ("munus_client/extra.py", b"", 0o644)], info), "which no file of the client may hold")
         wheel_planted("lacks-a-module", recorded(wheel_files[1:], info), f"lacks `{module}`")
+        wheel_planted("lacks-its-typed-marker", recorded([f for f in wheel_files if not f[0].endswith(f"/{MARKER}")], info), f"lacks `{CLIENT_PACKAGE}/{MARKER}`")
         wheel_planted("holds-a-module-twice", [wheel_files[0], *wheel_files], "twice")
         wheel_planted("holds-a-module-unlike-the-tree", recorded(changed(wheel_files, module, lambda d: d + b"\n"), info), "not the tree's")
         wheel_planted("holds-a-module-executable", recorded([(wheel_files[0][0], wheel_files[0][1], 0o755), *wheel_files[1:]], info), "has mode 0o755")
@@ -82,6 +83,7 @@ def client_cases(release: Release) -> list[tuple[str, bool]]:
 
         sdist_planted("holds-one-more-file", [*sdist_files, (".gitignore", b"", 0o644)], "which no file of the client may hold")
         sdist_planted("lacks-its-metadata", sdist_files[:-1], "lacks `")
+        sdist_planted("lacks-its-typed-marker", [f for f in sdist_files if not f[0].endswith(f"/{MARKER}")], f"lacks `{release.client_stem()}/src/{CLIENT_PACKAGE}/{MARKER}`")
         sdist_planted("holds-an-unstamped-project", changed(sdist_files, "pyproject.toml", lambda d: d.replace(release.python_version.encode(), b"0.0.0")), "not the tree's")
         sdist_planted("names-a-dependency", changed(sdist_files, "PKG-INFO", lambda d: d.replace(b"\n\n", b"\nRequires-Dist: pathspec\n\n")), "names a dependency")
         linked = root / "linked" / release.client_sdist()

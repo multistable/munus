@@ -651,11 +651,11 @@ fn a_published_crate_that_states_its_own_version_is_a_finding_at_that_line() {
 ///
 /// Scenario: a workspace with the published crate `munus-wire`, and a change of
 /// one file at a time: `packaging/release.toml`, the release's workflow, the
-/// root `Cargo.toml` and the crate's manifest; then the crate's source and
-/// `Cargo.lock`. What varies is the changed file.
+/// root `Cargo.toml`, the crate's manifest and the Python client's project;
+/// then the crate's source and `Cargo.lock`. What varies is the changed file.
 ///
 /// Expected behavior:
-/// - each of the first four runs the stage;
+/// - each of the first five runs the stage;
 /// - each of the last two skips it.
 #[test]
 fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing_else() {
@@ -674,6 +674,7 @@ fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing
         "M\0.github/workflows/release.yml\0",
         "M\0Cargo.toml\0",
         "M\0crates/wire/Cargo.toml\0",
+        "M\0sdk/python/pyproject.toml\0",
     ] {
         assert_eq!(decide(path), Decision::Run, "{path}");
     }

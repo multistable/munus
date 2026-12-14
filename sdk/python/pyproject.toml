@@ -15,6 +15,8 @@ dev = [
 # Not installed here, and its suite reads the package from `src/`: the release builds the wheel and
 # the source distribution (`packaging/package.py client`), stamped with the program's version as
 # PyPI spells it, in place of `0.0.0`, and names the project from `packaging/release.toml`.
+# It refuses another name, a version or a dependency here, and the stage `release` runs for every
+# change of this file.
 [tool.uv]
 package = false
 

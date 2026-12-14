@@ -24,6 +24,9 @@ CLIENT_LICENCES = ("LICENSE", "NOTICE")
 # The version `sdk/python/pyproject.toml` states, which no release carries:
 # the producer puts the program's in its place.
 UNSTAMPED = "0.0.0"
+# The marker that says the package is typed (PEP 561), which the wheel and the
+# source distribution hold beside the modules.
+MARKER = "py.typed"
 
 
 def client_fields(release: Release, text: str | None = None) -> dict:
@@ -47,10 +50,16 @@ def client_fields(release: Release, text: str | None = None) -> dict:
 
 def modules() -> list[tuple[str, bytes]]:
     """Each module of the client's package, by its path under `src/`, in
-    order, with its bytes: what the wheel and the source distribution hold of
-    it."""
+    order, with its bytes, then its typed marker, `MARKER`: what the wheel and
+    the source distribution hold of it. Refused where the tree lacks the
+    marker."""
     source = CLIENT / "src"
-    return [(path.relative_to(source).as_posix(), path.read_bytes()) for path in sorted((source / CLIENT_PACKAGE).rglob("*.py"))]
+    package = source / CLIENT_PACKAGE
+    marker = package / MARKER
+    if not marker.is_file():
+        sys.exit(f"package.py: `sdk/python/src/{CLIENT_PACKAGE}/{MARKER}` is missing, and the client's wheel says its package is typed (PEP 561).")
+    held = [(path.relative_to(source).as_posix(), path.read_bytes()) for path in sorted(package.rglob("*.py"))]
+    return [*held, (marker.relative_to(source).as_posix(), marker.read_bytes())]
 
 
 def client_project(release: Release) -> str:
@@ -92,7 +101,8 @@ def client_project(release: Release) -> str:
 def sources(release: Release) -> dict[str, bytes]:
     """What the source distribution holds beside `PKG-INFO`, by its path
     under the distribution's folder: the project the producer writes, the
-    readme, the licence files and the modules, and nothing else."""
+    readme, the licence files, the modules and the typed marker, and nothing
+    else."""
     held = {"pyproject.toml": client_project(release).encode(), "README.md": (CLIENT / "README.md").read_bytes()}
     held |= {name: (ROOT / name).read_bytes() for name in CLIENT_LICENCES}
     held |= {f"src/{name}": data for name, data in modules()}
@@ -210,7 +220,8 @@ def listed(names: list[str], allowed: set[str]) -> list[str]:
 
 def wheel_problems(path: Path, release: Release) -> list[str]:
     """What is wrong with the client's wheel at `path`, against the one list
-    of what it may hold: each module of the package, the tree's bytes, and in
+    of what it may hold: each module of the package and its typed marker, the
+    tree's bytes, and in
     `.dist-info/` the licence files, `METADATA`, `WHEEL` and `RECORD`; each
     once, mode 0o644, and nothing else. `RECORD` names each entry with its
     hash and size, `WHEEL` the one tag `py3-none-any` of a pure wheel, and
