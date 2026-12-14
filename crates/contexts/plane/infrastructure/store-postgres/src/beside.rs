@@ -3,17 +3,23 @@
 //! value, a pull's turn, a refusal's count and the last time the plane could admit anything (§1.3;
 //! §4.6; §9, clause 7).
 //!
-//! Every call but a pull is one statement, which commits alone and holds no transaction open past
-//! it; a pull is one transaction of two flights of its own (`commit::turned`). A keep puts the value
-//! in place of the one before whatever its time and, where the value states a due time, moves the
-//! due time of the fact it names in the same statement, only where the fact has a due time, its
-//! last step is at or before the bookmark the signal was decided at, and that bookmark names an
-//! entry the space holds. A keep over a value read puts it only where the value standing is still
-//! the one read, by its bytes, or none stands where none was read, and, where it states a due time,
-//! only where the fact it names has not moved since that bookmark: in one statement that waits on
-//! any writer of the value, and answers whether it kept it. A count inserts its first refusal or
-//! adds one to it in the statement that returns the count, so that writers at once lose none and
-//! count none twice. Each number named is held below 2^63 before any statement.
+//! Every call but a pull and a keep over a value is one statement, which commits alone and holds no
+//! transaction open past it; a pull is one transaction of two flights of its own
+//! (`commit::turned`), and a keep over a value one of a single flight. A keep puts the value in
+//! place of the one before whatever its time and, where the value states a due time, moves the due
+//! time of the fact it names in the same statement, only where the fact has a due time, its last
+//! step is at or before the bookmark the signal was decided at, and that bookmark names an entry
+//! the space holds. A keep over a value read puts it only where the value standing is still the one
+//! read, by its bytes, or none stands where none was read, and, where it states a due time, only
+//! where the fact it names has not moved since that bookmark: in one statement that waits on any
+//! writer of the value, and answers whether it kept it. That statement runs in a transaction of its
+//! own, after it takes the lock keyed by the fact the value names ([`LOCKED`]), which a step takes
+//! too for each fact whose signal's value it rests on, and holds until it commits: a value read as
+//! none is held by no row, and a statement that waited on a row does not read the fact again, so
+//! that without the lock a keep could find the fact unmoved after a step that rested on the value
+//! ended it. With it, the second of the two reads what the first wrote. A count inserts its first
+//! refusal or adds one to it in the statement that returns the count, so that writers at once lose
+//! none and count none twice. Each number named is held below 2^63 before any statement.
 
 use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
@@ -24,7 +30,9 @@ use tokio_postgres::Row;
 use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
+use crate::commit::BEGIN;
 use crate::fault::{column, fault};
+use crate::flight::{Open, Parameters, all, fixed, typed};
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
 pub(crate) const KEEP: &str = "WITH kept AS (
@@ -71,6 +79,17 @@ const KEEP_FIRST: &str = "WITH kept AS (
         SELECT $1, $2, $3, $4, $5, $6 WHERE {UNMOVED}
         ON CONFLICT DO NOTHING RETURNING 1
     ), {MOVED}";
+
+/// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
+/// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,
+/// each taken once and in the order of the keys, so that two writers that take several never wait
+/// on each other in turn. A key, not a row, so that a fact no row holds yet, or a value none
+/// stands for, is held as well.
+pub(crate) const LOCKED: &str = "SELECT pg_advisory_xact_lock(key) FROM (
+        SELECT DISTINCT hashtextextended('munus fact ' || $1 || ' ' || encode($2, 'hex') || ' '
+            || encode(about, 'hex'), 0) AS key
+        FROM unnest($3::bytea[]) AS about
+    ) AS keys ORDER BY key";
 
 /// A signal's last value.
 const SIGNAL: &str = "SELECT at, value, due FROM {s}.signal
@@ -125,8 +144,26 @@ impl Beside for Postgres {
             }
             None => KEEP_FIRST,
         };
-        let answered = self.row(&spelled(template), &parameters).await?;
-        let kept: bool = column(&answered.ok_or(Error::Unreadable)?, 0)?;
+        let [space, _, about] = &keeping.named;
+        let abouts = vec![about.clone()];
+        let locking = self.locking(space, &abouts);
+        let text = self.sql(&spelled(template));
+        let client = self.client().await?;
+        let mut open = Open::on(&client);
+        let flight = vec![
+            fixed(&client, BEGIN),
+            typed(&client, LOCKED, &locking),
+            typed(&client, &text, &parameters),
+            fixed(&client, "COMMIT"),
+        ];
+        let answers = all(flight).await;
+        open.ended();
+        let answers = answers
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(fault)?;
+        let answered = answers.get(2).and_then(|rows| rows.first());
+        let kept: bool = column(answered.ok_or(Error::Unreadable)?, 0)?;
         Ok(if kept { Keep::Kept } else { Keep::Moved })
     }
 
@@ -251,6 +288,20 @@ fn named(space: &Space, signal: Signal, about: &Id) -> [Vec<u8>; 3] {
 }
 
 impl Postgres {
+    /// Returns the parameters of [`LOCKED`] for the facts `abouts` names in the space `space` holds,
+    /// in its kept form.
+    pub(crate) fn locking<'a>(
+        &'a self,
+        space: &'a (dyn ToSql + Sync),
+        abouts: &'a Vec<Vec<u8>>,
+    ) -> Parameters<'a> {
+        vec![
+            (self.schema(), Type::TEXT),
+            (space, Type::BYTEA),
+            (abouts, Type::BYTEA_ARRAY),
+        ]
+    }
+
     /// Runs one statement of the template given, which commits alone.
     async fn statement(
         &self,

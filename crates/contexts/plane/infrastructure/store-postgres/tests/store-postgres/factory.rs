@@ -121,17 +121,22 @@ pub async fn behind(client: &Client, name: &str, version: i64) {
 /// How many times a test reads whether connections wait on a lock before it stops waiting.
 const LOOKS: u32 = 20_000;
 
-/// Waits until `count` connections whose last statement names the schema `name` wait on a lock,
-/// reading the server's own view of them again and again, and says whether they came to. It reads
-/// on a connection of its own, outside any transaction, since the server keeps one view of its
+/// Waits until `count` connections wait on a lock where their last statement names the schema
+/// `name`, or where one that holds what they wait on has a last statement that names it, as a lock
+/// keyed by a fact of the schema's is waited on by a statement that names no table; it reads the
+/// server's own view of them again and again, and says whether they came to. It reads on a
+/// connection of its own, outside any transaction, since the server keeps one view of its
 /// connections for the whole of a transaction.
 pub async fn waiting(name: &str, count: i64) -> bool {
     let client = connected().await;
     for _ in 0..LOOKS {
         let row = client
             .query_typed_one(
-                "SELECT count(*) FROM pg_catalog.pg_stat_activity
-                 WHERE wait_event_type = 'Lock' AND strpos(query, $1) > 0",
+                "SELECT count(*) FROM pg_catalog.pg_stat_activity AS waiter
+                 WHERE waiter.wait_event_type = 'Lock' AND (strpos(waiter.query, $1) > 0
+                     OR EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity AS holder
+                         WHERE holder.pid = ANY (pg_catalog.pg_blocking_pids(waiter.pid))
+                             AND strpos(holder.query, $1) > 0))",
                 &[(&name, Type::TEXT)],
             )
             .await

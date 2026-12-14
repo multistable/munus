@@ -2,6 +2,11 @@
 //! The first flight of a commit: the head moved, then what the checks read, each statement after
 //! the move and so after any wait on it.
 //!
+//! Before it reads the signals it rests on, a step takes the lock keyed by each fact they name
+//! (`beside::LOCKED`), which a keep over a value of one of them takes too, and holds it until it
+//! commits: the keep then reads the fact as the step left it, and the step reads the value as the
+//! keep left it, whichever came first, where a value read as none holds no row to wait on.
+//!
 //! A turn read as standing is taken `FOR UPDATE`, so that no pull moves it before the commit ends;
 //! one read as none is written at its new value where none stands, so that a pull that would open
 //! it waits on the commit, and finds it once the commit lands, or none where it is rolled back. A
@@ -18,6 +23,7 @@ use tokio_postgres::{Client, Row};
 
 use super::turned::{Key, Keys};
 use crate::Postgres;
+use crate::beside::LOCKED;
 use crate::fault::{column, fault};
 use crate::flight::{all, fixed, typed};
 
@@ -187,8 +193,9 @@ impl Named {
 }
 
 /// Opens the transaction by `opening` and reads, in one flight: the head moved where the step has
-/// an entry, then the era and the head, the step's signals, its turns, whether the acts it opens
-/// are recorded and whether a fact it makes is held already.
+/// an entry, then the era and the head, the lock of each fact whose signal the step rests on, the
+/// step's signals, its turns, whether the acts it opens are recorded and whether a fact it makes is
+/// held already.
 pub(super) async fn looked(
     store: &Postgres,
     client: &Client,
@@ -222,6 +229,7 @@ pub(super) async fn looked(
         (&named.signals, Type::BYTEA_ARRAY),
         (&named.abouts, Type::BYTEA_ARRAY),
     ];
+    let by_abouts = store.locking(space, &named.abouts);
     let by_turns = named.turns.keyed(space);
     let fresh = named.fresh.valued(space);
     let by_ids = [
@@ -240,6 +248,7 @@ pub(super) async fn looked(
         });
     }
     flight.push(typed(client, &look, &at_expected));
+    flight.push(typed(client, LOCKED, &by_abouts));
     flight.push(typed(client, &signals, &by_signals));
     // A step that writes no turn reads nothing of the table of turns.
     if turned {
@@ -263,8 +272,9 @@ pub(super) async fn looked(
 }
 
 /// Returns what the first flight's answers for `step` say, the opening's first: the head's move
-/// where the step has an entry, the era and the head, the signals, the turns where it writes one,
-/// the acts' ids where it has an entry and the facts made where it makes one.
+/// where the step has an entry, the era and the head, the locks, which say nothing, the signals,
+/// the turns where it writes one, the acts' ids where it has an entry and the facts made where it
+/// makes one.
 fn taken(answers: Vec<Vec<Row>>, step: &Step) -> Result<Looked, Error> {
     let (lands, turned) = (!step.entries.is_empty(), !step.turns.is_empty());
     let mut answers = answers.into_iter().skip(1);
@@ -274,6 +284,7 @@ fn taken(answers: Vec<Vec<Row>>, step: &Step) -> Result<Looked, Error> {
         None
     };
     let look = answers.next().unwrap_or_default();
+    let _locked = answers.next();
     let signals = answers.next().unwrap_or_default();
     let (turns, opened) = if turned {
         let turns = answers.next().unwrap_or_default();

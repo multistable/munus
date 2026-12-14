@@ -8,13 +8,14 @@
 //! expects to the bookmark of its last entry: an update that matches only the expected generation
 //! and revision, or, from the empty head, an insert that does nothing where a head stands. A second
 //! writer on the same head waits on its row, finds no row to update once the first commits, and is
-//! told the head moved; no lock of the session and no advisory lock is taken. Then, each statement
-//! after the move and so after any wait on it: the era, with the head as it stands and the time of
-//! the entry the step follows; each signal the step rests on, by its time or by its value,
-//! `FOR SHARE`, so that no keep changes it before the commit ends; each turn the step writes,
-//! held so that no pull moves it before the commit ends; whether an author already holds the id of
-//! an act the step opens, its first entry under that author and id; and, where the step makes a
-//! fact, whether one is under an id that already names a fact.
+//! told the head moved; no lock of the session is taken. Then, each statement after the move and so
+//! after any wait on it: the era, with the head as it stands and the time of the entry the step
+//! follows; the lock keyed by each fact whose signal the step rests on, of the transaction's, which
+//! a keep over a value of that fact takes too (`beside`); each signal the step rests on, by its
+//! time or by its value, `FOR SHARE`, so that no keep changes it before the commit ends; each turn
+//! the step writes, held so that no pull moves it before the commit ends; whether an author already
+//! holds the id of an act the step opens, its first entry under that author and id; and, where the
+//! step makes a fact, whether one is under an id that already names a fact.
 //!
 //! The checks are then made in the port's order on what the flight read: the era, the head, each
 //! signal by its time and then by its value, every changed one named in the step's order, each

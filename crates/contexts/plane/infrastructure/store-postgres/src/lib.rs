@@ -15,15 +15,15 @@
 //!
 //! Every call is asynchronous, and runs on the Tokio runtime the place was opened in, which each
 //! connection's task is spawned on; a handle holds its connection under an asynchronous lock for
-//! the length of a call, and opens a fresh one at the call after one that found it closed. A
-//! call's statements go to the server in flights, sent one after another
-//! and answered together; each is the driver's typed call on the unnamed statement, so no
-//! statement is prepared and no setting of the session is taken, and a transaction pooler may
-//! stand between the store and the server. No advisory lock, no lock of the session and no
-//! `LISTEN` is taken, but by a migration, on its own connection. A place connects over TLS where its address names `sslmode=verify-full`,
-//! the server verified against the certificates of the CA bundle `sslrootcert` names alone, and
-//! its name against the address's host; with no `sslmode`, or `disable`, it connects without
-//! (`handle::tls`).
+//! the length of a call, and opens a fresh one at the call after one that found it closed. A call's
+//! statements go to the server in flights, sent one after another and answered together; each is
+//! the driver's typed call on the unnamed statement, so no statement is prepared and no setting of
+//! the session is taken, and a transaction pooler may stand between the store and the server. No
+//! lock of the session and no `LISTEN` is taken, but by a migration, on its own connection; a step
+//! and a keep over a value take a lock of their transaction's keyed by a fact, which ends with it.
+//! A place connects over TLS where its address names `sslmode=verify-full`, the server verified
+//! against the certificates of the CA bundle `sslrootcert` names alone, and its name against the
+//! address's host; with no `sslmode`, or `disable`, it connects without (`handle::tls`).
 //!
 //! | Module | What it holds |
 //! |---|---|
