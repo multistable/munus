@@ -145,7 +145,7 @@ mod tests {
             "{FORMS}\n  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: make\n"
         );
         let unchecked = FORMS.replace(
-            "          skopeo inspect --raw \"docker://$name:main-$REVISION\" | python3 -I packaging/package.py image-pushed --index \"$index\"\n",
+            "          skopeo inspect --raw --authfile \"$HOME/.docker/config.json\" \"docker://$name:main-$REVISION\" | python3 -I packaging/package.py image-pushed --index \"$index\"\n",
             "",
         );
 

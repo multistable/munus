@@ -122,6 +122,7 @@ impl Stage for Release {
         findings.extend(workflows::publish_only_in_the_release(&files));
         findings.extend(guarded::main_image::held(&files));
         findings.extend(guarded::minted::minted(&files));
+        findings.extend(guarded::login::logged_in(&files));
         findings.extend(image::image(&workflow));
         let page = system
             .read(&context.root.join(page::PAGE))
