@@ -15,6 +15,10 @@ use crate::system::{Invocation, RunError, System};
 /// The folder that holds the executable models, one `uv` project each.
 pub const MODELS: &str = "models";
 
+/// The folder that holds the clients of munus in other languages than Rust, a Python one among
+/// them, each a `uv` project its suite is run as a model's is.
+pub const SDK: &str = "sdk";
+
 /// What the changed set names as the commit it is measured from in a
 /// repository with no commit, as [`crate::changed::read`] writes it.
 pub const NO_COMMIT: &str = "no commit";
@@ -303,11 +307,11 @@ impl Context {
     }
 }
 
-/// Every folder under `models/` that holds a `pyproject.toml`, from the root.
+/// Every folder under `models/` and `sdk/` that holds a `pyproject.toml`, from the root.
 fn models(system: &dyn System, root: &Path) -> Vec<String> {
-    system
-        .list(&root.join(MODELS))
-        .into_iter()
+    [MODELS, SDK]
+        .iter()
+        .flat_map(|top| system.list(&root.join(top)))
         .filter(|folder| {
             system.list(folder).iter().any(|entry| {
                 entry

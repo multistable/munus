@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+[project]
+name = "munus-client"
+version = "0.0.0"
+description = "The client of munus over its HTTP API: the wire's shapes as typed models, its refusals as exceptions, and its rules on retrying an act."
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+# Not yet built or published: how its wheel takes the program's version, in place of `0.0.0`, and
+# reaches PyPI is the release's to say (`packaging/release.toml`), so the project is not installed,
+# and its suite reads the package from `src/`.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]

@@ -24,6 +24,7 @@ mod pytest;
 mod reads;
 mod replay;
 mod rewrite;
+mod sdk;
 mod steps;
 mod switched;
 
