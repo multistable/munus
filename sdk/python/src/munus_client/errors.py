@@ -2,8 +2,9 @@
 """What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
 subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
 its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
-signal that came to no answer by the client's deadline; at a door, a bell its checks refuse; and a
-turn whose end found tasks its caller was never shown."""
+signal that came to no answer by the client's deadline; at a door, a bell or a wake's call its
+checks refuse, each named for what it refuses; and a turn whose end found tasks its caller was never
+shown."""
 
 from __future__ import annotations
 
@@ -70,16 +71,21 @@ class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline: why."""
 
 
-class BellRefused(MunusError):
-    """A door's bell that its checks refuse (`door.Door.bell`): the door answers it with `status`,
-    which the plane reads as no reply, and does nothing it asks."""
+class DoorRefused(MunusError):
+    """What a door's checks refuse, a bell (`BellRefused`) or a wake's call (`CallRefused`): the
+    door answers it with `status`, which the plane reads as no answer, and does nothing it asks."""
 
-    #: The status a door answers the bell with.
+    #: The status a door answers it with.
     status: int = 400
 
     def __init__(self, why: str) -> None:
         self.why = why
         super().__init__(why)
+
+
+class BellRefused(DoorRefused):
+    """A door's bell that its checks refuse (`door.Door.bell`): the plane reads the refusal as no
+    reply, and rings again on its schedule."""
 
 
 class BellUnsigned(BellRefused):
@@ -101,6 +107,34 @@ class BellMalformed(BellRefused):
 class BellStale(BellRefused):
     """The time by which a reply to the bell counts has passed, by the door's clock: a reply would
     count for nothing, so the hand is not taken."""
+
+    status = 409
+
+
+class CallRefused(DoorRefused):
+    """A wake's call that a door's checks refuse (`door.Door.call`): the plane reads the refusal as
+    no answer, and calls again on its schedule until the wake's fold ends."""
+
+
+class CallUnsigned(CallRefused):
+    """The call's `authorization` is not a bearer token, or its token is not one the door's check
+    lets in: it may not be the plane's."""
+
+    status = 401
+
+
+class CallAltered(CallRefused):
+    """The call's `content-digest` is missing, or is not its body's: the body did not arrive as it
+    was sent."""
+
+
+class CallMalformed(CallRefused):
+    """The call's body is not a call's shape."""
+
+
+class CallStale(CallRefused):
+    """The time by which an answer to the call counts has passed, by the door's clock: an answer
+    would count for nothing, so no turn is started for it."""
 
     status = 409
 

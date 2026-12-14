@@ -22,8 +22,12 @@ from munus_client import (
     BellRefused,
     BellStale,
     BellUnsigned,
+    CallAltered,
+    CallStale,
+    CallUnsigned,
     Client,
     Door,
+    DoorRefused,
     called,
     reply,
 )
@@ -233,7 +237,7 @@ def waking(door: Door) -> tuple[list[dict[str, str]], object]:
                 calls.append(door.call(headers, body))
                 return 200, called()
             door.bell(headers, body)
-        except BellRefused as refused:
+        except DoorRefused as refused:
             return refused.status, b"{}"
         return 200, reply("taken")
 
@@ -289,7 +293,7 @@ def test_a_send_that_asks_for_a_wake_is_granted_one_and_the_door_answers_its_cal
 
 def test_each_check_refuses_what_it_is_for_in_a_call_munus_made(held):
     """Each of the door's checks refuses a wake's call munus made, changed in what that check is
-    for, as it refuses a bell; and a call is no bell.
+    for, with the call's own refusal; and a call is no bell.
 
     Scenario: a call is made at a door that answers it `ok`; then the door's checks read it again,
     as it came and changed: its body altered; a check that wants a token; read as a bell; and the
@@ -297,9 +301,9 @@ def test_each_check_refuses_what_it_is_for_in_a_call_munus_made(held):
 
     Expected behavior:
     - as it came, it passes, the call's fields read back;
-    - altered, `BellAltered`; to the check that wants a token, `BellUnsigned`;
+    - altered, `CallAltered`; to the check that wants a token, `CallUnsigned`;
     - read as a bell, `BellMalformed`: a door that answers bells alone answers no call;
-    - past `counts_until`, `BellStale`.
+    - past `counts_until`, `CallStale`.
     """
     ana, seat = sender(held)
     moment = held.now() + 1
@@ -320,11 +324,11 @@ def test_each_check_refuses_what_it_is_for_in_a_call_munus_made(held):
         return Door(verified, lambda: now)
 
     assert at(moment).call(headers, body)["wake"] == task
-    with pytest.raises(BellAltered):
+    with pytest.raises(CallAltered):
         at(moment).call(headers, body.replace(task.encode(), b"task-0"))
-    with pytest.raises(BellUnsigned):
+    with pytest.raises(CallUnsigned):
         at(moment, lambda token: token == "the-plane").call(headers, body)
     with pytest.raises(BellMalformed):
         at(moment).bell(headers, body)
-    with pytest.raises(BellStale):
+    with pytest.raises(CallStale):
         at(until + 1).call(headers, body)

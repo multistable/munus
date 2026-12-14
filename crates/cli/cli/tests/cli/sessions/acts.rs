@@ -133,6 +133,30 @@ fn each_act_leaf_makes_its_act_of_the_wire_s_form() -> Result<(), Failed> {
     Ok(())
 }
 
+/// `send --wake` asks for a wake at the seat it sends to, and a send without it asks for none:
+/// the act the plane is given says which.
+///
+/// Scenario: in a place, `munus send agent/bo --text status --wake`, then the same send without
+/// `--wake` (§8.4, rule 7: a send asks for a wake by one field).
+///
+/// Expected behavior:
+/// - the plane is given the first with `wake: true`, and the second with no `wake`;
+/// - each is a send to `agent/bo`, made as `agent/ana`, carrying `status`.
+#[test]
+fn send_wake_asks_for_a_wake_and_a_send_without_it_asks_none() -> Result<(), Failed> {
+    let place = Place::new("wake")?;
+    let tree = place.tree(&[])?;
+
+    answered(&tree, &["send", "agent/bo", "--text", "status", "--wake"])?;
+    answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+
+    let sent = json!({ "act": "send", "as": { "seat": "agent/ana" }, "declared": ["agent/bo"], "content": "status" });
+    let mut woken = sent.clone();
+    woken["wake"] = json!(true);
+    assert_eq!(given(&place)?, [woken, sent]);
+    Ok(())
+}
+
 /// The same line, run again after its answer was lost, sends the kept retry again under its id,
 /// and lands; the retry is then gone.
 ///

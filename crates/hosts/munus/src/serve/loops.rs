@@ -138,8 +138,9 @@ enum Made {
 
 /// Makes at `door` each bell `pass` leaves and each wake's call it recorded, each on a task of its
 /// own on the runtime the caller runs on, telling `repeats` of each that fails, for `space`, and
-/// of each refused before it left, as `bell.refused`, naming the door and why and never the token:
-/// a call travels as a bell does. A door's `ok` to a call is taken by the machine as it comes.
+/// of each refused before it left, naming the door and why and never the token, by what it was
+/// ([`refusal`]): a call travels as a bell does. A door's `ok` to a call is taken by the machine
+/// as it comes.
 fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
     pass: &Pass,
     (machine, door): (&Served<S, A>, &Arc<DoorHttp>),
@@ -161,11 +162,20 @@ fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
                 }),
             };
             match came {
-                Ok(Some(said)) => repeats.told(Event::BellRefused, said),
+                Ok(Some(said)) => repeats.told(refusal(&made), said),
                 Ok(None) => {}
                 Err(failed) => told(&repeats, &space, Event::CourierFailed, &failed),
             }
         }));
+    }
+}
+
+/// Returns the event that tells of `made` refused before it left: `bell.refused` for a bell, and
+/// `wake.refused` for a wake's call, whose name is its own.
+const fn refusal(made: &Made) -> fn(Said) -> Event {
+    match made {
+        Made::Bell(_) => Event::BellRefused,
+        Made::Call(_) => Event::WakeRefused,
     }
 }
 
@@ -178,8 +188,9 @@ fn refused(space: &str, bell: &Outstanding, rung: &Rung) -> Option<Said> {
     }
 }
 
-/// Returns what `bell.refused` says of what came of a bell or a call at `door` in `space`, where
-/// it was refused before it left: the door's registration and URL, and why, never the token.
+/// Returns what `bell.refused` or `wake.refused` says of what came of a bell or a call at `door`
+/// in `space`, where it was refused before it left: the door's registration and URL, and why,
+/// never the token.
 fn unsent(space: &str, door: &Door, unreplied: &Unreplied) -> Option<Said> {
     match unreplied {
         Unreplied::Door(Unrung::Refused(why) | Unrung::Credential(why)) => Some(Said {
