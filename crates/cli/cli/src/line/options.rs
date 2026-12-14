@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a leaf declares of its arguments, and the checks the reader makes
 //! against it, so that `missing_option` and `invalid_value` are made from the
-//! declaration and never by a leaf's own code.
+//! declaration; a leaf's own code makes `invalid_value` only of values given
+//! together that no keyword here declares, as `munus rule`'s `--eligible any`
+//! beside a principal.
 //!
 //! An option is a `--name` of the leaf's template; it takes a value when the
 //! template writes `<value>` after it in the same group (`--to <to>`,
@@ -12,7 +14,9 @@
 //! `integer`, `boolean`), `enum`, `minLength`, `maxLength`, `minimum`,
 //! `maximum`; and every name in `required` must be given. An option whose
 //! property is of the type `array` is given once for each of its values, each
-//! checked against the property's `items`; any other is given once.
+//! checked against the property's `items` by the keywords above; the list's own
+//! `minItems`, `maxItems` and `uniqueItems` are not read, so a leaf declares
+//! none. Any other option is given once.
 
 use serde_json::{Map, Value};
 use wire::Leaf;
