@@ -317,6 +317,8 @@ pub enum Grouped {
     About(Option<Id>),
     /// A principal: the rate and the burst count "the messages one principal says" (§6.7).
     Principal(Principal),
+    /// A meter: the spend on wakes sums each meter's estimates over the space (§6.7).
+    Meter(Meter),
 }
 
 /// A number the plane keeps about the record, a declared name of a closed list, taken over live
@@ -395,6 +397,23 @@ pub struct Meter(pub Name);
 /// An amount on a meter (§1.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Amount(pub i64);
+
+/// An amount of at least 0 written in decimal, held exactly in millionths of its unit, so that
+/// 0.1 is a tenth and a sum or a comparison rounds nothing (§6.2, "Which side of a line"). One of
+/// more places is not built (`ledger::meter::exact`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Exact(pub u64);
+
+/// What a wake is estimated to cost on the meters built in, `money` and `tokens`, each where it is
+/// stated (§6.7): the price a card states, and each line of the spend on wakes. One that states
+/// neither is no estimate, and no line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Estimate {
+    /// On `money`.
+    pub money: Option<Exact>,
+    /// On `tokens`.
+    pub tokens: Option<Exact>,
+}
 
 /// **budget**: an amount on one meter, carried by a task, and nothing else (§12, §1.5). It
 /// names the task it was drawn on.

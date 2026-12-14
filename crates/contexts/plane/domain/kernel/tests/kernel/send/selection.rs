@@ -559,6 +559,7 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
             shared_state: false,
             wait: None,
             waking: munus_kernel::shape::seats::Waking::OnArrival,
+            price: munus_kernel::shape::ledger::Estimate::default(),
         },
     );
     let woken = by(&mut world, "ana", with(|_| {}));

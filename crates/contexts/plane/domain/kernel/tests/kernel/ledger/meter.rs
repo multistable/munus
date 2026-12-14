@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Meters (§1.5): the two built in, a declared one, who records a cost, and that an amount on
-//! one meter moves nothing on another.
+//! Meters (§1.5): the two built in, a declared one, who records a cost, that an amount on one
+//! meter moves nothing on another, and an amount written in decimal, read exactly.
 
 use munus_kernel::ledger::meter::{self, By, Refused};
-use munus_kernel::shape::ledger::Amount;
+use munus_kernel::shape::ledger::{Amount, Estimate, Exact};
 use munus_kernel::shape::parties::Party;
 
 use crate::ledger::budgets::{Budgets, meter as named};
@@ -109,4 +109,44 @@ fn a_cost_on_one_meter_moves_no_budget_on_another() {
         ["C"]
     );
     assert_eq!(money(&space), before);
+}
+
+/// An amount written in decimal is read exactly, in millionths, and spelled back as it is read;
+/// a text that is no such amount, or one finer than a millionth or past 64 bits of millionths,
+/// is none.
+///
+/// Scenario: the prices and lines the kit writes, `0.1`, `0.09`, `0.3`, `1`, `50` and `140`, a
+/// half, nothing, and texts that are no amount of at most six places (§1.5; §6.2, "Which side of a
+/// line").
+///
+/// Expected behavior:
+/// - `0.1` is 100000 millionths, `0.09` 90000, `140` 140000000, and `0` is 0;
+/// - each spells back as written, and `1.50` as `1.5`;
+/// - an empty text, a bare point, a point with nothing after or before it, a sign, an exponent,
+///   seven places and 18446744073710 are none;
+/// - an estimate names each amount it states with its meter, `money` first.
+#[test]
+fn an_amount_in_decimal_is_read_exactly_and_spelled_back() {
+    let read = |text: &str| meter::exact(text);
+
+    assert_eq!(
+        ["0.1", "0.09", "140", "0"].map(read),
+        [Exact(100_000), Exact(90_000), Exact(140_000_000), Exact(0)].map(Some)
+    );
+    for written in ["0.1", "0.09", "0.3", "1", "50", "140", "0.5", "0", "0.000001"] {
+        assert_eq!(read(written).map(meter::shown).as_deref(), Some(written));
+    }
+    assert_eq!(read("1.50").map(meter::shown).as_deref(), Some("1.5"));
+    for refused in ["", ".", "1.", ".5", "-1", "+1", "1e3", "0.0000001", "18446744073710"] {
+        assert_eq!(read(refused), None, "{refused}");
+    }
+    let both = Estimate {
+        money: Some(Exact(1)),
+        tokens: Some(Exact(2)),
+    };
+    assert_eq!(
+        meter::stated(&both),
+        vec![(named("money"), Exact(1)), (named("tokens"), Exact(2))]
+    );
+    assert_eq!(meter::stated(&Estimate::default()), Vec::new());
 }

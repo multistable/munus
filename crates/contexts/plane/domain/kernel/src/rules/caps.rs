@@ -71,7 +71,8 @@ pub fn share(rules: &[Clause], guard: Guard) -> Result<Option<Share>, Stop> {
                 count: _,
                 window: _,
             }
-            | Bound::Length(_),
+            | Bound::Length(_)
+            | Bound::Spend(_),
         ) => Err(Stop::Fault(Fault("a share's line that is no share"))),
     }
 }

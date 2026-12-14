@@ -313,7 +313,8 @@ pub fn reads_at_pass(
 /// Returns what the plane decides of a wake owed at `to`, made by `principal`, under `card` and
 /// the lines in force among `rules`, at `now`, and what it appends: deferred by the card where it
 /// says what runs at its door may not be woken, or where there is none; else as the guard on wakes
-/// decides, a wake granted appended there and owed, its first call at `first`.
+/// decides by the card's price, a wake granted appended there with its estimate, and owed, its
+/// first call at `first`.
 ///
 /// # Errors
 ///
@@ -325,17 +326,18 @@ fn decide(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Wake, Vec<Appended>), Stop> {
-    if !card.is_some_and(wakeable) {
-        return Ok((Wake::Deferred(Deferral::Card), Vec::new()));
-    }
+    let card = match card {
+        Some(card) if wakeable(card) => card,
+        Some(_) | None => return Ok((Wake::Deferred(Deferral::Card), Vec::new())),
+    };
     let lines = wakes::lines(rules)?;
-    let mut wake = wakes::decide(&lines, to, principal, now, round)?;
+    let mut wake = wakes::decide(&lines, (to, &card.price), principal, now, round)?;
     match &mut wake {
         Wake::Granted(granted) => {
             if let Some(owed) = granted.owed.as_mut() {
                 owed.next = first;
             }
-            Ok((wake, wakes::counted(to, principal)))
+            Ok((wake, wakes::counted(to, principal, &card.price)))
         }
         Wake::Folded | Wake::Deferred(_) => Ok((wake, Vec::new())),
     }

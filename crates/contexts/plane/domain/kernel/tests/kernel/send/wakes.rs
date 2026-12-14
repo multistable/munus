@@ -2,13 +2,14 @@
 //! The wake a send owes its address, decided by admission (§6.7; §8.4, rule 7): owed where the
 //! send asks for one or the card at its address says arrivals wake it, and only where the card
 //! says it may be woken; then folded, deferred by the guard or the share, or granted, as its
-//! receipt says; a gated send's decided at its pass; and what is not built of it.
+//! receipt says; a gated send's decided at its pass; and what is not built of it. The spend on
+//! wakes is in `spend`.
 
 use munus_kernel::acts::Stated;
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
-use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
+use munus_kernel::shape::ledger::{Digest, Estimate, Fact, Id, Time};
 use munus_kernel::shape::machine::Decision;
 use munus_kernel::shape::rules::{
     self, Bound, Clause, Gate, Layer, Modal, Reads, RolloutState, Share,
@@ -19,6 +20,8 @@ use munus_kernel::shape::task::{Deferral, Granted, Owed, Wake};
 use crate::saying::acts::{AGENTS, by, one, send};
 use crate::saying::world::World;
 use crate::talk::{lined, name, scope, seat};
+
+mod spend;
 
 /// bo's agent's seat, the address of every send here.
 fn bo() -> Seat {
@@ -55,6 +58,7 @@ pub fn card(waking: Waking) -> Card {
         shared_state: false,
         wait: None,
         waking,
+        price: Estimate::default(),
     }
 }
 

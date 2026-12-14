@@ -1,17 +1,74 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Meters (§1.5): the two built in, a meter the space declares with the parties that may record
-//! usage against it, and who records a cost and of what amount.
+//! usage against it, and who records a cost and of what amount; and an amount written in decimal,
+//! read exactly, which a wake's estimate states on the meters built in (§6.7).
 //!
 //! Nothing converts one meter into another unless the owner declares a rate, which this version
 //! does not take: so an amount moves only what is kept on its own meter. A meter's declaration
 //! is a `rule` (§6.6), and a cost is a `witness` that the admission of a cost decides; both call
 //! the checks here.
 
-use crate::shape::ledger::{Amount, Meter};
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use crate::shape::ledger::{Amount, Estimate, Exact, Meter, Name};
 use crate::shape::parties::Party;
 
 /// The meters built into the grammar, which need no declaration (§1.5).
 pub const BUILT_IN: [&str; 2] = ["money", "tokens"];
+
+/// The most places after its point an [`Exact`] amount holds: it is held in millionths.
+pub const PLACES: u32 = 6;
+
+/// The millionths in one unit.
+const UNIT: u64 = 1_000_000;
+
+/// Returns the amount a decimal spelling states, exactly: digits, then a point and at most
+/// [`PLACES`] digits, or digits alone; none for any other text, a sign or an exponent among them,
+/// and for an amount past what 64 bits of millionths hold.
+#[must_use]
+pub fn exact(text: &str) -> Option<Exact> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(fraction) {
+        return None;
+    }
+    let places = u32::try_from(fraction.len()).ok()?;
+    if (text.contains('.') && fraction.is_empty()) || places > PLACES {
+        return None;
+    }
+    let whole: u64 = whole.parse().ok()?;
+    let fraction: u64 = if fraction.is_empty() {
+        0
+    } else {
+        let scale = 10_u64.checked_pow(PLACES.checked_sub(places)?)?;
+        fraction.parse::<u64>().ok()?.checked_mul(scale)?
+    };
+    whole.checked_mul(UNIT)?.checked_add(fraction).map(Exact)
+}
+
+/// Returns the decimal spelling of `amount`: its whole part, then a point and the places it needs,
+/// with no zero at its end; `0.1` for a tenth, `140` for 140. [`exact`] reads it back as `amount`.
+#[must_use]
+pub fn shown(amount: Exact) -> String {
+    let (whole, fraction) = (amount.0 / UNIT, amount.0 % UNIT);
+    if fraction == 0 {
+        return whole.to_string();
+    }
+    let places = format!("{fraction:06}");
+    format!("{whole}.{}", places.trim_end_matches('0'))
+}
+
+/// Returns each amount `estimate` states, with its meter, `money` first.
+#[must_use]
+pub fn stated(estimate: &Estimate) -> Vec<(Meter, Exact)> {
+    BUILT_IN
+        .iter()
+        .zip([estimate.money, estimate.tokens])
+        .filter_map(|(name, amount)| Some((Meter(Name((*name).into())), amount?)))
+        .collect()
+}
 
 /// Why a meter or a cost is refused, by the code of §8.1's table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

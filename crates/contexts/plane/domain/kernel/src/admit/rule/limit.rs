@@ -28,9 +28,11 @@ use crate::shape::rules::{Clause, Layer, Modal, Reads, RolloutState, Scope};
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a line by the clock or the spend on wakes, which no admission reads and
-/// whose reaction is not built; for a value of another shape than its guard's, for which the text
-/// has no code; and for a limit that names one line twice. [`Stop::Fault`] for a name of §6.7's
+/// [`Stop::NotBuilt`] for a line by the clock, which no admission reads and whose reaction is not
+/// built; for a value of another shape than its guard's, for which the text has no code; and for a
+/// limit that names one line twice. The spend on wakes is one line, whose clause holds both its
+/// lines: a limit that sets it replaces both, so that one that states a line for a send alone
+/// leaves no line for a day. [`Stop::Fault`] for a name of §6.7's
 /// lines that the edge read no line for.
 pub fn checks(
     made: &Made,
@@ -65,7 +67,7 @@ pub fn checks(
         let guard = Guard::named(&name.0).ok_or(Stop::Fault(Fault("a name checked above")))?;
         let (Some(shape), Some(effect)) = (guards::shape(guard), guards::effect(guard)) else {
             return Err(Stop::NotBuilt(NotBuilt(
-                "an owner's line that no admission reads: one by the clock, or the spend on wakes",
+                "an owner's line that no admission reads: one by the clock",
             )));
         };
         if guards::shape_of(&line.bound) != shape {

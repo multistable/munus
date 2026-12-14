@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
+use crate::shape::ledger::{Estimate, Generation, Id, Name, Revision, Space, Time};
 use crate::shape::parties::{Party, Principal};
 
 /// A role at one point of its scope: an address, `<space>/<role>/<point>` (§3.1). It exists
@@ -310,6 +310,9 @@ pub struct Card {
     pub wait: Option<Time>,
     /// Whether what runs at its door may be woken, and by what (§8.4, §12).
     pub waking: Waking,
+    /// The price it states for a wake, the estimate the spend on wakes reads (§6.7): none on
+    /// either meter where it states none.
+    pub price: Estimate,
 }
 
 /// Whether what runs at a registration's door may be woken, as its card says (§8.4, §12).

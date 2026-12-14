@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Generation, Id, Measure, Name, Space, Time};
+use crate::shape::ledger::{Estimate, Generation, Id, Measure, Name, Space, Time};
 use crate::shape::machine::Grade;
 use crate::shape::parties::{Party, Principal};
 use crate::shape::seats::Holder;
@@ -165,6 +165,19 @@ pub enum Bound {
     Length(Time),
     /// A share of a cap.
     Share(Share),
+    /// The spend on wakes.
+    Spend(Spend),
+}
+
+/// The spend on wakes (§6.7): a line on a wake's estimate for each send, and one on the sum of the
+/// estimates of the wakes granted in the space over the day before, each on the meters it states.
+/// A meter neither states is not bounded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Spend {
+    /// The line for each send.
+    pub per_send: Estimate,
+    /// The line for the space in a day.
+    pub per_day: Estimate,
 }
 
 /// A share of a whole, held exactly as a reduced fraction: `parts` of `of`, `of` never 0 and

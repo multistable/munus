@@ -132,9 +132,9 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 }
 
 /// Returns each guard whose line an admission reads, in §6.7's order: those with a [`shape`], the
-/// lines a send, an ask or a selection meets. A line by the clock and the spend on wakes are left
-/// out. The machine reads an owner's clause for each, and the replayer starts a space with each
-/// line its settings give.
+/// lines a send, an ask, a selection or a wake meets. A line by the clock is left out. The machine
+/// reads an owner's clause for each, and the replayer starts a space with each line its settings
+/// give.
 pub fn read() -> impl Iterator<Item = Guard> {
     NAMES
         .iter()
@@ -182,20 +182,21 @@ pub enum Shape {
     Length,
     /// [`Bound::Share`].
     Share,
+    /// [`Bound::Spend`].
+    Spend,
 }
 
 /// Returns the grammar's effect for a guard's line at admission (§6.7): a cap that holds tasks
 /// unattended, and a principal's share of each cap, make the task wait; every other line a send or
 /// an ask meets refuses it, and the lines on wakes refuse the wake, never the send, which is
-/// deferred (`rules::wakes`). None for a line by the clock, which has a reaction instead (§8.2),
-/// and for the spend on wakes.
+/// deferred (`rules::wakes`). None for a line by the clock, which has a reaction instead (§8.2).
 #[must_use]
 pub fn effect(guard: Guard) -> Option<Effect> {
     shaped(guard).map(|(_, effect)| effect)
 }
 
 /// Returns the shape of a guard's bound, for a guard admission reads (§6.7); none for a line by the
-/// clock and for the spend on wakes.
+/// clock.
 #[must_use]
 pub fn shape(guard: Guard) -> Option<Shape> {
     shaped(guard).map(|(shape, _)| shape)
@@ -212,11 +213,8 @@ const fn shaped(guard: Guard) -> Option<(Shape, Effect)> {
         Guard::Unattended => Some((Shape::Count, Effect::Gate(Gate::Cap))),
         Guard::Share => Some((Shape::Share, Effect::Gate(Gate::Cap))),
         Guard::WakesShare => Some((Shape::Share, Effect::Refuse)),
-        Guard::Showings
-        | Guard::Releases
-        | Guard::Turns
-        | Guard::Unfetched
-        | Guard::SpendOnWakes => None,
+        Guard::SpendOnWakes => Some((Shape::Spend, Effect::Refuse)),
+        Guard::Showings | Guard::Releases | Guard::Turns | Guard::Unfetched => None,
     }
 }
 
@@ -231,6 +229,7 @@ pub const fn shape_of(bound: &Bound) -> Shape {
         } => Shape::PerWindow,
         Bound::Length(_) => Shape::Length,
         Bound::Share(_) => Shape::Share,
+        Bound::Spend(_) => Shape::Spend,
     }
 }
 
@@ -316,7 +315,8 @@ pub(crate) fn count(clauses: &[Clause], guard: Guard) -> Result<Option<u32>, Sto
                 window: _,
             }
             | Bound::Length(_)
-            | Bound::Share(_),
+            | Bound::Share(_)
+            | Bound::Spend(_),
         ) => Err(Stop::Fault(Fault(
             "a guard's line of another shape than its own",
         ))),

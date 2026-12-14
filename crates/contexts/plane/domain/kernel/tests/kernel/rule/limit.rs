@@ -332,7 +332,7 @@ fn a_line_no_admission_reads_or_of_another_shape_or_named_twice_stops_the_limit(
         (by_the_clock, shaped, twice),
         (
             Err(NotBuilt(
-                "an owner's line that no admission reads: one by the clock, or the spend on wakes"
+                "an owner's line that no admission reads: one by the clock"
             )),
             Err(NotBuilt(
                 "an owner's line of another shape than its guard's, which the text gives no code"

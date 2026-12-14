@@ -163,9 +163,11 @@ fn per_window(rules: &[Clause], guard: Guard) -> Result<Option<(u32, Time)>, Sto
     match guards::line(rules, guard)?.map(|line| &line.bound) {
         None => Ok(None),
         Some(Bound::PerWindow { count, window }) => Ok(Some((*count, *window))),
-        Some(Bound::Count(_) | Bound::Length(_) | Bound::Share(_)) => Err(Stop::Fault(Fault(
-            "a guard's line of another shape than its own",
-        ))),
+        Some(Bound::Count(_) | Bound::Length(_) | Bound::Share(_) | Bound::Spend(_)) => {
+            Err(Stop::Fault(Fault(
+                "a guard's line of another shape than its own",
+            )))
+        }
     }
 }
 

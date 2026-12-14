@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Digest, Generation, Id, Meter, Name, Revision, Time};
+use crate::shape::ledger::{Digest, Estimate, Generation, Id, Meter, Name, Revision, Time};
 use crate::shape::parties::{Principal, Runtime};
 use crate::shape::seats::Seat;
 
@@ -175,7 +175,7 @@ pub enum Wake {
     Deferred(Deferral),
 }
 
-/// Why a wake was deferred (§8.4, rule 7). The spend on wakes is not yet a reason.
+/// Why a wake was deferred (§8.4, rule 7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Deferral {
     /// The address's wakes of a day, with it, are past the line on wakes.
@@ -184,6 +184,10 @@ pub enum Deferral {
     Share,
     /// The card at the address says what runs there may not be woken.
     Card,
+    /// Its estimate, the price the card at the address states, is past the spend on wakes, for
+    /// the send or for the space's day; it keeps the estimate, which every output shows as the
+    /// card's word (§6.7).
+    Spend(Estimate),
 }
 
 /// A granted wake (§8.4, rule 7): when it was granted, when its fold ends, and, while it is owed,
