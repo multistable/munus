@@ -40,7 +40,7 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(120) {
 const UNPROVOKED: [Reason; 3] = [
     Reason::StoreUntrusted,
     Reason::DatabaseRefused,
-    Reason::Unavailable,
+    Reason::SchemaLocked,
 ];
 
 /// Returns the leaf `migrate`, with how it reads its words and runs.

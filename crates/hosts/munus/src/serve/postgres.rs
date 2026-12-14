@@ -198,7 +198,10 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
         | Unopened::Unread { .. }
         | Unopened::Rights { .. } => Database::Refused(unopened.words()),
         // jscpd:ignore-end
-        Unopened::Locked { .. } => Database::Locked(unopened.words()),
+        Unopened::Locked { schema, waited } => Database::Locked {
+            schema: schema.clone(),
+            waited: *waited,
+        },
     };
     Error::Database(database)
 }

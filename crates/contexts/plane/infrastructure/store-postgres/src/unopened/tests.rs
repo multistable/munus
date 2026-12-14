@@ -166,9 +166,9 @@ fn each_refusal_says_what_the_opening_found_and_what_the_store_needs() {
              made only in a schema that holds nothing",
             "the schema `s` holds no store yet, which a migration makes there",
             "the schema holds the store's tables at version 1, and the store reads version 2",
-            "another migration of the schema `s` holds its lock, which this one waited for for \
-             1.5 seconds; a migration lets it go when it ends, and one that was killed when the \
-             statement it had in flight ends: migrate again then",
+            "another migration of the schema `s` holds its lock; this one waited 1.5 seconds for \
+             it and changed nothing: run it again once that one ends, and a killed migration's \
+             lock is let go when the statement it had in flight ends",
             "the store or the anchor could not be reached, did not answer, or was busy",
         ]
     );

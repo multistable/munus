@@ -30,6 +30,12 @@ pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str = "The store's schema holds no 
 pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed.";
 /// What `schema_unmigrated` asks.
 pub(super) const SCHEMA_UNMIGRATED_FIX: &str = "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.";
+/// What `schema_locked` says.
+pub(super) const SCHEMA_LOCKED_MESSAGE: &str = "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.";
+/// The usual causes of `schema_locked`.
+pub(super) const SCHEMA_LOCKED: &str = "Two runs of `munus migrate` on the same schema overlap, as when two releases' jobs start at once, or one starts while another still moves a large store; or a migration was killed while a statement of it was in flight, and its lock is let go only once that statement ends, when the server ends its session.";
+/// What `schema_locked` asks.
+pub(super) const SCHEMA_LOCKED_FIX: &str = "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.";
 /// What `database_refused` says.
 pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.";
 /// The usual causes of `database_refused`.

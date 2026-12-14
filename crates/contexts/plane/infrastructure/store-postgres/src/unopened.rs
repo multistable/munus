@@ -200,9 +200,9 @@ impl Unopened {
                  database to grant it"
             ),
             Self::Locked { schema, waited } => format!(
-                "another migration of the schema `{schema}` holds its lock, which this one waited \
-                 for for {} seconds; a migration lets it go when it ends, and one that was killed \
-                 when the statement it had in flight ends: migrate again then",
+                "another migration of the schema `{schema}` holds its lock; this one waited {} \
+                 seconds for it and changed nothing: run it again once that one ends, and a \
+                 killed migration's lock is let go when the statement it had in flight ends",
                 waited.as_secs_f64()
             ),
         }

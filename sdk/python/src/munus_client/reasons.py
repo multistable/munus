@@ -385,6 +385,13 @@ REASONS: dict[str, Reason] = {
         "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.",
         ("holds", "reads"),
     ),
+    "schema_locked": Reason(
+        "schema_locked",
+        "transient",
+        "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.",
+        "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.",
+        ("schema", "waited"),
+    ),
     "database_refused": Reason(
         "database_refused",
         "generic",
@@ -989,6 +996,12 @@ class SchemaUnmigrated(Refused):
     reason = "schema_unmigrated"
 
 
+class SchemaLocked(Refused):
+    """`schema_locked`: Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing."""
+
+    reason = "schema_locked"
+
+
 class DatabaseRefused(Refused):
     """`database_refused`: The store's database refuses what the start or the migration needs of it, or holds what the store does not take."""
 
@@ -1299,6 +1312,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "superseded": Superseded,
     "store_untrusted": StoreUntrusted,
     "schema_unmigrated": SchemaUnmigrated,
+    "schema_locked": SchemaLocked,
     "database_refused": DatabaseRefused,
     "anchor_unmatched": AnchorUnmatched,
     "rate": Rate,

@@ -446,7 +446,8 @@ mod tests {
     ///
     /// Scenario: a server the store cannot trust; a schema with no store, and one at version 5,
     /// where the program reads 6; a database that refuses; an anchor that holds nothing of a space
-    /// its store has served; and a migration with no composition.
+    /// its store has served; a migration that waited a second and a half for another's lock; and a
+    /// migration with no composition.
     ///
     /// Expected behavior:
     /// - the first is `store_untrusted`, its `cause` the store's words;
@@ -454,6 +455,8 @@ mod tests {
     ///   naming `munus migrate`;
     /// - the database's refusal is `database_refused`, its `cause` the store's words;
     /// - the anchor's is `anchor_unmatched`, naming the space and the data directory;
+    /// - the locked migration's is `schema_locked`, naming the schema and `1.5` seconds, its words
+    ///   that it changed nothing and is run again once the other ends;
     /// - the migration with no composition is a fault.
     #[test]
     fn each_refusal_of_a_store_on_postgres_has_its_own_reason_and_says_what_was_found() {
@@ -466,6 +469,10 @@ mod tests {
             )
         };
         let unmigrated = |holds| Error::Database(Database::Unmigrated { holds, reads: 6 });
+        let locked = Error::Database(Database::Locked {
+            schema: "munus".to_owned(),
+            waited: std::time::Duration::from_millis(1_500),
+        });
 
         let found = [
             details(Error::Database(Database::Untrusted("no TLS".to_owned()))),
@@ -476,6 +483,7 @@ mod tests {
                 space: "dev".to_owned(),
                 data: "/var/lib/munus".to_owned(),
             })),
+            details(locked.clone()),
         ];
 
         let known = |reason| wire::Open::Known(reason);
@@ -502,7 +510,16 @@ mod tests {
                     known(wire::Reason::AnchorUnmatched),
                     serde_json::json!({ "space": "dev", "data": "/var/lib/munus" })
                 ),
+                (
+                    known(wire::Reason::SchemaLocked),
+                    serde_json::json!({ "schema": "munus", "waited": "1.5" })
+                ),
             ]
+        );
+        let said = locked.to_string();
+        assert!(
+            said.contains("changed nothing") && said.contains("run it again once that one ends"),
+            "{said}"
         );
         assert!(unmigrated(None).to_string().contains("munus migrate"));
         assert_eq!(refused(Error::Unmigrated), None);
