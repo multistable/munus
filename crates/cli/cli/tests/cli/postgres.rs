@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The settings of a store on Postgres, through `serve`, `config check` and `migrate` alike: each
 //! rule refuses its case naming the setting and the change, production speaking TLS as
-//! `verify-full` alone; `config show` never shows the password; and `migrate` on a store
-//! kept otherwise says it needs nothing, while one on Postgres in a world with no composition is a
-//! fault of the program.
+//! `verify-full` alone; `config show` never shows the password; `migrate` on a store kept
+//! otherwise says it needs nothing, while one on Postgres in a world with no composition is a fault
+//! of the program; and `migrate` holds no workload token's file, which only a bell reads.
 
 use serde_json::{Value, json};
 
@@ -405,5 +405,39 @@ fn migrate_needs_nothing_of_a_store_kept_otherwise_and_a_composition_for_postgre
         json!({ "migrate": { "storage": "directory", "plan": false } })
     );
     assert!(unmigrated.is_err(), "{unmigrated:?}");
+    Ok(())
+}
+
+/// `migrate` holds readable the files it reads, and not the workload token's, which only a bell
+/// sends; `config check` holds both, as `serve` does.
+///
+/// Scenario: development settings of a store in a directory whose `doors.token` names a file that
+/// does not exist; then `config check` and `migrate`, each with `--config munus.toml`.
+///
+/// Expected behavior:
+/// - `config check` is `settings_refused`, naming `doors.token`;
+/// - `migrate` passes, its storage `directory`: it needs nothing, and reads no token.
+#[test]
+fn migrate_holds_no_workload_token_and_config_check_holds_it() -> Result<(), Failed> {
+    let folder = fresh("postgres-migrate-token")?;
+    let data = folder.join("kept").to_string_lossy().into_owned();
+    let missing = folder.join("token").to_string_lossy().into_owned();
+    std::fs::write(
+        folder.join("munus.toml"),
+        format!(
+            "[store]\nkind = \"directory\"\ndata = \"{data}\"\n[doors]\ntoken = \"{missing}\"\n"
+        ),
+    )?;
+    let tree = tree(&folder, &[])?;
+
+    let checked = answered(&tree, &["config", "check", "--config", "munus.toml"])?;
+    let migrated = answered(&tree, &["migrate", "--config", "munus.toml"])?;
+
+    assert_eq!(checked["error"]["reason"], json!("settings_refused"));
+    assert_eq!(checked["error"]["details"]["setting"], json!("doors.token"));
+    assert_eq!(
+        migrated["result"],
+        json!({ "migrate": { "storage": "directory", "plan": false } })
+    );
     Ok(())
 }

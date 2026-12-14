@@ -15,7 +15,7 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
-use super::settings::{MODES, SETTINGS, Source};
+use super::settings::{MODES, Reading, SETTINGS, Source};
 use super::{OPTIONS, layered, parameters, settled};
 use crate::command::{Ran, options_alone};
 use crate::{Command, Error, Tree, answer};
@@ -148,7 +148,7 @@ fn shown() -> Value {
 
 /// Reads and checks the settings, and gives the mode they run in.
 fn checked(tree: &Tree, args: Map<String, Value>) -> Ran {
-    match settled(tree.world(), &args) {
+    match settled(tree.world(), &args, Reading::Serving) {
         Ok(settings) => {
             let result = json!({ "config": { "mode": settings.mode().word(), "check": "passed" } });
             Ok((Outcome::Result { args, result }, Vec::new()))
