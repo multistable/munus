@@ -32,7 +32,7 @@ def sent(
 
 def calls(bodies: list[bytes]) -> list[tuple[str, list[str]]]:
     """Each body a proxy passed, as the call it is and what it names: a pull and its tasks, a
-    cursor and its task, or an act and its declared task or turn."""
+    cursor and its task, a read and what it reads, or an act and its declared task or turn."""
     named = []
     for body in bodies:
         shape = json.loads(body)
@@ -40,6 +40,8 @@ def calls(bodies: list[bytes]) -> list[tuple[str, list[str]]]:
             named.append(("pull", shape["pull"]["tasks"]))
         elif "cursor" in shape:
             named.append(("cursor", [shape["cursor"]["task"]]))
+        elif "of" in shape:
+            named.append(("read", list(shape["of"].values())))
         else:
             declared = shape["declared"]
             named.append((shape["act"], [item[1] if isinstance(item, list) else item for item in declared]))
