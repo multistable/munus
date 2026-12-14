@@ -5,8 +5,11 @@
 //! For each `ci/<name>-values.yaml`, `helm lint --strict` and `helm template`,
 //! the manifests held by [`rendered`] to what the server's pod needs, and
 //! `munus config check` on the `munus.toml` they give the server, so that the
-//! values cannot drift from the settings. Each `ci/refused/<name>.yaml`,
-//! layered over [`BASE`], must be refused by the chart's schema. The program
+//! values cannot drift from the settings. Each `ci/revisions/<name>.yaml`,
+//! layered over each of those values, is rendered again and held by
+//! [`revised`] as an upgrade from the first rendering to the second. Each
+//! `ci/refused/<name>.yaml`, layered over [`BASE`], must be refused by the
+//! chart's schema. The program
 //! is the workspace's, run by `cargo run -p munus`; the files that the pod
 //! mounts, the doors' token that the kubelet projects and a store's password
 //! from a Secret, which the check reads, are given it as files of the stage's
@@ -16,6 +19,8 @@
 //! is pinned in this crate's manifest, which `doctor` checks.
 
 pub mod rendered;
+pub mod revised;
+pub mod secured;
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +36,10 @@ pub const FOLDER: &str = "charts/munus";
 
 /// The folder of the values each rendering takes, from the root.
 pub const VALUES: &str = "charts/munus/ci";
+
+/// The folder of the revisions, each one value apart, layered over each file
+/// of values, from the root.
+pub const REVISIONS: &str = "charts/munus/ci/revisions";
 
 /// The folder of the values the schema must refuse, from the root.
 pub const REFUSED: &str = "charts/munus/ci/refused";
@@ -85,11 +94,41 @@ impl Stage for Chart {
             )]);
         }
         let checker = Checker::new(context, system);
+        let revisions = listed(system, &context.root.join(REVISIONS), ".yaml");
+        let mut moved = vec![false; revisions.len()];
+        let mut based = false;
         let mut findings = Vec::new();
         for values in &admitted {
-            match admit(context, system, &helm, &checker, values) {
-                Ok(found) => findings.extend(found),
+            let before = match admit(context, system, &helm, &checker, values) {
+                Ok((found, Some(before))) => {
+                    findings.extend(found);
+                    before
+                }
+                Ok((found, None)) => {
+                    findings.extend(found);
+                    continue;
+                }
                 Err(failed) => return failed,
+            };
+            based = true;
+            for (revision, changed) in revisions.iter().zip(moved.iter_mut()) {
+                match revise(context, system, &helm, (values, &before), revision) {
+                    Ok((found, differs)) => {
+                        findings.extend(found);
+                        *changed |= differs;
+                    }
+                    Err(failed) => return failed,
+                }
+            }
+        }
+        for (revision, changed) in revisions.iter().zip(moved) {
+            if based && !changed {
+                findings.push(at_file(
+                    Staged::Chart,
+                    &relative(&revision.to_string_lossy(), &context.root),
+                    "The revision changes nothing the chart renders over any file of test values, so it holds nothing",
+                    "Change one value that a pod reads, which `values.schema.json` admits, as the file's head says.",
+                ));
             }
         }
         for values in listed(system, &context.root.join(REFUSED), ".yaml") {
@@ -212,14 +251,15 @@ impl<'a> Checker<'a> {
 }
 
 /// The findings of one file of admitted values: helm's lint, the rendering
-/// held to the pod's needs, and the server's check of its settings.
+/// held to the pod's needs, and the server's check of its settings; with what
+/// it rendered, where it rendered.
 fn admit(
     context: &Context,
     system: &dyn System,
     helm: &Tool,
     checker: &Checker,
     values: &Path,
-) -> Result<Vec<Finding>, Outcome> {
+) -> Result<(Vec<Finding>, Option<Vec<rendered::Manifest>>), Outcome> {
     let shown = relative(&values.to_string_lossy(), &context.root);
     let chart = context.root.join(FOLDER);
     let chart_text = chart.to_string_lossy();
@@ -246,7 +286,7 @@ fn admit(
             &format!("The chart does not render these values: {}", output.last_words()),
             "Give the values that `values.schema.json` admits, or mend the template that helm names.",
         ));
-        return Ok(findings);
+        return Ok((findings, None));
     }
     let manifests = match rendered::manifests(&output.stdout, FOLDER) {
         Ok(manifests) => manifests,
@@ -257,7 +297,7 @@ fn admit(
                 &format!("What the chart renders from these values is not YAML: {why}"),
                 "Mend the template that renders it.",
             ));
-            return Ok(findings);
+            return Ok((findings, None));
         }
     };
     findings.extend(rendered::judged(&manifests));
@@ -269,7 +309,49 @@ fn admit(
             .map_or_default(|stem| stem.to_string_lossy().into_owned());
         findings.extend(checker.check(&shown, &name, settings)?);
     }
-    Ok(findings)
+    Ok((findings, Some(manifests)))
+}
+
+/// The findings of the chart rendered with `revision` layered over the
+/// values that rendered `before`, as an upgrade from the one to the other;
+/// with whether the two renderings differ at all.
+fn revise(
+    context: &Context,
+    system: &dyn System,
+    helm: &Tool,
+    (values, before): (&Path, &[rendered::Manifest]),
+    revision: &Path,
+) -> Result<(Vec<Finding>, bool), Outcome> {
+    let shown = relative(&revision.to_string_lossy(), &context.root);
+    let args = template(context, &[values, revision]);
+    let output = helm.launch(
+        system,
+        &Invocation::new("helm", &as_str(&args), &context.root),
+    )?;
+    let after = if output.succeeded() {
+        rendered::manifests(&output.stdout, FOLDER)
+            .map_err(|why| format!("what it renders is not YAML: {why}"))
+    } else {
+        Err(output.last_words())
+    };
+    match after {
+        Ok(after) => {
+            let differs = before != after.as_slice();
+            Ok((revised::revised(before, &after, &shown), differs))
+        }
+        Err(why) => Ok((
+            vec![at_file(
+                Staged::Chart,
+                &shown,
+                &format!(
+                    "The chart does not render `{}` with this revision layered over it: {why}",
+                    relative(&values.to_string_lossy(), &context.root)
+                ),
+                "Give the revision one value that `values.schema.json` admits over every file of test values.",
+            )],
+            true,
+        )),
+    }
 }
 
 /// The `PriorityClass` that the values' text names, none where it names none or

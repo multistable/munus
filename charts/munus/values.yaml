@@ -60,8 +60,10 @@ store:
     existingClaim: ""
   # A store on Postgres, where `kind` is `postgres`: its address, with no
   # password, and the address for migrations where `url` goes through a
-  # pooler; the CA bundle in a ConfigMap and the password in a Secret, each
-  # mounted as a file; and the schema, pool and timeout.
+  # pooler, each written into the ConfigMap, so the schema refuses a password
+  # in either, in its user's part or its query; the CA bundle in a ConfigMap
+  # and the password in a Secret, each mounted as a file; and the schema,
+  # pool and timeout.
   postgres:
     url: ""
     migrateUrl: ""

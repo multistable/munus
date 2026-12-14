@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the taints the pods tolerate alone.
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: stores
+    effect: NoSchedule

@@ -81,10 +81,12 @@ spec:
           {{- end }}
           volumeMounts:
             {{- include "munus.mounts" . | nindent 12 }}
+            {{- include "munus.doorMount" . | nindent 12 }}
             - name: store
               mountPath: {{ include "munus.volume" . }}
       volumes:
         {{- include "munus.volumes" . | nindent 8 }}
+        {{- include "munus.doorVolume" . | nindent 8 }}
         - name: store
           persistentVolumeClaim:
             claimName: {{ include "munus.claim" . }}

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the audience of the server's door token alone.
+doors:
+  token:
+    audience: other-doors

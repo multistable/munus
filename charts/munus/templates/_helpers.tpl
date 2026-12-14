@@ -104,10 +104,10 @@ token = {{ printf "%s/token" (include "munus.doors" .) | toJson }}
 {{ end -}}
 
 {{- /* What the server's pod and the migration's both mount: the settings,
-`/tmp`, the doors' token, and, on Postgres, the CA and the password; the
-token and each Secret whole, never by `subPath`, so that the kubelet's
-update of a rotated one reaches the file the server reads. The migration
-reads the same settings, whose check holds that the token's file reads. */ -}}
+`/tmp`, and, on Postgres, the CA and the password; each Secret whole, never
+by `subPath`, so that the kubelet's update of a rotated one reaches the file
+the server reads. The doors' token is the server's alone (`munus.doorMount`):
+`munus migrate` rings no door, and holds readable only the password's file. */ -}}
 {{- define "munus.mounts" -}}
 - name: settings
   mountPath: /etc/munus/munus.toml
@@ -115,9 +115,6 @@ reads the same settings, whose check holds that the token's file reads. */ -}}
   readOnly: true
 - name: tmp
   mountPath: /tmp
-- name: door-token
-  mountPath: {{ include "munus.doors" . }}
-  readOnly: true
 {{- if eq .Values.store.kind "postgres" }}
 {{- if .Values.store.postgres.ca.configMap }}
 - name: ca
@@ -139,16 +136,6 @@ reads the same settings, whose check holds that the token's file reads. */ -}}
 - name: tmp
   emptyDir:
     sizeLimit: 64Mi
-{{- /* The pod's own token for the doors' audience, which the Kubernetes API
-refuses: the kubelet writes a new one when four fifths of its hour have
-passed, into a new folder it links in place of the old. */}}
-- name: door-token
-  projected:
-    sources:
-      - serviceAccountToken:
-          audience: {{ .Values.doors.token.audience | toJson }}
-          expirationSeconds: 3600
-          path: token
 {{- if eq .Values.store.kind "postgres" }}
 {{- with .Values.store.postgres.ca }}
 {{- if .configMap }}
@@ -172,6 +159,27 @@ passed, into a new folder it links in place of the old. */}}
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{- /* The doors' token, the server's pod's alone: its own token for the
+doors' audience, which the Kubernetes API refuses, mounted whole, so that
+the kubelet's rotation reaches the file. The kubelet writes a new one when
+four fifths of its hour have passed, into a new folder it links in place of
+the old. */ -}}
+{{- define "munus.doorMount" -}}
+- name: door-token
+  mountPath: {{ include "munus.doors" . }}
+  readOnly: true
+{{- end -}}
+
+{{- define "munus.doorVolume" -}}
+- name: door-token
+  projected:
+    sources:
+      - serviceAccountToken:
+          audience: {{ .Values.doors.token.audience | toJson }}
+          expirationSeconds: 3600
+          path: token
 {{- end -}}
 
 {{- /* Who the pod runs as, and before what it is preempted: the chart's

@@ -3,19 +3,22 @@
 //! needs: one replica replaced by `Recreate`; a grace that holds the drain,
 //! the ten seconds calls in flight are given, and a margin; no `preStop`
 //! hook; readiness on `/readyz` within two or three seconds, and liveness on
-//! `/livez`; the image by its digest alone; the `restricted` profile; the
-//! store in a folder of the volume, never the volume's root, which the
-//! kubelet makes group-writable; the doors' token, without which a door that
-//! checks its caller refuses every bell: the token of the pod's own
-//! `ServiceAccount`, the chart's, projected for the doors' audience in a volume
-//! the server's container mounts whole, so that the kubelet's rotation
-//! reaches its file; and the `PriorityClass` the values name. Each is read from
-//! the manifests, so a template that loses one is a finding whatever its
-//! values.
+//! `/livez`; a listen address the kubelet's probes reach; the image by its
+//! digest alone and the `restricted` profile, which [`super::secured`]
+//! holds of each pod; the store in a folder of the volume, never the volume's
+//! root, which the kubelet makes group-writable, on a claim that outlives the
+//! release; the doors' token, without which a door that checks its caller
+//! refuses every bell: the token of the pod's own `ServiceAccount`, the
+//! chart's, projected for the doors' audience in a volume the server's
+//! container mounts whole, so that the kubelet's rotation reaches its file,
+//! and held by no migration's pod, which rings no door; and the
+//! `PriorityClass` the values name. Each is read from the manifests, so a
+//! template that loses one is a finding whatever its values.
 
 use serde_json::Value;
 use toml::de::{DeTable, DeValue};
 
+use super::secured;
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
 
@@ -25,8 +28,12 @@ pub const CALLS: i64 = 10;
 /// The seconds of grace beyond the drain and the calls in flight.
 pub const MARGIN: i64 = 10;
 
-/// The image's user and group, `nonroot` of the base.
-pub const USER: i64 = 65532;
+/// The listen address of every address of the pod: the kubelet probes the
+/// pod's own, which is not known when the chart renders.
+pub const EVERY: &str = "0.0.0.0";
+
+/// The annotation by which an uninstall leaves an object, and its value.
+pub const KEEP: (&str, &str) = ("helm.sh/resource-policy", "keep");
 
 /// One object that the chart rendered, and the template it came from.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,11 +114,18 @@ pub fn judged(manifests: &[Manifest]) -> Vec<Finding> {
         );
     }
     for manifest in manifests {
-        let pod = match manifest.value.get("kind").and_then(Value::as_str) {
+        let kind = manifest.value.get("kind").and_then(Value::as_str);
+        let pod = match kind {
             Some("Deployment" | "Job") => manifest.value.pointer("/spec/template/spec"),
             _ => None,
         };
-        let said = pod.map_or_default(pod_held);
+        let mut said = pod.map_or_default(secured::pod_held);
+        if kind == Some("Job") {
+            said.extend(pod.and_then(untokened));
+        }
+        if kind == Some("PersistentVolumeClaim") {
+            said.extend(kept(&manifest.value));
+        }
         findings.extend(
             said.into_iter()
                 .map(|(message, fix)| finding(&manifest.source, &message, fix)),
@@ -120,10 +134,52 @@ pub fn judged(manifests: &[Manifest]) -> Vec<Finding> {
     findings
 }
 
-/// What the settings say that the pod is held to: the drain, where the
-/// store is kept, and the doors' token.
+/// What a claim the chart renders lacks of outliving the release: an
+/// uninstall deletes a claim not annotated [`KEEP`], and with it the store,
+/// where its class reclaims a released volume by `Delete`.
+fn kept(claim: &Value) -> Option<(String, &'static str)> {
+    let (key, value) = KEEP;
+    let annotation = claim
+        .pointer("/metadata/annotations")
+        .and_then(|annotations| annotations.get(key))
+        .and_then(Value::as_str);
+    (annotation != Some(value)).then(|| {
+        (
+            format!(
+                "The store's claim `{}` is not annotated `{key}: {value}`, so an uninstall deletes it, and the store with it where its class reclaims by `Delete`",
+                claim.pointer("/metadata/name").and_then(Value::as_str).unwrap_or_default()
+            ),
+            "Annotate the claim `helm.sh/resource-policy: keep`, as `persistentvolumeclaim.yaml` does: the store outlives the release.",
+        )
+    })
+}
+
+/// What a migration's pod holds that it must not: a projected token of the
+/// chart's account, which doors accept as munus, though `munus migrate` rings
+/// no door and reads no workload token.
+fn untokened(pod: &Value) -> Option<(String, &'static str)> {
+    let tokened = pod
+        .get("volumes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|volume| volume.pointer("/projected/sources")?.as_array())
+        .flatten()
+        .any(|source| source.get("serviceAccountToken").is_some());
+    tokened.then(|| {
+        (
+            "The migration's pod holds a projected token of the chart's account, which doors accept as munus, though a migration rings no door".to_owned(),
+            "Project the doors' token in the server's pod alone, as `_helpers.tpl`'s `munus.doorVolume` is: `munus migrate` reads no workload token.",
+        )
+    })
+}
+
+/// What the settings say that the pod is held to: the address and the drain,
+/// where the store is kept, and the doors' token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Read {
+    /// `listen.address`, none where it is not given, which is `127.0.0.1`.
+    address: Option<String>,
     /// `listen.drain`, 0 when it is not given, the default in a pod's mode.
     drain: i64,
     /// `store.data`.
@@ -146,6 +202,7 @@ impl Read {
             _ => None,
         };
         Self {
+            address: text("listen", "address"),
             drain,
             data: text("store", "data"),
             token: text("doors", "token"),
@@ -168,8 +225,9 @@ pub fn names(text: &str, table: &str, key: &str) -> bool {
 }
 
 /// What the server's `Deployment` lacks: one replica and `Recreate`, the
-/// grace, the probes, the store's folder on its volume, and the doors' token
-/// of one of `accounts`, the `ServiceAccount`s the chart renders.
+/// grace, an address its probes reach, the probes, the store's folder on its
+/// volume, and the doors' token of one of `accounts`, the `ServiceAccount`s
+/// the chart renders.
 fn server(
     deployment: &Value,
     read: Option<&Read>,
@@ -205,6 +263,15 @@ fn server(
             said.push((
                 format!("The pod's grace is {grace} seconds, short of the drain's {} and the {CALLS} that calls in flight are given, with a margin of {MARGIN}: {least}", read.drain),
                 "Render `terminationGracePeriodSeconds` as `listen.drain` and 20.",
+            ));
+        }
+        if read.address.as_deref() != Some(EVERY) {
+            said.push((
+                format!(
+                    "`listen.address` is {}, which the kubelet's probes, sent to the pod's own address, do not reach, so the pod never comes ready",
+                    read.address.as_deref().map_or_else(|| "not given, `127.0.0.1`".to_owned(), |address| format!("`{address}`"))
+                ),
+                "Render `listen.address` as `0.0.0.0`: the pod's address is not known when the chart renders, and the NetworkPolicy, not the address, bounds who calls.",
             ));
         }
         said.extend(stored(pod, read.data.as_deref()));
@@ -370,106 +437,6 @@ pub fn placed(manifests: &[Manifest], wanted: Option<&str>) -> Vec<Finding> {
             })
         })
         .collect()
-}
-
-/// What a pod of the chart lacks of the `restricted` profile, and of an
-/// image by its digest alone, with no `preStop` hook.
-fn pod_held(pod: &Value) -> Vec<(String, &'static str)> {
-    let mut said = Vec::new();
-    let held = |pointer: &str, wanted: &Value| pod.pointer(pointer) == Some(wanted);
-    let security = [
-        ("/automountServiceAccountToken", Value::Bool(false)),
-        ("/securityContext/runAsNonRoot", Value::Bool(true)),
-        ("/securityContext/runAsUser", Value::from(USER)),
-        ("/securityContext/fsGroup", Value::from(USER)),
-        (
-            "/securityContext/fsGroupChangePolicy",
-            Value::from("OnRootMismatch"),
-        ),
-        (
-            "/securityContext/seccompProfile/type",
-            Value::from("RuntimeDefault"),
-        ),
-    ];
-    for (pointer, wanted) in &security {
-        if !held(pointer, wanted) {
-            said.push((
-                format!(
-                    "The pod's `{}` is not `{}`",
-                    pointer.trim_start_matches('/').replace('/', "."),
-                    wanted.as_str().map_or_else(|| wanted.to_string(), str::to_owned)
-                ),
-                "Render the pod's security as `_helpers.tpl`'s `munus.podSecurity` and `munus.podAccount` give it: the image's user, `OnRootMismatch` so that the kubelet leaves the store's folder as the server made it, and no token mounted but the doors'.",
-            ));
-        }
-    }
-    for container in pod
-        .get("containers")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        said.extend(contained(container));
-    }
-    said
-}
-
-/// What a container lacks: its image by digest, its own security, and no
-/// `preStop` hook.
-fn contained(container: &Value) -> Vec<(String, &'static str)> {
-    let mut said = Vec::new();
-    let image = container
-        .get("image")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if !by_digest(image) {
-        said.push((
-            format!("The image `{image}` is not named by its digest alone"),
-            "Name the image `<repository>@sha256:<digest>`, with no tag: a tag can be pushed over.",
-        ));
-    }
-    let held = |pointer: &str, wanted: &Value| container.pointer(pointer) == Some(wanted);
-    let drop = Value::Array(vec![Value::from("ALL")]);
-    if !held(
-        "/securityContext/allowPrivilegeEscalation",
-        &Value::Bool(false),
-    ) || !held(
-        "/securityContext/readOnlyRootFilesystem",
-        &Value::Bool(true),
-    ) || !held("/securityContext/capabilities/drop", &drop)
-    {
-        said.push((
-            "A container may escalate, write its root or keep a capability".to_owned(),
-            "Render the container's security as `_helpers.tpl`'s `munus.containerSecurity` gives it.",
-        ));
-    }
-    if container.pointer("/lifecycle/preStop").is_some() {
-        said.push((
-            "A container has a `preStop` hook, which delays the `SIGTERM` that starts the server's drain".to_owned(),
-            "Remove the hook: on `SIGTERM` the server fails `/readyz` for `listen.drain` seconds itself.",
-        ));
-    }
-    said
-}
-
-/// Whether `image` is `<repository>@sha256:<64 hex>`, its repository with no
-/// tag.
-#[must_use]
-pub fn by_digest(image: &str) -> bool {
-    let Some((repository, digest)) = image.split_once('@') else {
-        return false;
-    };
-    let named = repository
-        .rsplit('/')
-        .next()
-        .is_some_and(|last| !last.is_empty() && !last.contains(':'));
-    let hex = digest.strip_prefix("sha256:").is_some_and(|hex| {
-        hex.len() == 64
-            && hex
-                .chars()
-                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
-    });
-    repository.contains('/') && named && hex
 }
 
 /// The object when it is of `kind`.

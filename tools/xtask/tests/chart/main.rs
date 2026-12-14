@@ -34,6 +34,41 @@ fn planted(from: &str, to: &str) -> String {
     RENDERED.replacen(from, to, 1)
 }
 
+/// What `helm template munus charts/munus -f charts/munus/ci/postgres-values.yaml`
+/// printed of the tree's chart: a store on Postgres, its migration's Job last.
+const POSTGRES: &str = include_str!("../verify/cases/chart/rendered-postgres.txt");
+
+/// The tree's values of a store on Postgres, as the fake lists them.
+const POSTGRES_VALUES: &str = "/r/charts/munus/ci/postgres-values.yaml";
+
+/// The line that opens the migration's Job in a rendering.
+const JOB: &str = "# Source: munus/templates/job.yaml";
+
+/// `text`, a rendering of a store on Postgres, with `from` replaced by `to`
+/// once in the migration's Job alone.
+fn in_job(text: &str, from: &str, to: &str) -> String {
+    let (head, job) = text.split_once(JOB).unwrap_or_default();
+    assert_eq!(job.matches(from).count(), 1, "{from}");
+    format!("{head}{JOB}{}", job.replacen(from, to, 1))
+}
+
+/// The machine with the values of a store on Postgres beside the
+/// directory's, which helm renders as `rendered`.
+fn on_postgres(rendered: &str) -> Fake {
+    Fake::clean()
+        .with_file(POSTGRES_VALUES, "store:\n  kind: postgres\n")
+        .answering("postgres-values.yaml", exits(0, rendered))
+}
+
+/// The lines of the stage's findings in `verify --tests` on `fake`.
+fn chart_findings(fake: &Fake) -> Vec<String> {
+    run("verify --tests", fake)
+        .out
+        .into_iter()
+        .filter(|line| line.starts_with("[chart]"))
+        .collect()
+}
+
 /// A change under `charts/` lints and renders each test values file, and has
 /// the server check the settings the chart gives it.
 ///
@@ -399,5 +434,169 @@ fn a_missing_helm_is_a_failed_tool_with_the_pin_s_fix() {
         [
             "tool `helm` failed: The program `helm` was not found on `PATH`. — fix: Install helm 4.3.2 and put it on `PATH`; `cargo xtask doctor` shows the version."
         ]
+    );
+}
+
+/// The store's claim outlives the release, and the server listens where the
+/// kubelet's probes reach it; a rendering that loses either is a finding.
+///
+/// Scenario: the tree's rendering, then the same with the claim's
+/// `helm.sh/resource-policy: keep` gone; with `listen.address` `127.0.0.1`;
+/// and with `listen.address` gone.
+///
+/// Expected behavior:
+/// - the claim's case is the one finding at `persistentvolumeclaim.yaml`,
+///   asserted whole;
+/// - each address's case is the one finding at `deployment.yaml` that the
+///   probes do not reach it, naming `` `127.0.0.1` ``, then `not given`.
+#[test]
+fn the_claim_outlives_the_release_and_the_server_listens_where_its_probes_reach() {
+    let unkept = findings_of(&planted("    helm.sh/resource-policy: keep\n", ""));
+    let looped = findings_of(&planted(
+        "    address = \"0.0.0.0\"\n",
+        "    address = \"127.0.0.1\"\n",
+    ));
+    let unsaid = findings_of(&planted("    address = \"0.0.0.0\"\n", ""));
+
+    assert_eq!(
+        unkept,
+        [
+            "[chart] charts/munus/templates/persistentvolumeclaim.yaml:1: The store's claim `munus` is not annotated `helm.sh/resource-policy: keep`, so an uninstall deletes it, and the store with it where its class reclaims by `Delete`. — fix: Annotate the claim `helm.sh/resource-policy: keep`, as `persistentvolumeclaim.yaml` does: the store outlives the release."
+        ]
+    );
+    for (found, address) in [(looped, "`127.0.0.1`"), (unsaid, "not given, `127.0.0.1`")] {
+        let head = format!(
+            "[chart] charts/munus/templates/deployment.yaml:1: `listen.address` is {address}, which the kubelet's probes, sent to the pod's own address, do not reach"
+        );
+        assert!(
+            found.len() == 1 && found[0].starts_with(&head),
+            "{address}: {found:?}"
+        );
+    }
+}
+
+/// The migration's pod holds no token of the chart's account: it rings no
+/// door, and a projected token there is one that doors accept as munus.
+///
+/// Scenario: the tree's rendering of a store on Postgres, then the same with
+/// the server's projected token added to the Job's volumes, its last key.
+///
+/// Expected behavior:
+/// - the tree's rendering is no finding;
+/// - the token added is the one finding at `job.yaml`, asserted whole.
+#[test]
+fn the_migration_s_pod_holds_no_token() {
+    let tokened = format!(
+        "{POSTGRES}        - name: door-token\n          projected:\n            sources:\n              - serviceAccountToken:\n                  audience: \"https://doors.example\"\n                  expirationSeconds: 3600\n                  path: token\n"
+    );
+
+    let clean = chart_findings(&on_postgres(POSTGRES));
+    let found = chart_findings(&on_postgres(&tokened));
+
+    assert_eq!(clean, Vec::<String>::new());
+    assert_eq!(
+        found,
+        [
+            "[chart] charts/munus/templates/job.yaml:1: The migration's pod holds a projected token of the chart's account, which doors accept as munus, though a migration rings no door. — fix: Project the doors' token in the server's pod alone, as `_helpers.tpl`'s `munus.doorVolume` is: `munus migrate` reads no workload token."
+        ]
+    );
+}
+
+/// Each revision is rendered over each file of test values, as an upgrade
+/// from the one to the other: the migration's Job renamed with its pod
+/// passes; its name kept over a changed pod, or over changed settings with
+/// the server's pod unchanged, is a finding; so are a revision that changes
+/// nothing and one the chart does not render.
+///
+/// Scenario: beside the tree's two files of values, the revision
+/// `ci/revisions/resources.yaml`; helm renders each file of values as
+/// recorded, and the revision over the directory's values as the directory's,
+/// unchanged; over the values of a store on Postgres it renders, apart: the
+/// Job's resources changed and the Job renamed; the Job's resources changed
+/// and its name kept; the settings changed alone, the Job's name and the
+/// server's pod kept; the recorded rendering, unchanged; and a refusal by the
+/// schema.
+///
+/// Expected behavior:
+/// - helm renders the revision once over each file of values, each command
+///   whole;
+/// - the Job renamed is no finding;
+/// - its name kept is the one finding at `job.yaml`, asserted whole;
+/// - the settings changed alone are two findings, the server's at
+///   `deployment.yaml` and the Job's at `job.yaml`;
+/// - the unchanged rendering is the one finding at the revision, asserted
+///   whole;
+/// - the refusal is the one finding at the revision, naming the values of a
+///   store on Postgres.
+#[test]
+fn an_upgrade_renames_the_migration_s_job_with_its_pod_and_replaces_the_server_with_its_settings() {
+    let revision = "/r/charts/munus/ci/revisions/resources.yaml";
+    let revised = |answer: Answer| {
+        on_postgres(POSTGRES).with_file(revision, "").answering(
+            "postgres-values.yaml -f /r/charts/munus/ci/revisions/resources.yaml",
+            answer,
+        )
+    };
+    let resourced = in_job(
+        POSTGRES,
+        "              cpu: 100m\n",
+        "              cpu: 250m\n",
+    );
+    let renamed = resourced.replacen(
+        "  name: munus-migrate-6635c5e9b4\n",
+        "  name: munus-migrate-0123456789\n",
+        1,
+    );
+    let resettled = POSTGRES.replacen(
+        "    allow = [\"10.0.0.0/8\"]\n",
+        "    allow = [\"192.168.0.0/16\"]\n",
+        1,
+    );
+    let refusal = Answer::Exits(
+        1,
+        String::new(),
+        "Error: values don't meet the specifications of the schema(s) in the following chart(s):\nmunus:\n- at '/resources': got string, want object\n".to_owned(),
+    );
+    let ran = revised(exits(0, &renamed));
+
+    let clean = chart_findings(&ran);
+    let kept = chart_findings(&revised(exits(0, &resourced)));
+    let settled = chart_findings(&revised(exits(0, &resettled)));
+    let unchanged = chart_findings(&revised(exits(0, POSTGRES)));
+    let refused = chart_findings(&revised(refusal));
+
+    assert_eq!(
+        ran.lines("revisions/"),
+        [
+            "helm template munus /r/charts/munus -f /r/charts/munus/ci/directory-values.yaml -f /r/charts/munus/ci/revisions/resources.yaml",
+            "helm template munus /r/charts/munus -f /r/charts/munus/ci/postgres-values.yaml -f /r/charts/munus/ci/revisions/resources.yaml",
+        ]
+    );
+    assert_eq!(clean, Vec::<String>::new());
+    assert_eq!(
+        kept,
+        [
+            "[chart] charts/munus/templates/job.yaml:1: The migration's Job keeps its name `munus-migrate-6635c5e9b4` over `charts/munus/ci/revisions/resources.yaml`, which changes its pod: Kubernetes refuses a Job's pod changed in place, so the upgrade fails and leaves the release failed, as every upgrade after it. — fix: Name the Job from a hash of its whole rendered pod, as `job.yaml` does, so that any value its pod reads renames it."
+        ]
+    );
+    assert_eq!(settled.len(), 2, "{settled:?}");
+    assert!(
+        settled[0].starts_with("[chart] charts/munus/templates/deployment.yaml:1: The server's pod is unchanged over `charts/munus/ci/revisions/resources.yaml`, which changes the settings"),
+        "{settled:?}"
+    );
+    assert!(
+        settled[1].starts_with("[chart] charts/munus/templates/job.yaml:1: The migration's Job keeps its name `munus-migrate-6635c5e9b4` over `charts/munus/ci/revisions/resources.yaml`, which changes the settings"),
+        "{settled:?}"
+    );
+    assert_eq!(
+        unchanged,
+        [
+            "[chart] charts/munus/ci/revisions/resources.yaml:1: The revision changes nothing the chart renders over any file of test values, so it holds nothing. — fix: Change one value that a pod reads, which `values.schema.json` admits, as the file's head says."
+        ]
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].starts_with("[chart] charts/munus/ci/revisions/resources.yaml:1: The chart does not render `charts/munus/ci/postgres-values.yaml` with this revision layered over it:"),
+        "{refused:?}"
     );
 }
