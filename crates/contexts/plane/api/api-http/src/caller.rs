@@ -8,12 +8,15 @@
 //! machine is not served; neither is believed over the other. A production server takes any host:
 //! it listens beyond this machine, and a call there carries a token that no page holds.
 
-use hyper::header::{AUTHORIZATION, HOST, HeaderMap};
+use hyper::header::{AUTHORIZATION, HeaderMap};
 use hyper::http::request::Parts;
 use machine::Presented;
 
 /// The header that states the principal a call is made by.
 const PRINCIPAL: &str = "munus-principal";
+
+/// The names of this machine's loopback address that a call in development gives its host.
+const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
 
 /// Returns what the call whose headers are `headers` presents to the identity seam: each value of
 /// its `authorization`, and each principal it states, as they came.
@@ -30,30 +33,13 @@ pub(crate) fn presented(headers: &HeaderMap) -> Presented {
 /// `127.0.0.1` or `localhost` with any port or none: in one `Host` header, and in its address
 /// where it gives one in full.
 pub(crate) fn names_us(head: &Parts) -> bool {
-    let mut hosts = head.headers.get_all(HOST).iter();
-    let (Some(host), None) = (hosts.next(), hosts.next()) else {
-        return false;
-    };
-    let in_the_address = head
-        .uri
-        .authority()
-        .is_none_or(|authority| ours(authority.as_str()));
-    in_the_address && host.to_str().is_ok_and(ours)
+    listen::names(head, ours)
 }
 
 /// Says whether `host`, as a `Host` header writes it, is `127.0.0.1` or `localhost`, with a port
 /// of digits or none.
 fn ours(host: &str) -> bool {
-    let name = match host.rsplit_once(':') {
-        Some((name, port))
-            if !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) =>
-        {
-            name
-        }
-        Some(_) => return false,
-        None => host,
-    };
-    name == "127.0.0.1" || name.eq_ignore_ascii_case("localhost")
+    listen::named(host, &LOOPBACK)
 }
 
 #[cfg(test)]

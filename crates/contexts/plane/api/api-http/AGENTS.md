@@ -1,7 +1,7 @@
 <!-- begin generated line -->
 The HTTP API of munus: the routes of its version 1 over a machine, who calls, the problem form
 <!-- end generated line -->
-The crate `api-http`, the plane's first of `api`: it imports `machine` and `wire`, with hyper's HTTP/1.1 server, `hyper-util`, tokio and `serde_json`; its tests a runtime of tokio's.
+The crate `api-http`, the plane's first of `api`: it imports `machine`, `wire` and `listen`, the HTTP listener it serves through, with hyper's types, tokio and `serde_json`; its tests a runtime of tokio's.
 
 ## Rules
 
@@ -10,8 +10,8 @@ The crate `api-http`, the plane's first of `api`: it imports `machine` and `wire
 - **A call is let in by the seam the host chooses, `identity::Identity`, which `machine` gives it, and the principal it names is the one the machine is asked by** (`src/caller.rs`): a token refused is `token_refused`, 401, naming its check; keys unread `keys_unavailable`, 503; no answer holds a token. Held by `tests/api-http/seam.rs` and `callers.rs`.
 - **Every answer of 400 to 599 that a route gives is the wire's `Problem`, its status its line's, from one table** (`src/refused.rs`): the plane's refusal 409, as is the machine's `chartered`, the one refusal it takes from its host's settings, `not_built` 501, `unavailable` and `busy` 503, the one status of `transient`, a fault `internal_error` 500 with no word of it, its words told to the host (`Server::telling`); so that a client reads each as the status says. A head hyper cannot read gets hyper's own 400, 431 or 414 before any route. Held by `tests/api-http/problems.rs`.
 - **Nothing there is an answer:** a read that sees nothing is 200, `{"nothing":{}}`, and one of a thing its reader may not see is the same bytes, so that no answer says the thing exists. Held by `tests/api-http/routes.rs` and `crates/hosts/munus/tests/munus/routes/spoken.rs`.
-- **The bounds are `Bounds`, one home** (`src/bounds.rs`): a body of the wire's `BODY_BOUND`, a head of 16 KiB and 32 headers, 10 s to send each, 128 connections, 96 of them for waits, so that a caller holds a connection no longer than its bound; a slow body is cut off with no answer. Held by `tests/api-http/bounds.rs`.
-- **A body is read off before any answer, to twice its bound** (`src/body.rs`), a refused call's too, so that the caller reads the answer and never a reset, which a client must call unsure. Held by `tests/api-http/bounds.rs` and `crates/hosts/munus/tests/munus/routes/drained.rs`.
+- **The bounds are `Bounds`, one home** (`src/bounds.rs`), which says why each is what it is and hands `listen` its own: a body of the wire's `BODY_BOUND`, a head of 16 KiB and 32 headers, 10 s to send each, 128 connections, 96 of them for waits, so that a caller holds a connection no longer than its bound; a slow body is cut off with no answer. Held by `tests/api-http/bounds.rs`.
+- **A body is read off before any answer, to twice its bound** (`crates/utils/listen/src/body.rs`), a refused call's too, so that the caller reads the answer and never a reset, which a client must call unsure. Held by `tests/api-http/bounds.rs` and `crates/hosts/munus/tests/munus/routes/drained.rs`.
 - **A wait holds at most the waits' share of the connections, and is let go when its caller leaves or the server stops** (`src/call.rs`, `src/wait.rs`): past the share it is refused `busy` with `Retry-After`, so that waits never hold acts out; `seconds` is 60 where not given, 0 is answered at once, past 300 is `malformed`. Held by `tests/api-http/waits.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
 - **The held clock answers a move once the courier's loop has reported a pass at the time moved to, and moves forward alone** (`src/clock.rs`), so that no earlier pass's report answers it and a move sent again is answered as the first; a move past the year 9999 is `malformed`, and one no pass answers within `Bounds::pass_time` is `unavailable`, so that no move leaves the store's time unheld or holds a connection; without one, `/v1/clock` is no route. Held by `tests/api-http/clock.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
 - **A stop drops every connection before `Server::run` returns; one to drain fails `/readyz` first, serves on, then lets waits go and calls in flight end,** so that nothing it served outlives it and no call is cut. Held by `tests/api-http/stopped.rs` and `ready.rs`.
@@ -40,6 +40,7 @@ cargo test --doc -p munus-api-http    # every public item's example
 
 ## Pointers
 
+- [`../../../../utils/listen/AGENTS.md`](../../../../utils/listen/AGENTS.md), the listener: the accept loop, the body, the stop
 - [`../../../../wire/AGENTS.md`](../../../../wire/AGENTS.md), the shapes it reads and writes, and the problem form
 - [`../../application/machine/AGENTS.md`](../../application/machine/AGENTS.md), the machine it asks through `Speak`
 - [The specification](../../../../../docs/spec/kernel.md), §8.3
