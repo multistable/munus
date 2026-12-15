@@ -137,7 +137,7 @@ REASONS: dict[str, Reason] = {
         "not_custodian",
         "refused",
         "The principal does not have the task in custody as the seat the act is made as.",
-        "Give the act up.",
+        "Give the act up. Where it is a `send` that may only join a task, send it again only as one of that task's two seats, to the other.",
         (),
     ),
     "not_owed": Reason(
@@ -312,7 +312,7 @@ REASONS: dict[str, Reason] = {
         "closed",
         "refused",
         "What the act is on has ended.",
-        "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered.",
+        "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered. A `send` about it without `joins` opens a new task.",
         (),
     ),
     "not_eligible": Reason(
