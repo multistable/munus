@@ -22,6 +22,9 @@ use super::{both, facing, stopping, unseated};
 /// How long a test waits for two runs to end.
 const ENDED: Duration = Duration::from_secs(3);
 
+/// How one of two runs ends of itself, where it does: with a failure, or with none.
+type Alone = Option<Result<(), Error>>;
+
 /// What each of two runs was told, in the order they ended, and what the two together ended with,
 /// where the API, or the edge, ends of itself with `alone`, its first or its second, or else runs
 /// until it is told; and `asked` says how they stop.
@@ -30,7 +33,7 @@ const ENDED: Duration = Duration::from_secs(3);
 ///
 /// Where the two have not ended within [`ENDED`], as where one was never told.
 fn ran(
-    alone: (Option<Result<(), Error>>, Option<Result<(), Error>>),
+    alone: (Alone, Alone),
     asked: impl Future<Output = Stop>,
 ) -> (Vec<(&'static str, Stop)>, Result<(), Error>) {
     let (stop, told) = watch::channel(None);
@@ -106,6 +109,20 @@ fn a_server_that_ends_alone_stops_the_other() {
     assert_eq!(edge_ended, (vec![("api", Stop::Now)], Ok(())));
 }
 
+/// What stands around the edge of `start` at port 7118, whose A2A is at `url` where it names one,
+/// gives the root `root` where it names one, names `ana` as `client/ana`, and keeps its cards for
+/// callers let in.
+fn faced(start: &Serve, url: Option<&str>, root: Option<&str>) -> api_a2a::Facing {
+    let a2a = A2a {
+        port: 0,
+        url: url.map(str::to_owned),
+        callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
+        root: root.map(str::to_owned),
+        public_cards: false,
+    };
+    facing(start, &a2a, 7_118).unwrap()
+}
+
 /// In development a call names this machine, and a principal the settings do not name acts under
 /// `a2a`, so that a newcomer's first call needs no setting.
 ///
@@ -120,15 +137,8 @@ fn a_server_that_ends_alone_stops_the_other() {
 fn development_s_edge_names_this_machine_and_seats_everyone() {
     let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
     let start = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
-    let a2a = A2a {
-        port: 0,
-        url: None,
-        callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
-        root: Some("agent/desk".to_owned()),
-        public_cards: false,
-    };
 
-    let facing = facing(&start, &a2a, 7_118).unwrap();
+    let facing = faced(&start, None, Some("agent/desk"));
 
     let text = |text: &str| Text::new(text).unwrap();
     assert_eq!(
@@ -164,6 +174,8 @@ fn production_s_edge_names_any_host_and_seats_only_those_named() {
         ("MUNUS_IDENTITY_KIND", "oidc"),
         ("MUNUS_IDENTITY_ISSUERS", issuers),
     ];
+    // jscpd:ignore-start: a start of production read from its variables, as the settings' own
+    // tests of A2A read one; the program's tests reach no helper of the command line's tests
     let variable = |name: &str| {
         (variables.iter())
             .find(|(held, _)| *held == name)
@@ -174,16 +186,10 @@ fn production_s_edge_names_any_host_and_seats_only_those_named() {
         variables: &variable,
         directory: None,
     };
+    // jscpd:ignore-end
     let start = Serve::of(&Settings::layered(&layers).unwrap(), |_| Err(Error::Json)).unwrap();
-    let a2a = A2a {
-        port: 0,
-        url: Some("https://agents.example".to_owned()),
-        callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
-        root: None,
-        public_cards: false,
-    };
 
-    let facing = facing(&start, &a2a, 7_118).unwrap();
+    let facing = faced(&start, Some("https://agents.example"), None);
 
     let text = |text: &str| Text::new(text).unwrap();
     assert_eq!(
