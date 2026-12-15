@@ -19,6 +19,9 @@
 //! a read of the task does.
 
 mod task;
+mod told;
+
+pub use told::Told;
 
 use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};

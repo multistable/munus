@@ -40,6 +40,7 @@ mod tests;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use reads::Told;
 pub use signals::Heard;
 
 use std::collections::BTreeMap;

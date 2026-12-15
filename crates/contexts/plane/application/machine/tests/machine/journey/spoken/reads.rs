@@ -4,6 +4,8 @@
 //! id that names nothing answers nothing, as does what its reader may not see; what a read is made
 //! as, the owner's read of its own seat's head among them, and what stops as not built.
 
+mod told;
+
 use kernel::acts::Stated;
 use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};

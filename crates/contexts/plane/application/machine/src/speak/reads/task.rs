@@ -18,7 +18,7 @@ use store::{Anchor, Beside, Ledger};
 use wire::{Detail, Ending, Natural, Open, Position, TaskSeen, Text};
 
 use crate::answer::as_message;
-use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
+use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::speak::message::{seat_of, spelled, text};
 
@@ -59,8 +59,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<Id, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
+        self.answer_in(&mut asking, found, among).await
+    }
+
+    /// Returns the message of `among`, which joined `found`, that the kernel says is its answer, read
+    /// in the conversation `asking` reads at, the last to join first.
+    pub(super) async fn answer_in(
+        &self,
+        asking: &mut Asking<'_>,
+        found: &Task,
+        among: &[Id],
+    ) -> Result<Id, Halt> {
         for id in among.iter().rev() {
-            let message = self.fact(&mut asking, id).await?.and_then(as_message);
+            let message = self.fact(asking, id).await?.and_then(as_message);
             if message.is_some_and(|message| ending::answers(&message, found)) {
                 return Ok(id.clone());
             }
