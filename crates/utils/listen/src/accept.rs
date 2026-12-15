@@ -58,7 +58,8 @@ pub enum Phase {
     Serving,
     /// It was stopped to drain: it serves on, so that whoever sends it calls stops.
     Draining,
-    /// It accepts no more, and the calls in flight end.
+    /// It accepts no more: after a drain, the calls in flight end; at a stop at once, they are
+    /// dropped already.
     Closing,
 }
 
@@ -80,7 +81,8 @@ impl Phases {
         *self.0.borrow()
     }
 
-    /// Returns once the listener accepts no more.
+    /// Returns once the listener accepts no more, however it was stopped: after a drain, while the
+    /// calls in flight end; at a stop at once, once every connection is dropped.
     pub async fn closed(&self) {
         let mut phase = self.0.subscribe();
         drop(phase.wait_for(|phase| *phase == Phase::Closing).await);
@@ -105,6 +107,12 @@ pub trait Answers: Send + Sync + 'static {
 
     /// Returns the answer to `request`.
     ///
+    /// The listener reads no body: it is the answer's to read, before it is returned, whole
+    /// ([`whole`](super::whole)) or off ([`read_off`](super::read_off)), within the bounds the
+    /// listener runs with. An answer returned with the body unread closes its connection with bytes
+    /// left on it, so its caller may read a reset in the answer's place, and cannot tell whether its
+    /// call was taken.
+    ///
     /// # Errors
     ///
     /// [`Cut`] where the call is cut off: its connection is then closed with no answer.
@@ -115,7 +123,8 @@ pub trait Answers: Send + Sync + 'static {
 }
 
 /// Serves `listener`, each call answered by `answers`, within `bounds`, telling `phases` where it is,
-/// until `stop` is ready; then stops as it says ([`Stop`]), before it returns.
+/// until `stop` is ready; then stops as it says ([`Stop`]), before it returns: `phases` is then
+/// [`Phase::Closing`].
 pub async fn run<A: Answers>(
     listener: TcpListener,
     answers: Arc<A>,
@@ -146,7 +155,15 @@ pub async fn run<A: Answers>(
         connections.shutdown().await;
         return;
     }
-    accepting.connections.shutdown().await;
+    let Accepting {
+        listener,
+        mut connections,
+        ..
+    } = accepting;
+    connections.shutdown().await;
+    drop(listener);
+    // Told once no call is left to hear it: what waits for it here is a task of the user's own.
+    phases.tell(Phase::Closing);
 }
 
 /// What a running listener accepts connections with: the listener, its bounds, its connections'

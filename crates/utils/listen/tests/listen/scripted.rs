@@ -5,13 +5,14 @@
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use hyper::body::Incoming;
 use hyper::{Request, Response, StatusCode};
 use munus_listen::{Answers, Bounds, Came, Cut, Phases, Stop, read_off, run, whole};
+use tokio::runtime::Runtime;
 use tokio::sync::{Notify, oneshot};
 
 /// How long a test waits for a whole answer, or for a run to return, before it fails.
@@ -71,7 +72,8 @@ impl Answers for Script {
 }
 
 /// A listener running on a thread of its own, on a runtime of one thread of its own, until it is
-/// stopped.
+/// stopped; its runtime stands until the test ends, so that a connection the run left behind is
+/// still held, and not closed with the runtime.
 pub struct Listening {
     /// The address it listens on.
     pub address: SocketAddr,
@@ -85,6 +87,8 @@ pub struct Listening {
     stop: Option<oneshot::Sender<Stop>>,
     /// Told once its run returned.
     ran: Receiver<()>,
+    /// What lets its runtime end.
+    end: Sender<()>,
     /// Its thread.
     thread: Option<JoinHandle<()>>,
 }
@@ -108,14 +112,17 @@ impl Listening {
         };
         let (stop, stopped) = oneshot::channel::<Stop>();
         let (tell, ran) = channel();
+        let (end, ending) = channel::<()>();
         let telling = phases.clone();
         let thread = std::thread::spawn(move || {
-            waited(async move {
+            let runtime = standing();
+            runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 let stop = async { stopped.await.unwrap_or(Stop::Now) };
                 run(listener, Arc::new(script), bounds, telling, stop).await;
             });
             let _told = tell.send(());
+            let _ended = ending.recv();
         });
         Self {
             address,
@@ -124,6 +131,7 @@ impl Listening {
             let_go,
             stop: Some(stop),
             ran,
+            end,
             thread: Some(thread),
         }
     }
@@ -167,6 +175,7 @@ impl Listening {
 impl Drop for Listening {
     fn drop(&mut self) {
         self.stop(Stop::Now);
+        let _ended = self.end.send(());
         if let Some(thread) = self.thread.take() {
             let _joined = thread.join();
         }
@@ -198,9 +207,13 @@ pub fn read(stream: &mut TcpStream) -> String {
 
 /// Returns what `future` gives, on a runtime of one thread of its own.
 pub fn waited<F: Future>(future: F) -> F::Output {
+    standing().block_on(future)
+}
+
+/// Returns a runtime of one thread of its own.
+fn standing() -> Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
-        .block_on(future)
 }
