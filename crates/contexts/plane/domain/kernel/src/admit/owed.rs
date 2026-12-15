@@ -133,7 +133,8 @@ struct Owed<'a> {
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. A task that
 /// ended on the way refuses the act; a question of it that went unanswered there does not, and is
-/// returned with what it finds. A cancel or an amend made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's rule.
+/// returned with what it finds. A cancel or an amend made as no seat never comes here: `Admit` sends
+/// it to `owner::checks`, the scope's owner's rule.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
