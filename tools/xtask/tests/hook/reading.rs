@@ -78,10 +78,10 @@ fn cd_is_followed_through_the_two_options_that_both_shells_give_it() {
 fn the_repository_that_a_gh_command_names_is_read_as_gh_reads_it() {
     let forms = [
         (
-            "gh pr merge 12 -R someone/other -R raufer/munus",
+            "gh pr merge 12 -R someone/other -R multistable/munus",
             Some(MERGES),
         ),
-        ("gh pr merge 12 -R raufer/munus -R someone/other", None),
+        ("gh pr merge 12 -R multistable/munus -R someone/other", None),
         ("gh pr merge 12 -R ''", Some(MERGES)),
         ("gh pr merge 12 --repo=", Some(MERGES)),
         ("GH_REPO= gh pr merge 12", Some(MERGES)),

@@ -4,4 +4,4 @@ The identity seam of munus: what a call presents, its token and the principal it
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client` do.
 
-The documentation is at <https://docs.rs/munus-identity>, and the specification and the guides are in the repository, <https://github.com/raufer/munus>.
+The documentation is at <https://docs.rs/munus-identity>, and the specification and the guides are in the repository, <https://github.com/multistable/munus>.
