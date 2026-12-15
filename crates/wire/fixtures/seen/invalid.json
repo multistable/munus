@@ -2,7 +2,7 @@
   {
     "example": "{}",
     "because": "What is seen holds one key, which names what was read.",
-    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`"
   },
   {
     "example": "\"nothing\"",
@@ -67,7 +67,7 @@
   {
     "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true},\"seat\":{\"unattended\":\"0\",\"gated\":\"0\"}}",
     "because": "A read sees one thing, and holds one key.",
-    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`"
   },
   {
     "example": "{\"nothing\":null}",
@@ -103,5 +103,10 @@
     "example": "{\"task\":{\"position\":\"closed\",\"unattended\":false,\"answer\":\"\"}}",
     "because": "The message that ended a task is named by its id, a text that is not empty.",
     "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"card\":{\"version\":2}}",
+    "because": "A version is its runtime's own text, never a number.",
+    "rust": "expected a text, not the number `2`"
   }
 ]

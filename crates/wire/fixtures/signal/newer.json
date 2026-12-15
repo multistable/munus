@@ -10,5 +10,9 @@
   {
     "example": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"push\":true}}",
     "written_back": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"price\":\"free\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"level\":3}]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
   }
 ]

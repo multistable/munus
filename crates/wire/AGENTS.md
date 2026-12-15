@@ -37,6 +37,7 @@ Owns:
 - **next action**: a command that may follow, written so that it runs as it is; a template, whose parameters are written `<name>`, lives in a leaf's `template`.
 - **description**: what `describe` returns: a leaf, the tree, a word, a reason or a code, under one key that names it.
 - **leaf**: a command of the tree, as its description declares it: path, template, parameters, result, examples, effect, errors and its timeout.
+- **purpose**: what a card says its address is for, in its runtime's own words: its name, its summary, its version, its skills and the media types it accepts and gives. The plane keeps it and never reads it.
 - **effect**: what a leaf does to the plane: read, signal, act or destructive. Not what an effector performs outside the ledger, which is the specification's.
 - **open on the wire**: said of a sum whose member for the unknown keeps the text of a member it does not know.
 - **voice**: whose text a string is: the plane's, a rule-maker's or a party's.

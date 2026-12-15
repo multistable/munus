@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["SignalPull", "Pull", "AgentSeat", "SignalCursor", "Cursor", "SignalDoor", "Door", "SignalCard", "Card", "Signal"]
+__all__ = ["SignalPull", "Pull", "AgentSeat", "SignalCursor", "Cursor", "SignalDoor", "Door", "SignalCard", "Card", "Skill", "Signal"]
 
 SignalPull = TypedDict(
     "SignalPull",
@@ -81,7 +81,8 @@ SignalCard = TypedDict(
 
 # A registration's card: what its runtime says of itself (§8.4, §12): the wait its door states for a
 # reply, whether a hand repeated is safe, whether its runtimes share state, whether what runs at its
-# door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7).
+# door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7); and what its address
+# is for, in words of its runtime's own that the plane keeps and never reads.
 Card = TypedDict(
     "Card",
     {
@@ -91,6 +92,25 @@ Card = TypedDict(
         "shared_state": NotRequired[bool],
         "wakeable": NotRequired[bool],
         "arrivals_wake": NotRequired[bool],
+        "name": NotRequired[str],
+        "summary": NotRequired[str],
+        "version": NotRequired[str],
+        "skills": NotRequired[list["Skill"]],
+        "accepts": NotRequired[list[str]],
+        "gives": NotRequired[list[str]],
+    },
+)
+
+# One thing an address can be asked for: its id, what it is, and where they help a name for a
+# person, words it is found by, and examples of what to ask (§12).
+Skill = TypedDict(
+    "Skill",
+    {
+        "id": str,
+        "summary": str,
+        "name": NotRequired[str],
+        "tags": NotRequired[list[str]],
+        "examples": NotRequired[list[str]],
     },
 )
 
