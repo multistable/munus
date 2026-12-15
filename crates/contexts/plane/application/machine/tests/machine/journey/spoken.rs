@@ -9,7 +9,8 @@
 //! `spoken/content.rs`, and what a pull shows again of a task that moved since in
 //! `spoken/moved.rs`; an agent's sessions, through them all, in `spoken/lived.rs`,
 //! and walks drawn from a seed in `spoken/walk.rs`; what a runtime owes before it attends, kept, in
-//! `spoken/owed.rs`; a card's flags and the wake a receipt says, in `spoken/wakes.rs`. Each call as
+//! `spoken/owed.rs`; a card's flags and the wake a receipt says, in `spoken/wakes.rs`, and the read of
+//! an address's card, in `spoken/reads/cards.rs`. Each call as
 //! a driving adapter makes it, through `Speak` alone, is in `spoken/speaks.rs`.
 
 mod census;

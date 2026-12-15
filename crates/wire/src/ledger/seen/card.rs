@@ -33,6 +33,7 @@ pub struct CardSeen {
     /// What its address is for, each thing it says a field of the card.
     #[serde(flatten)]
     pub purpose: Purpose,
+    // jscpd:ignore-start: a card seen says how its runtime is reached in the fields a card says it in, read the same way
     /// The seconds its door waits for a reply, where the card states them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
@@ -46,6 +47,7 @@ pub struct CardSeen {
     /// What it declares of waking what runs at its door, each declaration a field of the card.
     #[serde(flatten)]
     pub waking: Waking,
+    // jscpd:ignore-end
 }
 
 /// How a card seen's fields are read.
@@ -55,6 +57,7 @@ struct CardSeenFields {
     /// What its address is for.
     #[serde(flatten)]
     purpose: Purpose,
+    // jscpd:ignore-start: as above
     /// The wait.
     #[serde(default, deserialize_with = "expect::present")]
     wait: Option<Natural>,
@@ -67,6 +70,7 @@ struct CardSeenFields {
     /// What it declares of waking.
     #[serde(flatten)]
     waking: Waking,
+    // jscpd:ignore-end
 }
 
 expect::own_object!(CardSeen, fields CardSeenFields, "a card seen, which is a JSON object");
