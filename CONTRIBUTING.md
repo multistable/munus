@@ -6,14 +6,14 @@ To ask a question or propose a change, open an issue. To report a vulnerability,
 
 ## Build
 
-```sh
-cargo build --workspace                   # the product's crates and the tools
-cargo install --path crates/hosts/munus   # the program, from this checkout
-cargo xtask doctor                        # checks the tools' versions
-cargo xtask verify                        # judges a change
-cargo xtask gen                           # writes the generated files again
-(cd models/reference && uv run pytest -q) # the model's own tests
-```
+| Command, from the root | What it does |
+|---|---|
+| `cargo build --workspace` | builds the product's crates and the tools |
+| `cargo install --path crates/hosts/munus` | installs the program from this checkout |
+| `cargo xtask doctor` | checks the tools' versions |
+| `cargo xtask verify` | judges a change |
+| `cargo xtask gen` | writes the generated files again |
+| `(cd models/reference && uv run pytest -q)` | runs the model's own tests |
 
 `verify` needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), and runs on Linux and macOS. It checks only what the change against `main` (or `--base REF`) affects, or everything outside a git repository, and exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed.
 
