@@ -41,6 +41,7 @@ fn copied(to: &Seat, copies: u32, budget: i64, turn: Option<Turned>) -> Stated {
         turn,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies,
         set: None,

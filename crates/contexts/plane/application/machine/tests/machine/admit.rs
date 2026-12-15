@@ -104,6 +104,7 @@ fn an_act_that_asks_what_the_machine_has_not_built_stops_and_writes_nothing() {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: None,

@@ -167,6 +167,7 @@ fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refuse
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: Some(Closing {
@@ -242,6 +243,7 @@ fn an_ask_made_in_a_turn_has_its_turn_s_task_as_its_parent() {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: None,

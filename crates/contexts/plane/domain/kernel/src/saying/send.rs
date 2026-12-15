@@ -24,7 +24,8 @@ use crate::shape::turn::{Item, Served};
 /// A `send` (§4.2, §4.7, §7, §10): its address or its selection, the digest of its content, which
 /// the plane compares and never reads, the deadline its author stated, the budget it gives each of
 /// its tasks on each meter (§1.5), what it said of its turn and the parent it named, the time its
-/// author stated as its expiry, should it wait at a gate (§5), the fact it is about, a time to
+/// author stated as its expiry, should it wait at a gate (§5), what it is about, the name its author
+/// gives its conversation, a time to
 /// reply by (§4.3), how many copies its address is given, the line its copies close as a set by
 /// (§4.7), and whether it asks for a wake (§8.4, rule 7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -47,6 +48,10 @@ pub struct Send {
     /// What it is about, where it is about a fact: a message about a fact is in that fact's
     /// thread, and one about nothing starts its own (§4.1).
     pub about: Option<Topic>,
+    /// The name its author gives the conversation the send is of, where it gives one: its author's
+    /// own word, kept in the act's entry and read with what the message says, which no rule reads
+    /// and nothing is found by. A message about a fact is in that fact's thread.
+    pub context: Option<Name>,
     /// The time to reply by it names, where it names one: a custodian's joined message that names
     /// one is a question (§4.3).
     pub reply_by: Option<Time>,

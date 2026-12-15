@@ -189,7 +189,7 @@ impl Shown {
 
 /// What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its thread and its time, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`).
 ///
-/// Each field but `text` is one its envelope holds, which every reader that is
+/// Each field but `text` and `context` is one its envelope holds, which every reader that is
 /// shown the message reads: its stakeholders always read the envelope, at that
 /// grade or at the grade of content. What it says is its `text`: the content
 /// its act carried, as the act carried it, which the plane never interprets
@@ -231,6 +231,10 @@ pub struct MessageSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Content")]
     pub text: Option<Content>,
+    /// The name its author gave the conversation it is of, where it gave one and its reader reads what it says: its author's own word, which munus keeps and never reads, so it is read together with who said it, as two authors may use one name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub context: Option<Text>,
     /// The message, by its id, which a read of it names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
@@ -273,6 +277,9 @@ struct MessageSeenFields {
     /// What it says, where its reader reads it at the grade of content.
     #[serde(default, deserialize_with = "expect::present")]
     text: Option<Content>,
+    /// The name its author gave its conversation, where its reader reads what it says.
+    #[serde(default, deserialize_with = "expect::present")]
+    context: Option<Text>,
     /// The message, by its id.
     #[serde(default, deserialize_with = "expect::present")]
     id: Option<Text>,
@@ -316,6 +323,7 @@ impl MessageSeen {
             author,
             kind: None,
             text: None,
+            context: None,
             id: None,
             act: None,
             principal: None,

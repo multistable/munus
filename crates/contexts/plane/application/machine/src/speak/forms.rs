@@ -376,6 +376,7 @@ fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         turn,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: None,

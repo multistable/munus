@@ -44,6 +44,7 @@ pub fn lined(to: &Seat, copies: u32, line: ClosingRule, rest: Rest) -> Stated {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies,
         set: Some(Closing {

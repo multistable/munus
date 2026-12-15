@@ -202,7 +202,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// members this version does not know; a seat at the largest count of 64 bits;
 /// a head with a word this version does not know; an empty head; a live hold of a
 /// prefix at its first incarnation; nothing there; a message with no more than its seat and its
-/// kind; an answer with all that is seen of a message, and one with no `text`; a task an answer
+/// kind; an answer with all that is seen of a message, one with no `text`, and one with its `text` and its `context`; a task an answer
 /// ended, with its seats, its times and its messages, and one its seat took on; and a set, a thing
 /// seen this version does not know (§3.3, §4.5, §4.6, §8.3, §13).
 ///
@@ -227,7 +227,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         keys,
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
-            "message", "message", "task", "task", "set"
+            "message", "message", "message", "task", "task", "set"
         ]
     );
     let tasks: Vec<_> = seen

@@ -43,6 +43,7 @@ MessageSeen = TypedDict(
         "author": str,
         "kind": NotRequired[str],
         "text": NotRequired[Any],
+        "context": NotRequired[str],
         "id": NotRequired[str],
         "act": NotRequired[str],
         "principal": NotRequired[str],

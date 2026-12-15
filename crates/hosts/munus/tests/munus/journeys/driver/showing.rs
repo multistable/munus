@@ -135,8 +135,8 @@ fn said(opened: &Opened, agent: &Agent, tasks: &[Id]) -> Answer<Vec<Shown>> {
             (shown.into_iter())
                 .map(|shown| Shown {
                     task: Task(shown.task.0),
-                    text: (shown.content)
-                        .map(|content| String::from_utf8_lossy(&content).into_owned()),
+                    text: (shown.told)
+                        .map(|told| String::from_utf8_lossy(&told.content).into_owned()),
                 })
                 .collect(),
         ),

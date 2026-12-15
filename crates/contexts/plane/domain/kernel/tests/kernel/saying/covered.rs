@@ -84,6 +84,7 @@ fn prefixed_in(lease: Option<Lease>, places: Option<Places>) -> (World, Live) {
             turn: None,
             parent: None,
             about: None,
+            context: None,
             reply_by: None,
             copies: 1,
             set: None,

@@ -347,6 +347,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             turn: None,
             parent: None,
             about: None,
+            context: None,
             reply_by: None,
             copies: 1,
             set: None,

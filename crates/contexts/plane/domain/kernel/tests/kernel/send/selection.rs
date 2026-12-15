@@ -49,6 +49,7 @@ pub(crate) fn selected(
         turn,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: line.map(|line| Closing {

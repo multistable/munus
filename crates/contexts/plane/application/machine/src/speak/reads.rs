@@ -34,6 +34,7 @@ use wire::{
 use super::forms;
 use super::message::message_seen;
 use crate::machine::{Failed, Machine};
+use crate::project::Told;
 use crate::wait;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -70,8 +71,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let seen = match shown {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
             shown => {
-                let (shown, content) = shown?;
-                self.worded(&acting, &shown, content.as_deref()).await?
+                let (shown, told) = shown?;
+                self.worded(&acting, &shown, told.as_ref()).await?
             }
         };
         match (seen, seat) {
@@ -92,23 +93,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         reading: &Reading,
-    ) -> Result<(Shown, Option<Vec<u8>>), Failed> {
+    ) -> Result<(Shown, Option<Told>), Failed> {
         match reading {
             Reading::Seat(read) => self.told(acting, read).await,
             Reading::Owner(read) => Ok((self.read_as_owner(acting, read).await?, None)),
         }
     }
 
-    /// Returns what `shown`, which `acting` reads, is in the wire's words, a message with what its
-    /// bytes `content` say, and a task with its answer where one ended it; none, for nothing, and
+    /// Returns what `shown`, which `acting` reads, is in the wire's words, a message with what it
+    /// `told` its reader, and a task with its answer where one ended it; none, for nothing, and
     /// for a message read at the grade of existence.
     async fn worded(
         &self,
         acting: &Principal,
         shown: &Shown,
-        content: Option<&[u8]>,
+        told: Option<&Told>,
     ) -> Result<Option<Seen>, Failed> {
-        let mut seen = seen(shown, content)?;
+        let mut seen = seen(shown, told)?;
         if let (Some(Seen::Task(seen)), Shown::Task { task, .. }) = (&mut seen, shown) {
             seen.answer = self.answer_of(acting, task).await?;
         }
@@ -294,13 +295,13 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     )))
 }
 
-/// Returns what `seen` is in the wire's words, a message with what its bytes `content` say; none, for
+/// Returns what `seen` is in the wire's words, a message with what it `told` its reader; none, for
 /// nothing, and for a message read at the grade of existence.
 ///
 /// # Errors
 ///
 /// A fault, where it is what no read the wire names shows, or a count is negative.
-fn seen(seen: &Shown, content: Option<&[u8]>) -> Result<Option<Seen>, Failed> {
+fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
     Ok(Some(match seen {
         Shown::Nothing => return Ok(None),
         Shown::Task {
@@ -314,7 +315,7 @@ fn seen(seen: &Shown, content: Option<&[u8]>) -> Result<Option<Seen>, Failed> {
             Seen::Task(seen)
         }
         Shown::Message(message) => {
-            return Ok(message_seen(message, content)?.map(Seen::Message));
+            return Ok(message_seen(message, told)?.map(Seen::Message));
         }
         Shown::Seat {
             unattended,

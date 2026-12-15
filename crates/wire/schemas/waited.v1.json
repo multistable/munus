@@ -424,6 +424,11 @@
         "text": {
           "description": "What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3)."
         },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name its author gave the conversation it is of, where it gave one and its reader reads what it says: its author's own word, which munus keeps and never reads, so it is read together with who said it, as two authors may use one name."
+        },
         "id": {
           "type": "string",
           "minLength": 1,

@@ -160,6 +160,7 @@ pub fn sent(opens: &Opens) -> Send {
             }),
             parent: made.parent.clone(),
             about: None,
+            context: None,
             reply_by: None,
             copies: 1,
             set: None,

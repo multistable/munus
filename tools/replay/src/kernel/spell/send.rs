@@ -52,6 +52,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
         turn: turn(step)?,
         parent: step.get("parent").map(id).transpose()?,
         about: step.get("about").map(id).transpose()?.map(Topic::Fact),
+        context: None,
         reply_by: match step.get("reply_by") {
             None => None,
             Some(value) => Some(Time(

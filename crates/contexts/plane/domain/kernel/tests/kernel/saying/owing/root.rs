@@ -34,6 +34,7 @@ fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stat
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies,
         set: None,

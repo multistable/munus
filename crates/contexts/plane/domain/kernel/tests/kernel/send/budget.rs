@@ -30,6 +30,7 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
             turn: None,
             parent: None,
             about: None,
+            context: None,
             reply_by: None,
             copies: 1,
             set: None,
