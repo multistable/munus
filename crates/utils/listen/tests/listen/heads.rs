@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a head says of where it goes: the host it names, and the text of its path.
+//! What a head says: the host it names, each value of a header, and the text of its path.
 
 use hyper::Request;
-use munus_listen::{decoded, named, names};
+use munus_listen::{decoded, named, names, values};
 
 /// The names a test's listener goes by.
 const HERE: [&str; 2] = ["here", "127.0.0.1"];
@@ -45,6 +45,33 @@ fn a_call_names_the_listener_by_every_name_it_gives() {
 
     assert_eq!(ours, [true; 4]);
     assert_eq!(not_ours, [false; 7]);
+}
+
+/// Each value of a header is read as it came, so that its user judges one given twice, and one that
+/// is no text.
+///
+/// Scenario: a head with `who` given twice, the second time in bytes that are no UTF-8, and with
+/// another header.
+///
+/// Expected behavior:
+/// - `who` has both values, in their order, whatever case it is asked in;
+/// - a header the head does not hold has none.
+#[test]
+fn each_value_of_a_header_is_read_as_it_came() {
+    let call = Request::builder()
+        .header("who", "ana")
+        .header("other", "x")
+        .header(
+            "who",
+            hyper::header::HeaderValue::from_bytes(b"\xff").unwrap(),
+        )
+        .body(())
+        .unwrap();
+
+    let who = values(call.headers(), "WHO");
+
+    assert_eq!(who, [b"ana".to_vec(), b"\xff".to_vec()]);
+    assert_eq!(values(call.headers(), "none"), Vec::<Vec<u8>>::new());
 }
 
 /// A segment of a path is the text its escapes write, and none where one is broken.

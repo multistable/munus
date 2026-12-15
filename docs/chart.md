@@ -1,6 +1,6 @@
 # The chart
 
-`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start, but a role that `charter.roles` names twice, which no schema tells and the server refuses at its start.
+`charts/munus` is a Helm chart that runs one munus server on Kubernetes in production mode: one space, a call let in by an issuer's token alone, its store on a volume of its own or on Postgres. A deployment's values name its cluster, registry, issuers, the doors' audience and Secrets; the chart names none. Its values are `charts/munus/values.yaml`, each with what it says, and `charts/munus/values.schema.json` refuses an unknown key and every value the server would refuse at its start, but a role that `charter.roles` names twice, and an `a2a.port` that is `listen.port`, which no schema tells and the server refuses at its start.
 
 ```sh
 helm install munus charts/munus --namespace munus -f values.yaml
@@ -16,6 +16,7 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | `replicas` | `1`, the one value taken: a second server waits on the anchor's lock, which one volume holds. |
 | `space`, `owner` | The one space served, and its owner, a principal an issuer's token names, `<prefix>:<sub>`. |
 | `listen.port`, `listen.drain` | The port the server and its Service listen on, and the seconds a stopped server serves on with `/readyz` failing. |
+| `a2a.publicUrl`, `.port`, `.callers`, `.root`, `.publicCards` | [A2A](a2a.md), on a port of its own: the address clients call, the port, the address `<role>/<key>` each principal acts as, the one whose card the host's root gives, and whether anyone reads a card. With no `publicUrl`, the default, none is served, no port is opened for it, and no caller, root or public card is taken. |
 | `identity.issuers` | The issuers whose tokens let a call in, as [the settings](settings.md) read `identity.issuers`: at least one. |
 | `doors.allow` | The addresses that are not public which a door's bell may reach. |
 | `doors.token.audience` | The audience of [the doors' token](#the-doors-token), the pod's own, which each bell carries as `authorization: Bearer`. Required: a door that checks its caller refuses a bell without it. |

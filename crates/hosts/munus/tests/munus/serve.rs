@@ -16,10 +16,10 @@
 //! the test ends.
 
 mod capped;
-mod drain;
+pub(crate) mod drain;
 mod faults;
 mod guarded;
-mod held;
+pub(crate) mod held;
 mod postgres;
 mod production;
 mod refused;
@@ -158,7 +158,7 @@ fn a_server_s_start_lines_on_a_kept_directory_are_what_their_snapshots_hold_in_b
 
 /// Returns a path of the test's own where nothing is: a directory or a file an earlier run left
 /// there is removed.
-fn missing(name: &str) -> PathBuf {
+pub(crate) fn missing(name: &str) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     if path.is_dir() {
         std::fs::remove_dir_all(&path).unwrap();

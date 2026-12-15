@@ -33,6 +33,26 @@ impl Refusal {
         Self::new(Reason::PortTaken, &[])
     }
 
+    /// Returns the refusal of a start whose server could not listen at the port that `setting`
+    /// names, where it listens at more than one; it carries `setting`, the setting's path, beyond
+    /// the keys its reason declares, which a reader takes as it takes any it does not know.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Refusal, Text};
+    ///
+    /// let refusal = Refusal::port_taken_at(&Text::new("a2a.port")?);
+    /// assert_eq!(refusal.details()["setting"], "a2a.port");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn port_taken_at(setting: &Text) -> Self {
+        let mut refusal = Self::port_taken();
+        (refusal.details).insert("setting".to_owned(), setting.as_str().into());
+        refusal
+    }
+
     /// Returns the refusal of a start that cannot serve its data directory as the directory
     /// stands; it declares no key.
     ///

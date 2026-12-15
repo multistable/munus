@@ -223,7 +223,7 @@ fn served(
         Ok(serving) => serving,
         Err(fault) => return faulted(tree, words, settings, streams, fault),
     };
-    let ready = Event::Ready(Ready::new(&start, serving.port()));
+    let ready = Event::Ready(Ready::new(&start, serving.port(), serving.a2a_port()));
     let stopped = log
         .event(&ready)
         .and_then(|()| serving.serve())

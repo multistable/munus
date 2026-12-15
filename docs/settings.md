@@ -16,6 +16,7 @@ The file is read strictly: a key that no setting names, or a value of another ki
 - a store in a directory names it, and a store in memory names none;
 - production takes no held clock, no store in memory, and no development identity: its identity is `oidc`;
 - `oidc` names its issuers, and development's identity names none; no two issuers share a prefix or an `iss`; each issuer's keys are read over `https`, or `http` on `127.0.0.1` or `localhost`; and with `oidc` the owner is a principal an issuer's token names, `<prefix>:<sub>`;
+- production serves A2A only where `a2a.public_url` names the address clients call, and takes no other setting of A2A without it; and `a2a.port` is never `listen.port`;
 - a file that `doors.token` names is one the server can read, and holds a token; `munus migrate`, which rings no door, does not read it.
 
 With `oidc`, a call carries `authorization: Bearer <token>`, a JWS in RS256 or ES256 that an issuer signed: its `iss` names the issuer exactly, its `kid` one of the keys at the issuer's `jwks`, its `aud` the issuer's `audience`; its `exp`, `nbf` and `iat` hold within 30 seconds; and its principal is `<prefix>:<sub>`. A call that states another principal in `munus-principal` is refused. The keys are read through no proxy, whatever the environment says. A token refused is `token_refused`, naming the check it failed; one whose issuer's keys cannot be read, `keys_unavailable`. The keys are read at the first token, again after five minutes or for a `kid` they lack, never twice in a minute, and the last read are used for an hour while a read fails.
@@ -48,6 +49,11 @@ Each refusal is `settings_refused`, which names the setting, where its value cam
 | `doors.allow` | a list of at most 32 texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8` | `["127.0.0.1"]` | `[]` | `MUNUS_DOORS_ALLOW` | none | The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names. |
 | `doors.token` | a path of 1 to 4096 characters | none | none | `MUNUS_DOORS_TOKEN` | none | The file of the workload's token that each bell carries as `authorization: Bearer`, read again at every bell, as a projected token is rotated; with none, a bell carries no token. A start is refused where the file cannot be read or holds no token. |
 | `charter.roles` | a list of at most 32 tables, each giving each of `name`, `match`, `lease`, `scope` and `eligible` once: `name` a lowercase letter then up to 31 lowercase letters, digits, `-` and `_`, not `owner`, and named by no other table; `match` one of `exact`, `prefix`; `lease` `none`; `scope` one of `key`, `none`; and `eligible` `any`, or a list of 1 to 32 principals, each a text of 1 to 128 characters, and each once | none | none | `MUNUS_CHARTER_ROLES` | none | The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own. |
+| `a2a.port` | an integer from 0 to 65535 | none | `7118` | `MUNUS_A2A_PORT` | none | The port A2A is served on, at `listen.address`, and never the API's. In development it is the one after `listen.port` where none is given, `7118` after `7117`, and one the system chooses where `listen.port` is `0` or has none after it; `server.ready` gives it. |
+| `a2a.public_url` | an address of at most 4096 characters, `https://` or `http://`, then a host, and a path or none, with no user, query or fragment | none | none | `MUNUS_A2A_PUBLIC_URL` | none | The address clients call A2A at, which every agent's card names and its URL begins with, `<address>/a2a/<space>/<role>/<key>`. Production serves A2A only where this is named. Development serves it always, at `http://127.0.0.1:<port>` where none is named. |
+| `a2a.callers` | a table of at most 1024 principals, each a text of 1 to 128 characters that gives the address `<role>/<key>` it acts as | none | none | `MUNUS_A2A_CALLERS` | none | The address each principal acts as when it calls an agent over A2A, in the file as `[a2a.callers]`, `"<principal>" = "<role>/<key>"`, or the variable as a JSON object. In production a principal not named here is refused, and the log says who it was, `caller.unseated`; in development it acts as `a2a/<principal>`. |
+| `a2a.root` | an address `<role>/<key>` of at most 128 characters | none | none | `MUNUS_A2A_ROOT` | none | The address whose card the host's own root gives, at `/.well-known/agent-card.json`, for a client that is given a host alone; with none, the root gives no card. |
+| `a2a.public_cards` | `true` or `false` | `true` | `false` | `MUNUS_A2A_PUBLIC_CARDS` | none | Whether anyone reads an agent's card, with no credential; where `false`, only a caller that is let in. |
 
 A file that sets every setting at its default in development:
 
@@ -92,6 +98,14 @@ issuer = "https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71E
 jwks = "https://oidc.eks.eu-west-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE/keys"
 audience = "munus"
 prefix = "eks"
+
+[a2a]
+public_url = "https://agents.example"
+root = "agent/desk"
+public_cards = true
+
+[a2a.callers]
+"app:agent:7" = "client/7"
 
 [[charter.roles]]
 name = "agent"

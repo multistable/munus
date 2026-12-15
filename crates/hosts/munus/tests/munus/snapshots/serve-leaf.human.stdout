@@ -225,6 +225,39 @@ result:
               required:
                 - digest
                 - roles
+            a2a:
+              type: object
+              properties:
+                port:
+                  type: integer
+                  minimum: 0
+                  maximum: 65535
+                url:
+                  type: string
+                  maxLength: 4096
+                  pattern: ^https?://[^/?#@\s]+(/[^?#@\s]*)?$
+                callers:
+                  type: object
+                  maxProperties: 1024
+                  propertyNames:
+                    minLength: 1
+                    maxLength: 128
+                  additionalProperties:
+                    type: string
+                    minLength: 3
+                    maxLength: 128
+                    pattern: ^[^/]+/.+$
+                root:
+                  type: string
+                  minLength: 3
+                  maxLength: 128
+                  pattern: ^[^/]+/.+$
+                public_cards:
+                  type: boolean
+              required:
+                - port
+                - callers
+                - public_cards
           required:
             - mode
             - api
@@ -264,7 +297,7 @@ result:
       -
         code: generic
         reason: port_taken
-        fix: Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.
+        fix: Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.
       -
         code: generic
         reason: volume_full

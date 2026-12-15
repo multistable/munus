@@ -15,9 +15,11 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
+use super::a2a::A2a;
+use super::doors::Doors;
 use super::identity::Identity;
 use super::settings::{Charter, Kind, Layers, Mode, Settings};
-use super::store::{self, Storage, shown, stored};
+use super::store::{self, Storage, stored};
 use super::{Token, locked};
 use crate::Error;
 use crate::command::Postgres;
@@ -83,8 +85,8 @@ impl Clock {
 }
 
 /// A server's start: its mode, the address it listens on, the one space it serves, its owner,
-/// its clock, where it keeps what it serves, how it knows a call's principal, and the roles its
-/// settings declare.
+/// its clock, where it keeps what it serves, how it knows a call's principal, the roles its
+/// settings declare, and how it serves A2A, where it does.
 ///
 /// # Examples
 ///
@@ -111,50 +113,7 @@ pub struct Serve {
     identity: Identity,
     doors: Doors,
     charter: Charter,
-}
-
-/// How a server rings a registration's door: the addresses that are not public which a bell may
-/// reach, and the file of the token each bell carries, where there is one.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::Doors;
-///
-/// let doors = Doors { allow: vec!["127.0.0.1".to_owned()], token: None };
-/// assert_eq!(doors.allow, ["127.0.0.1"]);
-/// ```
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Doors {
-    /// The ranges, each an address or a range in CIDR, as `doors.allow` names them.
-    pub allow: Vec<String>,
-    /// The file of the workload's token, as `doors.token` names it.
-    pub token: Option<PathBuf>,
-}
-
-impl Doors {
-    /// Returns the doors as the start's value writes them: `allow`, and `token` where there is
-    /// one.
-    fn value(&self) -> Value {
-        let mut value = Map::new();
-        value.insert("allow".to_owned(), json!(self.allow));
-        if let Some(token) = &self.token {
-            value.insert("token".to_owned(), json!(shown(token)));
-        }
-        Value::Object(value)
-    }
-
-    /// Returns the doors that `value`, as the start's value writes them, gives.
-    fn read(value: &Value) -> Option<Self> {
-        let allow = (value.get("allow")?.as_array()?.iter())
-            .map(|range| range.as_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()?;
-        let token = match value.get("token") {
-            Some(token) => Some(PathBuf::from(token.as_str()?)),
-            None => None,
-        };
-        Some(Self { allow, token })
-    }
+    a2a: Option<A2a>,
 }
 
 impl Serve {
@@ -227,6 +186,7 @@ impl Serve {
                 token: settings.text("doors.token").map(PathBuf::from),
             },
             charter: settings.charter(),
+            a2a: A2a::of(settings),
         })
     }
 
@@ -267,6 +227,10 @@ impl Serve {
             identity,
             doors: (start.get("doors").and_then(Doors::read)).ok_or(Error::Json)?,
             charter: Charter::shown(start.get("charter"))?,
+            a2a: match start.get("a2a") {
+                Some(a2a) => Some(A2a::read(a2a).ok_or(Error::Json)?),
+                None => None,
+            },
         })
     }
 
@@ -288,13 +252,15 @@ impl Serve {
         SocketAddrV4::new(self.address, self.port)
     }
 
-    /// Returns the same start, listening at `port`.
+    /// Returns the same start, listening at `port`, and serving A2A at `a2a`, where it does.
     #[must_use]
-    pub(super) fn at(&self, port: u16) -> Self {
-        Self {
-            port,
-            ..self.clone()
+    pub(super) fn at(&self, port: u16, a2a: Option<u16>) -> Self {
+        let mut start = self.clone();
+        start.port = port;
+        if let (Some(served), Some(port)) = (&mut start.a2a, a2a) {
+            served.port = port;
         }
+        start
     }
 
     /// Returns what the server takes its time from.
@@ -339,9 +305,16 @@ impl Serve {
         &self.charter
     }
 
+    /// Returns how it serves A2A, none where it does not: production where its settings name no
+    /// address clients call.
+    #[must_use]
+    pub const fn a2a(&self) -> Option<&A2a> {
+        self.a2a.as_ref()
+    }
+
     /// Returns the start as a value: its mode, its address, its space and owner, where it keeps
-    /// what it serves, its clock, its token or its issuers, how it rings doors, and its charter
-    /// where its settings declare one, in that order.
+    /// what it serves, its clock, its token or its issuers, how it rings doors, its charter
+    /// where its settings declare one, and how it serves A2A where it does, in that order.
     pub(super) fn value(&self) -> Value {
         let mut value = Map::new();
         value.insert("mode".to_owned(), json!(self.mode.word()));
@@ -355,6 +328,9 @@ impl Serve {
         value.insert("doors".to_owned(), self.doors.value());
         if !self.charter.is_empty() {
             value.insert("charter".to_owned(), self.charter.value());
+        }
+        if let Some(a2a) = &self.a2a {
+            value.insert("a2a".to_owned(), a2a.value());
         }
         Value::Object(value)
     }
@@ -393,7 +369,8 @@ pub(super) fn result() -> Value {
                         },
                         "required": ["allow"]
                     },
-                    "charter": Charter::schema()
+                    "charter": Charter::schema(),
+                    "a2a": A2a::schema()
                 },
                 "required": ["mode", "api", "drain", "space", "owner", "storage", "clock", "doors"]
             }
@@ -434,7 +411,8 @@ mod tests {
     /// Expected behavior:
     /// - the start's value is asserted whole: the mode `development`, the API at
     ///   `http://127.0.0.1:7117`, the space `dev`, the owner `owner`, the storage `memory`,
-    ///   the clock `system`, the token, and doors that may reach `127.0.0.1` with no token;
+    ///   the clock `system`, the token, doors that may reach `127.0.0.1` with no token, and A2A at
+    ///   port 7118, no caller named and its cards for anyone;
     /// - its token was asked for in memory.
     #[test]
     fn a_line_with_no_option_starts_the_defaults_on_the_loopback_address() {
@@ -450,7 +428,8 @@ mod tests {
                 "storage": "memory",
                 "clock": "system",
                 "token": TOKEN,
-                "doors": { "allow": ["127.0.0.1"] }
+                "doors": { "allow": ["127.0.0.1"] },
+                "a2a": { "port": 7118, "callers": {}, "public_cards": true }
             })
         );
         assert_eq!(asked, Storage::Memory);

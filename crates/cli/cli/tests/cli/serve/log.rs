@@ -91,7 +91,7 @@ impl Write for Gate {
 fn ready() -> Result<Event, Failed> {
     let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
     let serve = Serve::read(&Map::new(), |_| Ok(token.clone()))?;
-    Ok(Event::Ready(Ready::new(&serve, 7_117)))
+    Ok(Event::Ready(Ready::new(&serve, 7_117, Some(7_118))))
 }
 
 /// Returns a courier's failure in `dev` whose note is `line <number>`.

@@ -249,7 +249,7 @@ REASONS: dict[str, Reason] = {
         "port_taken",
         "generic",
         "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
-        "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.",
+        "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
         (),
     ),
     "data_unusable": Reason(
