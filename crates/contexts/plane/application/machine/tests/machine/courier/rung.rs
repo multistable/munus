@@ -191,7 +191,8 @@ fn a_door_that_gives_no_reply_records_nothing_and_a_late_hand_is_not_rung() {
 ///
 /// Expected behavior:
 /// - ana's door is refused `not_holder`;
-/// - the card is kept for the registration.
+/// - the card is kept for the registration, and answered as it stands: its wait and that a repeated
+///   hand is safe.
 #[test]
 fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
     let (world, registration) = registered_world("rung-holder");
@@ -200,6 +201,7 @@ fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
     card.repeat_safe = true;
 
     let ana = answered(world.machine.heard(&text("ana"), &Signal::Door(door))).unwrap();
+    let stands = wire::CardSeen::from(card.clone());
     let kept = answered(world.machine.heard(&text("runtime"), &Signal::Card(card))).unwrap();
 
     let Heard::Refused { refusal, .. } = ana else {
@@ -211,7 +213,10 @@ fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
     );
     assert_eq!(
         kept,
-        Heard::Kept(Signalled::Card(wire::CardKept::new(text(&registration.0))))
+        Heard::Kept(Signalled::Card(wire::CardKept::standing(
+            text(&registration.0),
+            stands
+        )))
     );
 }
 

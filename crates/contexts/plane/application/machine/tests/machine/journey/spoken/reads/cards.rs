@@ -53,10 +53,10 @@ fn registered(place: &str, takes: &[(&str, &str)]) -> World {
 }
 
 /// Gives the registration `hold-<n>` of `by` a card that says `says`, each a field after its
-/// registration.
-fn carded(world: &World, (by, n): (&str, u32), says: &str) {
+/// registration, and returns what munus answered it kept.
+fn carded(world: &World, (by, n): (&str, u32), says: &str) -> String {
     let line = format!(r#"{{"card":{{"registration":"hold-{n}"{says}}}}}"#);
-    kept(signalled(world, by, &line));
+    kept(signalled(world, by, &line))
 }
 
 /// What `by` sees of the card of `seat`, read as `agent/<by>`.
@@ -144,13 +144,16 @@ fn an_address_with_no_one_card_reads_as_nothing_whatever_the_cause() {
     assert_eq!(card_of(&world, "ana", "agent/bo"), Ok(Some(own)));
 }
 
-/// A card given again stands in place of the one before, whole, and one that says nothing is still
+/// A card given again stands in place of the one before, whole, and is answered as it now stands,
+/// so that one that leaves out `wakeable` says so where it is given; one that says nothing is still
 /// a card.
 ///
 /// Scenario: bo gives a card with a name, a summary and that he may be woken; then one with a
 /// version alone; then one that says nothing (§12).
 ///
 /// Expected behavior:
+/// - each answer is the card as it now stands, with its registration, and nothing of the one
+///   before: the second has no `wakeable`;
 /// - each read sees the last card whole, nothing of the one before;
 /// - the last is a card seen with no field, and not nothing.
 #[test]
@@ -163,12 +166,20 @@ fn a_card_given_again_stands_in_place_of_the_one_before() {
         "",
     ]
     .map(|says| {
-        carded(&world, ("bo", 1), says);
-        card_of(&world, "ana", "agent/bo").unwrap().unwrap()
+        let said = carded(&world, ("bo", 1), says);
+        (said, card_of(&world, "ana", "agent/bo").unwrap().unwrap())
     });
 
     assert_eq!(
-        each,
+        each.clone().map(|(said, _)| said),
+        [
+            r#"{"card":{"registration":"hold-1","name":"Bo","summary":"Answers.","wakeable":true}}"#,
+            r#"{"card":{"registration":"hold-1","version":"3"}}"#,
+            r#"{"card":{"registration":"hold-1"}}"#,
+        ]
+    );
+    assert_eq!(
+        each.map(|(_, read)| read),
         [
             r#"{"card":{"name":"Bo","summary":"Answers.","wakeable":true}}"#,
             r#"{"card":{"version":"3"}}"#,

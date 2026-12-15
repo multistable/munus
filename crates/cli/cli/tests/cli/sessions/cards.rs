@@ -22,7 +22,7 @@ fn said(place: &Place, file: &str, text: &str) -> Result<Value, Failed> {
 /// them `false` written out; `munus card` is run on it twice.
 ///
 /// Expected behavior:
-/// - each run answers that the card of `hold-0` was kept;
+/// - each run answers the card of `hold-0` as the plane says it now stands, whole;
 /// - the plane is sent the same card twice, naming `hold-0`, its `false` left out as the wire writes
 ///   it.
 #[test]
@@ -34,15 +34,10 @@ fn a_session_says_the_card_its_file_holds() -> Result<(), Failed> {
     let first = said(&place, "mine.json", file)?;
     let again = said(&place, "mine.json", file)?;
 
-    assert_eq!(
-        (&first["ok"], &first["result"]),
-        (
-            &json!(true),
-            &json!({ "card": { "registration": "hold-0" } })
-        )
-    );
-    assert_eq!(again, first);
     let sent = r#"{"card":{"registration":"hold-0","wakeable":true,"name":"Sums","skills":[{"id":"sums","summary":"Adds.","examples":["2+2?"]}],"gives":["text/plain"]}}"#;
+    let stands: Value = serde_json::from_str(sent)?;
+    assert_eq!((&first["ok"], &first["result"]), (&json!(true), &stands));
+    assert_eq!(again, first);
     assert_eq!(place.plane.order(), [sent, sent]);
     Ok(())
 }
