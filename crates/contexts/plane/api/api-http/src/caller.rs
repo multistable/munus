@@ -12,8 +12,6 @@ use hyper::header::{AUTHORIZATION, HeaderMap};
 use hyper::http::request::Parts;
 use machine::Presented;
 
-use crate::listen;
-
 /// The header that states the principal a call is made by.
 const PRINCIPAL: &str = "munus-principal";
 

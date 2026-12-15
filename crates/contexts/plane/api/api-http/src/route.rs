@@ -7,7 +7,7 @@
 
 use hyper::Method;
 
-pub(crate) use crate::listen::decoded;
+pub(crate) use listen::decoded;
 
 /// A call on a space, by the route it comes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

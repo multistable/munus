@@ -5,8 +5,6 @@
 
 use std::time::Duration;
 
-use crate::listen;
-
 /// The bounds a server holds every caller to.
 ///
 /// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API

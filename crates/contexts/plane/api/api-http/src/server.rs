@@ -10,6 +10,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
+use listen::{Phases, Stop};
 use machine::{Failed, Identity, Speak};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -18,7 +19,6 @@ use crate::answer::Mode;
 use crate::bounds::Bounds;
 use crate::call::Serving;
 use crate::clock::Clock;
-use crate::listen::{self, Phases, Stop};
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
 /// machine it asks, the identity seam's adapter it lets a call in by, the mode every answer states

@@ -36,7 +36,7 @@ const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 /// ```
 /// use std::time::Duration;
 ///
-/// use munus_api_http::Stop;
+/// use munus_listen::Stop;
 ///
 /// assert_ne!(Stop::Now, Stop::Draining(Duration::from_secs(5)));
 /// ```
