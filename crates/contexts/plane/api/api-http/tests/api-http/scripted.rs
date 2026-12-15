@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use machine::{Acted, Failed, Heard, Speak, Told};
 use tokio::sync::Notify;
-use wire::{Act, Read, Seen, Signal, Text, Waited};
+use wire::{Act, CardSeen, Read, Seen, Signal, Text, Waited};
 
 use crate::served::SPACE;
 
@@ -257,6 +257,10 @@ impl Speak for Scripted {
             holding.answered = true;
             self.waited.clone()
         }
+    }
+
+    fn carded(&self, _: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {
+        ready(Ok(None))
     }
 
     fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send {

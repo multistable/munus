@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, NothingSeen, Read, Seen, Signal, Text, Waited};
+use wire::{Act, CardSeen, NothingSeen, Read, Seen, Signal, Text, Waited};
 
 use super::{Acted, Heard, Told};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
-/// a route names, and each call of the API, an act, a signal, a read and a wait, answered as the
-/// machine answers it.
+/// a route names, each call of the API, an act, a signal, a read and a wait, answered as the
+/// machine answers it, and the card of an address, which no seat reads.
 ///
 /// Every machine speaks it, over any store and anchor, so that an adapter is generic over it and
 /// names neither the kernel's types nor the store's port; a test of an adapter speaks it with
@@ -65,6 +65,10 @@ pub trait Speak: Send + Sync {
         read: &Read,
         seconds: Option<u64>,
     ) -> impl Future<Output = Result<Waited, Failed>> + Send;
+
+    /// Reads the card of the address `seat`, as [`Machine::carded`] does: for whoever the adapter
+    /// lets in, since a caller that only asks what an address is for may act as no seat.
+    fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send;
 
     /// Reads its anchor and the head of the space it serves from its store, as
     /// [`Machine::ready`] does, so that its caller knows that both answer.
@@ -118,6 +122,10 @@ where
         seconds: Option<u64>,
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
         Self::waited(self, principal, read, seconds)
+    }
+
+    fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {
+        Self::carded(self, seat)
     }
 
     fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send {

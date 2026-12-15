@@ -12,6 +12,7 @@ use kernel::shape::task::Stamp;
 use kernel::shape::turn::{self, By, Ended, Fetched, Head, Turn};
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
+mod cards;
 mod clause;
 mod first;
 mod hands;
@@ -245,7 +246,7 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
 }
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
-/// turn, a cursor's position and a heartbeat's time.
+/// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -259,6 +260,8 @@ fn spelled() -> Vec<String> {
     written.extend(turns().iter().map(|turn| spell::turn(turn).written));
     written.push(spell::position(Head(3)));
     written.push(spell::beat(Time(60)));
+    written.extend(cards::cards().iter().map(spell::door::card));
+    written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -288,7 +291,7 @@ fn a_heartbeat_s_time_reads_back_whole() {
 /// Spelling 4 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
-/// Scenario: every value of the round trip above, spelled; against the bytes kept beside the test
+/// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it says; against the bytes kept beside the test
 /// in `spell/spelling-4.txt`, one value a line.
 ///
 /// Expected behavior:
