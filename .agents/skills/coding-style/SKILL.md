@@ -3,8 +3,8 @@ name: coding-style
 description: >-
   How Rust and Python are written here: modules and sizes, closed sums,
   failure as a value, suppressions, ports as one value, the one output,
-  doc comments, names and messages. Use when planning, writing or
-  reviewing code under crates/, tools/ or models/, before the first edit
+  doc comments, names and messages, and what speed and a bound cost.
+  Use when planning, writing or reviewing code under crates/, tools/ or models/, before the first edit
   of a .rs or .py file, or when verify reports a finding of Clippy,
   rustdoc, STRUCT-001, STRUCT-006, LINTS-002, PORT-001, SUM-001 or OUT-001.
 metadata:

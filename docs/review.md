@@ -54,6 +54,7 @@ Whatever the change, a report answers each of these, and says so where it found 
 9. **The reason on each suppression and each trailer.** For each `#[expect(…, reason = "…")]`, each `Known-Finding` and each `Test-Change`: a stage holds that the reason is there, and only a reader can say whether it is true of this code.
 10. **Each test changed, loosened or only moved.** Each is named by a `Test-Change` trailer in the last paragraph of a commit's message, with a reason that holds. The stage that reads the tests counts each one's assertions, so a value made looser under the same count is the read's to find.
 11. **Only what is in this repository is cited,** in a file, a commit's message and the pull request's text, as the root hub's rule on citations asks. A stage holds that rule in the hubs alone.
+12. **The cost, where it moves.** Where the change claims speed, or adds a read of the store on the path that an act, a signal or a read takes, or a read whose count grows with the data: the cost before and after, on inputs it names, with the command that measured it and how busy the machine was. A claim with no number is a finding.
 
 ## Planted faults
 
