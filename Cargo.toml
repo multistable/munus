@@ -44,7 +44,7 @@ version = "0.1.0-alpha.4"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
-repository = "https://github.com/raufer/munus"
+repository = "https://github.com/multistable/munus"
 
 # The workspace's own crates, as a crate that depends on one declares it:
 # `<word>.workspace = true`. A crate of the product is published as
