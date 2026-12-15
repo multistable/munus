@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::{Open, Seen, Unknown, expect};
 
-/// What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.
+/// What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.
 ///
 /// A wait names a task, a message or a set, and is held until it has
-/// ended. What is seen is the task itself; for a message, each task it
+/// ended, or, waiting [`Until::Asked`], until it has ended or asks its
+/// waiter a question. What is seen is the task itself; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
 /// message has no ending of its own (§4.1, §4.7). What is seen of a set is
 /// a later version's: [`Seen`] has no word for it here. On the wire it is
@@ -43,6 +44,9 @@ use crate::{Open, Seen, Unknown, expect};
 pub enum Waited {
     /// What it names has ended: what the waiter sees of it, read at one head.
     Ended(Vec<Seen>),
+    /// What it names asks a question and has not ended, where the wait was until it ends or asks:
+    /// what the waiter sees of it, read at one head.
+    Asked(Vec<Seen>),
     /// Its deadline passed first: what the waiter sees of it as it stands. Its caller waits again.
     NotEnded(Vec<Seen>),
     /// The waiter sees nothing of it: no fact has the id, or the waiter may see none; one answer for both.
@@ -52,7 +56,7 @@ pub enum Waited {
 }
 
 impl Waited {
-    /// Returns the answer's name, as `waited` spells it: `ended`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
+    /// Returns the answer's name, as `waited` spells it: `ended`, `asked`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
     ///
     /// # Examples
     ///
@@ -63,6 +67,7 @@ impl Waited {
     pub fn name(&self) -> &str {
         match self {
             Self::Ended(_) => "ended",
+            Self::Asked(_) => "asked",
             Self::NotEnded(_) => "not_ended",
             Self::Nothing => "nothing",
             Self::Unknown(name, _) => name.as_str(),
@@ -79,9 +84,55 @@ impl Waited {
     #[must_use]
     pub fn seen(&self) -> &[Seen] {
         match self {
-            Self::Ended(seen) | Self::NotEnded(seen) | Self::Unknown(_, seen) => seen,
+            Self::Ended(seen)
+            | Self::Asked(seen)
+            | Self::NotEnded(seen)
+            | Self::Unknown(_, seen) => seen,
             Self::Nothing => &[],
         }
+    }
+}
+
+/// What a wait waits for: what it names to end, or to end or ask its waiter a question (§1.3).
+/// A wait that names none waits for the end.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::Until;
+///
+/// assert_eq!(Until::named("asked"), Some(Until::Asked));
+/// assert_eq!(Until::Ended.as_str(), "ended");
+/// assert_eq!(Until::named("soon"), None);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Until {
+    /// Until it has ended.
+    #[default]
+    Ended,
+    /// Until it has ended, or a task of it asks its waiter a question: a message to the waiter
+    /// with a time to reply by, which leaves the task `input_required`.
+    Asked,
+}
+
+impl Until {
+    /// Every value, in the order of the sum.
+    pub const ALL: [Self; 2] = [Self::Ended, Self::Asked];
+
+    /// Returns its name, as a wait's `until` spells it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ended => "ended",
+            Self::Asked => "asked",
+        }
+    }
+
+    /// Returns the value `name` spells; none for a name it has no value of.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|until| until.as_str() == name)
     }
 }
 
@@ -91,6 +142,8 @@ impl Waited {
 enum WaitedName {
     /// What it names has ended.
     Ended,
+    /// What it names asks a question.
+    Asked,
     /// Its deadline passed first.
     NotEnded,
     /// The waiter sees nothing of it.
@@ -103,14 +156,14 @@ crate::open::read_open!(WaitedName);
 #[derive(Deserialize, JsonSchema)]
 #[schemars(
     rename = "Waited",
-    description = "What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.",
+    description = "What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.",
     extend(
         "if" = { "properties": { "waited": { "const": "nothing" } }, "required": ["waited"] },
         "then" = { "properties": { "seen": { "maxItems": 0 } } }
     )
 )]
 struct WaitedLine {
-    /// The answer: `ended`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
+    /// The answer: `ended`, `asked`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
     waited: Open<WaitedName>,
     /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`.
     #[serde(deserialize_with = "expect::list")]
@@ -125,6 +178,7 @@ impl TryFrom<WaitedLine> for Waited {
     fn try_from(line: WaitedLine) -> Result<Self, String> {
         match line.waited {
             Open::Known(WaitedName::Ended) => Ok(Self::Ended(line.seen)),
+            Open::Known(WaitedName::Asked) => Ok(Self::Asked(line.seen)),
             Open::Known(WaitedName::NotEnded) => Ok(Self::NotEnded(line.seen)),
             Open::Known(WaitedName::Nothing) if line.seen.is_empty() => Ok(Self::Nothing),
             Open::Known(WaitedName::Nothing) => {

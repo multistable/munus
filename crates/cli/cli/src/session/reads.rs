@@ -14,6 +14,7 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{
     AgentSeat, Cursor, Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Signal, Text, Thing,
+    Until,
 };
 
 use super::act::{Through, called, calling, credential, through};
@@ -154,15 +155,20 @@ fn read() -> Result<Command, Error> {
 fn wait() -> Result<Command, Error> {
     let properties = json!({
         "task": text("The task waited on."),
-        "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT }
+        "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
+        "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question it asks the session, answered `asked`.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),
-        "Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most; a task that an answer ended comes with what the answer says.",
-        "munus wait <task> [--seconds <seconds>]",
+        "Waits until a task has ended, or asks where `--until asked` says, or its seconds have passed: 60 by default, 300 at most; one an answer ended comes with what it says.",
+        "munus wait <task> [--seconds <seconds>] [--until <until>]",
         (properties, &["task"]),
         (said::schema()?, WAITS),
-        &["munus wait task-1", "munus wait task-1 --seconds 0"],
+        &[
+            "munus wait task-1",
+            "munus wait task-1 --seconds 0",
+            "munus wait task-1 --until asked",
+        ],
         &[
             (Reason::Unavailable, "munus wait task-lost"),
             (Reason::NotRunning, "munus wait task-gone"),
@@ -259,8 +265,13 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
         let seconds = (args.get("seconds").and_then(Value::as_u64))
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
+        let until = Until::named(&arg(args, "until")).unwrap_or_default();
         let of = naming("task", &arg(args, "task"));
-        valued(world.plane().wait(call, &made(session, &of)?, seconds))
+        valued(
+            world
+                .plane()
+                .wait(call, &made(session, &of)?, (seconds, until)),
+        )
     });
     let (came, next) = match came {
         Ok(waited) => said::beside(waited, |answer| {

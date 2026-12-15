@@ -8,7 +8,7 @@
 //! whatever its path. A call answered before
 //! its body is read, health or a refusal, has its body read off first (`listen::read_off`).
 //!
-//! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
+//! A wait is held for its `seconds` (`wait::parameters`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
 //! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
 //! holds no clock it is no route.
@@ -260,11 +260,11 @@ impl<M: Speak> Serving<M> {
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
-                let seconds = wait::seconds(called.query).map_err(Refused::Malformed)?;
+                let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
                 let Ok(_share) = self.waits.try_acquire() else {
                     return Err(Refused::Busy);
                 };
-                let waited = self.machine.waited(principal, &read, seconds).await;
+                let waited = self.machine.waited_until(principal, &read, waiting).await;
                 written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
             }
         }

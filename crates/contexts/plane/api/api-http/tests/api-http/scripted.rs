@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use machine::{Acted, Failed, Heard, Speak};
 use tokio::sync::Notify;
-use wire::{Act, CardSeen, Read, Seen, Signal, Text, Waited};
+use wire::{Act, CardSeen, Read, Seen, Signal, Text, Until, Waited};
 
 use crate::served::SPACE;
 
@@ -26,7 +26,7 @@ pub struct Asked {
     /// The attributes the seam asserted for it, which only an act carries.
     pub asserted: BTreeMap<String, String>,
     /// The act, signal or read, written as JSON; for a wait, then ` for ` and its seconds, or
-    /// ` for none`.
+    /// ` for none`, and ` until asked` where it waits until asked.
     pub value: String,
 }
 
@@ -226,14 +226,22 @@ impl Speak for Scripted {
         ready(self.viewed.clone())
     }
 
-    fn waited(
+    fn waited_until(
         &self,
         principal: &Text,
         read: &Read,
-        seconds: Option<u64>,
+        (seconds, until): (Option<u64>, Until),
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
         let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
-        let value = format!("{} for {length}", serde_json::to_string(read).unwrap());
+        let until = if until == Until::Asked {
+            " until asked"
+        } else {
+            ""
+        };
+        let value = format!(
+            "{} for {length}{until}",
+            serde_json::to_string(read).unwrap()
+        );
         self.ask("waited", principal, &BTreeMap::new(), value);
         let holding = Holding::new(&self.waits);
         async move {

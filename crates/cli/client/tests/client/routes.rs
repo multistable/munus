@@ -3,7 +3,7 @@
 //! call states in its headers, the server named by an address or by a name.
 
 use munus_client::{Client, Server};
-use wire::{Advance, Advanced, Natural, NothingSeen, Seen, Signalled, Text, Waited};
+use wire::{Advance, Advanced, Natural, NothingSeen, Seen, Signalled, Text, Until, Waited};
 
 use crate::given::{
     SEEN, SIGNALLED, TOKEN, WAITED, act, client, principal, pull, read, receipt, shape, space,
@@ -115,6 +115,30 @@ fn a_wait_is_sent_to_its_space_s_route_of_waits_with_its_seconds_and_answered_wi
     assert_eq!(answered, Ok(shape::<Waited>(WAITED)));
     assert_eq!(heard.line, "POST /v1/spaces/dev/waits?seconds=60 HTTP/1.1");
     assert_eq!(heard.body, written(&read()));
+}
+
+/// A wait until asked is sent to the route of waits with its seconds and `until=asked`.
+///
+/// Scenario: a scripted server that answers 200 with a task that asks; the client waits 30
+/// seconds on the task `t1` in the space `dev`, until asked.
+///
+/// Expected behavior:
+/// - the call answers `asked`;
+/// - the server heard `POST /v1/spaces/dev/waits?seconds=30&until=asked`.
+#[test]
+fn a_wait_until_asked_is_sent_with_its_seconds_and_until_asked() {
+    const ASKED: &str =
+        r#"{"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false}}]}"#;
+    let server = Scripted::start(vec![Step::Answer(200, ASKED.to_owned())]);
+
+    let answered = client(server.address()).wait_until(&space(), &read(), 30, Until::Asked);
+
+    let heard = server.heard();
+    assert_eq!(answered, Ok(shape::<Waited>(ASKED)));
+    assert_eq!(
+        heard.line,
+        "POST /v1/spaces/dev/waits?seconds=30&until=asked HTTP/1.1"
+    );
 }
 
 /// A move of the held clock is sent to the clock's route and answered with the time it holds.

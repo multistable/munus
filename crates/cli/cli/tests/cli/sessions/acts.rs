@@ -233,7 +233,12 @@ impl Plane for Held {
         Err(Unanswered::Unreached)
     }
 
-    fn wait(&self, _: &Call<'_>, _: &wire::Read, _: u16) -> Result<wire::Waited, Unanswered> {
+    fn wait(
+        &self,
+        _: &Call<'_>,
+        _: &wire::Read,
+        _: (u16, wire::Until),
+    ) -> Result<wire::Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

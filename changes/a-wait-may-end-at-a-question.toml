@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus-api-http", "munus-client", "munus-client (Python)", "munus wait"]
+text = "A wait may end at a question as well as at the end. `POST /v1/spaces/{space}/waits?until=asked` holds a read until what it names has ended or asks its waiter a question, a task `input_required`, or for a message each task it opened ended or asking and one asking, and answers the wire's new `Waited` `asked`, with what the waiter sees; `until=ended`, or none, waits for the end as before, and any other `until`, or one given twice, is refused `malformed`. The wire names the two `Until`; `munus-client` waits so with `Client::wait_until`, the Python client with `wait(..., until=\"asked\")`, and `munus wait` with `--until asked`. A client that does not know `asked` keeps it as an answer it does not know."

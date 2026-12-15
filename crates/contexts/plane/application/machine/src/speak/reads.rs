@@ -178,15 +178,36 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a wait in a capacity, on a set or a thing this version does not
-    /// know, and a seat not written `<role>/<key>`; and whatever [`Machine::wait`] and
-    /// [`Machine::wait_as_owner`] fail with.
+    /// As [`Machine::waited_until`].
     pub async fn waited(
         &self,
         principal: &Text,
         read: &wire::Read,
         seconds: Option<u64>,
     ) -> Result<Waited, Failed> {
+        (self.waited_until(principal, read, (seconds, wire::Until::Ended))).await
+    }
+
+    /// Waits as [`Machine::waited`] does, until what `read` names has ended or, where `until` is
+    /// the wire's `asked`, asks its waiter a question: a task input-required, or for a message,
+    /// each task it opened ended or asking and one asking, answered `asked`.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, for a wait in a capacity, on a set or a thing this version does not
+    /// know, and a seat not written `<role>/<key>`; and whatever [`Machine::wait`] and
+    /// [`Machine::wait_as_owner`] fail with.
+    pub async fn waited_until(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+        (seconds, until): (Option<u64>, wire::Until),
+    ) -> Result<Waited, Failed> {
+        let until = if until == wire::Until::Asked {
+            wait::Until::Asked
+        } else {
+            wait::Until::Ended
+        };
         let of = named(&self.setting.space, &read.of)?;
         if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
@@ -194,12 +215,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         }
         let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
-        let waited = match &reading {
-            Reading::Seat(read) => self.wait(&acting, read, seconds.map(Time)).await?,
-            Reading::Owner(read) => self.wait_as_owner(&acting, read, seconds.map(Time)).await?,
+        let made = match reading {
+            Reading::Seat(read) => wait::Waiter::Seat(read),
+            Reading::Owner(read) => wait::Waiter::Owner(read),
         };
+        let waited = (self.wait_by(&acting, &made, (seconds.map(Time), until))).await?;
         Ok(match waited {
             wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen).await?),
+            wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, &seen).await?),
             wait::Waited::NotEnded(seen) => Waited::NotEnded(self.each(&acting, &seen).await?),
             wait::Waited::Nothing => Waited::Nothing,
         })

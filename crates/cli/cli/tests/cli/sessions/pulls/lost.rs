@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use munus_cli::{Call, Plane, SystemPlane, Unanswered};
 use serde_json::json;
-use wire::{Act, Read, Receipt, Seen, Signal, Signalled, Waited};
+use wire::{Act, Read, Receipt, Seen, Signal, Signalled, Until, Waited};
 
 use super::super::{Failed, KEY, Place, answered};
 use super::{TURN, at, heard, names, once, pulled, scripted, seat, tree_of};
@@ -41,8 +41,13 @@ impl Plane for Deaf {
         self.plane.read(call, read)
     }
 
-    fn wait(&self, call: &Call<'_>, read: &Read, seconds: u16) -> Result<Waited, Unanswered> {
-        self.plane.wait(call, read, seconds)
+    fn wait(
+        &self,
+        call: &Call<'_>,
+        read: &Read,
+        until: (u16, Until),
+    ) -> Result<Waited, Unanswered> {
+        self.plane.wait(call, read, until)
     }
 }
 

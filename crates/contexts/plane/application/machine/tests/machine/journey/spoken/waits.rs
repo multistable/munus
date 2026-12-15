@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine speaks the wire for waits: a wait as the wire carries it is held as the kernel's
-//! read held open is, and answered in the wire's words: `ended`, `not_ended` at its deadline, or
-//! `nothing`, each with what the waiter sees; what a wait is made as, and what stops. Each wait
+//! read held open is, and answered in the wire's words: `ended`, `asked` where it waits for a
+//! question too, `not_ended` at its deadline, or `nothing`, each with what the waiter sees; what a wait is made as, and what stops. Each wait
 //! through the wire is held beside the same wait made as the machine's own, on one machine, and
 //! the two answers compared.
 
 use std::pin::pin;
 use std::task::Poll;
 
+use kernel::acts::Stated;
 use kernel::project::Thing;
 use kernel::project::owner::OwnerRead;
+use kernel::saying::send::{Send, Topic};
 use kernel::saying::task::Position;
-use kernel::shape::ledger::Time;
+use kernel::shape::ledger::{Digest, Id, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::task::{By, Ending};
 use munus_machine::{Failed, follow};
-use wire::Read;
+use wire::{Read, Until};
 
 use crate::journey::wait::{Told, act, follows, message, once, poll, reading, sent, task_1, told};
 use crate::showing::{id, landed};
-use crate::space::{agent, answer, principal, register, space, take};
+use crate::space::{agent, answer, principal, register, send, space, take};
 
 /// The wire's read the line `line` carries, written back byte for byte.
 fn wire_read(line: &str) -> Read {
@@ -324,4 +326,71 @@ fn a_wait_is_made_as_a_seat_and_one_of_a_set_or_a_seat_stops() {
         panic!("the kernel's wait on a seat came to {in_process:?}");
     };
     assert_eq!(at_a_seat_s_counts, not_built(&words));
+}
+
+/// A wait in the wire's words until asked is answered `asked` once its task asks the waiter a
+/// question, while a wait until the end beside it is still held.
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`, opening `task-1` of `message-1`; the follower
+/// runs; ana waits through the wire on `task-1` and on `message-1` until asked, and on `task-1`
+/// until the end, each with no length stated; bo takes `task-1`, then asks ana `which?` about it,
+/// to be replied to by 3600, the follower polled after each.
+///
+/// Expected behavior:
+/// - all three are held after they begin and after the take;
+/// - after the question, both waits until asked are answered `asked`, seeing `task-1`
+///   input-required, the question joined to it and its reply due by 3600; the wait until the end
+///   is still held.
+#[test]
+fn a_wait_in_the_wire_s_words_until_asked_is_answered_asked_once_its_task_asks() {
+    let (_world, machine, bells) = sent("spoken wait asked", None);
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let on_the_task = wire_read(r#"{"as":{"seat":"agent/ana"},"of":{"task":"task-1"}}"#);
+    let on_the_message = wire_read(ON_THE_MESSAGE);
+    let ana = super::who("ana");
+    let mut task_asked = pin!(machine.waited_until(&ana, &on_the_task, (None, Until::Asked)));
+    let mut message_asked = pin!(machine.waited_until(&ana, &on_the_message, (None, Until::Asked)));
+    let mut task_ended = pin!(machine.waited_until(&ana, &on_the_task, (None, Until::Ended)));
+    let mut polled = || {
+        [&mut task_asked, &mut message_asked, &mut task_ended]
+            .map(|waiting| line(poll(waiting.as_mut())))
+    };
+
+    let begun = polled();
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    follows(follower.as_mut());
+    let after_the_take = polled();
+    let Stated::Send(stated) = send(agent("ana"), "which?") else {
+        panic!("a send");
+    };
+    let question = Send {
+        about: Some(Topic::Fact(Id("task-1".to_owned()))),
+        reply_by: Some(Time(3600)),
+        content: Digest("which?".to_owned()),
+        ..stated
+    };
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "which?",
+        Stated::Send(question),
+    ));
+    follows(follower.as_mut());
+    let after_the_question = polled();
+
+    assert_eq!(begun, [None, None, None]);
+    assert_eq!(after_the_take, [None, None, None]);
+    let asked = r#"{"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false,"message":"message-1","joined_messages":["message-2"],"from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600","reply_by":"3600","taken_on_at":"0"}}]}"#.to_owned();
+    assert_eq!(
+        after_the_question,
+        [Some(Ok(asked.clone())), Some(Ok(asked)), None]
+    );
 }

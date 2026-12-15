@@ -7,7 +7,7 @@ use std::future::{Future, ready};
 use std::sync::Mutex;
 
 use machine::{Acted, Failed, Heard, Speak};
-use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Waited};
+use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -99,11 +99,11 @@ impl Speak for Scripted {
         }))
     }
 
-    fn waited(
+    fn waited_until(
         &self,
         _: &Text,
         _: &Read,
-        _: Option<u64>,
+        _: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
         ready(never())
     }

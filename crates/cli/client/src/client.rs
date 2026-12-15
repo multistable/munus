@@ -18,14 +18,15 @@ use hyper::StatusCode;
 use hyper::header::HeaderValue;
 use serde::de::DeserializeOwned;
 use wire::{
-    Act, Advance, Advanced, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Waited,
+    Act, Advance, Advanced, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Until,
+    Waited,
 };
 
 use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
 use crate::retries::{self, Retries};
 use crate::retry::Retry;
-use crate::server::Server;
+use crate::server::{Server, route};
 use crate::verdict::{Ended, Landed};
 
 /// A client of one munus server: the token and the principal it calls with, or none where its token names it, the session's own seat, and how it times and tries a call again.
@@ -358,11 +359,33 @@ impl Client {
     /// is [withheld](Withheld::TooLong), and one past the bound on a body
     /// [too](Withheld::TooLarge).
     pub fn wait(&self, space: &Text, read: &Read, seconds: u16) -> Result<Waited, Failure> {
+        self.wait_until(space, read, seconds, Until::Ended)
+    }
+
+    /// Waits as [`Client::wait`] does, until what `read` names has ended or, where `until` is
+    /// [`Until::Asked`], asks its waiter a question, which it answers `asked`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::wait`].
+    pub fn wait_until(
+        &self,
+        space: &Text,
+        read: &Read,
+        seconds: u16,
+        until: Until,
+    ) -> Result<Waited, Failure> {
         if seconds > Self::LONGEST_WAIT {
             return Err(Failure::of(Class::Withheld(Withheld::TooLong)));
         }
+        let waits = route(space, "waits");
+        let asked = if until == Until::Asked {
+            "&until=asked"
+        } else {
+            ""
+        };
         self.sent(
-            |left| format!("{}?seconds={}", route(space, "waits"), left.as_secs()),
+            |left| format!("{waits}?seconds={}{asked}", left.as_secs()),
             read,
             Duration::from_secs(u64::from(seconds)),
         )
@@ -466,26 +489,3 @@ impl Client {
 
 /// The path of the held clock's route.
 const CLOCK: &str = "/v1/clock";
-
-/// Returns the path of the route `name` of the space `space`, the space written so that any text is one segment of it.
-fn route(space: &Text, name: &str) -> String {
-    format!("/v1/spaces/{}/{name}", segment(space.as_str()))
-}
-
-/// Returns `text` as one segment of a path: each byte but a letter, a digit, `-`, `.`, `_` and `~` written `%` and two hexadecimal digits (RFC 3986, section 2.1).
-fn segment(text: &str) -> String {
-    let mut segment = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            segment.push(char::from(byte));
-        } else {
-            segment.push('%');
-            for half in [byte >> 4, byte & 0x0F] {
-                if let Some(digit) = char::from_digit(u32::from(half), 16) {
-                    segment.push(digit.to_ascii_uppercase());
-                }
-            }
-        }
-    }
-    segment
-}

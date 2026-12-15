@@ -69,7 +69,7 @@ result:
         description: Reads a task, a message and what it says, the session's seat, its head, a hold it holds or an address's card; `--as owner` reads as the scope's owner.
       -
         path: wait
-        description: Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most; a task that an answer ended comes with what the answer says.
+        description: Waits until a task has ended, or asks where `--until asked` says, or its seconds have passed: 60 by default, 300 at most; one an answer ended comes with what it says.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals
