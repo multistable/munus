@@ -73,6 +73,42 @@ fn a_principal_acts_as_the_seat_it_is_given() {
     assert_eq!(second.told(), ["unseated ana"]);
 }
 
+/// A call the seam refuses learns nothing of the space it names, as `/v1` answers it: only a caller
+/// let in is told that no agent of that space is here, where cards are not anyone's.
+///
+/// Scenario: an edge that serves `dev`, whose cards are for callers let in; a task and a card read
+/// in the space `acme`, which it does not serve, and in `dev`, each with no token and with the
+/// token.
+///
+/// Expected behavior:
+/// - with no token, the four are answered alike, 401, the same bytes;
+/// - with the token, the two of `acme` are answered 404, as no agent at that path, and the
+///   machine is asked of neither.
+#[test]
+fn a_space_not_served_is_told_only_to_a_caller_let_in() {
+    let facing = munus_api_a2a::Facing {
+        cards: munus_api_a2a::Cards::LetIn,
+        ..development()
+    };
+    let edge = Edge::start(Scripted::default(), facing);
+    let paths = ["/a2a/acme/agent/bo", BO].map(|agent| {
+        ["/tasks/task-1", "/.well-known/agent-card.json"].map(|path| format!("{agent}{path}"))
+    });
+
+    let unknown: Vec<_> = (paths.iter().flatten())
+        .map(|path| edge.call("GET", path).without("authorization").send())
+        .collect();
+    let asked = edge.machine.asked();
+    let elsewhere = paths[0].clone().map(|path| edge.call("GET", &path).send());
+
+    for answer in &unknown {
+        assert_eq!(answer, &unknown[0]);
+    }
+    assert_eq!(unknown[0].status(), 401);
+    assert_eq!(elsewhere.map(|answer| answer.status()), [404; 2]);
+    assert_eq!((asked, edge.machine.asked()), (Vec::new(), Vec::new()));
+}
+
 /// A call that shows no credential learns nothing more, whatever it asks but a card, and one that
 /// names another host learns nothing at all.
 ///

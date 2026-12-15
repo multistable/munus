@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One call, from its head to its answer, in one order: the host it names, its path, for a card who
-//! may read one, the identity seam and the seat its principal acts as; then its body, its version,
-//! its operation and what it names; then the machine, through `Speak`, and its answer in A2A's
-//! words. A call answered before its body is read has its body read off first.
+//! may read one, the identity seam, the space it names and the seat its principal acts as; then its
+//! body, its version, its operation and what it names; then the machine, through `Speak`, and its
+//! answer in A2A's words. A call answered before its body is read has its body read off first, and
+//! a call the seam refuses learns no more, not even whether its space is served, as `/v1` answers
+//! it; a card that is anyone's names its space, so its space is judged first.
 
 use std::sync::Arc;
 
@@ -100,8 +102,8 @@ impl<M: Speak + 'static> Answers for Serving<M> {
 }
 
 impl<M: Speak> Serving<M> {
-    /// Takes the head `head`: its host, its path and method, its space, who may read a card, then
-    /// the principal the seam names and the seat it acts as, in that order.
+    /// Takes the head `head`: its host, its path and method, who may read a card, the principal
+    /// the seam names, its space, and the seat the principal acts as, in that order.
     async fn admitted(&self, head: &Parts) -> Result<Admitted, Refused> {
         let ours = |host: &str| listen::named(host, &LOOPBACK);
         if self.facing.hosts == Hosts::Loopback && !listen::names(head, ours) {
@@ -114,18 +116,20 @@ impl<M: Speak> Serving<M> {
                 .ok_or(Refused::NoAgent)?,
             Route::Card(agent) | Route::JsonRpc(agent) | Route::Rest(agent, _, _) => agent.clone(),
         };
+        let card = matches!(route, Route::Root | Route::Card(_));
+        let identified = if card && self.facing.cards == Cards::Anyone {
+            None
+        } else {
+            let presented = Presented::of(|name| listen::values(&head.headers, name));
+            Some(self.identity.identify(&presented).await?)
+        };
         if !self.machine.serves_named(agent.space()) {
             return Err(Refused::NoAgent);
         }
-        let card = matches!(route, Route::Root | Route::Card(_));
-        if card && self.facing.cards == Cards::Anyone {
-            return Ok(Admitted::Card(agent));
-        }
-        let presented = Presented::of(|name| listen::values(&head.headers, name));
-        let identified = self.identity.identify(&presented).await?;
-        if card {
-            return Ok(Admitted::Card(agent));
-        }
+        let identified = match identified {
+            Some(identified) if !card => identified,
+            Some(_) | None => return Ok(Admitted::Card(agent)),
+        };
         let principal = Text::new(&identified.principal)
             .map_err(|_| Refused::Munus(Reason::InternalError, None))?;
         let Some(seat) = self.facing.callers.seat(&principal) else {

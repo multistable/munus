@@ -102,7 +102,7 @@ A task that is not the caller's, one at another agent's URL, and an id that neve
 
 ## Errors
 
-Over HTTP+JSON an error has its status and a body `{"error": …}`. Over JSON-RPC it is the answer's `error`, and once the request was read the status is always 200, since a client of A2A reads no error from another. What is refused before a request is read is refused as HTTP on both: 401 for a token, 403 for a caller with no address, 404 for a path, 413 for a body over 1 MiB, 421 for another host in development.
+Over HTTP+JSON an error has its status and a body `{"error": …}`. Over JSON-RPC it is the answer's `error`, and once the request was read the status is always 200, since a client of A2A reads no error from another. What is refused before a request is read is refused as HTTP on both: 401 for a token, 403 for a caller with no address, 404 for a path, 413 for a body over 1 MiB, 421 for another host in development. The token comes before the space: a call with none is answered 401 at a space munus does not serve too, and only a caller let in is told 404, unless cards are anyone's, whose card names its space anyway.
 
 The message says what happened, then what to do. A2A's own errors carry its name for them; munus's reason, where there is one, is in `metadata`.
 
