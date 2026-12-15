@@ -31,6 +31,7 @@
 mod asks;
 mod charter;
 mod forms;
+mod message;
 mod reads;
 mod signals;
 #[cfg(test)]

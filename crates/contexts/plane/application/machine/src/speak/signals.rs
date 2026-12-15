@@ -51,17 +51,17 @@ use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::seats::door::{Carding, Opening};
 use kernel::shape::ask::{self, Question, kind};
-use kernel::shape::envelope::Kind;
 use kernel::shape::hand::Carries;
 use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space, Time};
-use kernel::shape::parties::{Author, Credential, Principal};
+use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::{Card, Seat, Waking};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, CardKept, Content, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal,
-    Shown, Signal, Signalled, Text,
+    AgentSeat, CardKept, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal, Shown,
+    Signal, Signalled, Text,
 };
 
+use super::message::{message_of, said, spelled, text};
 use super::{forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
@@ -383,49 +383,9 @@ fn carding(credential: Credential, card: &wire::Card) -> Result<Carding, Failed>
     })
 }
 
-/// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store
-/// keeps with the act that made it: the content the act carried, as the JSON library wrote it,
-/// read back by the wire's reader of a content; none where its reader reads it below the grade of
-/// content, and none where the act carried no content, which the store keeps as no bytes.
-///
-/// # Errors
-///
-/// Not built, where the bytes are not a JSON text the wire's content reads, such as bytes an act
-/// made other than through the wire carried.
-fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
-    match content {
-        None | Some([]) => Ok(None),
-        Some(bytes) => serde_json::from_slice(bytes).map(Some).map_err(|error| {
-            Failed::NotBuilt(format!(
-                "the content kept with the message `{}` is no JSON text the wire carries: {error}",
-                id.0
-            ))
-        }),
-    }
-}
-
 /// Returns the seat a signal is made as, written `<role>/<key>`.
 fn made_as(space: &Space, seat: &AgentSeat) -> Result<Seat, Failed> {
     forms::seat(space, &seat.seat)
-}
-
-/// Returns what is seen of `message`: the seat it was said as, and its kind, where it has one.
-fn message_of(message: &kernel::shape::saying::Message) -> Result<MessageSeen, Failed> {
-    let Author::Principal { seat, .. } = &message.envelope.source.author else {
-        return Err(Failed::NotBuilt(format!(
-            "the message `{}` was said as no seat, which the wire's message seen does not carry",
-            message.id.0
-        )));
-    };
-    let mut seen = MessageSeen::new(text(&spelled(seat))?);
-    let Kind::Message(kind) = &message.envelope.kind else {
-        return Err(Failed::Fault(format!(
-            "the message `{}` is of the kind {:?}",
-            message.id.0, message.envelope.kind
-        )));
-    };
-    seen.kind = kind.as_ref().map(|kind| text(&kind.0)).transpose()?;
-    Ok(seen)
 }
 
 /// Returns the wire's answer to a signal named `what` the kernel heard as `heard`, which kept no
@@ -438,14 +398,4 @@ fn answered(what: &str, heard: &ask::Heard) -> Result<Heard, Failed> {
         }
         Ok(kept) => Err(Failed::Fault(format!("a {what} kept {kept:?}"))),
     }
-}
-
-/// Returns a seat written as the wire writes it, `<role>/<key>`.
-fn spelled(seat: &Seat) -> String {
-    format!("{}/{}", seat.role.0, seat.point.0)
-}
-
-/// Returns `value` as the wire's text.
-fn text(value: &str) -> Result<Text, Failed> {
-    Text::new(value).map_err(|error| Failed::Fault(format!("a text `{value}`: {error}")))
 }
