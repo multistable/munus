@@ -13,7 +13,7 @@
 
 use crate::saying::task;
 use crate::shape::envelope::End;
-use crate::shape::ledger::{Id, Time};
+use crate::shape::ledger::{Id, Revision, Time};
 use crate::shape::parties::Party;
 use crate::shape::seats::{Live, Seat};
 use crate::shape::task::{Reply, Task};
@@ -55,12 +55,13 @@ pub fn joined(mut found: Task, id: Id) -> Task {
     found
 }
 
-/// Returns `found` with its clock stopped at `now` by its custodian's question, to be replied to
-/// by `by` (§4.3): a question while another is open replaces the time to reply by, and the pause
-/// keeps its start; the time to reply by is cut to what the task's own length leaves; and where
-/// nothing is left the question stops no clock, and the task is as it was.
+/// Returns `found` with its clock stopped at `now` by its custodian's question, recorded at the
+/// revision `at`, to be replied to by `by` (§4.3): a question while another is open replaces the
+/// time to reply by and is the one that stands, and the pause keeps its start; the time to reply by
+/// is cut to what the task's own length leaves; and where nothing is left the question stops no
+/// clock, and the task is as it was.
 #[must_use]
-pub fn asked(mut found: Task, by: Time, now: Time) -> Task {
+pub fn asked(mut found: Task, by: Time, (at, now): (Revision, Time)) -> Task {
     let pause = &mut task::parts_mut(&mut found).1.pause;
     let left = pause.length.0.saturating_sub(pause.taken.0);
     if left > 0 {
@@ -68,6 +69,7 @@ pub fn asked(mut found: Task, by: Time, now: Time) -> Task {
         pause.reply = Some(Reply {
             since,
             by: Time(by.0.min(since.0.saturating_add(left))),
+            asked: at,
         });
     }
     found

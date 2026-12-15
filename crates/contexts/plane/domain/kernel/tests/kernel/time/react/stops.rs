@@ -36,6 +36,7 @@ fn asked(mut found: Task) -> Task {
         waiting.history.pause.reply = Some(Reply {
             since: Time(0),
             by: Time(3),
+            asked: munus_kernel::shape::ledger::Revision(0),
         });
     }
     found

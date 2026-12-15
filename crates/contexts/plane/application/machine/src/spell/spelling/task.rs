@@ -94,7 +94,8 @@ fields!(task::Acted {
 fields!(task::Pause {
     length,
     taken,
-    reply
+    reply,
+    unanswered
 });
 cases!(task::Custodian { Runtime(first), Seat { seat, principal } });
 fields!(task::Milestones {
@@ -120,4 +121,4 @@ cases!(task::Changed {
     TakenBack,
     Ended
 });
-fields!(task::Reply { since, by });
+fields!(task::Reply { since, by, asked });

@@ -9,7 +9,7 @@ use munus_kernel::saying::on::Report;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
-use munus_kernel::shape::ledger::Time;
+use munus_kernel::shape::ledger::{Revision, Time};
 use munus_kernel::shape::task::{Pause, Reply, Task};
 
 use crate::saying::acts::{AGENTS, by, one, refusal, send};
@@ -48,6 +48,11 @@ fn pause(world: &World) -> Pause {
     task::history(world.task(&one()).expect("the task")).pause
 }
 
+/// The revision of the last entry recorded.
+fn last(world: &World) -> Revision {
+    world.state.entries.last().expect("an entry").revision
+}
+
 /// A custodian's question stops its task's clock: past its deadline the task stays open, until its
 /// sender's next message about it ends the pause and moves the deadline on.
 ///
@@ -71,6 +76,7 @@ fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message
         .unwrap()
         .unwrap();
     let asked = world.task(&one()).cloned().expect("the task");
+    let question = last(&world);
     world.now = Time(120);
     let reported = by(
         &mut world,
@@ -98,7 +104,8 @@ fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message
         task::history(&asked).pause.reply,
         Some(Reply {
             since: Time(90),
-            by: Time(150)
+            by: Time(150),
+            asked: question,
         })
     );
     let reported = reported.unwrap().unwrap();
@@ -113,8 +120,8 @@ fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message
     assert_eq!(task::deadline(task::envelope(standing)), Some(Time(140)));
 }
 
-/// A later question keeps the pause's start and replaces the time to reply by, and every pause of
-/// a task, taken together, stays within the task's own length.
+/// A later question keeps the pause's start, replaces the time to reply by and is the one that
+/// stands, and every pause of a task, taken together, stays within the task's own length.
 ///
 /// Scenario: ana sends `x` to bo at 0 with a deadline of 100, a length of 100, and bo takes it
 /// (§4.3). At 10 bo asks, to be replied to by 500; at 20 bo asks again, by 60; at 50 ana says
@@ -123,7 +130,7 @@ fn a_custodian_s_question_stops_its_task_s_clock_until_its_sender_s_next_message
 ///
 /// Expected behavior:
 /// - the first question's time to reply by is cut to 110, the task's length from the pause's start;
-/// - the second keeps the start at 10, and replies by 60;
+/// - the second keeps the start at 10, replies by 60, and is the question that stands;
 /// - after ana's message 40 is taken, and the third is cut to 120, the 60 that is left;
 /// - after ana's second message 70 is taken;
 /// - a question on a task whose pauses took its whole length stops no clock.
@@ -142,22 +149,36 @@ fn a_later_question_keeps_the_pause_s_start_and_every_pause_stays_within_the_tas
         world.now = Time(at);
         let to = if who == "bo" { "ana" } else { "bo" };
         by(&mut world, who, said(to, reply_by)).unwrap().unwrap();
-        asked.push(pause(&world));
+        asked.push((pause(&world), last(&world)));
     }
     let mut spent = world.task(&one()).cloned().expect("the task");
     task::parts_mut(&mut spent).1.pause.taken = Time(100);
-    let stopped = joined::asked(spent.clone(), Time(300), Time(95));
+    let stopped = joined::asked(spent.clone(), Time(300), (Revision(99), Time(95)));
 
-    let open = |since, until| {
+    let open = |since, until, question| {
         Some(Reply {
             since: Time(since),
             by: Time(until),
+            asked: question,
         })
     };
-    assert_eq!(asked[0].reply, open(10, 110));
-    assert_eq!(asked[1].reply, open(10, 60));
-    assert_eq!((asked[2].taken, asked[3].reply), (Time(40), open(60, 120)));
-    assert_eq!((asked[4].taken, asked[4].reply), (Time(70), None));
+    let [
+        (first, at),
+        (second, again),
+        (replied, _),
+        (third, anew),
+        (over, _),
+    ] = asked[..]
+    else {
+        panic!("five messages");
+    };
+    assert_eq!(first.reply, open(10, 110, at));
+    assert_eq!(second.reply, open(10, 60, again));
+    assert_eq!(
+        (replied.taken, third.reply),
+        (Time(40), open(60, 120, anew))
+    );
+    assert_eq!((over.taken, over.reply), (Time(70), None));
     assert_eq!(stopped, spent);
 }
 

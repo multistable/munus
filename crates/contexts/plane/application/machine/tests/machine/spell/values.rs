@@ -248,7 +248,9 @@ fn history() -> Box<History> {
             reply: Some(Reply {
                 since: Time(15),
                 by: Time(16),
+                asked: Revision(17),
             }),
+            unanswered: 3,
         },
         set: Some(id("s1")),
         hands: Handing {
