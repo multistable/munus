@@ -8,4 +8,4 @@ type: application
 # `helm package --version --app-version`. From the tree, the chart is 0.0.0.
 version: 0.0.0
 appVersion: 0.0.0
-home: https://github.com/raufer/munus
+home: https://github.com/multistable/munus
