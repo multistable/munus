@@ -3,11 +3,13 @@
 //! the start it serves.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::future::{Future, pending};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use api_a2a::{Cards, Hosts, Others};
+use api_a2a::{Cards, Hosts, Issuer, Others};
+use cli::serve::settings::{Layers, Settings};
 use cli::serve::{A2a, Serve, Token};
 use cli::{Error, Unstarted};
 use listen::Stop;
@@ -21,14 +23,14 @@ use super::{both, facing, stopping, unseated};
 const ENDED: Duration = Duration::from_secs(3);
 
 /// What each of two runs was told, in the order they ended, and what the two together ended with,
-/// where the API ends of itself with `alone`, or else runs until it is told; and `asked` says how
-/// they stop.
+/// where the API, or the edge, ends of itself with `alone`, its first or its second, or else runs
+/// until it is told; and `asked` says how they stop.
 ///
 /// # Panics
 ///
 /// Where the two have not ended within [`ENDED`], as where one was never told.
 fn ran(
-    alone: Option<Result<(), Error>>,
+    alone: (Option<Result<(), Error>>, Option<Result<(), Error>>),
     asked: impl Future<Output = Stop>,
 ) -> (Vec<(&'static str, Stop)>, Result<(), Error>) {
     let (stop, told) = watch::channel(None);
@@ -41,17 +43,24 @@ fn ran(
             Ok(())
         }
     };
+    let (api_alone, edge_alone) = alone;
     let api = async {
-        match alone {
+        match api_alone {
             Some(ended) => ended,
             None => until("api").await,
+        }
+    };
+    let edge = async {
+        match edge_alone {
+            Some(ended) => ended,
+            None => until("edge").await,
         }
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .unwrap();
-    let both = both(api, until("edge"), asked, &stop);
+    let both = both(api, edge, asked, &stop);
     let ended = runtime.block_on(async { tokio::time::timeout(ENDED, both).await });
     let ended = ended.expect("the two ended");
     (ends.into_inner().unwrap(), ended)
@@ -67,7 +76,7 @@ fn ran(
 fn one_stop_reaches_both() {
     let drain = Stop::Draining(Duration::from_secs(5));
 
-    let (told, ended) = ran(None, async move { drain });
+    let (told, ended) = ran((None, None), async move { drain });
 
     assert_eq!(told, [("api", drain), ("edge", drain)]);
     assert_eq!(ended, Ok(()));
@@ -76,20 +85,25 @@ fn one_stop_reaches_both() {
 /// A server that ends of itself stops the other at once, and its failure is the two's.
 ///
 /// Scenario: an API that ends with a failure, and one that ends with none, before any signal, which
-/// never comes, beside an edge that serves until it is told.
+/// never comes, beside an edge that serves until it is told; then an edge that ends with a failure,
+/// and one that ends with none, beside an API that serves until it is told.
 ///
 /// Expected behavior:
-/// - the edge is told to stop now, each time;
-/// - the two end with the API's failure, and with none.
+/// - the edge is told to stop now, each time, and then the API, each time;
+/// - the two end with the failure where there was one, and with none.
 #[test]
 fn a_server_that_ends_alone_stops_the_other() {
     let failure = Err(Error::Unstarted(Unstarted::Unbound));
 
-    let failed = ran(Some(failure.clone()), pending());
-    let ended = ran(Some(Ok(())), pending());
+    let failed = ran((Some(failure.clone()), None), pending());
+    let ended = ran((Some(Ok(())), None), pending());
+    let edge_failed = ran((None, Some(failure.clone())), pending());
+    let edge_ended = ran((None, Some(Ok(()))), pending());
 
-    assert_eq!(failed, (vec![("edge", Stop::Now)], failure));
+    assert_eq!(failed, (vec![("edge", Stop::Now)], failure.clone()));
     assert_eq!(ended, (vec![("edge", Stop::Now)], Ok(())));
+    assert_eq!(edge_failed, (vec![("api", Stop::Now)], failure));
+    assert_eq!(edge_ended, (vec![("api", Stop::Now)], Ok(())));
 }
 
 /// In development a call names this machine, and a principal the settings do not name acts under
@@ -130,6 +144,61 @@ fn development_s_edge_names_this_machine_and_seats_everyone() {
         (facing.root, facing.issuers),
         (Some(text("agent/desk")), Vec::new())
     );
+}
+
+/// In production a call may name any host, and only a principal the settings name has an address:
+/// no setting seats another, so that a token alone lets nobody act.
+///
+/// Scenario: what stands around the edge of `munus serve` in production, whose tokens an issuer
+/// signs, at port 7118, whose A2A is at `https://agents.example` and names `ana` as `client/ana`.
+///
+/// Expected behavior:
+/// - a call may name any host, and its URLs begin with the public one;
+/// - `ana` is `client/ana`, and nobody else has an address;
+/// - its cards are for callers let in, and name the issuer with its audience.
+#[test]
+fn production_s_edge_names_any_host_and_seats_only_those_named() {
+    let issuers = r#"[{"issuer":"platform","jwks":"https://platform.example/keys","audience":"munus","prefix":"app"}]"#;
+    let variables = [
+        ("MUNUS_MODE", "production"),
+        ("MUNUS_IDENTITY_KIND", "oidc"),
+        ("MUNUS_IDENTITY_ISSUERS", issuers),
+    ];
+    let variable = |name: &str| {
+        (variables.iter())
+            .find(|(held, _)| *held == name)
+            .map(|(_, value)| OsString::from(value))
+    };
+    let layers = Layers {
+        options: &Map::new(),
+        variables: &variable,
+        directory: None,
+    };
+    let start = Serve::of(&Settings::layered(&layers).unwrap(), |_| Err(Error::Json)).unwrap();
+    let a2a = A2a {
+        port: 0,
+        url: Some("https://agents.example".to_owned()),
+        callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
+        root: None,
+        public_cards: false,
+    };
+
+    let facing = facing(&start, &a2a, 7_118).unwrap();
+
+    let text = |text: &str| Text::new(text).unwrap();
+    assert_eq!(
+        (facing.base.as_str(), facing.hosts, facing.cards),
+        ("https://agents.example", Hosts::Any, Cards::LetIn)
+    );
+    assert_eq!(
+        (facing.callers.named, facing.callers.others),
+        ([(text("ana"), text("client/ana"))].into(), Others::Nobody)
+    );
+    let platform = Issuer {
+        issuer: "platform".to_owned(),
+        audience: "munus".to_owned(),
+    };
+    assert_eq!(facing.issuers, [platform]);
 }
 
 /// The log says who was refused for want of an address, and the line of the settings to write.
