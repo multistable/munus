@@ -129,12 +129,48 @@
         },
         "text": {
           "description": "What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message, by its id, which a read of it names."
+        },
+        "act": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The act that said it, by the id its author's client made before it sent it: its envelope's, read at the grade of the envelope (§1.2, §8.3, §9, clause 3)."
+        },
+        "principal": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The principal that said it, as the seat `author`: its envelope's, read at the grade of the envelope, so a reader shown the message reads it whether or not it reads the `text`, and a reader at the grade of existence does not (§1.1, §1.2, §8.3)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is to, where it is to one seat: its envelope's, read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact it is about, by its id, where it is about one, such as the task it answers: its envelope's, read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "thread": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its thread, by its key: the fact it is about, or itself where it is about none; read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was said, in seconds of the ledger's time: its envelope's, read at the grade of the envelope (§1.1, §8.3)."
         }
       },
       "required": [
         "author"
       ],
-      "description": "What a reader sees of a message: the seat it was said as, its kind, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`)."
+      "description": "What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its thread and its time, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`)."
     },
     "CursorKept": {
       "type": "object",

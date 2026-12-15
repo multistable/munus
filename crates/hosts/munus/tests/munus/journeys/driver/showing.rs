@@ -2,11 +2,13 @@
 //! The driver's signals: a pull into a turn and a cursor shown through a task, each heard through
 //! the machine as the agent's own seat, and answered from what the machine kept of it, never from
 //! what the journey asked. What was said of a task a pull shows is the content the machine keeps of
-//! its message, read as the agent.
+//! its message, read as the agent; and what its answer says, that of the message the kernel says
+//! answered it, read as its sender.
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
-use kernel::project::{Reader, Seen, Thing};
+use kernel::project::{Read, Reader, Seen, Thing};
+use kernel::saying::ending::{answered_among, answers};
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::shape::ask::Heard;
 use kernel::shape::ledger::{Id, Name, Signalled};
@@ -82,17 +84,53 @@ impl InProcess {
             Err(failure) => failed(failure),
         }
     }
+
+    /// What the answer that ended `task` says, as `sender` reads it: the content of the message
+    /// that, of those that joined the task, the kernel says answered it.
+    pub(super) fn answer_said(&self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        let task = match self.read(sender, Thing::Task(Id(task.0.clone()))) {
+            Ok(Seen::Task { task, .. }) => task,
+            Ok(other) => return Answer::Failed(format!("a task read as {other:?}")),
+            Err(answer) => return answer,
+        };
+        for joined in answered_among(&task) {
+            let of = Thing::Message(joined.clone());
+            match self.read(sender, of.clone()) {
+                Ok(Seen::Message(message)) if answers(&message, &task) => {}
+                Ok(Seen::Message(_)) => continue,
+                Ok(other) => return Answer::Failed(format!("a message read as {other:?}")),
+                Err(answer) => return answer,
+            }
+            let opened = match self.opened() {
+                Ok(opened) => opened,
+                Err(answer) => return answer,
+            };
+            let reader = reader(sender);
+            let read = Read { reader, of };
+            return answered((opened.machine).content(&principal(&sender.0), &read)).map_or_else(
+                failed,
+                |content| {
+                    Answer::Done(content.map(|said| String::from_utf8_lossy(&said).into_owned()))
+                },
+            );
+        }
+        Answer::Done(None)
+    }
+}
+
+/// The reader that `agent` is at its own seat.
+fn reader(agent: &Agent) -> Reader {
+    Reader {
+        credential: Credential(agent.0.clone()),
+        seat: seat(&agent.0),
+        capacity: None,
+    }
 }
 
 /// Each of `tasks`, with what was said as `opened`'s machine reads it for `agent`, or none where it
 /// gives `agent` no content.
 fn said(opened: &Opened, agent: &Agent, tasks: &[Id]) -> Answer<Vec<Shown>> {
-    let reader = Reader {
-        credential: Credential(agent.0.clone()),
-        seat: seat(&agent.0),
-        capacity: None,
-    };
-    match answered((opened.machine).read_shown(&principal(&agent.0), &reader, tasks)) {
+    match answered((opened.machine).read_shown(&principal(&agent.0), &reader(agent), tasks)) {
         Ok(shown) => Answer::Done(
             (shown.into_iter())
                 .map(|shown| Shown {

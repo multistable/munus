@@ -4,6 +4,7 @@
 //! id that names nothing answers nothing, as does what its reader may not see; what a read is made
 //! as, the owner's read of its own seat's head among them, and what stops as not built.
 
+use kernel::acts::Stated;
 use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
@@ -14,9 +15,11 @@ use kernel::shape::turn::Item;
 use munus_machine::Failed;
 use wire::Read;
 
+use super::moved::lands;
 use super::signals::taken;
 use super::spoken;
-use crate::space::{World, agent, answered, lines, principal, register, space};
+use crate::showing::landed;
+use crate::space::{World, agent, answered, lines, principal, register, send, space};
 
 /// Ana's send to `agent/bo`, which opens `task-1`.
 const FIRST: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
@@ -96,7 +99,8 @@ fn sent(place: &str) -> World {
 /// Expected behavior:
 /// - bo's seat reads one task unattended and none gated, as the kernel counts them, and
 ///   `task-1` waiting for a holder;
-/// - `task-1` reads `waiting` and unattended, as the kernel's read shows it.
+/// - `task-1` reads `waiting` and unattended, as the kernel's read shows it: the copy of
+///   `message-1`, from ana's seat to bo's, opened at 0 with 14 days to its deadline.
 #[test]
 fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_reads_show() {
     let world = sent("reads-before");
@@ -113,7 +117,9 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     );
     assert_eq!(
         waiting,
-        line(r#"{"task":{"position":"waiting","unattended":true}}"#)
+        line(
+            r#"{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}"#
+        )
     );
     assert!(
         matches!(
@@ -139,6 +145,46 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     );
 }
 
+/// A task says when its seat took it on for as long as it is open after that, and not before its
+/// seat took it on, nor once it has ended.
+///
+/// Scenario: ana sent bo `task-1` at 0 and bo took it; at 40 bo says a word about it to ana, which
+/// takes it on (§4.4); at 70 he answers it. Through the wire, ana reads `task-1` before the word,
+/// after it and after the answer.
+///
+/// Expected behavior:
+/// - first it reads `taken`, with no `taken_on_at`;
+/// - then `working`, taken on at 40;
+/// - last `closed`, ended at 70, with no `taken_on_at`.
+#[test]
+fn a_task_says_when_its_seat_took_it_on_while_it_is_open() {
+    let mut world = sent("reads-taken-on");
+    let read = read("ana", r#"{"task":"task-1"}"#);
+    let seen = |world: &World| {
+        let line = viewed(world, "ana", &read).unwrap().unwrap();
+        let seen: serde_json::Value = serde_json::from_str(&line).unwrap();
+        ["position", "taken_on_at", "ended_at"].map(|field| seen["task"][field].clone())
+    };
+    lands(&world, "bo", TAKE);
+
+    let taken = seen(&world);
+    world.at(40);
+    let mut said = send(agent("ana"), "on it");
+    if let Stated::Send(stated) = &mut said {
+        stated.about = Some(Id("task-1".to_owned()));
+    }
+    landed(world.act("bo", Some(agent("bo")), said));
+    let working = seen(&world);
+    world.at(70);
+    lands(&world, "bo", ANSWER);
+    let closed = seen(&world);
+
+    let none = serde_json::Value::Null;
+    assert_eq!(taken, ["taken".into(), none.clone(), none.clone()]);
+    assert_eq!(working, ["working".into(), "40".into(), none.clone()]);
+    assert_eq!(closed, ["closed".into(), none, "70".into()]);
+}
+
 /// After its answer, each read the journeys make answers in the wire's words what the kernel's
 /// read of the same thing shows, and an id that names nothing answers nothing.
 ///
@@ -147,7 +193,8 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
 /// which names nothing, each as the agent's own seat, through the wire and as the kernel's read.
 ///
 /// Expected behavior:
-/// - `task-1` reads `closed`, ended `completed` by `answer`, not unattended;
+/// - `task-1` reads `closed`, ended `completed` by `answer`, not unattended, its answer
+///   `message-2`, the one message that joined it;
 /// - ana's head reads, in order, what the kernel's read of it serves: the answer's message
 ///   `joined`, then `task-1`'s `ending`;
 /// - ana's seat and bo's each read no task unattended, none gated and none waiting;
@@ -177,7 +224,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
     assert_eq!(
         closed,
         line(
-            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}"#
+            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600"}}"#
         )
     );
     assert_eq!(head, Ok(Some(kernel_head.clone())));
@@ -196,20 +243,20 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
 }
 
 /// A read is made as a seat, or as the owner; one made as the owner by a principal that is not the
-/// space's owner answers nothing, and one in a capacity, of a message, a set or a thing this version
-/// does not know stops as not built.
+/// space's owner answers nothing, and one in a capacity, of a set or a thing this version does not
+/// know stops as not built.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2`, sent by ana. Through the wire: ana reads
 /// `task-1` made as `"owner"`; as `{"seat":"owner"}`; as her seat in the capacity of `agent/bo`;
-/// and as her seat, the message `message-1`, the set `set-1` and a budget.
+/// and as her seat, the set `set-1` and a budget.
 ///
 /// Expected behavior:
 /// - made as `"owner"`, it answers nothing, as an id that names nothing does: ana is not the
 ///   space's owner;
 /// - made as `{"seat":"owner"}`, it is read as a seat, and stops saying how one is written;
 /// - in a capacity, it stops as not built, naming the capacity;
-/// - of a message and of a set it stops as not built, before anything is read, naming what the
-///   wire's `Seen` names; of a budget, naming what the machine reads.
+/// - of a set it stops as not built, before anything is read, naming what the wire's `Seen` names;
+///   of a budget, naming what the machine reads.
 #[test]
 fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     let world = taken("reads-as");
@@ -225,7 +272,6 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         "ana",
         r#"{"as":{"seat":"agent/ana"},"capacity":{"seat":"agent/bo"},"of":{"task":"task-1"}}"#,
     );
-    let message = viewed(&world, "ana", &read("ana", r#"{"message":"message-1"}"#));
     let set = viewed(&world, "ana", &read("ana", r#"{"set":"set-1"}"#));
     let budget = viewed(
         &world,
@@ -243,8 +289,8 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         in_a_capacity,
         not_built("the machine reads no read from the wire that names a capacity")
     );
-    let no_word = "the wire's `Seen` names a task, a seat, a seat's head or a hold; a message and a set are a later version's";
-    assert_eq!((message, set), (not_built(no_word), not_built(no_word)));
+    let no_word = "the wire's `Seen` names a task, a message, a seat, a seat's head or a hold; a set is a later version's";
+    assert_eq!(set, not_built(no_word));
     assert!(
         matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head or a hold from the wire, and no other thing")),
         "{budget:?}"
@@ -257,14 +303,15 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
 ///
 /// Scenario: a space where bo took `task-1` and `task-2`, sent by ana, and nothing was set aside.
 /// Through the wire, the space's owner reads, made as `"owner"`, `task-1`, the head of
-/// `owner/work` and ana's head; ana reads `task-1` as her seat. The owner also reads `task-1`, the
-/// head and `message-1` as the machine's own read made as the owner (§4.6, §8.3).
+/// `owner/work`, ana's head and `message-1`; ana reads `task-1` as her seat. The owner also reads
+/// `task-1`, the head and `message-1` as the machine's own read made as the owner (§4.6, §8.3).
 ///
 /// Expected behavior:
 /// - the owner reads `task-1` in the very words its sender does, `taken`, and the kernel's read
 ///   shows it taken, though no party of its envelope names the owner;
 /// - the owner seat's head reads as a head that holds nothing, and the kernel's read shows it so;
-/// - the kernel's read of `message-1` stops as a thing the owner does not see;
+/// - the kernel's read of `message-1` stops as a thing the owner does not see, so that through the
+///   wire it reads nothing, though it reads the id on the task;
 /// - ana's head stops as not built, as a read made as the owner that this version does not build.
 #[test]
 fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat() {
@@ -288,6 +335,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
     let by_its_sender = viewed(&world, "ana", &read("ana", r#"{"task":"task-1"}"#));
     let head = viewed(&world, "owner", &as_owner(r#"{"head":"owner/work"}"#));
     let another = viewed(&world, "owner", &as_owner(r#"{"head":"agent/ana"}"#));
+    let message = viewed(&world, "owner", &as_owner(r#"{"message":"message-1"}"#));
     let kernel_task = kernel(Thing::Task(Id("task-1".to_owned())));
     let kernel_head = kernel(Thing::Head(owner_seat));
     let kernel_message = kernel(Thing::Message(Id("message-1".to_owned())));
@@ -296,7 +344,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
     assert_eq!(
         task,
         Ok(Some(
-            r#"{"task":{"position":"taken","unattended":true}}"#.to_owned()
+            r#"{"task":{"position":"taken","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}"#.to_owned()
         ))
     );
     assert!(
@@ -312,6 +360,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
     assert_eq!(head, Ok(Some(r#"{"head":{"items":[]}}"#.to_owned())));
     assert_eq!(kernel_head, Ok(Seen::Head(Vec::new())));
     assert_eq!(kernel_message, Err(Failed::NotBuilt(UNSEEN.to_owned())));
+    assert_eq!(message, Ok(None));
     assert!(
         matches!(&another, Err(Failed::NotBuilt(what)) if what.starts_with("a read made as the owner of a seat")),
         "{another:?}"
@@ -322,15 +371,17 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
 /// that stops for another reason still says so.
 ///
 /// Scenario: a space where bo took `task-1` and `task-2`, sent by ana, and `cy` holds the seat
-/// `agent/cy`. Through the wire, each beside the same read of what does not exist, `task-9` or the
-/// seat `agent/zed`, which nobody holds: cy, as `agent/cy`, reads `task-1`, bo's seat and bo's
-/// head; ana, as `agent/ana`, bo's seat and bo's head; and bo, as `agent/ana`, a seat he does not
-/// attend, `task-1`. Each of the six is also made as the kernel's read. Then the store is restored
-/// at an era the anchor does not hold, and ana reads `task-1`.
+/// `agent/cy`. Through the wire, each beside the same read of what does not exist, `task-9`,
+/// `message-9` or the seat `agent/zed`, which nobody holds: cy, as `agent/cy`, reads `task-1`,
+/// `message-1`, which says `status?`, bo's seat and bo's head; ana, as `agent/ana`, bo's seat and
+/// bo's head; and bo, as `agent/ana`, a seat he does not attend, `task-1` and `message-1`. Each of
+/// the eight is also made as the kernel's read. Then the store is restored at an era the anchor does
+/// not hold, and ana reads `task-1`.
 ///
 /// Expected behavior:
-/// - the kernel stops each of the six, so that the machine tells the stop from a thing seen;
-/// - through the wire each is answered nothing, exactly as the read beside it is;
+/// - the kernel stops each of the eight, so that the machine tells the stop from a thing seen;
+/// - through the wire each is answered nothing, exactly as the read beside it is: of the message,
+///   neither what it says, nor who said it, nor whom it is to;
 /// - ana's read of the restored store stops as not built, naming the eras.
 #[test]
 fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
@@ -339,15 +390,19 @@ fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
     let task = || Thing::Task(Id("task-1".to_owned()));
     let (seat, head) = (|| Thing::Seat(agent("bo")), || Thing::Head(agent("bo")));
     let (task_1, task_9) = (r#"{"task":"task-1"}"#, r#"{"task":"task-9"}"#);
+    let message = || Thing::Message(Id("message-1".to_owned()));
+    let (message_1, message_9) = (r#"{"message":"message-1"}"#, r#"{"message":"message-9"}"#);
     let (bo_seat, no_seat) = (r#"{"seat":"agent/bo"}"#, r#"{"seat":"agent/zed"}"#);
     let (bo_head, no_head) = (r#"{"head":"agent/bo"}"#, r#"{"head":"agent/zed"}"#);
     let cases = [
         ("cy", "cy", task(), task_1, task_9),
+        ("cy", "cy", message(), message_1, message_9),
         ("cy", "cy", seat(), bo_seat, no_seat),
         ("cy", "cy", head(), bo_head, no_head),
         ("ana", "ana", seat(), bo_seat, no_seat),
         ("ana", "ana", head(), bo_head, no_head),
         ("bo", "ana", task(), task_1, task_9),
+        ("bo", "ana", message(), message_1, message_9),
     ];
 
     for (who, reads_as, thing, unseen, nothing) in cases {

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task, a seat, a seat's head, or a hold it holds; or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`), a seat, a seat's head, or a hold it holds; or nothing there.
+
+mod task;
+
+pub use task::TaskSeen;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Detail, Ending, Item, Natural, Open, Position, Text, Unknown, expect};
+use crate::{Item, MessageSeen, Natural, Open, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; or nothing there.
+/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
-/// later version may answer another thing, such as a message or a set: this
-/// one keeps a key it does not know, as an [`Unknown<Seen>`], with its value
-/// as it came. What does not exist and what its reader may not see are seen
-/// alike, as [`Seen::Nothing`], `{"nothing":{}}`: an answer, never a failure,
-/// and one that does not say whether the thing exists.
+/// later version may answer another thing, such as a set: this one keeps a
+/// key it does not know, as an [`Unknown<Seen>`], with its value as it came.
+/// What does not exist and what its reader may not see are seen alike, as
+/// [`Seen::Nothing`], `{"nothing":{}}`: an answer, never a failure, and one
+/// that does not say whether the thing exists.
 ///
 /// # Examples
 ///
@@ -30,6 +34,8 @@ use crate::{Detail, Ending, Item, Natural, Open, Position, Text, Unknown, expect
 pub enum Seen {
     /// A task (§13, the read `{task}`).
     Task(TaskSeen),
+    /// A message its reader is a party to (§13, the read `{message}`).
+    Message(MessageSeen),
     /// A seat (§13, the read `{seat}`).
     Seat(SeatSeen),
     /// A seat's head (§13, the read `{head}`).
@@ -45,6 +51,8 @@ pub enum Seen {
 impl Seen {
     /// The key of a task seen.
     pub const TASK: &'static str = "task";
+    /// The key of a message seen.
+    pub const MESSAGE: &'static str = "message";
     /// The key of a seat seen.
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head seen.
@@ -54,8 +62,9 @@ impl Seen {
     /// The key of nothing there.
     pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 5] = [
+    pub const KEYS: [&'static str; 6] = [
         Self::TASK,
+        Self::MESSAGE,
         Self::SEAT,
         Self::HEAD,
         Self::HOLD,
@@ -67,91 +76,17 @@ crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `seat`, `head`, `hold` or `nothing`",
-    "What a reader sees of what it read: an object of one key, `task`, `seat`, `head`, `hold` or `nothing`.",
+    "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
+        Message(MessageSeen) = MESSAGE,
         Seat(SeatSeen) = SEAT,
         Head(HeadSeen) = HEAD,
         Hold(HoldSeen) = HOLD,
         Nothing(NothingSeen) = NOTHING,
     ]
 );
-
-/// What a reader sees of a task: its position, how it ended, and whether it is unattended (§4.5; §13, the read `{task}`).
-///
-/// # Examples
-///
-/// ```
-/// use munus_wire::{Detail, Ending, Open, Position, TaskSeen};
-///
-/// let line = r#"{"position":"closed","ending":"completed","detail":"answer","unattended":false}"#;
-/// let seen: TaskSeen = serde_json::from_str(line)?;
-/// assert_eq!(seen.ending, Some(Open::Known(Ending::Completed)));
-/// assert_eq!(seen.detail, Some(Open::Known(Detail::Answer)));
-/// assert_eq!(serde_json::to_string(&seen)?, line);
-/// # Ok::<(), serde_json::Error>(())
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[non_exhaustive]
-pub struct TaskSeen {
-    /// Its position (§4.5).
-    pub position: Open<Position>,
-    /// How it ended, where it has ended (§4.5).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Open<Ending>")]
-    pub ending: Option<Open<Ending>>,
-    /// The detail of how it ended, where it has one (§4.5).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Open<Detail>")]
-    pub detail: Option<Open<Detail>>,
-    /// Whether it is unattended: open, not gated, and not taken on by its seat (§6.7).
-    pub unattended: bool,
-}
-
-/// How a task seen's fields are read.
-#[derive(Deserialize)]
-#[serde(remote = "TaskSeen")]
-struct TaskSeenFields {
-    /// Its position.
-    position: Open<Position>,
-    /// How it ended, where it has ended.
-    #[serde(default, deserialize_with = "expect::present")]
-    ending: Option<Open<Ending>>,
-    /// The detail of how it ended, where it has one.
-    #[serde(default, deserialize_with = "expect::present")]
-    detail: Option<Open<Detail>>,
-    /// Whether it is unattended.
-    #[serde(deserialize_with = "expect::truth")]
-    unattended: bool,
-}
-
-expect::own_object!(TaskSeen, fields TaskSeenFields, "a task seen, which is a JSON object");
-
-impl TaskSeen {
-    /// Returns what is seen of an open task at `position` that is not unattended; a caller sets [`TaskSeen::unattended`] where it is.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_wire::{Position, TaskSeen};
-    ///
-    /// let mut seen = TaskSeen::new(Position::Waiting);
-    /// seen.unattended = true;
-    /// assert!(seen.ending.is_none() && seen.detail.is_none());
-    /// assert_eq!(serde_json::to_string(&seen)?, r#"{"position":"waiting","unattended":true}"#);
-    /// # Ok::<(), serde_json::Error>(())
-    /// ```
-    #[must_use]
-    pub const fn new(position: Position) -> Self {
-        Self {
-            position: Open::Known(position),
-            ending: None,
-            detail: None,
-            unattended: false,
-        }
-    }
-}
 
 /// What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, and the ids of those that wait for a holder to take them (§4.5, §6.7; §13, the read `{seat}`).
 ///

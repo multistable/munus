@@ -22,6 +22,8 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
 deadline. A wait is a read held by the server until what it names has ended or its seconds have
 passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
+Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
+and gives it beside the ending (`WaitedWithAnswer`).
 
 A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `attend`, meeting the
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
@@ -43,7 +45,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, NotRequired
 from urllib.parse import quote, urlsplit
 
 from . import digest
@@ -54,13 +56,20 @@ from .turn import Turn
 from .wire.receipt import Receipt
 from .wire.seen import Seen
 from .wire.signalled import CardKept, CursorKept, DoorKept, PullKept, Signalled
-from .wire.waited import Waited
+from .wire.waited import MessageSeen, Waited
 
 #: What a call answers in, as its `accept` header states: its shape, or a problem.
 ACCEPTED = "application/json, application/problem+json"
 
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
+
+
+class WaitedWithAnswer(Waited):
+    """What a wait answers, as the wire gives it, and beside it what the answer says."""
+
+    answer: NotRequired[MessageSeen]
+    """The message that answered the one task the wait saw, its `text` what the answer says; left out where that task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `Client.read_message` of the task's `answer` then raises."""
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -367,20 +376,40 @@ class Client:
         """Reads the task `task`, made as `as_`."""
         return self.read(as_, {"task": task})
 
+    def read_message(self, as_: str, message: str) -> Seen:
+        """Reads the message `message`, made as `as_`, its sender's seat or the seat it is to: who
+        said it, and its `text`, what it says (§8.3). The `answer` of a task an answer ended names
+        one; any other reader sees `nothing`, as of an id that names nothing."""
+        return self.read(as_, {"message": message})
+
     def read_hold(self, as_: str, hold: str) -> Seen:
         """Reads the hold `hold`, made as `as_`: a replica learns the live incarnation so (§3.3)."""
         return self.read(as_, {"hold": hold})
 
-    def wait(self, as_: str, of: dict[str, str], *, seconds: int | None = None) -> Waited:
+    def wait(self, as_: str, of: dict[str, str], *, seconds: int | None = None) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
-        `not_ended` or `nothing`, with what the waiter sees."""
+        `not_ended` or `nothing`, with what the waiter sees; and, where it sees one task and an
+        answer ended it, `answer`, that message, by a second read. Where that read comes to no
+        answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
+        ended is answered at once. Where it fails for good, refused or of no shape, the ending is
+        answered without `answer`, and `read_message` of the task's `answer` raises why."""
         route = "waits" if seconds is None else f"waits?seconds={seconds}"
         hold = WAIT if seconds is None else seconds
-        return self._call(route, {"as": made_as(as_), "of": of}, hold=hold)  # type: ignore[return-value]
+        waited: WaitedWithAnswer = self._call(route, {"as": made_as(as_), "of": of}, hold=hold)
+        answers = [seen["task"].get("answer") for seen in waited["seen"] if "task" in seen]
+        if len(answers) == 1 and answers[0] is not None:
+            try:
+                said = self.read_message(as_, answers[0])
+            except (Refused, Unauthenticated, NotTheShape):
+                return waited
+            if "message" in said:
+                waited["answer"] = said["message"]
+        return waited
 
-    def wait_task(self, as_: str, task: str, *, seconds: int | None = None) -> Waited:
-        """Waits, made as `as_`, until the task `task` has ended or `seconds` have passed."""
+    def wait_task(self, as_: str, task: str, *, seconds: int | None = None) -> WaitedWithAnswer:
+        """Waits, made as `as_`, until the task `task` has ended or `seconds` have passed; where an
+        answer ended it, `answer` is that message, its `text` what it says (`wait`)."""
         return self.wait(as_, {"task": task}, seconds=seconds)
 
     # Turns.

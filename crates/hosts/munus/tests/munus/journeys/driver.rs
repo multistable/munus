@@ -346,6 +346,10 @@ impl Driver for InProcess {
         }
     }
 
+    fn answer_read(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        self.answer_said(sender, task)
+    }
+
     fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize> {
         let served = match at {
             Address::Agent(agent) => match self.read(agent, Thing::Head(seat(&agent.0))) {

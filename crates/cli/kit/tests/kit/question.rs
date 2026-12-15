@@ -133,6 +133,21 @@ fn an_answer_made_again_and_refused_breaks_the_run_with_the_lost_answer() {
     );
 }
 
+/// An ending served without what the answer says breaks the journey at its last read.
+///
+/// Scenario: the driver in memory that serves the ending an answer made and tells the sender
+/// nothing of what it says; the journey run under each condition.
+///
+/// Expected behavior:
+/// - each run breaks at the read of what the answer says, every step before it held.
+#[test]
+fn an_ending_served_without_what_the_answer_says_breaks_the_journey_at_its_last_read() {
+    assert_eq!(
+        ran(question(), Flaw::TellsNoAnswer),
+        [("broke", "read what the answer says"); 3]
+    );
+}
+
 /// An ending answered from the deadline breaks the journey at the first read that shows it.
 ///
 /// Scenario: the driver in memory that answers an ending from the deadline it was told, not

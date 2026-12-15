@@ -67,6 +67,8 @@ pub enum Flaw {
     /// It refuses an answer made again under its id whose first landed, as on a task that has
     /// ended.
     RefusesAnAnswerMadeAgain,
+    /// It serves the ending an answer made, and tells the sender nothing of what the answer says.
+    TellsNoAnswer,
     /// Its answer never meets a fault armed for it: the write lands and is answered as done, and
     /// the fault falls on nothing.
     AnswersOverTheFault,

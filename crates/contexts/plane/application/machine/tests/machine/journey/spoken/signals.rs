@@ -110,8 +110,8 @@ fn fetched(decided: &Decided) -> Vec<String> {
     }
 }
 
-/// A pull's answer, of the turn `u`, showing each task of `tasks`, each a message from ana with
-/// what it says.
+/// A pull's answer, of the turn `u`, showing each task of `tasks`, each with its message, the one of
+/// the task's own number, which ana's act of that number said to bo at 0, with what it says.
 pub fn showing(tasks: &[&str]) -> String {
     let text = |task: &str| match task {
         "task-1" => "status?",
@@ -121,7 +121,10 @@ pub fn showing(tasks: &[&str]) -> String {
     let shown: Vec<String> = (tasks.iter())
         .map(|task| {
             let text = text(task);
-            format!(r#"{{"task":"{task}","message":{{"author":"agent/ana","text":"{text}"}}}}"#)
+            let n = task.trim_start_matches("task-");
+            format!(
+                r#"{{"task":"{task}","message":{{"author":"agent/ana","text":"{text}","id":"message-{n}","act":"a{n}","principal":"ana","to":"agent/bo","thread":"message-{n}","at":"0"}}}}"#
+            )
         })
         .collect();
     format!(r#"{{"pull":{{"turn":"u","shown":[{}]}}}}"#, shown.join(","))

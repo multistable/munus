@@ -143,7 +143,8 @@ fn owned(driver: &mut impl AsOwner) -> Owned {
 /// hour, the courier passes, and the owner waits on the task again.
 ///
 /// Expected behavior:
-/// - in each tier alike, the owner reads the task `set_aside`, unattended, as its sender would;
+/// - in each tier alike, the owner reads the task `set_aside`, unattended, as its sender would,
+///   with the id of its message;
 /// - its wait on it is answered `not_ended`, seeing it `set_aside`: set aside is no ending;
 /// - its wait on the message is answered `nothing`: as no seat it sees no message;
 /// - once the deadline has passed, its wait on the task is answered `ended`, seeing it closed,
@@ -153,13 +154,25 @@ fn the_owner_reads_a_task_set_aside_and_its_wait_ends_at_the_task_s_ending() {
     let inside = owned(&mut InProcess::named("owner-reads"));
     let over = owned(&mut Http::default());
 
-    let set_aside = json!({"task": {"position": "set_aside", "unattended": true}});
-    let expired = json!({"task": {"position": "closed", "ending": "expired", "unattended": false}});
-    let due = [
-        Answer::Done(set_aside.clone()),
-        Answer::Done(json!({"waited": "not_ended", "seen": [set_aside]})),
-        Answer::Done(json!({"waited": "nothing", "seen": []})),
-        Answer::Done(json!({"waited": "ended", "seen": [expired]})),
-    ];
-    assert_eq!([&inside, &over], [&due, &due]);
+    for owned in [inside, over] {
+        let Answer::Done(read) = &owned[0] else {
+            panic!("the owner read {:?}", owned[0]);
+        };
+        // The two tiers' clocks start apart, and each moves only as the driver moves it.
+        let opened = read["task"]["opened_at"].as_str().unwrap();
+        let due_at = (opened.parse::<u64>().unwrap() + WITHIN).to_string();
+        let set_aside = json!({"task": {"position": "set_aside", "unattended": true,
+            "message": "message-1", "from": "agent/ana", "to": "agent/bo", "opened_at": opened,
+            "deadline": due_at}});
+        let expired = json!({"task": {"position": "closed", "ending": "expired",
+            "unattended": false, "message": "message-1", "from": "agent/ana", "to": "agent/bo",
+            "opened_at": opened, "ended_at": due_at, "deadline": due_at}});
+        let due = [
+            Answer::Done(set_aside.clone()),
+            Answer::Done(json!({"waited": "not_ended", "seen": [set_aside]})),
+            Answer::Done(json!({"waited": "nothing", "seen": []})),
+            Answer::Done(json!({"waited": "ended", "seen": [expired]})),
+        ];
+        assert_eq!(owned, due);
+    }
 }

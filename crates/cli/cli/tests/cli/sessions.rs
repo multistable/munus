@@ -13,6 +13,7 @@ mod pulls;
 mod regions;
 mod register;
 mod rules;
+mod said;
 mod seen;
 
 use std::ffi::OsString;
@@ -36,6 +37,9 @@ pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
 /// every seat under it, at its first incarnation.
 pub const HOLD: &str =
     r#"{"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}"#;
+
+/// What a test world's plane answers a read of a message: an answer that says `4`.
+const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"}}"#;
 
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
@@ -264,7 +268,9 @@ impl Plane for Shared {
                 Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
                 Thing::Hold(_) => serde_json::from_str(HOLD)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
-                Thing::Task(_) | Thing::Message(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
+                Thing::Message(_) => serde_json::from_str(SAID)
+                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
+                Thing::Task(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
                     Seen::Task(TaskSeen::new(Position::Waiting))
                 }
             })

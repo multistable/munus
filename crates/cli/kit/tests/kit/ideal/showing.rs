@@ -329,9 +329,14 @@ impl Ideal {
         Answer::Done(())
     }
 
-    /// Answers `task` as `agent` under `id`: the one act where that id answered it before; else
-    /// the answer completes the open task, refused where it has ended.
-    pub(super) fn answer_task(&mut self, agent: &Agent, task: &Task, id: &str) -> Answer<()> {
+    /// Answers `task` as `agent`, saying `text`, under `id`: the one act where that id answered it
+    /// before; else the answer completes the open task, refused where it has ended.
+    pub(super) fn answer_task(
+        &mut self,
+        agent: &Agent,
+        task: &Task,
+        (id, text): (&str, &str),
+    ) -> Answer<()> {
         let retried = self.flaw != Flaw::RefusesAnAnswerMadeAgain;
         let over = self.flaw == Flaw::AnswersOverTheFault;
         let Some(kept) =
@@ -349,6 +354,7 @@ impl Ideal {
             Some(Fault::FailTheNextCommit) => Answer::Unsure,
             armed @ (Some(Fault::LoseTheNextAnswer) | None) => {
                 kept.answers.push(id.to_owned());
+                kept.said = Some(text.to_owned());
                 kept.ending = Some(Ending::Completed(Completion::Answer));
                 if armed.is_some() {
                     Answer::Unsure

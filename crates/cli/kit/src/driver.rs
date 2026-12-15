@@ -188,6 +188,10 @@ pub trait Driver {
     /// Returns each ending of `task` that `agent` has been served, in the order served.
     fn endings(&mut self, agent: &Agent, task: &Task) -> Answer<Vec<Ending>>;
 
+    /// Returns what the answer that ended `task` says, as `sender` reads it; none where no answer
+    /// ended it, or the implementation tells the sender of none.
+    fn answer_read(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>>;
+
     /// Returns how many times `at` has been served word that `task` was set aside: taken back from
     /// its recipient's runtime at one of its two lines, and kept by the implementation until
     /// someone offers it again or it ends. The line of showings is met when the turns that showed

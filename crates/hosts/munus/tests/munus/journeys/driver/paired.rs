@@ -356,6 +356,10 @@ impl Driver for Paired {
         self.endings_both(agent, task)
     }
 
+    fn answer_read(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        self.answer_both(sender, task)
+    }
+
     fn asides(&mut self, to: &Address, task: &Task) -> Answer<usize> {
         self.asides_both(to, task)
     }
@@ -424,17 +428,6 @@ fn newer(world: &InProcess, read: &mut Read) -> Vec<(Entry, Vec<u8>)> {
         .collect()
 }
 
-/// An answer that was not done, as one of another type.
-fn unanswered<T: Debug, U>(answer: &Answer<T>) -> Answer<U> {
-    match answer {
-        Answer::Done(done) => Answer::Failed(format!("{done:?} was done")),
-        Answer::Refused(refusal) => Answer::Refused(refusal.clone()),
-        Answer::Unsure => Answer::Unsure,
-        Answer::Failed(what) => Answer::Failed(what.clone()),
-        Answer::NotBuilt(what) => Answer::NotBuilt(what.clone()),
-    }
-}
-
 /// The kit's refusal of the wire's `refusal`, with its rule.
 fn kit_refusal(refusal: &wire::Refusal, rule: Option<&wire::Text>) -> Refusal {
     let code = serde_json::to_value(refusal.reason()).unwrap();
@@ -469,8 +462,8 @@ fn text(value: &str) -> wire::Text {
 /// - no answer, refusal, failure, ledger or kept content differs between the two spaces, a pull
 ///   showing through the wire what its turn in process has fetched and its runtime holds, each task
 ///   with its message said as its sender's seat and the text its sender sent;
-/// - acts, pulls, cursors and the reads of endings, of the words that a task was set aside, of a
-///   seat's waiting tasks and of whether a task waits were each made both ways;
+/// - acts, pulls, cursors and the reads of endings, of what an answer says, of the words that a task
+///   was set aside, of a seat's waiting tasks and of whether a task waits were each made both ways;
 /// - each run comes to what it comes to through the in-process driver alone, and every run holds,
 ///   the question journey's pull made again after its answer was lost among them.
 #[test]
@@ -498,7 +491,7 @@ fn every_call_of_every_journey_answers_through_the_wire_as_in_process() {
     assert_eq!(found.differences, Vec::<String>::new());
     let kinds: Vec<&str> = found.calls.keys().copied().collect();
     for kind in [
-        "act", "asides", "cursor", "endings", "pull", "waiting", "waits",
+        "act", "answer", "asides", "cursor", "endings", "pull", "waiting", "waits",
     ] {
         assert!(
             kinds.contains(&kind),

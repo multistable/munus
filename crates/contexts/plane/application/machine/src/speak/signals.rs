@@ -23,12 +23,12 @@
 //! nothing to the puller. So the answer leaves it out and shows the pull's other tasks, and a later
 //! pull that names it is refused `not_held`, since the plane has it back (§4.5).
 //!
-//! Each task comes with its message as the puller reads it: the seat it was said as, its kind, and
-//! what it says, the content its act carried read back as JSON, where the puller reads it at the
-//! grade of content and the act carried any. Every message is read before anything is kept, as the
-//! seat the pull is made as: one the machine cannot read, or whose content is no JSON text, stops
-//! the pull, which keeps nothing. A pull is decided again once its messages are read, so that what
-//! moved meanwhile is not shown as it stood.
+//! Each task comes with its message as the puller reads it, as a read of the message gives it
+//! (`speak/message.rs`): what its envelope holds, and what it says where the puller reads it at the
+//! grade of content and the act carried any content. Every message is read before anything is kept,
+//! as the seat the pull is made as: one the machine cannot read, or whose content is no JSON text,
+//! stops the pull, which keeps nothing. A pull is decided again once its messages are read, so that
+//! what moved meanwhile is not shown as it stood.
 //!
 //! A cursor names no seat in the kernel: the registration that reports it is its principal's at
 //! the seat its task is at (§4.6). It answers the position munus holds after it, the furthest
@@ -51,17 +51,17 @@ use kernel::project::Reader;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::seats::door::{Carding, Opening};
 use kernel::shape::ask::{self, Question, kind};
-use kernel::shape::envelope::Kind;
 use kernel::shape::hand::Carries;
 use kernel::shape::ledger::{Id, Name, Signalled as Kept, Space, Time};
-use kernel::shape::parties::{Author, Credential, Principal};
+use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::{Card, Seat, Waking};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, CardKept, Content, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal,
-    Shown, Signal, Signalled, Text,
+    AgentSeat, CardKept, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal, Shown,
+    Signal, Signalled, Text,
 };
 
+use super::message::{message_seen, spelled, text};
 use super::{forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
@@ -145,8 +145,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 capacity: None,
             };
             for shown in self.read_shown(acting, &reader, &unread).await? {
-                let mut seen = message_of(&shown.message)?;
-                seen.text = said(&shown.message.id, shown.content.as_deref())?;
+                let seen = message_seen(&shown.message, shown.content.as_deref())?;
+                let seen = seen.ok_or_else(|| {
+                    Failed::NotBuilt(format!(
+                        "a pull that shows the message `{}`, read at the grade of existence",
+                        shown.message.id.0
+                    ))
+                })?;
                 messages.insert(shown.task, seen);
             }
             return Err(Halt::Moved);
@@ -383,49 +388,9 @@ fn carding(credential: Credential, card: &wire::Card) -> Result<Carding, Failed>
     })
 }
 
-/// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store
-/// keeps with the act that made it: the content the act carried, as the JSON library wrote it,
-/// read back by the wire's reader of a content; none where its reader reads it below the grade of
-/// content, and none where the act carried no content, which the store keeps as no bytes.
-///
-/// # Errors
-///
-/// Not built, where the bytes are not a JSON text the wire's content reads, such as bytes an act
-/// made other than through the wire carried.
-fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
-    match content {
-        None | Some([]) => Ok(None),
-        Some(bytes) => serde_json::from_slice(bytes).map(Some).map_err(|error| {
-            Failed::NotBuilt(format!(
-                "the content kept with the message `{}` is no JSON text the wire carries: {error}",
-                id.0
-            ))
-        }),
-    }
-}
-
 /// Returns the seat a signal is made as, written `<role>/<key>`.
 fn made_as(space: &Space, seat: &AgentSeat) -> Result<Seat, Failed> {
     forms::seat(space, &seat.seat)
-}
-
-/// Returns what is seen of `message`: the seat it was said as, and its kind, where it has one.
-fn message_of(message: &kernel::shape::saying::Message) -> Result<MessageSeen, Failed> {
-    let Author::Principal { seat, .. } = &message.envelope.source.author else {
-        return Err(Failed::NotBuilt(format!(
-            "the message `{}` was said as no seat, which the wire's message seen does not carry",
-            message.id.0
-        )));
-    };
-    let mut seen = MessageSeen::new(text(&spelled(seat))?);
-    let Kind::Message(kind) = &message.envelope.kind else {
-        return Err(Failed::Fault(format!(
-            "the message `{}` is of the kind {:?}",
-            message.id.0, message.envelope.kind
-        )));
-    };
-    seen.kind = kind.as_ref().map(|kind| text(&kind.0)).transpose()?;
-    Ok(seen)
 }
 
 /// Returns the wire's answer to a signal named `what` the kernel heard as `heard`, which kept no
@@ -438,14 +403,4 @@ fn answered(what: &str, heard: &ask::Heard) -> Result<Heard, Failed> {
         }
         Ok(kept) => Err(Failed::Fault(format!("a {what} kept {kept:?}"))),
     }
-}
-
-/// Returns a seat written as the wire writes it, `<role>/<key>`.
-fn spelled(seat: &Seat) -> String {
-    format!("{}/{}", seat.role.0, seat.point.0)
-}
-
-/// Returns `value` as the wire's text.
-fn text(value: &str) -> Result<Text, Failed> {
-    Text::new(value).map_err(|error| Failed::Fault(format!("a text `{value}`: {error}")))
 }

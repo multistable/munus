@@ -14,5 +14,9 @@
   {
     "example": "{\"nothing\":{\"why\":\"unseen\"}}",
     "written_back": "{\"nothing\":{}}"
+  },
+  {
+    "example": "{\"message\":{\"author\":\"agent/bo\",\"kind\":\"answer\",\"text\":\"4\",\"id\":\"m2\",\"at\":\"30\",\"reply_by\":\"3600\"}}",
+    "written_back": "{\"message\":{\"author\":\"agent/bo\",\"kind\":\"answer\",\"text\":\"4\",\"id\":\"m2\",\"at\":\"30\"}}"
   }
 ]

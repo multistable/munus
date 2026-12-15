@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
-//! `read`, of a task, the session's seat or its head, made as the session's seat or, with
-//! `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names has
-//! ended or its seconds have passed. Each is the same answer when run again, so its literal retry
-//! is the line.
+//! `read`, of a task, a message, the session's seat or its head, made as the session's seat or,
+//! with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
+//! has ended or its seconds have passed, then a read of the answer that ended it (`reads/said.rs`).
+//! Each is the same answer when run again, so its literal retry is the line.
+
+mod said;
 
 use std::num::NonZeroU32;
 
@@ -31,8 +33,9 @@ const READS: NonZeroU32 = match NonZeroU32::new(45) {
     None => NonZeroU32::MIN,
 };
 
-/// The time `wait` allows, in seconds: its longest hold, and 15 more.
-const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15) {
+/// The time `wait` allows, in seconds: its longest hold, and 15 more; and the read of the answer
+/// that may follow it.
+const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15 + READS.get()) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };
@@ -63,7 +66,7 @@ fn declared(
     summary: &str,
     template: &str,
     (properties, required): (Value, &[&str]),
-    (result, timeout): (&str, NonZeroU32),
+    (result, timeout): (Map<String, Value>, NonZeroU32),
     examples: &[&str],
     refusing: &[(Reason, &str)],
     relayed: &[Reason],
@@ -82,7 +85,7 @@ fn declared(
         "required": required,
         "additionalProperties": false
     }))?;
-    leaf.result = serde_json::from_str(result)?;
+    leaf.result = result;
     for example in examples {
         leaf.examples.push(Text::new(example)?);
     }
@@ -99,7 +102,7 @@ fn cursor() -> Result<Command, Error> {
         "Reports that the session showed a task to its agent, after the showing.",
         "munus cursor <task>",
         (json!({ "task": text("The task shown.") }), &["task"]),
-        (wire::SIGNALLED_SCHEMA, READS),
+        (serde_json::from_str(wire::SIGNALLED_SCHEMA)?, READS),
         &["munus cursor task-1"],
         &[
             (Reason::Unavailable, "munus cursor task-lost"),
@@ -115,18 +118,19 @@ fn cursor() -> Result<Command, Error> {
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, the session's seat, its head, or a hold its principal holds, whose incarnation a replica presents to join it.", "enum": ["task", "seat", "head", "hold"] },
-        "id": text("The task's id, for a read of a task; the hold's, for a read of a hold."),
+        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, or a hold its principal holds, whose incarnation a replica presents to join it.", "enum": ["task", "message", "seat", "head", "hold"] },
+        "id": text("The task's id, for a read of a task; the message's or the hold's, for a read of one."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
     });
     declared(
         "read",
-        "Reads a task, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.",
+        "Reads a task, a message and what it says, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>]",
         (properties, &["thing"]),
-        (wire::SEEN_SCHEMA, READS),
+        (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
         &[
             "munus read task task-1",
+            "munus read message message-2",
             "munus read seat",
             "munus read head --as owner",
             "munus read hold hold-1",
@@ -151,10 +155,10 @@ fn wait() -> Result<Command, Error> {
     });
     declared(
         "wait",
-        "Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most.",
+        "Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most; a task that an answer ended comes with what the answer says.",
         "munus wait <task> [--seconds <seconds>]",
         (properties, &["task"]),
-        (wire::WAITED_SCHEMA, WAITS),
+        (said::schema()?, WAITS),
         &["munus wait task-1", "munus wait task-1 --seconds 0"],
         &[
             (Reason::Unavailable, "munus wait task-lost"),
@@ -176,28 +180,17 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
     }
 }
 
-/// Reads what `read` reads: `task <id>`, `hold <id>`, `seat` or `head`.
+/// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `seat` or `head`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
-        [one @ ("task" | "hold"), id] => Ok(Map::from_iter([
+        [one @ ("task" | "message" | "hold"), id] => Ok(Map::from_iter([
             thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
         [one @ ("seat" | "head")] => Ok(Map::from_iter([thing(one)])),
         _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
     }
-}
-
-/// Runs a leaf that reads, at `path`: `ask` makes its call through the session's plane.
-fn reading(
-    tree: &Tree,
-    args: Map<String, Value>,
-    path: &str,
-    ask: impl Fn(&World, &Session, &Map<String, Value>, &Call<'_>) -> Result<Value, crate::Unanswered>,
-) -> Ran {
-    let came = answered(tree.world(), &args, ask);
-    ran(path, args, came, Vec::new())
 }
 
 /// Makes the call `ask` makes as the session at the world's key, and returns its answer; made
@@ -227,7 +220,7 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
 
 /// Runs `cursor`.
 fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
-    reading(tree, args, "cursor", |world, session, args, call| {
+    let came = answered(tree.world(), &args, |world, session, args, call| {
         let (Ok(seat), Ok(task)) = (Text::new(&session.seat), Text::new(&arg(args, "task"))) else {
             return Err(crate::Unanswered::Fault(
                 "a seat or a task of no text".to_owned(),
@@ -237,27 +230,59 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
             call,
             &Signal::Cursor(Cursor::new(AgentSeat::new(seat), task)),
         ))
-    })
+    });
+    ran("cursor", args, came, Vec::new())
 }
 
-/// Runs `read`.
+/// Runs `read`. A task that an answer ended is followed by the read of that message, which the
+/// scope's owner is not shown.
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
-    reading(tree, args, "read", |world, session, args, call| {
-        valued(world.plane().read(call, &made(session, args)?))
-    })
+    let came = answered(tree.world(), &args, seen);
+    let next = match &came {
+        Ok(seen) if arg(&args, "as") != MadeAs::OWNER => {
+            said::following(seen.pointer("/task/answer"))?
+        }
+        Ok(_) | Err(_) => Vec::new(),
+    };
+    ran("read", args, came, next)
 }
 
-/// Runs `wait`.
+/// Runs `wait`: the wait; then, where an answer ended the task it saw, the read of that message, a
+/// call of its own as `munus read message` makes it.
 fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
-    reading(tree, args, "wait", |world, session, args, call| {
+    let world = tree.world();
+    let came = answered(world, &args, |world, session, args, call| {
         let seconds = (args.get("seconds").and_then(Value::as_u64))
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
-        let mut waits = args.clone();
-        waits.insert("thing".to_owned(), Value::from("task"));
-        waits.insert("id".to_owned(), Value::from(arg(args, "task")));
-        valued(world.plane().wait(call, &made(session, &waits)?, seconds))
-    })
+        let of = naming("task", &arg(args, "task"));
+        valued(world.plane().wait(call, &made(session, &of)?, seconds))
+    });
+    let (came, next) = match came {
+        Ok(waited) => said::beside(waited, |answer| {
+            answered(world, &naming("message", answer), seen)
+        })?,
+        Err(stopped) => (Err(stopped), Vec::new()),
+    };
+    ran("wait", args, came, next)
+}
+
+/// Returns the arguments of a read of the `thing` at `id`.
+fn naming(thing: &str, id: &str) -> Map<String, Value> {
+    Map::from_iter([
+        ("thing".to_owned(), Value::from(thing)),
+        ("id".to_owned(), Value::from(id)),
+    ])
+}
+
+/// Makes the read that `args` name, and returns what is seen.
+fn seen(
+    world: &World,
+    session: &Session,
+    args: &Map<String, Value>,
+    call: &Call<'_>,
+) -> Result<Value, crate::Unanswered> {
+    valued(world.plane().read(call, &made(session, args)?))
 }
 
 /// Returns the read that `args` name, made as the session's seat, or as the owner where they
@@ -268,6 +293,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
     let seat = text(&session.seat)?;
     let of = match arg(args, "thing").as_str() {
         "task" => Thing::Task(text(&arg(args, "id"))?),
+        "message" => Thing::Message(text(&arg(args, "id"))?),
         "hold" => Thing::Hold(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
         _ => Thing::Seat(seat.clone()),

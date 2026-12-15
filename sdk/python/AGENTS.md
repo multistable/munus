@@ -15,7 +15,7 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 ## Map
 
 - `gen.py`: writes `src/munus_client/wire/`, one module of typed models for each schema, and `src/munus_client/reasons.py`, from the wire.
-- `src/munus_client/`: the package: `client.py`, the calls and their retries, a wait among them; `turn.py`, a runtime's turn and its duty; `door.py`, a door's checks of a bell and its reply; `errors.py`; `retry.py`; `digest.py`, an act's digest as the wire computes it; `py.typed`, the marker that says it is typed (PEP 561), which the release's wheel holds.
+- `src/munus_client/`: the package: `client.py`, the calls and their retries, a wait among them, which gives what the answer that ended its task says; `turn.py`, a runtime's turn and its duty; `door.py`, a door's checks of a bell and its reply; `errors.py`; `retry.py`; `digest.py`, an act's digest as the wire computes it; `py.typed`, the marker that says it is typed (PEP 561), which the release's wheel holds.
 - `tests/`: the suite, against a live server.
 - `README.md`: the project's page on PyPI. The release builds the wheel and the source distribution from this folder with `packaging/package.py client`, at the program's version ([the release](../../docs/release.md#the-python-client)).
 

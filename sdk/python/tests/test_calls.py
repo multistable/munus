@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every call of the client against a live server in development: the acts `send`, `take`,
 `answer`, `refuse`, `release`, `attend`, the take of a seat that registers, and the owner's `rule`;
-the signals `pull`, `door` and `card`; and the reads of a task and of a hold, each answered in the
-wire's shape."""
+the signals `pull`, `door` and `card`; and the reads of a task, of a message and of a hold, each
+answered in the wire's shape."""
 
 from __future__ import annotations
 
@@ -67,6 +67,35 @@ def test_a_take_then_an_answer_completes_the_task(server):
     seen = ana.read_task(from_, task)["task"]
 
     assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
+
+
+def test_an_answer_is_read_by_its_two_seats_and_by_no_other(server):
+    """What an answer says is read by the asker and by the one who answered, and by nobody else.
+
+    Scenario: ana sends bo a task; bo takes it, then answers it with an object; ana reads the task,
+    then the message it names as its answer, as bo does; and cy, at a seat of his own, reads that
+    message and one that does not exist.
+
+    Expected behavior:
+    - the task names its answer, the one message that joined it;
+    - ana and bo read the message: bo's, of the kind `answer`, about the task, its text the object;
+    - cy reads `nothing` of both, the same.
+    """
+    ana, from_, bo, to, task = sent(server)
+    cy, elsewhere = registered(server, "cy")
+    bo.take(to, task)
+    bo.answer(to, task, {"state": "ready"})
+
+    seen = ana.read_task(from_, task)["task"]
+    said = [client.read_message(seat, seen["answer"]) for client, seat in ((ana, from_), (bo, to))]
+    unseen = [cy.read_message(elsewhere, message) for message in (seen["answer"], "message-0")]
+
+    assert seen["joined_messages"] == [seen["answer"]]
+    assert said[0] == said[1]
+    message = said[0]["message"]
+    assert (message["author"], message["kind"], message["about"]) == (to, "answer", task)
+    assert message["text"] == {"state": "ready"}
+    assert unseen == [{"nothing": {}}, {"nothing": {}}]
 
 
 def test_a_refusal_with_its_reason_ends_the_task_refused(server):

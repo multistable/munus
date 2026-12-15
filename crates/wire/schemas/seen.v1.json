@@ -1,5 +1,5 @@
 {
-  "description": "What a reader sees of what it read: an object of one key, `task`, `seat`, `head`, `hold` or `nothing`.",
+  "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`.",
   "anyOf": [
     {
       "oneOf": [
@@ -12,6 +12,18 @@
           },
           "required": [
             "task"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "message": {
+              "$ref": "#/$defs/MessageSeen"
+            }
+          },
+          "required": [
+            "message"
           ],
           "additionalProperties": false
         },
@@ -74,6 +86,7 @@
         "not": {
           "enum": [
             "task",
+            "message",
             "seat",
             "head",
             "hold",
@@ -104,13 +117,65 @@
         "unattended": {
           "type": "boolean",
           "description": "Whether it is unattended: open, not gated, and not taken on by its seat (§6.7)."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message it is the copy of, by its id (§4.2)."
+        },
+        "joined_messages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has. How many there are, `joined` of §13's read `{task}`, is this list's length (§4.3, §13)."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message that ended it, by its id, where an answer did: `detail` then reads `answer`, and a task that ended in another way has none (§4.3, §4.5)."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat that sent it, to which it is owed, where a seat did (§4.2)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is addressed to (§4.2)."
+        },
+        "opened_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was opened, in seconds of the ledger's time (§1.1, §4.2)."
+        },
+        "ended_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it ended, in seconds of the ledger's time, where it has ended (§1.1, §4.5)."
+        },
+        "deadline": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5)."
+        },
+        "taken_on_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When its seat took it on, in seconds of the ledger's time, where it has and the task is open (§4.2, §4.4)."
         }
       },
       "required": [
         "position",
         "unattended"
       ],
-      "description": "What a reader sees of a task: its position, how it ended, and whether it is unattended (§4.5; §13, the read `{task}`)."
+      "description": "What a reader sees of a task: its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`)."
     },
     "OpenPosition": {
       "description": "A member, or the text of a member that this version does not know.",
@@ -272,6 +337,64 @@
         }
       ],
       "description": "The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}` `detail`)."
+    },
+    "MessageSeen": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it was said as (§4.1)."
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its kind: `answer`, `post` or a declared kind's name, where it has one (§4.1, §6.6)."
+        },
+        "text": {
+          "description": "What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message, by its id, which a read of it names."
+        },
+        "act": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The act that said it, by the id its author's client made before it sent it: its envelope's, read at the grade of the envelope (§1.2, §8.3, §9, clause 3)."
+        },
+        "principal": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The principal that said it, as the seat `author`: its envelope's, read at the grade of the envelope, so a reader shown the message reads it whether or not it reads the `text`, and a reader at the grade of existence does not (§1.1, §1.2, §8.3)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is to, where it is to one seat: its envelope's, read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact it is about, by its id, where it is about one, such as the task it answers: its envelope's, read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "thread": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its thread, by its key: the fact it is about, or itself where it is about none; read at the grade of the envelope (§4.1, §8.3)."
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was said, in seconds of the ledger's time: its envelope's, read at the grade of the envelope (§1.1, §8.3)."
+        }
+      },
+      "required": [
+        "author"
+      ],
+      "description": "What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its thread and its time, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`)."
     },
     "SeatSeen": {
       "type": "object",

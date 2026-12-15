@@ -55,7 +55,8 @@ fn to(to: u64) -> String {
 ///
 /// Expected behavior:
 /// - bo's take and answer are each answered their receipt while the waits stand;
-/// - each of the eight waits is answered `ended`, `task-1` closed, completed by an answer.
+/// - each of the eight waits is answered `ended`, `task-1` closed, completed by an answer, the
+///   message that it names.
 #[test]
 fn a_wait_is_answered_once_its_task_ends_and_waits_hold_no_act_out() {
     let live = Arc::new(Live::new("held-answered", &["ana", "bo"]));
@@ -90,7 +91,7 @@ fn a_wait_is_answered_once_its_task_ends_and_waits_hold_no_act_out() {
         taken.is_ok() && answered_by_bo.is_ok(),
         "{taken:?} {answered_by_bo:?}"
     );
-    let ended = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}"#;
+    let ended = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"100","ended_at":"100","deadline":"1209700"}}]}"#;
     for waited in &waits {
         assert_eq!(serde_json::to_string(waited).unwrap(), ended);
     }
@@ -138,7 +139,7 @@ fn a_wait_runs_out_once_the_held_clock_passes_its_seconds() {
     let waited = waited.unwrap().unwrap();
     assert_eq!(
         serde_json::to_string(&waited).unwrap(),
-        r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}"#
+        r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"100","deadline":"1209700"}}]}"#
     );
 }
 
@@ -228,7 +229,7 @@ fn the_clock_is_answered_after_the_courier_has_passed_at_its_time() {
     assert_eq!(moved, now);
     assert_eq!(
         serde_json::to_string(&seen).unwrap(),
-        r#"{"task":{"position":"closed","ending":"expired","unattended":false}}"#
+        r#"{"task":{"position":"closed","ending":"expired","unattended":false,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"100","ended_at":"160","deadline":"160"}}"#
     );
     assert_eq!((again, back), (now.clone(), now));
     assert_eq!(live.clock.now(), START + 60);

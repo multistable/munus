@@ -34,14 +34,22 @@ Shown = TypedDict(
     },
 )
 
-# What a reader sees of a message: the seat it was said as, its kind, and what it says where its
-# reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`).
+# What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its
+# thread and its time, and what it says where its reader reads it at the grade of content (§4.1,
+# §8.3; §13, the read `{message}`).
 MessageSeen = TypedDict(
     "MessageSeen",
     {
         "author": str,
         "kind": NotRequired[str],
         "text": NotRequired[Any],
+        "id": NotRequired[str],
+        "act": NotRequired[str],
+        "principal": NotRequired[str],
+        "to": NotRequired[str],
+        "about": NotRequired[str],
+        "thread": NotRequired[str],
+        "at": NotRequired[str],
     },
 )
 

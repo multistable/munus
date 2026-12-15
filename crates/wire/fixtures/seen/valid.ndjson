@@ -8,3 +8,8 @@
 {"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}
 {"nothing":{}}
 {"message":{"author":"agent/ana","kind":"post"}}
+{"message":{"author":"agent/bo","kind":"answer","text":"4","id":"m2","act":"b3","principal":"bo","to":"agent/ana","about":"t1","thread":"t1","at":"30"}}
+{"message":{"author":"agent/ana","id":"m1","act":"a1","principal":"ana","to":"agent/bo","thread":"m1","at":"10"}}
+{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"m1","joined_messages":["m2"],"answer":"m2","from":"agent/ana","to":"agent/bo","opened_at":"10","ended_at":"30","deadline":"86410"}}
+{"task":{"position":"working","unattended":false,"message":"m1","from":"agent/ana","to":"agent/bo","opened_at":"10","deadline":"86410","taken_on_at":"20"}}
+{"set":{"open":false,"ending":"completed","detail":"line_met"}}
