@@ -5,6 +5,7 @@
 
 use munus_kernel::acts::{Canceling, Made, Stated, Taking};
 use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::Question;
 use munus_kernel::shape::ledger::Id;
 use munus_kernel::shape::machine::{Receipt, Referred};
@@ -123,6 +124,74 @@ fn two_authors_under_one_id_on_one_task_are_each_answered_with_their_own_message
 
     assert_eq!(hers.receipt, Some(joined(&messages[0])));
     assert_eq!(his.receipt, Some(joined(&messages[1])));
+}
+
+/// One principal that holds both seats of a task, and speaks on it from each under one id, is
+/// answered, from each seat, with the message it said as that seat: an act's author is its
+/// principal and the seat it is made as.
+///
+/// Scenario: ana holds `agent/ana`, and registers `agent/desk` too. As `agent/ana` she sends `agent/desk`
+/// `task-1`, and takes it as `agent/desk`. As `agent/desk` she says about it to `agent/ana`
+/// under the id `m1`; then as `agent/ana` to `agent/desk` under `m1` too. Each is sent again
+/// (§4.3; §9, clause 3: the id is scoped to its author, the principal and the seat it named).
+///
+/// Expected behavior:
+/// - both are admitted, two messages joining `task-1`;
+/// - the retry as `agent/desk` is answered with the first, and the one as `agent/ana` with the
+///   second.
+#[test]
+fn one_principal_speaking_from_both_seats_under_one_id_is_answered_from_each_with_its_own() {
+    let mut world = World::new(&AGENTS, &[]);
+    let (ana, desk) = (seat("agent", "ana"), seat("agent", "desk"));
+    let take = Take {
+        seat: desk.clone(),
+        incarnation: None,
+    };
+    world.must("ana", None, Stated::Take(Taking::Seat(take)));
+    landed(world.decided(&under(
+        "ana",
+        Some(ana.clone()),
+        "s1",
+        "s1",
+        Stated::Send(crate::saying::acts::send(&desk, Vec::new())),
+    )));
+    landed(world.decided(&under(
+        "ana",
+        Some(desk.clone()),
+        "t1",
+        "t1",
+        Stated::Take(Taking::Task(one())),
+    )));
+    let said = [
+        under(
+            "ana",
+            Some(desk.clone()),
+            "m1",
+            "from the holder",
+            Stated::Send(about(&ana, "task-1")),
+        ),
+        under(
+            "ana",
+            Some(ana.clone()),
+            "m1",
+            "from the sender",
+            Stated::Send(about(&desk, "task-1")),
+        ),
+    ];
+    for said in &said {
+        landed(world.decided(said));
+    }
+    let messages = messages(&world);
+
+    let again: Vec<_> = (said.iter())
+        .map(|said| landed(world.decided(said)).receipt)
+        .collect();
+
+    assert_eq!(messages.len(), 2);
+    assert_eq!(
+        again,
+        [Some(joined(&messages[0])), Some(joined(&messages[1]))]
+    );
 }
 
 /// Another act under the id of a message that joined a task is refused `id_conflict`, naming that
