@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A set's deadline and what follows its close (§4.7, §8.1, step 4; §8.2, steps 5 and 6): the set
 //! closes `expired` on an act's way; a late answer of a copy is kept in its set's tally; a close on
-//! which an act waits stops; its sender reads it; and the questions a set's acts name at once.
+//! which an act waits stops; its sender reads it; the questions a set's acts name at once; and a
+//! copy whose hold ended and whose question ran out on the way its set closes (`together`).
+
+mod together;
 
 use munus_kernel::acts::{Answering, Stated, Taking};
 use munus_kernel::project::{Seen, Thing};
