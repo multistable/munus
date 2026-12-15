@@ -162,7 +162,7 @@ fn a_task_names_an_answer_only_where_an_answer_ended_it() {
         serde_json::json!([
             task["ending"],
             task["detail"],
-            task["joined"],
+            task["joined_messages"],
             task["answer"]
         ])
     };

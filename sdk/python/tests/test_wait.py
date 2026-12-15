@@ -9,9 +9,11 @@ import json
 import threading
 import time
 
+import pytest
 from proxy import Proxy
 
 from munus_client import Client
+from munus_client.errors import NotTheShape, Refused, Unauthenticated, Unreachable
 
 
 def test_a_wait_held_past_the_client_s_timeout_answers_ended_once_its_task_ends(server, seats):
@@ -49,6 +51,85 @@ def test_a_wait_held_past_the_client_s_timeout_answers_ended_once_its_task_ends(
     assert (waited["answer"]["author"], waited["answer"]["text"]) == (to, "done")
     assert 1.0 <= took < 10
     assert [json.loads(body)["of"] for body in proxy.bodies] == [{"task": task}, {"message": seen["answer"]}]
+
+
+def answer(status: int, kind: str, body: bytes) -> bytes:
+    """A whole HTTP answer of `status`, its body `body`, of the type `kind`."""
+    head = f"HTTP/1.1 {status} A\r\ncontent-type: {kind}\r\ncontent-length: {len(body)}\r\n\r\n"
+    return head.encode() + body
+
+
+#: A refusal that no later call undoes, as the server's problem says it.
+NOT_BUILT = {"status": 501, "code": "generic", "reason": "not_built", "title": "Not built."}
+
+#: The read of an answer that fails for good: what the proxy answers it, and what reading it raises.
+FAILED_FOR_GOOD = {
+    "refused": (answer(501, "application/problem+json", json.dumps(NOT_BUILT).encode()), Refused),
+    "not let in": (answer(401, "text/plain", b""), Unauthenticated),
+    "of no shape": (answer(404, "text/plain", b"no such page"), NotTheShape),
+}
+
+
+@pytest.mark.parametrize("instead, raised", FAILED_FOR_GOOD.values(), ids=FAILED_FOR_GOOD)
+def test_a_wait_whose_answer_cannot_be_read_for_good_gives_the_ending(server, seats, instead, raised):
+    """A wait whose answer cannot be read for good gives the ending alone, and the read says why.
+
+    Scenario: bo answers the task ana sent him; she waits on it through a proxy that passes the
+    wait on and answers each call after it in the server's place: a refusal that stays, a 401, or
+    a page that is no answer. Then she reads the message the task names as its answer.
+
+    Expected behavior:
+    - the wait answers `ended`, the task completed by an answer it names, with no `answer` beside;
+    - the read of that message raises what the proxy answered.
+    """
+    ana, from_, to = seats
+    task = server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]
+    bo = server.client(to.removeprefix("agent/"))
+    bo.take(to, task)
+    bo.answer(to, task, "done")
+    proxy = Proxy(server.api, lose=4)
+    proxy.passing, proxy.instead = 1, instead
+    waiter = Client(proxy.url, lambda: server.token, principal=ana)
+
+    try:
+        waited = waiter.wait_task(from_, task, seconds=0)
+        seen = waited["seen"][0]["task"]
+        with pytest.raises(raised):
+            waiter.read_message(from_, seen["answer"])
+    finally:
+        proxy.close()
+
+    assert (waited["waited"], seen["ending"], seen["detail"]) == ("ended", "completed", "answer")
+    assert "answer" not in waited
+
+
+def test_a_wait_whose_read_of_the_answer_is_lost_raises_and_is_safe_to_make_again(server, seats):
+    """A read of the answer that comes to no answer raises, since the same wait answers it whole.
+
+    Scenario: bo answers the task ana sent him; she waits on it through a proxy that passes the
+    wait on and loses the one attempt her client's deadline leaves for the read; then again.
+
+    Expected behavior:
+    - the first wait raises `Unreachable`;
+    - the second gives the ending, and beside it the answer, `done`.
+    """
+    ana, from_, to = seats
+    task = server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]
+    bo = server.client(to.removeprefix("agent/"))
+    bo.take(to, task)
+    bo.answer(to, task, "done")
+    proxy = Proxy(server.api, lose=1)
+    proxy.passing = 1
+    waiter = Client(proxy.url, lambda: server.token, principal=ana, deadline=0)
+
+    try:
+        with pytest.raises(Unreachable):
+            waiter.wait_task(from_, task, seconds=0)
+        waited = waiter.wait_task(from_, task, seconds=0)
+    finally:
+        proxy.close()
+
+    assert (waited["waited"], waited["answer"]["text"]) == ("ended", "done")
 
 
 def test_a_wait_on_a_task_no_answer_ended_gives_none(server, seats):

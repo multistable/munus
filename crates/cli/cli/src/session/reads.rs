@@ -33,8 +33,9 @@ const READS: NonZeroU32 = match NonZeroU32::new(45) {
     None => NonZeroU32::MIN,
 };
 
-/// The time `wait` allows, in seconds: its longest hold, and 15 more.
-const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15) {
+/// The time `wait` allows, in seconds: its longest hold, and 15 more; and the read of the answer
+/// that may follow it.
+const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15 + READS.get()) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };
@@ -192,17 +193,6 @@ fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Re
     }
 }
 
-/// Runs a leaf that reads, at `path`: `ask` makes its call through the session's plane.
-fn reading(
-    tree: &Tree,
-    args: Map<String, Value>,
-    path: &str,
-    ask: impl Fn(&World, &Session, &Map<String, Value>, &Call<'_>) -> Result<Value, crate::Unanswered>,
-) -> Ran {
-    let came = answered(tree.world(), &args, ask);
-    ran(path, args, came, Vec::new())
-}
-
 /// Makes the call `ask` makes as the session at the world's key, and returns its answer; made
 /// once more where a served munus did not take the credential, got again.
 fn answered(
@@ -230,7 +220,7 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
 
 /// Runs `cursor`.
 fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
-    reading(tree, args, "cursor", |world, session, args, call| {
+    let came = answered(tree.world(), &args, |world, session, args, call| {
         let (Ok(seat), Ok(task)) = (Text::new(&session.seat), Text::new(&arg(args, "task"))) else {
             return Err(crate::Unanswered::Fault(
                 "a seat or a task of no text".to_owned(),
@@ -240,35 +230,59 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
             call,
             &Signal::Cursor(Cursor::new(AgentSeat::new(seat), task)),
         ))
-    })
+    });
+    ran("cursor", args, came, Vec::new())
 }
 
 /// Runs `read`. A task that an answer ended is followed by the read of that message, which the
 /// scope's owner is not shown.
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = answered(tree.world(), &args, |world, session, args, call| {
-        valued(world.plane().read(call, &made(session, args)?))
-    });
+    let came = answered(tree.world(), &args, seen);
     let next = match &came {
-        Ok(seen) if arg(&args, "as") != MadeAs::OWNER => said::following(seen)?,
+        Ok(seen) if arg(&args, "as") != MadeAs::OWNER => {
+            said::following(seen.pointer("/task/answer"))?
+        }
         Ok(_) | Err(_) => Vec::new(),
     };
     ran("read", args, came, next)
 }
 
-/// Runs `wait`.
+/// Runs `wait`: the wait; then, where an answer ended the task it saw, the read of that message, a
+/// call of its own as `munus read message` makes it.
 fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
-    reading(tree, args, "wait", |world, session, args, call| {
+    let world = tree.world();
+    let came = answered(world, &args, |world, session, args, call| {
         let seconds = (args.get("seconds").and_then(Value::as_u64))
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
-        let mut waits = args.clone();
-        waits.insert("thing".to_owned(), Value::from("task"));
-        waits.insert("id".to_owned(), Value::from(arg(args, "task")));
-        let read = made(session, &waits)?;
-        let waited = world.plane().wait(call, &read, seconds)?;
-        said::beside(world.plane(), call, read.made_as, waited)
-    })
+        let of = naming("task", &arg(args, "task"));
+        valued(world.plane().wait(call, &made(session, &of)?, seconds))
+    });
+    let (came, next) = match came {
+        Ok(waited) => said::beside(waited, |answer| {
+            answered(world, &naming("message", answer), seen)
+        })?,
+        Err(stopped) => (Err(stopped), Vec::new()),
+    };
+    ran("wait", args, came, next)
+}
+
+/// Returns the arguments of a read of the `thing` at `id`.
+fn naming(thing: &str, id: &str) -> Map<String, Value> {
+    Map::from_iter([
+        ("thing".to_owned(), Value::from(thing)),
+        ("id".to_owned(), Value::from(id)),
+    ])
+}
+
+/// Makes the read that `args` name, and returns what is seen.
+fn seen(
+    world: &World,
+    session: &Session,
+    args: &Map<String, Value>,
+    call: &Call<'_>,
+) -> Result<Value, crate::Unanswered> {
+    valued(world.plane().read(call, &made(session, args)?))
 }
 
 /// Returns the read that `args` name, made as the session's seat, or as the owner where they

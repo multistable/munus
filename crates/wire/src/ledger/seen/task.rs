@@ -24,7 +24,7 @@ use crate::{Detail, Ending, Natural, Open, Position, Text, expect};
 /// ```
 /// use munus_wire::{Detail, Ending, Open, Position, TaskSeen};
 ///
-/// let line = r#"{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"m1","joined":["m2"],"answer":"m2"}"#;
+/// let line = r#"{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"m1","joined_messages":["m2"],"answer":"m2"}"#;
 /// let seen: TaskSeen = serde_json::from_str(line)?;
 /// assert_eq!(seen.ending, Some(Open::Known(Ending::Completed)));
 /// assert_eq!(seen.detail, Some(Open::Known(Detail::Answer)));
@@ -51,9 +51,9 @@ pub struct TaskSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
     pub message: Option<Text>,
-    /// The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has (§4.3).
+    /// The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has. How many there are, `joined` of §13's read `{task}`, is this list's length (§4.3, §13).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub joined: Vec<Text>,
+    pub joined_messages: Vec<Text>,
     /// The message that ended it, by its id, where an answer did: `detail` then reads `answer`, and a task that ended in another way has none (§4.3, §4.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
@@ -69,11 +69,11 @@ pub struct TaskSeen {
     /// When it was opened, in seconds of the ledger's time (§1.1, §4.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
-    pub opened: Option<Natural>,
+    pub opened_at: Option<Natural>,
     /// When it ended, in seconds of the ledger's time, where it has ended (§1.1, §4.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
-    pub ended: Option<Natural>,
+    pub ended_at: Option<Natural>,
     /// When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
@@ -81,7 +81,7 @@ pub struct TaskSeen {
     /// When its seat took it on, in seconds of the ledger's time, where it has and the task is open (§4.2, §4.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
-    pub taken_on: Option<Natural>,
+    pub taken_on_at: Option<Natural>,
 }
 
 /// How a task seen's fields are read.
@@ -104,7 +104,7 @@ struct TaskSeenFields {
     message: Option<Text>,
     /// The messages that joined it, from a list; none where it is not given.
     #[serde(default, deserialize_with = "expect::list")]
-    joined: Vec<Text>,
+    joined_messages: Vec<Text>,
     /// The message that ended it, where an answer did.
     #[serde(default, deserialize_with = "expect::present")]
     answer: Option<Text>,
@@ -116,16 +116,16 @@ struct TaskSeenFields {
     to: Option<Text>,
     /// When it was opened.
     #[serde(default, deserialize_with = "expect::present")]
-    opened: Option<Natural>,
+    opened_at: Option<Natural>,
     /// When it ended, where it has ended.
     #[serde(default, deserialize_with = "expect::present")]
-    ended: Option<Natural>,
+    ended_at: Option<Natural>,
     /// When it expires.
     #[serde(default, deserialize_with = "expect::present")]
     deadline: Option<Natural>,
     /// When its seat took it on, where it has.
     #[serde(default, deserialize_with = "expect::present")]
-    taken_on: Option<Natural>,
+    taken_on_at: Option<Natural>,
 }
 
 expect::own_object!(TaskSeen, fields TaskSeenFields, "a task seen, which is a JSON object");
@@ -152,14 +152,14 @@ impl TaskSeen {
             detail: None,
             unattended: false,
             message: None,
-            joined: Vec::new(),
+            joined_messages: Vec::new(),
             answer: None,
             from: None,
             to: None,
-            opened: None,
-            ended: None,
+            opened_at: None,
+            ended_at: None,
             deadline: None,
-            taken_on: None,
+            taken_on_at: None,
         }
     }
 }

@@ -95,7 +95,7 @@
     "rust": "expected a whole number written as a string, not the number `30`"
   },
   {
-    "example": "{\"task\":{\"position\":\"closed\",\"unattended\":false,\"joined\":\"m2\"}}",
+    "example": "{\"task\":{\"position\":\"closed\",\"unattended\":false,\"joined_messages\":\"m2\"}}",
     "because": "The messages that joined a task are a list, even where one did.",
     "rust": "expected a list, not the text \"m2\""
   },

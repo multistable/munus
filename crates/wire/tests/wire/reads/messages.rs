@@ -137,7 +137,7 @@ fn a_task_an_answer_ended_names_the_message_that_says_it() {
     let opened = message(ended.message.as_ref());
 
     assert_eq!(text(&ended.answer).as_deref(), Some("m2"));
-    assert!(ended.joined.iter().map(Text::as_str).eq(["m2"]));
+    assert!(ended.joined_messages.iter().map(Text::as_str).eq(["m2"]));
     assert_eq!(answer.author.as_str(), "agent/bo");
     assert_eq!(text(&answer.principal).as_deref(), Some("bo"));
     assert_eq!(text(&answer.to).as_deref(), Some("agent/ana"));
@@ -146,10 +146,10 @@ fn a_task_an_answer_ended_names_the_message_that_says_it() {
         answer.text.as_ref().map(munus_wire::Content::value),
         Some(&json!("4"))
     );
-    assert_eq!((&open.answer, &open.ended), (&None, &None));
-    assert_eq!(open.joined, Vec::new());
+    assert_eq!((&open.answer, &open.ended_at), (&None, &None));
+    assert_eq!(open.joined_messages, Vec::new());
     assert_eq!(
-        open.taken_on.as_ref().map(munus_wire::Natural::get),
+        open.taken_on_at.as_ref().map(munus_wire::Natural::get),
         Some(20)
     );
     assert_eq!(text(&opened.principal).as_deref(), Some("ana"));

@@ -90,7 +90,7 @@ def test_an_answer_is_read_by_its_two_seats_and_by_no_other(server):
     said = [client.read_message(seat, seen["answer"]) for client, seat in ((ana, from_), (bo, to))]
     unseen = [cy.read_message(elsewhere, message) for message in (seen["answer"], "message-0")]
 
-    assert seen["joined"] == [seen["answer"]]
+    assert seen["joined_messages"] == [seen["answer"]]
     assert said[0] == said[1]
     message = said[0]["message"]
     assert (message["author"], message["kind"], message["about"]) == (to, "answer", task)

@@ -123,13 +123,13 @@
           "minLength": 1,
           "description": "The message it is the copy of, by its id (§4.2)."
         },
-        "joined": {
+        "joined_messages": {
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has (§4.3)."
+          "description": "The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has. How many there are, `joined` of §13's read `{task}`, is this list's length (§4.3, §13)."
         },
         "answer": {
           "type": "string",
@@ -146,13 +146,13 @@
           "minLength": 1,
           "description": "The seat it is addressed to (§4.2)."
         },
-        "opened": {
+        "opened_at": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
           "description": "When it was opened, in seconds of the ledger's time (§1.1, §4.2)."
         },
-        "ended": {
+        "ended_at": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
@@ -164,7 +164,7 @@
           "maxLength": 20,
           "description": "When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5)."
         },
-        "taken_on": {
+        "taken_on_at": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,

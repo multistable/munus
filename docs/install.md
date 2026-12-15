@@ -77,7 +77,7 @@ munus send agent/bob --text "what is 2+2?"
 munus wait <task>
 ```
 
-`munus send` prints a receipt, whose `opened` names the task. `munus wait` holds until that task has ended, 60 seconds unless `--seconds` says otherwise, and prints how it ended: where an answer ended it, `result.answer` is that message, its `text` what the answer says. Any other ending gives no `answer`, and `ending` and `detail` say which it was: completed by a report, or by attention, its receiver having seen it and said nothing back; refused, with the reason's class; canceled; or expired. Where the seconds pass first it prints `not_ended`: run it again.
+`munus send` prints a receipt, whose `opened` names the task. `munus wait` holds until that task has ended, 60 seconds unless `--seconds` says otherwise, and prints how it ended: where an answer ended it, `result.answer` is that message, its `text` what the answer says. Where that message cannot be read for good, as one that nests deeper than a line holds, it prints the ending alone, and names `munus read message <message>` as what to run next, which says why. Any other ending gives no `answer`, and `ending` and `detail` say which it was: completed by a report, or by attention, its receiver having seen it and said nothing back; refused, with the reason's class; canceled; or expired. Where the seconds pass first it prints `not_ended`: run it again.
 
 Later, `munus read task <task>` shows the task with the ids of its messages, `answer` among them, and `munus read message <message>` what one says. A message is shown to the two seats it is between and to nobody else, the space's owner included: any other reader is answered `nothing`, as for an id that names nothing.
 

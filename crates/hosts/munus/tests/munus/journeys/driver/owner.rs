@@ -159,14 +159,14 @@ fn the_owner_reads_a_task_set_aside_and_its_wait_ends_at_the_task_s_ending() {
             panic!("the owner read {:?}", owned[0]);
         };
         // The two tiers' clocks start apart, and each moves only as the driver moves it.
-        let opened = read["task"]["opened"].as_str().unwrap();
+        let opened = read["task"]["opened_at"].as_str().unwrap();
         let due_at = (opened.parse::<u64>().unwrap() + WITHIN).to_string();
         let set_aside = json!({"task": {"position": "set_aside", "unattended": true,
-            "message": "message-1", "from": "agent/ana", "to": "agent/bo", "opened": opened,
+            "message": "message-1", "from": "agent/ana", "to": "agent/bo", "opened_at": opened,
             "deadline": due_at}});
         let expired = json!({"task": {"position": "closed", "ending": "expired",
             "unattended": false, "message": "message-1", "from": "agent/ana", "to": "agent/bo",
-            "opened": opened, "ended": due_at, "deadline": due_at}});
+            "opened_at": opened, "ended_at": due_at, "deadline": due_at}});
         let due = [
             Answer::Done(set_aside.clone()),
             Answer::Done(json!({"waited": "not_ended", "seen": [set_aside]})),

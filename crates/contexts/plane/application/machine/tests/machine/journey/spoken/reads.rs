@@ -4,6 +4,7 @@
 //! id that names nothing answers nothing, as does what its reader may not see; what a read is made
 //! as, the owner's read of its own seat's head among them, and what stops as not built.
 
+use kernel::acts::Stated;
 use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
@@ -14,9 +15,11 @@ use kernel::shape::turn::Item;
 use munus_machine::Failed;
 use wire::Read;
 
+use super::moved::lands;
 use super::signals::taken;
 use super::spoken;
-use crate::space::{World, agent, answered, lines, principal, register, space};
+use crate::showing::landed;
+use crate::space::{World, agent, answered, lines, principal, register, send, space};
 
 /// Ana's send to `agent/bo`, which opens `task-1`.
 const FIRST: &str = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"status?"}"#;
@@ -115,7 +118,7 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     assert_eq!(
         waiting,
         line(
-            r#"{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","deadline":"1209600"}}"#
+            r#"{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}"#
         )
     );
     assert!(
@@ -140,6 +143,46 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
         ),
         "{kernel_task:?}"
     );
+}
+
+/// A task says when its seat took it on for as long as it is open after that, and not before its
+/// seat took it on, nor once it has ended.
+///
+/// Scenario: ana sent bo `task-1` at 0 and bo took it; at 40 bo says a word about it to ana, which
+/// takes it on (§4.4); at 70 he answers it. Through the wire, ana reads `task-1` before the word,
+/// after it and after the answer.
+///
+/// Expected behavior:
+/// - first it reads `taken`, with no `taken_on_at`;
+/// - then `working`, taken on at 40;
+/// - last `closed`, ended at 70, with no `taken_on_at`.
+#[test]
+fn a_task_says_when_its_seat_took_it_on_while_it_is_open() {
+    let mut world = sent("reads-taken-on");
+    let read = read("ana", r#"{"task":"task-1"}"#);
+    let seen = |world: &World| {
+        let line = viewed(world, "ana", &read).unwrap().unwrap();
+        let seen: serde_json::Value = serde_json::from_str(&line).unwrap();
+        ["position", "taken_on_at", "ended_at"].map(|field| seen["task"][field].clone())
+    };
+    lands(&world, "bo", TAKE);
+
+    let taken = seen(&world);
+    world.at(40);
+    let mut word = send(agent("ana"), "on it");
+    if let Stated::Send(send) = &mut word {
+        send.about = Some(Id("task-1".to_owned()));
+    }
+    landed(world.act("bo", Some(agent("bo")), word));
+    let working = seen(&world);
+    world.at(70);
+    lands(&world, "bo", ANSWER);
+    let closed = seen(&world);
+
+    let none = serde_json::Value::Null;
+    assert_eq!(taken, ["taken".into(), none.clone(), none.clone()]);
+    assert_eq!(working, ["working".into(), "40".into(), none.clone()]);
+    assert_eq!(closed, ["closed".into(), none, "70".into()]);
 }
 
 /// After its answer, each read the journeys make answers in the wire's words what the kernel's
@@ -181,7 +224,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
     assert_eq!(
         closed,
         line(
-            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened":"0","ended":"0","deadline":"1209600"}}"#
+            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600"}}"#
         )
     );
     assert_eq!(head, Ok(Some(kernel_head.clone())));
@@ -301,7 +344,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
     assert_eq!(
         task,
         Ok(Some(
-            r#"{"task":{"position":"taken","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","deadline":"1209600"}}"#.to_owned()
+            r#"{"task":{"position":"taken","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}"#.to_owned()
         ))
     );
     assert!(

@@ -25,14 +25,14 @@ TaskSeen = TypedDict(
         "detail": NotRequired["OpenDetail"],
         "unattended": bool,
         "message": NotRequired[str],
-        "joined": NotRequired[list[str]],
+        "joined_messages": NotRequired[list[str]],
         "answer": NotRequired[str],
         "from": NotRequired[str],
         "to": NotRequired[str],
-        "opened": NotRequired[str],
-        "ended": NotRequired[str],
+        "opened_at": NotRequired[str],
+        "ended_at": NotRequired[str],
         "deadline": NotRequired[str],
-        "taken_on": NotRequired[str],
+        "taken_on_at": NotRequired[str],
     },
 )
 

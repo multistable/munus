@@ -86,12 +86,12 @@ pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Faile
     });
     let envelope = task::envelope(task);
     seen.message = Some(text(&task::message(task).0)?);
-    seen.joined = (task::history(task).joined.iter())
+    seen.joined_messages = (task::history(task).joined.iter())
         .map(|id| text(&id.0))
         .collect::<Result<_, _>>()?;
     seen.from = seat_of(task::sender(envelope))?;
     seen.to = Some(text(&spelled(task::to(task)))?);
-    seen.opened = Some(Natural::from(envelope.lifetime.started.0));
+    seen.opened_at = Some(Natural::from(envelope.lifetime.started.0));
     seen.deadline = task::deadline(envelope).map(|at| Natural::from(at.0));
     let taken_on = match task {
         Task::Waiting(waiting) => waiting.taken_on,
@@ -102,11 +102,11 @@ pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Faile
             let (ending, detail) = ended(closed.ending);
             seen.ending = Some(Open::Known(ending));
             seen.detail = detail.map(Open::Known);
-            seen.ended = Some(Natural::from(closed.ended.0));
+            seen.ended_at = Some(Natural::from(closed.ended.0));
             None
         }
     };
-    seen.taken_on = taken_on.map(|at| Natural::from(at.0));
+    seen.taken_on_at = taken_on.map(|at| Natural::from(at.0));
     Ok(seen)
 }
 

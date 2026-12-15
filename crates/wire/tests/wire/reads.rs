@@ -362,7 +362,7 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// list, an answer `nothing` that sees something, a read or a signal that does not say what it is made as, a read
 /// made as the plane, a signal made as the owner, a door with no URL or a wait
 /// given as a JSON number, a card whose `repeat_safe` is a text, a message with no author or with
-/// its time given as a JSON number, and a task whose `joined` is a text. What varies
+/// its time given as a JSON number, and a task whose `joined_messages` is a text. What varies
 /// is the shape.
 ///
 /// Expected behavior:

@@ -69,7 +69,7 @@ class WaitedWithAnswer(Waited):
     """What a wait answers, as the wire gives it, and beside it what the answer says."""
 
     answer: NotRequired[MessageSeen]
-    """The message that answered the one task the wait saw, its `text` what the answer says; left out where that task ended otherwise, as its `ending` and `detail` say, or has not ended."""
+    """The message that answered the one task the wait saw, its `text` what the answer says; left out where that task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `Client.read_message` of the task's `answer` then raises."""
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -390,14 +390,19 @@ class Client:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
         `not_ended` or `nothing`, with what the waiter sees; and, where it sees one task and an
-        answer ended it, `answer`, that message, by a second read. Where that read raises, the wait
-        is safe to make again: what has ended is answered at once."""
+        answer ended it, `answer`, that message, by a second read. Where that read comes to no
+        answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
+        ended is answered at once. Where it fails for good, refused or of no shape, the ending is
+        answered without `answer`, and `read_message` of the task's `answer` raises why."""
         route = "waits" if seconds is None else f"waits?seconds={seconds}"
         hold = WAIT if seconds is None else seconds
         waited: WaitedWithAnswer = self._call(route, {"as": made_as(as_), "of": of}, hold=hold)
         answers = [seen["task"].get("answer") for seen in waited["seen"] if "task" in seen]
         if len(answers) == 1 and answers[0] is not None:
-            said = self.read_message(as_, answers[0])
+            try:
+                said = self.read_message(as_, answers[0])
+            except (Refused, Unauthenticated, NotTheShape):
+                return waited
             if "message" in said:
                 waited["answer"] = said["message"]
         return waited

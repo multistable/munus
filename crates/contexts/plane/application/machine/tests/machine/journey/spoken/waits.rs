@@ -41,7 +41,7 @@ fn line(polled: Poll<Result<wire::Waited, Failed>>) -> Option<Result<String, Fai
 }
 
 /// What a wait on `task-1` is answered once bo answered it, at 0, with `message-2`.
-const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened":"0","ended":"0","deadline":"1209600"}}]}"#;
+const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600"}}]}"#;
 
 /// Ana's wait on `message-1`, as `agent/ana`, as the wire writes it.
 const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"message-1"}}"#;
@@ -136,7 +136,7 @@ fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     assert_eq!(
         at_its_deadline,
         (
-            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","deadline":"1209600"}}]}"#.to_owned())),
+            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}]}"#.to_owned())),
             Told::NotEnded(vec![task_1(Position::Waiting, None)])
         )
     );
