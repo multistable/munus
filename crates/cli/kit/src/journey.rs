@@ -5,6 +5,7 @@
 
 mod all_aside;
 mod aside;
+mod asked_back;
 mod count_again;
 mod echo;
 mod expiry;
@@ -89,6 +90,7 @@ pub const JOURNEYS: &[Journey] = &[
     retry::AFTER_A_RESTART,
     echo::JOURNEY,
     question::JOURNEY,
+    asked_back::JOURNEY,
     tell::JOURNEY,
     taken::JOURNEY,
     takeover::JOURNEY,

@@ -8,13 +8,14 @@
 //! `"owner"`, as a client of the wire reads them. It never reads around the server. A host test of
 //! the owner's reads reads a task, and waits for no time, made as the owner too.
 
-use kit::{Address, Agent, Answer, Ending, Task};
+use kit::{Address, Agent, Answer, Ending, Remark, Remarks, Task};
 use serde_json::{Value, json};
 use wire::{Open, Seen, Waited};
 
 use super::calls::{failed, then, unopened};
 use super::{Http, OWNER, SPACE, at, text};
 use crate::journeys::driver::paired::heard::{ending, said};
+use crate::journeys::driver::paired::said::{remarked, remarks};
 
 impl Http {
     /// Each ending of `task` served at `agent`'s address, read from its head, then the task.
@@ -39,6 +40,50 @@ impl Http {
                 })
             },
         )
+    }
+
+    /// Says `remark` on `task` as `from` to `to`, a send about the task.
+    pub(super) fn say_over(
+        &mut self,
+        from: &Agent,
+        task: &Task,
+        to: &Agent,
+        remark: &Remark,
+    ) -> Answer<()> {
+        let Some(served) = &self.served else {
+            return unopened();
+        };
+        let line = remarked(from, task, to, remark, served.now);
+        self.unit(&from.0, &line)
+    }
+
+    /// What `agent` reads of what was said on `task` since it was sent: the task, then each message
+    /// that it names as joined.
+    pub(super) fn remarks_over(&self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        then(self.seen_as(agent, &json!({"task": task.0})), |seen| {
+            let Seen::Task(task) = &seen else {
+                return Answer::Failed(format!("a task read as {seen:?}"));
+            };
+            let mut texts = Vec::new();
+            for message in &task.joined_messages {
+                let read = then(self.seen_as(agent, &json!({"message": message})), |seen| {
+                    said(&seen).map_or_else(
+                        || Answer::Failed(format!("a remark read as {seen:?}")),
+                        Answer::Done,
+                    )
+                });
+                match read {
+                    Answer::Done(text) => texts.push(text),
+                    other @ (Answer::Refused(_)
+                    | Answer::Unsure
+                    | Answer::Failed(_)
+                    | Answer::NotBuilt(_)) => {
+                        return then(other, |_| Answer::Failed("no remark".to_owned()));
+                    }
+                }
+            }
+            Answer::Done(remarks(task, texts))
+        })
     }
 
     /// What the answer that ended `task` says, read as `sender`: the task, then the message that it

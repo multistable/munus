@@ -20,6 +20,8 @@ pub enum Flaw {
     ExpiresEarly,
     /// It takes a retry under an id for a new act.
     RetriesAsNew,
+    /// It keeps a recipient's question as any remark, and the task waits for no reply.
+    TakesNoQuestion,
     /// It answers an id sent again with other content as a retry.
     NoIdConflict,
     /// It names another line where the limit for a pair refuses.

@@ -119,7 +119,7 @@ impl InProcess {
 }
 
 /// The reader that `agent` is at its own seat.
-fn reader(agent: &Agent) -> Reader {
+pub(super) fn reader(agent: &Agent) -> Reader {
     Reader {
         credential: Credential(agent.0.clone()),
         seat: seat(&agent.0),

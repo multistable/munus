@@ -19,6 +19,7 @@ pub(super) mod http;
 mod owner;
 pub(super) mod paired;
 mod released;
+mod said;
 mod showing;
 mod space;
 pub(super) mod unread;
@@ -40,7 +41,8 @@ use kernel::shape::seats::Seat;
 use kernel::shape::task::{self, By};
 use kernel::shape::turn::Item;
 use kit::{
-    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Remark, Remarks, Said,
+    Sent, Shown, Task,
 };
 use machine::{Admission, Failed, Machine, Pass, Setting};
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
@@ -269,6 +271,14 @@ impl Driver for InProcess {
             Ok(Admission::Chartered { role }) => chartered(&role),
             Err(answer) => answer,
         }
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_on(from, task, to, remark)
+    }
+
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_on(agent, task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {

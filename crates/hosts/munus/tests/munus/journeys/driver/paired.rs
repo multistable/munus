@@ -15,6 +15,7 @@
 
 mod each;
 pub(super) mod heard;
+pub mod said;
 
 pub use each::each_beside;
 
@@ -31,7 +32,10 @@ use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kit::journey::{Journey, Under};
 use kit::scoreboard::{self, Tier};
-use kit::{Address, Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
+use kit::{
+    Address, Agent, Answer, Driver, Ending, Fault, Refusal, Remark, Remarks, Said, Sent, Shown,
+    Task,
+};
 use machine::Acted;
 use serde_json::{Value, json};
 use store::{Feed, Followers};
@@ -304,6 +308,14 @@ impl Driver for Paired {
             Answer::Failed(what) => Answer::Failed(what),
             Answer::NotBuilt(what) => Answer::NotBuilt(what),
         }
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_both(from, task, to, remark)
+    }
+
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_both(agent, task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
