@@ -7,6 +7,7 @@
 
 mod acts;
 mod attends;
+mod cards;
 mod file;
 mod guards;
 mod pulls;
@@ -26,8 +27,9 @@ use munus_cli::session::{Change, Kept, Reach, STATE_DIR, Session, Sessions, Stop
 use munus_cli::{Call, Plane, SystemRandom, Tree, Unanswered, World, tree_in};
 use serde_json::Value;
 use wire::{
-    Act, ActName, CursorKept, FactKind, HeadSeen, MadeAs, MessageSeen, Natural, Position, PullKept,
-    Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Waited,
+    Act, ActName, CardKept, CursorKept, FactKind, HeadSeen, MadeAs, MessageSeen, Natural, Position,
+    PullKept, Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing,
+    Waited,
 };
 
 /// The token kept in a test world's data directory, which no line may ever carry.
@@ -40,6 +42,9 @@ pub const HOLD: &str =
 
 /// What a test world's plane answers a read of a message: an answer that says `4`.
 const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"}}"#;
+
+/// What a test world's plane answers a read of an address's card.
+pub const CARD: &str = r#"{"card":{"name":"Sums","summary":"Answers sums."}}"#;
 
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
@@ -108,7 +113,8 @@ pub struct Answering {
     again: Mutex<Vec<String>>,
     /// The ids of the acts whose answer it lost, and the signals it lost once.
     lost: Mutex<Vec<String>>,
-    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull` or `cursor`.
+    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull`, `cursor`, or a card
+    /// as the wire writes it.
     order: Mutex<Vec<String>>,
     /// The place's directory.
     root: Root,
@@ -131,8 +137,8 @@ impl Answering {
             .clone()
     }
 
-    /// Returns each call it was given, in order: `act <word>`, `again <word>`, `pull` or
-    /// `cursor`.
+    /// Returns each call it was given, in order: `act <word>`, `again <word>`, `pull`, `cursor`,
+    /// or a card as the wire writes it.
     pub fn order(&self) -> Vec<String> {
         self.order
             .lock()
@@ -242,6 +248,7 @@ impl Plane for Shared {
         }
         self.0.heard(match signal {
             Signal::Pull(_) => "pull".to_owned(),
+            Signal::Card(_) => line.clone(),
             Signal::Cursor(_) | Signal::Unknown(..) | _ => "cursor".to_owned(),
         });
         self.0
@@ -254,6 +261,7 @@ impl Plane for Shared {
                         })
                         .collect(),
                 )),
+                Signal::Card(card) => Signalled::Card(CardKept::new(card.registration.clone())),
                 Signal::Cursor(_) | Signal::Unknown(..) | _ => {
                     Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
                 }
@@ -267,6 +275,8 @@ impl Plane for Shared {
                 Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
                 Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
                 Thing::Hold(_) => serde_json::from_str(HOLD)
+                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
+                Thing::Card(_) => serde_json::from_str(CARD)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Message(_) => serde_json::from_str(SAID)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
@@ -292,8 +302,9 @@ pub struct Place {
 
 impl Place {
     /// Returns a new place named `name` and a random suffix, apart from every other test's: its
-    /// data directory holds [`TOKEN`] with the mode `0600`, and its state directory the sessions
-    /// of `ana` and `bo`.
+    /// data directory holds [`TOKEN`] with the mode `0600`, its state directory the sessions of
+    /// `ana` and `bo`, and beside them are three cards: one its plane keeps, one whose answer it
+    /// loses and one it is unreached for.
     pub fn new(name: &str) -> Result<Self, Failed> {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "munus-sessions-{name}-{}",
@@ -301,6 +312,14 @@ impl Place {
         ));
         std::fs::create_dir_all(root.join("data"))?;
         std::fs::write(root.join("data/token"), TOKEN)?;
+        for (file, name) in [
+            ("card", "Sums"),
+            ("card-lost", "lost"),
+            ("card-gone", "gone"),
+        ] {
+            let card = serde_json::json!({ "name": name, "summary": "Answers sums." });
+            std::fs::write(root.join(format!("{file}.json")), card.to_string())?;
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;

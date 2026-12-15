@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The leaf `card`, which says what a session's address is for from a file that holds the whole
+//! card, and the read of an address's card.
+
+use munus_cli::SystemRandom;
+use munus_cli::session::Sessions;
+use serde_json::{Value, json};
+
+use super::{CARD, Failed, KEY, Place, answered};
+
+/// Returns what `munus card <file>` answers in `place`, whose directory holds `text` at `file`.
+fn said(place: &Place, file: &str, text: &str) -> Result<Value, Failed> {
+    std::fs::write(place.root().join(file), text)?;
+    answered(&place.tree(&[])?, &["card", file])
+}
+
+/// A session says the card its file holds, as its own registration, and the plane is sent the file's
+/// every field and nothing else.
+///
+/// Scenario: the session `ana`, whose hold is `hold-0`, and a file beside it that holds a card with
+/// a name, a skill, the media types it gives, and the truths of how its runtime is reached, one of
+/// them `false` written out; `munus card` is run on it twice.
+///
+/// Expected behavior:
+/// - each run answers that the card of `hold-0` was kept;
+/// - the plane is sent the same card twice, naming `hold-0`, its `false` left out as the wire writes
+///   it.
+#[test]
+fn a_session_says_the_card_its_file_holds() -> Result<(), Failed> {
+    let place = Place::new("card")?;
+    let file = r#"{"name":"Sums","wakeable":true,"repeat_safe":false,
+        "skills":[{"id":"sums","summary":"Adds.","examples":["2+2?"]}],"gives":["text/plain"]}"#;
+
+    let first = said(&place, "mine.json", file)?;
+    let again = said(&place, "mine.json", file)?;
+
+    assert_eq!(
+        (&first["ok"], &first["result"]),
+        (
+            &json!(true),
+            &json!({ "card": { "registration": "hold-0" } })
+        )
+    );
+    assert_eq!(again, first);
+    let sent = r#"{"card":{"registration":"hold-0","wakeable":true,"name":"Sums","skills":[{"id":"sums","summary":"Adds.","examples":["2+2?"]}],"gives":["text/plain"]}}"#;
+    assert_eq!(place.plane.order(), [sent, sent]);
+    Ok(())
+}
+
+/// A file that holds no card is refused, saying what it should hold, and nothing is sent.
+///
+/// Scenario: `munus card` run on a file that is not there; one that is no JSON; one that holds a
+/// list; a card that misspells `summary`; one whose skill has a field no skill has; one that names a
+/// registration; one whose name is `null`; one whose skill does not say what it is; and one of more
+/// bytes than a call's body.
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, naming `<file>` and the file as the line gave it;
+/// - what was expected names the field misspelt, the skill's, `registration`, and the wire's own
+///   words for the two the wire refuses;
+/// - the plane is sent nothing.
+#[test]
+fn a_file_that_holds_no_card_is_refused_saying_what_is_wrong() -> Result<(), Failed> {
+    let place = Place::new("card-refused")?;
+    let long = format!(r#"{{"summary":"{}"}}"#, "a".repeat(wire::BODY_BOUND));
+    let files = [
+        ("no JSON", "a JSON object: "),
+        ("[]", "a JSON object: "),
+        (r#"{"sumary":"Adds."}"#, "`summary`, `version`"),
+        (r#"{"sumary":"Adds."}"#, "`sumary` is none"),
+        (
+            r#"{"skills":[{"id":"sums","summary":"Adds.","price":1}]}"#,
+            "a skill whose every field is one of `id`, `summary`, `name`, `tags`, `examples`, and `price` is none",
+        ),
+        (r#"{"registration":"hold-9"}"#, "no `registration`"),
+        (r#"{"name":null}"#, "expected a text, not `null`"),
+        (r#"{"skills":[{"id":"sums"}]}"#, "missing field `summary`"),
+        (&long, "at most 1048576 bytes"),
+    ];
+
+    let missing = answered(&place.tree(&[])?, &["card", "nowhere.json"])?;
+    let refused = files
+        .iter()
+        .map(|(text, _)| said(&place, "mine.json", text))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let of = |answer: &Value| -> (Value, Value, Value) {
+        let error = &answer["error"];
+        (
+            error["reason"].clone(),
+            error["details"]["option"].clone(),
+            error["details"]["value"].clone(),
+        )
+    };
+    let due = |file: &str| (json!("invalid_value"), json!("<file>"), json!(file));
+    assert_eq!(of(&missing), due("nowhere.json"));
+    for (answer, (_, wanted)) in refused.iter().zip(&files) {
+        assert_eq!(of(answer), due("mine.json"));
+        let expected = answer["error"]["details"]["expected"].as_str();
+        assert!(
+            expected.is_some_and(|expected| expected.contains(wanted)),
+            "no `{wanted}` in {expected:?}"
+        );
+    }
+    assert_eq!(place.plane.order(), Vec::<String>::new());
+    Ok(())
+}
+
+/// A session with no hold, a start that never landed, says no card; and the card of an address is
+/// read by its seat.
+///
+/// Scenario: the session `ana` kept with no hold, and `munus card card.json`; then, in a place whose
+/// session stands, `munus read card agent/bo` and `munus read card` with no address.
+///
+/// Expected behavior:
+/// - the first is refused `no_session`, and nothing is sent;
+/// - the read answers the card as the plane gave it, and the read of no address is refused
+///   `invalid_usage`.
+#[test]
+fn a_card_needs_a_hold_to_say_it_and_an_address_to_read_it() -> Result<(), Failed> {
+    let unheld = Place::new("card-unheld")?;
+    let mut session = unheld.session(KEY);
+    session.hold = None;
+    Sessions::at(&unheld.state())?.write(&session, &SystemRandom)?;
+    let place = Place::new("card-read")?;
+
+    let unsaid = answered(&unheld.tree(&[])?, &["card", "card.json"])?;
+    let read = answered(&place.tree(&[])?, &["read", "card", "agent/bo"])?;
+    let no_address = answered(&place.tree(&[])?, &["read", "card"])?;
+
+    assert_eq!(unsaid["error"]["reason"], "no_session");
+    assert_eq!(unheld.plane.order(), Vec::<String>::new());
+    let card: Value = serde_json::from_str(CARD)?;
+    assert_eq!(read["result"], card);
+    assert_eq!(read["args"], json!({ "thing": "card", "id": "agent/bo" }));
+    assert_eq!(no_address["error"]["reason"], "invalid_usage");
+    Ok(())
+}

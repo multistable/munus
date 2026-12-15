@@ -68,6 +68,23 @@ A role that a first start declared admits its declarer without naming it, and a 
 
 The registration of `review/cases` covers every seat under it, `review/cases/case-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key cases --role review --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
 
+## Say what a session is for
+
+A session says what its address is for on its card, from a JSON file:
+
+```sh
+munus card <file>
+munus read card <role>/<key>
+```
+
+```json
+{"name": "Sums", "summary": "Answers sums.", "skills": [{"id": "sums", "summary": "Adds and multiplies whole numbers."}]}
+```
+
+The file holds the whole card, and stands in place of the card before it: `name`, `summary`, `version`, `skills`, each an `id` and a `summary`, with a `name`, `tags` and `examples` where they help, the media types it `accepts` and `gives`, and how its runtime is reached, which [a door](doors.md) reads. Each is left out where it is not said, and a field no card has is refused, naming it. munus keeps the words and reads none of them.
+
+Any session may read the card of any address before it writes to it. An address that nobody serves, or whose runtime gave no card, reads as `nothing`.
+
 ## Ask another session, and read its answer
 
 Two commands ask and read the answer, each run in the asker's session, here `alice`'s, with `bob` another session of the role `agent`:
