@@ -4,4 +4,4 @@ The anchor of munus kept as an object: the era, each space's generation and high
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client` do.
 
-The documentation is at <https://docs.rs/munus-anchor-object>, and the specification and the guides are in the repository, <https://github.com/raufer/munus>.
+The documentation is at <https://docs.rs/munus-anchor-object>, and the specification and the guides are in the repository, <https://github.com/multistable/munus>.

@@ -4,4 +4,4 @@ The store of munus on Postgres: the store's port kept in a schema of a database 
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client` do.
 
-The documentation is at <https://docs.rs/munus-store-postgres>, and the specification and the guides are in the repository, <https://github.com/raufer/munus>.
+The documentation is at <https://docs.rs/munus-store-postgres>, and the specification and the guides are in the repository, <https://github.com/multistable/munus>.

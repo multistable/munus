@@ -4,4 +4,4 @@ The program `munus`, whose command is `munus`. From a clone of the repository, `
 
 It is a program and offers no library: of munus's crates, only `munus-wire` and `munus-client` promise a stable interface.
 
-The specification and the guides are in the repository, <https://github.com/raufer/munus>.
+The specification and the guides are in the repository, <https://github.com/multistable/munus>.

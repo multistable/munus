@@ -30,7 +30,7 @@ fn every_start_of_gh_carries_the_manifest_s_repository_and_a_gh_repo_of_the_call
     assert_eq!(run.exit, Exit::Clean);
     assert!(fake.ran(key::MERGE));
     assert!(told.len() >= 9, "{told:?}");
-    assert_eq!(told, vec![Some("raufer/munus".to_owned()); told.len()]);
+    assert_eq!(told, vec![Some("multistable/munus".to_owned()); told.len()]);
 }
 
 /// A root manifest that names no repository is the tool's failure, and `gh` is never started.
