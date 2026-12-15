@@ -31,3 +31,9 @@
 {"spelling":4,"card":{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"WhenAsked"}}
 {"spelling":4,"card":{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"OnArrival"}}
 {"spelling":4,"card":{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"OnArrival"}}
+{"spelling":4,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"Not"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":4,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"Not"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":4,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"WhenAsked"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":4,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"WhenAsked"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":4,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"OnArrival"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":4,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"OnArrival"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
