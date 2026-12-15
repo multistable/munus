@@ -16,17 +16,17 @@
 //! read, and so does a wait on a set. A wait on a message is answered each task it opened that
 //! the waiter sees (§4.7).
 
+mod task;
+
 use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
 use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
-use kernel::shape::task::{By, Canceled, Ending as Ended, Reason, Task};
 use kernel::shape::turn::{Item as Word, Served as Given};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    Detail, Ending, HeadSeen, HoldSeen, Item, MadeAs, Natural, Open, Position, SeatSeen, Seen,
-    Served, TaskSeen, Text, Thing, Waited,
+    HeadSeen, HoldSeen, Item, MadeAs, Natural, SeatSeen, Seen, Served, Text, Thing, Waited,
 };
 
 use super::forms;
@@ -278,7 +278,7 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
             unattended,
             showings: _,
         } => {
-            let mut seen = task_seen(task, *position);
+            let mut seen = task::task_seen(task, *position);
             seen.unattended = *unattended;
             Seen::Task(seen)
         }
@@ -335,40 +335,6 @@ fn held(hold: &kernel::shape::seats::Hold) -> Result<HoldSeen, Failed> {
     let seen = HoldSeen::new(seat, Natural::from(generation.0));
     let seen = if prefix { seen.under() } else { seen };
     Ok(if live { seen } else { seen.ended() })
-}
-
-/// Returns what is seen of `task` at `position`, and how it ended where it has, not unattended.
-fn task_seen(task: &Task, position: Stands) -> TaskSeen {
-    let mut seen = TaskSeen::new(match position {
-        Stands::Gated => Position::Gated,
-        Stands::Waiting => Position::Waiting,
-        Stands::Taken => Position::Taken,
-        Stands::Working => Position::Working,
-        Stands::InputRequired => Position::InputRequired,
-        Stands::SetAside => Position::SetAside,
-        Stands::Closed => Position::Closed,
-    });
-    if let Task::Closed(closed) = task {
-        let (ending, detail) = ended(closed.ending);
-        seen.ending = Some(Open::Known(ending));
-        seen.detail = detail.map(Open::Known);
-    }
-    seen
-}
-
-/// Returns how a task ended, and its detail where it has one, in the wire's words (§4.5).
-const fn ended(ending: Ended) -> (Ending, Option<Detail>) {
-    match ending {
-        Ended::Completed(By::Answer) => (Ending::Completed, Some(Detail::Answer)),
-        Ended::Completed(By::Report) => (Ending::Completed, Some(Detail::Report)),
-        Ended::Completed(By::Attention) => (Ending::Completed, Some(Detail::Attention)),
-        Ended::Refused(Reason::Declined) => (Ending::Refused, Some(Detail::Declined)),
-        Ended::Refused(Reason::Failed) => (Ending::Refused, Some(Detail::Failed)),
-        Ended::Refused(Reason::Gone) => (Ending::Refused, Some(Detail::Gone)),
-        Ended::Canceled(Canceled::Party) => (Ending::Canceled, None),
-        Ended::Canceled(Canceled::Close) => (Ending::Canceled, Some(Detail::AtTheClose)),
-        Ended::Expired => (Ending::Expired, None),
-    }
 }
 
 /// Returns one thing served to a head in the wire's words.
