@@ -5,6 +5,8 @@
 
 use std::time::Duration;
 
+use crate::listen;
+
 /// The bounds a server holds every caller to.
 ///
 /// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API
@@ -90,6 +92,19 @@ impl Bounds {
         ready_time: Duration::from_secs(1),
         drain_time: Duration::from_secs(10),
     };
+
+    /// Returns those of them that the listener holds its callers to; the rest are the routes'.
+    pub(crate) const fn listening(&self) -> listen::Bounds {
+        listen::Bounds {
+            body: self.body,
+            head: self.head,
+            headers: self.headers,
+            head_time: self.head_time,
+            body_time: self.body_time,
+            connections: self.connections,
+            drain_time: self.drain_time,
+        }
+    }
 }
 
 /// The most characters of a caller's own text, a path, a method or a space, that a refusal echoes;

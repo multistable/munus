@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server as one value, [`Server`], made of what its host gives it, and its run: it accepts
-//! each connection on its listener while it holds fewer than its bound, serves each on a task of
-//! its own with hyper's HTTP/1.1, one call to a connection, until its [`Stop`]. Stopped now, it
-//! accepts no more and drops every connection it holds, a call in the middle among them. Stopped
-//! to drain, its readiness fails first, while it serves on for the time the stop gives, so that
-//! whoever sends it calls stops; then it accepts no more, lets every wait go, lets each other call
-//! in flight end within the bound on a drain's time, and drops what is left.
+//! The server as one value, [`Server`], made of what its host gives it, and its run: its listener
+//! accepts each call within the bounds and the calls are answered until its [`Stop`]
+//! (`listen::run`). Stopped to drain, its readiness fails first, while it serves on for the time the
+//! stop gives; then it lets every wait go, and each other call in flight end.
 
 use std::fmt;
 use std::future::Future;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::pin::pin;
 use std::sync::Arc;
-use std::time::Duration;
 
-use hyper::server::conn::http1;
-use hyper::service::service_fn;
-use hyper_util::rt::{TokioIo, TokioTimer};
 use machine::{Failed, Identity, Speak};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
-
-use crate::clock::Clock;
-use tokio::task::JoinSet;
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 
 use crate::answer::Mode;
 use crate::bounds::Bounds;
-use crate::call::{Phase, Serving, answered};
-use crate::race::{Raced, raced};
-
-/// How long the server waits after its listener fails to accept a connection, as when the
-/// process has no file left to open, before it tries again.
-const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
+use crate::call::Serving;
+use crate::clock::Clock;
+use crate::listen::{self, Phases, Stop};
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
 /// machine it asks, the identity seam's adapter it lets a call in by, the mode every answer states
@@ -58,28 +44,6 @@ pub struct Server<M> {
     listener: TcpListener,
     /// What every connection shares.
     serving: Serving<M>,
-}
-
-/// How a server stops.
-///
-/// # Examples
-///
-/// ```
-/// use std::time::Duration;
-///
-/// use munus_api_http::Stop;
-///
-/// assert_ne!(Stop::Now, Stop::Draining(Duration::from_secs(5)));
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stop {
-    /// At once: it accepts no more, and drops every connection it holds, a call in the middle
-    /// among them.
-    Now,
-    /// After a drain: its readiness fails at once, while it serves on for this long, so that
-    /// whoever sends it calls stops; then it accepts no more, lets every wait go, unanswered, and
-    /// lets each other call in flight end within [`Bounds::drain_time`], dropping what is left.
-    Draining(Duration),
 }
 
 /// Why a server did not run.
@@ -132,7 +96,7 @@ impl<M: Speak + 'static> Server<M> {
                 bounds: Bounds::STANDARD,
                 waits: Semaphore::new(Bounds::STANDARD.waits),
                 told: None,
-                phase: watch::Sender::new(Phase::Serving),
+                phases: Phases::new(),
             },
         }
     }
@@ -156,7 +120,8 @@ impl<M: Speak + 'static> Server<M> {
     }
 
     /// Runs the server until `stop` is ready, then stops as it says ([`Stop`]), before it
-    /// returns.
+    /// returns. Stopped to drain, its readiness fails at once, while it serves on; then it lets
+    /// every wait go, unanswered, and each other call in flight end within [`Bounds::drain_time`].
     ///
     /// # Errors
     ///
@@ -167,70 +132,9 @@ impl<M: Speak + 'static> Server<M> {
             self.serving.mode,
             self.listener.local_addr().map_err(Unserved::Unaddressed)?,
         )?;
-        let serving = Arc::new(self.serving);
-        let mut accepting = Accepting {
-            listener: self.listener,
-            slots: Arc::new(Semaphore::new(serving.bounds.connections)),
-            connections: JoinSet::new(),
-        };
-        if let Stop::Draining(serving_on) = accepting.until(&serving, stop).await {
-            serving.phase.send_replace(Phase::Draining);
-            accepting
-                .until(&serving, tokio::time::sleep(serving_on))
-                .await;
-            serving.phase.send_replace(Phase::Closing);
-            let Accepting {
-                listener,
-                mut connections,
-                ..
-            } = accepting;
-            drop(listener);
-            let ended = async { while connections.join_next().await.is_some() {} };
-            drop(tokio::time::timeout(serving.bounds.drain_time, ended).await);
-            connections.shutdown().await;
-            return Ok(());
-        }
-        accepting.connections.shutdown().await;
+        let (bounds, phases) = (self.serving.bounds.listening(), self.serving.phases.clone());
+        listen::run(self.listener, Arc::new(self.serving), bounds, phases, stop).await;
         Ok(())
-    }
-}
-
-/// What a running server accepts connections with: its listener, its connections' slots, and the
-/// connections it serves.
-struct Accepting {
-    /// The listener.
-    listener: TcpListener,
-    /// The slots, one taken for each connection held.
-    slots: Arc<Semaphore>,
-    /// The connections served, each on a task of its own.
-    connections: JoinSet<()>,
-}
-
-impl Accepting {
-    /// Accepts each connection while it holds fewer than its bound, serving each with `serving`,
-    /// until `stop` is ready; returns what `stop` gives.
-    async fn until<M: Speak + 'static, T>(
-        &mut self,
-        serving: &Arc<Serving<M>>,
-        stop: impl Future<Output = T>,
-    ) -> T {
-        let mut stop = pin!(stop);
-        loop {
-            let acquired = Arc::clone(&self.slots).acquire_owned();
-            let slot = match raced(stop.as_mut(), acquired).await {
-                Raced::Stopped(stopped) => return stopped,
-                Raced::Done(Ok(slot)) => slot,
-                Raced::Done(Err(_)) => return stop.await,
-            };
-            match raced(stop.as_mut(), self.listener.accept()).await {
-                Raced::Stopped(stopped) => return stopped,
-                Raced::Done(Ok((stream, _))) => {
-                    (self.connections).spawn(connection(Arc::clone(serving), stream, slot));
-                }
-                Raced::Done(Err(_)) => tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await,
-            }
-            while self.connections.try_join_next().is_some() {}
-        }
     }
 }
 
@@ -247,30 +151,6 @@ fn served_at(mode: Mode, at: SocketAddr) -> Result<(), Unserved> {
     } else {
         Err(Unserved::NotLoopback(at))
     }
-}
-
-/// Serves one connection, `stream`, with hyper's HTTP/1.1 within the bounds of `serving`, holding
-/// `slot` until it closes: one call, then the connection closes. A head that does not come whole
-/// in its time, a caller that leaves and a body cut off each close it with no answer.
-async fn connection<M: Speak + 'static>(
-    serving: Arc<Serving<M>>,
-    stream: TcpStream,
-    slot: OwnedSemaphorePermit,
-) {
-    let bounds = serving.bounds;
-    let service = service_fn(move |request| answered(Arc::clone(&serving), request));
-    let mut builder = http1::Builder::new();
-    builder
-        .timer(TokioTimer::new())
-        .header_read_timeout(bounds.head_time)
-        .max_buf_size(bounds.head)
-        .max_headers(bounds.headers)
-        .keep_alive(false)
-        .auto_date_header(false);
-    let _closed = builder
-        .serve_connection(TokioIo::new(stream), service)
-        .await;
-    drop(slot);
 }
 
 #[cfg(test)]

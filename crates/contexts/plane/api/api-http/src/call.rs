@@ -6,7 +6,7 @@
 //! The host comes first, for every call of a development server. Health answers without a token;
 //! every other call is let in by the identity seam, so that a call it refuses learns nothing more,
 //! whatever its path. A call answered before
-//! its body is read, health or a refusal, has its body read off first (`body::read_off`).
+//! its body is read, health or a refusal, has its body read off first (`listen::read_off`).
 //!
 //! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
@@ -22,15 +22,14 @@ use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::Semaphore;
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
-use crate::body::{self, Cut};
 use crate::bounds::Bounds;
 use crate::caller;
 use crate::clock::{Clock, FURTHEST, HeldClock};
-use crate::race::{Raced, raced};
+use crate::listen::{self, Answers, Came, Cut, Phase, Phases, Raced, raced};
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
 use crate::wait;
@@ -54,19 +53,7 @@ pub(crate) struct Serving<M> {
     /// What the host is told of each call the machine took to no answer, where it gave one.
     pub(crate) told: Option<Told>,
     /// Where the server is in its run, which readiness and the waits read.
-    pub(crate) phase: watch::Sender<Phase>,
-}
-
-/// Where a server is in its run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Phase {
-    /// It serves, and is ready where the machine reads its anchor and its store.
-    Serving,
-    /// It was stopped to drain: it serves on, and is not ready, so that whoever sends it calls
-    /// stops.
-    Draining,
-    /// It accepts no more: it lets every wait go, and the other calls in flight end.
-    Closing,
+    pub(crate) phases: Phases,
 }
 
 /// What a host is told of a call the machine took to no answer.
@@ -91,28 +78,26 @@ enum Admitted {
     },
 }
 
-impl<M: Speak> Serving<M> {
-    /// Returns the answer to `request`.
-    ///
-    /// # Errors
-    ///
-    /// [`Cut`] where its body does not come whole within its time, or its caller leaves: its
-    /// connection is then closed with no answer.
-    pub(crate) async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
+impl<M: Speak + 'static> Answers for Serving<M> {
+    type Body = String;
+
+    /// Returns the answer to `request`; [`Cut`] where its body does not come whole within its time,
+    /// its caller leaves, or it is a wait that the server's close let go.
+    async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
         let answered = match self.admitted(&head).await {
             Ok(Admitted::Live) => {
-                body::read_off(&head, body, &self.bounds).await?;
+                self.read_off(&head, body).await?;
                 return Ok(answer::healthy(self.mode));
             }
             Ok(Admitted::Ready) => {
-                body::read_off(&head, body, &self.bounds).await?;
+                self.read_off(&head, body).await?;
                 if self.ready().await {
                     return Ok(answer::healthy(self.mode));
                 }
                 Err(Refused::Unavailable)
             }
-            Ok(Admitted::Clock(clock)) => match body::whole(&head, body, &self.bounds).await? {
+            Ok(Admitted::Clock(clock)) => match self.whole(&head, body).await? {
                 Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time).await,
                 Err(refused) => Err(refused),
             },
@@ -120,7 +105,7 @@ impl<M: Speak> Serving<M> {
                 call,
                 principal,
                 asserted,
-            }) => match body::whole(&head, body, &self.bounds).await? {
+            }) => match self.whole(&head, body).await? {
                 Ok(bytes) => {
                     let called = Called {
                         call,
@@ -130,7 +115,7 @@ impl<M: Speak> Serving<M> {
                     };
                     if call == Call::Wait {
                         // A wait is let go, unanswered, once the server closes.
-                        match raced(pin!(self.closing()), self.called(called, &bytes)).await {
+                        match raced(pin!(self.phases.closed()), self.called(called, &bytes)).await {
                             Raced::Done(waited) => waited,
                             Raced::Stopped(()) => return Err(Cut),
                         }
@@ -141,7 +126,7 @@ impl<M: Speak> Serving<M> {
                 Err(refused) => Err(refused),
             },
             Err(refused) => {
-                body::read_off(&head, body, &self.bounds).await?;
+                self.read_off(&head, body).await?;
                 Err(refused)
             }
         };
@@ -149,6 +134,23 @@ impl<M: Speak> Serving<M> {
             Ok(shape) => answer::shaped(self.mode, shape),
             Err(refused) => answer::refused(self.mode, refused),
         })
+    }
+}
+
+impl<M: Speak> Serving<M> {
+    /// Returns the bytes of the body `body` of the call whose head is `head`, or its refusal
+    /// `too_large`, once it is read off.
+    async fn whole(&self, head: &Parts, body: Incoming) -> Result<Result<Vec<u8>, Refused>, Cut> {
+        let came = listen::whole(head, body, &self.bounds.listening()).await?;
+        Ok(match came {
+            Came::Whole(bytes) => Ok(bytes),
+            Came::Over => Err(Refused::TooLarge(self.bounds.body)),
+        })
+    }
+
+    /// Reads off the body `body` of the call whose head is `head`, answered before it was read.
+    async fn read_off(&self, head: &Parts, body: Incoming) -> Result<(), Cut> {
+        listen::read_off(head, body, &self.bounds.listening()).await
     }
 
     /// Takes the head `head`: its host in development, health, what it presents to the identity
@@ -214,17 +216,11 @@ impl<M: Speak> Serving<M> {
     /// Returns whether the server is ready: it was not stopped, and the machine read its anchor
     /// and its store within the bound on readiness's time.
     async fn ready(&self) -> bool {
-        if *self.phase.borrow() != Phase::Serving {
+        if self.phases.now() != Phase::Serving {
             return false;
         }
         let read = tokio::time::timeout(self.bounds.ready_time, self.machine.ready()).await;
         matches!(read, Ok(Ok(())))
-    }
-
-    /// Returns once the server closes: it accepts no more.
-    async fn closing(&self) {
-        let mut phase = self.phase.subscribe();
-        drop(phase.wait_for(|phase| *phase == Phase::Closing).await);
     }
 
     /// Returns what the machine answers `called`, whose body is `bytes`, written as the wire writes
@@ -340,16 +336,4 @@ fn shaped<T>(read: serde_json::Result<T>) -> Result<T, Refused> {
 /// A fault, where it could not be written.
 fn written(wrote: serde_json::Result<String>) -> Result<String, Refused> {
     wrote.map_err(|_| Refused::Fault)
-}
-
-/// Returns the answer to `request` that `serving` gives, for hyper.
-///
-/// # Errors
-///
-/// As [`Serving::answer`].
-pub(crate) async fn answered<M: Speak>(
-    serving: Arc<Serving<M>>,
-    request: Request<Incoming>,
-) -> Result<Response<String>, Cut> {
-    serving.answer(request).await
 }

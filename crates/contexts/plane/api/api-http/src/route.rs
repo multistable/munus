@@ -7,6 +7,8 @@
 
 use hyper::Method;
 
+pub(crate) use crate::listen::decoded;
+
 /// A call on a space, by the route it comes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Call {
@@ -75,24 +77,6 @@ pub(crate) fn route(path: &str) -> Option<Route<'_>> {
         }
         _ => None,
     }
-}
-
-/// Returns the text that a segment of a path writes, each `%` and two hexadecimal digits read as
-/// the byte they name (RFC 3986, section 2.1); none where an escape is broken or the bytes are no
-/// UTF-8.
-pub(crate) fn decoded(segment: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(segment.len());
-    let mut rest = segment.bytes();
-    while let Some(byte) = rest.next() {
-        if byte == b'%' {
-            let high = char::from(rest.next()?).to_digit(16)?;
-            let low = char::from(rest.next()?).to_digit(16)?;
-            bytes.push(u8::try_from(high * 16 + low).ok()?);
-        } else {
-            bytes.push(byte);
-        }
-    }
-    String::from_utf8(bytes).ok()
 }
 
 #[cfg(test)]

@@ -43,12 +43,11 @@
 //! its time is cut off with no answer.
 
 mod answer;
-mod body;
 mod bounds;
 mod call;
 mod caller;
 mod clock;
-mod race;
+mod listen;
 mod refused;
 mod route;
 mod server;
@@ -57,4 +56,5 @@ mod wait;
 pub use answer::Mode;
 pub use bounds::Bounds;
 pub use clock::{Clock, HeldClock};
-pub use server::{Server, Stop, Unserved};
+pub use listen::Stop;
+pub use server::{Server, Unserved};
