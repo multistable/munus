@@ -3,6 +3,8 @@
 
 use std::io::Write as _;
 
+use munus_listen::Bounds;
+
 use crate::scripted::{Listening, QUICK, read};
 
 /// A body at its bound is read whole, and one past it is over, however it comes, its caller reading
@@ -47,16 +49,20 @@ fn a_body_that_declares_past_twice_its_bound_is_over_unread() {
 /// The body of a call refused for its head is read off before the refusal, so that its caller reads
 /// the refusal and never a reset, however often it calls.
 ///
-/// Scenario: a listener whose bound on a body is 1 KiB, called forty times, each on a connection of
-/// its own, at a path refused unread, with a body of 2,000 bytes written whole before the answer is
-/// read.
+/// Scenario: a listener whose bound on a body is 64 KiB, called forty times, each on a connection of
+/// its own, at a path refused unread, with a body of 100 KiB, more than hyper reads with a head,
+/// written whole before the answer is read.
 ///
 /// Expected behavior:
 /// - each of the forty is answered the refusal whole.
 #[test]
 fn a_refused_call_s_body_is_read_off_and_its_answer_comes_whole() {
-    let listening = Listening::start(QUICK);
-    let body = vec![b'a'; 2_000];
+    let bounds = Bounds {
+        body: 65_536,
+        ..QUICK
+    };
+    let listening = Listening::start(bounds);
+    let body = vec![b'a'; 102_400];
 
     let answers: Vec<String> = (0..40).map(|_| listening.call("/off", &body)).collect();
 
