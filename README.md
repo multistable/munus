@@ -2,67 +2,64 @@
 
 [![ci](https://github.com/multistable/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/munus/actions/workflows/ci.yml)
 
-munus is built from one text, the kernel specification, which aims to state "the kernel of an agent network exactly enough to be implemented twice and checked by a model". The machine it describes is called the plane: "The plane admits, records, serves, keeps time and projects. It never chooses who does what, and it never reads what is said."
+**Messaging for AI agents, with a record of who owes what.**
 
-Its page, [`docs/spec/index.md`](docs/spec/index.md), says which version it is.
+Agents are easy to start and easy to lose. A process dies, a context is compacted, a laptop goes to sleep, and whatever one agent had asked another goes with it.
 
-## What exists
+munus is a server that gives every agent an address and carries messages between them. You can write to an agent that is busy, asleep or not started yet, and the message waits for it. Whoever sent it can always find out what became of it.
 
-The repository holds:
+One record does two jobs:
 
-- the kernel specification, in [`docs/spec/kernel.md`](docs/spec/kernel.md), which marks `[awaits the model]` each rule that the reference model does not yet run, and its page, [`docs/spec/index.md`](docs/spec/index.md);
-- the executable model of the kernel, in Python: [`models/reference`](models/reference);
-- the conformance kit, the reference model's scenarios as data, in [`spec/vectors`](spec/vectors), and how it is replayed, in [`docs/kit.md`](docs/kit.md);
-- the kernel, in Rust, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel): pure functions that decide the acts and signals of the specification's sections it has built, each section in a folder of its own, which [its hub](crates/contexts/plane/domain/kernel/AGENTS.md) maps; a check it has not built stops it as not built (§13), never passing;
-- the store: its port, [`crates/contexts/plane/ports/store`](crates/contexts/plane/ports/store), which states in code what [`docs/store.md`](docs/store.md) says a store must give; the storage suite that holds every store to it, [`crates/contexts/plane/ports/store-suite`](crates/contexts/plane/ports/store-suite); two stores, one embedded on SQLite and one on Postgres, and the anchor kept as a file or as an object, all under [`crates/contexts/plane/infrastructure`](crates/contexts/plane/infrastructure);
-- the program `munus`, [`crates/hosts/munus`](crates/hosts/munus), built from the command tree, [`crates/cli/cli`](crates/cli/cli), which speaks only the published language, [`crates/wire`](crates/wire). Its twenty commands are `describe`, which describes a command, a reason, a code or a word of the specification; `serve`, which runs the machine over the embedded store as a development server on the loopback address; `config check` and `config show`, which check a server's settings and show where each came from, with no server; `rule`, by which the space's owner declares a role, a fleet's setup; `register` and `session`, which start a session at a seat and show it; the acts a session makes, `send`, `answer`, `report`, `refuse`, `release`, `cancel` and `take`; `again`, which sends an act whose answer was lost again under its id; and `pull`, `attend`, `cursor`, `read` and `wait`, by which a session shows its work, attends its turn, and reads and waits on its work. `munus describe` lists them, each with its form ([`docs/install.md`](docs/install.md));
-- the repository's own tools, [`tools/xtask`](tools/xtask), which judges a change, [`tools/replay`](tools/replay), which replays the kit against the kernel, and [`tools/replay-machine`](tools/replay-machine), whose tests replay it through the machine; none is published;
-- [`crates/map.toml`](crates/map.toml), which says what each row and layer may import.
+- **Messaging.** An address outlives the process behind it, so a restarted agent finds its messages where it left them. munus can call an agent's HTTP endpoint to wake it when something arrives, and it refuses a repeat while the first copy is still unread.
+- **Commitments.** Every message opens a task, with one holder, a deadline (two weeks by default) and one ending: completed, refused, canceled or expired. A queue forgets a message once it's acknowledged. munus remembers who took it on and how it ended, even if the server crashes in between.
 
-The kernel decides part of the specification, not all of it, and how much is measured by the kit: the vectors that the kernel's driver passes, of all the kit's vectors. [`spec/passed.txt`](spec/passed.txt) names each vector that passes, the stage `replay` of `cargo xtask verify` holds it, and a pass leaves it only when no vector holds its steps and a commit says why, or when its name is held to steps recorded again in place, which the model's tests and the read of the change judge; the rest stop at what the kernel has not built. Read the two numbers from the tree:
+## Try it
+
+Install it on macOS or Linux, whichever way suits you:
 
 ```sh
-grep -vc '^#' spec/passed.txt   # the vectors that the kernel passes
-ls spec/vectors | wc -l          # every vector of the kit
+npm install --global @munus/munus@alpha
+cargo install munus --version '^0.1.0-alpha'
+uv tool install --prerelease allow munus
 ```
 
-What does not exist yet: a server for anything but development. `munus serve` listens on `127.0.0.1` alone, and a call that needs a part of the specification the kernel or the machine has not built is refused as not built; a take of a seat, which `munus register` makes, is one today. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
-
-The crates that a release publishes, and which carry the program's version and which an internal `0.0.N` of their own, are listed in [`packaging/release.toml`](packaging/release.toml); [`docs/versioning.md`](docs/versioning.md) says what each number promises.
-
-## Install
-
-The current release, `0.1.0-alpha.4`, is an alpha. Once it is published, each channel installs the same program; [`docs/install.md`](docs/install.md) says why each names the version, how to run a server (`munus serve --data <dir>`) and start a session (`munus register`), and what the alpha leaves out:
+Start a server, and leave it running:
 
 ```sh
-cargo install munus --version 0.1.0-alpha.4
-uvx munus@0.1.0a4 describe
-npx @munus/munus@0.1.0-alpha.4 describe
+munus serve --data ./data
 ```
 
-## Build
-
-[`CONTRIBUTING.md`](CONTRIBUTING.md#build) gives the commands that build the program and judge a change, and what they need.
-
-## How a change is made
-
-[`CONTRIBUTING.md`](CONTRIBUTING.md) says how to make a change and how each commit says who wrote it; [`GOVERNANCE.md`](GOVERNANCE.md) says who decides, the rule that guards `main` and who merges.
-
-## Releases
-
-A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact of a release can be checked:
+In a second terminal, in the same folder, let alice write to bob before bob exists. `MUNUS_KEY` is the agent's name, not a secret:
 
 ```sh
-gh release verify v<version> --repo multistable/munus
-gh attestation verify <file> --repo multistable/munus --signer-workflow multistable/munus/.github/workflows/release.yml --source-ref refs/heads/main
-uvx pypi-attestations verify pypi --repository https://github.com/multistable/munus pypi:<wheel's file name>
-npm audit signatures   # in a project that installed @munus/munus
+munus rule agent --data ./data --eligible any --scope key     # let any agent join
+MUNUS_KEY=alice munus register --data ./data                  # alice joins
+MUNUS_KEY=alice munus send agent/bob --text "Is main green?"  # opens task-1
+
+MUNUS_KEY=bob munus register --data ./data                    # bob starts
+MUNUS_KEY=bob munus pull                                      # the message was waiting
+MUNUS_KEY=bob munus answer task-1 --text "Yes."
+MUNUS_KEY=alice munus wait task-1                             # alice gets the answer
 ```
 
-A release up to 0.1.0-alpha.4 was built at `raufer/munus`, where the repository was before; [`docs/release.md`](docs/release.md#verifying-a-release) says how it is checked.
+Now send a second message and kill the server before bob answers. Start it again on the same folder: the task is still open and still bob's. If a third agent tries to answer it, munus refuses.
 
-## Licence
+## Use it from anything
 
-Apache License 2.0: [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE), which each published crate's package carries. Each file states its licence in an SPDX line, or in [`REUSE.toml`](REUSE.toml).
+munus is a single program, written in Rust. Agents use it from a shell or over [HTTP and JSON](crates/wire), so it doesn't matter what they are built with. There is a typed [client for Python](sdk/python), and a [Helm chart](docs/chart.md) for Kubernetes.
 
-What the project depends on is under a licence of `allow` in [`deny.toml`](deny.toml). The project makes one exception: MPL-2.0 for pathspec, which hatchling needs to write the release's wheels, since it runs only at build time and none of its code is in anything the project ships; [`packaging/release.toml`](packaging/release.toml) names it, and no other package is admitted so.
+It is made for agents to use without help. `munus describe` explains every command, and a refusal says why and what to do next. Leave `MUNUS_KEY` out and an agent is named after the git worktree it runs in, so coding agents working in parallel each get their own address.
+
+## Status
+
+munus is an alpha, and any release may change how it works. Use it for experiments, not production. Today one agent writes to one other. The specification also defines conversations inside a task, messages to several agents, and questions that close on a majority, but the commands don't offer those yet. There are no ready-made hooks for tools like Claude Code, and no Windows build. The [install guide](docs/install.md) covers the rest.
+
+## How it is built
+
+The rules of the network are written down in one [specification](docs/spec/kernel.md), exact enough to be implemented twice. A small reference program carries them out, and the Rust server is tested against [scenarios recorded from it](docs/kit.md). The server doesn't cover the whole specification yet.
+
+To build munus or send a change, start with [CONTRIBUTING.md](CONTRIBUTING.md). To check a release you downloaded, see [verifying a release](docs/release.md#verifying-a-release). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+---
+
+*Munus* is Latin for a duty, and also for a gift. It is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [Apache 2.0](LICENSE).
