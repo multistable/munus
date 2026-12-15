@@ -27,7 +27,7 @@ type Word = (String, Id, u64, u64);
 
 /// Each entry of the plane recorded since revision `after`, in order.
 fn plane(world: &World, after: usize) -> Vec<Word> {
-    let word = |entry: &Entry| match (entry.act, entry.outcome, entry.effects.as_slice()) {
+    let says = |entry: &Entry| match (entry.act, entry.outcome, entry.effects.as_slice()) {
         (Act::Reaction(_), Outcome::Applied { due }, [Effect { fact, .. }, ..]) => {
             let said = match entry.declared.said.first() {
                 Some(Said::Name(said)) => said.0.clone(),
@@ -39,7 +39,7 @@ fn plane(world: &World, after: usize) -> Vec<Word> {
     };
     world.state.entries[after..]
         .iter()
-        .filter_map(word)
+        .filter_map(says)
         .collect()
 }
 

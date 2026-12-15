@@ -4,11 +4,25 @@
 //! read back as the values they were written from.
 
 use kernel::saying::task;
-use kernel::shape::ledger::{Fact, Revision};
-use kernel::shape::task::{Pause, Task};
+use kernel::shape::ledger::{Fact, Revision, Time};
+use kernel::shape::task::{Pause, Reply, Task};
 use munus_machine::spell;
 
 use super::values::tasks;
+
+/// The pause of every task of the round trip: a question open, and three that went unanswered.
+pub const fn pause() -> Pause {
+    Pause {
+        length: Time(13),
+        taken: Time(14),
+        reply: Some(Reply {
+            since: Time(15),
+            by: Time(16),
+            asked: Revision(17),
+        }),
+        unanswered: 3,
+    }
+}
 
 /// Returns the pause of `then` as a spelling before the fifth is read to have kept it: none of its
 /// questions unanswered, and an open one asked at the first place of the order.
