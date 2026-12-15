@@ -230,6 +230,11 @@ class Client:
         to: str,
         content: Any,
         *,
+        about: str | None = None,
+        reply_by: int | None = None,
+        joins: bool = False,
+        thread: str | None = None,
+        context: str | None = None,
         deadline: int | None = None,
         turn: str | None = None,
         wake: bool = False,
@@ -238,10 +243,42 @@ class Client:
         """Sends `content` to the seat `to`, made as `as_`, with a deadline, an instant of the
         ledger's time in seconds, and a turn, its name or `none`, where given (§4.2, §10); asking
         for a wake at `to` where `wake` is true, which the receipt's `wake` says was decided (§8.4,
-        rule 7)."""
+        rule 7).
+
+        `about` names a task: from one of its two seats to the other, what is sent joins the task
+        while it is open, and the receipt's `opened` names the message; else it opens a new one.
+        With it, `reply_by`, an instant of the ledger's time, makes a message from the task's holder
+        a question, which stops the task's clock until the reply or that time; and `joins` refuses
+        the send, `closed` once the task has ended, where it would open a new one (§4.3).
+
+        `thread` names the first message of a conversation, in which the send opens a new task. A
+        send about neither starts a conversation, which `context` names in its sender's own words,
+        256 characters at most, shown to whoever is shown what it says (§4.1).
+
+        Raises `ValueError`, before anything is sent, where two of these say what no one send does:
+        `about` with `thread`, `context` with either, `reply_by` or `joins` without `about`, or
+        `joins` with a deadline."""
+        if about is not None and thread is not None:
+            raise ValueError("a send is about a task, or in the thread of a message, one of the two")
+        if context is not None and (about is not None or thread is not None):
+            raise ValueError("a send about a task or in a thread names no conversation of its own")
+        if about is None and (reply_by is not None or joins):
+            raise ValueError("a send that waits for a reply, or may only join, says what task it is about")
+        if joins and deadline is not None:
+            raise ValueError("a send that may only join opens no task for a deadline to end")
         declared: list[Any] = [to]
+        if about is not None:
+            declared.append(["about", ["task", about]])
+        if thread is not None:
+            declared.append(["about", ["message", thread]])
+        if context is not None:
+            declared.append(["context", context])
         if deadline is not None:
             declared.append(["deadline", str(deadline)])
+        if joins:
+            declared.append(["joins", True])
+        if reply_by is not None:
+            declared.append(["reply_by", str(reply_by)])
         if turn is not None:
             declared.append(["turn", turn])
         asks: dict[str, Any] = {"wake": True} if wake else {}
