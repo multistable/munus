@@ -29,12 +29,12 @@ use crate::saying::send::{Addressed, Send};
 use crate::saying::task;
 use crate::seats::door::wakeable;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Appended, Fact, Name, Time};
+use crate::shape::ledger::{Appended, Fact, Id, Name, Time};
 use crate::shape::machine::Decision;
 use crate::shape::parties::Principal;
 use crate::shape::rules::Clause;
 use crate::shape::seats::{Card, Seat, Waking};
-use crate::shape::task::{Deferral, Wake};
+use crate::shape::task::{Arrival, Deferral, Wake};
 
 /// The stop of a wake owed at an address of a selection, which each address decides.
 const SELECTION: &str = "a wake owed at an address of a selection (§4.7; §8.4, rule 7)";
@@ -236,19 +236,27 @@ pub fn decided(
         Owing::Nothing => return Ok(verdict),
     };
     let (wake, appended) = decide(card.as_ref(), (&to, first), (rules, principal), now, round)?;
-    let opened = round.need::<kind::Made>((Name(TASK.into()), 1))?;
-    for fact in &mut verdict.facts {
-        if let Fact::Task(found) = fact
-            && task::id(found) == opened
-        {
-            task::parts_mut(found).1.wake = Some(wake);
-        }
-    }
-    if let Some(receipt) = verdict.receipt.as_mut() {
-        receipt.wake = Some(told(&wake));
-    }
+    let opened = round.need::<kind::Made>((Name(TASK.into()), 1))?.clone();
+    kept(&mut verdict, &opened, Arrival { of: opened.clone(), wake });
     verdict.measures.extend(appended);
     Ok(verdict)
+}
+
+/// Puts `arrival` on the task `id` among the facts of `verdict`, after every other it keeps, and
+/// says its wake on the verdict's receipt.
+fn kept(verdict: &mut Verdict, id: &Id, arrival: Arrival) {
+    if let Some(receipt) = verdict.receipt.as_mut() {
+        receipt.wake = Some(told(&arrival.wake));
+    }
+    let mut arrival = Some(arrival);
+    for fact in &mut verdict.facts {
+        if let Fact::Task(found) = fact
+            && task::id(found) == id
+            && let Some(arrival) = arrival.take()
+        {
+            task::parts_mut(found).1.wakes.push(arrival);
+        }
+    }
 }
 
 /// Returns what a wake granted appends, once the wake a gated send owed is decided at its pass at
@@ -273,7 +281,9 @@ pub fn opened(
     let (wake, appended) = decide(card.as_ref(), (&to, None), (rules, principal), now, round)?;
     for fact in facts {
         if let Fact::Task(found) = fact {
-            task::parts_mut(found).1.wake = Some(wake);
+            let of = task::id(found).clone();
+            let wake = wake.clone();
+            task::parts_mut(found).1.wakes.push(Arrival { of, wake });
         }
     }
     Ok(appended)

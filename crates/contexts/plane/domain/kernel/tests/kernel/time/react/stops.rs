@@ -8,7 +8,7 @@ use munus_kernel::acts::Stated;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::saying::{ClosingRule, Rest};
 use munus_kernel::shape::seats::Hold;
-use munus_kernel::shape::task::Task;
+use munus_kernel::shape::task::{Arrival, Task};
 
 use super::{leased, registration};
 use crate::saying::acts::sets::under;
@@ -167,21 +167,26 @@ fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
     let agent = crate::talk::agent();
     let owed = match closed.clone() {
         Task::Closed(mut ended) => {
-            ended.history.wake = Some(Wake::Granted(Granted {
-                at: Time(0),
-                ends: Time(900),
-                owed: Some(Owed {
-                    calls: 0,
-                    next: Some(Time(5)),
+            let to = ended.to.clone();
+            ended.history.wakes = vec![Arrival {
+                of: one(),
+                wake: Wake::Granted(Granted {
+                    at: Time(0),
+                    ends: Time(900),
+                    owed: Some(Owed {
+                        to,
+                        calls: 0,
+                        next: Some(Time(5)),
+                    }),
                 }),
-            }));
+            }];
             Task::Closed(ended)
         }
         found @ (Task::Waiting(_) | Task::Gated(_) | Task::Taken(_) | Task::Working(_)) => {
             panic!("task-1 is not closed: {found:?}")
         }
     };
-    assert_eq!(task::history(&closed).wake, None);
+    assert_eq!(task::history(&closed).wakes, []);
     assert_eq!(munus_kernel::seats::read::due(&agent, &live), None);
 
     let decided: Vec<_> = [

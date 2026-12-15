@@ -112,7 +112,7 @@ fn a_prefix_registration_s_card_owes_a_wake_at_each_key_it_covers() {
     registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
 
     let under = decided(&mut world, quiet(&runner("pool/k0"), "to a key"));
-    let kept = world.task(&one()).map(|found| task::history(found).wake);
+    let kept = super::first_wake(&world);
     let own = decided(&mut world, quiet(&runner("pool"), "to its point"));
 
     assert_eq!(under, Some(Decision::Granted));
@@ -323,7 +323,7 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
     };
     let approved = world.act("owner", None, Stated::Witness(Witnessed::Approval(gated)));
     let kept: Vec<Option<Wake>> = (world.tasks().into_iter())
-        .map(|found| task::history(found).wake)
+        .map(|found| (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone()))
         .collect();
 
     assert_eq!(

@@ -43,10 +43,10 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
 
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
-        assert_eq!(task::history(found).wake, None);
+        assert_eq!(task::history(found).wakes, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
-        task::parts_mut(&mut given).1.wake = task::history(then).wake;
+        task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         assert_eq!(&given, then);
     }
@@ -65,7 +65,7 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
 /// Expected behavior:
 /// - it reads as a waiting task whose history is the one it was written with, field by field, no
 ///   wake, and its question at no place;
-/// - written again, it is spelled in spelling 5 and reads back the same.
+/// - written again, it is spelled in spelling 6 and reads back the same.
 #[test]
 fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_history_unchanged() {
     let line = include_str!("spelling-3.txt")
@@ -82,7 +82,7 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_hist
     };
     let mut was = written.as_ref().map(|then| task::history(then).clone());
     if let (Some(history), Some(then)) = (was.as_mut(), &written) {
-        history.wake = None;
+        history.wakes = Vec::new();
         history.pause = before_five(then);
     }
     let again = spell::fact(&Fact::Task(found.clone()), keys()).map(|fact| {
@@ -94,6 +94,6 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_hist
     let Ok((bytes, back)) = again else {
         panic!("the task read was not spelled again");
     };
-    assert!(bytes.starts_with(b"{\"spelling\":5,\"task\":{\"Waiting\":"));
+    assert!(bytes.starts_with(b"{\"spelling\":6,\"task\":{\"Waiting\":"));
     assert_eq!(back, Ok(Fact::Task(found.clone())));
 }

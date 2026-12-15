@@ -12,7 +12,6 @@ use munus_kernel::doors::open::Open;
 use munus_kernel::doors::woke::Woken;
 use munus_kernel::ledger::keys::{self, With};
 use munus_kernel::project::{Seen, Thing};
-use munus_kernel::saying::task;
 use munus_kernel::seats::door::{self, Opening, Woke};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Answers, Asked, Replied, decide};
@@ -26,7 +25,7 @@ use munus_kernel::shape::task::{Granted, Owed, Task, Wake};
 
 use crate::saying::acts::one;
 use crate::saying::world::World;
-use crate::send::wakes::{asking, registration, woken};
+use crate::send::wakes::{asking, first_wake, registration, woken};
 use crate::talk::seat;
 
 /// The world of `woken` where bo's registration has a door that waits 30 seconds, in which ana
@@ -66,7 +65,7 @@ fn calls(world: &mut World, times: &[u64]) -> Vec<Option<i64>> {
 
 /// What the wake owed to `task-1` stands at.
 fn owed(world: &World) -> Option<Owed> {
-    match world.task(&one()).map(|found| task::history(found).wake) {
+    match first_wake(world) {
         Some(Some(Wake::Granted(granted))) => granted.owed,
         other => panic!("no wake granted: {other:?}"),
     }
@@ -161,7 +160,7 @@ fn a_wake_answered_ok_is_not_called_again() {
     calls(&mut world, &[0]);
     let woke = Woke {
         door: registration(&world, "bo"),
-        task: one(),
+        of: one(),
     };
 
     world.now = Time(10);
@@ -181,7 +180,7 @@ fn a_wake_answered_ok_is_not_called_again() {
         [(vec![Said::Name(Name("ok".to_owned()))], vec![one()])]
     );
     assert_eq!(
-        world.task(&one()).map(|found| task::history(found).wake),
+        first_wake(&world),
         Some(Some(Wake::Granted(Granted {
             at: Time(0),
             ends: Time(900),
@@ -208,7 +207,12 @@ fn a_wake_at_an_address_no_door_serves_waits_for_one() {
     let made = calls(&mut world, &[0, 2000]);
 
     assert_eq!(made, [None, None]);
-    assert_eq!(owed(&world), Some(Owed::default()));
+    let waits = Owed {
+        to: seat("agent", "bo"),
+        calls: 0,
+        next: None,
+    };
+    assert_eq!(owed(&world), Some(waits));
 }
 
 /// A wake owed to a task canceled before the courier's first pass falls due on its own time: it is
@@ -314,7 +318,7 @@ fn a_seat_s_party_reads_the_wakes_owed_at_it_until_they_are_answered() {
     let before = world.seen("bo", &bo, Thing::Wakes(bo.clone()));
     let woke = Woke {
         door: registration(&world, "bo"),
-        task: one(),
+        of: one(),
     };
     answered(&mut world, &woke);
     let after = world.seen("bo", &bo, Thing::Wakes(bo.clone()));

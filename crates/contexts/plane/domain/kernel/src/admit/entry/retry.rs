@@ -26,7 +26,8 @@ use crate::saying::task as read;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Id, Outcome};
-use crate::shape::machine::{Receipt, Referred, Values};
+use crate::shape::machine::{Decision, Receipt, Referred, Values};
+use crate::shape::task::Task;
 use crate::shape::parties::Principal;
 
 /// The words of a retry of a gated act, whose answer is what has become of it since.
@@ -203,9 +204,7 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
             let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
             if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
                 let found = round.need::<kind::Task>(task.clone())?;
-                receipt.wake = (found.as_ref())
-                    .and_then(|found| read::history(found).wake)
-                    .map(|wake| wake::told(&wake));
+                receipt.wake = found.as_ref().and_then(|found| woken(found, task));
             }
             Ok(Some(receipt))
         }
@@ -238,4 +237,11 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
         | Stated::Release(_)
         | Stated::Revoke(_) => Ok(None),
     }
+}
+
+/// Returns what a receipt says of the wake that what `of` names owed on `found`, where it owed one.
+fn woken(found: &Task, of: &Id) -> Option<Decision> {
+    (read::history(found).wakes.iter())
+        .find(|arrival| &arrival.of == of)
+        .map(|arrival| wake::told(&arrival.wake))
 }

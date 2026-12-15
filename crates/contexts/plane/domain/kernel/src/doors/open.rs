@@ -123,7 +123,7 @@ fn wakes(door: &Door, now: Time, round: &mut Round<'_>) -> Result<Vec<(Id, Time)
         }
     }
     let awaiting = round.need::<kind::Owed>(live.region.clone())?;
-    for found in awaiting.iter().filter(|found| door::awaits(found)) {
+    for found in (awaiting.iter()).filter(|found| door::awaits(found, &live.region)) {
         wakes.retain(|(id, _)| id != task::id(found));
         wakes.push((task::id(found).clone(), now));
     }

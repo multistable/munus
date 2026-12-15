@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bytes the machine spells of an entry and of a fact: each spelled kind, in each of its
-//! cases, read back whole and in the bytes spelling 5 pins, and the bytes spellings 1 to 4
+//! cases, read back whole and in the bytes spelling 6 pins, and the bytes spellings 1 to 5
 //! pinned read as what they were written from; a door's hands, its queue among them; the kinds it
 //! does not spell refused by name; and a spelling of another number or of none, a field too many
 //! and a number past its type, each refused.
@@ -14,6 +14,7 @@ use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
 mod cards;
 mod clause;
+mod fifth;
 mod first;
 mod fourth;
 mod hands;
@@ -153,7 +154,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where 1, 2, 3, 4 and {SPELLING} are read",
+            "the spelling {}, where 1, 2, 3, 4, 5 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -289,18 +290,18 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 5 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 6 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
-/// says; against the bytes kept beside the test in `spell/spelling-5.txt`, one value a line.
+/// says; against the bytes kept beside the test in `spell/spelling-6.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_five_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-5.txt").lines().collect();
+fn spelling_six_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-6.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }

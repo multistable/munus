@@ -13,7 +13,7 @@ use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat, Waking};
-use crate::shape::task::{Granted, Task, Wake};
+use crate::shape::task::{Granted, Owed, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
@@ -84,14 +84,14 @@ pub struct Replying {
     pub answer: Option<Reply>,
 }
 
-/// A door's `ok` to a wake (§8.4, rule 7): the door, by its registration, and the task the wake
-/// named; the runtime will take a turn. Any other answer is no answer, and decides nothing.
+/// A door's `ok` to a wake (§8.4, rule 7): the door, by its registration, and what the wake was
+/// named by; the runtime will take a turn. Any other answer is no answer, and decides nothing.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Woke {
     /// The door's registration.
     pub door: Id,
-    /// The task the wake named.
-    pub task: Id,
+    /// What the wake was named by: the task a send opened, or the message that joined one.
+    pub of: Id,
 }
 
 /// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
@@ -354,38 +354,40 @@ pub fn first<'a>(
     })
 }
 
-/// Returns each of `facts` that is a task at a seat `region` covers to which a wake is owed,
-/// whatever its position, in the order owed: of their grants, and of their ids among grants at one
-/// time (§8.4, rule 7).
+/// Returns each of `facts` that is a task to which a wake is owed at a seat `region` covers,
+/// whatever its position, in the order owed: of the first such grant of each, and of their ids
+/// among grants at one time (§8.4, rule 7).
 #[must_use]
 pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<Task> {
     let mut owed: Vec<(Time, Task)> = facts
         .filter_map(task::of)
-        .filter(|found| covers(region, task::to(found)))
-        .filter_map(|found| owes(found).map(|granted| (granted.at, found.clone())))
+        .filter_map(|found| {
+            (owes(found).filter(|(_, _, owed)| covers(region, &owed.to)))
+                .map(|(_, granted, _)| granted.at)
+                .min()
+                .map(|at| (at, found.clone()))
+        })
         .collect();
     owed.sort_by(|(at, found), (other, then)| (at, task::id(found)).cmp(&(other, task::id(then))));
     owed.into_iter().map(|(_, found)| found).collect()
 }
 
-/// Returns the wake owed to `found`, where one is: from its grant until a door answers `ok`, or
-/// its fold ends after a call, whatever becomes of the task meanwhile (§8.4, rule 7).
-#[must_use]
-pub fn owes(found: &Task) -> Option<Granted> {
-    match task::history(found).wake {
-        Some(Wake::Granted(granted)) if granted.owed.is_some() => Some(granted),
-        Some(Wake::Granted(_) | Wake::Folded | Wake::Deferred(_)) | None => None,
-    }
+/// Returns each wake owed to `found`, with what it is named by, its grant and what is owed of it,
+/// in the order they came: each from its grant until a door answers `ok`, or its fold ends after a
+/// call, whatever becomes of the task meanwhile (§8.4, rule 7).
+pub fn owes(found: &Task) -> impl Iterator<Item = (&Id, &Granted, &Owed)> {
+    (task::history(found).wakes.iter()).filter_map(|arrival| match &arrival.wake {
+        Wake::Granted(granted) => (granted.owed.as_ref()).map(|owed| (&arrival.of, granted, owed)),
+        Wake::Folded | Wake::Deferred(_) => None,
+    })
 }
 
-/// Returns whether the wake owed to `found` waits for a door: no door served its address when it
-/// was last to be called, so that its next call has no time until a door opens over it (§8.4, rule
-/// 7).
+/// Returns whether a wake owed to `found` at a seat `region` covers waits for a door: no door
+/// served its address when it was last to be called, so that its next call has no time until a
+/// door opens over it (§8.4, rule 7).
 #[must_use]
-pub fn awaits(found: &Task) -> bool {
-    owes(found)
-        .and_then(|granted| granted.owed)
-        .is_some_and(|owed| owed.next.is_none())
+pub fn awaits(found: &Task, region: &Region) -> bool {
+    owes(found).any(|(_, _, owed)| owed.next.is_none() && covers(region, &owed.to))
 }
 
 /// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,

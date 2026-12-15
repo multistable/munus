@@ -19,8 +19,8 @@ use kernel::shape::seats::{
     Places, Region, Role, Seat, Token,
 };
 use kernel::shape::task::{
-    self, Acted, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted, Handing,
-    History, Milestones, Owed, Reason, Stamp, Taken, Task, Waiting, Wake, Working,
+    self, Acted, Arrival, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted,
+    Handing, History, Milestones, Owed, Reason, Stamp, Taken, Task, Waiting, Wake, Working,
 };
 use store::Keys;
 
@@ -253,23 +253,29 @@ fn history() -> Box<History> {
             }),
         },
         said: Some(Digest("said".to_owned())),
-        wake: Some(Wake::Granted(Granted {
+        wakes: vec![sent(Wake::Granted(Granted {
             at: Time(19),
             ends: Time(919),
             owed: Some(Owed {
+                to: seat("agent", "bo"),
                 calls: 2,
                 next: Some(Time(21)),
             }),
-        })),
+        }))],
     })
 }
 
+/// The wake `t1`'s send owed, as it was decided: `wake`.
+fn sent(wake: Wake) -> Arrival {
+    Arrival { of: id("t1"), wake }
+}
+
 /// A task in each of its open positions, as [`open`] gives them, and a closed one of each ending,
-/// its wake folded, or deferred by each of the guard, the share and the card.
+/// its send's wake folded, or deferred by each of the guard, the share and the card.
 pub fn tasks() -> Vec<Task> {
-    let closed = |(ending, wake): (task::Ending, Option<Wake>)| {
+    let closed = |(ending, wake): (task::Ending, Wake)| {
         let mut history = history();
-        history.wake = wake;
+        history.wakes = vec![sent(wake)];
         Task::Closed(Closed {
             id: id("t1"),
             envelope: envelope(),
@@ -283,37 +289,47 @@ pub fn tasks() -> Vec<Task> {
     };
     let mut tasks = open();
     tasks.extend([
-        closed((
-            task::Ending::Completed(task::By::Answer),
-            Some(Wake::Folded),
-        )),
+        closed((task::Ending::Completed(task::By::Answer), Wake::Folded)),
         closed((
             task::Ending::Refused(Reason::Gone),
-            Some(Wake::Deferred(Deferral::Guard)),
+            Wake::Deferred(Deferral::Guard),
         )),
         closed((
             task::Ending::Canceled(Canceled::Close),
-            Some(Wake::Deferred(Deferral::Share)),
+            Wake::Deferred(Deferral::Share),
         )),
-        closed((task::Ending::Expired, Some(Wake::Deferred(Deferral::Card)))),
+        closed((task::Ending::Expired, Wake::Deferred(Deferral::Card))),
     ]);
     tasks
 }
 
-/// A task in each of its open positions, its wake granted: gated and waiting, owed with its next
-/// call set; taken, answered, owed no more; at work, owed and waiting for a door, never called.
+/// A task in each of its open positions, its send's wake granted: gated and waiting, owed with its
+/// next call set; taken, answered, owed no more; at work, owed and waiting for a door, never
+/// called, beside the wake a message that joined it owed at its sender's seat, called once.
 fn open() -> Vec<Task> {
     let granted = |owed| {
-        Some(Wake::Granted(Granted {
+        Wake::Granted(Granted {
             at: Time(19),
             ends: Time(919),
             owed,
-        }))
+        })
     };
-    let with = |wake| {
+    let with = |wakes| {
         let mut history = history();
-        history.wake = wake;
+        history.wakes = wakes;
         history
+    };
+    let joined = Arrival {
+        of: id("m2"),
+        wake: Wake::Granted(Granted {
+            at: Time(20),
+            ends: Time(920),
+            owed: Some(Owed {
+                to: seat("agent", "ana"),
+                calls: 1,
+                next: Some(Time(30)),
+            }),
+        }),
     };
     let (envelope, to) = (envelope(), seat("agent", "bo"));
     vec![
@@ -340,7 +356,7 @@ fn open() -> Vec<Task> {
             to: to.clone(),
             custody: custody(),
             taken_on: Some(Time(17)),
-            history: with(granted(None)),
+            history: with(vec![sent(granted(None))]),
         }),
         Task::Working(Working {
             id: id("t1"),
@@ -349,10 +365,14 @@ fn open() -> Vec<Task> {
             to,
             custody: custody(),
             taken_on: Time(17),
-            history: with(granted(Some(Owed {
-                calls: 0,
-                next: None,
-            }))),
+            history: with(vec![
+                sent(granted(Some(Owed {
+                    to: seat("agent", "bo"),
+                    calls: 0,
+                    next: None,
+                }))),
+                joined,
+            ]),
         }),
     ]
 }
