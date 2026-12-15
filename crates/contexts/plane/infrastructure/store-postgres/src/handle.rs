@@ -4,15 +4,18 @@
 //! store lacks, and the store's time.
 //!
 //! A call takes a free connection of its handle's, and waits for one where every one is held. A
-//! connection the server lost, or that it ended, is opened again at the next call that takes it:
-//! a call that ends with its connection closed leaves it lost, as `Client::is_closed` says, and
-//! the next call first opens one fresh connection in its place, as an opening opens one. A
-//! password given apart from the address is read at each connection, a file's as it stands then. This is how deadpool-postgres recycles a connection of `tokio-postgres`: a closed
-//! one is never handed out again, and a new one is made in its place. The call that met the loss
-//! answers [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was
-//! lost may have landed, and only its caller's retry under the act's id may make it again, which
-//! the ledger then refuses or lands once. A fresh connection that is not opened answers its call,
-//! and the next call tries once more. Held by `tests/store-postgres/reopened.rs`.
+//! connection found lost as a call takes it is opened again first, as an opening opens one: one
+//! the server or a pooler ended, or the network lost, whether the connection's task read the loss
+//! while no call held it, as `Client::is_closed` says, or an earlier call's statement met it,
+//! answered with the end of its session before the task read the close ([`held`]). A password given
+//! apart from the address is read at each connection, a file's as it stands then. This is how
+//! deadpool-postgres recycles a connection of `tokio-postgres`: a closed one is never handed out
+//! again, and a new one is made in its place. A call that takes a closed connection has sent
+//! nothing on it, so opening another first is safe; a call that met the loss answers
+//! [`Error::Unavailable`], and no statement is ever sent again: a commit whose answer was lost may
+//! have landed, and only its caller's retry under the act's id may make it again, which the ledger
+//! then refuses or lands once. A fresh connection that is not opened answers its call, and the next
+//! call tries once more. Held by `tests/store-postgres/reopened.rs`.
 //!
 //! No wait of a server's on its store is left without a bound, since a server that hangs, or a
 //! network that drops what it carries, answers nothing and closes nothing; a migration's are, but
@@ -24,9 +27,16 @@
 //! most the place's bound on an answer ([`connect::ANSWERED`] unless it names another): it sets a
 //! deadline on its connection as it takes it, and takes it off as it lets it go; where the deadline
 //! passes first, the connection's task ends, which closes it, so that the call answers
-//! unavailable and leaves its connection lost, as one the server ended. A cut commit may have
-//! landed, as any whose answer was lost. Neither keepalives nor `tcp_user_timeout` would find a
-//! server that hangs while its host's network answers. Held by `tests/store-postgres/hung.rs`.
+//! unavailable, and the next call that takes it opens another first, as for one the server ended.
+//! A cut commit may have landed, as any whose answer was lost. The task cuts only under the
+//! deadline's lock, where the deadline it read is still set and has passed, and closes the
+//! connection before it lets the lock go (held by this module's tests); a call takes its deadline
+//! off under the same lock as it lets the connection go, before its slot is free to the next call.
+//! So a deadline that passes as a call lets its connection go either cut it first, before the call
+//! could take the deadline off, and the next call finds the connection closed and opens another;
+//! or was taken off by then, and cuts nothing: it never closes a connection a later call took.
+//! Neither keepalives nor `tcp_user_timeout` would find a server that hangs while its host's
+//! network answers. Held by `tests/store-postgres/hung.rs`.
 //!
 //! The store's time is the database's clock in whole seconds, held never to run back by the
 //! latest time the store gave, which the table `clock` keeps: one statement reads the clock,
@@ -34,8 +44,7 @@
 //! that every handle and every process on one store shares it.
 
 use std::future::{pending, poll_fn};
-use std::ops::Deref;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -44,14 +53,19 @@ use kernel::shape::ledger::Time;
 use store::kept::keys::natural;
 use store::{Capability, Error, Store};
 use tokio::runtime::Handle;
-use tokio::sync::{Mutex, MutexGuard, Semaphore, SemaphorePermit, watch};
+use tokio::sync::{Mutex, Semaphore, watch};
 use tokio::time::{Instant, sleep_until};
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{ToSql, Type};
 use tokio_postgres::{Client, Config, NoTls};
 
 pub(crate) mod connect;
+mod held;
+#[cfg(test)]
+mod tests;
 pub(crate) mod tls;
+
+pub(crate) use held::{Connected, Held};
 
 use tls::{Transport, untrusted};
 
@@ -129,91 +143,16 @@ pub struct Postgres {
     /// What the handle shares with its place.
     shared: Arc<Shared>,
     /// The handle's own connections, each held by one call at a time.
-    slots: Vec<Mutex<Slot>>,
+    slots: Vec<Mutex<Connected>>,
     /// A permit for each connection, so that a call waits only where every one is held.
     free: Semaphore,
-}
-
-/// A handle's connection, and whether a call found it closed.
-#[derive(Debug)]
-struct Slot {
-    /// The connection.
-    connected: Connected,
-    /// Whether a call ended with it closed, so that the next call opens another in its place.
-    lost: bool,
-}
-
-/// A connection the store opened: its client, and the deadline its task cuts it at, none while
-/// nothing waits on the server.
-#[derive(Debug)]
-pub(crate) struct Connected {
-    /// The client.
-    client: Client,
-    /// The deadline, as the connection's task reads it.
-    deadline: watch::Sender<Option<Instant>>,
-}
-
-impl Deref for Connected {
-    type Target = Client;
-
-    fn deref(&self) -> &Client {
-        &self.client
-    }
-}
-
-impl Connected {
-    /// Sets the deadline `bound` from now, or none where that is past what a time holds.
-    fn arm(&self, bound: Duration) {
-        self.deadline
-            .send_replace(Instant::now().checked_add(bound));
-    }
-
-    /// Takes the deadline off.
-    pub(crate) fn disarm(&self) {
-        self.deadline.send_replace(None);
-    }
-}
-
-/// A handle's connection, held for the length of one call: a call that ends with it closed leaves
-/// it lost. Its slot is let go before its permit, so that a call that has a permit finds a slot
-/// free.
-#[derive(Debug)]
-pub(crate) struct Held<'h> {
-    /// The handle's slot, locked for the call.
-    slot: MutexGuard<'h, Slot>,
-    /// The permit the call holds while it holds the slot.
-    _permit: SemaphorePermit<'h>,
-}
-
-impl Deref for Held<'_> {
-    type Target = Client;
-
-    fn deref(&self) -> &Client {
-        &self.slot.connected
-    }
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        self.slot.connected.disarm();
-        if self.slot.connected.is_closed() {
-            self.slot.lost = true;
-        }
-    }
 }
 
 impl Postgres {
     /// Returns a handle on the store `shared` keeps, through the connections its place opened.
     pub(crate) fn on(shared: Arc<Shared>, clients: Vec<Connected>) -> Self {
         let free = Semaphore::new(clients.len());
-        let slots = (clients.into_iter())
-            .map(|connected| {
-                Mutex::new(Slot {
-                    connected,
-                    lost: false,
-                })
-            })
-            .collect();
+        let slots = clients.into_iter().map(Mutex::new).collect();
         Self {
             shared,
             slots,
@@ -222,14 +161,15 @@ impl Postgres {
     }
 
     /// Returns a connection of the handle's, for one call, once one is free, its deadline set at
-    /// the place's bound on an answer: where a call before ended with it closed, one fresh
-    /// connection opened in its place first, within the place's timeout.
+    /// the place's bound on an answer: where it is found lost once that is set, closed or its
+    /// session ended by an earlier call's statement, one fresh connection opened in its place first,
+    /// within the place's timeout, its deadline set so too.
     ///
     /// # Errors
     ///
     /// [`Error::Unavailable`] where the fresh connection is not opened within the timeout or the
     /// server is not reached, and what an opening answers where a setting or the schema's version
-    /// is not what the store needs; the connection stays lost, and the next call tries again.
+    /// is not what the store needs; the closed connection stays, and the next call tries again.
     pub(crate) async fn client(&self) -> Result<Held<'_>, Error> {
         let permit = self.free.acquire().await.map_err(|_| Error::Unavailable)?;
         let mut slot = match self.slots.iter().find_map(|slot| slot.try_lock().ok()) {
@@ -239,15 +179,12 @@ impl Postgres {
                 None => return Err(Error::Unavailable),
             },
         };
-        if slot.lost {
-            slot.connected = connection(&self.shared).await?;
-            slot.lost = false;
+        slot.arm(self.shared.answered);
+        if slot.lost() {
+            *slot = connection(&self.shared).await?;
+            slot.arm(self.shared.answered);
         }
-        slot.connected.arm(self.shared.answered);
-        Ok(Held {
-            slot,
-            _permit: permit,
-        })
+        Ok(Held::new(slot, permit))
     }
 
     /// Returns a statement's text for the handle's schema.
@@ -370,7 +307,7 @@ where
     // The connection's task ends when its client is dropped, or with the failure that ends it,
     // which each call of the client answers in its place, or once its deadline passes.
     drop(shared.runtime.spawn(cut(connection, read)));
-    Connected { client, deadline }
+    Connected::new(client, deadline)
 }
 
 /// What a connection's task woke to.
@@ -381,47 +318,72 @@ enum Woke {
     Moved,
     /// Its client was let go, and no deadline is set again.
     Gone,
-    /// Its deadline passed.
+    /// Its deadline passed, as it was read before.
     Passed,
 }
 
-/// Runs `connection` until it ends, or until the deadline `deadline` reads passes, which cuts it:
-/// the connection is dropped, its socket closed, and each statement in flight on it answers that
-/// it closed. Once its client is let go, the last deadline set still stands.
+/// Runs `connection` until it ends, or until the deadline `deadline` reads passes, which cuts it
+/// where that deadline is still set, read again under its lock: the connection is dropped before
+/// the lock is let go, its socket closed, and each statement in flight on it answers that it
+/// closed. A deadline set again, or taken off, by then cuts nothing. Once its client is let go,
+/// the last deadline set still stands.
 async fn cut<C: Future>(connection: C, mut deadline: watch::Receiver<Option<Instant>>) {
-    let mut connection = pin!(connection);
+    let mut connection = Box::pin(connection);
     let mut watching = true;
     loop {
-        let at = *deadline.borrow_and_update();
-        let mut moved = pin!(deadline.changed());
-        let mut passed = pin!(async move {
-            match at {
-                Some(at) => sleep_until(at).await,
-                None => pending().await,
-            }
-        });
-        let woke = poll_fn(|context| {
-            if connection.as_mut().poll(context).is_ready() {
-                return Poll::Ready(Woke::Ended);
-            }
-            if watching {
-                match moved.as_mut().poll(context) {
-                    Poll::Ready(Ok(())) => return Poll::Ready(Woke::Moved),
-                    Poll::Ready(Err(_)) => return Poll::Ready(Woke::Gone),
-                    Poll::Pending => {}
+        let woke = {
+            let at = *deadline.borrow_and_update();
+            let mut moved = pin!(deadline.changed());
+            let mut passed = pin!(async move {
+                match at {
+                    Some(at) => sleep_until(at).await,
+                    None => pending().await,
                 }
-            }
-            if passed.as_mut().poll(context).is_ready() {
-                return Poll::Ready(Woke::Passed);
-            }
-            Poll::Pending
-        })
-        .await;
+            });
+            poll_fn(|context| {
+                if connection.as_mut().poll(context).is_ready() {
+                    return Poll::Ready(Woke::Ended);
+                }
+                if watching {
+                    match moved.as_mut().poll(context) {
+                        Poll::Ready(Ok(())) => return Poll::Ready(Woke::Moved),
+                        Poll::Ready(Err(_)) => return Poll::Ready(Woke::Gone),
+                        Poll::Pending => {}
+                    }
+                }
+                if passed.as_mut().poll(context).is_ready() {
+                    return Poll::Ready(Woke::Passed);
+                }
+                Poll::Pending
+            })
+            .await
+        };
         match woke {
-            Woke::Ended | Woke::Passed => return,
+            Woke::Ended => return,
+            Woke::Passed => match kept(connection, &deadline) {
+                Some(again) => connection = again,
+                None => return,
+            },
             Woke::Moved => {}
             Woke::Gone => watching = false,
         }
+    }
+}
+
+/// Returns `connection` where the deadline `deadline` holds, read again under its lock, no longer
+/// stands passed, as one a call set again or took off since it was read; else drops it before it
+/// lets the lock go, which cuts it, so that a call that sets its deadline after reads it closed.
+fn kept<C>(
+    connection: Pin<Box<C>>,
+    deadline: &watch::Receiver<Option<Instant>>,
+) -> Option<Pin<Box<C>>> {
+    let set = deadline.borrow();
+    if set.is_some_and(|at| at <= Instant::now()) {
+        drop(connection);
+        drop(set);
+        None
+    } else {
+        Some(connection)
     }
 }
 

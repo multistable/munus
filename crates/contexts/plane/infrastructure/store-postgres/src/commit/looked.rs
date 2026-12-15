@@ -18,14 +18,15 @@ use kernel::shape::ledger::{Bookmark, Generation, Revision, Time};
 use store::kept::form::{Head, places, standing};
 use store::kept::keys::{self, natural, number};
 use store::{Era, Error, Step};
+use tokio_postgres::Row;
 use tokio_postgres::types::{ToSql, Type};
-use tokio_postgres::{Client, Row};
 
 use super::LOCKED;
 use super::turned::{Key, Keys};
 use crate::Postgres;
 use crate::fault::{column, fault};
-use crate::flight::{all, fixed, typed};
+use crate::flight::all;
+use crate::handle::Held;
 
 /// The head of a space with no entry, from which a step moves the head by an insert.
 const EMPTY: Bookmark = Bookmark {
@@ -198,7 +199,7 @@ impl Named {
 /// held already.
 pub(super) async fn looked(
     store: &Postgres,
-    client: &Client,
+    client: &Held<'_>,
     step: &Step,
     opening: &'static str,
 ) -> Result<Looked, Error> {
@@ -239,29 +240,29 @@ pub(super) async fn looked(
     ];
     let by_made = [(space, Type::BYTEA), (&named.made, Type::BYTEA_ARRAY)];
     let (lands, turned) = (named.landing.is_some(), !step.turns.is_empty());
-    let mut flight = vec![fixed(client, opening)];
+    let mut flight = vec![client.fixed(opening)];
     if lands {
         flight.push(if step.expected == EMPTY {
-            typed(client, &first, &from_empty)
+            client.typed(&first, &from_empty)
         } else {
-            typed(client, &moving, &from_expected)
+            client.typed(&moving, &from_expected)
         });
     }
-    flight.push(typed(client, &look, &at_expected));
-    flight.push(typed(client, LOCKED, &by_abouts));
-    flight.push(typed(client, &signals, &by_signals));
+    flight.push(client.typed(&look, &at_expected));
+    flight.push(client.typed(LOCKED, &by_abouts));
+    flight.push(client.typed(&signals, &by_signals));
     // A step that writes no turn reads nothing of the table of turns.
     if turned {
-        flight.push(typed(client, &turns, &by_turns));
-        flight.push(typed(client, &opened, &fresh));
+        flight.push(client.typed(&turns, &by_turns));
+        flight.push(client.typed(&opened, &fresh));
     }
     if lands {
-        flight.push(typed(client, &ids, &by_ids));
+        flight.push(client.typed(&ids, &by_ids));
     }
     // A step that makes no fact reads nothing of the table of facts, as one that moves none writes
     // nothing to it.
     if lands && !named.made.is_empty() {
-        flight.push(typed(client, &made, &by_made));
+        flight.push(client.typed(&made, &by_made));
     }
     let answers = all(flight)
         .await

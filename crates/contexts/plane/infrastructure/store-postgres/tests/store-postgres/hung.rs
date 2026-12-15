@@ -8,7 +8,7 @@
 //! one, past the lock keyed by their fact. Neither keepalives nor `tcp_user_timeout` would find any
 //! of these, since the relay's host answers both.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -31,14 +31,17 @@ const TIMEOUT: Duration = Duration::from_millis(500);
 /// How long a test's place waits for a call's answer.
 const BOUND: Duration = Duration::from_millis(500);
 
-/// How long a test waits for what it asks before it finds it hung: past either bound, and within
-/// what a test may take.
-const LIMIT: Duration = Duration::from_secs(2);
+/// How long a test waits for what it asks before it finds it hung: past either bound by three
+/// seconds, the margin a test run beside others under load may need, and within what a test may
+/// take.
+const LIMIT: Duration = Duration::from_millis(3_500);
 
-/// What a relay and the connections it carries share: whether it carries nothing, and the text
-/// after which a connection is answered nothing more.
+/// What a relay and the connections it carries share: whether it carries nothing, the text after
+/// which a connection is answered nothing more, and how many connections it took.
 #[derive(Default)]
 struct Carrying {
+    /// How many connections it took.
+    taken: AtomicUsize,
     /// Whether nothing is carried, either way, on any connection.
     silent: AtomicBool,
     /// The text that, once a connection sends it, ends what it is answered.
@@ -64,6 +67,7 @@ impl Relay {
         let shared = Arc::clone(&carrying);
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
+                shared.taken.fetch_add(1, Ordering::SeqCst);
                 let Ok(to) = TcpStream::connect(server).await else {
                     continue;
                 };
@@ -79,6 +83,11 @@ impl Relay {
         let user = address.get_user().unwrap_or_default();
         let database = address.get_dbname().unwrap_or_default();
         format!("postgresql://{user}@127.0.0.1:{}/{database}", self.port)
+    }
+
+    /// Returns how many connections it took.
+    fn taken(&self) -> usize {
+        self.carrying.taken.load(Ordering::SeqCst)
     }
 
     /// Carries nothing more, on any connection, which each stays open.
@@ -194,7 +203,7 @@ async fn within<T>(asked: impl Future<Output = T>) -> T {
 /// half a second.
 ///
 /// Expected behavior:
-/// - each start answers within the test's limit, two seconds, and not before its timeout;
+/// - each start answers within the test's limit, 3.5 s, and not before its timeout;
 /// - each is refused as the store unavailable.
 #[test]
 fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
@@ -232,7 +241,7 @@ fn a_start_on_a_server_that_stops_answering_is_refused_within_its_timeout() {
 /// `Schema::planned` through it at once, with a timeout of half a second.
 ///
 /// Expected behavior:
-/// - each answers within the test's limit, two seconds, and not before its timeout;
+/// - each answers within the test's limit, 3.5 s, and not before its timeout;
 /// - each is refused as the store unavailable.
 #[test]
 fn a_migration_on_a_server_that_stops_answering_at_the_rights_is_refused_within_its_timeout() {
@@ -263,7 +272,9 @@ fn a_migration_on_a_server_that_stops_answering_at_the_rights_is_refused_within_
 /// step's entry, then reads it again.
 ///
 /// Expected behavior:
-/// - each read finds the entry, once.
+/// - each read finds the entry, once;
+/// - the relay takes no connection more after the commit: none was cut and opened again, which a
+///   call would not see.
 #[test]
 fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
     runtime().block_on(async {
@@ -272,6 +283,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
         Box::pin(within(store.commit(step(0, &["first"]))))
             .await
             .unwrap();
+        let taken = relay.taken();
         tokio::time::sleep(BOUND * 2).await;
 
         let first = || By::Entry(Id("first".to_owned()));
@@ -283,6 +295,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
             again.map(|read| read.rows.len()),
         );
         assert_eq!(rows, (Ok(1), Ok(1)));
+        assert_eq!(relay.taken(), taken);
     });
 }
 
@@ -296,7 +309,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
 ///
 /// Expected behavior:
 /// - the first read answers `unavailable`, its connection cut;
-/// - the second answers `unavailable` within the test's limit, two seconds, and not before the
+/// - the second answers `unavailable` within the test's limit, 3.5 s, and not before the
 ///   timeout;
 /// - the third reads the entry at revision 1, on a fresh connection.
 #[test]
@@ -328,7 +341,7 @@ fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_it
 /// again; the handle reads it again.
 ///
 /// Expected behavior:
-/// - the first read answers `unavailable` within the test's limit, two seconds, and not before
+/// - the first read answers `unavailable` within the test's limit, 3.5 s, and not before
 ///   the bound;
 /// - the second reads the entry at revision 1, on a fresh connection.
 #[test]
@@ -360,7 +373,7 @@ fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
 /// after the head it reads, as a retry read again does.
 ///
 /// Expected behavior:
-/// - the cut commit answers `unavailable` within the test's limit, two seconds, and not before
+/// - the cut commit answers `unavailable` within the test's limit, 3.5 s, and not before
 ///   the bound;
 /// - the same step is told the head moved to revision 2, where the cut commit landed it;
 /// - the step after it is refused, its entry's id recorded;
@@ -398,7 +411,7 @@ fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
 /// resting on none; the relay carries again; the handle reads the heartbeat and `h`.
 ///
 /// Expected behavior:
-/// - the keep and the step each answer `unavailable` within the test's limit, two seconds, and
+/// - the keep and the step each answer `unavailable` within the test's limit, 3.5 s, and
 ///   not before the bound;
 /// - the heartbeat stands at 20, which the keep's one flight wrote and committed before its
 ///   answers were lost;

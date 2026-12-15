@@ -32,7 +32,7 @@ use tokio_postgres::types::{ToSql, Type};
 use crate::Postgres;
 use crate::commit::{BEGIN, LOCKED};
 use crate::fault::{column, fault};
-use crate::flight::{Open, all, fixed, typed};
+use crate::flight::all;
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
 pub(crate) const KEEP: &str = "WITH kept AS (
@@ -138,12 +138,12 @@ impl Beside for Postgres {
         let locking = self.locking(space, &abouts);
         let text = self.sql(&spelled(template));
         let client = self.client().await?;
-        let mut open = Open::on(&client);
+        let mut open = client.open();
         let flight = vec![
-            fixed(&client, BEGIN),
-            typed(&client, LOCKED, &locking),
-            typed(&client, &text, &parameters),
-            fixed(&client, "COMMIT"),
+            client.fixed(BEGIN),
+            client.typed(LOCKED, &locking),
+            client.typed(&text, &parameters),
+            client.fixed("COMMIT"),
         ];
         let answers = all(flight).await;
         open.ended();
