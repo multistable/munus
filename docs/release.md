@@ -127,7 +127,7 @@ It runs when `client` writes them, again in `prove` on each platform's runner, w
 | Field | Value |
 |---|---|
 | PyPI Project Name | `munus-client` |
-| Owner | `raufer` |
+| Owner | `multistable` |
 | Repository name | `munus` |
 | Workflow name | `release.yml` |
 | Environment name | `release` |
@@ -183,7 +183,7 @@ It shows the version, the commit and every artefact's name and digest, asks befo
 
 The tag `v<version>` is made by the release App, never by a run's own token: an App of the organisation whose only work is this repository's version tags, installed on this repository alone with contents write and metadata read. `publish-github` runs at `contents: read`; its step `app` mints the App's token with `actions/create-github-app-token` (v3.3.0, pinned by commit), after the signed approval's check and before the step that makes the release, from the App's public client id, written in the workflow, and its key, `RELEASE_APP_PEM`, a secret of the environment `release` alone, which only a job bound to the environment reads, after its reviewer approves, from `main`. The token is asked for the repository's contents alone (`permission-contents: write`), is handed to the one step that makes the draft, attaches the assets and publishes it, which is when the tag is made, and is revoked when the job ends (`skip-token-revoke` left at its default); it lasts an hour at most. The run's own token does only the gate and the check of the bundles, both reads.
 
-A rule on `refs/tags/v*` (creation, update, deletion, non-fast-forward, the App its one bypass) is to let the App alone make a version tag. It is declared in the organisation's infrastructure, and the order is that it is switched on there, in a change of its own, once this line is on `main` and before the public day: before the first rehearsal, since a rehearsal runs only once the repository is public. Which state it is in is answered by the command of "Switching the rule on" (below), `gh api repos/raufer/munus/rulesets/<id> --jq .enforcement`. The first rehearsal then runs with the rule on, and is what shows the key, the installation and the App's bypass at work, in one run; no publishing run comes before a rehearsal has passed. While the rule is off, a person or an administrator could still make a `v*` tag, though no job of the tree writes the repository's contents.
+A rule on `refs/tags/v*` (creation, update, deletion, non-fast-forward, the App its one bypass) is to let the App alone make a version tag. It is declared in the organisation's infrastructure, and the order is that it is switched on there, in a change of its own, once this line is on `main` and before the public day: before the first rehearsal, since a rehearsal runs only once the repository is public. Which state it is in is answered by the command of "Switching the rule on" (below), `gh api repos/multistable/munus/rulesets/<id> --jq .enforcement`. The first rehearsal then runs with the rule on, and is what shows the key, the installation and the App's bypass at work, in one run; no publishing run comes before a rehearsal has passed. While the rule is off, a person or an administrator could still make a `v*` tag, though no job of the tree writes the repository's contents.
 
 What a failure leaves, in `publish-github`, after the three registries:
 
@@ -198,7 +198,7 @@ What a failure leaves, in `publish-github`, after the three registries:
 
 **What a tag starts.** A tag or a release made with an App's token starts the workflows that its event starts, where one made with a run's own token starts none. Today a `v*` tag starts nothing in this repository: `ci.yml` is started by pull requests, by `push` held to `main`, on a schedule and by hand, and `release.yml` by hand alone. The stage holds it: no workflow is started by `push` that is not held to branches, by `create`, by `delete` or by `release`, and `TAG_STARTED` of `tools/xtask/src/release/workflows.rs` states none.
 
-**Switching the rule on**, in the organisation's change after this line is on `main`, before the first rehearsal: `gh api repos/raufer/munus/rulesets/<id> --jq .enforcement` answers `active`, with the App the one bypass; the owner's own `gh api -X POST repos/raufer/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=<commit>` is refused as a rule's violation, and makes no tag; and the first rehearsal run, with the rule on, makes and deletes its tag.
+**Switching the rule on**, in the organisation's change after this line is on `main`, before the first rehearsal: `gh api repos/multistable/munus/rulesets/<id> --jq .enforcement` answers `active`, with the App the one bypass; the owner's own `gh api -X POST repos/multistable/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=<commit>` is refused as a rule's violation, and makes no tag; and the first rehearsal run, with the rule on, makes and deletes its tag.
 
 Left out of the tag's line: the gate refusing unless the rule is on, which can come after the rule is on, in a change of its own; signed tags, since a tag GitHub makes is lightweight; a rehearsal in every run; the key's rotation, the owner's in the infrastructure. What stays a limit: the stage cannot see GitHub's settings (the rule's state, the App's grants, the environment's secrets), which the infrastructure and the check above hold; the action's commit is held by the record alone; a revocation that fails only warns; and an administrator who edits the rule can make a tag.
 
@@ -212,7 +212,7 @@ The repository's settings must hold:
 
 The maintainer's key is in `.github/allowed_signers` ("The signed approval", above; "Replacing the signer", below).
 
-In each registry, a trusted publisher names the repository `raufer/munus`, the workflow's file `release.yml` and the environment `release`, all three. A trusted publisher is set on a project, a package or a crate that exists; a name that does not exist yet gets its first version from a person, never by trusted publishing, but on PyPI, whose pending publisher makes the project at its first trusted upload ("A name no release has published yet", below).
+In each registry, a trusted publisher names the repository `multistable/munus`, the workflow's file `release.yml` and the environment `release`, all three. A trusted publisher is set on a project, a package or a crate that exists; a name that does not exist yet gets its first version from a person, never by trusted publishing, but on PyPI, whose pending publisher makes the project at its first trusted upload ("A name no release has published yet", below).
 
 1. **PyPI.** On the publishing settings of each project, `munus` and `munus-client`: a trusted publisher as above, and no pending one; before the client's first release, the pending publisher of "The Python client" (above).
 2. **npm.** On each of the five packages' settings, `@munus/munus` and one for each platform: a trusted publisher as above that allows `npm publish`, and "Require two-factor authentication and disallow tokens". npm holds publishing and staging as two permissions of the trusted publisher, apart: staging may stay allowed beside publishing, and changes nothing, since the workflow does not stage. Each change to a package's trusted publisher asks for the maintainer's second factor; `npm trust` sets the same from a terminal (npm 11.15.0 or later), `--allow-publish` being the permission the workflow needs.
@@ -224,7 +224,7 @@ crates.io sets a crate's trusted publisher on its site, or through its API, one 
 # The file holds one line, `Authorization: <the token>`, written with an editor; chmod 600.
 curl --fail --header @"$HOME/.config/crates-io-authorization" \
   --header 'Content-Type: application/json' \
-  --data '{"github_config":{"crate":"<crate>","repository_owner":"raufer","repository_name":"munus","workflow_filename":"release.yml","environment":"release"}}' \
+  --data '{"github_config":{"crate":"<crate>","repository_owner":"multistable","repository_name":"munus","workflow_filename":"release.yml","environment":"release"}}' \
   https://crates.io/api/v1/trusted_publishing/github_configs
 ```
 
@@ -243,7 +243,7 @@ A routine release publishes only names that each registry already holds, each wi
 
 A release that adds no name costs the maintainer one touch of the key. `main` must not move from step 1 to step 4: every run is on `main`'s head, and the signature names one commit.
 
-1. **The dry run.** A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo raufer/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
+1. **The dry run.** A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo multistable/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
 2. **The maintainer's one signing command.** At a terminal, from a checkout whose `origin/main` is fetched, for a key in a Mac's Secure Enclave:
 
    ```sh
@@ -254,8 +254,8 @@ A release that adds no name costs the maintainer one touch of the key. `main` mu
 3. **The environment's approval, with `gh`.** Start the publishing run, the second command. Each of the five publishing jobs then waits for the environment `release`. Once the run's job `approval` says `approval.py: this run would publish: it is approved by <login>`, whoever holds the maintainer's `gh` login, a person or an agent acting for the maintainer, approves each wait, and only for a run that carries the maintainer's signature:
 
    ```sh
-   id=$(gh api repos/raufer/munus/environments/release --jq .id)
-   gh api -X POST repos/raufer/munus/actions/runs/<the run's id>/pending_deployments \
+   id=$(gh api repos/multistable/munus/environments/release --jq .id)
+   gh api -X POST repos/multistable/munus/actions/runs/<the run's id>/pending_deployments \
      -F "environment_ids[]=$id" -f state=approved -f comment="the signed approval holds"
    ```
 
@@ -303,17 +303,30 @@ With the job `digests`, the summary also holds each artefact's SHA-256, which is
 The job `verify` runs each of these after a release, and a person can run them on any artefact:
 
 ```sh
-gh release verify v<version> --repo raufer/munus
-gh attestation verify <file> --repo raufer/munus \
-  --signer-workflow raufer/munus/.github/workflows/release.yml \
+gh release verify v<version> --repo multistable/munus
+gh attestation verify <file> --repo multistable/munus \
+  --signer-workflow multistable/munus/.github/workflows/release.yml \
   --source-ref refs/heads/main
-uvx pypi-attestations verify pypi --repository https://github.com/raufer/munus pypi:<wheel's or source distribution's file name>
+uvx pypi-attestations verify pypi --repository https://github.com/multistable/munus pypi:<wheel's or source distribution's file name>
 npm audit signatures   # in a project that installed @munus/munus
-gh attestation verify oci://ghcr.io/raufer/munus:<version> --repo raufer/munus \
-  --signer-workflow raufer/munus/.github/workflows/release.yml
+gh attestation verify oci://ghcr.io/multistable/munus:<version> --repo multistable/munus \
+  --signer-workflow multistable/munus/.github/workflows/release.yml
 ```
 
 The second refuses an attestation that a pull request or another branch made; add `--predicate-type https://cyclonedx.org/bom` to check an artefact's bill of materials. Each attestation's bundle is also an asset of the release, for a check offline (`--bundle`).
+
+**A release up to 0.1.0-alpha.4 was built at `raufer/munus`,** where the repository was until 15 December 2026, and its attestations name that repository, as they always will. GitHub keeps them with that account and no longer finds them by the repository, so they are checked so:
+
+```sh
+gh attestation verify <file> --owner raufer \
+  --signer-workflow raufer/munus/.github/workflows/release.yml \
+  --source-ref refs/heads/main
+uvx pypi-attestations verify pypi --repository https://github.com/raufer/munus pypi:<wheel's or source distribution's file name>
+gh attestation verify oci://ghcr.io/raufer/munus:<version> --owner raufer \
+  --signer-workflow raufer/munus/.github/workflows/release.yml
+```
+
+`gh release verify` finds nothing for these releases since the move. Their images stay at `ghcr.io/raufer/munus`; a later release's is at `ghcr.io/multistable/munus`.
 
 ## A public repository
 
