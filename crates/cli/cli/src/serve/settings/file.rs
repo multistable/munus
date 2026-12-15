@@ -94,8 +94,8 @@ fn walked(
     Ok(())
 }
 
-/// Returns a TOML value as JSON where it is a text or an integer, the two kinds a setting takes,
-/// or a list or a table of them, as the issuers are; none for any other.
+/// Returns a TOML value as JSON where it is a text, an integer or a boolean, the kinds a setting
+/// takes, or a list or a table of them, as the issuers are; none for any other.
 fn valued(value: &DeValue<'_>) -> Option<Value> {
     match value {
         DeValue::String(text) => Some(Value::from(text.as_ref())),
@@ -110,7 +110,8 @@ fn valued(value: &DeValue<'_>) -> Option<Value> {
             .map(|(key, value)| Some((key.get_ref().to_string(), valued(value.get_ref())?)))
             .collect::<Option<Map<String, Value>>>()
             .map(Value::Object),
-        DeValue::Float(_) | DeValue::Boolean(_) | DeValue::Datetime(_) => None,
+        DeValue::Boolean(truth) => Some(Value::from(*truth)),
+        DeValue::Float(_) | DeValue::Datetime(_) => None,
     }
 }
 

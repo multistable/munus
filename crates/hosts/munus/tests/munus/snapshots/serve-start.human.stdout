@@ -2,6 +2,7 @@ server.ready
   mode: development
   warning: DEVELOPMENT MODE: never expose this server
   api: http://127.0.0.1:PORT
+  a2a: http://127.0.0.1:PORT
   space: kit
   owner: owner
   storage: directory

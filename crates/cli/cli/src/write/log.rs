@@ -163,6 +163,7 @@ impl Logs for Log {
             | Event::BellRefused(_)
             | Event::WakeRefused(_)
             | Event::CallFailed(_)
+            | Event::CallerUnseated(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);
                 self.shared.moved.notify_all();

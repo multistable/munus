@@ -91,7 +91,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::FetchUnnamed => "Give the pull up.",
         Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",
         Reason::PortTaken => {
-            "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives."
+            "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives."
         }
         Reason::DataUnusable => {
             "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."

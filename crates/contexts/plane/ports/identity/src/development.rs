@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Development's adapter of the seam: the call's token must be the server's development token,
 //! compared by `subtle` in a time that does not depend on where the two differ, and the principal
-//! the call states is believed.
+//! the call states is believed. A call that states none is refused, unless the adapter is given the
+//! principal that such a call is made by.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -39,6 +40,8 @@ use crate::{Identified, Identifying, Identity, Presented, Unidentified};
 pub struct Development {
     /// The token's bytes.
     token: Vec<u8>,
+    /// The principal a call that states none is made by; none where such a call is refused.
+    unstated: Option<String>,
 }
 
 impl Development {
@@ -47,6 +50,38 @@ impl Development {
     pub fn new(token: &str) -> Self {
         Self {
             token: token.as_bytes().to_vec(),
+            unstated: None,
+        }
+    }
+
+    /// Returns the same adapter, by which a call that carries the token and states no principal is
+    /// made by `principal`: for an edge whose callers know no header of ours. Every such call is
+    /// then the same caller's.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_identity::Development;
+    ///
+    /// let guests = Development::new("dev_0123").unstated("guest");
+    /// assert_eq!(format!("{guests:?}"), "Development(…)");
+    /// ```
+    #[must_use]
+    pub fn unstated(mut self, principal: &str) -> Self {
+        self.unstated = Some(principal.to_owned());
+        self
+    }
+
+    /// Returns the principal the call is made by: the one it states, or, where it states none, the
+    /// one the adapter is given for such a call.
+    ///
+    /// # Errors
+    ///
+    /// Why it has none, in words.
+    fn made_by<'a>(&'a self, presented: &'a Presented) -> Result<&'a str, String> {
+        match &self.unstated {
+            Some(principal) if !presented.states() => Ok(principal),
+            Some(_) | None => presented.stated(),
         }
     }
 
@@ -67,8 +102,7 @@ impl fmt::Debug for Development {
 impl Identity for Development {
     fn identify<'a>(&'a self, presented: &'a Presented) -> Identifying<'a> {
         let identified = if self.lets_in(presented) {
-            presented
-                .stated()
+            self.made_by(presented)
                 .map(|principal| Identified {
                     principal: principal.to_owned(),
                     asserted: BTreeMap::new(),
@@ -185,5 +219,52 @@ mod tests {
                 "{said}"
             );
         }
+    }
+
+    /// An adapter given a principal for a call that states none makes such a call by it, and no
+    /// other: a call that states one is still that one's, and one that states it wrong is refused.
+    ///
+    /// Scenario: development's adapter with the token `dev_0123`, given `guest` for a call that
+    /// states nobody, and the adapter given nobody; each presented calls that carry the token and
+    /// state nobody, `ana`, two principals, and an empty one; then a call that states nobody and
+    /// carries another token.
+    ///
+    /// Expected behavior:
+    /// - by the first, the call that states nobody is `guest`, and the one that states `ana` is ana;
+    /// - by the second, the call that states nobody is refused, its header named;
+    /// - by both, two principals and an empty one are refused in the same words, and a call with
+    ///   another token is `Unauthenticated`.
+    #[test]
+    fn a_call_that_states_nobody_is_made_by_the_principal_given_for_it() {
+        let given = [
+            Development::new("dev_0123").unstated("guest"),
+            Development::new("dev_0123"),
+        ];
+        let identify = |development: &Development, token: &str, stated: &[&str]| {
+            let presented = Presented::new(
+                vec![format!("Bearer {token}").into_bytes()],
+                stated.iter().map(|one| one.as_bytes().to_vec()).collect(),
+            );
+            now(development.identify(&presented)).map(|identified| identified.principal)
+        };
+
+        let [guests, none] = given.map(|development| {
+            [&[][..], &["ana"], &["ana", "bo"], &[""]]
+                .map(|stated| identify(&development, "dev_0123", stated))
+                .into_iter()
+                .chain([identify(&development, "dev_9999", &[])])
+                .collect::<Vec<_>>()
+        });
+
+        assert_eq!(guests[0], Ok("guest".to_owned()));
+        assert!(
+            matches!(&none[0], Err(Unidentified::Unstated(said)) if said.contains("munus-principal")),
+            "{none:?}"
+        );
+        assert_eq!(guests[1], Ok("ana".to_owned()));
+        assert!(matches!(guests[2], Err(Unidentified::Unstated(_))));
+        assert!(matches!(guests[3], Err(Unidentified::Unstated(_))));
+        assert_eq!(guests[4], Err(Unidentified::Unauthenticated));
+        assert_eq!(guests[1..], none[1..]);
     }
 }

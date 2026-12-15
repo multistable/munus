@@ -1,10 +1,10 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "The values of munus's chart",
-  "description": "Each value the server would refuse at its start is refused here first, but a role that `charter.roles` names twice, which no schema tells and the server refuses at its start, `settings_refused`; `munus config check` holds the settings the chart renders to the server's own reading.",
+  "description": "Each value the server would refuse at its start is refused here first, but a role that `charter.roles` names twice, and an `a2a.port` that is `listen.port`, which no schema tells and the server refuses at its start, `settings_refused`; `munus config check` holds the settings the chart renders to the server's own reading.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "replicas", "space", "owner", "listen", "identity", "doors", "charter", "store"],
+  "required": ["image", "replicas", "space", "owner", "listen", "a2a", "identity", "doors", "charter", "store"],
   "properties": {
     "image": {
       "description": "The image, by its digest alone: a tag can be pushed over, a digest cannot.",
@@ -57,6 +57,51 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 120
+        }
+      }
+    },
+    "a2a": {
+      "description": "A2A, on a port of its own: served only where `publicUrl` names the address clients call, and no other value of it is taken without it, but its port's default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publicUrl", "port", "callers", "root", "publicCards"],
+      "properties": {
+        "publicUrl": {
+          "description": "The address clients call, `https://<host>`, which every agent's card names; or none, where no A2A is served.",
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^(|https?://[^/?#@\\s]+(/[^?#@\\s]*)?)$"
+        },
+        "port": {
+          "description": "The port the server and its Service serve A2A on.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "callers": {
+          "description": "The address each principal acts as when it calls an agent, `<role>/<key>`: a principal not named here is refused.",
+          "type": "object",
+          "maxProperties": 1024,
+          "propertyNames": { "minLength": 1, "maxLength": 128 },
+          "additionalProperties": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[^/]+/.+$" }
+        },
+        "root": {
+          "description": "The address whose card the host's own root gives, `<role>/<key>`, or none.",
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(|[^/]+/.+)$"
+        },
+        "publicCards": {
+          "description": "Whether anyone reads an agent's card, with no token.",
+          "type": "boolean"
+        }
+      },
+      "if": { "properties": { "publicUrl": { "const": "" } } },
+      "then": {
+        "properties": {
+          "callers": { "maxProperties": 0 },
+          "root": { "const": "" },
+          "publicCards": { "const": false }
         }
       }
     },

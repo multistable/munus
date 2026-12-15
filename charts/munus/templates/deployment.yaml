@@ -50,6 +50,11 @@ spec:
             - name: http
               containerPort: {{ .Values.listen.port }}
               protocol: TCP
+            {{- if .Values.a2a.publicUrl }}
+            - name: a2a
+              containerPort: {{ .Values.a2a.port }}
+              protocol: TCP
+            {{- end }}
           startupProbe:
             httpGet:
               path: /livez

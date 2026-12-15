@@ -11,6 +11,7 @@ A member outside the Rust workspace.
 ## Map
 
 - `install.md`: how to install the program and run it: the channels, a server, a session, and what the release leaves out.
+- `a2a.md`: A2A over munus: an agent's card, who calls, a task read, the errors, production's settings, and what is not served.
 - `chart.md`: the Helm chart that runs one server on Kubernetes: its values, the store's volume, Postgres, a stop, the pod's security and how the chart is checked.
 - `tokens.md`: the token a platform mints for the plane under `oidc`: its issuer's settings, the claims, a person's, an operator's and a run's, and the roles checked at mint.
 - `profile.md`: the command line's profile: where it is, the server, the credential's command and the form, their order, how a credential is got and never shown, the refusals, and which leaves reach a served munus.
