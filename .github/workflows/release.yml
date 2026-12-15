@@ -173,7 +173,7 @@ jobs:
         run: |
           uv=$(python3 -I packaging/package.py pin uv)
           echo "uv=$uv" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
@@ -254,7 +254,7 @@ jobs:
         run: |
           uv=$(python3 -I packaging/package.py pin uv)
           echo "uv=$uv" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
@@ -348,7 +348,7 @@ jobs:
         run: |
           uv=$(python3 -I packaging/package.py pin uv)
           echo "uv=$uv" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
@@ -583,7 +583,7 @@ jobs:
         run: |
           uv=$(python3 -I packaging/package.py pin uv)
           echo "uv=$uv" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
@@ -1087,7 +1087,7 @@ jobs:
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json
       - id: app
         name: Mint the release App's token for this repository's contents, after the approval
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23li7PvfcSBP3E7Qjk # the App's public client id
           private-key: ${{ secrets.RELEASE_APP_PEM }}
@@ -1147,7 +1147,7 @@ jobs:
         run: python3 -I packaging/gate.py
       - id: app
         name: Mint the release App's token for this repository's contents
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23li7PvfcSBP3E7Qjk # the App's public client id
           private-key: ${{ secrets.RELEASE_APP_PEM }}
@@ -1220,7 +1220,7 @@ jobs:
         run: |
           uv=$(python3 -I packaging/package.py pin uv)
           echo "uv=$uv" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
