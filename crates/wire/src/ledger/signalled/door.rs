@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Natural, Text, expect};
+use crate::{CardSeen, Natural, Purpose, Text, Waking, expect};
 
 /// What munus kept of a door: the door as it stands, its wait and its hands at once as the plane
 /// settled them, and how many tasks waiting under its registration it made due to be handed
@@ -73,13 +73,22 @@ impl DoorKept {
     }
 }
 
-/// What munus kept of a card: the registration whose card it is.
+/// What munus kept of a card: the card as it stands, whose registration it names, each thing it says
+/// a field of it (§8.4, §12). A card sent again stands in place of the one before, whole, so this is
+/// all the card now says: what it left out, `wakeable` among it, is no longer said.
+///
+/// A server before cards said what their address is for answers with the registration alone,
+/// which reads as a card that says nothing.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{CardKept, Text};
+/// use munus_wire::{CardKept, CardSeen, Text};
 ///
+/// let line = r#"{"registration":"r1","name":"Sums","wakeable":true}"#;
+/// let kept: CardKept = serde_json::from_str(line)?;
+/// assert!(kept.card.waking.wakeable);
+/// assert_eq!(serde_json::to_string(&CardKept::standing(Text::new("r1")?, kept.card))?, line);
 /// assert_eq!(serde_json::to_string(&CardKept::new(Text::new("r1")?))?, r#"{"registration":"r1"}"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -88,6 +97,9 @@ impl DoorKept {
 pub struct CardKept {
     /// The registration whose card it is.
     pub registration: Text,
+    /// The card as it stands, each thing it says a field of it.
+    #[serde(flatten)]
+    pub card: CardSeen,
 }
 
 /// How a kept card's fields are read.
@@ -96,14 +108,33 @@ pub struct CardKept {
 struct CardKeptFields {
     /// The registration.
     registration: Text,
+    /// The card as it stands.
+    #[serde(flatten)]
+    card: CardSeen,
 }
 
 expect::own_object!(CardKept, fields CardKeptFields, "what a card kept, which is a JSON object");
 
 impl CardKept {
-    /// Returns what munus kept of the card of `registration`.
+    /// Returns what munus kept of the card of `registration`, where the card says nothing.
     #[must_use]
     pub const fn new(registration: Text) -> Self {
-        Self { registration }
+        let card = CardSeen {
+            purpose: Purpose::unsaid(),
+            wait: None,
+            repeat_safe: false,
+            shared_state: false,
+            waking: Waking {
+                wakeable: false,
+                arrivals_wake: false,
+            },
+        };
+        Self::standing(registration, card)
+    }
+
+    /// Returns what munus kept of the card of `registration`, which now says `card`.
+    #[must_use]
+    pub const fn standing(registration: Text, card: CardSeen) -> Self {
+        Self { registration, card }
     }
 }
