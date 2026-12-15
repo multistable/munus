@@ -3,15 +3,17 @@
 
 use std::time::Duration;
 
-/// The bounds a listener holds every caller to. The listener has no values of its own: each is
-/// its user's, who says why it is what it is.
+/// The bounds a listener holds every caller to: each is its user's, who says why it is what it is.
+/// None covers the time a caller takes to read its answer: one that never reads it holds its
+/// connection until the listener stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
     /// The most bytes of a call's body. A body is read off to twice this before any answer, a
     /// refused call's too.
     pub body: usize,
     /// The most bytes of a call's head, its line and headers together: past it, the head is
-    /// answered 431 before the call is.
+    /// answered 431 before the call is. At least 8,192, the smallest buffer hyper reads a head
+    /// into: with less, hyper panics at each connection, and its caller reads a reset.
     pub head: usize,
     /// The most headers a call's head holds: past it, the head is answered 431.
     pub headers: usize,
