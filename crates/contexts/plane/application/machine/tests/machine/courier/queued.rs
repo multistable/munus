@@ -146,9 +146,9 @@ fn a_bell_costs_the_same_reads_whatever_keys_wait_behind_it_and_reads_no_message
 }
 
 /// A door opened over a backlog builds its queue at its first pass, and then a bell costs the store
-/// the same reads with 200 keys behind it, three tasks at each, as with 20 and as with 5.
+/// the same reads with 200 keys behind it, two tasks at each, as with 20 and as with 5.
 ///
-/// Scenario: the runtime registered at `agent/run`, its door not yet open; ana sends three tasks to
+/// Scenario: the runtime registered at `agent/run`, its door not yet open; ana sends two tasks to
 /// each of 5 keys under it, in turn, and, in spaces of their own, to each of 20 and of 200; the
 /// runtime opens its door, one hand at once; the courier passes at 0 and rings the first; then,
 /// four times, the door says `taken` to it and the courier passes and rings the next (§8.4, rules
@@ -162,7 +162,7 @@ fn a_bell_costs_the_same_reads_whatever_keys_wait_behind_it_and_reads_no_message
 fn a_door_opened_over_a_backlog_rings_each_bell_at_the_same_cost() {
     let counts: Vec<(usize, usize)> = [5, 20, 200]
         .map(|over| {
-            let (read, by_id, _) = cost(3 * over, Keys::Backlog(over), BELLS);
+            let (read, by_id, _) = cost(2 * over, Keys::Backlog(over), BELLS);
             (read, by_id.len())
         })
         .into();

@@ -2,11 +2,12 @@
 //! A wake owed whatever becomes of its task, through the machine (§8.2, step 11; §8.4, rule 7):
 //! a wake granted is called at least once, then within its fold, though its task is canceled
 //! before the courier's first pass, taken before any door serves its address, or closed before
-//! one does; a door opened over its address brings it due at once. The card a wake is decided by:
-//! a registration's at its own point, a prefix's included, and none from a prefix that only covers
-//! the address. A wake's call made at its door through the door's port, a door the test scripts,
-//! and the door's `ok` taken; and the default lines on wakes, which a space served under none meets
-//! once served again.
+//! one does; a door opened over its address brings it due at once. A wake's call made at its door
+//! through the door's port, a door the test scripts, and the door's `ok` taken; and the default
+//! lines on wakes, which a space served under none meets once served again. In `serving`, the
+//! registration a wake is decided and called by.
+
+mod serving;
 
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ use kernel::shape::seats::{Card, Seat, Waking};
 use kernel::shape::task::Deferral;
 use munus_machine::{Admission, Called, Pass, Standing, Unreplied};
 
-use super::doors::{at, declared, register as by_prefix, registered};
+use super::doors::registered;
 use super::rung::Scripted;
 use crate::space::{World, agent, answered, declare, lines, name, principal, register, send, take};
 
@@ -60,6 +61,11 @@ fn bo_world(name_of: &str) -> (World, Id) {
 
 /// Gives `registration` of `who` a card saying what runs at its door is woken when asked.
 fn carded(world: &World, who: &str, registration: &Id) {
+    carded_as(world, who, registration, Waking::WhenAsked);
+}
+
+/// Gives `registration` of `who` a card saying what runs at its door is woken as `waking` says.
+fn carded_as(world: &World, who: &str, registration: &Id, waking: Waking) {
     let carding = Carding {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),
@@ -67,7 +73,7 @@ fn carded(world: &World, who: &str, registration: &Id) {
             repeat_safe: false,
             shared_state: false,
             wait: None,
-            waking: Waking::WhenAsked,
+            waking,
         },
     };
     let heard = answered(world.machine.signal::<Describe>(&principal(who), &carding));
@@ -249,31 +255,6 @@ fn a_wake_that_waits_for_a_door_is_called_once_one_opens_whatever_became_of_its_
     });
 
     assert_eq!(made, [[None, None, Some(1)]; 3]);
-}
-
-/// The card a wake is decided by is a registration's at the address itself: a registration by
-/// prefix gives its card at its own point, and none at a seat its prefix only covers.
-///
-/// Scenario: the role `agent` matched by prefix; the runtime registered at `agent/run` with a card
-/// saying what runs at its door is woken when asked; ana sends `agent/run` a task asking for a
-/// wake, then `agent/run/k0` (§8.4, rule 7; the reference model's `card_of`).
-///
-/// Expected behavior:
-/// - the wake asked at `agent/run` is granted;
-/// - the one asked at `agent/run/k0` is deferred by the card.
-#[test]
-fn a_prefix_registration_s_card_counts_at_its_own_point_alone() {
-    let mut world = World::new("wakes-prefix", waking());
-    world.act("owner", None, declared()).unwrap();
-    world.act("ana", None, by_prefix("ana")).unwrap();
-    let run = registered(world.act("runtime", None, by_prefix("run")));
-    carded(&world, "runtime", &run);
-
-    let own = asked(&mut world, at("run"), "own point").1;
-    let under = asked(&mut world, at("run/k0"), "under it").1;
-
-    assert_eq!(own, Some(Decision::Granted));
-    assert_eq!(under, Some(Decision::Deferred(Deferral::Card)));
 }
 
 /// What bo's world comes to once its door, a wait of 30 seconds, is open and ana's send asking a

@@ -67,6 +67,21 @@ The runtime may also take the task by acting on it, as a report or an answer doe
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
 
+The card read is the one given by the registration that serves the address, a registration by prefix included: the card of `review/cases` decides a wake at `review/cases/case-1`. Where several registrations of one principal cover the address, the one of exactly the seat serves, and otherwise the one begun first. That is §3.1's rule for the hold an act is made under; the text says nothing of which registration receives, and munus reads the same rule for it. Where the registrations of several principals serve the address, it is a pool (§3.4). Where a card among theirs says it may be woken, munus does not build the wake, since which of them receives would decide it. Where none does, the wake is deferred by the card, as each of theirs would defer it.
+
+A wake is called only at the door of the registration that serves its address when it is called, and only where that registration's own card says it may be woken. The grant keeps no registration: where another comes to serve the address after it, that one's card and door are the ones read. Where no registration over the address has a door open, the wake waits for one. Each pass that would call it holds it as not built instead, at the first call and at each call again, and calls no door, while:
+
+- another registration over the address has a door open and the serving one has none;
+- the serving registration's card says it may not be woken, or it gave none;
+- the registrations of a second principal serve the address too, a pool.
+
+A held wake is called once what held it has passed. In the server, a registration of a role matched by prefix cannot end yet, so a wake held as a pool's under such a role stays held for good, past its fold.
+
+A send owes a wake where it asks for one, or where a card at its address says arrivals wake it. munus does not build a wake owed by a message that joins a task, at an address of a selection, by a send of several copies, or at a pool where a card says it may be woken, and such a send is refused as not built. So:
+
+- once a card by prefix says arrivals wake it, a message that joins a task at a key it covers, or a send to a selection that holds one, is refused, though it asks for no wake;
+- at an address that two or more principals serve, by a registration of exactly the seat or by a prefix, a send that owes a wake is refused where a card among theirs says it may be woken.
+
 For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
 
 ```json

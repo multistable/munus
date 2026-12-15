@@ -2,7 +2,10 @@
 //! The wake a send owes its address, decided by admission (§6.7; §8.4, rule 7): owed where the
 //! send asks for one or the card at its address says arrivals wake it, and only where the card
 //! says it may be woken; then folded, deferred by the guard or the share, or granted, as its
-//! receipt says; a gated send's decided at its pass; and what is not built of it.
+//! receipt says; a gated send's decided at its pass; and what is not built of it. In `serving`,
+//! whose card it reads: the registration's that serves the address, a prefix's included.
+
+mod serving;
 
 use munus_kernel::acts::Stated;
 use munus_kernel::saying::send::{Addressed, Send};
