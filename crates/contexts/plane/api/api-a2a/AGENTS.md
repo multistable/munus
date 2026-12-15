@@ -14,7 +14,7 @@ The crate `api-a2a`, of the plane's `api`: it imports `machine`, `wire` and `lis
 - **A value that A2A's types would change is never sent through them** (`src/parts.rs`): they keep one content of a part that has two and drop a field they do not know, each in silence; such a value goes as data, whole. Every value the edge writes is held to a whole trip through them by `tests/api-a2a/types.rs`, which a new version of `a2a-lf` is taken by.
 - **A principal with no seat is refused with no word of a setting,** and its host is told who it was (`Server::telling`), so that a stranger learns nothing of the settings and the operator learns which line to write. Held by `tests/api-a2a/callers.rs`.
 - **The bounds are `BOUNDS`** (`src/server.rs`), which says why each is what it is: 64 connections, beside the 128 of the HTTP API in one process.
-- **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine are the host's, in `crates/hosts/munus/tests/munus/serve/`, and A2A's official client reads the built program in `sdk/python/tests/test_a2a.py`.
+- **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine are the host's, in `crates/hosts/munus/tests/munus/a2a.rs`, and A2A's official client reads the built program in `sdk/python/tests/test_a2a.py`.
 
 ## Language
 
