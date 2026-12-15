@@ -440,7 +440,7 @@ fn admitted(said: Said, landed: Option<Entry>, found: Task, to: Seat) -> Verdict
             fact: said.id.clone(),
         }],
         Some(Receipt {
-            refers: Referred::One(said.id),
+            refers: Referred::Message(said.id),
             outcome: None,
             wake: None,
         }),

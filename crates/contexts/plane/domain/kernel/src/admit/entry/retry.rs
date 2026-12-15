@@ -32,14 +32,13 @@ use crate::shape::parties::Principal;
 /// The words of a retry of a gated act, whose answer is what has become of it since.
 const GATED: &str = "a retry of a gated act, which may have passed since (§8.1, step 2)";
 
-/// The words of a retry of a message that joined a task, whose entry names the task alone.
-const JOINED: &str = "a retry of a message that joined a task, whose entry names the task and \
-                      not the message it answered with";
-
 /// The words of another act under the id of one that answered with no fact: the refusal names
 /// what that act refers to (§8.1, step 2), and a refusal's values here say no such nothing.
 const NOTHING: &str = "another act under the id of an act that answered with no fact, whose \
                        refusal names what that act refers to";
+
+/// The fault of a send recorded as making nothing.
+const NAMELESS: Fault = Fault("a send recorded of no fact");
 
 /// The words of a retry of an ask or an addition to one.
 const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
@@ -89,7 +88,7 @@ pub fn checks(
     // well, so that an act of another word is never answered as this one's retry, whatever a
     // caller's digest leaves out.
     if first.digest != made.digest || own.act != made.stated.act() {
-        return match refers(own)? {
+        return match refers(own, round)? {
             Some(recorded) => Ok(refusal("id_conflict", None, Values::Recorded(recorded))),
             None => Err(Stop::NotBuilt(NotBuilt(NOTHING))),
         };
@@ -99,19 +98,20 @@ pub fn checks(
 }
 
 /// Returns what the act whose own entry is `own` refers to, as its answer named it: the hold or
-/// the task a take took, the task a send to one seat opened; none for an act that answered with
-/// nothing (§8.1, step 2).
+/// the task a take took, the task a send to one seat opened or the message that joined one; none
+/// for an act that answered with nothing (§8.1, step 2).
 ///
 /// # Errors
 ///
 /// [`Stop::NotBuilt`] for a send whose entry does not say which one fact it answered with, or an
-/// ask; [`Stop::Fault`] for an entry of the plane's.
-fn refers(own: &Entry) -> Result<Option<Id>, Stop> {
+/// ask; [`Stop::Fault`] for an entry of the plane's; as [`joined`].
+fn refers(own: &Entry, round: &mut Round<'_>) -> Result<Option<Id>, Stop> {
     match own.act {
         Act::Take => Ok(own.effects.first().map(|effect| effect.fact.clone())),
         Act::Send => match own.effects.as_slice() {
             [_message, task] => Ok(Some(task.fact.clone())),
-            [] | [_] => Err(Stop::NotBuilt(NotBuilt(JOINED))),
+            [] => Err(Stop::Fault(NAMELESS)),
+            [task] => joined(own, &task.fact, round).map(Some),
             [_, _, _, ..] => Err(Stop::NotBuilt(NotBuilt(
                 "a refusal of another act under the id of a send that opened several tasks",
             ))),
@@ -142,29 +142,64 @@ fn refers(own: &Entry) -> Result<Option<Id>, Stop> {
     }
 }
 
+/// Returns the message that the send recorded as `own` joined the task `task` with (§4.3). Its entry
+/// names the task alone, as §1.1's table has it, so the message is found among those the task lists:
+/// the one whose source is that act, its id and its author (§9, clause 3). Every message of the task
+/// is asked in one round, however many joined it.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the task or a message of it is not known; [`Stop::Fault`] where the plane
+/// has no such task, or no message of it came of the act.
+fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<Id, Stop> {
+    let Some(found) = round.need::<kind::Task>(task.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a send recorded as joining a task the plane does not have",
+        )));
+    };
+    let messages = &read::history(found).joined;
+    for id in messages {
+        round.read::<kind::Message>(id.clone());
+    }
+    for id in messages {
+        let message = round.need::<kind::Message>(id.clone())?;
+        let source = message.as_ref().map(|message| &message.envelope.source);
+        if source.is_some_and(|source| source.act == own.id && source.author == own.author) {
+            return Ok(id.clone());
+        }
+    }
+    Err(Stop::Fault(Fault(
+        "a send recorded as joining a task that lists no message of it",
+    )))
+}
+
 /// Returns what the act `made` answered its author, read again from `own`, its own entry, by the
 /// function that made its first answer: a send's tasks and their set, the hold a take of a seat
 /// began, the task a take of one took with how the send that opened it was recorded; nothing for
 /// every other act the kernel takes (§13). A send of one task to one seat says again the wake its
-/// task keeps, which reads the task.
+/// task keeps, which reads the task; a message that joined a task answers with itself ([`joined`]).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the task a take names, or a send's one task, is not known;
-/// [`Stop::NotBuilt`] for a message that
-/// joined a task, or an ask; [`Stop::Fault`] for a take recorded of nothing, or of a task the
-/// plane does not have.
+/// [`Stop::NotBuilt`] for an ask; [`Stop::Fault`] for a send or a take recorded of nothing, or a
+/// take of a task the plane does not have; as [`joined`].
 fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
     match &made.stated {
         Stated::Send(send) => {
-            let Some((_message, made_facts)) = own.effects.split_first() else {
-                return Err(Stop::NotBuilt(NotBuilt(JOINED)));
+            let made_facts = match own.effects.as_slice() {
+                [] => return Err(Stop::Fault(NAMELESS)),
+                [task] => {
+                    return Ok(Some(Receipt {
+                        refers: Referred::Message(joined(own, &task.fact, round)?),
+                        outcome: None,
+                        wake: None,
+                    }));
+                }
+                [_message, made_facts @ ..] => made_facts,
             };
             let mut ids: Vec<Id> = made_facts.iter().map(|made| made.fact.clone()).collect();
             let set = send.set.as_ref().and_then(|_| ids.pop());
-            if ids.is_empty() {
-                return Err(Stop::NotBuilt(NotBuilt(JOINED)));
-            }
             let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
             if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
                 let found = round.need::<kind::Task>(task.clone())?;

@@ -53,7 +53,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     let receipt = verdict.receipt.as_ref().map(|receipt| {
         let mut said = Map::new();
         let refers = match &receipt.refers {
-            Referred::One(id) => json!(id.0),
+            Referred::One(id) | Referred::Message(id) => json!(id.0),
             Referred::Several(ids) => json!(ids.iter().map(|id| id.0.as_str()).collect::<Vec<_>>()),
         };
         said.insert("ref".to_owned(), refers);

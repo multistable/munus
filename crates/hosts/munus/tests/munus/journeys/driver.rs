@@ -257,9 +257,11 @@ impl Driver for InProcess {
             Ok(Admission::Landed { verdict, .. } | Admission::Retried { verdict }) => {
                 match verdict.receipt.map(|receipt| receipt.refers) {
                     Some(Referred::One(task)) => Answer::Done(Sent { task: Task(task.0) }),
-                    other @ (Some(Referred::Several(_)) | None) => Answer::Failed(format!(
-                        "a send to one seat whose receipt refers to {other:?}"
-                    )),
+                    other @ (Some(Referred::Message(_) | Referred::Several(_)) | None) => {
+                        Answer::Failed(format!(
+                            "a send to one seat whose receipt refers to {other:?}"
+                        ))
+                    }
                 }
             }
             Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
