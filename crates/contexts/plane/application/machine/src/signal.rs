@@ -115,6 +115,34 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(heard)
     }
 
+    /// Keeps a card decided as [`Machine::keep_decided`] does, beside `says`, what it says its
+    /// address is for, where it says any: in the one value its signal keeps, so that neither
+    /// stands without the other.
+    pub(crate) async fn keep_card(
+        &self,
+        decided: Decided<'_>,
+        says: Option<&str>,
+    ) -> Result<Heard, Halt> {
+        let (
+            Some(says),
+            Ok(Some(Signalled::Card {
+                registration,
+                card,
+                kept,
+            })),
+        ) = (says, &decided.heard.kept)
+        else {
+            return self.keep_decided(decided).await;
+        };
+        let (about, kept) = ((Signal::Card, registration), *kept);
+        let value = spell::door::carded(card, says);
+        let mut asking = decided.asking;
+        self.keep_door(&mut asking, about, kept, value).await?;
+        self.follow(&decided.heard, &mut asking, &decided.known)
+            .await?;
+        Ok(decided.heard)
+    }
+
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
     /// turn its decider was answered under that key, where nothing followed on its way, a
     /// heartbeat's time, or a cursor's position, which is then the one the plane holds.

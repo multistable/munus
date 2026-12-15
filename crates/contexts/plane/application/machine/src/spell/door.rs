@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the machine writes of a door (§8.4). A door's and a card's values are their signals',
-//! kept beside the ledger under the registration's id ([`door()`], [`card`]). What the plane keeps
+//! kept beside the ledger under the registration's id ([`door()`], [`card`]); a card that says what
+//! its address is for is kept beside those words, in one value ([`carded`]). What the plane keeps
 //! of a door between its calls is no fact, and is written in a step beside its facts, as rows of
 //! the facts' table under keys of the machine's making, each holding a blank as a role's does: the
 //! door's hands under `hands <registration>`, due when the earliest of them runs out, which is how
@@ -38,13 +39,38 @@ pub fn card(card: &Card) -> Vec<u8> {
     written("card", card.put())
 }
 
-/// Reads a card back from the bytes [`card`] wrote.
+/// Returns the bytes of a card and of `says`, what it says its address is for, the one value its
+/// signal keeps of the two: the words are a text the machine never reads here, as they came, as
+/// what a message says is, so that neither stands without the other.
+#[must_use]
+pub fn carded(card: &Card, says: &str) -> Vec<u8> {
+    written("carded", (*card, says.to_owned()).put())
+}
+
+/// Reads a card back from the bytes [`card`] or [`carded`] wrote.
 ///
 /// # Errors
 ///
 /// An [`Unread`] where the bytes are no card.
 pub fn read_card(bytes: &[u8]) -> Result<Card, Unread> {
-    one(bytes, "card")
+    read_carded(bytes).map(|(card, _)| card)
+}
+
+/// Reads a card back from the bytes [`card`] or [`carded`] wrote, with what it says its address is
+/// for, none where it says nothing of it.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no card.
+pub fn read_carded(bytes: &[u8]) -> Result<(Card, Option<String>), Unread> {
+    let object = object(bytes)?;
+    if let Some(carded) = object.get("carded") {
+        return Spelling::get(carded).map(|(card, says): (Card, String)| (card, Some(says)));
+    }
+    let card = object
+        .get("card")
+        .ok_or_else(|| Unread("bytes that hold no card".to_owned()))?;
+    Spelling::get(card).map(|card| (card, None))
 }
 
 /// Returns the key a door's hands are written under.

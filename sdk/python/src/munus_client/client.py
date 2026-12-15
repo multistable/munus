@@ -55,6 +55,7 @@ from .retry import Retry
 from .turn import Turn
 from .wire.receipt import Receipt
 from .wire.seen import Seen
+from .wire.signal import Skill
 from .wire.signalled import CardKept, CursorKept, DoorKept, PullKept, Signalled
 from .wire.waited import MessageSeen, Waited
 
@@ -348,11 +349,27 @@ class Client:
         shared_state: bool | None = None,
         wakeable: bool | None = None,
         arrivals_wake: bool | None = None,
+        name: str | None = None,
+        summary: str | None = None,
+        version: str | None = None,
+        skills: Sequence[Skill] = (),
+        accepts: Sequence[str] = (),
+        gives: Sequence[str] = (),
     ) -> CardKept:
         """States the card of `registration`: what its runtime says of itself (§8.4, §12), among
         it whether what runs there may be woken, and whether each arrival wakes it, which only a
         runtime that may be woken says (§8.4, rule 7). A door whose runtime says it may be woken
-        answers a wake's call (`Door.call`)."""
+        answers a wake's call (`Door.call`).
+
+        It also says what its address is for, to whoever reads it (`read_card`): its `name`, a
+        `summary`, its runtime's `version`, its `skills`, each an `id` and a `summary`, with a
+        `name`, `tags` and `examples` where they help, and the media types it `accepts` and
+        `gives`. The card stands in place of the one before it, whole: what is left out is no
+        longer said, `wakeable` among it. The answer is the card as it now stands, with its
+        registration; a server before cards said what their address is for answers with the
+        registration alone, and keeps none of these words.
+
+        Raises `ValueError`, before anything is sent, where one of the last three is a text."""
         card: dict[str, Any] = {"registration": registration}
         if wait is not None:
             card["wait"] = str(wait)
@@ -364,6 +381,14 @@ class Client:
             card["wakeable"] = wakeable
         if arrivals_wake is not None:
             card["arrivals_wake"] = arrivals_wake
+        said = (("name", name), ("summary", summary), ("version", version))
+        card |= {field: value for field, value in said if value is not None}
+        listed = (("skills", skills), ("accepts", accepts), ("gives", gives))
+        for field, values in listed:
+            if isinstance(values, str):
+                raise ValueError(f"`{field}` is a sequence, and never a text: {values!r}")
+            if values:
+                card[field] = list(values)
         return self.signal({"card": card})["card"]  # type: ignore[typeddict-item]
 
     # Reads.
@@ -385,6 +410,13 @@ class Client:
     def read_hold(self, as_: str, hold: str) -> Seen:
         """Reads the hold `hold`, made as `as_`: a replica learns the live incarnation so (§3.3)."""
         return self.read(as_, {"hold": hold})
+
+    def read_card(self, as_: str, seat: str) -> Seen:
+        """Reads the card of the address `seat`, made as `as_`: what the runtime that serves it says
+        it is for and how it is reached (§12), or `nothing` where nobody serves it, several
+        principals do, or its runtime gave no card. The server shows it to whoever it lets in,
+        whatever `as_` is."""
+        return self.read(as_, {"card": seat})
 
     def wait(self, as_: str, of: dict[str, str], *, seconds: int | None = None) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
