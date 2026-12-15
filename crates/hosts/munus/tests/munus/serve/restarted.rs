@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act made through the client lands on the built program, and is still there after the
-//! program is killed and started again on the same directory.
+//! program is killed and started again on the same directory; and, in `asked`, a question and its
+//! reply on one task, with the kill between them.
+
+pub mod asked;
 
 use wire::{AgentSeat, Pull, Signal, Text};
 
