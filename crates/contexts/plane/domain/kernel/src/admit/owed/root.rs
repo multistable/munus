@@ -69,8 +69,10 @@ pub fn cancel(
     };
     let opened = copies(id, round)?;
     let mut copies: Vec<Task> = Vec::new();
+    fallen = fallen::unanswered(opened.iter(), fallen, at, now);
     for copy in opened {
-        let (copy, after) = fallen::expire(copy.clone(), fallen, at, now, round)?;
+        let copy = fallen.running(read::id(copy)).unwrap_or(copy).clone();
+        let (copy, after) = fallen::expire(copy, fallen, at, now, round)?;
         fallen = after;
         copies.push(copy);
     }

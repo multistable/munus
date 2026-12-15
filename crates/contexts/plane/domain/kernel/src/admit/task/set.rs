@@ -211,8 +211,8 @@ pub fn lapsed(
     let Some(id) = task::history(&found).set.clone() else {
         return Ok((found, fallen));
     };
-    let mut standing = vec![found.clone()];
-    standing.extend(fallen.returned.iter().cloned());
+    let mut standing = fallen.returned.clone();
+    standing.push(found.clone());
     let (_, fallen) = expired(&id, &standing, fallen, at, now, round)?;
     let closed = fallen
         .expired

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A question (§4.3, §5): a custodian's joined message that names a time to reply by stops its
 //! task's clock until its sender's next message about it, or that time, every pause of the task
-//! within the task's own length.
+//! within the task's own length; and, in `unanswered`, a question whose time to reply runs out.
+
+mod unanswered;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::joined;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
-use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Revision, Time};
 use munus_kernel::shape::task::{Pause, Reply, Task};
 
@@ -217,39 +218,4 @@ fn a_time_to_reply_by_on_a_message_that_is_not_the_custodian_s_stops_no_clock() 
     let held = pool.task(&one()).expect("the task");
     assert_eq!(task::history(held).pause.reply, None);
     assert_eq!(task::position(held), task::Position::Working);
-}
-
-/// An act on a task whose question's time to reply has come stops as not built: what follows is
-/// §5's own.
-///
-/// Scenario: ana sends `x` to bo at 0 with a deadline of 100, and bo takes it (§4.3, §5). At 10
-/// bo asks, to be replied to by 50; at 50 bo reports on it.
-///
-/// Expected behavior:
-/// - the report stops as not built, naming the custodian told and the clock run again.
-#[test]
-fn an_act_on_a_task_whose_question_s_time_to_reply_has_come_is_not_built() {
-    let mut world = taken();
-    world.now = Time(10);
-    by(&mut world, "bo", said("ana", Some(50)))
-        .unwrap()
-        .unwrap();
-    world.now = Time(50);
-
-    let reported = by(
-        &mut world,
-        "bo",
-        Stated::Report(Report {
-            task: one(),
-            completion: false,
-        }),
-    );
-
-    assert_eq!(
-        reported,
-        Err(NotBuilt(
-            "a question whose time to reply has come: `unanswered` served to the task's \
-             address, and its clock run again from that time (§5)"
-        ))
-    );
 }
