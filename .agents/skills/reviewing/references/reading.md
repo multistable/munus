@@ -53,7 +53,7 @@ each command in the clone.
 | 9, each reason | `git diff origin/main...HEAD` for each added `#[expect(`, and `git log origin/main..HEAD --format=%B` for each trailer; read each reason against the code it speaks of. |
 | 10, each test changed | `git diff origin/main...HEAD` over the files that hold tests: each test that left, each assertion whose value changed; then the trailers, as `changing-tests.md` of `writing-tests` says how they are read. |
 | 11, what is cited | The added lines, the commits' messages and the description, for a name, a path or a number of anything outside the repository. |
-| 12, the cost | The description and the commits' messages for a claim of speed; then `git diff origin/main...HEAD` for a read of the store the change adds on an act's, a signal's or a read's way, and for a loop that asks once per item. For each, the numbers the description gives: the inputs, their sizes, the store, the command, and how busy the machine was. |
+| 12, the cost | The description and the commits' messages for a claim of speed; then `git diff origin/main...HEAD` for a read of the store added on the path that an act, a signal or a read takes, and for a read whose count grows with the data. For each, the cost before and after that the description gives, on the inputs it names, with the command that measured it and how busy the machine was. |
 
 Say in the report what you looked at for an answer that found nothing.
 
