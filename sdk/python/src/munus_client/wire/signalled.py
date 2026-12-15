@@ -31,6 +31,7 @@ Shown = TypedDict(
     {
         "task": str,
         "message": "MessageSeen",
+        "joined_messages": NotRequired[list[str]],
     },
 )
 

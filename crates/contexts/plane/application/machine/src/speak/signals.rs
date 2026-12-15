@@ -48,6 +48,7 @@ use kernel::admit::cursor::Sight;
 use kernel::admit::pull::{self, Fetch};
 use kernel::doors::open::{Describe, Open};
 use kernel::project::Reader;
+use kernel::saying::task;
 use kernel::saying::turn::{self, Pull, Show};
 use kernel::seats::door::{Carding, Opening};
 use kernel::shape::ask::{self, Question, kind};
@@ -135,6 +136,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut decided = self.decided::<Fetch>(acting, pull).await?;
         let tasks = self.shows(&mut decided, acting, pull).await?;
         let unread: Vec<Id> = (tasks.iter())
+            .map(|(task, _)| task)
             .filter(|task| !messages.contains_key(task))
             .cloned()
             .collect();
@@ -157,8 +159,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Err(Halt::Moved);
         }
         let shown = (tasks.iter())
-            .filter_map(|task| messages.get(task).map(|message| (task, message)))
-            .map(|(task, message)| Ok(Shown::new(text(&task.0)?, message.clone())))
+            .filter_map(|(task, joined)| messages.get(task).map(|message| (task, joined, message)))
+            .map(|(task, joined, message)| {
+                let mut shown = Shown::new(text(&task.0)?, message.clone());
+                shown.joined_messages = (joined.iter())
+                    .map(|id| text(&id.0))
+                    .collect::<Result<_, _>>()?;
+                Ok(shown)
+            })
             .collect::<Result<_, Failed>>()?;
         let turn = text(&pull.turn.0)?;
         let heard = self.keep_decided(decided).await?;
@@ -171,13 +179,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The tasks a pull decided shows, in the order of the head of the seat it pulls at
     /// ([`turn::in_head_order`]): those its turn holds, whichever of its pulls fetched them, that
     /// its registration holds there as a pull may fetch them ([`pull::held`]), read at the
-    /// decision's head; none where it keeps no turn.
+    /// decision's head, each with the messages that joined it by then; none where it keeps no turn.
     async fn shows(
         &self,
         decided: &mut Decided<'_>,
         acting: &Principal,
         pull: &Pull,
-    ) -> Result<Vec<Id>, Halt> {
+    ) -> Result<Vec<(Id, Vec<Id>)>, Halt> {
         let Decided {
             heard,
             asking,
@@ -206,7 +214,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         let head = (known.get::<kind::Head>(&pull.at)).map_or(&[][..], Vec::as_slice);
         Ok((turn::in_head_order(&standing, head).into_iter())
-            .map(|(task, _, _)| task.clone())
+            .map(|(task, _, _)| {
+                let found = known.get::<kind::Task>(task).and_then(Option::as_ref);
+                let joined =
+                    found.map_or_else(Vec::new, |found| task::history(found).joined.clone());
+                (task.clone(), joined)
+            })
             .collect())
     }
 

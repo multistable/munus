@@ -106,6 +106,14 @@
         "message": {
           "$ref": "#/$defs/MessageSeen",
           "description": "The message it is the copy of, as its receiver may see it."
+        },
+        "joined_messages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The messages that joined it since, by their ids, in the order they joined, each read by its id; absent where none has. A pull shows a task its runtime holds again, so a runtime that pulls learns here of a reply to its question (§4.3, §4.6)."
         }
       },
       "required": [

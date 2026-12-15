@@ -202,18 +202,20 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// members this version does not know; a seat at the largest count of 64 bits;
 /// a head with a word this version does not know; an empty head; a live hold of a
 /// prefix at its first incarnation; nothing there; a message with no more than its seat and its
-/// kind; an answer with all that is seen of a message, one with no `text`, and one with its `text` and its `context`; a task an answer
-/// ended, with its seats, its times and its messages, and one its seat took on; and a set, a thing
+/// kind; an answer with all that is seen of a message, one with no `text`, and one with its `text`
+/// and its `context`; a task an answer
+/// ended, with its seats, its times and its messages, one its seat took on, and one a question
+/// stops; and a set, a thing
 /// seen this version does not know (§3.3, §4.5, §4.6, §8.3, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, three
-///   messages, two tasks and the key `set`, kept with its value;
+/// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, four
+///   messages, three tasks and the key `set`, kept with its value;
 /// - the tasks' positions are `waiting`, `closed`, `closed`, the text
-///   `a_later_position`, `closed` and `working`; their endings none, `completed`, `expired`, the
-///   text `a_later_ending`, `completed` and none; their details none, `attention`, none, the text
-///   `a_later_detail`, `answer` and none; and only the first is unattended;
+///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
+///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
+///   `attention`, none, the text `a_later_detail`, `answer`, none and none; and only the first is unattended;
 /// - the seat's unattended tasks read 18446744073709551615, and the tasks that wait for a holder
 ///   are `t1` and `t2`;
 /// - the first head's words are `task`, `ending` and the text `a_later_word`,
@@ -227,7 +229,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         keys,
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
-            "message", "message", "message", "task", "task", "set"
+            "message", "message", "message", "task", "task", "task", "set"
         ]
     );
     let tasks: Vec<_> = seen
@@ -250,7 +252,8 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
             "closed",
             "a_later_position",
             "closed",
-            "working"
+            "working",
+            "input_required"
         ]
     );
     assert_eq!(
@@ -261,16 +264,17 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
             "expired",
             "a_later_ending",
             "completed",
+            "",
             ""
         ]
     );
     assert_eq!(
         read(&|task| task.detail.as_ref().map_or_default(spelt)),
-        ["", "attention", "", "a_later_detail", "answer", ""]
+        ["", "attention", "", "a_later_detail", "answer", "", ""]
     );
     assert_eq!(
         read(&|task| task.unattended.to_string()),
-        ["true", "false", "false", "false", "false", "false"]
+        ["true", "false", "false", "false", "false", "false", "false"]
     );
     assert!(seen.iter().any(
         |seen| matches!(seen, Seen::Seat(seat) if seat.unattended.get() == u64::MAX
@@ -373,7 +377,7 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
     assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(20));
     assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
-    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(21));
+    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(22));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
 }
 

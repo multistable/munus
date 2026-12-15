@@ -101,13 +101,15 @@ fn a_message_and_a_task_s_messages_enter_what_is_seen_as_no_break() {
 /// said it, to whom, about what, and the text.
 ///
 /// Scenario: among what every language reads as valid, the task an answer ended and the message its
-/// `answer` names, beside the task its seat took on, which is open, and the message that opened the
-/// first, read below the grade of content (§4.3, §4.5, §8.3).
+/// `answer` names, beside the task its seat took on, which is open, one a question stops, and the
+/// message that opened the first, read below the grade of content (§4.3, §4.5, §8.3).
 ///
 /// Expected behavior:
 /// - the ended task's `answer` is `m2`, the one message that joined it, and the message `m2` is said
 ///   by `bo` as `agent/bo`, to `agent/ana`, about `t1`, with the text `4`;
 /// - the open task has no answer, none that joined it and no time of ending, and was taken on at 20;
+/// - the task a question stops names the question, `m2`, and is to be replied to by 3,600, and
+///   neither of the others is;
 /// - the message that opened the first says who said it and to whom, is about nothing, and has no
 ///   text.
 #[test]
@@ -130,7 +132,7 @@ fn a_task_an_answer_ended_names_the_message_that_says_it() {
             .unwrap()
     };
     let text = |text: &Option<Text>| text.as_ref().map(|text| text.as_str().to_owned());
-    let [ended, open] = tasks.as_slice() else {
+    let [ended, open, asked] = tasks.as_slice() else {
         panic!("{} tasks name their message", tasks.len());
     };
 
@@ -153,6 +155,12 @@ fn a_task_an_answer_ended_names_the_message_that_says_it() {
         open.taken_on_at.as_ref().map(munus_wire::Natural::get),
         Some(20)
     );
+    let reply_by = |task: &TaskSeen| task.reply_by.as_ref().map(munus_wire::Natural::get);
+    assert_eq!(
+        [ended, open, asked].map(|task| reply_by(task)),
+        [None, None, Some(3_600)]
+    );
+    assert!(asked.joined_messages.iter().map(Text::as_str).eq(["m2"]));
     assert_eq!(text(&opened.principal).as_deref(), Some("ana"));
     assert_eq!(text(&opened.to).as_deref(), Some("agent/bo"));
     assert_eq!((&opened.about, &opened.text), (&None, &None));

@@ -103,5 +103,10 @@
     "example": "{\"task\":{\"position\":\"closed\",\"unattended\":false,\"answer\":\"\"}}",
     "because": "The message that ended a task is named by its id, a text that is not empty.",
     "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"input_required\",\"unattended\":false,\"reply_by\":3600}}",
+    "because": "A time travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `3600`"
   }
 ]

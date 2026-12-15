@@ -2,6 +2,7 @@
 {"pull":{"turn":"u1","shown":[{"task":"t3","message":{"author":"agent/ana"}},{"task":"t1","message":{"author":"agent/cy","kind":"quote_request"}}]}}
 {"pull":{"turn":"u1","shown":[{"task":"t1","message":{"author":"agent/ana","kind":"post","text":"A quote, please."}}]}}
 {"pull":{"turn":"u1","shown":[{"task":"t2","message":{"author":"agent/cy","text":{"lines":["a","b"],"count":"9007199254740992","weight":1.5}}}]}}
+{"pull":{"turn":"u2","shown":[{"task":"t1","message":{"author":"agent/ana","text":"what is 10+1?"},"joined_messages":["m2","m3"]}]}}
 {"pull":{"turn":"u1","shown":[]}}
 {"cursor":{"kept":"4"}}
 {"cursor":{}}

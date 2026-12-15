@@ -164,6 +164,12 @@
           "maxLength": 20,
           "description": "When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5)."
         },
+        "reply_by": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "By when its open question is to be replied to, in seconds of the ledger's time, while one stops its clock: its custodian asked it of the seat that sent the task, and the clock runs again at that time, or once that seat says something about the task (§4.3, §5)."
+        },
         "taken_on_at": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",

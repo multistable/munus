@@ -155,6 +155,9 @@ pub struct Shown {
     pub task: Text,
     /// The message it is the copy of, as its receiver may see it.
     pub message: MessageSeen,
+    /// The messages that joined it since, by their ids, in the order they joined, each read by its id; absent where none has. A pull shows a task its runtime holds again, so a runtime that pulls learns here of a reply to its question (§4.3, §4.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_messages: Vec<Text>,
 }
 
 /// How a task shown's fields are read.
@@ -165,12 +168,15 @@ struct ShownFields {
     task: Text,
     /// Its message.
     message: MessageSeen,
+    /// The messages that joined it, from a list; none where it is not given.
+    #[serde(default, deserialize_with = "expect::list")]
+    joined_messages: Vec<Text>,
 }
 
 expect::own_object!(Shown, fields ShownFields, "a task shown, which is a JSON object");
 
 impl Shown {
-    /// Returns the task `task` shown with `message`.
+    /// Returns the task `task` shown with `message`, and no message that joined it; a caller adds each that did.
     ///
     /// # Examples
     ///
@@ -183,7 +189,11 @@ impl Shown {
     /// ```
     #[must_use]
     pub const fn new(task: Text, message: MessageSeen) -> Self {
-        Self { task, message }
+        Self {
+            task,
+            message,
+            joined_messages: Vec::new(),
+        }
     }
 }
 

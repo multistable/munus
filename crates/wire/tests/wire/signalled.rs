@@ -14,6 +14,40 @@ const SIGNALLED_INVALID: &str = include_str!("../../fixtures/signalled/invalid.j
 
 written_by_the_library!(Signalled);
 
+/// What each pull among `answers` kept, in order.
+fn pulls(answers: &[Signalled]) -> Vec<&munus_wire::PullKept> {
+    (answers.iter())
+        .filter_map(|answer| {
+            let Signalled::Pull(kept) = answer else {
+                return None;
+            };
+            Some(kept)
+        })
+        .collect()
+}
+
+/// A task a pull shows names the messages that joined it since it was sent, and one that none joined
+/// names none.
+///
+/// Scenario: the pulls among what every language reads as valid of what a signal is answered with,
+/// one of which, in the turn `u2`, shows again a task two messages joined (§4.3, §4.6).
+///
+/// Expected behavior:
+/// - that task names `m2` and `m3`, in the order they joined, and every other task shown none.
+#[test]
+fn a_task_shown_names_the_messages_that_joined_it() {
+    let answers: Vec<Signalled> = written_back(SIGNALLED_VALID).unwrap();
+
+    let joined: Vec<(&str, &str)> = (pulls(&answers).into_iter())
+        .flat_map(|kept| kept.shown.iter().map(move |shown| (kept, shown)))
+        .flat_map(|(kept, shown)| {
+            (shown.joined_messages.iter()).map(move |id| (kept.turn.as_str(), id.as_str()))
+        })
+        .collect();
+
+    assert_eq!(joined, [("u2", "m2"), ("u2", "m3")]);
+}
+
 /// Every valid answer of a signal is written back byte for byte, and each of its forms is there.
 ///
 /// Scenario: what every language reads as valid of what a signal is answered
@@ -21,6 +55,7 @@ written_by_the_library!(Signalled);
 /// pull that shows two, in the head's order, one message of no kind; a pull
 /// that shows one task whose message says a text, and one whose message says
 /// an object, a whole number past 2^53 in it as a string; a pull that shows
+/// again a task two messages joined since; a pull that shows
 /// nothing; a cursor that leaves the position 4; a cursor where munus holds
 /// no position; a heartbeat's answer, which this version does not know; a door
 /// as it stands, with the tasks it woke; and a card's (§1.3, §4.6, §8.3,
@@ -28,15 +63,15 @@ written_by_the_library!(Signalled);
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the answers are, in order, five pulls', two cursors', the key
+/// - the answers are, in order, six pulls', two cursors', the key
 ///   `heartbeat`, kept with its value, a door's and a card's;
-/// - the pulls show, in order, `t1`; `t3` and `t1`; `t1`; `t2`; and nothing,
-///   each in the turn `u1`;
+/// - the pulls show, in order, `t1`; `t3` and `t1`; `t1`; `t2`; `t1`; and nothing,
+///   each in the turn `u1` but the fifth, in `u2`;
 /// - the shown messages are said as `agent/ana`, `agent/ana`, `agent/cy`,
-///   `agent/ana` and `agent/cy`, of the kinds `post`, none, `quote_request`,
-///   `post` and none;
-/// - the first three say nothing, the fourth the text `A quote, please.`, and
-///   the fifth its object as it came;
+///   `agent/ana`, `agent/cy` and `agent/ana`, of the kinds `post`, none,
+///   `quote_request`, `post`, none and none;
+/// - the first three say nothing, the fourth the text `A quote, please.`,
+///   the fifth its object as it came, and the sixth the text `what is 10+1?`;
 /// - the cursors keep the position 4 and none.
 #[test]
 fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
@@ -53,32 +88,25 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         })
         .collect();
     let due = [
-        &["pull"; 5][..],
+        &["pull"; 6][..],
         &["cursor"; 2],
         &["heartbeat", "door", "card"],
     ]
     .concat();
     assert_eq!(keys, due);
-    let pulls: Vec<_> = answers
-        .iter()
-        .filter_map(|answer| {
-            let Signalled::Pull(kept) = answer else {
-                return None;
-            };
-            Some(kept)
-        })
-        .collect();
+    let pulls = pulls(&answers);
     let turns: Vec<&str> = pulls.iter().map(|kept| kept.turn.as_str()).collect();
-    assert_eq!(turns, ["u1"; 5]);
+    assert_eq!(turns, ["u1", "u1", "u1", "u1", "u2", "u1"]);
     let shown: Vec<Vec<&str>> = pulls
         .iter()
         .map(|kept| kept.shown.iter().map(|shown| shown.task.as_str()).collect())
         .collect();
-    let due: [Vec<&str>; 5] = [
+    let due: [Vec<&str>; 6] = [
         vec!["t1"],
         vec!["t3", "t1"],
         vec!["t1"],
         vec!["t2"],
+        vec!["t1"],
         Vec::new(),
     ];
     assert_eq!(shown, due);
@@ -97,7 +125,8 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
             ("agent/ana", ""),
             ("agent/cy", "quote_request"),
             ("agent/ana", "post"),
-            ("agent/cy", "")
+            ("agent/cy", ""),
+            ("agent/ana", "")
         ]
     );
     let said: Vec<Option<&serde_json::Value>> = pulls
@@ -107,7 +136,11 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         .collect();
     let object = json!({"lines": ["a", "b"], "count": "9007199254740992", "weight": 1.5});
     let quote = json!("A quote, please.");
-    assert_eq!(said, [None, None, None, Some(&quote), Some(&object)]);
+    let asked = json!("what is 10+1?");
+    assert_eq!(
+        said,
+        [None, None, None, Some(&quote), Some(&object), Some(&asked)]
+    );
     let kept: Vec<Option<u64>> = answers
         .iter()
         .filter_map(|answer| {
@@ -141,7 +174,7 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 #[test]
 fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
     assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(3));
-    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(13));
+    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(14));
 }
 
 /// A read is made as a seat or as the scope's owner, as an act is, and a signal as an agent's seat alone.
