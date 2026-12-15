@@ -176,41 +176,49 @@ fn a_question_stops_the_clock_until_its_reply_and_each_party_learns_what_the_oth
     );
 }
 
-/// A question nobody replies to goes unanswered at its time: its asker is told, the task is at work
-/// again, and its deadline moves on by the time its clock stood.
+/// A question nobody replies to holds its task's deadline off until its time, and then goes
+/// unanswered: its asker is told, the task is at work again, and its deadline moves on by the time
+/// its clock stood.
 ///
-/// Scenario: ana sent bo `task-1` at 0 with a deadline of 100, which bo took. At 10 bo asks, to be
-/// replied to by 60; the courier passes at 60, and at 70 bo answers (§5; §8.2, step 3).
+/// Scenario: ana sent bo `task-1` at 0 with a deadline of 100, which bo took. At 90 bo asks, to be
+/// replied to by 150; the courier passes at 120, past the deadline, and at 150; at 155 bo answers
+/// (§4.3, §5; §8.2, step 3).
 ///
 /// Expected behavior:
-/// - after the pass the task reads `working` with nothing to reply by, and a deadline of 150;
+/// - the pass at 120 records nothing, and the task reads `input_required` after it;
+/// - after the pass at 150 it reads `working` with nothing to reply by, and a deadline of 160;
 /// - bo's head ends with `unanswered` for the task, and ana's is told only of the question;
 /// - bo's answer completes it.
 #[test]
 fn a_question_nobody_replied_to_tells_its_asker_and_the_task_is_at_work_again() {
     let world = taken("asked-unanswered");
-    world.at(10);
-    let pairs = json!([["about", ["task", "task-1"]], ["reply_by", "60"]]);
+    world.at(90);
+    let pairs = json!([["about", ["task", "task-1"]], ["reply_by", "150"]]);
     opened(
         &world,
         "bo",
         &says("bo", "ana", "b2", &pairs, "in which base?"),
     );
 
-    world.at(60);
+    world.at(120);
+    let quiet = answered(world.machine.react()).unwrap();
+    let waits = task(&world);
+    world.at(150);
     let pass = answered(world.machine.react()).unwrap();
     let after = task(&world);
     let (bo, ana) = (head(&world, "bo"), head(&world, "ana"));
-    world.at(70);
+    world.at(155);
     let answer = acting("bo", "b4", "answer", "task-1", r#","content":"11""#);
     opened(&world, "bo", &answer);
 
+    assert!(matches!(quiet, Pass::Quiet), "{quiet:?}");
+    assert_eq!(waits["position"], "input_required");
     assert!(matches!(pass, Pass::Landed { .. }), "{pass:?}");
     assert_eq!(
         (&after["position"], &after["reply_by"]),
         (&json!("working"), &Value::Null)
     );
-    assert_eq!(after["deadline"], "150");
+    assert_eq!(after["deadline"], "160");
     assert_eq!(bo.last(), Some(&named("unanswered", "task-1")));
     assert_eq!(ana, [named("joined", "message-2")]);
     assert_eq!(task(&world)["detail"], "answer");
