@@ -1,7 +1,7 @@
 === case notice-reworded: `cargo xtask verify --fast` exited 1
 
 === verify
-[gen] README.md:1: The file is not what the generator `xtask copies` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
+[gen] models/reference/README.md:1: The file is not what the generator `xtask copies` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
 
 === $ cargo metadata --format-version 1 --no-deps
 exit 0
@@ -24,13 +24,13 @@ exit 0
 
 === $ git diff --name-status -z --no-renames --relative 0fff559de04c8e8f1b46bb132ec899118e98af70
 exit 0
-M README.md 
+M models/reference/README.md 
 === $ git ls-files -z --others --exclude-standard
 exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
 exit 1
-stale README.md
+stale models/reference/README.md
 
 === end
 

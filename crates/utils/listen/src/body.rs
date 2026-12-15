@@ -4,14 +4,14 @@
 //! read off before the refusal is answered.
 //!
 //! A body is read to its end, to twice its bound at most, before anything is answered: one past
-//! its bound is refused `too_large` once read, and the body of a call refused for its host, its
-//! token, its route, its method, its principal or its space is read off and thrown away. So the
-//! caller has sent what it meant to, and the server closes a connection with nothing of it left
-//! unread, before the caller reads the answer: a connection closed with bytes unread is reset, and
-//! a caller that reads a reset in place of a refusal cannot tell whether its act was recorded, as
-//! nginx's lingering close also holds. A body that declares more than twice its bound is not read:
-//! it is refused at once, and its caller may then read a reset. One that does not come whole in its
-//! time, or whose caller leaves, is cut off: its connection is closed with no answer.
+//! its bound is known to be over once read ([`Came::Over`]), and the body of a call refused for what
+//! its head says is read off and thrown away ([`read_off`]). So the caller has sent what it meant
+//! to, and the listener closes a connection with nothing of it left unread, before the caller reads
+//! the answer: a connection closed with bytes unread is reset, and a caller that reads a reset in
+//! place of a refusal cannot tell whether its call was taken, as nginx's lingering close also holds.
+//! A body that declares more than twice its bound is not read: it is over at once, and its caller
+//! may then read a reset. One that does not come whole in its time, or whose caller leaves, is cut
+//! off: its connection is closed with no answer.
 
 use std::fmt;
 use std::future::poll_fn;
@@ -21,12 +21,11 @@ use hyper::body::{Body as _, Incoming};
 use hyper::header::CONTENT_LENGTH;
 use hyper::http::request::Parts;
 
-use crate::bounds::Bounds;
-use crate::refused::Refused;
+use super::bounds::Bounds;
 
 /// A call cut off with no answer: its body did not come whole in its time, or its caller left.
-#[derive(Debug)]
-pub(crate) struct Cut;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cut;
 
 impl fmt::Display for Cut {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -37,28 +36,22 @@ impl fmt::Display for Cut {
 impl std::error::Error for Cut {}
 
 /// What a body came to: its bytes, where it kept within its bound, or past it.
-enum Came {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Came {
     /// The whole body, within its bound.
     Whole(Vec<u8>),
     /// More than its bound, read off to twice it at most, or declared past twice it.
     Over,
 }
 
-/// Returns the bytes of the body `body` of the call whose head is `head`, read within `bounds`;
-/// or its refusal `too_large`, once it is read off.
+/// Returns what the body `body` of the call whose head is `head` came to, read within `bounds`: its
+/// bytes, or that it is over its bound, once it is read off.
 ///
 /// # Errors
 ///
-/// [`Cut`] where the body does not come whole within `Bounds::body_time`, or its caller leaves.
-pub(crate) async fn whole(
-    head: &Parts,
-    body: Incoming,
-    bounds: &Bounds,
-) -> Result<Result<Vec<u8>, Refused>, Cut> {
-    Ok(match within(head, body, bounds, bounds.body).await? {
-        Came::Whole(bytes) => Ok(bytes),
-        Came::Over => Err(Refused::TooLarge(bounds.body)),
-    })
+/// [`Cut`] where the body does not come whole within [`Bounds::body_time`], or its caller leaves.
+pub async fn whole(head: &Parts, body: Incoming, bounds: &Bounds) -> Result<Came, Cut> {
+    within(head, body, bounds, bounds.body).await
 }
 
 /// Reads off the body `body` of the call whose head is `head`, refused before it was read, and
@@ -67,8 +60,8 @@ pub(crate) async fn whole(
 ///
 /// # Errors
 ///
-/// [`Cut`] where the body does not come whole within `Bounds::body_time`, or its caller leaves.
-pub(crate) async fn read_off(head: &Parts, body: Incoming, bounds: &Bounds) -> Result<(), Cut> {
+/// [`Cut`] where the body does not come whole within [`Bounds::body_time`], or its caller leaves.
+pub async fn read_off(head: &Parts, body: Incoming, bounds: &Bounds) -> Result<(), Cut> {
     within(head, body, bounds, 0).await.map(|_| ())
 }
 

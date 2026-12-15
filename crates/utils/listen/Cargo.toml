@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# A crate of `utils`: machinery that carries no policy. It imports nothing of
+# the workspace.
+[package]
+name = "munus-listen"
+description = "The HTTP listener that holds every caller to the bounds its user gives it: the accept loop, the reading of a call's body, the stop and its drain."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.4"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+# A connection is served by hyper's HTTP/1.1 server over a tokio stream
+# (`hyper-util`'s `tokio` gives the stream and the timer to hyper), each on a
+# task of its own: tokio's `rt` for the tasks, `net` for the listener, `sync`
+# for the bound on connections and the phase, `time` for the bound on a body's
+# time. The host gives the runtime. Hyper's `client` is on too, though the
+# listener uses none of it, so that the program, which serves through this
+# crate, ships hyper as its tests build it: they call it through the client.
+[dependencies]
+hyper = { version = "1.12.0", default-features = false, features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "munus"
-description = "The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic."
+description = "Messaging for AI agents, with a record of who owes what."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

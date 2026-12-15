@@ -25,7 +25,8 @@ pub struct Bounds {
     /// off to twice this before any answer, a refused call's too.
     pub body: usize,
     /// The most bytes of a call's head, its line and headers together, which is what the server
-    /// reads a head into: past it, the head is answered 431 before the routes run.
+    /// reads a head into: past it, the head is answered 431 before the routes run. At least 8,192,
+    /// the smallest buffer hyper reads a head into: with less, no call is answered.
     pub head: usize,
     /// The most headers a call's head holds: past it, the head is answered 431.
     pub headers: usize,
@@ -90,6 +91,19 @@ impl Bounds {
         ready_time: Duration::from_secs(1),
         drain_time: Duration::from_secs(10),
     };
+
+    /// Returns those of them that the listener holds its callers to; the rest are the routes'.
+    pub(crate) const fn listening(&self) -> listen::Bounds {
+        listen::Bounds {
+            body: self.body,
+            head: self.head,
+            headers: self.headers,
+            head_time: self.head_time,
+            body_time: self.body_time,
+            connections: self.connections,
+            drain_time: self.drain_time,
+        }
+    }
 }
 
 /// The most characters of a caller's own text, a path, a method or a space, that a refusal echoes;
