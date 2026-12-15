@@ -1,6 +1,6 @@
 # munus-client
 
-The Python client of [munus](https://github.com/raufer/munus) over its HTTP API: the wire's shapes as typed models, its refusals as exceptions of their reasons, and its rules on retrying an act, so that a lost answer never lands an act twice. Pure Python, with no dependency, for Python 3.11 or later.
+The Python client of [munus](https://github.com/multistable/munus) over its HTTP API: the wire's shapes as typed models, its refusals as exceptions of their reasons, and its rules on retrying an act, so that a lost answer never lands an act twice. Pure Python, with no dependency, for Python 3.11 or later.
 
 ```sh
 pip install munus-client

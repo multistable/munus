@@ -290,7 +290,10 @@ const FORMS: &[(&str, &str)] = &[
     (TO_MAIN, "git push origin :main"),
     (TO_MAIN, "git push --delete origin main"),
     (TO_MAIN, "git push -u origin main"),
-    (TO_MAIN, "git push https://github.com/raufer/munus.git main"),
+    (
+        TO_MAIN,
+        "git push https://github.com/multistable/munus.git main",
+    ),
     (MERGES, "gh pr merge"),
     (
         MERGES,
@@ -298,10 +301,16 @@ const FORMS: &[(&str, &str)] = &[
     ),
     (MERGES, "gh pr merge 12 --disable-auto=false"),
     (MERGES, "gh pr merge 12 --disable-auto --disable-auto=0"),
-    (MERGES, "gh api -X=PUT repos/raufer/munus/pulls/12/merge"),
-    (MERGES, "gh pr merge 12 --repo raufer/munus"),
-    (MERGES, "GH_REPO=raufer/munus gh pr merge 12"),
-    (MERGES, "gh api -X PUT repos/raufer/munus/pulls/12/merge"),
+    (
+        MERGES,
+        "gh api -X=PUT repos/multistable/munus/pulls/12/merge",
+    ),
+    (MERGES, "gh pr merge 12 --repo multistable/munus"),
+    (MERGES, "GH_REPO=multistable/munus gh pr merge 12"),
+    (
+        MERGES,
+        "gh api -X PUT repos/multistable/munus/pulls/12/merge",
+    ),
     (
         MERGES,
         "gh api --method=put /repos/{owner}/{repo}/pulls/12/merge",
@@ -320,15 +329,15 @@ const FORMS: &[(&str, &str)] = &[
     (APPROVES, "gh pr review 12 -a=1 -b read"),
     (
         APPROVES,
-        "gh api repos/raufer/munus/pulls/12/reviews -f=event=APPROVE",
+        "gh api repos/multistable/munus/pulls/12/reviews -f=event=APPROVE",
     ),
     (
         APPROVES,
-        "gh api repos/raufer/munus/pulls/12/reviews -f event=APPROVE",
+        "gh api repos/multistable/munus/pulls/12/reviews -f event=APPROVE",
     ),
     (
         APPROVES,
-        "gh api repos/raufer/munus/pulls/12/reviews -f event=approve",
+        "gh api repos/multistable/munus/pulls/12/reviews -f event=approve",
     ),
     (
         APPROVES,
@@ -418,9 +427,9 @@ fn beside_each_refusal_the_lines_that_differ_by_a_word_pass() {
         "gh pr review 12 --request-changes --body-file /m/read.md",
         "gh pr merge 12 --disable-auto",
         "gh pr create --draft --base main --title 'a title' --body-file /m/body.md",
-        "gh api repos/raufer/munus/pulls/12/merge",
-        "gh api -X POST repos/raufer/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=abc",
-        "gh api repos/raufer/munus/pulls/12/reviews -f event=COMMENT -f body=APPROVE",
+        "gh api repos/multistable/munus/pulls/12/merge",
+        "gh api -X POST repos/multistable/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=abc",
+        "gh api repos/multistable/munus/pulls/12/reviews -f event=COMMENT -f body=APPROVE",
         ".github/ci-smoke.sh main",
         "echo 'git push --force' && echo \"gh pr merge 12\"",
         "echo `git push --force` $(gh pr merge 12)",

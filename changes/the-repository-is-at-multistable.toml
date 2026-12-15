@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus"]
+text = "The project's repository is `multistable/munus`, which each package now names: a later release is built, and its attestations checked, under that name, and its image is at `ghcr.io/multistable/munus`; a release up to 0.1.0-alpha.4 is checked as `docs/release.md` says, under `raufer/munus`, where it was built."
