@@ -70,12 +70,3 @@ the same way. A claim with no number is taken out of the text.
   make it slow, and a seat, an id or a role is picked by a caller.
 - **An allocation is worth removing where a profile names it,** in a loop that
   runs for each item. Elsewhere the plain code stays.
-
-## Where this comes from
-
-- [The Rust Performance Book](https://nnethercote.github.io/perf-book/):
-  profiling, hashing, allocations.
-- [How uv got so fast](https://nesbitt.io/2025/12/26/how-uv-got-so-fast):
-  what a design leaves undone, against the language it is written in.
-- [The Pragmatic Rust Guidelines](https://microsoft.github.io/rust-guidelines/guidelines/performance/index.html),
-  on performance.
