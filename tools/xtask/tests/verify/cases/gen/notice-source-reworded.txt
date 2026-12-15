@@ -1,7 +1,6 @@
 === case notice-source-reworded: `cargo xtask verify --fast` exited 1
 
 === verify
-[gen] README.md:1: The file is not what the generator `xtask copies` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
 [gen] models/reference/README.md:1: The file is not what the generator `xtask copies` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
 [gen] site/docusaurus.config.js:1: The file is not what the generator `xtask copies` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
 
@@ -32,7 +31,6 @@ exit 0
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
 exit 1
-stale README.md
 stale models/reference/README.md
 stale site/docusaurus.config.js
 

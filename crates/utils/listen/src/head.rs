@@ -20,8 +20,8 @@ pub fn names(head: &Parts, ours: impl Fn(&str) -> bool) -> bool {
     in_the_address && host.to_str().is_ok_and(ours)
 }
 
-/// Says whether `host`, as a `Host` header writes it, is one of `hosts` in any case, with a port of
-/// digits or none.
+/// Says whether `host`, as a `Host` header writes it, is one of `hosts`, each a name or an IPv4
+/// address, in any case, with a port of digits or none.
 #[must_use]
 pub fn named(host: &str, hosts: &[&str]) -> bool {
     let name = match host.rsplit_once(':') {
