@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A question (§4.3, §5): a custodian's joined message that names a time to reply by stops its
 //! task's clock until its sender's next message about it, or that time, every pause of the task
-//! within the task's own length; and, in `unanswered`, a question whose time to reply runs out.
+//! within the task's own length; and, in `unanswered`, a question whose time to reply runs out, which
+//! every admitted act on its task records first, in `acts`.
 
+mod acts;
 mod unanswered;
 
 use munus_kernel::acts::{Stated, Taking};

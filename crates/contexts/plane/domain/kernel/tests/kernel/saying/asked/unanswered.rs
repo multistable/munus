@@ -23,10 +23,10 @@ use crate::talk::seat;
 
 /// What an entry of the plane says: its reaction and what it states, when it was due, when it was
 /// recorded, and the task it is on.
-type Recorded = (Act, Vec<Said>, Outcome, Time, Vec<Effect>);
+pub type Recorded = (Act, Vec<Said>, Outcome, Time, Vec<Effect>);
 
 /// What each of `entries` says.
-fn recorded(entries: &[Entry]) -> Vec<Recorded> {
+pub fn recorded(entries: &[Entry]) -> Vec<Recorded> {
     let says = |entry: &Entry| {
         (
             entry.act,
