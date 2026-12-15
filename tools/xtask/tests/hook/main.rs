@@ -86,7 +86,7 @@ impl Machine {
             .answering("git hash-object", exits(0, &format!("{BLOB}\n")))
             .answering(
                 "git remote get-url",
-                exits(0, "git@github.com:raufer/munus.git\n"),
+                exits(0, "git@github.com:multistable/munus.git\n"),
             )
             .with_file(
                 &format!("{}/Cargo.toml", root()),

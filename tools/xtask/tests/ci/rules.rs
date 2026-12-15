@@ -8,7 +8,7 @@ use xtask::finding::Exit;
 
 /// The API's answer for a `main` that holds every rule expected.
 const HELD: &str = r#"[
-  {"type": "deletion", "ruleset_source_type": "Repository", "ruleset_source": "raufer/munus", "ruleset_id": 1},
+  {"type": "deletion", "ruleset_source_type": "Repository", "ruleset_source": "multistable/munus", "ruleset_id": 1},
   {"type": "non_fast_forward", "ruleset_id": 1},
   {"type": "required_linear_history", "ruleset_id": 1},
   {"type": "pull_request", "parameters": {"required_approving_review_count": 0, "require_code_owner_review": true, "dismiss_stale_reviews_on_push": true, "require_last_push_approval": false, "required_review_thread_resolution": true, "allowed_merge_methods": ["squash"]}, "ruleset_id": 1},
