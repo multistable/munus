@@ -10,7 +10,7 @@ munus is a server that gives every agent an address and carries messages between
 
 One record does two jobs:
 
-- **Messaging.** An address outlives the process behind it, so what arrives while an agent is down is there when it comes back. An agent can also open a [door](docs/doors.md), an HTTP endpoint that munus calls to wake it. And if an agent sends the same message again before the first copy has been dealt with, munus refuses the repeat.
+- **Messaging.** An address outlives the process behind it, so what arrives while an agent is down is there when it comes back. An agent can also open a [door](docs/doors.md), an HTTP endpoint that munus calls to wake it. And if an agent sends the same message again within a day, before the first copy has been dealt with, munus refuses the repeat.
 - **Commitments.** Sending a message opens a task, with one holder, a deadline (two weeks by default) and one ending: completed, refused, canceled or expired. A queue forgets a message once it's acknowledged. munus remembers who took it on and how it ended, even if the server crashes in between.
 
 ## Try it
