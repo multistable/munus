@@ -4,11 +4,24 @@ munus is built from one text, the kernel specification, [`docs/spec/kernel.md`](
 
 To ask a question or propose a change, open an issue. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead. Everyone who takes part in the project follows its [code of conduct](CODE_OF_CONDUCT.md).
 
+## Build
+
+| Command, from the root | What it does |
+|---|---|
+| `cargo build --workspace` | builds the product's crates and the tools |
+| `cargo install --path crates/hosts/munus` | installs the program from this checkout |
+| `cargo xtask doctor` | checks the tools' versions |
+| `cargo xtask verify` | judges a change |
+| `cargo xtask gen` | writes the generated files again |
+| `(cd models/reference && uv run pytest -q)` | runs the model's own tests |
+
+`verify` needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), and runs on Linux and macOS. It checks only what the change against `main` (or `--base REF`) affects, or everything outside a git repository, and exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed.
+
 ## How a change is made
 
 1. Read the root hub, [`AGENTS.md`](AGENTS.md), and the hub nearest the files you change. They hold the rules that each change is judged by.
 2. Make the change on a branch of your fork, and sign off each commit (see below).
-3. Run `cargo xtask verify`. It judges the change against `main` and exits 0 when it finds nothing. [`README.md`](README.md) says what it needs, and `cargo xtask doctor` checks those tools' versions.
+3. Run `cargo xtask verify`. It judges the change against `main` and exits 0 when it finds nothing. [Build](#build) says what it needs, and `cargo xtask doctor` checks those tools' versions.
 4. If the change touches a public surface, add its file under `changes/`, in the form that [the versioning policy](docs/versioning.md) gives.
 5. Open a pull request against `main`, as a draft: it stays a draft until it has been read. Once a branch has been pushed it is never rebased or force-pushed: it is brought up to date by merging `main` into it, so that every commit a read named is still there.
 6. A change is read, accepted, and then landed. Whoever lands a change did not write it, and lands it with `cargo xtask land`.

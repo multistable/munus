@@ -25,7 +25,8 @@ pub struct Bounds {
     /// off to twice this before any answer, a refused call's too.
     pub body: usize,
     /// The most bytes of a call's head, its line and headers together, which is what the server
-    /// reads a head into: past it, the head is answered 431 before the routes run.
+    /// reads a head into: past it, the head is answered 431 before the routes run. At least 8,192,
+    /// the smallest buffer hyper reads a head into: with less, no call is answered.
     pub head: usize,
     /// The most headers a call's head holds: past it, the head is answered 431.
     pub headers: usize,

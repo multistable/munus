@@ -106,25 +106,24 @@ fn a_reason_taken_out_of_the_registry_by_hand_is_out_003_by_the_registry_s_rule(
 /// The notice reworded in a copy, or in its one source, leaves a copy stale.
 ///
 /// Scenario: two recorded changes: one rewords the notice in its copy in
-/// `README.md`, and the other rewords it in its one source, in
+/// `models/reference/README.md`, and the other rewords it in its one source, in
 /// `docs/spec/index.md`.
 ///
 /// Expected behavior:
 /// - the first's replay prints what the real run printed, and exits 1, with
-///   one `[gen]` finding at `README.md:1`;
+///   one `[gen]` finding at `models/reference/README.md:1`;
 /// - the second's replay prints what the real run printed, and exits 1, with
-///   three `[gen]` findings, at the first line of `README.md`,
-///   `models/reference/README.md` and `site/docusaurus.config.js`.
+///   two `[gen]` findings, at the first line of `models/reference/README.md`
+///   and of `site/docusaurus.config.js`.
 #[test]
 fn the_notice_reworded_in_a_copy_or_in_its_one_source_leaves_a_copy_stale() {
     assert_eq!(
         replayed(include_str!("cases/gen/notice-reworded.txt")),
-        ["[gen] README.md:1"]
+        ["[gen] models/reference/README.md:1"]
     );
     assert_eq!(
         replayed(include_str!("cases/gen/notice-source-reworded.txt")),
         [
-            "[gen] README.md:1",
             "[gen] models/reference/README.md:1",
             "[gen] site/docusaurus.config.js:1"
         ]
