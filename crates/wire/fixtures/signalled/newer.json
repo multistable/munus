@@ -10,5 +10,9 @@
   {
     "example": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"wait\":\"30\",\"at_once\":\"1\",\"woken\":\"0\",\"pushes\":false}}",
     "written_back": "{\"door\":{\"registration\":\"r1\",\"url\":\"http://door.example/bell\",\"wait\":\"30\",\"at_once\":\"1\",\"woken\":\"0\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"signed\":true}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\"}}"
   }
 ]

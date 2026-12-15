@@ -4,8 +4,10 @@
 //! (`wire::Signalled`), or the plane's refusal with the guard that refused. A registration's door
 //! and card are heard as the kernel's `Opening` by `Open` and `Carding` by `Describe`, and answered
 //! with the door as it stands, and how many tasks waiting under its registration it made due to be
-//! handed, or the card's registration. A door rings a bell: one whose hands carry a task's content is
-//! not built, and the wire names none. A card says nothing of waking, which is not built either.
+//! handed, or the card as it stands, with its registration. A door rings a bell: one whose hands
+//! carry a task's content is not built, and the wire names none. What a card says its address is for
+//! the kernel never hears: it is kept beside the card, in the words it came in
+//! (`spell::door::carded`).
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
 //! where it names none (§4.6). It shows every task its turn has fetched, by this pull or one
@@ -62,7 +64,7 @@ use wire::{
 };
 
 use super::message::{message_seen, spelled, text};
-use super::{forms, reason};
+use super::{cards, forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::signal::{Decided, settled};
@@ -114,7 +116,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Hearing::Pull(pull) => self.pulled(&acting, pull, &mut messages).await,
                 Hearing::Cursor(show, seat) => self.shown_through(&acting, show, seat).await,
                 Hearing::Door(opening) => self.door_opened(&acting, opening).await,
-                Hearing::Card(carding) => self.card_said(&acting, carding).await,
+                Hearing::Card(carding, says) => {
+                    self.card_said(&acting, carding, says.as_deref()).await
+                }
             };
             if let Some(heard) = settled(heard)? {
                 return Ok(heard);
@@ -262,18 +266,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
     }
 
-    /// Hears a card once: decided, kept, and answered with its registration.
+    /// Hears a card once: decided, kept beside `says`, what it says its address is for, and
+    /// answered as it stands, with its registration.
     pub(super) async fn card_said(
         &self,
         acting: &Principal,
         carding: &Carding,
+        says: Option<&str>,
     ) -> Result<Heard, Halt> {
         let decided = self.decided::<Describe>(acting, carding).await?;
-        let heard = self.keep_decided(decided).await?;
+        let heard = self.keep_card(decided, says).await?;
         match &heard.kept {
-            Ok(Some(Kept::Card { registration, .. })) => Ok(Heard::Kept(Signalled::Card(
-                CardKept::new(text(&registration.0)?),
-            ))),
+            Ok(Some(Kept::Card {
+                registration, card, ..
+            })) => {
+                let stands = cards::seen(*card, says)?.card(text(&registration.0)?);
+                Ok(Heard::Kept(Signalled::Card(CardKept::from(stands))))
+            }
             Ok(_) | Err(_) => Ok(answered("card", &heard)?),
         }
     }
@@ -287,8 +296,8 @@ enum Hearing {
     Cursor(Show, Seat),
     /// A door.
     Door(Opening),
-    /// A card.
-    Card(Carding),
+    /// A card, and what it says its address is for, in the words it came in, where it says any.
+    Card(Carding, Option<String>),
 }
 
 /// Returns the kernel's signal that `signal`, as the wire carries it, made by the principal named
@@ -325,7 +334,7 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         return Ok(Hearing::Door(opening(credential, door)?));
     }
     if let Signal::Card(card) = signal {
-        return Ok(Hearing::Card(carding(credential, card)?));
+        return Ok(Hearing::Card(carding(credential, card)?, says(card)?));
     }
     Err(Failed::NotBuilt(format!(
         "the machine hears a pull, a cursor, a door or a card from the wire, and no other \
@@ -386,6 +395,14 @@ fn carding(credential: Credential, card: &wire::Card) -> Result<Carding, Failed>
             waking,
         },
     })
+}
+
+/// Returns what `card` says its address is for, as the wire writes it; none where it says nothing.
+fn says(card: &wire::Card) -> Result<Option<String>, Failed> {
+    (!card.purpose.is_unsaid())
+        .then(|| serde_json::to_string(&card.purpose))
+        .transpose()
+        .map_err(|error| Failed::Fault(format!("what a card says was not written: {error}")))
 }
 
 /// Returns the seat a signal is made as, written `<role>/<key>`.

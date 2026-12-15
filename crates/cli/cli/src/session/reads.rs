@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
-//! `read`, of a task, a message, the session's seat or its head, made as the session's seat or,
-//! with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
+//! `card`, the signal that says what the session's address is for (`reads/card.rs`); `read`, of a
+//! task, a message, the session's seat or its head, or an address's card, made as the session's
+//! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended or its seconds have passed, then a read of the answer that ended it (`reads/said.rs`).
 //! Each is the same answer when run again, so its literal retry is the line.
 
+mod card;
 mod said;
 
 use std::num::NonZeroU32;
@@ -40,13 +42,13 @@ const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15 + READS.get(
     None => NonZeroU32::MIN,
 };
 
-/// Returns the leaves `cursor`, `read` and `wait`.
+/// Returns the leaves `cursor`, `card`, `read` and `wait`.
 ///
 /// # Errors
 ///
 /// [`Error`] when a declaration is one that the wire refuses, a fault of the program.
 pub(crate) fn commands() -> Result<Vec<Command>, Error> {
-    Ok(vec![cursor()?, read()?, wait()?])
+    Ok(vec![cursor()?, card::command()?, read()?, wait()?])
 }
 
 /// Returns the schema of a text option or word, what it is.
@@ -54,7 +56,7 @@ fn text(what: &str) -> Value {
     json!({ "description": what, "type": "string", "minLength": 1, "maxLength": ARGUMENT })
 }
 
-/// Returns the leaf `path`, which `summary` says, of `template`, its options `properties`, its
+/// Returns the leaf `path`, whose effect is `effect` and which `summary` says, of `template`, its options `properties`, its
 /// result `result`, its examples, the lines that provoke its own reasons, the reasons only a
 /// server relays about it beside [`RELAYED`], and how it reads its words and runs.
 #[expect(
@@ -62,7 +64,7 @@ fn text(what: &str) -> Value {
     reason = "a leaf's declaration is these parts, each named where the leaf is"
 )]
 fn declared(
-    path: &str,
+    (path, effect): (&str, Effect),
     summary: &str,
     template: &str,
     (properties, required): (Value, &[&str]),
@@ -76,7 +78,7 @@ fn declared(
         Path::new(path)?,
         Text::new(summary)?,
         Text::new(template)?,
-        Effect::Read,
+        effect,
         timeout,
     );
     leaf.parameters = serde_json::from_value(json!({
@@ -98,7 +100,7 @@ fn declared(
 /// Returns the leaf `cursor`.
 fn cursor() -> Result<Command, Error> {
     declared(
-        "cursor",
+        ("cursor", Effect::Read),
         "Reports that the session showed a task to its agent, after the showing.",
         "munus cursor <task>",
         (json!({ "task": text("The task shown.") }), &["task"]),
@@ -118,13 +120,13 @@ fn cursor() -> Result<Command, Error> {
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, or a hold its principal holds, whose incarnation a replica presents to join it.", "enum": ["task", "message", "seat", "head", "hold"] },
-        "id": text("The task's id, for a read of a task; the message's or the hold's, for a read of one."),
+        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, or an address's card, what it says it is for.", "enum": ["task", "message", "seat", "head", "hold", "card"] },
+        "id": text("The task's id, for a read of a task; the message's or the hold's, for a read of one; the address, `<role>/<key>`, for a read of its card."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
     });
     declared(
-        "read",
-        "Reads a task, a message and what it says, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.",
+        ("read", Effect::Read),
+        "Reads a task, a message and what it says, the session's seat, its head, a hold it holds or an address's card; `--as owner` reads as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>]",
         (properties, &["thing"]),
         (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
@@ -134,6 +136,7 @@ fn read() -> Result<Command, Error> {
             "munus read seat",
             "munus read head --as owner",
             "munus read hold hold-1",
+            "munus read card agent/bo",
         ],
         &[
             (Reason::Unavailable, "munus read task task-lost"),
@@ -154,7 +157,7 @@ fn wait() -> Result<Command, Error> {
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT }
     });
     declared(
-        "wait",
+        ("wait", Effect::Read),
         "Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most; a task that an answer ended comes with what the answer says.",
         "munus wait <task> [--seconds <seconds>]",
         (properties, &["task"]),
@@ -180,11 +183,12 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
     }
 }
 
-/// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `seat` or `head`.
+/// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `card <seat>`, `seat` or
+/// `head`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
-        [one @ ("task" | "message" | "hold"), id] => Ok(Map::from_iter([
+        [one @ ("task" | "message" | "hold" | "card"), id] => Ok(Map::from_iter([
             thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
@@ -295,6 +299,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
         "task" => Thing::Task(text(&arg(args, "id"))?),
         "message" => Thing::Message(text(&arg(args, "id"))?),
         "hold" => Thing::Hold(text(&arg(args, "id"))?),
+        "card" => Thing::Card(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
         _ => Thing::Seat(seat.clone()),
     };

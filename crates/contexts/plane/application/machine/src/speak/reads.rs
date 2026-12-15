@@ -13,7 +13,8 @@
 //! its reader holds travels, a task with its messages by their ids (`speak/reads/task.rs`), a
 //! message with what it says where its reader reads it at the grade of content
 //! (`speak/message.rs`), and a hold with its incarnation, which a replica presents to join it
-//! (§3.3); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
+//! (§3.3); an address's card is the machine's own read, which the projection has no part in
+//! (`speak/cards.rs`), so it is shown whatever its read is made as; a read of a set, which the wire's `Seen` names no word for in this version, stops as not
 //! built before anything is read, and so does a wait on one. A wait on a message is answered each
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does.
@@ -52,6 +53,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         principal: &Text,
         read: &wire::Read,
     ) -> Result<Option<Seen>, Failed> {
+        if let Thing::Card(seat) = &read.of {
+            uncapacitated(read)?;
+            return Ok(self.carded(seat).await?.map(Seen::Card));
+        }
         let of = named(&self.setting.space, &read.of)?;
         if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
@@ -218,6 +223,20 @@ impl Reading {
     }
 }
 
+/// Says that `read` names no capacity.
+///
+/// # Errors
+///
+/// Not built, for a read in a capacity.
+fn uncapacitated(read: &wire::Read) -> Result<(), Failed> {
+    if read.capacity.is_none() {
+        return Ok(());
+    }
+    Err(Failed::NotBuilt(
+        "the machine reads no read from the wire that names a capacity".to_owned(),
+    ))
+}
+
 /// Returns the principal named `principal` and the kernel's read of `of` in `space` it makes as
 /// `read` says: as the seat it names, or as the scope's owner.
 ///
@@ -231,11 +250,7 @@ fn reading(
     read: &wire::Read,
     of: Named,
 ) -> Result<(Principal, Reading), Failed> {
-    if read.capacity.is_some() {
-        return Err(Failed::NotBuilt(
-            "the machine reads no read from the wire that names a capacity".to_owned(),
-        ));
-    }
+    uncapacitated(read)?;
     let credential = Credential(principal.as_str().to_owned());
     let acting = Principal(Name(principal.as_str().to_owned()));
     if let MadeAs::Seat(seat) = &read.made_as {
@@ -267,7 +282,9 @@ fn reading(
 ///
 /// # Errors
 ///
-/// Not built, for a thing this version does not know, and a seat not written `<role>/<key>`.
+/// Not built, for a thing this version does not know, a seat not written `<role>/<key>`, and an
+/// address's card, which the kernel reads none of: a read of one is answered before this, so what
+/// is left is a wait on one.
 fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     let id = |id: &Text| Id(id.as_str().to_owned());
     if let Thing::Task(task) = thing {
@@ -288,9 +305,15 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     if let Thing::Hold(hold) = thing {
         return Ok(Named::Hold(id(hold)));
     }
+    if let Thing::Card(_) = thing {
+        return Err(Failed::NotBuilt(
+            "a wait names a message, a task or a set (§1.3), and never an address's card"
+                .to_owned(),
+        ));
+    }
     Err(Failed::NotBuilt(format!(
-        "the machine reads a task, a message, a set, a seat, a seat's head or a hold from the \
-         wire, and no other thing: {thing:?}"
+        "the machine reads a task, a message, a set, a seat, a seat's head, a hold or an address's \
+         card from the wire, and no other thing: {thing:?}"
     )))
 }
 

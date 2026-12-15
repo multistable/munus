@@ -10,3 +10,4 @@
 {"door":{"registration":"r1","url":"http://door.example/bell"}}
 {"card":{"registration":"r1","wait":"60","repeat_safe":true,"shared_state":true}}
 {"card":{"registration":"r1"}}
+{"card":{"registration":"r1","wakeable":true,"name":"Sums","summary":"Answers sums.","version":"2.1","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers.","name":"Arithmetic","tags":["numbers"],"examples":["What is 2+2?"]},{"id":"proofs","summary":"Checks a short proof."}],"accepts":["text/plain","application/json"],"gives":["text/plain"]}}

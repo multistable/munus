@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Read", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant", "Thing", "ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold"]
+__all__ = ["Read", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant", "Thing", "ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold", "ThingCard"]
 
 # A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).
 Read = TypedDict(
@@ -46,9 +46,9 @@ CapacityGrant = TypedDict(
     },
 )
 
-# What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat`
-# or `head` with its seat.
-Thing: TypeAlias = Union[Union["ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold"], dict[str, Any]]
+# What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or
+# `seat`, `head` or `card` with its seat.
+Thing: TypeAlias = Union[Union["ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold", "ThingCard"], dict[str, Any]]
 
 ThingTask = TypedDict(
     "ThingTask",
@@ -89,5 +89,12 @@ ThingHold = TypedDict(
     "ThingHold",
     {
         "hold": str,
+    },
+)
+
+ThingCard = TypedDict(
+    "ThingCard",
+    {
+        "card": str,
     },
 )

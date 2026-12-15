@@ -141,3 +141,43 @@ fn a_hidden_thing_is_answered_as_a_missing_one_byte_for_byte() {
         assert!(answer.ends_with("\r\n\r\n{\"nothing\":{}}"), "{answer}");
     }
 }
+
+/// A card given over the API is read over it by anyone the server lets in, and an address with none
+/// is answered as nothing, the same bytes whoever may hold it.
+///
+/// Scenario: a space served over HTTP, where bo and cy registered and bo gives his card, with a
+/// name and a skill. Zoe, who holds no seat, reads as `agent/zoe`: the card of `agent/bo`, through
+/// the client; then, byte for byte, the card of `agent/cy`, who gave none, beside the one of
+/// `agent/zed`, which nobody holds (§12).
+///
+/// Expected behavior:
+/// - the card is answered as it stands, naming bo's registration, and is read whole, without it;
+/// - the two others are answered 200, `{"nothing":{}}`, in the same bytes.
+#[test]
+fn a_card_is_read_over_the_api_by_anyone_it_lets_in() {
+    let world = World::new("routes-cards", &["bo", "cy"]);
+    let card = r#"{"card":{"registration":"hold-1","name":"Sums","skills":[{"id":"sums","summary":"Adds."}]}}"#;
+    let card: Signal = serde_json::from_str(card).unwrap();
+
+    let kept = world.client("bo").signal(&dev(), &card).unwrap();
+    let seen = world
+        .client("zoe")
+        .read(&dev(), &read("zoe", Thing::Card(text("agent/bo"))))
+        .unwrap();
+    let none = ["agent/cy", "agent/zed"].map(|seat| {
+        let read = format!(r#"{{"as":{{"seat":"agent/zoe"}},"of":{{"card":"{seat}"}}}}"#);
+        String::from_utf8(world.sent(&world.post("zoe", "reads", &read))).unwrap()
+    });
+
+    assert_eq!(
+        serde_json::to_string(&kept).unwrap(),
+        r#"{"card":{"registration":"hold-1","name":"Sums","skills":[{"id":"sums","summary":"Adds."}]}}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&seen).unwrap(),
+        r#"{"card":{"name":"Sums","skills":[{"id":"sums","summary":"Adds."}]}}"#
+    );
+    assert!(none[0].starts_with("HTTP/1.1 200 OK\r\n"), "{}", none[0]);
+    assert!(none[0].ends_with("\r\n\r\n{\"nothing\":{}}"), "{}", none[0]);
+    assert_eq!(none[0], none[1]);
+}

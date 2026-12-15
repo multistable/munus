@@ -94,7 +94,7 @@
       ]
     },
     "Thing": {
-      "description": "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat` or `head` with its seat.",
+      "description": "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat`, `head` or `card` with its seat.",
       "anyOf": [
         {
           "oneOf": [
@@ -175,6 +175,19 @@
                 "hold"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "card": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "card"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -191,7 +204,8 @@
                 "set",
                 "seat",
                 "head",
-                "hold"
+                "hold",
+                "card"
               ]
             }
           }
