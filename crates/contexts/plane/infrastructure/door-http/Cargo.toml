@@ -21,7 +21,7 @@ workspace = true
 
 [dependencies]
 # The `Content-Digest` of a bell's body, RFC 9530's `sha-256` in base64.
-base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 door.workspace = true
 egress.workspace = true
 # SHA-256, as the wire hashes its digests.
