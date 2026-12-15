@@ -38,6 +38,7 @@ well. Load only the reference that the task touches.
 | writing a sum or a `match`, a call that can fail, or a suppression | [`sums-and-failure.md`](references/sums-and-failure.md) |
 | reaching a program, a file, a variable or the clock; writing output; keeping state | [`ports-and-output.md`](references/ports-and-output.md) |
 | writing a doc comment, a comment, a name, or the message of a finding | [`words.md`](references/words.md) |
+| making something faster, reading the store in a loop, or setting a bound | [`speed.md`](references/speed.md) |
 | changing a model under `models/` | [`python.md`](references/python.md) |
 
 ## Where each rule is stated, and what holds it
