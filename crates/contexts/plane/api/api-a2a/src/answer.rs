@@ -5,8 +5,7 @@ use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, WWW_AUTHENTICA
 use hyper::{Response, StatusCode};
 use serde_json::json;
 
-use crate::kind::Kind;
-use crate::refused::Refused;
+use crate::refused::{Kind, Refused};
 
 /// The media type of a card, and of JSON-RPC (A2A 1.0, §9.1).
 pub(crate) const JSON: &str = "application/json";

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The edge as one value, [`Server`], made of what its host gives it, and its run, over
-//! `listen::run`; what stands around it, [`Facing`], and the bounds it holds callers to, [`BOUNDS`].
+//! `listen::run`; and the bounds it holds callers to, [`BOUNDS`].
 
 use std::fmt;
 use std::future::Future;
@@ -10,12 +10,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use listen::{Bounds, Phases, Stop};
-use machine::{Failed, Identity, Speak};
+use machine::{Identity, Speak};
 use tokio::net::TcpListener;
-use wire::Text;
 
 use crate::call::Serving;
-use crate::caller::Callers;
+use crate::facing::{Facing, Hosts, Told};
 
 /// The bounds the edge holds its callers to, each chosen so:
 ///
@@ -35,62 +34,6 @@ pub const BOUNDS: Bounds = Bounds {
     connections: 64,
     drain_time: Duration::from_secs(10),
 };
-
-/// What stands around the edge: values alone, each its host's to choose.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Facing {
-    /// The one space served.
-    pub space: Text,
-    /// What every agent's URL begins with, with no `/` at its end: what a client calls it by.
-    pub base: String,
-    /// The hosts a call may name, and the address the edge may listen on.
-    pub hosts: Hosts,
-    /// The seat each principal acts as.
-    pub callers: Callers,
-    /// Who may read a card.
-    pub cards: Cards,
-    /// The address, `<role>/<key>`, whose card the host's own root gives, where it gives one.
-    pub root: Option<Text>,
-    /// The issuers of the tokens a call may carry, which a card names; none where none is named.
-    pub issuers: Vec<Issuer>,
-}
-
-/// The hosts a call may name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hosts {
-    /// This machine's loopback address alone, as `127.0.0.1` or `localhost`, so that a web page
-    /// whose own name was rebound to this machine is not served; and the edge listens there alone.
-    Loopback,
-    /// Any.
-    Any,
-}
-
-/// Who may read a card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cards {
-    /// Anyone, with no credential.
-    Anyone,
-    /// Whoever the identity seam lets in.
-    LetIn,
-}
-
-/// An issuer whose tokens a call may carry, as a card names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Issuer {
-    /// Its `iss`.
-    pub issuer: String,
-    /// The audience it issues them for.
-    pub audience: String,
-}
-
-/// What the edge tells its host of a call, which no answer says.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Told<'a> {
-    /// The machine took the call to no answer.
-    Failed(&'a Failed),
-    /// The call's principal, this one, has no seat to act as.
-    Unseated(&'a Text),
-}
 
 /// A2A over a machine, as one value.
 ///
@@ -128,6 +71,7 @@ pub struct Server<M> {
     serving: Serving<M>,
 }
 
+// jscpd:ignore-start: each server says in its own words why it did not run
 /// Why the edge did not run.
 #[derive(Debug)]
 pub enum Unserved {
@@ -152,6 +96,7 @@ impl fmt::Display for Unserved {
 }
 
 impl std::error::Error for Unserved {}
+// jscpd:ignore-end
 
 impl<M: Speak + 'static> Server<M> {
     /// Returns the edge that accepts calls on `listener` and asks `machine` each, letting a call in

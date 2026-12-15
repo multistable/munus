@@ -34,8 +34,9 @@ mod answer;
 mod call;
 mod caller;
 mod card;
+mod facing;
 mod jsonrpc;
-mod kind;
+mod operation;
 mod parts;
 mod refused;
 mod rest;
@@ -45,5 +46,6 @@ mod task;
 mod version;
 
 pub use caller::{Callers, Others};
+pub use facing::{Cards, Facing, Hosts, Issuer, Told};
 pub use listen::{Bounds, Stop};
-pub use server::{BOUNDS, Cards, Facing, Hosts, Issuer, Server, Told, Unserved};
+pub use server::{BOUNDS, Server, Unserved};

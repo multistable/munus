@@ -44,6 +44,7 @@
 mod a2a;
 pub(crate) mod config;
 mod data;
+mod doors;
 mod event;
 mod files;
 mod identity;
@@ -61,12 +62,13 @@ pub use a2a::A2a;
 
 pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use data::{FILE, LOCK, locked};
+pub use doors::Doors;
 pub use event::{Applied, Change, Event, Failed, Failure, Ready, Why};
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
-pub use start::{Clock, Doors, LOOPBACK, PORT, Serve};
+pub use start::{Clock, LOOPBACK, PORT, Serve};
 pub(crate) use start::{OWNER, SPACE};
 pub use store::Storage;
 pub use token::Token;

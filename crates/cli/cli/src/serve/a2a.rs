@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::settings::{Kind, Settings};
-use super::start::LOOPBACK;
+use super::settings::{Kind, LOOPBACK, Settings};
 
 /// How a server serves A2A.
 ///

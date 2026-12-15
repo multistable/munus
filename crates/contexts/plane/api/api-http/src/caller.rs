@@ -18,11 +18,7 @@ const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
 /// Returns what the call whose headers are `headers` presents to the identity seam: each value of
 /// its `authorization`, and each principal it states, as they came.
 pub(crate) fn presented(headers: &HeaderMap) -> Presented {
-    Presented::of(|name| {
-        (headers.get_all(name).iter())
-            .map(|value| value.as_bytes().to_vec())
-            .collect()
-    })
+    Presented::of(|name| listen::values(headers, name))
 }
 
 /// Says whether the call whose head is `head` names this machine's loopback address, as

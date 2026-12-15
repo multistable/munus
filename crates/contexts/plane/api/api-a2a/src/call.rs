@@ -11,17 +11,18 @@ use hyper::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
 use listen::{Answers, Bounds, Came, Cut};
-use machine::{Failed, Identity, Speak};
+use machine::{Failed, Identity, Presented, Speak};
 use serde_json::{Map, Value};
 use wire::{Reason, Text};
 
 use crate::address::Agent;
 use crate::answer::{self, JSON, with, written};
-use crate::caller::{Caller, presented};
+use crate::caller::Caller;
 use crate::card::{card, tag};
+use crate::facing::{Cards, Facing, Hosts, Told};
+use crate::operation::Operation;
 use crate::refused::Refused;
-use crate::route::{Operation, Route, route};
-use crate::server::{Cards, Facing, Hosts, Told};
+use crate::route::{Route, route};
 use crate::{jsonrpc, rest, version};
 
 /// The names of this machine's loopback address that a call gives its host.
@@ -120,7 +121,8 @@ impl<M: Speak> Serving<M> {
         if card && self.facing.cards == Cards::Anyone {
             return Ok(Admitted::Card(agent));
         }
-        let identified = self.identity.identify(&presented(&head.headers)).await?;
+        let presented = Presented::of(|name| listen::values(&head.headers, name));
+        let identified = self.identity.identify(&presented).await?;
         if card {
             return Ok(Admitted::Card(agent));
         }

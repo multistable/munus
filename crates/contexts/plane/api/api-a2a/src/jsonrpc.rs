@@ -90,8 +90,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::read;
-    use crate::kind::Kind;
-    use crate::refused::Refused;
+    use crate::refused::{Kind, Refused};
 
     /// A request is read with its id as it came, and what is none is refused, its id kept where it
     /// gave one.

@@ -5,8 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use hyper::header::HeaderMap;
-use machine::Presented;
 use wire::Text;
 
 /// Which seat each principal acts as, as the host's settings say.
@@ -61,13 +59,4 @@ pub(crate) struct Caller {
     pub(crate) principal: Text,
     /// The seat.
     pub(crate) seat: Text,
-}
-
-/// Returns what the call whose headers are `headers` presents to the identity seam.
-pub(crate) fn presented(headers: &HeaderMap) -> Presented {
-    Presented::of(|name| {
-        (headers.get_all(name).iter())
-            .map(|value| value.as_bytes().to_vec())
-            .collect()
-    })
 }

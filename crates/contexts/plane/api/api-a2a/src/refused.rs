@@ -11,8 +11,12 @@ use machine::{Failed, Unidentified};
 use serde_json::{Value, json};
 use wire::Reason;
 
-use crate::kind::{Kind, kind_of};
-use crate::route::Operation;
+use crate::operation::Operation;
+
+mod kind;
+
+pub(crate) use kind::Kind;
+use kind::kind_of;
 
 /// The domain of A2A's own errors.
 const A2A: &str = "a2a-protocol.org";
@@ -207,9 +211,8 @@ mod tests {
     use serde_json::json;
     use wire::Reason;
 
-    use super::Refused;
-    use crate::kind::Kind;
-    use crate::route::Operation;
+    use super::{Kind, Refused};
+    use crate::operation::Operation;
 
     /// An error of A2A's own carries its name under A2A's domain, munus's reason beside it; another
     /// carries munus's reason under munus's; and each message says what to do.

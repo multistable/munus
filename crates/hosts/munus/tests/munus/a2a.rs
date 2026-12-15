@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A2A served by the built program, beside the API: a task in each state a call can bring it to,
-//! as a client of A2A reads it; one signal that drains both ports; and production, which serves it
+//! as a client of A2A reads it; a port that is taken; one signal that drains both ports; and production, which serves it
 //! only where its address is named.
 
 use std::io::{Read as _, Write as _};
@@ -206,6 +206,42 @@ fn each_state_a_call_can_reach_is_read_through_the_program() {
     assert_eq!(
         expired["status"]["message"]["parts"][0]["text"],
         "The task's deadline passed before it was answered."
+    );
+}
+
+/// A2A's port that another program holds is refused by its own setting's name, so that an operator
+/// knows which of the two to change, and the API listens nowhere.
+///
+/// Scenario: the built program started at a port the system chooses, its A2A at one the test holds.
+///
+/// Expected behavior:
+/// - it prints one refusal, `port_taken`, its `setting` `a2a.port`, and exits `1`;
+/// - its note says that A2A's port is the one, and how to name another.
+#[test]
+fn a_port_of_a2a_s_that_is_taken_is_refused_by_its_setting() {
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port().to_string();
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+
+    let mut start = Running::start_with(
+        &folder,
+        &["--port", "0"],
+        &[("MUNUS_A2A_PORT", port.as_str())],
+    );
+    assert_eq!(start.ready(), None);
+    let status = start.ended();
+    let printed = start.out_once(|_| false);
+
+    let line: Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(
+        (&line["error"]["reason"], &line["error"]["details"]),
+        (&json!("port_taken"), &json!({ "setting": "a2a.port" }))
+    );
+    assert_eq!(status.and_then(|status| status.code()), Some(1));
+    let note = start.err();
+    assert!(
+        note.contains("serves A2A on") && note.contains("`a2a.port`"),
+        "{note}"
     );
 }
 
