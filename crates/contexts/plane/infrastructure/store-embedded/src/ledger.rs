@@ -135,11 +135,11 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
     let rows = match by {
         By::Facts(ids) => {
             let query = "SELECT id, written, 0 FROM fact WHERE space = ?1 AND id = ?2";
-            each(&at, query, &kept, &ids)?
+            each(&at, query, kept, &ids)?
         }
         By::Entries(ids) => {
             let query = "SELECT id, written, revision FROM entry WHERE space = ?1 AND id = ?2";
-            let mut found = placed(&at, query, &kept, &ids)?;
+            let mut found = placed(&at, query, kept, &ids)?;
             found.sort_by_key(|(revision, _)| *revision);
             found.into_iter().map(|(_, row)| row).collect()
         }

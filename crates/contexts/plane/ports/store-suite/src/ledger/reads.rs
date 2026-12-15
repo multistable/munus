@@ -59,10 +59,10 @@ where
             });
             let first = step(&s, era, EMPTY, both, facts.to_vec());
             judge::landed(&commit(&store, first).await, at(1, 2))?;
-            let b = space("b");
+            let away = space("b");
             let beside = vec![entry(at(1, 1), 1, &p, "x", b"b's x")];
             let elsewhere = vec![fact("f", b"b's f", Keys::default())];
-            let other = step(&b, era, EMPTY, beside, elsewhere);
+            let other = step(&away, era, EMPTY, beside, elsewhere);
             judge::landed(&commit(&store, other).await, at(1, 1))?;
             let moved = vec![entry(at(1, 3), 1, &p, "m", b"m")];
             let second = step(

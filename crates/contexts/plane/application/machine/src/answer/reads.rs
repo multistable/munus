@@ -305,6 +305,8 @@ enum ById {
     Entries(Id),
 }
 
+// jscpd:ignore-start: the closed sum of the kernel's questions, matched in full as the workspace
+// asks, as `answer` matches it to answer each
 /// Returns what `question` reads first by id, where it reads by one; none for a question answered
 /// by another read, or by none.
 fn read_by(question: &Question) -> Option<ById> {
@@ -366,6 +368,7 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Draw(_) => None,
     }
 }
+// jscpd:ignore-end
 
 /// A row of the facts' table read back from the bytes the store holds of it.
 fn read_row(bytes: &[u8]) -> Result<spell::door::Row, Halt> {
