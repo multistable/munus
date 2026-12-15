@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use wire::{Read, Signal};
 
-use crate::serve::drain::{eventually, status};
+use crate::serve::drain::eventually;
 use crate::serve::held::moved;
 use crate::serve::running::{RULE, Running, WITHIN, act, dev, registration};
 
@@ -248,9 +248,9 @@ fn a_port_of_a2a_s_that_is_taken_is_refused_by_its_setting() {
 /// One signal drains both ports: a call in flight on A2A's is answered, and then neither takes a
 /// connection.
 ///
-/// Scenario: the built program with `listen.drain` a second; a `GetTask` over JSON-RPC sent to
-/// A2A's port but for its body's last byte; then `SIGTERM`; and, once `/readyz` is answered 503,
-/// that byte.
+/// Scenario: the built program, whose drain serves on for no time; a `GetTask` over JSON-RPC sent to
+/// A2A's port but for its body's last byte; then `SIGTERM`; and, once the API's port takes no more
+/// connections, that byte.
 ///
 /// Expected behavior:
 /// - the call is answered 200, the task not found, as the guest has none;
@@ -258,9 +258,7 @@ fn a_port_of_a2a_s_that_is_taken_is_refused_by_its_setting() {
 /// - neither port takes a connection after.
 #[test]
 fn one_signal_drains_both_ports() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let mut running =
-        Running::start_with(&folder, &["--port", "0"], &[("MUNUS_LISTEN_DRAIN", "1")]);
+    let mut running = Running::start(&["--port", "0"]);
     let (api, a2a) = (running.address(), a2a(&running));
     let body = r#"{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"task-1"}}"#;
     let call = format!(
@@ -274,18 +272,20 @@ fn one_signal_drains_both_ports() {
     stream.write_all(most.as_bytes()).unwrap();
 
     running.signal("TERM");
-    let unready = eventually(|| status(&running, "/readyz").contains(" 503 "));
+    let closed = eventually(|| TcpStream::connect(api).is_err());
     stream.write_all(last.as_bytes()).unwrap();
     let (status, answer) = answer(&mut stream);
     let ended = running.ended();
 
-    assert!(unready, "`/readyz` was never answered 503 after the signal");
+    assert!(
+        closed,
+        "the API's port still takes connections after the signal"
+    );
     assert_eq!((status, &answer["error"]["code"]), (200, &json!(-32001)));
     let out = running.out_once(|_| false);
     let stopped = r#"{"event":"server.stopped","why":"terminated"}"#;
     assert_eq!(out.lines().last(), Some(stopped));
     assert_eq!(ended.and_then(|status| status.code()), Some(0));
-    assert!(TcpStream::connect(api).is_err());
     assert!(TcpStream::connect(a2a).is_err());
 }
 
