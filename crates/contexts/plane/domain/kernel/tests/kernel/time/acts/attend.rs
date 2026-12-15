@@ -5,6 +5,7 @@
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::send::{Addressed, Closing, Send};
+use munus_kernel::saying::task::{Position, position};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -187,12 +188,12 @@ fn an_attend_names_no_task_asked_about_and_the_plane_s_next_step_records_its_que
     world.now = Time(170);
     let (came, appended) = attends(&mut world, seat("agent", "bo"));
     let before = world.state.entries.len();
-    let open = matches!(world.task(&id("task-1")), Some(Task::Working(_)));
+    let read = position(world.task(&id("task-1")).expect("the task"));
     world.react().expect("a pass built");
 
     assert!(matches!(came, Ok(Ok(_))), "{came:?}");
     assert_eq!(appended, [attend(), end("completed", "task-2")]);
-    assert!(open, "{:?}", world.task(&id("task-1")));
+    assert_eq!(read, Position::InputRequired);
     let passed: Vec<Act> = (world.state.entries[before..].iter())
         .map(|entry| entry.act)
         .collect();
