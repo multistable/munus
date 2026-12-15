@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Joining (§4.3), decided by admission: a message about a task joins it by the task's two seats or
 //! opens a task of its own, what a joined message meets and what it does not, and the lookups it
-//! makes first.
+//! makes first. In `held`, a send that says which kind of fact it is about, or that it may only join.
+
+mod held;
 
 use munus_kernel::acts::{Answering, Canceling, Stated, Taking};
 use munus_kernel::saying::ending;
 use munus_kernel::saying::on::Report;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
@@ -27,7 +29,7 @@ use crate::talk::{line, lined, name, per, scope, seat};
 /// A message of `x` to `to` about the fact `about`.
 pub fn about(to: &Seat, about: &str) -> Send {
     Send {
-        about: Some(Id(about.to_owned())),
+        about: Some(Topic::Fact(Id(about.to_owned()))),
         ..send(to, Vec::new())
     }
 }

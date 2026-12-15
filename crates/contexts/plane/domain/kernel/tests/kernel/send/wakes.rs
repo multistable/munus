@@ -8,7 +8,7 @@
 mod serving;
 
 use munus_kernel::acts::Stated;
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
@@ -297,7 +297,7 @@ fn a_wake_that_admission_has_not_built_stops_the_send() {
         &mut world,
         "ana",
         Stated::Send(Send {
-            about: Some(one()),
+            about: Some(Topic::Fact(one())),
             content: Digest("about it".to_owned()),
             ..asking()
         }),

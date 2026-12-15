@@ -11,7 +11,7 @@ mod order;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::rules::guards;
 use munus_kernel::saying::parent::Said as Turned;
-use munus_kernel::saying::send::{Addressed, Closing, Send};
+use munus_kernel::saying::send::{Addressed, Closing, Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -539,7 +539,7 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
     let about = by(
         &mut world,
         "ana",
-        with(|send| send.about = Some(Id("task-1".to_owned()))),
+        with(|send| send.about = Some(Topic::Fact(Id("task-1".to_owned())))),
     );
     world.charter = vec![Clause {
         name: name("two eyes"),

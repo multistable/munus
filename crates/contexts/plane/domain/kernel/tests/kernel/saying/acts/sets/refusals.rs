@@ -6,6 +6,7 @@
 
 use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::saying::amend::Amend;
+use munus_kernel::saying::send::Topic;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::Time;
@@ -32,7 +33,7 @@ fn a_joined_message_that_states_a_line_stops_as_not_built() {
     let mut world = under(ClosingRule::One, Rest::Cancel);
     let mut said = lined(&review(), 1, ClosingRule::One, Rest::Cancel);
     if let Stated::Send(send) = &mut said {
-        send.about = Some(id("task-1"));
+        send.about = Some(Topic::Fact(id("task-1")));
     }
 
     let joining = world.act("cy", Some(seat("agent", "cy")), said);

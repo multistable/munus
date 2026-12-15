@@ -41,12 +41,12 @@ fn taken() -> World {
 }
 
 /// The receipt of a message that joined a task: the message, with no outcome and no wake.
-fn joined(message: &Id) -> Option<Receipt> {
-    Some(Receipt {
+fn joined(message: &Id) -> Receipt {
+    Receipt {
         refers: Referred::Message(message.clone()),
         outcome: None,
         wake: None,
-    })
+    }
 }
 
 /// The messages that joined `task-1`, in order.
@@ -92,7 +92,7 @@ fn a_message_that_joined_a_task_is_answered_again_with_itself() {
         let again = landed(world.decided(said));
 
         assert!(again.retried);
-        assert_eq!(again.receipt, joined(message));
+        assert_eq!(again.receipt, Some(joined(message)));
         assert_eq!((&again.act, &again.receipt), (&first.act, &first.receipt));
         assert_eq!(again.entries().count(), 0);
     }
@@ -121,8 +121,8 @@ fn two_authors_under_one_id_on_one_task_are_each_answered_with_their_own_message
     let hers = landed(world.decided(&ana));
     let his = landed(world.decided(&bo));
 
-    assert_eq!(hers.receipt, joined(&messages[0]));
-    assert_eq!(his.receipt, joined(&messages[1]));
+    assert_eq!(hers.receipt, Some(joined(&messages[0])));
+    assert_eq!(his.receipt, Some(joined(&messages[1])));
 }
 
 /// Another act under the id of a message that joined a task is refused `id_conflict`, naming that
@@ -167,16 +167,11 @@ fn a_retry_on_a_task_of_a_hundred_messages_asks_for_them_in_one_round() {
     let rounds = world.rounds_of(&said[39]);
     let again = landed(world.decided(&said[39]));
 
-    assert_eq!(again.receipt, joined(&messages[39]));
+    assert_eq!(again.receipt, Some(joined(&messages[39])));
     let [.., last] = rounds.as_slice() else {
         panic!("no round");
     };
     assert_eq!(rounds.len(), 5);
-    let asked: Vec<&Id> = (last.iter())
-        .filter_map(|question| match question {
-            Question::Message(id) => Some(id),
-            _ => None,
-        })
-        .collect();
-    assert_eq!((asked.len(), last.len()), (100, 100));
+    let every = (messages.iter()).all(|id| last.contains(&Question::Message(id.clone())));
+    assert!(every && last.len() == 100, "{last:?}");
 }

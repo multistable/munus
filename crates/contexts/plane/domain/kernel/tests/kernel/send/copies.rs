@@ -8,7 +8,7 @@ use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::copies;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said as Turned;
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -252,7 +252,7 @@ fn a_send_of_no_copies_a_joined_message_of_copies_and_a_gated_send_of_copies_are
     let mut world = sent(&seat("agent", "bo"));
     let mut joined = copied(&seat("agent", "bo"), 2, 0, None);
     if let Stated::Send(send) = &mut joined {
-        send.about = Some(id("task-1"));
+        send.about = Some(Topic::Fact(id("task-1")));
     }
 
     let none = by(&mut world, "ana", copied(&seat("agent", "bo"), 0, 0, None));

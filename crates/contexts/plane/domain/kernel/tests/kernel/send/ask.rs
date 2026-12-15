@@ -9,7 +9,7 @@ mod under;
 
 use munus_kernel::acts::{Asking, Stated};
 use munus_kernel::saying::ask::{Ask, Member};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::{Label, Said};
@@ -415,7 +415,7 @@ fn a_message_about_an_ask_or_its_message_from_a_seat_that_does_not_see_it_is_ref
     world.must("ana", Some(seat("agent", "ana")), stated(ask));
     let mut about = |who: &str, fact: &str| {
         let send = Send {
-            about: Some(id(fact)),
+            about: Some(Topic::Fact(id(fact))),
             ..send(&seat("agent", "ana"), Vec::new())
         };
         by(&mut world, who, Stated::Send(send))

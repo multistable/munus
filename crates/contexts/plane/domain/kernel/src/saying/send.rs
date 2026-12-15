@@ -44,9 +44,9 @@ pub struct Send {
     pub turn: Option<Said>,
     /// The parent it named among what its turn fetched, where it named one (§10).
     pub parent: Option<Id>,
-    /// The fact it is about, where it is about one: a message about a fact is in that fact's
+    /// What it is about, where it is about a fact: a message about a fact is in that fact's
     /// thread, and one about nothing starts its own (§4.1).
-    pub about: Option<Id>,
+    pub about: Option<Topic>,
     /// The time to reply by it names, where it names one: a custodian's joined message that names
     /// one is a question (§4.3).
     pub reply_by: Option<Time>,
@@ -58,6 +58,31 @@ pub struct Send {
     pub set: Option<Closing>,
     /// Whether it asks for a wake at its address (§8.4, rule 7).
     pub wake: bool,
+}
+
+/// What a send is about (§4.1, §4.3), and what its author holds it to: the send is refused where the
+/// fact, or what the send would do, is another than it says.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Topic {
+    /// The fact an id names, as the text names it, by its id alone: a task, a set or a message,
+    /// whichever it is.
+    Fact(Id),
+    /// A task: the id of any other fact is the id of no task.
+    Task(Id),
+    /// A message: the id of any other fact is the id of no message.
+    Message(Id),
+    /// A task it only joins: where it would open a task of its own, it is refused.
+    Joins(Id),
+}
+
+impl Topic {
+    /// Returns the id of the fact it names.
+    #[must_use]
+    pub const fn id(&self) -> &Id {
+        match self {
+            Self::Fact(id) | Self::Task(id) | Self::Message(id) | Self::Joins(id) => id,
+        }
+    }
 }
 
 /// Whom a send is to (§4.7): one seat, which is one address, or a selection, an explicit list of
@@ -238,7 +263,7 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
         author: &by.author,
         from: &by.sender,
         to: at,
-        about: send.about.as_ref(),
+        about: send.about.as_ref().map(Topic::id),
     };
     let message = message(&saying, by.message.clone(), None, send.content.clone(), now);
     let mut owed = envelope(

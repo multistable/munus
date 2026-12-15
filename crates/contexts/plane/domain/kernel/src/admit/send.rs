@@ -24,7 +24,7 @@ use crate::parties::capacity::{self, InCapacity};
 use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
 use crate::rules::{caps, gate};
-use crate::saying::send::{self as said, Addressed, Send};
+use crate::saying::send::{self as said, Addressed, Send, Topic};
 use crate::saying::{copies, selection};
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -59,7 +59,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         return;
     };
     if let (Some(about), Addressed::Seat(_)) = (&send.about, &send.to) {
-        joined::reads(made, about, principal, round);
+        joined::reads(made, about.id(), principal, round);
         crate::rules::room::reads(seat, now, round);
     }
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
@@ -454,7 +454,7 @@ fn repeated(seat: &Seat, send: &Send, now: Time, round: &mut Round<'_>) -> Resul
 fn repeats(seat: &Seat, to: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time) {
     (
         guards::repeats(),
-        guards::group(seat, to, &send.content, send.about.as_ref()),
+        guards::group(seat, to, &send.content, send.about.as_ref().map(Topic::id)),
         now,
     )
 }

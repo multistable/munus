@@ -5,6 +5,7 @@
 //! And which message a task's read names as its answer, for each way a task ends.
 
 use kernel::acts::Stated;
+use kernel::saying::send::Topic;
 use kernel::shape::ledger::Id;
 use munus_machine::{Admission, Failed};
 
@@ -144,7 +145,7 @@ fn a_task_names_an_answer_only_where_an_answer_ended_it() {
     let about = |to: &str| {
         let mut said = send(agent(to), "a word on it");
         if let Stated::Send(send) = &mut said {
-            send.about = Some(Id("task-1".to_owned()));
+            send.about = Some(Topic::Fact(Id("task-1".to_owned())));
         }
         said
     };

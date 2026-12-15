@@ -31,7 +31,7 @@ use crate::rules::messages::{self, Sent};
 use crate::saying::{
     joined::{self, Side},
     on::Stands,
-    send::{self, Addressed, Saying, Send},
+    send::{self, Addressed, Saying, Send, Topic},
     task as read,
 };
 use crate::shape::act::Act;
@@ -97,7 +97,7 @@ pub fn checks(
     made: &Made,
     send: &Send,
     to: &Seat,
-    about: &Id,
+    topic: &Topic,
     principal: &Principal,
     now: Time,
     round: &mut Round<'_>,
@@ -107,8 +107,15 @@ pub fn checks(
             "a send about a fact, in a capacity it names",
         )));
     }
-    if round.need::<kind::Task>(about.clone())?.is_none() {
-        return other(made, to, about, principal, now, round);
+    let about = topic.id();
+    let names_a_task = match topic {
+        Topic::Message(_) => false,
+        Topic::Fact(_) | Topic::Task(_) | Topic::Joins(_) => {
+            round.need::<kind::Task>(about.clone())?.is_some()
+        }
+    };
+    if !names_a_task {
+        return other(made, to, topic, principal, now, round);
     }
     let on = match task::on(made, principal, about, now, round)? {
         Ok(on) => on,
@@ -118,6 +125,9 @@ pub fn checks(
         return Ok(Decided::Verdict(Box::new(refusal)));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
+        if let Topic::Joins(_) = topic {
+            return Ok(Decided::Verdict(Box::new(apart(&on))));
+        }
         if on.fallen.task(about).is_some() {
             return Err(Stop::NotBuilt(NotBuilt(
                 "a send about a task whose end fell due on its way, which opens a task of its own",
@@ -161,6 +171,19 @@ pub fn checks(
         verdict.measures = counted;
     }
     Ok(Decided::Verdict(Box::new(fallen.carried(verdict))))
+}
+
+/// Returns the refusal of a send that may only join the task `on` found, and would not (§4.3): the
+/// task has ended, its end at a deadline that came on the way among them (`closed`); or it is open,
+/// and the send is said as neither of its two parties, or to another seat than the other of them
+/// (`not_custodian`). It opens nothing, and records what any refused act does.
+fn apart(on: &On<'_>) -> Verdict {
+    let code = if read::open(&on.task) {
+        "not_custodian"
+    } else {
+        "closed"
+    };
+    on.fallen.carried(refused(code, None))
 }
 
 /// Stops a message that joins a task and states copies, or a line for them to close by, neither of
@@ -230,13 +253,14 @@ fn unseen(
     Ok(Some(on.fallen.carried(refused("no_such_fact", None))))
 }
 
-/// Returns the verdict of a send to `to` about `about` where no task has that id, or what fell due
+/// Returns the verdict of a send to `to` about `topic` where that is no task, or what fell due
 /// on its way where it opens a task of its own (§4.3): the seat it is made as, attended; what falls
 /// due on its chain and on the holds that sight of the message or set it is about rests on,
 /// recorded first, in the order of their takes, an author whose registration ended on the way
 /// refused `not_holder` (§8.1, step 4; §8.3); the address's role (`undeclared`); a message or a set
 /// it is about opens a task of its own where its author sees it as that seat, and is refused as no
-/// fact where it does not; a fact of another kind stops as not built; and no fact at all is
+/// fact where it does not; a fact of another kind stops as not built, where the send names a fact by
+/// its id alone, and is no fact where it says which kind it names; and no fact at all is
 /// `no_such_fact`.
 ///
 /// # Errors
@@ -246,11 +270,12 @@ fn unseen(
 fn other(
     made: &Made,
     to: &Seat,
-    about: &Id,
+    topic: &Topic,
     principal: &Principal,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Decided, Stop> {
+    let about = topic.id();
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(Decided::Verdict(Box::new(refusal))),
@@ -263,10 +288,13 @@ fn other(
         at,
         now,
     };
-    let message = round.need::<kind::Message>(about.clone())?.clone();
-    let set = match message {
-        Some(_) => None,
-        None => round.need::<kind::Set>(about.clone())?.clone(),
+    let message = match topic {
+        Topic::Fact(_) | Topic::Message(_) => round.need::<kind::Message>(about.clone())?.clone(),
+        Topic::Task(_) | Topic::Joins(_) => None,
+    };
+    let (set, untyped) = match (topic, &message) {
+        (Topic::Fact(_), None) => (round.need::<kind::Set>(about.clone())?.clone(), true),
+        (Topic::Fact(_) | Topic::Task(_) | Topic::Message(_) | Topic::Joins(_), _) => (None, false),
     };
     let thread = match (&message, &set) {
         (Some(message), _) => Some(Thread::Message(message)),
@@ -291,8 +319,9 @@ fn other(
         (Some(message), _) => seer.message(message, &mut fallen, round)?,
         (None, Some(found)) => seer.set(found, &mut fallen, round)?,
         (None, None) => {
-            if round.need::<kind::Hold>(about.clone())?.is_some()
-                || round.need::<kind::Gated>(about.clone())?.is_some()
+            if untyped
+                && (round.need::<kind::Hold>(about.clone())?.is_some()
+                    || round.need::<kind::Gated>(about.clone())?.is_some())
             {
                 return Err(Stop::NotBuilt(NotBuilt(
                     "a message about a fact that is no task, set or message",
