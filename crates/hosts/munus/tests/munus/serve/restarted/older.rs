@@ -38,43 +38,47 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
 }
 
 /// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
-/// agent is shown a task of it again, reports what it showed, does its work, and ends it.
+/// agent is shown a task of it again, does its work, ends it, and goes on in a turn of this
+/// build's.
 ///
 /// Scenario: the directory that 0.1.0-alpha.4's program left, where the owner had declared `agent`,
 /// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
 /// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
 /// kept in that release's spelling, 4. This build's program starts on the directory with the held
-/// clock. Bo pulls `task-1` into `u1` a second time, reports `task-2` shown, answers `task-1`, releases `task-2`, and attends `u1` (§4.6).
+/// clock. Bo pulls `task-1` into `u1` a second time, answers it, releases `task-2`, and attends
+/// `u1`, which rests on the turn and on the cursor; then he takes `task-2` again, pulls it into
+/// `u2`, and reports it shown (§4.6).
 ///
 /// Expected behavior:
-/// - the pull shows `task-1` with ana's message;
-/// - the cursor is kept at 2, past the 1 that the earlier release kept;
-/// - the answer, the release and the attend land.
+/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
+/// - each act lands, the attend among them;
+/// - the cursor is kept at 2, over the 1 that the earlier release kept.
 #[test]
 fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     let folder = kept_folder_named("munus-older");
     for (file, bytes) in ALPHA_4 {
         std::fs::write(folder.join("kept").join(file), bytes).unwrap();
     }
-    let running = Running::start_in(
-        &folder,
-        &["--port", "0", "--clock", "held", "--data", "kept"],
-    );
+    let words = ["--port", "0", "--clock", "held", "--data", "kept"];
+    let running = Running::start_in(&folder, &words);
     let agent = running.client("bo");
+    let pull = |turn: &str, task: &str| {
+        let pull = Signal::Pull(Pull::new(bo(), text(turn), vec![text(task)]));
+        serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap()
+    };
+    let lands = |line: &str| agent.act(&dev(), &act(line)).map(|_| ());
 
-    let pull = Signal::Pull(Pull::new(bo(), text("u1"), vec![text("task-1")]));
-    let pulled = serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap();
-    let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
-    let shown = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
-    let acts = [
+    let again = pull("u1", "task-1");
+    let landed = [
         r#"{"id":"b3","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"green"}"#,
         r#"{"id":"b4","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
         r#"{"id":"b5","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"]}"#,
-    ];
-    let landed: Vec<_> = acts
-        .iter()
-        .map(|line| agent.act(&dev(), &act(line)).map(|_| ()))
-        .collect();
+        r#"{"id":"b6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
+    ]
+    .map(lands);
+    let next = pull("u2", "task-2");
+    let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
+    let reported = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
 
     for written in [
         r#"{"spelling":4,"turn":{"Open""#,
@@ -82,9 +86,10 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     ] {
         assert!(holds(ALPHA_4[0].1, written), "{written}");
     }
-    let first = &pulled["pull"]["shown"][0];
-    assert_eq!(first["task"], "task-1", "{pulled}");
-    assert_eq!(first["message"]["text"], "status?", "{pulled}");
-    assert_eq!(shown["cursor"]["kept"], "2", "{shown}");
+    let shown = &again["pull"]["shown"][0];
+    assert_eq!(shown["task"], "task-1", "{again}");
+    assert_eq!(shown["message"]["text"], "status?", "{again}");
     assert!(landed.iter().all(Result::is_ok), "{landed:?}");
+    assert_eq!(next["pull"]["shown"][0]["task"], "task-2", "{next}");
+    assert_eq!(reported["cursor"]["kept"], "2", "{reported}");
 }
