@@ -4,11 +4,7 @@
 
 munus is built from one text, the kernel specification, which aims to state "the kernel of an agent network exactly enough to be implemented twice and checked by a model". The machine it describes is called the plane: "The plane admits, records, serves, keeps time and projects. It never chooses who does what, and it never reads what is said."
 
-Its page, [`docs/spec/index.md`](docs/spec/index.md), says:
-
-<!-- begin generated notice -->
-This is version 6 of the specification, with version 7's changes being brought in. A rule that the reference model does not yet run is marked `[awaits the model]` where the text states it, and belongs to no conformance claim until the model runs it; §13 says what conforms.
-<!-- end generated notice -->
+Its page, [`docs/spec/index.md`](docs/spec/index.md), says which version it is.
 
 ## What exists
 
@@ -46,22 +42,7 @@ npx @munus/munus@0.1.0-alpha.4 describe
 
 ## Build
 
-`cargo xtask verify` judges a change. It checks the format, the compiler's and Clippy's lints, the documentation and every file's licence, and runs the Rust tests, the doc tests and each model's tests, each only as far as the change against `main` (or `--base REF`) affects it; outside a git repository it runs everything. It exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed. It needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), at the versions that `cargo xtask doctor` checks. The tool is built for Unix: CI runs it on Linux, and a build of it for a system that is not Unix's stops with a sentence that says so.
-
-```sh
-cargo build --workspace   # the product's crates and the tools
-cargo install --path crates/hosts/munus   # the program, from this checkout
-cargo run -q -p munus -- describe   # the program describes itself: every command, its form and its refusals
-cargo xtask verify
-cargo xtask gen
-cargo xtask doctor
-```
-
-The model also runs its own tests with uv:
-
-```sh
-(cd models/reference && uv run pytest -q)
-```
+[`CONTRIBUTING.md`](CONTRIBUTING.md#build) gives the commands that build the program and judge a change, and what they need.
 
 ## How a change is made
 
