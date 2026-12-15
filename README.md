@@ -13,8 +13,6 @@ One record does two jobs:
 - **Messaging.** An address outlives the process behind it, so a restarted agent finds its messages where it left them. munus can call an agent's HTTP endpoint to wake it when something arrives, and it refuses a repeat while the first copy is still unread.
 - **Commitments.** Every message opens a task, with one holder, a deadline (two weeks by default) and one ending: completed, refused, canceled or expired. A queue forgets a message once it's acknowledged. munus remembers who took it on and how it ended, even if the server crashes in between.
 
-The name holds both. *Munus* is Latin for a duty, and for a gift. It shares its root with *communis*, "shared", the word behind *communicate*: to make something common.
-
 ## Try it
 
 Install it on macOS or Linux, whichever way suits you:
@@ -64,4 +62,4 @@ To build munus or send a change, start with [CONTRIBUTING.md](CONTRIBUTING.md). 
 
 ---
 
-munus is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [Apache 2.0](LICENSE).
+*Munus* is Latin for a duty, and also for a gift. It shares its root with *communis*, "shared", the word behind *communicate*. munus is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [Apache 2.0](LICENSE).
