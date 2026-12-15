@@ -87,7 +87,7 @@ fn a_start_in_memory_and_one_on_a_directory_listen_where_their_ready_lines_say()
 ///
 /// Expected behavior:
 /// - the second prints one line, `ok: false`, the refusal `port_taken` with the arguments it
-///   was given, and exits `1`;
+///   was given and the setting of that port, `listen.port`, and exits `1`;
 /// - its fix, asserted whole, starts again at another port or `0`, and its one next action is
 ///   `munus serve --help`;
 /// - its standard error is the one note that it did not start, since another program listens at
@@ -108,13 +108,17 @@ fn a_start_at_a_port_that_is_taken_prints_its_one_refusal() {
         (&false.into(), &"serve".into(), &"port_taken".into())
     );
     assert_eq!(
+        line["error"]["details"],
+        serde_json::json!({ "setting": "listen.port" })
+    );
+    assert_eq!(
         line["args"],
         serde_json::json!({ "port": first.address().port() })
     );
     assert_eq!(
         (&line["fix"], &line["next_actions"]),
         (
-            &"Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.".into(),
+            &"Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.".into(),
             &serde_json::json!([{ "command": "munus serve --help", "description": "Show the form and the options that `serve` takes" }])
         )
     );

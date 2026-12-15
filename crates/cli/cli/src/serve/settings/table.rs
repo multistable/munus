@@ -55,7 +55,7 @@ pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 22] = [
+pub const SETTINGS: [Setting; 27] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -253,6 +253,51 @@ pub const SETTINGS: [Setting; 22] = [
         variable: "MUNUS_CHARTER_ROLES",
         line: Line::None,
         about: "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own.",
+    },
+    Setting {
+        path: "a2a.port",
+        kind: Kind::Port,
+        default: None,
+        production: Some("7118"),
+        variable: "MUNUS_A2A_PORT",
+        line: Line::None,
+        about: "The port A2A is served on, at `listen.address`, and never the API's. In development it is the one after `listen.port` where none is given, `7118` after `7117`, and one the system chooses where `listen.port` is `0` or has none after it; `server.ready` gives it.",
+    },
+    Setting {
+        path: "a2a.public_url",
+        kind: Kind::Url,
+        default: None,
+        production: None,
+        variable: "MUNUS_A2A_PUBLIC_URL",
+        line: Line::None,
+        about: "The address clients call A2A at, which every agent's card names and its URL begins with, `<address>/a2a/<space>/<role>/<key>`. Production serves A2A only where this is named. Development serves it always, at `http://127.0.0.1:<port>` where none is named.",
+    },
+    Setting {
+        path: "a2a.callers",
+        kind: Kind::Callers,
+        default: None,
+        production: None,
+        variable: "MUNUS_A2A_CALLERS",
+        line: Line::None,
+        about: "The address each principal acts as when it calls an agent over A2A, in the file as `[a2a.callers]`, `\"<principal>\" = \"<role>/<key>\"`, or the variable as a JSON object. In production a principal not named here is refused, and the log says who it was, `caller.unseated`; in development it acts as `a2a/<principal>`.",
+    },
+    Setting {
+        path: "a2a.root",
+        kind: Kind::Seat,
+        default: None,
+        production: None,
+        variable: "MUNUS_A2A_ROOT",
+        line: Line::None,
+        about: "The address whose card the host's own root gives, at `/.well-known/agent-card.json`, for a client that is given a host alone; with none, the root gives no card.",
+    },
+    Setting {
+        path: "a2a.public_cards",
+        kind: Kind::Truth,
+        default: Some("true"),
+        production: Some("false"),
+        variable: "MUNUS_A2A_PUBLIC_CARDS",
+        line: Line::None,
+        about: "Whether anyone reads an agent's card, with no credential; where `false`, only a caller that is let in.",
     },
 ];
 

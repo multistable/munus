@@ -18,5 +18,9 @@
   {
     "example": "{\"message\":{\"author\":\"agent/bo\",\"kind\":\"answer\",\"text\":\"4\",\"id\":\"m2\",\"at\":\"30\",\"reply_by\":\"3600\"}}",
     "written_back": "{\"message\":{\"author\":\"agent/bo\",\"kind\":\"answer\",\"text\":\"4\",\"id\":\"m2\",\"at\":\"30\"}}"
+  },
+  {
+    "example": "{\"card\":{\"name\":\"Sums\",\"serving\":true,\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"level\":3}]}}",
+    "written_back": "{\"card\":{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
   }
 ]

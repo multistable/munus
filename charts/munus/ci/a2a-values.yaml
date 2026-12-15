@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# A2A served at an address of its own, under a path, its cards for anyone;
+# two principals let in as callers, and the host's root an agent's; the
+# NetworkPolicy on, which admits calls to both ports.
+image:
+  repository: registry.example/munus
+  digest: sha256:ebea40ba57e3513490a0272ed6a95a18083f2a4ef0520bec18c824fa1cc73623
+owner: app:operator:1
+a2a:
+  publicUrl: https://agents.example/munus
+  port: 9118
+  callers:
+    app:agent:7: client/7
+    app:agent:8: client/8
+  root: agent/desk
+  publicCards: true
+identity:
+  issuers:
+    - issuer: https://issuer.example
+      jwks: https://issuer.example/jwks.json
+      audience: munus
+      prefix: app
+doors:
+  token:
+    audience: doors
+networkPolicy:
+  enabled: true
+  namespaces:
+    - gateway

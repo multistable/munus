@@ -98,5 +98,35 @@
     "example": "{\"card\":{\"registration\":\"r1\",\"repeat_safe\":\"yes\"}}",
     "because": "Whether a hand repeated is safe is true or false.",
     "rust": "invalid type: string \"yes\", expected a boolean"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"name\":null}}",
+    "because": "A card that has no name leaves the field out, and never writes it as null.",
+    "rust": "expected a text, not `null`"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"summary\":\"\"}}",
+    "because": "A text a card says holds at least one character.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"skills\":[{\"id\":\"sums\"}]}}",
+    "because": "A skill says what it is.",
+    "rust": "missing field `summary`"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"skills\":[\"sums\"]}}",
+    "because": "A skill is an object, never its id alone.",
+    "rust": "expected a skill, which is a JSON object, not the text \"sums\""
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"accepts\":\"text/plain\"}}",
+    "because": "The media types are a list, one among them or more.",
+    "rust": "expected a list, not the text \"text/plain\""
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"name\":\"Proofs\"}}",
+    "because": "A field is given once.",
+    "rust": "duplicate field `name`"
   }
 ]

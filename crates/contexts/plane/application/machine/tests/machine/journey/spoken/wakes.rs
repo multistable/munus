@@ -179,3 +179,45 @@ fn a_send_s_receipt_says_its_wake_in_each_shape_the_specification_gives() {
         ]
     );
 }
+
+/// What a card says its address is for changes nothing the plane decides by the card: the same wakes
+/// are owed, deferred and called.
+///
+/// Scenario: six spaces of 12 wakes a day, two for each of a card that says `wakeable` and
+/// `arrivals_wake`, `wakeable` alone, and neither; the second of each pair also says a name, a
+/// summary and a skill. In each, bo opens his door, ana sends him a task asking for no wake, then
+/// one asking for one, a fold apart, and the courier passes after each (§8.4, rule 7; §12).
+///
+/// Expected behavior:
+/// - in each pair the two receipts say the same wake, and each pass calls the door as often;
+/// - of the three, the first is called twice, the second once, and the third never.
+#[test]
+fn what_a_card_says_changes_nothing_it_decides() {
+    let says = r#","name":"Bo","summary":"Answers.","skills":[{"id":"any","summary":"Anything."}]"#;
+    let door = r#"{"door":{"registration":"hold-1","url":"http://door.example/bell"}}"#;
+    let mut each = Vec::new();
+    for (n, flags) in [
+        r#","wakeable":true,"arrivals_wake":true"#,
+        r#","wakeable":true"#,
+        "",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let came = ["", says].map(|says| {
+            let place = format!("wakes-says-{n}-{}", says.len());
+            let world = registered(&place, wakes(12));
+            kept(signalled(&world, "bo", &card(&format!("{flags}{says}"))));
+            kept(signalled(&world, "bo", door));
+            [(0, "a1", Asks::Nothing), (900, "a2", Asks::Wake)].map(|(now, id, asks)| {
+                world.at(now);
+                let wake = decided(&world, ("ana", id), "bo", asks);
+                (wake, world.react().unwrap().calls().len())
+            })
+        });
+        assert_eq!(came[0], came[1], "{flags}");
+        each.push(came[1].iter().map(|(_, calls)| calls).sum::<usize>());
+    }
+
+    assert_eq!(each, [2, 1, 0]);
+}

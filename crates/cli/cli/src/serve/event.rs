@@ -26,6 +26,9 @@ use crate::Error;
 /// machine alone.
 const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
 
+/// What `server.ready` warns of in production where A2A's clients call an address of plain HTTP.
+const PLAIN: &str = "A2A's clients call `a2a.public_url` over plain HTTP: the token each call carries can be read on the way";
+
 /// Who a server with development's identity takes a caller to be: the principal its call states,
 /// believed in development alone.
 const IDENTITY: &str = "stated by the caller: development";
@@ -71,6 +74,9 @@ pub enum Event {
     /// A call on a space that the server answered with no word of what failed, `internal_error`
     /// or `unavailable`: `call.failed`.
     CallFailed(Failed),
+    /// A call over A2A refused, since its principal has no address to act as: `caller.unseated`.
+    /// Its answer names no setting, and its note here does.
+    CallerUnseated(Failed),
     /// The log had no room for this many lines, told while its reader took none, and wrote
     /// them nowhere: `log.dropped`.
     Dropped(u64),
@@ -80,7 +86,7 @@ pub enum Event {
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 12] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -90,6 +96,7 @@ impl Event {
         "bell.refused",
         "wake.refused",
         "call.failed",
+        "caller.unseated",
         "log.dropped",
         "server.stopped",
     ];
@@ -107,6 +114,7 @@ impl Event {
             Self::BellRefused(_) => "bell.refused",
             Self::WakeRefused(_) => "wake.refused",
             Self::CallFailed(_) => "call.failed",
+            Self::CallerUnseated(_) => "caller.unseated",
             Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
         }
@@ -132,7 +140,8 @@ impl Event {
             | Self::FollowerFailed(failed)
             | Self::BellRefused(failed)
             | Self::WakeRefused(failed)
-            | Self::CallFailed(failed) => {
+            | Self::CallFailed(failed)
+            | Self::CallerUnseated(failed) => {
                 value.insert("space".to_owned(), json!(failed.space));
                 value.insert("kind".to_owned(), json!(failed.kind.name()));
                 value.insert("note".to_owned(), json!(failed.note));
@@ -176,7 +185,7 @@ impl Event {
 }
 
 /// What `server.ready` says: the mode and its warning, the address a client
-/// calls, the space and its owner, where what is served is kept, the clock,
+/// calls, the one A2A's clients call where it serves A2A, the space and its owner, where what is served is kept, the clock,
 /// who a caller is taken to be, and the token.
 ///
 /// # Examples
@@ -186,35 +195,45 @@ impl Event {
 ///
 /// let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
 /// let serve = Serve::read(&serde_json::Map::new(), |_| Ok(token.clone()))?;
-/// let ready = Event::Ready(Ready::new(&serve, 7117));
+/// let ready = Event::Ready(Ready::new(&serve, 7117, Some(7118)));
 /// assert_eq!(ready.value()["api"], "http://127.0.0.1:7117");
+/// assert_eq!(ready.value()["a2a"], "http://127.0.0.1:7118");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ready {
-    /// The start, at the port it listens on.
-    start: Serve,
+    /// The start, at the ports it listens on.
+    start: Box<Serve>,
 }
 
 impl Ready {
-    /// Returns what `server.ready` says of `serve`, listening at `port`: the start's own, or the
-    /// one the system chose for `0`.
+    /// Returns what `server.ready` says of `serve`, listening at `port`, and serving A2A at `a2a`
+    /// where it does: the start's own, or the one the system chose for `0`.
     #[must_use]
-    pub fn new(serve: &Serve, port: u16) -> Self {
+    pub fn new(serve: &Serve, port: u16, a2a: Option<u16>) -> Self {
         Self {
-            start: serve.at(port),
+            start: Box::new(serve.at(port, a2a)),
         }
     }
 
-    /// Writes the event's fields into `value`, in their order: its warning in development alone,
-    /// and its token or its issuers as its identity has.
+    /// Writes the event's fields into `value`, in their order: its warning in development, and in
+    /// production where A2A's clients call over plain HTTP; the address they call where it serves
+    /// A2A; and its token or its issuers as its identity has.
     fn fields(&self, value: &mut Map<String, Value>) {
         let start = &self.start;
         value.insert("mode".to_owned(), json!(start.mode().word()));
-        if start.mode() == Mode::Development {
-            value.insert("warning".to_owned(), json!(WARNING));
+        let warning = match (start.mode(), start.a2a()) {
+            (Mode::Development, _) => Some(WARNING),
+            (Mode::Production, Some(a2a)) if a2a.plain() => Some(PLAIN),
+            (Mode::Production, Some(_) | None) => None,
+        };
+        if let Some(warning) = warning {
+            value.insert("warning".to_owned(), json!(warning));
         }
         value.insert("api".to_owned(), json!(api(start.address())));
+        if let Some(a2a) = start.a2a() {
+            value.insert("a2a".to_owned(), json!(a2a.base(a2a.port)));
+        }
         value.insert("space".to_owned(), json!(start.space()));
         value.insert("owner".to_owned(), json!(start.owner()));
         stored(value, start.storage());
@@ -388,19 +407,20 @@ mod tests {
     /// start of a line with no option and a token that the test gives, a role of the charter
     /// declared, a role the charter leaves out, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
-    /// refused before it left, a call's failure, lines the log dropped, and a stop.
+    /// refused before it left, a call's failure, a caller with no address to act as, lines the log
+    /// dropped, and a stop.
     ///
     /// Expected behavior:
     /// - their names are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
     ///   `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
-    ///   `call.failed`, `log.dropped` and `server.stopped`, none twice.
+    ///   `call.failed`, `caller.unseated`, `log.dropped` and `server.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
         let each = [
-            Event::Ready(Ready::new(&serve, 7117)),
+            Event::Ready(Ready::new(&serve, 7117, Some(7118))),
             Event::CharterApplied(Applied {
                 role: "agent".to_owned(),
                 change: Change::Declared,
@@ -413,6 +433,7 @@ mod tests {
             Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::WakeRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
+            Event::CallerUnseated(failed("dev", Failure::Refused, "`app:agent:7` has no seat")),
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
         ];
@@ -430,6 +451,7 @@ mod tests {
                 "bell.refused",
                 "wake.refused",
                 "call.failed",
+                "caller.unseated",
                 "log.dropped",
                 "server.stopped"
             ]

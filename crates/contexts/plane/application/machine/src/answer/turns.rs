@@ -26,7 +26,8 @@ use crate::machine::{Failed, Machine};
 use crate::spell;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Answers a turn by its key: the registration that pulled it, its incarnation and its name.
+    /// Answers a turn by its key: the registration that pulled it, its incarnation and its name;
+    /// its bytes kept as read (`Stood`).
     pub(super) async fn turn(
         &self,
         asking: &mut Asking<'_>,
@@ -35,8 +36,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<(), Halt> {
         let (registration, incarnation, name) = key.clone();
         let by = TurnBy::Key(registration, incarnation, name);
-        let found = self.turns(asking, by).await?.into_iter().next();
-        known.put::<kind::Turn>(key.clone(), found);
+        let found = self.kept(asking, by).await?.into_iter().next();
+        let turn = found.as_ref().map(read).transpose()?;
+        known.put::<kind::Turn>(key.clone(), turn);
+        (asking.stood.turns).insert(key.clone(), found.map(|kept| kept.written));
         Ok(())
     }
 
@@ -135,7 +138,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Answers a registration's two cursors at a seat (§4.6): taken through, none, since no signal
     /// reports it; and shown through, the position kept of the last cursor reported there, at the
-    /// generation of the head the conversation pinned.
+    /// generation of the head the conversation pinned, its bytes kept as read (`Stood`).
     pub(super) async fn cursor(
         &self,
         asking: &mut Asking<'_>,
@@ -148,7 +151,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .signal(&self.setting.space, Signal::Cursor, &about)
             .await?;
         let (_, head) = self.pinned(asking).await?;
-        let shown = match kept {
+        let shown = match &kept {
             Some(kept) => Some(Cursor {
                 generation: head.generation,
                 position: spell::read_position(&kept.value).map_err(|spell::Unread(what)| {
@@ -160,21 +163,28 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             None => None,
         };
         known.put::<kind::Cursor>(key.clone(), (None, shown));
+        (asking.stood.values).insert((Signal::Cursor, about), kept.map(|kept| kept.value));
         Ok(())
     }
 
     /// The turns a read by `by` finds, its head pinned, each read back from its bytes.
     async fn turns(&self, asking: &mut Asking<'_>, by: TurnBy) -> Result<Vec<Turn>, Halt> {
+        self.kept(asking, by).await?.iter().map(read).collect()
+    }
+
+    /// The turns a read by `by` finds, its head pinned, as the store holds them.
+    async fn kept(&self, asking: &mut Asking<'_>, by: TurnBy) -> Result<Vec<store::Turn>, Halt> {
         let read = self.store.turns(&self.setting.space, by).await?;
         asking.pin(read.era, read.head)?;
-        (read.turns.iter())
-            .map(|kept| {
-                spell::read_turn(&kept.written).map_err(|spell::Unread(what)| {
-                    Halt::fault(format!(
-                        "a value the store holds does not read back: {what}"
-                    ))
-                })
-            })
-            .collect()
+        Ok(read.turns)
     }
+}
+
+/// Reads a turn back from the bytes the store holds of it.
+fn read(kept: &store::Turn) -> Result<Turn, Halt> {
+    spell::read_turn(&kept.written).map_err(|spell::Unread(what)| {
+        Halt::fault(format!(
+            "a value the store holds does not read back: {what}"
+        ))
+    })
 }

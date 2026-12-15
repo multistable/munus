@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a call's head says of where it goes: the host it names, and the text a segment of its
-//! path writes.
+//! What a call's head says: the host it names, each value of a header, and the text a segment of
+//! its path writes.
 
-use hyper::header::HOST;
+use hyper::header::{HOST, HeaderMap};
 use hyper::http::request::Parts;
 
 /// Says whether the call whose head is `head` names a host that `ours` says is its listener's: in
@@ -34,6 +34,14 @@ pub fn named(host: &str, hosts: &[&str]) -> bool {
         None => host,
     };
     hosts.iter().any(|ours| name.eq_ignore_ascii_case(ours))
+}
+
+/// Returns each value of the header `name` of `headers`, its bytes as they came, in their order.
+#[must_use]
+pub fn values(headers: &HeaderMap, name: &str) -> Vec<Vec<u8>> {
+    (headers.get_all(name).iter())
+        .map(|value| value.as_bytes().to_vec())
+        .collect()
 }
 
 /// Returns the text that a segment of a path writes, each `%` and two hexadecimal digits read as

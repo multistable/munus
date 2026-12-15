@@ -2,8 +2,9 @@
 # A munus server in production: one space, its calls let in by an issuer's
 # token, its store on a volume of its own or on Postgres. `values.schema.json`
 # refuses an unknown key and every value the server would refuse, but a role
-# that `charter.roles` names twice, which the server refuses. The chart
-# names no cluster, registry, owner or issuer: a deployment's values do.
+# that `charter.roles` names twice, and an `a2a.port` that is `listen.port`,
+# which the server refuses. The chart names no cluster, registry, owner or
+# issuer: a deployment's values do.
 
 # The image, by its digest alone: `<registry>/<owner>/<repository>` and
 # `sha256:<digest>`, as the release's `SHA256SUMS` or `image.yml`'s summary
@@ -28,6 +29,24 @@ listen:
   # failing, before it closes and lets the calls in flight end; the pod's
   # grace covers it, the ten seconds those calls are given, and a margin.
   drain: 5
+
+# A2A 1.0, by which a program that speaks no munus calls the space's agents,
+# on a port of its own (`docs/a2a.md`).
+a2a:
+  # The address clients call, which every agent's card names, as
+  # `https://agents.example`: whoever routes that host sends it to the
+  # Service's port `a2a`. With none, the server serves no A2A, and the pod and
+  # the Service open no port for it.
+  publicUrl: ""
+  # The port the server and its Service serve it on.
+  port: 7118
+  # The address each principal acts as when it calls, `<role>/<key>`, by the
+  # principal's name, as an issuer's token names it: any other is refused.
+  callers: {}
+  # The address whose card the host's own root gives, or none.
+  root: ""
+  # Whether anyone reads an agent's card, with no token.
+  publicCards: false
 
 identity:
   # The issuers whose tokens let a call in, each `issuer`, `jwks`,

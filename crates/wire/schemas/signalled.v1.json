@@ -232,12 +232,113 @@
           "type": "string",
           "minLength": 1,
           "description": "The registration whose card it is."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is called, for a person."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it does, in a sentence or two."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The version its runtime gives itself."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          },
+          "description": "What it can be asked for."
+        },
+        "accepts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The media types it reads in a message, such as `text/plain`."
+        },
+        "gives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The media types its answers are in."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds its door waits for a reply, where the card states them."
+        },
+        "repeat_safe": {
+          "type": "boolean",
+          "description": "Whether a hand repeated is safe (§8.4, rule 9)."
+        },
+        "shared_state": {
+          "type": "boolean",
+          "description": "Whether its runtimes share state."
+        },
+        "wakeable": {
+          "type": "boolean",
+          "description": "Whether what runs at its door may be woken (§8.4, rule 7)."
+        },
+        "arrivals_wake": {
+          "type": "boolean",
+          "description": "Whether each arrival at its seat wakes what runs at its door, where it may be woken (§8.4, rule 7)."
         }
       },
       "required": [
         "registration"
       ],
-      "description": "What munus kept of a card: the registration whose card it is."
+      "description": "What munus kept of a card: the card as it stands, whose registration it names, each thing it says a field of it (§8.4, §12). A card sent again stands in place of the one before, whole, so this is all the card now says: what it left out, `wakeable` among it, is no longer said."
+    },
+    "Skill": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its id, its runtime's own."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is, in a sentence or two."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is called, for a person, where that is not its id."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Words it is found by."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Examples of what to ask."
+        }
+      },
+      "required": [
+        "id",
+        "summary"
+      ],
+      "description": "One thing an address can be asked for: its id, what it is, and where they help a name for a person, words it is found by, and examples of what to ask (§12)."
     }
   }
 }

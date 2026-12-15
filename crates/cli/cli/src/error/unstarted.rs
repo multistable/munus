@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Why a server's start did not come to listen, each with the change that clears it, and the refusal
+//! of a port that is taken, which names its setting.
+
+use std::fmt;
+
+use wire::{Refusal, Text};
+
+/// Why a server's start did not come to listen, each with the change that clears it.
+///
+/// Each is refused with the reason of what it met, [`Error::refusal`](crate::Error::refusal) says which, and its note
+/// says the change; but [`Unstarted::Unbound`] and [`Unstarted::Unrun`], which no change of the
+/// line clears, are faults of the program.
+///
+/// # Examples
+///
+/// ```
+/// let taken = munus_cli::Error::Unstarted(munus_cli::Unstarted::Taken);
+/// assert!(taken.to_string().starts_with("another program listens at the port"));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unstarted {
+    /// Another program listens at the port that the start names, on the address it listens on:
+    /// `127.0.0.1` in development, `listen.address` in production.
+    Taken,
+    /// Another program listens at the port that A2A is served on, at the same address.
+    TakenA2a,
+    /// The system refused to let the start listen at its address and port, and did not say that
+    /// the port is in use.
+    Unbound,
+    /// The data directory holds a store or an anchor that the start cannot open, or one of the
+    /// two without the other, which the start never makes again beside it.
+    Unopened,
+    /// The store or the anchor refused to make the space, or to read whether it is made.
+    Unmade,
+    /// The data directory's volume, or this user's quota on it, has no room for the store or the
+    /// anchor that the start keeps there, as the step that writes them said.
+    Full,
+    /// The data directory holds a store or an anchor at another version or format than this
+    /// program reads, as the crate that opens it said.
+    Version,
+    /// The data directory keeps a time ahead of the system's clock, by more than the lead
+    /// allowed for the clock's skew: served on that clock, its time would stand still until the
+    /// clock caught up.
+    Ahead,
+    /// The server's runtime, its threads or its store in memory could not be started.
+    Unrun,
+}
+
+impl fmt::Display for Unstarted {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Taken => {
+                "another program listens at the port that the start names, on the address it listens on: stop it, or name another port with `--port`, `0` for one the system chooses"
+            }
+            Self::TakenA2a => {
+                "another program listens at the port that this start serves A2A on, the one after the API's where the settings name none: stop it, or name another port with `a2a.port`, as in `MUNUS_A2A_PORT`, `0` for one the system chooses"
+            }
+            Self::Unbound => {
+                "the system refused to let this start listen at the address and the port that it names, and did not say that the port is in use"
+            }
+            Self::Unopened => {
+                "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
+            }
+            Self::Unmade => {
+                "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
+            }
+            Self::Full => {
+                "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or name with `--data` a directory on another volume"
+            }
+            Self::Version => {
+                "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or name another directory with `--data`"
+            }
+            Self::Ahead => {
+                "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
+            }
+            Self::Unrun => {
+                "the server's runtime, its threads or its store in memory could not be started: start again"
+            }
+        })
+    }
+}
+
+/// Returns the refusal of a start whose port, the one that `setting` names, another program
+/// listens at.
+pub(super) fn taken(setting: &str) -> Refusal {
+    // A text is refused only empty, and no setting's path is.
+    Text::new(setting).map_or_else(
+        |_| Refusal::port_taken(),
+        |setting| Refusal::port_taken_at(&setting),
+    )
+}

@@ -291,6 +291,51 @@
         }
       },
       "additionalProperties": false
+    },
+    "a2a": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port A2A is served on, at `listen.address`, and never the API's. In development it is the one after `listen.port` where none is given, `7118` after `7117`, and one the system chooses where `listen.port` is `0` or has none after it; `server.ready` gives it."
+        },
+        "public_url": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^https?://[^/?#@\\s]+(/[^?#@\\s]*)?$",
+          "description": "The address clients call A2A at, which every agent's card names and its URL begins with, `<address>/a2a/<space>/<role>/<key>`. Production serves A2A only where this is named. Development serves it always, at `http://127.0.0.1:<port>` where none is named."
+        },
+        "callers": {
+          "type": "object",
+          "maxProperties": 1024,
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[^/]+/.+$"
+          },
+          "description": "The address each principal acts as when it calls an agent over A2A, in the file as `[a2a.callers]`, `\"<principal>\" = \"<role>/<key>\"`, or the variable as a JSON object. In production a principal not named here is refused, and the log says who it was, `caller.unseated`; in development it acts as `a2a/<principal>`."
+        },
+        "root": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[^/]+/.+$",
+          "description": "The address whose card the host's own root gives, at `/.well-known/agent-card.json`, for a client that is given a host alone; with none, the root gives no card."
+        },
+        "public_cards": {
+          "type": "boolean",
+          "description": "Whether anyone reads an agent's card, with no credential; where `false`, only a caller that is let in.",
+          "default": true
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

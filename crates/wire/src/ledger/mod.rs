@@ -41,9 +41,10 @@ pub use party::{Author, Capacity, MadeAs};
 pub use problem::Problem;
 pub use read::{Read, Thing};
 pub use receipt::{Receipt, Wake};
-pub use seen::{HeadSeen, HoldSeen, NothingSeen, SeatSeen, Seen, Served, TaskSeen};
+pub use seen::{CardSeen, HeadSeen, HoldSeen, NothingSeen, SeatSeen, Seen, Served, TaskSeen};
 pub use signal::{
-    AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, Pull, Reply, Rung, Signal, Waking,
+    AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, Pull, Purpose, Reply, Rung, Signal,
+    Skill, Waking,
 };
 pub use signalled::{CardKept, CursorKept, DoorKept, MessageSeen, PullKept, Shown, Signalled};
 pub use sums::{ActName, ActOutcome, FactKind, WakeDecision};

@@ -14,3 +14,9 @@ spec:
       port: {{ .Values.listen.port }}
       targetPort: http
       protocol: TCP
+    {{- if .Values.a2a.publicUrl }}
+    - name: a2a
+      port: {{ .Values.a2a.port }}
+      targetPort: a2a
+      protocol: TCP
+    {{- end }}

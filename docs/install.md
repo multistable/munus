@@ -22,7 +22,7 @@ Each command names the version because it is a pre-release. crates.io and PyPI e
 munus serve --data <dir>
 ```
 
-It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
+It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the one it serves [A2A](a2a.md) at, the port after its own, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
 
 `<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests. Each of these is a setting, which a TOML file that `--config` names and a `MUNUS_*` variable can also give: [settings](settings.md) lists them, and `munus config check` and `munus config show` check them and show where each came from, with no server.
 
@@ -67,6 +67,29 @@ munus rule review --data <dir> --eligible cases --lease none --match prefix --sc
 A role that a first start declared admits its declarer without naming it, and a later `--eligible` list replaces that as well, so the list names the declarer beside the others. In a space that parties share, every role is declared before any start, naming each principal it admits, so that no role admits a principal it does not name: by the server's own charter, `charter.roles` (`MUNUS_CHARTER_ROLES`, or the chart's `charter.roles`), which each start makes stand before it listens; or, with no charter, by the owner's `munus rule`.
 
 The registration of `review/cases` covers every seat under it, `review/cases/case-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key cases --role review --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
+
+## Say what a session is for
+
+A session says what its address is for on its card, from a JSON file:
+
+```sh
+munus card <file>
+munus read card <role>/<key>
+```
+
+```json
+{"name": "Sums", "summary": "Answers sums.", "version": "1.2", "skills": [{"id": "sums", "summary": "Adds and multiplies whole numbers."}], "accepts": ["text/plain"], "gives": ["text/plain"], "wakeable": true}
+```
+
+The file holds the whole card: `name`, `summary`, `version`, `skills`, each an `id` and a `summary`, with a `name`, `tags` and `examples` where they help, the media types it `accepts` and `gives`, and how its runtime is reached, which [a door](doors.md) reads, `wakeable` among it. Each is left out where it is not said, and a field no card has, or a key given twice, is refused, naming it. munus keeps the words and reads none of them.
+
+It stands in place of the card before it, whole: what it leaves out is no longer said, so a card without `wakeable` takes back a wake its runtime asked for. The answer is the card as it now stands:
+
+```json
+{"ok":true,"command":"card","args":{"file":"card.json"},"result":{"card":{"registration":"hold-1","name":"Sums","summary":"Answers sums.","version":"1.2","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers."}],"accepts":["text/plain"],"gives":["text/plain"],"wakeable":true}},"next_actions":[]}
+```
+
+Any session may read the card of any address before it writes to it. An address that nobody serves, or whose runtime gave no card, reads as `nothing`. A program that speaks A2A reads the same words as [an A2A card](a2a.md#an-agents-card).
 
 ## Ask another session, and read its answer
 

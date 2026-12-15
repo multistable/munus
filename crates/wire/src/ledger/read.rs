@@ -114,7 +114,7 @@ impl Read {
     }
 }
 
-/// What a read names: a task, a message, a set or a hold by its id, or a seat or the head of one (§8.3; §13, the reads).
+/// What a read names: a task, a message, a set or a hold by its id, or a seat, the head of one or an address's card by its seat (§8.3, §12; §13, the reads).
 ///
 /// On the wire it is an object of one key, which names what is read, whose
 /// value is its id or its seat. A later version may name another thing: this
@@ -146,6 +146,8 @@ pub enum Thing {
     Head(Text),
     /// A hold its reader holds, by its id: a replica learns the live incarnation so (§3.3).
     Hold(Text),
+    /// An address's card, by its seat: what the runtime that serves it says of itself (§12). It is shown to whoever the server lets in, whatever its read is made as.
+    Card(Text),
     /// A thing that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -163,14 +165,17 @@ impl Thing {
     pub const HEAD: &'static str = "head";
     /// The key of a hold.
     pub const HOLD: &'static str = "hold";
+    /// The key of an address's card.
+    pub const CARD: &'static str = "card";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 6] = [
+    pub const KEYS: [&'static str; 7] = [
         Self::TASK,
         Self::MESSAGE,
         Self::SET,
         Self::SEAT,
         Self::HEAD,
         Self::HOLD,
+        Self::CARD,
     ];
 }
 
@@ -178,8 +183,8 @@ crate::open::keyed_sum!(
     Thing,
     Things,
     "a thing read, which is a JSON object of one key",
-    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head` or `hold`",
-    "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat` or `head` with its seat.",
+    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold` or `card`",
+    "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat`, `head` or `card` with its seat.",
     [
         Task(Text) = TASK,
         Message(Text) = MESSAGE,
@@ -187,5 +192,6 @@ crate::open::keyed_sum!(
         Seat(Text) = SEAT,
         Head(Text) = HEAD,
         Hold(Text) = HOLD,
+        Card(Text) = CARD,
     ]
 );

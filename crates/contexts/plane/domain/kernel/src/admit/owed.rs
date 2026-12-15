@@ -117,20 +117,24 @@ pub fn attended<'a, 'r: 'a>(
     Ok(Ok(rooted))
 }
 
-/// What an act of the party a task is owed to finds: its author, the seat it acts as, and the task,
-/// open, with nothing fallen due on the act's way.
+/// What an act of the party a task is owed to finds: its author, the seat it acts as, the task,
+/// open, as what fell due on the act's way leaves it, and what did, which its verdict carries,
+/// admitted or refused, with the order its entries take after it.
 struct Owed<'a> {
     author: Author,
     seat: &'a Seat,
     task: Task,
+    fallen: due::Fallen,
+    order: Order,
 }
 
 /// Makes the checks every act of the party a task is owed to shares, in §8.1's order, and returns
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
-/// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
-/// finds has had nothing fall due on the way: an end there refuses the act. A cancel or an amend
-/// made as no seat never comes here: `Admit` sends it to `owner::checks`, the scope's owner's rule.
+/// whose registration ended on the way refused `not_holder`; and then as `checked` says. A task that
+/// ended on the way refuses the act; a question of it that went unanswered there does not, and is
+/// returned with what it finds. A cancel or an amend made as no seat never comes here: `Admit` sends
+/// it to `owner::checks`, the scope's owner's rule.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -158,6 +162,8 @@ fn owed<'a, 'r: 'a>(
             author: attending.author(&crate::parties::capacity::InCapacity::Alone),
             seat,
             task: found,
+            order: Order(fallen.after(at)),
+            fallen,
         })),
     }
 }
@@ -234,7 +240,7 @@ pub fn cancel(
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
-    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let mut order = found.order;
     let entry = stating(
         made,
         found.author.clone(),
@@ -255,7 +261,7 @@ pub fn cancel(
     done.follows = ends.follows;
     done.facts.extend(ends.facts);
     done.budgets = ends.budgets;
-    Ok(done)
+    Ok(found.fallen.carried(done))
 }
 
 /// Makes an `amend` of a task's deadline by its sender and returns its verdict (§4.2, §7): the
@@ -280,7 +286,7 @@ pub fn amend(
     };
     let Some(how) = amend::amended(read::deadline(read::envelope(&found.task)), amend.deadline)
     else {
-        return Ok(refused("no_change", None));
+        return Ok(found.fallen.carried(refused("no_change", None)));
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     let counting = Sent {
@@ -292,12 +298,12 @@ pub fn amend(
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if let Some(refusal) = crate::admit::send::on_messages(&counting, guard, rules, now, round)?
         {
-            return Ok(refusal);
+            return Ok(found.fallen.carried(refusal));
         }
     }
     let counted = messages::counted(&counting);
     let message_id = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
-    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let mut order = found.order;
     let entry = stating(
         made,
         found.author.clone(),
@@ -325,7 +331,7 @@ pub fn amend(
         None,
     );
     verdict.measures = counted;
-    Ok(verdict)
+    Ok(found.fallen.carried(verdict))
 }
 
 /// Names every read a redrive needs once its id is looked up: the chain at the seat it is made

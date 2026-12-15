@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The values a test carries through A2A's types are JSON lines, which carry no comment, so they
+# are licensed here.
+version = 1
+
+[[annotations]]
+path = ["tests/api-a2a/carried.ndjson"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

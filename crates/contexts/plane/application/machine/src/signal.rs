@@ -36,14 +36,14 @@
 //! names no author of a signal.
 
 use kernel::saying::turn;
-use kernel::shape::ask::{Answers, Decider, Heard, kind};
+use kernel::shape::ask::{Answers, Decider, Heard};
 use kernel::shape::ledger::{Id, Signal, Signalled};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Head;
-use store::{Anchor, Beside, Keep, Ledger, TurnOver};
+use store::{Anchor, Beside, Keep, Ledger};
 
-use crate::admit::step::recorded;
+use crate::admit::step::{over, recorded};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::spell;
@@ -110,20 +110,43 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             mut asking,
             known,
         } = decided;
-        self.keep(&mut heard, &mut asking, &known).await?;
+        self.keep(&mut heard, &mut asking).await?;
         self.follow(&heard, &mut asking, &known).await?;
         Ok(heard)
+    }
+
+    /// Keeps a card decided as [`Machine::keep_decided`] does, beside `says`, what it says its
+    /// address is for, where it says any: in the one value its signal keeps, so that neither
+    /// stands without the other.
+    pub(crate) async fn keep_card(
+        &self,
+        decided: Decided<'_>,
+        says: Option<&str>,
+    ) -> Result<Heard, Halt> {
+        let (
+            Some(says),
+            Ok(Some(Signalled::Card {
+                registration,
+                card,
+                kept,
+            })),
+        ) = (says, &decided.heard.kept)
+        else {
+            return self.keep_decided(decided).await;
+        };
+        let (about, kept) = ((Signal::Card, registration), *kept);
+        let value = spell::door::carded(card, says);
+        let mut asking = decided.asking;
+        self.keep_door(&mut asking, about, kept, value).await?;
+        self.follow(&decided.heard, &mut asking, &decided.known)
+            .await?;
+        Ok(decided.heard)
     }
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
     /// turn its decider was answered under that key, where nothing followed on its way, a
     /// heartbeat's time, or a cursor's position, which is then the one the plane holds.
-    async fn keep(
-        &self,
-        heard: &mut Heard,
-        asking: &mut Asking<'_>,
-        known: &Answers,
-    ) -> Result<(), Halt> {
+    async fn keep(&self, heard: &mut Heard, asking: &mut Asking<'_>) -> Result<(), Halt> {
         let followed = !heard.due.is_empty();
         let Ok(Some(signalled)) = &mut heard.kept else {
             return Ok(());
@@ -177,7 +200,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if followed {
             return Ok(());
         }
-        let over = turn_over(pulled, known);
+        let over = over(pulled, &asking.stood);
         let kept = (self.store)
             .pull(&self.setting.space, over.turn, over.read.as_deref())
             .await;
@@ -309,21 +332,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         step.heads.clone_from(&heard.heads);
         if let Ok(Some(Signalled::Pull { turn: pulled, .. })) = &heard.kept {
-            step.turns = vec![turn_over(pulled, known)];
+            step.turns = vec![over(pulled, &asking.stood)];
         }
         self.landing(asking, step).await?;
         Ok(())
-    }
-}
-
-/// Returns a pull's turn as the store writes it, over the turn its decider was answered under its
-/// key, or none where none was.
-fn turn_over(pulled: &kernel::shape::turn::Turn, known: &Answers) -> TurnOver {
-    TurnOver {
-        turn: spell::turn(pulled),
-        read: (known.get::<kind::Turn>(&turn::key(pulled)))
-            .and_then(Option::as_ref)
-            .map(|read| spell::turn(read).written),
     }
 }
 

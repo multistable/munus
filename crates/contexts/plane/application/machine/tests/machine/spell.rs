@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bytes the machine spells of an entry and of a fact: each spelled kind, in each of its
-//! cases, read back whole and in the bytes spelling 4 pins, and the bytes spellings 1, 2 and 3
+//! cases, read back whole and in the bytes spelling 5 pins, and the bytes spellings 1 to 4
 //! pinned read as what they were written from; a door's hands, its queue among them; the kinds it
 //! does not spell refused by name; and a spelling of another number or of none, a field too many
 //! and a number past its type, each refused.
@@ -12,8 +12,10 @@ use kernel::shape::task::Stamp;
 use kernel::shape::turn::{self, By, Ended, Fetched, Head, Turn};
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
+mod cards;
 mod clause;
 mod first;
+mod fourth;
 mod hands;
 mod kind;
 mod second;
@@ -151,7 +153,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where 1, 2, 3 and {SPELLING} are read",
+            "the spelling {}, where 1, 2, 3, 4 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -245,7 +247,7 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
 }
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
-/// turn, a cursor's position and a heartbeat's time.
+/// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -259,6 +261,8 @@ fn spelled() -> Vec<String> {
     written.extend(turns().iter().map(|turn| spell::turn(turn).written));
     written.push(spell::position(Head(3)));
     written.push(spell::beat(Time(60)));
+    written.extend(cards::cards().iter().map(spell::door::card));
+    written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -285,18 +289,18 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 4 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 5 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
-/// Scenario: every value of the round trip above, spelled; against the bytes kept beside the test
-/// in `spell/spelling-4.txt`, one value a line.
+/// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
+/// says; against the bytes kept beside the test in `spell/spelling-5.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_four_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-4.txt").lines().collect();
+fn spelling_five_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-5.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }

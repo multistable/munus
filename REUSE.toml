@@ -10,7 +10,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The munus Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE", "**/py.typed", ".github/allowed_signers.sig", ".claude/settings.json"]
+path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE", "**/py.typed", "crates/hosts/munus/tests/munus/serve/restarted/older/**", ".github/allowed_signers.sig", ".claude/settings.json"]
 SPDX-FileCopyrightText = "The munus Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -21,3 +21,18 @@ path = "CODE_OF_CONDUCT.md"
 precedence = "override"
 SPDX-FileCopyrightText = "The Contributor Covenant's authors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# A2A's protobuf file, its licence, and its specification's JSON examples, of version 1.0.1, from
+# https://github.com/a2aproject/A2A at the tag v1.0.1 (3303592588e388e62e0f69f701af531d2f4e3991),
+# under its own licence, Apache-2.0, as munus's is. The mends beside some examples are munus's.
+[[annotations]]
+path = ["crates/contexts/plane/api/api-a2a/tests/a2a-v1.0.1/a2a.proto", "crates/contexts/plane/api/api-a2a/tests/a2a-v1.0.1/LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Agent2Agent (A2A) Project Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "crates/contexts/plane/api/api-a2a/tests/a2a-v1.0.1/examples.json"
+precedence = "override"
+SPDX-FileCopyrightText = ["The Agent2Agent (A2A) Project Authors", "The munus Authors"]
+SPDX-License-Identifier = "Apache-2.0"

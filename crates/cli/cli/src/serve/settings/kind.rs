@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Map, Value, json};
 
-use super::{charter, once};
+use super::{a2a, charter, once};
 use crate::bound::{ARGUMENT, DIRECTORY};
 
 /// The kind of value a setting takes, which reads a value of a file, a variable or an option.
@@ -41,6 +41,15 @@ pub enum Kind {
     Secret,
     /// An integer from the first to the second, each included.
     Between(u64, u64),
+    /// `true` or `false`.
+    Truth,
+    /// An address that clients call, as `a2a::url` says: `https://` or `http://`, a host, and a
+    /// path or none, up to [`DIRECTORY`] characters in all.
+    Url,
+    /// An address of a space, `<role>/<key>`, of up to [`ARGUMENT`] characters.
+    Seat,
+    /// A table of principals, each with the address it acts as, as `a2a::callers` says.
+    Callers,
 }
 
 /// The beginnings an address of a database on Postgres takes.
@@ -141,6 +150,12 @@ impl Kind {
             ),
             Self::Secret => format!("a text of 1 to {DIRECTORY} characters"),
             Self::Between(least, most) => format!("an integer from {least} to {most}"),
+            Self::Truth => "`true` or `false`".to_owned(),
+            Self::Url => format!(
+                "an address of at most {DIRECTORY} characters, `https://` or `http://`, then a host, and a path or none, with no user, query or fragment"
+            ),
+            Self::Seat => format!("an address `<role>/<key>` of at most {ARGUMENT} characters"),
+            Self::Callers => a2a::called(),
         }
     }
 
@@ -156,14 +171,17 @@ impl Kind {
             Self::Ranges | Self::Issuers => serde_json::from_str(text)
                 .ok()
                 .and_then(|value| self.value(&value)),
-            Self::Roles => once::read(text).and_then(|value| self.value(&value)),
+            Self::Roles | Self::Callers => once::read(text).and_then(|value| self.value(&value)),
+            Self::Truth => text.parse::<bool>().ok().map(Value::from),
             Self::Word(_)
             | Self::Address
             | Self::Name
             | Self::Directory
             | Self::File
             | Self::Database
-            | Self::Secret => self.value(&Value::from(text)),
+            | Self::Secret
+            | Self::Url
+            | Self::Seat => self.value(&Value::from(text)),
         }
     }
 
@@ -210,6 +228,16 @@ impl Kind {
                 .and_then(|issuers| issuers.iter().map(issuer).collect::<Option<Vec<_>>>())
                 .map(Value::Array),
             Self::Roles => charter::listed(value),
+            Self::Truth => value.as_bool().map(Value::from),
+            Self::Url => value
+                .as_str()
+                .filter(|text| a2a::url(text))
+                .map(Value::from),
+            Self::Seat => value
+                .as_str()
+                .filter(|text| a2a::seat(text))
+                .map(Value::from),
+            Self::Callers => a2a::callers(value).then(|| value.clone()),
         }
     }
 
@@ -262,6 +290,14 @@ impl Kind {
                 "items": { "type": "string", "minLength": 1 }
             }),
             Self::Roles => charter::schema(),
+            Self::Truth => json!({ "type": "boolean" }),
+            Self::Url => json!({
+                "type": "string",
+                "maxLength": DIRECTORY,
+                "pattern": "^https?://[^/?#@\\s]+(/[^?#@\\s]*)?$"
+            }),
+            Self::Seat => a2a::seated(),
+            Self::Callers => a2a::calling(),
         }
     }
 }

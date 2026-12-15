@@ -3,8 +3,8 @@
 //! each live hold whose lease's silence or term has run out by the act's time, the plane's own
 //! `end`, in the order of the takes that began them (§8.2), the hold as it stands after, and each
 //! task held under it, returned to its seat (§3.3, rule 5); and, after the holds, as §8.2 orders
-//! them, a task's end at its deadline, which `task` records. The ends stay when the act is refused
-//! (§1.1).
+//! them, a question gone unanswered and then a task's end at its deadline, which `task` records. The
+//! ends of holds stay when the act is refused (§1.1).
 
 use alloc::format;
 use alloc::vec;
@@ -46,7 +46,10 @@ pub struct Fallen {
     /// expiry records an overrun, as it stands (§1.5, §5); and each set that closed at its
     /// deadline, with the copies its close ended (§4.7).
     pub expired: Vec<Fact>,
-    /// What the expiries serve: an `ending` to each task's sender (§4.6).
+    /// Each task whose question went unanswered, its clock running again (§5).
+    pub resumed: Vec<Task>,
+    /// What the questions and the expiries serve: `unanswered` to the address of each task whose
+    /// question went unanswered, and an `ending` to each expired task's sender (§4.6).
     pub served: Vec<Served>,
     /// What the expiries move of each budget (§1.5).
     pub budgets: Vec<Carried>,
@@ -85,6 +88,13 @@ impl Fallen {
             .find(|found| task::id(found) == id)
     }
 
+    /// Returns the task `id` with its clock running again, as its question gone unanswered on the
+    /// way left it; none where no question of it did (§5).
+    #[must_use]
+    pub fn running(&self, id: &Id) -> Option<&Task> {
+        self.resumed.iter().find(|found| task::id(found) == id)
+    }
+
     /// Returns the set `id` as its close at its deadline on the way left it; none where it did not
     /// close on the way (§4.7).
     #[must_use]
@@ -112,10 +122,10 @@ impl Fallen {
     }
 
     /// What fell due on the holds it keeps alone: each one's end and the tasks that end returned,
-    /// with no end of another hold, no expiry of a task, a set or a gated act, nor what an expiry
-    /// serves or moves. The ends it keeps take the next revisions one by one from where the first
-    /// entry on the way took its own, so that what a refusal commits leaves no gap (§1.1; §9,
-    /// clause 2).
+    /// with no end of another hold, no question gone unanswered, no expiry of a task, a set or a
+    /// gated act, nor what these serve or move. The ends it keeps take the next revisions one by
+    /// one from where the first entry on the way took its own, so that what a refusal commits leaves
+    /// no gap (§1.1; §9, clause 2).
     fn own(&self) -> Self {
         let ids: Vec<&Id> = self
             .holds
@@ -171,7 +181,8 @@ impl Fallen {
     }
 
     /// The facts what fell due makes or moves: each hold its entries ended, each task their ends
-    /// returned, and then each task, gated act or set an expiry moved.
+    /// returned, each task whose clock runs again, and then each task, gated act or set an expiry
+    /// moved, so that a task moved twice stands last as its last move left it.
     fn facts(&self) -> Vec<Fact> {
         let ended = self.holds.iter().filter(|hold| match hold {
             Hold::Ended(ended) => self.ended(&ended.id),
@@ -179,6 +190,7 @@ impl Fallen {
         });
         let mut facts: Vec<Fact> = ended.cloned().map(Fact::Hold).collect();
         facts.extend(self.returned.iter().cloned().map(Fact::Task));
+        facts.extend(self.resumed.iter().cloned().map(Fact::Task));
         facts.extend(self.expired.iter().cloned());
         facts
     }
