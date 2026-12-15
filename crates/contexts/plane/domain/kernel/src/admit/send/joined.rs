@@ -362,7 +362,7 @@ fn by_address(
     let mut found = crate::saying::custody::taken_on(taken, now).map_err(Stop::Fault)?;
     found = joined::joined(found, said.id.clone());
     if let Some(by) = joining.send.reply_by {
-        found = joined::asked(found, by, now);
+        found = joined::asked(found, by, (said.entry.revision, now));
     }
     let mut verdict = admitted(said, acting.landed, found, sender);
     verdict.worked = worked;

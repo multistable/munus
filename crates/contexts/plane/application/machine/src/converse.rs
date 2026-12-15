@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kernel::shape::ask::{Answers, Asked, Decider, Question, decide};
-use kernel::shape::ledger::{Bookmark, Id, Name, Space, Time};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Signal, Space, Time};
 use kernel::shape::parties::{Attributes, Principal};
 use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
@@ -85,8 +85,8 @@ impl From<store::Error> for Halt {
 }
 
 /// What one conversation reads at and hands out: the acting principal, the time, the anchor as
-/// it stood when the conversation began, the era and the head its first read pinned, and the most
-/// ids of each kind it handed.
+/// it stood when the conversation began, the era and the head its first read pinned, the bytes it
+/// read of what moves with no revision, and the most ids of each kind it handed.
 #[derive(Debug)]
 pub(crate) struct Asking<'a> {
     /// The principal that acts or reads.
@@ -113,6 +113,21 @@ pub(crate) struct Asking<'a> {
     /// The entries recorded under each id the conversation read them by, at its one head, the bytes
     /// of each in the order of their revisions.
     pub(crate) recorded: BTreeMap<Id, Vec<Vec<u8>>>,
+    /// The bytes it read of each turn, cursor and heartbeat it answered.
+    pub(crate) stood: Stood,
+}
+
+/// The bytes a conversation read of each turn and each signal's last value it answered, or none
+/// where none stood, by what each is found by. A pull, a cursor and a heartbeat take no revision, so
+/// what is written over one, or rests on one, says which one it was read at, and the store compares
+/// bytes: those it holds, never the value spelled again, which a release that writes a later
+/// spelling spells otherwise than the one that wrote them.
+#[derive(Debug, Default)]
+pub(crate) struct Stood {
+    /// Each turn, by its key.
+    pub(crate) turns: BTreeMap<(Id, Generation, Name), Option<Vec<u8>>>,
+    /// Each signal's last value, by the signal and what it names.
+    pub(crate) values: BTreeMap<(Signal, Id), Option<Vec<u8>>>,
 }
 
 impl Asking<'_> {
@@ -217,6 +232,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             left: Vec::new(),
             rows: BTreeMap::new(),
             recorded: BTreeMap::new(),
+            stood: Stood::default(),
         })
     }
 

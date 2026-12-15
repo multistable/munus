@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Step 4 of the courier's pass (§8.2): the deadlines of tasks, after the ends of holds, in the
 //! order of the revisions that made them, each the same entry as an act records of the same end
-//! on its way (§8.1, step 4).
+//! on its way (§8.1, step 4); and, in `asked`, step 3 before it, the clocks of questions.
+
+mod asked;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter, Time};

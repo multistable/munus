@@ -20,9 +20,11 @@
 //! ([`beat`]), kept under its hold's id.
 //!
 //! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time,
-//! spelling 3 is spelling 2 with what a task's message said and a door's queue, and spelling 4 is
-//! spelling 3 with the wake decided for a task; a store written in spelling 1, 2 or 3 is still read
-//! ([`first`], [`second`], [`third`]), and nothing writes any of them.
+//! spelling 3 is spelling 2 with what a task's message said and a door's queue, spelling 4 is
+//! spelling 3 with the wake decided for a task, and spelling 5 is spelling 4 with when a task's
+//! open question was asked and how many of its questions went unanswered; a store written in
+//! spelling 1, 2, 3 or 4 is still read ([`first`], [`second`], [`third`], [`fourth`]), and nothing
+//! writes any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
@@ -30,6 +32,7 @@
 
 pub mod door;
 pub mod first;
+pub mod fourth;
 pub mod second;
 mod spelling;
 pub mod third;
@@ -46,9 +49,9 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes. It reads it and the three before it, spelling 3
-/// ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
-pub const SPELLING: u64 = 4;
+/// The number of the spelling this module writes. It reads it and the four before it, spelling 4
+/// ([`fourth`]), spelling 3 ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
+pub const SPELLING: u64 = 5;
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,16 +171,21 @@ pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
 /// how a reader of an earlier spelling reads a field a task's history gained since, which no task
 /// of that spelling had.
 fn gained(object: &mut Map<String, Value>, field: &str) {
-    if let Some(Value::Object(task)) = object.get_mut("task") {
-        for (_, value) in task.iter_mut() {
-            if let Value::Object(fields) = value
-                && let Some(Value::Object(history)) = fields.get_mut("history")
-                && !history.contains_key(field)
-            {
-                history.insert(field.to_owned(), Value::Null);
-            }
+    for history in histories(object) {
+        if !history.contains_key(field) {
+            history.insert(field.to_owned(), Value::Null);
         }
     }
+}
+
+/// Returns the history of the task `object` holds, as its fields; none where it holds no task.
+fn histories(object: &mut Map<String, Value>) -> impl Iterator<Item = &mut Map<String, Value>> {
+    (object
+        .get_mut("task")
+        .and_then(Value::as_object_mut)
+        .into_iter())
+    .flat_map(|task| task.iter_mut())
+    .filter_map(|(_, value)| value.get_mut("history").and_then(Value::as_object_mut))
 }
 
 /// Reads a fact back from the object [`fact`] wrote, once read from its bytes ([`object`]).
@@ -341,19 +349,23 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     };
     match object.get("spelling").and_then(Value::as_u64) {
         Some(SPELLING) if object.len() == 2 => Ok(object),
-        Some(third::THIRD) if object.len() == 2 => Ok(third::upgraded(object)),
-        Some(second::SECOND) if object.len() == 2 => Ok(third::upgraded(second::upgraded(object))),
-        Some(first::FIRST) if object.len() == 2 => {
-            Ok(third::upgraded(second::upgraded(first::upgraded(object))))
+        Some(fourth::FOURTH) if object.len() == 2 => Ok(fourth::upgraded(object)),
+        Some(third::THIRD) if object.len() == 2 => Ok(fourth::upgraded(third::upgraded(object))),
+        Some(second::SECOND) if object.len() == 2 => {
+            Ok(fourth::upgraded(third::upgraded(second::upgraded(object))))
         }
-        Some(SPELLING | third::THIRD | second::SECOND | first::FIRST) => Err(Unread(
-            "a spelling that holds other than one value".to_owned(),
-        )),
+        Some(first::FIRST) if object.len() == 2 => Ok(fourth::upgraded(third::upgraded(
+            second::upgraded(first::upgraded(object)),
+        ))),
+        Some(SPELLING | fourth::FOURTH | third::THIRD | second::SECOND | first::FIRST) => Err(
+            Unread("a spelling that holds other than one value".to_owned()),
+        ),
         Some(other) => Err(Unread(format!(
-            "the spelling {other}, where {}, {}, {} and {SPELLING} are read",
+            "the spelling {other}, where {}, {}, {}, {} and {SPELLING} are read",
             first::FIRST,
             second::SECOND,
-            third::THIRD
+            third::THIRD,
+            fourth::FOURTH
         ))),
         None => Err(Unread("bytes that name no spelling".to_owned())),
     }

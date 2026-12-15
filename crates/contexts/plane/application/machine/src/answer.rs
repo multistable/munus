@@ -95,7 +95,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
             Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
             Question::Owed(region) => self.within(asking, Within::Owed, region, known).await?,
-            Question::Signal(key) => self.last_value(key, known).await?,
+            Question::Signal(key) => self.last_value(asking, key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
             Question::Due(at) => self.due(asking, *at, known).await?,
@@ -250,9 +250,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers when the last value of a signal came, for what it names (§1.3): a signal moves no
-    /// revision, and its value is read beside the ledger.
+    /// revision, and its value is read beside the ledger, its bytes kept as read (`Stood`).
     async fn last_value(
         &self,
+        asking: &mut Asking<'_>,
         key: &(kernel::shape::ledger::Signal, Id),
         known: &mut Answers,
     ) -> Result<(), Halt> {
@@ -261,7 +262,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .store
             .signal(&self.setting.space, *signal, about)
             .await?;
-        known.put::<kind::Signal>(key.clone(), kept.map(|kept| kept.at));
+        known.put::<kind::Signal>(key.clone(), kept.as_ref().map(|kept| kept.at));
+        (asking.stood.values).insert(key.clone(), kept.map(|kept| kept.value));
         Ok(())
     }
 

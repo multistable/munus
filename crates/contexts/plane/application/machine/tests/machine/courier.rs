@@ -8,7 +8,7 @@
 //! which records nothing twice. The clock is the test's own. The loop run on the seam, and what
 //! starts its passes, is in `courier/woken.rs`; a bell rung through the door's port, in
 //! `courier/rung.rs`; a wake owed whatever becomes of its task, and the card it is decided by, in
-//! `courier/wakes.rs`.
+//! `courier/wakes.rs`; a question whose time to reply ran out, in `courier/unanswered.rs`.
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Stated, Taking};
@@ -36,6 +36,7 @@ mod reported;
 mod retried;
 mod rung;
 mod served;
+mod unanswered;
 mod wakes;
 mod woken;
 

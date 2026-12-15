@@ -188,7 +188,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map(|entry| recorded(entry, &[]))
             .collect();
         step.heads.clone_from(&reacted.heads);
-        step.values = rests(known);
+        step.values = rests(known, &asking.stood);
         step.facts
             .extend(spell::door::rows(&reacted.doors, &reacted.ended));
         Ok(step)
