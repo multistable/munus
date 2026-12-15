@@ -260,16 +260,7 @@ fn a_wake_asked_at_a_pool_is_deferred_where_no_card_may_wake_it_and_else_not_bui
         "a wake owed at an address that the registrations of several principals serve, a pool \
          (§3.4; §8.4, rule 7)",
     ));
-    assert_eq!(
-        came,
-        [
-            deferred.clone(),
-            deferred.clone(),
-            deferred,
-            pool.clone(),
-            pool
-        ]
-    );
+    assert_eq!(came, [deferred, deferred, deferred, pool, pool]);
 }
 
 /// Where the registration that serves a seat gave no card, nothing there may be woken: a quiet
