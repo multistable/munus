@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["SignalledPull", "PullKept", "Shown", "MessageSeen", "SignalledCursor", "CursorKept", "SignalledDoor", "DoorKept", "SignalledCard", "CardKept", "Signalled"]
+__all__ = ["SignalledPull", "PullKept", "Shown", "MessageSeen", "SignalledCursor", "CursorKept", "SignalledDoor", "DoorKept", "SignalledCard", "CardKept", "Skill", "Signalled"]
 
 SignalledPull = TypedDict(
     "SignalledPull",
@@ -99,11 +99,37 @@ SignalledCard = TypedDict(
     },
 )
 
-# What munus kept of a card: the registration whose card it is.
+# What munus kept of a card: the card as it stands, whose registration it names, each thing it says
+# a field of it (§8.4, §12). A card sent again stands in place of the one before, whole, so this is
+# all the card now says: what it left out, `wakeable` among it, is no longer said.
 CardKept = TypedDict(
     "CardKept",
     {
         "registration": str,
+        "name": NotRequired[str],
+        "summary": NotRequired[str],
+        "version": NotRequired[str],
+        "skills": NotRequired[list["Skill"]],
+        "accepts": NotRequired[list[str]],
+        "gives": NotRequired[list[str]],
+        "wait": NotRequired[str],
+        "repeat_safe": NotRequired[bool],
+        "shared_state": NotRequired[bool],
+        "wakeable": NotRequired[bool],
+        "arrivals_wake": NotRequired[bool],
+    },
+)
+
+# One thing an address can be asked for: its id, what it is, and where they help a name for a
+# person, words it is found by, and examples of what to ask (§12).
+Skill = TypedDict(
+    "Skill",
+    {
+        "id": str,
+        "summary": str,
+        "name": NotRequired[str],
+        "tags": NotRequired[list[str]],
+        "examples": NotRequired[list[str]],
     },
 )
 

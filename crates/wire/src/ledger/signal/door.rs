@@ -5,6 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::card::Purpose;
 use crate::{Natural, Text, expect};
 
 /// A door opened on a registration: the URL the plane rings it at, with the wait for a reply and
@@ -80,11 +81,12 @@ impl Door {
 
 /// A registration's card: what its runtime says of itself (§8.4, §12): the wait its door states
 /// for a reply, whether a hand repeated is safe, whether its runtimes share state, whether what
-/// runs at its door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7).
+/// runs at its door may be woken, and whether arrivals at its seat wake it (§8.4, rule 7); and what
+/// its address is for, in words of its runtime's own that the plane keeps and never reads.
 ///
 /// A card that says none of these is a runtime whose hands are not safe to repeat, whose runtimes
 /// keep no state in common, and which is never woken. A card sent again stands in place of the
-/// one before. A wake is owed only where the card says the runtime may be woken: a door that
+/// one before, whole: what it leaves out is no longer said. A wake is owed only where the card says the runtime may be woken: a door that
 /// answers bells alone, and no wake's call, does not say so. A card that says arrivals wake its
 /// runtime and that it may not be woken is not built.
 ///
@@ -116,6 +118,9 @@ pub struct Card {
     /// What it declares of waking what runs at its door, each declaration a field of the card.
     #[serde(flatten)]
     pub waking: Waking,
+    /// What its address is for, each thing it says a field of the card.
+    #[serde(flatten)]
+    pub purpose: Purpose,
 }
 
 /// What a card declares of waking what runs at its door, its two declarations (§8.4, rule 7):
@@ -163,13 +168,16 @@ struct CardFields {
     /// What it declares of waking.
     #[serde(flatten)]
     waking: Waking,
+    /// What its address is for.
+    #[serde(flatten)]
+    purpose: Purpose,
 }
 
 expect::own_object!(Card, fields CardFields, "a card, which is a JSON object");
 
 impl Card {
     /// Returns the card of `registration`, stating `wait`, neither repeat-safe nor sharing state,
-    /// and never woken.
+    /// never woken, and saying nothing of what its address is for.
     #[must_use]
     pub const fn new(registration: Text, wait: Option<Natural>) -> Self {
         Self {
@@ -181,6 +189,7 @@ impl Card {
                 wakeable: false,
                 arrivals_wake: false,
             },
+            purpose: Purpose::unsaid(),
         }
     }
 }

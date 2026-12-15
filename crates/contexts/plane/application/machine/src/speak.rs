@@ -30,6 +30,7 @@
 //! to stand by the owner's own `rule`s, as the wire carries them, in `speak/charter.rs`.
 
 mod asks;
+mod cards;
 mod charter;
 mod forms;
 mod message;

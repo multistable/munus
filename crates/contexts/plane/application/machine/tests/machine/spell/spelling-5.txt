@@ -25,3 +25,15 @@
 {"spelling":5,"turn":{"Ended":{"name":"work","registration":"h2","incarnation":2,"opened":3,"fetched":[{"task":"t1","revision":4},{"task":"t2","revision":6}],"ended":9,"by":"Registration"}}}
 {"spelling":5,"cursor":3}
 {"spelling":5,"heartbeat":60}
+{"spelling":5,"card":{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"Not"}}
+{"spelling":5,"card":{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"Not"}}
+{"spelling":5,"card":{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"WhenAsked"}}
+{"spelling":5,"card":{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"WhenAsked"}}
+{"spelling":5,"card":{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"OnArrival"}}
+{"spelling":5,"card":{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"OnArrival"}}
+{"spelling":5,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"Not"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":5,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"Not"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":5,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"WhenAsked"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":5,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"WhenAsked"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":5,"carded":[{"repeat_safe":false,"shared_state":true,"wait":null,"waking":"OnArrival"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}
+{"spelling":5,"carded":[{"repeat_safe":true,"shared_state":false,"wait":60,"waking":"OnArrival"},"{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds \\\"whole\\\" numbers.\"}]}"]}

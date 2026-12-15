@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`,
 # `not_ended` or `nothing`, with what the waiter sees.
@@ -25,8 +25,8 @@ OpenWaitedName: TypeAlias = Union["WaitedName", str]
 WaitedName: TypeAlias = Literal["ended", "not_ended", "nothing"]
 
 # What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
-# `hold` or `nothing`.
-Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenNothing"], dict[str, Any]]
+# `hold`, `card` or `nothing`.
+Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenCard", "SeenNothing"], dict[str, Any]]
 
 SeenTask = TypedDict(
     "SeenTask",
@@ -170,6 +170,45 @@ HoldSeen = TypedDict(
         "prefix": bool,
         "live": bool,
         "incarnation": str,
+    },
+)
+
+SeenCard = TypedDict(
+    "SeenCard",
+    {
+        "card": "CardSeen",
+    },
+)
+
+# What a reader sees of an address's card: what its address is for, and how its runtime is reached,
+# as the runtime that serves it said them (§8.4, §12).
+CardSeen = TypedDict(
+    "CardSeen",
+    {
+        "name": NotRequired[str],
+        "summary": NotRequired[str],
+        "version": NotRequired[str],
+        "skills": NotRequired[list["Skill"]],
+        "accepts": NotRequired[list[str]],
+        "gives": NotRequired[list[str]],
+        "wait": NotRequired[str],
+        "repeat_safe": NotRequired[bool],
+        "shared_state": NotRequired[bool],
+        "wakeable": NotRequired[bool],
+        "arrivals_wake": NotRequired[bool],
+    },
+)
+
+# One thing an address can be asked for: its id, what it is, and where they help a name for a
+# person, words it is found by, and examples of what to ask (§12).
+Skill = TypedDict(
+    "Skill",
+    {
+        "id": str,
+        "summary": str,
+        "name": NotRequired[str],
+        "tags": NotRequired[list[str]],
+        "examples": NotRequired[list[str]],
     },
 )
 

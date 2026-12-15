@@ -3,6 +3,7 @@
 //! ran, which returns every leaf that breaks its clause of the contract. The
 //! checks of next actions and of refusals are `refusals`'.
 
+use munus_cli::bound::{ECHO, MARK};
 use munus_cli::{Command, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Description, Open, Outcome, Output, Reason};
@@ -229,6 +230,15 @@ fn examples(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     findings
 }
 
+/// Returns `text` as a refusal echoes it: its first [`ECHO`] characters and the mark of a cut, where
+/// it is longer.
+fn echo(text: &str) -> String {
+    match text.char_indices().nth(ECHO) {
+        Some((end, _)) => format!("{}{MARK}", text.get(..end).unwrap_or_default()),
+        None => text.to_owned(),
+    }
+}
+
 /// A time limit: at its limit each example refuses `timed_out`, with its
 /// arguments and the literal retry, the line as it was called.
 fn time_limit(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
@@ -255,12 +265,20 @@ fn time_limit(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// Arguments: every output of a line whose arguments were resolved carries
-/// them, as they were resolved, and an output of a line the parser refused carries none.
+/// them, as they were resolved, a refusal's texts cut to the bound on what it
+/// echoes, and an output of a line the parser refused carries none.
 fn args(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for run in runs {
         let Some(line) = value(run) else { continue };
-        let resolved = call(tree, &run.words).map(|(_, args)| Value::Object(args));
+        let refused = line.get("error").is_some();
+        let resolved = call(tree, &run.words).map(|(_, args)| {
+            let echoed = args.into_iter().map(|(name, value)| {
+                let cut = value.as_str().filter(|_| refused).map(echo);
+                (name, cut.map_or(value, Value::from))
+            });
+            Value::Object(echoed.collect())
+        });
         if line.get("args") != resolved.as_ref() {
             let what = format!(
                 "`munus {}` gives `args` {:?} where the line resolved to {resolved:?}",

@@ -54,6 +54,6 @@ A credential is one line of visible ASCII characters, at most 8 KiB. A call carr
 
 ## The leaves
 
-`register` and `rule` reach a served munus by `--server`, `MUNUS_SERVER` or the profile; `--data` names a development server instead, and the two are not given together. Every leaf that speaks to a plane after them, `send`, `take`, `answer`, `report`, `refuse`, `release`, `cancel`, `pull`, `attend`, `cursor`, `read`, `wait` and `again`, calls the server its session registered at, a served one as a development one, with the same output and refusals. A served session states no principal: the plane reads it from the credential, so `munus session` and `register` show none.
+`register` and `rule` reach a served munus by `--server`, `MUNUS_SERVER` or the profile; `--data` names a development server instead, and the two are not given together. Every leaf that speaks to a plane after them, `send`, `take`, `answer`, `report`, `refuse`, `release`, `cancel`, `pull`, `attend`, `cursor`, `card`, `read`, `wait` and `again`, calls the server its session registered at, a served one as a development one, with the same output and refusals. A served session states no principal: the plane reads it from the credential, so `munus session` and `register` show none.
 
 `serve`, `migrate`, `config check` and `config show` reach no plane, and take no `--server`: a server's settings are its own, on its own machine. `session` and `describe` call no server.

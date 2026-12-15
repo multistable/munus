@@ -1,5 +1,5 @@
 {
-  "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`.",
+  "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`.",
   "anyOf": [
     {
       "oneOf": [
@@ -66,6 +66,18 @@
         {
           "type": "object",
           "properties": {
+            "card": {
+              "$ref": "#/$defs/CardSeen"
+            }
+          },
+          "required": [
+            "card"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "nothing": {
               "$ref": "#/$defs/NothingSeen"
             }
@@ -90,6 +102,7 @@
             "seat",
             "head",
             "hold",
+            "card",
             "nothing"
           ]
         }
@@ -575,6 +588,113 @@
         "incarnation"
       ],
       "description": "What a reader sees of a hold it holds: the seat its take named, whether it covers every seat under that seat's point too, whether it is live, and its incarnation, which a replica presents to join it (§3.1; §3.3, the same principal supersedes itself; §13, the read `{hold}`)."
+    },
+    "CardSeen": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is called, for a person."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it does, in a sentence or two."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The version its runtime gives itself."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          },
+          "description": "What it can be asked for."
+        },
+        "accepts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The media types it reads in a message, such as `text/plain`."
+        },
+        "gives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The media types its answers are in."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds its door waits for a reply, where the card states them."
+        },
+        "repeat_safe": {
+          "type": "boolean",
+          "description": "Whether a hand repeated is safe (§8.4, rule 9)."
+        },
+        "shared_state": {
+          "type": "boolean",
+          "description": "Whether its runtimes share state."
+        },
+        "wakeable": {
+          "type": "boolean",
+          "description": "Whether what runs at its door may be woken (§8.4, rule 7)."
+        },
+        "arrivals_wake": {
+          "type": "boolean",
+          "description": "Whether each arrival at its seat wakes what runs at its door, where it may be woken (§8.4, rule 7)."
+        }
+      },
+      "description": "What a reader sees of an address's card: what its address is for, and how its runtime is reached, as the runtime that serves it said them (§8.4, §12)."
+    },
+    "Skill": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its id, its runtime's own."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is, in a sentence or two."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it is called, for a person, where that is not its id."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Words it is found by."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Examples of what to ask."
+        }
+      },
+      "required": [
+        "id",
+        "summary"
+      ],
+      "description": "One thing an address can be asked for: its id, what it is, and where they help a name for a person, words it is found by, and examples of what to ask (§12)."
     },
     "NothingSeen": {
       "type": "object",

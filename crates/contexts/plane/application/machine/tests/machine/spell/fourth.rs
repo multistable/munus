@@ -8,6 +8,7 @@ use kernel::shape::ledger::{Fact, Revision, Time};
 use kernel::shape::task::{Pause, Reply, Task};
 use munus_machine::spell;
 
+use super::cards::{SAYS, cards};
 use super::values::tasks;
 
 /// The pause of every task of the round trip: a question open, and three that went unanswered.
@@ -77,4 +78,25 @@ fn spelling_four_s_pinned_bytes_read_as_what_they_were_written_from() {
     for (line, now) in &others {
         assert_eq!(line, now);
     }
+}
+
+/// A card that spelling 4 kept, alone or beside what it says its address is for, reads under this
+/// build as the card it was written from, with its words as they came.
+///
+/// Scenario: the lines of `spell/spelling-4.txt` that hold a card: each card of the round trip
+/// alone, and then each beside its words, as spelling 4 wrote them (§8.4, §12).
+///
+/// Expected behavior:
+/// - each card alone reads back as its card, with no words;
+/// - each beside its words reads back as its card, with the words.
+#[test]
+fn a_card_kept_in_spelling_four_reads_under_this_build_as_it_was_written() {
+    let kept: Vec<_> = (include_str!("spelling-4.txt").lines())
+        .filter(|line| line.starts_with("{\"spelling\":4,\"card"))
+        .map(|line| spell::door::read_carded(line.as_bytes()))
+        .collect();
+
+    let alone = cards().into_iter().map(|card| Ok((card, None)));
+    let beside = (cards().into_iter()).map(|card| Ok((card, Some(SAYS.to_owned()))));
+    assert_eq!(kept, alone.chain(beside).collect::<Vec<_>>());
 }

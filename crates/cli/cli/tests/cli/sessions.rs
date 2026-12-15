@@ -7,8 +7,10 @@
 
 mod acts;
 mod attends;
+mod cards;
 mod file;
 mod guards;
+mod plane;
 mod pulls;
 mod regions;
 mod register;
@@ -18,28 +20,19 @@ mod seen;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use client::Retry;
 use munus_cli::session::{Change, Kept, Reach, STATE_DIR, Session, Sessions, Stopped, says};
-use munus_cli::{Call, Plane, SystemRandom, Tree, Unanswered, World, tree_in};
+use munus_cli::{SystemRandom, Tree, World, tree_in};
 use serde_json::Value;
-use wire::{
-    Act, ActName, CursorKept, FactKind, HeadSeen, MadeAs, MessageSeen, Natural, Position, PullKept,
-    Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Waited,
-};
+use wire::{Act, ActName, MadeAs, Text};
+
+use plane::Shared;
+pub use plane::{Answering, CARD, HOLD};
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
-
-/// What a test world's plane answers a read of a hold: a live registration of `review/cases` and
-/// every seat under it, at its first incarnation.
-pub const HOLD: &str =
-    r#"{"hold":{"seat":"review/cases","prefix":true,"live":true,"incarnation":"1"}}"#;
-
-/// What a test world's plane answers a read of a message: an answer that says `4`.
-const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"}}"#;
 
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
@@ -82,208 +75,6 @@ pub fn kept(id: &str, to: &str) -> Result<Kept, Failed> {
 /// What a test or a helper of it gives back when a step fails.
 pub type Failed = Box<dyn std::error::Error>;
 
-/// A place's directory, removed once nothing holds it: neither its place nor a world made of it.
-#[derive(Debug)]
-struct Root(PathBuf);
-
-impl Drop for Root {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
-/// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
-/// first time it hears its id; refuses a pull of `task-late` into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`; and
-/// answers every other with a receipt of the next hold, `hold-1` first. An act sent again is
-/// answered as it would be first. It holds its place's
-/// directory, so that a tree made in the place keeps it.
-#[derive(Debug)]
-pub struct Answering {
-    /// How many acts it answered.
-    answered: AtomicUsize,
-    /// Each act it was given as never sent, as the wire writes it.
-    given: Mutex<Vec<String>>,
-    /// Each act it was given again, as its retry's bytes.
-    again: Mutex<Vec<String>>,
-    /// The ids of the acts whose answer it lost, and the signals it lost once.
-    lost: Mutex<Vec<String>>,
-    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull` or `cursor`.
-    order: Mutex<Vec<String>>,
-    /// The place's directory.
-    root: Root,
-}
-
-impl Answering {
-    /// Returns each act it was given as never sent, as the wire writes it.
-    pub fn given(&self) -> Vec<String> {
-        self.given
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    /// Returns each act it was given again, as its retry's bytes.
-    pub fn again(&self) -> Vec<String> {
-        self.again
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    /// Returns each call it was given, in order: `act <word>`, `again <word>`, `pull` or
-    /// `cursor`.
-    pub fn order(&self) -> Vec<String> {
-        self.order
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    /// Keeps that it was given the call `call`.
-    fn heard(&self, call: String) {
-        (self.order.lock().unwrap_or_else(PoisonError::into_inner)).push(call);
-    }
-
-    /// Answers a call that is no act, at `server`, which names `on`: unreached where it names
-    /// `gone` or the address is another, its answer lost where it names `lost` or `dropped`, or
-    /// names `once` or `flaky` and was not heard before, else `answer`. An act naming `flaky` or
-    /// `dropped` lands, so a session can take what its pulls then lose.
-    fn called<T>(
-        &self,
-        server: &str,
-        on: &str,
-        answer: impl FnOnce() -> T,
-    ) -> Result<T, Unanswered> {
-        if server != "http://127.0.0.1:7117" || on.contains("gone") {
-            return Err(Unanswered::Unreached);
-        }
-        let mut lost = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
-        let first = !lost.contains(&on.to_owned());
-        let once = on.contains("once") || on.contains("flaky");
-        if on.contains("lost") || on.contains("dropped") || (once && first) {
-            lost.push(on.to_owned());
-            return Err(Unanswered::Unsure);
-        }
-        Ok(answer())
-    }
-
-    /// Answers `act`, at `server`, as the plane says it does.
-    fn answered(&self, server: &str, act: &Act) -> Result<Receipt, Unanswered> {
-        let on = serde_json::to_string(&act.declared).unwrap_or_default();
-        if server != "http://127.0.0.1:7117" || on.contains("gone") {
-            return Err(Unanswered::Unreached);
-        }
-        let first = !self
-            .lost
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(&act.id.as_str().to_owned());
-        if on.contains("lost") || (on.contains("once") && first) {
-            self.lost
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(act.id.as_str().to_owned());
-            return Err(Unanswered::Unsure);
-        }
-        let number = self.answered.fetch_add(1, Ordering::SeqCst) + 1;
-        let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;
-        let hold = Text::new(&format!("hold-{number}"))
-            .map_err(|said| Unanswered::Fault(said.to_string()))?;
-        receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
-        Ok(receipt)
-    }
-}
-
-/// Returns the word of `act`, as the wire writes it.
-fn word(act: &Act) -> String {
-    (serde_json::to_value(&act.act).ok())
-        .and_then(|word| word.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-/// A place's plane, as its world holds it.
-struct Shared(Arc<Answering>);
-
-impl Plane for Shared {
-    fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
-        self.0.heard(format!("act {}", word(act)));
-        self.0
-            .given
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(serde_json::to_string(act).unwrap_or_default());
-        self.0.answered(&call.server.to_string(), act)
-    }
-
-    fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered> {
-        self.0
-            .again
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(retry.body().to_owned());
-        let act: Act = serde_json::from_str(retry.body())
-            .map_err(|said| Unanswered::Fault(said.to_string()))?;
-        self.0.heard(format!("again {}", word(&act)));
-        self.0.answered(&call.server.to_string(), &act)
-    }
-
-    fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered> {
-        let line = serde_json::to_string(signal).unwrap_or_default();
-        if let Signal::Pull(pull) = signal {
-            let late = pull.tasks.iter().any(|task| task.as_str() == "task-late");
-            if late && pull.turn.as_str().ends_with("-1") {
-                self.0.heard("pull".to_owned());
-                return Err(Unanswered::Refused {
-                    refusal: Box::new(wire::Refusal::turn_ended()),
-                    kept: false,
-                });
-            }
-        }
-        self.0.heard(match signal {
-            Signal::Pull(_) => "pull".to_owned(),
-            Signal::Cursor(_) | Signal::Unknown(..) | _ => "cursor".to_owned(),
-        });
-        self.0
-            .called(&call.server.to_string(), &line, || match signal {
-                Signal::Pull(pull) => Signalled::Pull(PullKept::new(
-                    pull.turn.clone(),
-                    (pull.tasks.iter())
-                        .map(|task| {
-                            Shown::new(task.clone(), MessageSeen::new(pull.made_as.seat.clone()))
-                        })
-                        .collect(),
-                )),
-                Signal::Cursor(_) | Signal::Unknown(..) | _ => {
-                    Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
-                }
-            })
-    }
-
-    fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
-        let line = serde_json::to_string(read).unwrap_or_default();
-        self.0
-            .called(&call.server.to_string(), &line, || match &read.of {
-                Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
-                Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
-                Thing::Hold(_) => serde_json::from_str(HOLD)
-                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
-                Thing::Message(_) => serde_json::from_str(SAID)
-                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
-                Thing::Task(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
-                    Seen::Task(TaskSeen::new(Position::Waiting))
-                }
-            })
-    }
-
-    fn wait(&self, call: &Call<'_>, read: &Read, _: u16) -> Result<Waited, Unanswered> {
-        let line = serde_json::to_string(read).unwrap_or_default();
-        self.0.called(&call.server.to_string(), &line, || {
-            Waited::NotEnded(Vec::new())
-        })
-    }
-}
-
 /// A test world's directory and its plane, which holds the directory.
 pub struct Place {
     /// The plane its leaves call.
@@ -292,8 +83,9 @@ pub struct Place {
 
 impl Place {
     /// Returns a new place named `name` and a random suffix, apart from every other test's: its
-    /// data directory holds [`TOKEN`] with the mode `0600`, and its state directory the sessions
-    /// of `ana` and `bo`.
+    /// data directory holds [`TOKEN`] with the mode `0600`, its state directory the sessions of
+    /// `ana` and `bo`, and beside them are three cards: one its plane keeps, one whose answer it
+    /// loses and one it is unreached for.
     pub fn new(name: &str) -> Result<Self, Failed> {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "munus-sessions-{name}-{}",
@@ -301,6 +93,14 @@ impl Place {
         ));
         std::fs::create_dir_all(root.join("data"))?;
         std::fs::write(root.join("data/token"), TOKEN)?;
+        for (file, name) in [
+            ("card", "Sums"),
+            ("card-lost", "lost"),
+            ("card-gone", "gone"),
+        ] {
+            let card = serde_json::json!({ "name": name, "summary": "Answers sums." });
+            std::fs::write(root.join(format!("{file}.json")), card.to_string())?;
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -311,14 +111,7 @@ impl Place {
             )?;
         }
         let place = Self {
-            plane: Arc::new(Answering {
-                answered: AtomicUsize::new(0),
-                given: Mutex::new(Vec::new()),
-                again: Mutex::new(Vec::new()),
-                lost: Mutex::new(Vec::new()),
-                order: Mutex::new(Vec::new()),
-                root: Root(root),
-            }),
+            plane: Arc::new(Answering::at(root)),
         };
         let sessions = Sessions::at(&place.state())?;
         for key in [KEY, "bo"] {
@@ -329,7 +122,7 @@ impl Place {
 
     /// Returns the directory: the working directory, holding `data` and `state`.
     pub fn root(&self) -> &Path {
-        &self.plane.root.0
+        self.plane.root()
     }
 
     /// Returns the state directory.

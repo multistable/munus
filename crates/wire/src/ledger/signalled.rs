@@ -44,7 +44,7 @@ pub enum Signalled {
     Cursor(CursorKept),
     /// What a door kept: the door as it stands (§8.4).
     Door(DoorKept),
-    /// What a card kept: the registration whose card it is (§8.4).
+    /// What a card kept: the card as it stands, with its registration (§8.4, §12).
     Card(CardKept),
     /// An answer that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),

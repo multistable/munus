@@ -4,6 +4,8 @@
 //! id that names nothing answers nothing, as does what its reader may not see; what a read is made
 //! as, the owner's read of its own seat's head among them, and what stops as not built.
 
+mod cards;
+
 use kernel::acts::Stated;
 use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};
@@ -293,7 +295,7 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     let no_word = "the wire's `Seen` names a task, a message, a seat, a seat's head or a hold; a set is a later version's";
     assert_eq!(set, not_built(no_word));
     assert!(
-        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head or a hold from the wire, and no other thing")),
+        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head, a hold or an address's card from the wire, and no other thing")),
         "{budget:?}"
     );
 }
