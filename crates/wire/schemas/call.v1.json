@@ -4,12 +4,12 @@
     "wake": {
       "type": "string",
       "minLength": 1,
-      "description": "The wake, by the task it is owed to, which a call made again names again."
+      "description": "The wake, by what arrived and owed it, the task a send opened or the message that joined one, which a call made again names again."
     },
     "address": {
       "type": "string",
       "minLength": 1,
-      "description": "The seat the task waits at, `<role>/<key>`."
+      "description": "The seat what owed the wake came to, `<role>/<key>`."
     },
     "attempt": {
       "type": "string",
@@ -30,7 +30,7 @@
     "attempt",
     "counts_until"
   ],
-  "description": "A wake's call: what munus makes at a door to wake what runs there for a task waiting at its address, which carries nothing that was said (§8.4, rule 7).",
+  "description": "A wake's call: what munus makes at a door to wake what runs there for what arrived at its address, which carries nothing that was said (§8.4, rule 7).",
   "title": "Call",
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

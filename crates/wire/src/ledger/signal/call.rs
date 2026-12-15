@@ -14,14 +14,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Natural, Text, expect};
 
-/// A wake's call: what munus makes at a door to wake what runs there for a task waiting at its
+/// A wake's call: what munus makes at a door to wake what runs there for what arrived at its
 /// address, which carries nothing that was said (§8.4, rule 7).
 ///
-/// It names the wake, by the task it is owed to, which a door may take as the call's own id,
-/// since a call made again for one wake names it again; the task's address, the seat
-/// `<role>/<key>` it waits at; the attempt, the count of the wake's calls, from 1; and the time by
-/// which an answer counts, in the store's seconds, past which the plane counts it for nothing. The
-/// two numbers travel as a [`Natural`], a string.
+/// It names the wake, by what arrived and owed it: the task a send opened, or a message that
+/// joined a task, its sender's or its holder's; a door may take it as the call's own id, since a
+/// call made again for one wake names it again. Then the address, the seat `<role>/<key>` it came
+/// to; the attempt, the count of the wake's calls, from 1; and the time by which an answer counts,
+/// in the store's seconds, past which the plane counts it for nothing. The two numbers travel as a
+/// [`Natural`], a string.
 ///
 /// # Examples
 ///
@@ -38,9 +39,10 @@ use crate::{Natural, Text, expect};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Call {
-    /// The wake, by the task it is owed to, which a call made again names again.
+    /// The wake, by what arrived and owed it, the task a send opened or the message that joined
+    /// one, which a call made again names again.
     pub wake: Text,
-    /// The seat the task waits at, `<role>/<key>`.
+    /// The seat what owed the wake came to, `<role>/<key>`.
     pub address: Text,
     /// The count of the wake's calls, from 1.
     pub attempt: Natural,
@@ -54,7 +56,7 @@ pub struct Call {
 struct CallFields {
     /// The wake.
     wake: Text,
-    /// The seat the task waits at.
+    /// The seat what owed the wake came to.
     address: Text,
     /// The attempt.
     attempt: Natural,

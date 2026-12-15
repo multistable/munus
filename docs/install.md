@@ -126,7 +126,7 @@ munus send agent/bob --about <task> --text "Ten"
 - `--thread <message>` opens a new task in the conversation that the message began, by the id a `munus read message` gives as its `thread`.
 - `--context <text>` gives the conversation that the message begins a name of the sender's own, 256 characters at most. It is shown to whoever is shown what the message says, and to nobody else; munus finds and decides nothing by it, so it is read together with who said it: two senders may use one name.
 - Two seats exchange 20 messages a day at most, in either direction, by default, those said on a task among them.
-- A message on a task at a seat whose runtime asks to be woken by each arrival, or one sent with `--wake`, is refused as not built.
+- A message on a task sent with `--wake`, or at a seat whose runtime asks to be woken by each arrival, owes a wake at that seat, as a send does, which its receipt's `wake` says was decided ([doors](doors.md)); the holder's message to the sender owes it at the sender's seat. An answer owes none.
 
 ## Ask the program
 

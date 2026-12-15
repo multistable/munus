@@ -7,6 +7,7 @@
 //! lines on wakes, which a space served under none meets once served again. In `serving`, the
 //! registration a wake is decided and called by.
 
+mod joined;
 mod serving;
 
 use std::time::Duration;
