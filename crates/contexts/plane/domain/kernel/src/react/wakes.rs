@@ -11,10 +11,13 @@
 //! again once the door's wait has run out and the schedule's wait after it (rule 9), until a door
 //! answers `ok`. Where no door serves its address, it waits for one: a door opened over its address
 //! brings it due at once (`doors::open`). It is called only at the door of the registration that
-//! serves its address, whose card it was decided by (`acting::serving`), and never at another's:
-//! one at an address that the registrations of several principals serve, a pool's, one at a door
-//! that pushes, and one whose serving registration opens no door where another registration over
-//! its address does, are held.
+//! serves its address at the call (`acting::serving`), and only where that registration's own card
+//! says what runs there may be woken; never at another's. One at an address that the registrations
+//! of several principals serve, a pool's, one whose serving registration's card says it may not be
+//! woken or gives none, one at a door that pushes, and one whose serving registration opens no door
+//! where another registration over its address does, are held at every call, the first and each
+//! again. The grant keeps no registration: where the one that serves changes after it, the card of
+//! the one that serves at the call is the one read.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -23,7 +26,7 @@ use crate::admit::entry::repeated;
 use crate::parties::acting;
 use crate::react::doors::{PUSH, Rung};
 use crate::saying::task;
-use crate::seats::door;
+use crate::seats::door::{self, wakeable};
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Call, Carries};
@@ -36,14 +39,19 @@ use crate::shape::task::{Granted, Owed, Task, Wake};
 const POOL: &str = "a wake called at an address that the registrations of several principals \
                     serve, a pool (§3.4; §8.4, rule 7)";
 
+/// The stop of a wake called at a door whose registration's card says what runs there may not be
+/// woken, or gives none.
+const UNWAKEABLE: &str = "a wake called at a door whose registration's card says what runs there \
+                          may not be woken (§8.4, rule 7)";
+
 /// The stop of a wake called at an address whose serving registration, whose card it was decided
 /// by, opens no door, where another registration that covers it opens one.
 const ELSEWHERE: &str = "a wake called at an address whose serving registration opens no door, \
                          where another registration that covers it opens one (§3.1; §8.4, rule 7)";
 
 /// Names the reads step 11 rests on at `now`: for each of the due facts `due` to which a wake is
-/// owed that may be called, the holders of its address, and the door of each registration among
-/// them.
+/// owed that may be called, the holders of its address, and the door and the card of each
+/// registration among them.
 pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
     for found in due.iter().filter_map(task::of) {
         match standing(found, now) {
@@ -58,6 +66,7 @@ pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
                 && let Holder::Principal(_) = live.holder
             {
                 round.read::<kind::Door>(live.id.clone());
+                round.read::<kind::Card>(live.id.clone());
             }
         }
     }
@@ -142,14 +151,15 @@ pub fn called(
 }
 
 /// Returns the door a wake owed at `to` is called at, where one is open: the door of the
-/// registration that serves `to` (`acting::serving`), whose card the wake was decided by, and
-/// never another's; none where no registration that covers `to` opens one.
+/// registration that serves `to` at the call (`acting::serving`), where its own card says what runs
+/// there may be woken, and never another's; none where no registration that covers `to` opens one.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the holders of `to` or a door is not known; [`Stop::NotBuilt`] where the
-/// registrations of several principals serve it, a pool; where the door of the one that does
-/// pushes; or where it opens none, and another registration that covers `to` does.
+/// [`Stop::Ask`] where the holders of `to`, a door or a card is not known; [`Stop::NotBuilt`] where
+/// the registrations of several principals serve it, a pool; where the one that does opens its door
+/// and its card says what runs there may not be woken, or it gave none; where its door pushes; or
+/// where it opens none, and another registration that covers `to` does.
 fn door(to: &Seat, round: &mut Round<'_>) -> Result<Option<Door>, Stop> {
     let holders = round.need::<kind::Holders>(to.clone())?;
     let serving = match acting::serving(to, holders).as_slice() {
@@ -157,7 +167,13 @@ fn door(to: &Seat, round: &mut Round<'_>) -> Result<Option<Door>, Stop> {
         [one] => one.id.clone(),
         [_, _, ..] => return Err(Stop::NotBuilt(NotBuilt(POOL))),
     };
-    if let Some(at) = round.need::<kind::Door>(serving)? {
+    if let Some(at) = round.need::<kind::Door>(serving.clone())? {
+        if !round
+            .need::<kind::Card>(serving)?
+            .is_some_and(|card| wakeable(&card))
+        {
+            return Err(Stop::NotBuilt(NotBuilt(UNWAKEABLE)));
+        }
         if at.carries == Carries::Push {
             return Err(Stop::NotBuilt(NotBuilt(PUSH)));
         }

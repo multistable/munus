@@ -220,6 +220,58 @@ fn the_registrations_of_two_principals_serving_one_seat_are_a_pool_whose_wake_is
     );
 }
 
+/// The registrations of several principals of exactly one seat are a pool: a wake asked there is
+/// not built where a card among theirs says it may be woken, since which of them receives decides
+/// it; where none does, it is deferred by the card, as each of theirs would defer it.
+///
+/// Scenario: `runner` of two places; in five spaces the runtime and another principal each register
+/// `runner/pool/k0`, giving no card; one card saying it may not be woken and none; two such cards;
+/// one card saying it is woken when asked and none; and one saying it may not be woken beside one
+/// saying it is woken when asked; in each, ana sends `runner/pool/k0` a task asking for a wake
+/// (§3.4; §8.4, rule 7: "and then only where the card says that the receiver may be woken").
+///
+/// Expected behavior:
+/// - in the first three, where no card says it may be woken, the wake is deferred by the card;
+/// - in the last two, the send stops as not built, a wake at a pool.
+#[test]
+fn a_wake_asked_at_a_pool_is_deferred_where_no_card_may_wake_it_and_else_not_built() {
+    let (not, asked) = (Some(Waking::Not), Some(Waking::WhenAsked));
+    let shapes = [
+        (None, None),
+        (not, None),
+        (not, not),
+        (asked, None),
+        (not, asked),
+    ];
+    let came = shapes.map(|(one, other)| {
+        let mut world = space_of(2);
+        registered(&mut world, "runtime", "pool/k0", one);
+        registered(&mut world, "other", "pool/k0", other);
+        let stated = waking(&runner("pool/k0"), "to a pool");
+        by(&mut world, "ana", Stated::Send(stated)).map(|came| {
+            (came.ok())
+                .and_then(|verdict| verdict.receipt)
+                .and_then(|receipt| receipt.wake)
+        })
+    });
+
+    let deferred = Ok(Some(Decision::Deferred(Deferral::Card)));
+    let pool = Err(NotBuilt(
+        "a wake owed at an address that the registrations of several principals serve, a pool \
+         (§3.4; §8.4, rule 7)",
+    ));
+    assert_eq!(
+        came,
+        [
+            deferred.clone(),
+            deferred.clone(),
+            deferred,
+            pool.clone(),
+            pool
+        ]
+    );
+}
+
 /// Where the registration that serves a seat gave no card, nothing there may be woken: a quiet
 /// send owes no wake, and a wake asked is deferred by the card, whatever card another registration
 /// of the same principal that covers the seat gave.

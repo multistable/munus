@@ -12,7 +12,7 @@ use crate::seats::region::covers;
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
-use crate::shape::seats::{Card, Door, Region, Seat};
+use crate::shape::seats::{Card, Door, Region, Seat, Waking};
 use crate::shape::task::{Granted, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
@@ -110,6 +110,16 @@ pub fn door(opening: &Opening, card: Option<&Card>) -> Door {
         carries: opening.carries,
         wait,
         at_once: opening.at_once.unwrap_or(1),
+    }
+}
+
+/// Returns whether `card` says what runs at its door may be woken (§8.4, rule 7): woken when asked,
+/// or by each arrival.
+#[must_use]
+pub const fn wakeable(card: &Card) -> bool {
+    match card.waking {
+        Waking::WhenAsked | Waking::OnArrival => true,
+        Waking::Not => false,
     }
 }
 

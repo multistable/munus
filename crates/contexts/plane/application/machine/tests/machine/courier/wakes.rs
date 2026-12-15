@@ -402,6 +402,83 @@ fn a_wake_whose_address_a_second_principal_comes_to_serve_is_held_as_a_pool_s() 
     assert_eq!(held, [(task, pool)]);
 }
 
+/// A wake called once is held as a pool's at its next call once a registration of a second
+/// principal serves its address: the hold applies to every call, not the first alone.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; the runtime registers `agent/run`,
+/// its card saying it is woken when asked, and opens its door, a wait of 30 seconds; ana asks a
+/// wake at `agent/run/k0`, and the courier passes at 0, no door answering; another principal then
+/// registers `agent/run/k0`, giving no card and opening no door; the courier passes at 90, when the
+/// wake is due again (§3.4; §8.4, rules 7 and 9).
+///
+/// Expected behavior:
+/// - call 1 is recorded at 0;
+/// - the pass at 90 calls nothing, and holds the task as a pool's.
+#[test]
+fn a_wake_called_once_is_held_as_a_pool_s_at_its_next_call_once_a_second_principal_serves() {
+    let mut world = World::new("wakes-pool-again", waking());
+    world.act("owner", None, shared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded(&world, "runtime", &run);
+    opened(&world, "runtime", &run);
+    let (task, _) = asked(&mut world, at("run/k0"), "wake me");
+    let first = calls(&world, &[0]);
+    registered(world.act("other", None, by_prefix("run/k0")));
+
+    world.at(90);
+    let again = world.react().unwrap();
+
+    let held: Vec<(Id, &str)> = (again.held().iter())
+        .map(|held| (held.fact.clone(), held.words))
+        .collect();
+    let pool = "a wake called at an address that the registrations of several principals serve, a \
+                pool (§3.4; §8.4, rule 7)";
+    assert_eq!(first, [Some(1)]);
+    assert!(again.calls().is_empty(), "{:?}", again.calls());
+    assert_eq!(held, [(task, pool)]);
+}
+
+/// A wake is called at the door of the registration that serves its address at the call only where
+/// that registration's own card says it may be woken: where one whose card says it may not be
+/// woken comes to serve the address after the grant, the wake is held, and its door is not called.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; the runtime registers `agent/run`,
+/// its card saying it is woken when asked, and opens its door; ana asks a wake at `agent/run/k0`,
+/// which `agent/run` serves; the runtime then registers `agent/run/k0`, its card saying it may not
+/// be woken, and opens that door, which now serves the address; the courier passes at 0 (§3.1;
+/// §8.4, rule 7: "and then only where the card says that the receiver may be woken").
+///
+/// Expected behavior:
+/// - the wake is granted;
+/// - the pass at 0 calls nothing, and holds the task: the card at the door that serves its address
+///   says it may not be woken.
+#[test]
+fn a_wake_is_never_called_at_a_door_whose_own_card_says_it_may_not_be_woken() {
+    let mut world = World::new("wakes-not-at-the-call", waking());
+    world.act("owner", None, shared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded(&world, "runtime", &run);
+    opened(&world, "runtime", &run);
+    let (task, decision) = asked(&mut world, at("run/k0"), "wake me");
+    let key = registered(world.act("runtime", None, by_prefix("run/k0")));
+    carded_as(&world, "runtime", &key, Waking::Not);
+    opened(&world, "runtime", &key);
+
+    world.at(0);
+    let pass = world.react().unwrap();
+
+    let held: Vec<(Id, &str)> = (pass.held().iter())
+        .map(|held| (held.fact.clone(), held.words))
+        .collect();
+    let unwakeable = "a wake called at a door whose registration's card says what runs there may \
+                      not be woken (§8.4, rule 7)";
+    assert_eq!(decision, Some(Decision::Granted));
+    assert!(pass.calls().is_empty(), "{:?}", pass.calls());
+    assert!(held.contains(&(task, unwakeable)), "{held:?}");
+}
+
 /// The words of a wake held because its serving registration opens no door where another does.
 const ELSEWHERE: &str = "a wake called at an address whose serving registration opens no door, \
                          where another registration that covers it opens one (§3.1; §8.4, rule 7)";

@@ -6,8 +6,9 @@
 //! (`acting::serving`): the registration its principal's acts there are made under, a prefix that
 //! covers the seat included. The reference model's `card_of` reads only a registration of exactly
 //! the seat, which no vector tells apart; this follows the text. Where the registrations of several
-//! principals serve it, a pool's, a wake owed there is not built, whatever their cards say. A wake
-//! owed is decided as the send is admitted, after every check that may refuse it: deferred by the
+//! principals serve it, a pool's, a wake owed there is not built where a card among theirs says it
+//! may be woken, since which of them receives decides it; where none does, it is deferred by the
+//! card, as each of theirs would defer it. A wake owed is decided as the send is admitted, after every check that may refuse it: deferred by the
 //! card where the card says what runs there may not be woken, or where there is no card; else under
 //! the guard on wakes (`rules::wakes`). The task the send opens keeps what was decided, and a wake
 //! granted is owed to it, whatever becomes of the task: called at the next pass where a door serves
@@ -25,6 +26,7 @@ use crate::parties::acting;
 use crate::rules::wakes;
 use crate::saying::send::{Addressed, Send};
 use crate::saying::task;
+use crate::seats::door::wakeable;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Appended, Fact, Name, Time};
 use crate::shape::machine::Decision;
@@ -42,7 +44,8 @@ const COPIES: &str = "a wake owed by a send of several copies (§4.7; §8.4, rul
 /// The stop of a wake owed by a message that joins a task, which opens none to owe it on.
 const JOINED: &str = "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)";
 
-/// The stop of a wake owed at an address that the registrations of several principals serve.
+/// The stop of a wake owed at an address that the registrations of several principals serve, a
+/// card among theirs saying it may be woken.
 const POOL: &str = "a wake owed at an address that the registrations of several principals serve, \
                     a pool (§3.4; §8.4, rule 7)";
 
@@ -122,16 +125,19 @@ fn cards(to: &Seat, round: &mut Round<'_>) -> Result<Vec<Option<Card>>, Stop> {
 
 /// Returns the card a wake owed at an address is decided by, among `cards`, those of the
 /// registrations that serve it: the one principal's that attends it, none where it gave none or
-/// none attends it.
+/// none attends it; and none where several principals' registrations serve it, a pool (§3.4), and
+/// no card among theirs says it may be woken, so that it is deferred by the card, as each of
+/// theirs would defer it.
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] where several principals' registrations serve it, a pool, whatever their
-/// cards say (§3.4).
+/// [`Stop::NotBuilt`] where several principals' registrations serve it and a card among theirs
+/// says it may be woken: which of them receives decides it.
 fn receiver(cards: &[Option<Card>]) -> Result<Option<Card>, Stop> {
     match cards {
         [] => Ok(None),
         [card] => Ok(*card),
+        [_, _, ..] if !cards.iter().flatten().any(wakeable) => Ok(None),
         [_, _, ..] => Err(Stop::NotBuilt(NotBuilt(POOL))),
     }
 }
@@ -166,14 +172,6 @@ fn arrives(cards: &[Option<Card>]) -> bool {
     })
 }
 
-/// Returns whether `card` says what runs at its door may be woken.
-fn wakeable(card: &Card) -> bool {
-    match card.waking {
-        Waking::WhenAsked | Waking::OnArrival => true,
-        Waking::Not => false,
-    }
-}
-
 /// Returns what `send` owes of a wake: nothing where it asks for none and no card at its address
 /// says arrivals wake it; else a wake at its one address, under the card there.
 ///
@@ -181,7 +179,7 @@ fn wakeable(card: &Card) -> bool {
 ///
 /// [`Stop::Ask`] where the holders of an address or a card is not known; [`Stop::NotBuilt`] for a
 /// wake owed at an address of a selection, by a send of several copies, or at an address that the
-/// registrations of several principals serve, a pool.
+/// registrations of several principals serve, a pool, a card among theirs saying it may be woken.
 pub fn owing(send: &Send, round: &mut Round<'_>) -> Result<Owing, Stop> {
     let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     let to = match &send.to {
@@ -259,8 +257,8 @@ pub fn decided(
 /// # Errors
 ///
 /// [`Stop::Ask`] where the cards at its address or a sum the guard reads is not known;
-/// [`Stop::NotBuilt`] where the registrations of several principals serve it, a pool;
-/// [`Stop::Fault`] for a pass that opened no task; as [`decide`].
+/// [`Stop::NotBuilt`] where the registrations of several principals serve it, a pool, a card among
+/// theirs saying it may be woken; [`Stop::Fault`] for a pass that opened no task; as [`decide`].
 pub fn opened(
     facts: &mut [Fact],
     (rules, principal): (&[Clause], &Principal),
