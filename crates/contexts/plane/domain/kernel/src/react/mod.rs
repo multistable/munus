@@ -12,7 +12,8 @@
 //! are one entry.
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
-//! seat, in the order of the takes that began them, until none is left; step 4, the deadlines
+//! seat, in the order of the takes that began them, until none is left; step 3, the clocks of
+//! questions whose time to reply ran out, in the order they were asked; step 4, the deadlines
 //! of tasks, in the order of the revisions that made them, each closed so standing in what the
 //! pass moves at doors (`closed`); step 7, the start of tasks gated at a
 //! cap, in the order of their opening, those due and those where a deadline brought room
@@ -26,10 +27,10 @@
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
 //! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
 //! again. So are held the end of a hold's source, which the model does not record; a gated act's
-//! expiry (step 2); a question whose time to reply has come (step 3); a set's deadline and a copy
-//! under it (steps 5 and 6); a gated task, where the clauses that bound its start hold a line not
-//! built; a task several doors serve, and one at a door that pushes; and a hand whose wait ran out
-//! at a door whose registration covers no seat with a head.
+//! expiry (step 2); a set's deadline and a copy under it (steps 5 and 6); a gated task, where the
+//! clauses that bound its start hold a line not built; a task several doors serve, and one at a door
+//! that pushes; and a hand whose wait ran out at a door whose registration covers no seat with a
+//! head.
 
 mod closed;
 mod doors;

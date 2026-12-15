@@ -9,11 +9,12 @@
 //! of one task, taken together, stays within the task's own length, from its opening to its
 //! deadline as first set (§4.3, §5). A later question replaces the time to reply by, and the
 //! pause keeps its start. A time to reply by on any other message stops no clock, as the
-//! reference model has it. What follows when the time to reply runs out is §5's own.
+//! reference model has it. A question whose time to reply runs out has gone unanswered, and the
+//! task's clock runs again from that time (§5).
 
 use crate::saying::task;
 use crate::shape::envelope::End;
-use crate::shape::ledger::{Id, Time};
+use crate::shape::ledger::{Id, Revision, Time};
 use crate::shape::parties::Party;
 use crate::shape::seats::{Live, Seat};
 use crate::shape::task::{Reply, Task};
@@ -55,12 +56,13 @@ pub fn joined(mut found: Task, id: Id) -> Task {
     found
 }
 
-/// Returns `found` with its clock stopped at `now` by its custodian's question, to be replied to
-/// by `by` (§4.3): a question while another is open replaces the time to reply by, and the pause
-/// keeps its start; the time to reply by is cut to what the task's own length leaves; and where
-/// nothing is left the question stops no clock, and the task is as it was.
+/// Returns `found` with its clock stopped at `now` by its custodian's question, recorded at the
+/// revision `at`, to be replied to by `by` (§4.3): a question while another is open replaces the
+/// time to reply by and is the one that stands, and the pause keeps its start; the time to reply by
+/// is cut to what the task's own length leaves; and where nothing is left the question stops no
+/// clock, and the task is as it was.
 #[must_use]
-pub fn asked(mut found: Task, by: Time, now: Time) -> Task {
+pub fn asked(mut found: Task, by: Time, (at, now): (Revision, Time)) -> Task {
     let pause = &mut task::parts_mut(&mut found).1.pause;
     let left = pause.length.0.saturating_sub(pause.taken.0);
     if left > 0 {
@@ -68,6 +70,7 @@ pub fn asked(mut found: Task, by: Time, now: Time) -> Task {
         pause.reply = Some(Reply {
             since,
             by: Time(by.0.min(since.0.saturating_add(left))),
+            asked: at,
         });
     }
     found
@@ -93,10 +96,22 @@ pub fn answered(mut found: Task, now: Time) -> Task {
     found
 }
 
+/// Returns `found` with its open question gone unanswered at `by`, its time to reply by (§5): its
+/// clock runs again from that time, however late that is seen, and the question is counted among
+/// those unanswered. A task with no open question is as it was.
+#[must_use]
+pub fn unanswered(mut found: Task, by: Time) -> Task {
+    let pause = &mut task::parts_mut(&mut found).1.pause;
+    if pause.reply.is_some() {
+        pause.unanswered = pause.unanswered.saturating_add(1);
+    }
+    answered(found, by)
+}
+
 /// How a task's clock stands at a time (§4.3, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clock {
-    /// It runs: no question is open.
+    /// It runs: no question is open; or the task has ended, and has no clock left to stop.
     Runs,
     /// A question stops it, and its time to reply by is still to come.
     Stopped,
@@ -105,10 +120,11 @@ pub enum Clock {
 }
 
 /// Returns how the clock of `found` stands at `now` (§4.3, §5): stopped while a question is open
-/// and its time to reply by is still to come, run out from that time on, and running otherwise.
+/// and its time to reply by is still to come, run out from that time on, and running otherwise. A
+/// task that ended with its question open keeps it as it stood, and nothing falls due of it.
 #[must_use]
 pub fn clock(found: &Task, now: Time) -> Clock {
-    match task::history(found).pause.reply {
+    match (task::history(found).pause.reply).filter(|_| task::open(found)) {
         Some(open) if now < open.by => Clock::Stopped,
         Some(open) => Clock::RanOut(open.by),
         None => Clock::Runs,

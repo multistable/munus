@@ -7,6 +7,7 @@ use kernel::shape::ledger::Fact;
 use kernel::shape::task::Task;
 use munus_machine::spell;
 
+use super::fourth::before_five;
 use super::values::{keys, tasks};
 
 /// Spelling 3's pinned bytes read under this build as what they were written from: each task with
@@ -14,12 +15,12 @@ use super::values::{keys, tasks};
 /// for its number.
 ///
 /// Scenario: every line of `spell/spelling-3.txt`, the round trip's values as spelling 3 wrote
-/// them, before a task kept its wake; beside `spell/spelling-4.txt`, the same values as this build
-/// writes them.
+/// them, before a task kept its wake; beside `spell/spelling-4.txt`, the same values as spelling 4
+/// wrote them.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with no wake, and is the task of the round trip once given
-///   its wake;
+/// - each of the eight tasks reads back with no wake and its question at no place, and is the task
+///   of the round trip once given its wake and its pause;
 /// - each other line is the line of spelling 4 for the same value, its number aside, and reads.
 #[test]
 fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -43,8 +44,10 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).wake, None);
+        assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.wake = task::history(then).wake;
+        task::parts_mut(&mut given).1.pause = task::history(then).pause;
         assert_eq!(&given, then);
     }
     for (line, now) in &others {
@@ -52,18 +55,19 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
     }
 }
 
-/// A store written in spelling 3 holding a waiting task opens under spelling 4, and the task's
-/// history reads back as it was written, with no wake decided, which no task of spelling 3 had.
+/// A store written in spelling 3 holding a waiting task opens under this build, and the task's
+/// history reads back as it was written, with no wake decided and no question counted unanswered,
+/// which no task of spelling 3 had.
 ///
 /// Scenario: the waiting task of `spell/spelling-3.txt`, as a store of spelling 3 holds it, read
 /// as the machine reads a fact from its store; and the same task written again by this build.
 ///
 /// Expected behavior:
-/// - it reads as a waiting task whose history is the one it was written with, field by field, and
-///   no wake;
-/// - written again, it is spelled in spelling 4 and reads back the same.
+/// - it reads as a waiting task whose history is the one it was written with, field by field, no
+///   wake, and its question at no place;
+/// - written again, it is spelled in spelling 5 and reads back the same.
 #[test]
-fn a_waiting_task_of_a_spelling_three_store_reads_under_spelling_four_with_its_history_unchanged() {
+fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_history_unchanged() {
     let line = include_str!("spelling-3.txt")
         .lines()
         .find(|line| line.starts_with("{\"spelling\":3,\"task\":{\"Waiting\":"))
@@ -76,9 +80,10 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_spelling_four_with_its_h
     let Ok(Fact::Task(found @ Task::Waiting(_))) = &read else {
         panic!("the waiting task of spelling 3 read as {read:?}");
     };
-    let mut was = written.map(|then| task::history(&then).clone());
-    if let Some(history) = was.as_mut() {
+    let mut was = written.as_ref().map(|then| task::history(then).clone());
+    if let (Some(history), Some(then)) = (was.as_mut(), &written) {
         history.wake = None;
+        history.pause = before_five(then);
     }
     let again = spell::fact(&Fact::Task(found.clone()), keys()).map(|fact| {
         let back = spell::read_fact(&fact.written);
@@ -89,6 +94,6 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_spelling_four_with_its_h
     let Ok((bytes, back)) = again else {
         panic!("the task read was not spelled again");
     };
-    assert!(bytes.starts_with(b"{\"spelling\":4,\"task\":{\"Waiting\":"));
+    assert!(bytes.starts_with(b"{\"spelling\":5,\"task\":{\"Waiting\":"));
     assert_eq!(back, Ok(Fact::Task(found.clone())));
 }

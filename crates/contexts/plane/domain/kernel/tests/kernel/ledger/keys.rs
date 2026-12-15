@@ -548,8 +548,11 @@ fn a_task_a_question_stops_is_due_at_the_earlier_of_its_deadline_and_its_time_to
     for by in [Time(100), Time(FORTNIGHT.0 + 5)] {
         let mut asked = world.task(&one()).cloned().expect("task-1");
         if let Task::Waiting(waiting) = &mut asked {
-            waiting.history.pause.reply =
-                Some(munus_kernel::shape::task::Reply { since: Time(0), by });
+            waiting.history.pause.reply = Some(munus_kernel::shape::task::Reply {
+                since: Time(0),
+                by,
+                asked: munus_kernel::shape::ledger::Revision(0),
+            });
         }
         world.state.facts.insert(one(), Fact::Task(asked));
         due.push(keyed(&world, "task-1").due);

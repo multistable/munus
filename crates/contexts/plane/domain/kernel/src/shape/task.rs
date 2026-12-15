@@ -236,16 +236,22 @@ pub struct Pause {
     pub taken: Time,
     /// The question that stops it now, where one is open.
     pub reply: Option<Reply>,
+    /// How many of its questions went unanswered, by which the plane counts its next `unanswered`
+    /// on the task (§8.2).
+    pub unanswered: u32,
 }
 
-/// An open question on a task: since when its clock has stopped, and the time to reply by, past
-/// which it runs again (§4.3).
+/// An open question on a task: since when its clock has stopped, the time to reply by, past which
+/// it runs again (§4.3), and which question stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Reply {
     /// When the pause began; a later question keeps it.
     pub since: Time,
     /// The time to reply by, held within the task's own length.
     pub by: Time,
+    /// The revision of the question that stands, the latest asked: the clocks that run again in
+    /// one pass do so in the order their questions were asked (§8.2, step 3).
+    pub asked: Revision,
 }
 
 /// What a task is stamped with when it opens (§1.5, §6.7, §10), so that neither is a walk of

@@ -16,7 +16,7 @@ pub const THIRD: u64 = 3;
 pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
     super::gained(&mut object, "wake");
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::fourth::FOURTH);
     }
     object
 }

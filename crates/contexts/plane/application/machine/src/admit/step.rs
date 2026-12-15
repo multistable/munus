@@ -17,13 +17,14 @@ use kernel::shape::ask::{Answers, Verdict, kind};
 use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision, Signal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Role;
+use kernel::shape::turn::Turn;
 use store::{
     Advance, Anchor, Appended, Beside, Commit, Count, Error, Guard, Ledger, Recorded, Step,
     TurnOver, ValueOver,
 };
 
 use crate::answer::{as_message, as_role};
-use crate::converse::{Asking, Halt};
+use crate::converse::{Asking, Halt, Stood};
 use crate::machine::{Failed, Machine};
 use crate::spell::{self, NotSpelled};
 
@@ -66,14 +67,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         step.heads.clone_from(&verdict.heads);
         step.worked.clone_from(&verdict.worked);
         step.turns = (verdict.turns.iter())
-            .map(|turned| TurnOver {
-                turn: spell::turn(turned),
-                read: (known.get::<kind::Turn>(&turn::key(turned)))
-                    .and_then(Option::as_ref)
-                    .map(|read| spell::turn(read).written),
-            })
+            .map(|turned| over(turned, &asking.stood))
             .collect();
-        step.values = rests(known);
+        step.values = rests(known, &asking.stood);
         step.facts
             .extend(spell::door::rows(&verdict.doors, &verdict.ended));
         Ok(step)
@@ -263,26 +259,36 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// Each signal's last value the conversation read, as the values a step rests on, by their bytes,
-/// or none where none was kept: each cursor shown through, the bytes of its position; and each
-/// heartbeat about a hold, the bytes of the time it came, as `spell::beat` writes every heartbeat
-/// the machine keeps. So a cursor or a heartbeat kept between the reads and the commit moves the
-/// step, and it is decided again: a pass never lapses a hold that a heartbeat kept meanwhile
-/// renewed.
-pub(crate) fn rests(known: &Answers) -> Vec<ValueOver> {
-    let cursors = (known.cursor.iter()).map(|((registration, seat), (_, through))| ValueOver {
-        signal: Signal::Cursor,
-        about: spell::cursor(registration, seat),
-        read: through.map(|cursor| spell::position(cursor.position)),
-    });
-    let beats = (known.signal.iter())
-        .filter(|((signal, _), _)| *signal == Signal::Heartbeat)
-        .map(|((signal, about), at)| ValueOver {
-            signal: *signal,
-            about: about.clone(),
-            read: at.map(spell::beat),
-        });
-    cursors.chain(beats).collect()
+/// A turn written as `turned`, over the bytes of the turn the conversation read under its key, or
+/// none where none stood.
+pub(crate) fn over(turned: &Turn, stood: &Stood) -> TurnOver {
+    TurnOver {
+        turn: spell::turn(turned),
+        read: stood.turns.get(&turn::key(turned)).cloned().flatten(),
+    }
+}
+
+/// Each signal's last value the decision was answered, as the values a step rests on, by the bytes
+/// the conversation read, or none where none was kept: each cursor shown through, and each heartbeat
+/// about a hold. So a cursor or a heartbeat kept between the reads and the commit moves the step,
+/// and it is decided again: a pass never lapses a hold that a heartbeat kept meanwhile renewed.
+pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
+    let cursors = (known.cursor.keys())
+        .map(|(registration, seat)| (Signal::Cursor, spell::cursor(registration, seat)));
+    let beats = (known.signal.keys())
+        .filter(|(signal, _)| *signal == Signal::Heartbeat)
+        .cloned();
+    (cursors.chain(beats))
+        .map(|value| {
+            let read = stood.values.get(&value).cloned().flatten();
+            let (signal, about) = value;
+            ValueOver {
+                signal,
+                about,
+                read,
+            }
+        })
+        .collect()
 }
 
 /// What a fact's keys read besides it, owned.

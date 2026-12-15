@@ -4,8 +4,11 @@
 //! last heartbeat and its silence, and what is sent to its seat then waits there; a heartbeat whose
 //! keep failed or whose answer was lost, made again, is one renewal; two heartbeats at once never
 //! move a registration's time back; a heartbeat by another principal renews nothing; and one
-//! decided before a step that moved its registration moves no due time. None takes a revision.
-//! Each journey's test names the invariants it holds, in the kit's words.
+//! decided before a step that moved its registration moves no due time; and one a release before
+//! this one kept still holds its registration (`older`). None takes a revision. Each journey's test
+//! names the invariants it holds, in the kit's words.
+
+mod older;
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
