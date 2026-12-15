@@ -17,9 +17,16 @@ use wire::Text;
 
 use super::{both, facing, stopping, unseated};
 
+/// How long a test waits for two runs to end.
+const ENDED: Duration = Duration::from_secs(3);
+
 /// What each of two runs was told, in the order they ended, and what the two together ended with,
 /// where the API ends of itself with `alone`, or else runs until it is told; and `asked` says how
 /// they stop.
+///
+/// # Panics
+///
+/// Where the two have not ended within [`ENDED`], as where one was never told.
 fn ran(
     alone: Option<Result<(), Error>>,
     asked: impl Future<Output = Stop>,
@@ -41,9 +48,12 @@ fn ran(
         }
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
         .build()
         .unwrap();
-    let ended = runtime.block_on(both(api, until("edge"), asked, &stop));
+    let both = both(api, until("edge"), asked, &stop);
+    let ended = runtime.block_on(async { tokio::time::timeout(ENDED, both).await });
+    let ended = ended.expect("the two ended");
     (ends.into_inner().unwrap(), ended)
 }
 
