@@ -217,3 +217,27 @@ fn every_admitted_act_on_a_task_records_its_question_unanswered_first() {
         );
     }
 }
+
+/// An amend is judged against the deadline the unanswered question moved on its way, not the one
+/// the store held: a deadline between the two is an offer.
+///
+/// Scenario: ana sent bo `task-1` with a deadline of 100; bo took it, and at 10 asked, to be replied
+/// to by 50. Nobody replied. At 60, before any pass, ana amends the deadline to 120 (§4.2, §5, §7).
+///
+/// Expected behavior:
+/// - it is admitted, after the plane's `unanswered` on `task-1`, due at 50;
+/// - the question moved the deadline to 140, so 120 asks more of bo: an offer, and 140 stands.
+#[test]
+fn an_amend_is_judged_against_the_deadline_its_task_s_question_moved_on_its_way() {
+    let mut world = questioned(asked);
+    let recorded_before = world.state.entries.len();
+
+    let came: Came = world.act("ana", Some(seat("agent", "ana")), amending(120));
+
+    assert!(matches!(came, Ok(Ok(_))), "{came:?}");
+    let entries = &world.state.entries[recorded_before..];
+    assert_eq!(recorded(&entries[..1]), [unanswered(&one(), 50, 60)]);
+    let found = world.task(&one()).expect("the task");
+    assert_eq!(task::deadline(task::envelope(found)), Some(Time(140)));
+    assert_eq!(task::history(found).offer, Some(Time(120)));
+}
