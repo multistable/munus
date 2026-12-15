@@ -48,7 +48,7 @@ impl Decider for Woken {
             let about = (round.need::<kind::Message>(woke.of.clone())?.as_ref())
                 .and_then(|message| message.envelope.about.clone());
             if let Some(about) = about {
-                found = round.need::<kind::Task>(about.fact)?.clone();
+                found.clone_from(round.need::<kind::Task>(about.fact)?);
             }
         }
         let Some(mut found) = found else {

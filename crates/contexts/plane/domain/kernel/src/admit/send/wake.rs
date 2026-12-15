@@ -243,16 +243,16 @@ pub fn decided(
 /// is not known; as [`decide`].
 pub fn joined(
     mut verdict: Verdict,
-    owing: Owing,
-    about: &Id,
-    (rules, principal): (&[Clause], &Principal),
-    now: Time,
+    (owing, about): (Owing, &Id),
+    (rules, principal, now): (&[Clause], &Principal, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let (to, card) = match owing {
-        Owing::Wake(to, card) if verdict.act.is_ok() => (to, card),
-        Owing::Wake(_, _) | Owing::Nothing => return Ok(verdict),
+    let Owing::Wake(to, card) = owing else {
+        return Ok(verdict);
     };
+    if verdict.act.is_err() {
+        return Ok(verdict);
+    }
     let first = served(&to, round)?.then_some(now);
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
     let owed = (&to, card, first);

@@ -170,7 +170,7 @@ pub fn checks(
     if verdict.act.is_ok() {
         verdict.measures = counted;
     }
-    let verdict = wake::joined(verdict, owing, about, (rules, principal), now, round)?;
+    let verdict = wake::joined(verdict, (owing, about), (rules, principal, now), round)?;
     Ok(Decided::Verdict(Box::new(fallen.carried(verdict))))
 }
 

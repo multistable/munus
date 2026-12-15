@@ -31,18 +31,15 @@ fn at(who: &str) -> Seat {
 }
 
 /// A space in which ana's card and bo's each say they may be woken when asked, under a fold of 900
-/// seconds, and a door serves each where `doors` says so; ana sent bo `task-1` at 0 asking for a
+/// seconds, and a door serves the seat of each of `doors`; ana sent bo `task-1` at 0 asking for a
 /// wake, bo took it, and said on it to ana, asking for one too.
-fn both(doors: bool) -> World {
+fn both(doors: &[&str]) -> World {
     let mut world = woken(Waking::WhenAsked, 12, 900);
     let ana = registration(&world, "ana");
-    world
-        .state
-        .cards
-        .insert(ana.clone(), card(Waking::WhenAsked));
-    if doors {
-        world.doors = vec![ana, registration(&world, "bo")];
-    }
+    world.state.cards.insert(ana, card(Waking::WhenAsked));
+    world.doors = (doors.iter())
+        .map(|who| registration(&world, who))
+        .collect();
     world.must("ana", Some(at("ana")), Stated::Send(asking()));
     world.must("bo", Some(at("bo")), Stated::Take(Taking::Task(one())));
     let said = Send {
@@ -94,7 +91,7 @@ fn wakes(world: &World, who: &str) -> Seen {
 /// - `task-1` keeps both wakes owed, each called once.
 #[test]
 fn two_wakes_of_one_task_are_each_called_at_their_own_door() {
-    let mut world = both(true);
+    let mut world = both(&["ana", "bo"]);
     world.now = Time(0);
 
     let reacted = world.react().expect("a pass");
@@ -136,7 +133,7 @@ fn two_wakes_of_one_task_are_each_called_at_their_own_door() {
 /// - the second ends `task-1`'s, under another id.
 #[test]
 fn an_ok_ends_the_wake_it_names_and_no_other() {
-    let mut world = both(true);
+    let mut world = both(&["ana", "bo"]);
     world.now = Time(0);
     world.react().expect("a pass");
     let message = message(&world);
@@ -184,7 +181,7 @@ fn an_ok_ends_the_wake_it_names_and_no_other() {
 ///   serves `task-1`'s.
 #[test]
 fn a_wake_a_message_owed_is_called_though_its_task_has_ended() {
-    let mut world = both(false);
+    let mut world = both(&[]);
     world.now = Time(5);
     world.must(
         "ana",

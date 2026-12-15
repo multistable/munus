@@ -117,7 +117,7 @@ fn a_prefix_registration_s_card_owes_a_wake_at_each_key_it_covers() {
     let own = decided(&mut world, quiet(&runner("pool"), "to its point"));
 
     assert_eq!(under, Some(Decision::Granted));
-    assert!(matches!(kept, Some(Some(Wake::Granted(_)))), "{kept:?}");
+    assert!(matches!(kept, Some(Wake::Granted(_))), "{kept:?}");
     assert_eq!(own, Some(Decision::Granted));
 }
 

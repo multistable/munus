@@ -23,15 +23,22 @@ fn act(who: &str, id: &str, stated: Stated) -> Made {
 }
 
 /// `who`'s message under the id `id` to `to`'s agent's seat about `task-1`, named as a task,
-/// asking for a wake where `wake` says so.
-fn says(who: &str, to: &str, id: &str, wake: bool) -> Made {
+/// asking for no wake.
+fn says(who: &str, to: &str, id: &str) -> Made {
     let stated = Send {
         about: Some(Topic::Task(one())),
         content: Digest(id.to_owned()),
-        wake,
         ..send(&seat("agent", to), Vec::new())
     };
     act(who, id, Stated::Send(stated))
+}
+
+/// `made`, a send, asking for a wake.
+fn asking(mut made: Made) -> Made {
+    if let Stated::Send(send) = &mut made.stated {
+        send.wake = true;
+    }
+    made
 }
 
 /// What `made`, decided at `now`, says on its receipt of its wake; none where it owes none.
@@ -95,10 +102,7 @@ fn each_message_that_joins_a_task_owes_a_wake_of_its_own_which_a_retry_says_agai
         "s1",
         Stated::Send(send(&seat("agent", "bo"), Vec::new())),
     );
-    let said = [
-        says("ana", "bo", "a1", false),
-        says("ana", "bo", "a2", false),
-    ];
+    let said = [says("ana", "bo", "a1"), says("ana", "bo", "a2")];
 
     let first = [
         decided(&mut world, &sent, 0),
@@ -161,7 +165,7 @@ fn a_holder_s_message_owes_its_sender_a_wake_under_the_sender_s_card() {
             Some(seat("agent", "bo")),
             Stated::Take(Taking::Task(one())),
         );
-        let answered = decided(&mut world, &says("bo", "ana", "b1", false), 10);
+        let answered = decided(&mut world, &says("bo", "ana", "b1"), 10);
         came.push((opened, answered, kept(&world), joined(&world)));
     }
 
@@ -203,7 +207,7 @@ fn a_message_that_joins_and_asks_where_the_card_forbids_is_deferred_by_the_card(
     );
     decided(&mut world, &sent, 0);
 
-    let asked = decided(&mut world, &says("ana", "bo", "a1", true), 10);
+    let asked = decided(&mut world, &asking(says("ana", "bo", "a1")), 10);
 
     let card = Decision::Deferred(Deferral::Card);
     assert_eq!(asked, Some(card));

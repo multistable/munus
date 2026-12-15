@@ -68,7 +68,7 @@ fn calls(world: &mut World, times: &[u64]) -> Vec<Option<i64>> {
 /// What the wake owed to `task-1` stands at.
 fn owed(world: &World) -> Option<Owed> {
     match first_wake(world) {
-        Some(Some(Wake::Granted(granted))) => granted.owed,
+        Some(Wake::Granted(granted)) => granted.owed,
         other => panic!("no wake granted: {other:?}"),
     }
 }
@@ -183,11 +183,11 @@ fn a_wake_answered_ok_is_not_called_again() {
     );
     assert_eq!(
         first_wake(&world),
-        Some(Some(Wake::Granted(Granted {
+        Some(Wake::Granted(Granted {
             at: Time(0),
             ends: Time(900),
             owed: None,
-        })))
+        }))
     );
     assert_eq!(after, [None]);
     assert_eq!(again, Replied::default());

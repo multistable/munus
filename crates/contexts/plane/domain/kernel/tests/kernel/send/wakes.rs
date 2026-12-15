@@ -29,12 +29,11 @@ fn bo() -> Seat {
     seat("agent", "bo")
 }
 
-/// The wake `task-1`'s send owed, as `world` keeps it, the first of its arrivals: none where
-/// `world` has no `task-1`, and within, none where the send owed none.
-pub fn first_wake(world: &World) -> Option<Option<Wake>> {
-    world
-        .task(&one())
-        .map(|found| (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone()))
+/// The wake `task-1`'s send owed, as `world` keeps it, the first of its arrivals; none where the
+/// send owed none.
+pub fn first_wake(world: &World) -> Option<Wake> {
+    let found = world.task(&one()).expect("task-1");
+    (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone())
 }
 
 /// The id of `who`'s registration of its own agent's seat in `world`.
@@ -128,7 +127,7 @@ fn a_send_that_asks_is_granted_one_wake_which_its_task_keeps() {
     let kept = first_wake(&world);
     assert_eq!(
         kept,
-        Some(Some(Wake::Granted(Granted {
+        Some(Wake::Granted(Granted {
             at: Time(100),
             ends: Time(1000),
             owed: Some(Owed {
@@ -136,7 +135,7 @@ fn a_send_that_asks_is_granted_one_wake_which_its_task_keeps() {
                 calls: 0,
                 next: None,
             }),
-        })))
+        }))
     );
 }
 
@@ -158,7 +157,7 @@ fn a_quiet_send_owes_no_wake_unless_the_card_says_arrivals_wake_its_address() {
     let arrived = told(&mut arrivals, "ana", quiet(), 0);
 
     assert_eq!(silent, None);
-    assert_eq!(first_wake(&asked), Some(None));
+    assert_eq!(first_wake(&asked), None);
     assert_eq!(arrived, Some(Decision::Granted));
 }
 
@@ -188,10 +187,7 @@ fn a_card_that_may_not_be_woken_defers_the_wake_by_the_card() {
 
     let deferred = Some(Decision::Deferred(Deferral::Card));
     assert_eq!((refused, carded), (deferred, deferred));
-    assert_eq!(
-        first_wake(&none),
-        Some(Some(Wake::Deferred(Deferral::Card)))
-    );
+    assert_eq!(first_wake(&none), Some(Wake::Deferred(Deferral::Card)));
     assert_eq!(after, Some(Decision::Granted));
 }
 
