@@ -125,16 +125,7 @@ pub fn checks(
         }
         return Ok(Decided::Opens(on.fallen));
     };
-    if send.copies != 1 {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a joined message that states copies, which it takes none of (§4.7)",
-        )));
-    }
-    if send.set.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a joined message that states a line, which it takes none of (§4.7)",
-        )));
-    }
+    single(send)?;
     wake::joins(send, to, round)?;
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     let counting = Sent {
@@ -170,6 +161,26 @@ pub fn checks(
         verdict.measures = counted;
     }
     Ok(Decided::Verdict(Box::new(fallen.carried(verdict))))
+}
+
+/// Stops a message that joins a task and states copies, or a line for them to close by, neither of
+/// which a joined message takes (§4.7).
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for each.
+fn single(send: &Send) -> Result<(), Stop> {
+    if send.copies != 1 {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a joined message that states copies, which it takes none of (§4.7)",
+        )));
+    }
+    if send.set.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a joined message that states a line, which it takes none of (§4.7)",
+        )));
+    }
+    Ok(())
 }
 
 /// A send about a task that joins it: the act, what it states, and the task it is about.
