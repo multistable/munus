@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-use wire::Refusal;
+use wire::{Refusal, Text};
 
 mod charter;
 mod database;
@@ -181,6 +181,8 @@ pub enum Unstarted {
     /// Another program listens at the port that the start names, on the address it listens on:
     /// `127.0.0.1` in development, `listen.address` in production.
     Taken,
+    /// Another program listens at the port that A2A is served on, at the same address.
+    TakenA2a,
     /// The system refused to let the start listen at its address and port, and did not say that
     /// the port is in use.
     Unbound,
@@ -208,6 +210,9 @@ impl fmt::Display for Unstarted {
         formatter.write_str(match self {
             Self::Taken => {
                 "another program listens at the port that the start names, on the address it listens on: stop it, or name another port with `--port`, `0` for one the system chooses"
+            }
+            Self::TakenA2a => {
+                "another program listens at the port that this start serves A2A on, the one after the API's where the settings name none: stop it, or name another port with `a2a.port`, as in `MUNUS_A2A_PORT`, `0` for one the system chooses"
             }
             Self::Unbound => {
                 "the system refused to let this start listen at the address and the port that it names, and did not say that the port is in use"
@@ -273,9 +278,19 @@ impl fmt::Display for Error {
     }
 }
 
+/// Returns the refusal of a start whose port, the one that `setting` names, another program
+/// listens at.
+fn taken(setting: &str) -> Refusal {
+    // A text is refused only empty, and no setting's path is.
+    Text::new(setting).map_or_else(
+        |_| Refusal::port_taken(),
+        |setting| Refusal::port_taken_at(&setting),
+    )
+}
+
 impl Error {
     /// Returns the refusal of a start of `serve` that met this: `port_taken` where another program
-    /// listens at its port; `data_unusable` where its data directory keeps no token, or keeps a
+    /// listens at its port or at A2A's, naming the port's setting; `data_unusable` where its data directory keeps no token, or keeps a
     /// time ahead of the system's clock that it is started on; `volume_full` where the directory's
     /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
     /// opened, or the space made. None for a fault of the program, which is answered
@@ -295,7 +310,8 @@ impl Error {
     #[must_use]
     pub fn refusal(self) -> Option<Refusal> {
         match self {
-            Self::Unstarted(Unstarted::Taken) => Some(Refusal::port_taken()),
+            Self::Unstarted(Unstarted::Taken) => Some(taken("listen.port")),
+            Self::Unstarted(Unstarted::TakenA2a) => Some(taken("a2a.port")),
             Self::Kept(Unkept::Full) | Self::Unstarted(Unstarted::Full) => {
                 Some(Refusal::volume_full())
             }
@@ -386,6 +402,7 @@ mod tests {
     fn each_failure_of_a_start_is_refused_with_the_reason_of_the_move_that_clears_it() {
         let started: Vec<Option<&str>> = [
             Unstarted::Taken,
+            Unstarted::TakenA2a,
             Unstarted::Unbound,
             Unstarted::Unopened,
             Unstarted::Unmade,
@@ -416,6 +433,7 @@ mod tests {
         assert_eq!(
             started,
             [
+                Some("port_taken"),
                 Some("port_taken"),
                 None,
                 Some("store_unopened"),

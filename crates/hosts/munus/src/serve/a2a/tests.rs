@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The run of the API and the edge under one stop, over scripted runs; and what the edge is told of
+//! the start it serves.
+
+use std::collections::BTreeMap;
+use std::future::{Future, pending};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use api_a2a::{Cards, Hosts, Others};
+use cli::serve::{A2a, Serve, Token};
+use cli::{Error, Unstarted};
+use listen::Stop;
+use serde_json::Map;
+use tokio::sync::watch;
+use wire::Text;
+
+use super::{both, facing, stopping, unseated};
+
+/// What each of two runs was told, in the order they ended, and what the two together ended with,
+/// where the API ends of itself with `alone`, or else runs until it is told; and `asked` says how
+/// they stop.
+fn ran(
+    alone: Option<Result<(), Error>>,
+    asked: impl Future<Output = Stop>,
+) -> (Vec<(&'static str, Stop)>, Result<(), Error>) {
+    let (stop, told) = watch::channel(None);
+    let ends = Mutex::new(Vec::new());
+    let until = |name| {
+        let (told, ends) = (told.clone(), &ends);
+        async move {
+            let how = stopping(told).await;
+            ends.lock().unwrap().push((name, how));
+            Ok(())
+        }
+    };
+    let api = async {
+        match alone {
+            Some(ended) => ended,
+            None => until("api").await,
+        }
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let ended = runtime.block_on(both(api, until("edge"), asked, &stop));
+    (ends.into_inner().unwrap(), ended)
+}
+
+/// One stop reaches both: each is told how, once, and the two end with no failure.
+///
+/// Scenario: two runs that serve until they are told, asked to drain for five seconds.
+///
+/// Expected behavior:
+/// - each is told to drain for five seconds, and both end well.
+#[test]
+fn one_stop_reaches_both() {
+    let drain = Stop::Draining(Duration::from_secs(5));
+
+    let (told, ended) = ran(None, async move { drain });
+
+    assert_eq!(told, [("api", drain), ("edge", drain)]);
+    assert_eq!(ended, Ok(()));
+}
+
+/// A server that ends of itself stops the other at once, and its failure is the two's.
+///
+/// Scenario: an API that ends with a failure, and one that ends with none, before any signal, which
+/// never comes, beside an edge that serves until it is told.
+///
+/// Expected behavior:
+/// - the edge is told to stop now, each time;
+/// - the two end with the API's failure, and with none.
+#[test]
+fn a_server_that_ends_alone_stops_the_other() {
+    let failure = Err(Error::Unstarted(Unstarted::Unbound));
+
+    let failed = ran(Some(failure.clone()), pending());
+    let ended = ran(Some(Ok(())), pending());
+
+    assert_eq!(failed, (vec![("edge", Stop::Now)], failure));
+    assert_eq!(ended, (vec![("edge", Stop::Now)], Ok(())));
+}
+
+/// In development a call names this machine, and a principal the settings do not name acts under
+/// `a2a`, so that a newcomer's first call needs no setting.
+///
+/// Scenario: what stands around the edge of `munus serve`, at port 7118, whose A2A names `ana` as
+/// `client/ana`, the root `agent/desk`, and cards for callers let in.
+///
+/// Expected behavior:
+/// - its URLs begin `http://127.0.0.1:7118`, and a call names the loopback;
+/// - `ana` is `client/ana`, and anyone else under `a2a`;
+/// - its root and its cards are the settings', and its cards name no issuer.
+#[test]
+fn development_s_edge_names_this_machine_and_seats_everyone() {
+    let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
+    let start = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
+    let a2a = A2a {
+        port: 0,
+        url: None,
+        callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
+        root: Some("agent/desk".to_owned()),
+        public_cards: false,
+    };
+
+    let facing = facing(&start, &a2a, 7_118).unwrap();
+
+    let text = |text: &str| Text::new(text).unwrap();
+    assert_eq!(
+        (facing.base.as_str(), facing.hosts, facing.cards),
+        ("http://127.0.0.1:7118", Hosts::Loopback, Cards::LetIn)
+    );
+    assert_eq!(
+        facing.callers.named,
+        [(text("ana"), text("client/ana"))].into()
+    );
+    assert_eq!(facing.callers.others, Others::Under(text("a2a")));
+    assert_eq!(
+        (facing.root, facing.issuers),
+        (Some(text("agent/desk")), Vec::new())
+    );
+}
+
+/// The log says who was refused for want of an address, and the line of the settings to write.
+///
+/// Scenario: `app:agent:7` refused in the space `dev`.
+///
+/// Expected behavior:
+/// - the note names the principal, the setting, and the line that lets it in.
+#[test]
+fn a_caller_with_no_address_is_told_with_the_setting_to_write() {
+    let said = unseated("dev", &Text::new("app:agent:7").unwrap());
+
+    assert_eq!(
+        (said.space.as_str(), said.note.as_str()),
+        (
+            "dev",
+            "`app:agent:7` called an agent over A2A and has no address to act as: to let it in, name it in `a2a.callers`, `\"app:agent:7\" = \"<role>/<key>\"`"
+        )
+    );
+}

@@ -41,6 +41,7 @@
 //! leaf's time limit holds its run, the check and the token; what it serves
 //! after `server.ready` runs until it is stopped.
 
+mod a2a;
 pub(crate) mod config;
 mod data;
 mod event;
@@ -55,6 +56,8 @@ mod store;
 mod token;
 
 use std::num::NonZeroU32;
+
+pub use a2a::A2a;
 
 pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use data::{FILE, LOCK, locked};

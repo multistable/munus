@@ -5,8 +5,8 @@
 //! what `serve` prints (`serve`); and what holds of the process for every
 //! line: its exit status, the readable form, colour, a closed pipe and a
 //! hostile line's time; the API's routes over the machine in process,
-//! through the client (`routes`); and every leaf run as the program against a
-//! running `munus serve --data` (`leaves`). The
+//! through the client (`routes`); A2A beside it (`a2a`); and every leaf run as the program against
+//! a running `munus serve --data` (`leaves`). The
 //! census, in `cli`'s tests, holds each leaf to the contract through the
 //! outermost writer, and leaves these to the host.
 //!
@@ -15,6 +15,8 @@
 //! `SNAPSHOTS=overwrite` to write the snapshots again, on purpose, as Cargo
 //! writes its own.
 
+#[cfg(test)]
+mod a2a;
 #[cfg(test)]
 mod journeys;
 #[cfg(test)]

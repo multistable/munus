@@ -4,7 +4,7 @@
 
 use std::future::{Future, ready};
 use std::io::{self, ErrorKind};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use cli::serve::{Event, Logs, Serve, Token};
 use cli::{Error, Unstarted};
@@ -83,6 +83,20 @@ fn unavailable(_: Address) -> io::Result<Listener> {
 /// Binds nothing: the system refuses, saying something else.
 fn other(_: Address) -> io::Result<Listener> {
     Err(ErrorKind::Other.into())
+}
+
+/// The address that [`beside`] gave its first caller.
+static FIRST: OnceLock<std::net::SocketAddr> = OnceLock::new();
+
+/// Binds a port the system chooses for the API's, 7117, keeping which in [`FIRST`]; and refuses the
+/// port after it, saying that the address is in use.
+fn beside(address: Address) -> io::Result<Listener> {
+    if address.port() != 7_117 {
+        return in_use(address);
+    }
+    let listener = super::bound(Address::new(*address.ip(), 0))?;
+    let _kept = FIRST.set(listener.local_addr()?);
+    Ok(listener)
 }
 
 /// Returns why the start of `args` does not come to listen on a store in memory under `name`, of
@@ -191,6 +205,38 @@ fn a_bind_refused_otherwise_than_for_a_port_in_use_is_told_apart_where_the_start
         told.get(1..),
         Some(&[const { Some(Error::Unstarted(Unstarted::Unbound)) }; 3][..])
     );
+}
+
+/// A port that another program holds is named by its setting, so that an operator knows which of the
+/// two to change; and a start refused for the second holds the first no longer.
+///
+/// Scenario: a start of `munus serve` in memory whose API's port is free and whose A2A's, the one
+/// after it, is in use.
+///
+/// Expected behavior:
+/// - the start does not come to listen, for `Unstarted::TakenA2a`, refused `port_taken` with the
+///   detail `setting` of `a2a.port`, where the API's own says `listen.port`;
+/// - the port the API had bound is free again.
+#[test]
+fn a_port_taken_is_named_by_its_setting() {
+    let told = unstarted(
+        "bind refused beside",
+        json!({}),
+        MemoryAnchor::new(),
+        beside,
+    );
+
+    assert_eq!(told, Some(Error::Unstarted(Unstarted::TakenA2a)));
+    let setting = |why| {
+        let refusal = Error::Unstarted(why).refusal().unwrap();
+        refusal.details().get("setting").cloned()
+    };
+    assert_eq!(
+        (setting(Unstarted::TakenA2a), setting(Unstarted::Taken)),
+        (Some(json!("a2a.port")), Some(json!("listen.port")))
+    );
+    let first = FIRST.get().unwrap();
+    assert!(Listener::bind(first).is_ok(), "{first} is still held");
 }
 
 /// The adapter trusts each issuer as the settings name it, the organisation its tokens must name

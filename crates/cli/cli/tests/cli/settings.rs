@@ -102,6 +102,47 @@ fn the_file_is_over_the_mode_and_under_a_variable_and_the_line() -> Result<(), F
     Ok(())
 }
 
+/// A2A's settings are read from the file as the page writes them, a table and a boolean among them.
+///
+/// Scenario: a file of production that holds `[a2a]` with the address `https://agents.example/munus/`,
+/// a root, cards for anyone, and `[a2a.callers]` with one principal; then one whose
+/// `public_cards` is the text `true`.
+///
+/// Expected behavior:
+/// - each setting is the file's, from `file`, the callers as a table;
+/// - the second is `settings_refused` from `file`, naming `a2a.public_cards`.
+#[test]
+fn a2a_s_settings_are_read_from_the_file() -> Result<(), Failed> {
+    let config = file(
+        "a2a",
+        "mode = \"production\"\n[a2a]\npublic_url = \"https://agents.example/munus/\"\nroot = \"agent/desk\"\npublic_cards = true\n[a2a.callers]\n\"app:agent:7\" = \"client/7\"\n",
+    )?;
+    let settings = read(&json!({ "config": config }), &[]).map_err(|_| "a reading")?;
+    let text = file("a2a-text", "[a2a]\npublic_cards = \"true\"\n")?;
+    let refusal = read(&json!({ "config": text }), &[]);
+
+    let held = [
+        "a2a.public_url",
+        "a2a.root",
+        "a2a.public_cards",
+        "a2a.callers",
+    ]
+    .map(|path| (settings.value(path).cloned(), settings.source(path)));
+    let due = [
+        json!("https://agents.example/munus/"),
+        json!("agent/desk"),
+        json!(true),
+        json!({ "app:agent:7": "client/7" }),
+    ];
+    assert_eq!(held, due.map(|value| (Some(value), Some(Source::File))));
+    let (setting, source, _) = named(&*refusal.err().ok_or("a refusal")?).ok_or("a setting")?;
+    assert_eq!(
+        (setting.as_str(), source.as_str()),
+        ("a2a.public_cards", "file")
+    );
+    Ok(())
+}
+
 /// The file is read strictly: a key no setting names, at the top, in a table or as a table, and
 /// a value of another kind, are each refused, naming the key.
 ///

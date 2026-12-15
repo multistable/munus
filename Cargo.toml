@@ -56,6 +56,7 @@ repository = "https://github.com/raufer/munus"
 # depends on is one line here.
 [workspace.dependencies]
 anchor-file = { package = "munus-anchor-file", path = "crates/contexts/plane/infrastructure/anchor-file", version = "0.0.4" }
+api-a2a = { package = "munus-api-a2a", path = "crates/contexts/plane/api/api-a2a", version = "0.0.4" }
 api-http = { package = "munus-api-http", path = "crates/contexts/plane/api/api-http", version = "0.0.4" }
 cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.4" }
 client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0-alpha.4" }

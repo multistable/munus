@@ -9,14 +9,16 @@
 //! call's, said once and then counted while it repeats ([`repeats`]); the identity seam the
 //! start names, development's over its token or the OIDC adapter over its issuers; the door's
 //! adapter over HTTP that rings each bell a pass leaves, under the policy and with the token the
-//! start's settings name; and `api-http` in the start's mode, at its address and port, on a
-//! runtime of tokio's on several threads, until `SIGINT` or `SIGTERM`. On the system's clock, a
+//! start's settings name; and `api-http` in the start's mode, at its address and port, and beside it
+//! `api-a2a` at a port of its own where the start serves A2A ([`a2a`]), on a
+//! runtime of tokio's on several threads, until `SIGINT` or `SIGTERM`, which stops both. On the system's clock, a
 //! data directory that keeps a time ahead of it is refused ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
 //! is the crate's that owns it; this module only joins them.
 
+mod a2a;
 mod charter;
 mod clock;
 mod kept;
@@ -32,7 +34,7 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use api_http::{Clock, HeldClock, Mode, Server, Stop};
+use api_http::{Clock, HeldClock, Mode, Server};
 use cli::serve::settings::Mode as Moded;
 use cli::serve::{
     Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
@@ -43,11 +45,13 @@ use door_http::{Caps, DoorHttp, Policy, Unread};
 use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
+use listen::Stop;
 use machine::{Development, Failed, Machine, Setting};
 use store::Anchor;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{Signal, SignalKind, signal};
+use tokio::sync::watch;
 
 use self::clock::Hands;
 use self::kept::{Absent, Locked, Place, SystemDisk};
@@ -190,6 +194,8 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     server: Server<Machine<S, A>>,
     /// The port its listener holds.
     port: u16,
+    /// What serves A2A beside it, with the port its own listener holds, where the start does.
+    edge: Option<(api_a2a::Server<Machine<S, A>>, u16)>,
     /// The signals that stop it, `SIGINT` at once and `SIGTERM` after a drain.
     signals: (Signal, Signal),
     /// How long a drain serves on, its readiness failing, before it accepts no more.
@@ -200,13 +206,12 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     _place: Box<dyn Send>,
 }
 
-/// Makes the space of `start` where it is new, on the store at `place` and the anchor `anchor`,
-/// and the roles of its charter stand in it, telling the log what came of them, then gives back
+/// Makes the space of `start`, as [`made`] does, on the store at `place` and the anchor `anchor`,
+/// telling the log what came of its charter's roles, then gives back
 /// the data directory's lock where it holds one, so that a start on the same directory reads them
 /// as they stand; starts the follower and the
-/// courier's loop; and listens on the start's address, bound by `bind`, all on `runtime`; the clock
-/// held where `held` is one, which starts at the store's own time, and refused on the system's
-/// clock where the store keeps a time ahead of it.
+/// courier's loop; and listens on the start's address and A2A's, each bound by `bind` before either
+/// serves, all on `runtime`.
 fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: Runtime,
     start: &Serve,
@@ -214,8 +219,6 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     log: Arc<dyn Logs>,
     bind: Bind,
 ) -> Result<Box<dyn Serving>, Error> {
-    let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
-    let unmade = |error: &store::Error| unmade(start.storage(), error);
     let setting = Setting::new(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
@@ -226,35 +229,16 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         .nudging(seam.clone())
         .ringing(door.clone())
         .chartering(chartering);
-    let kept = runtime
-        .block_on(machine.store().time())
-        .map_err(|error| unmade(&error))?;
-    match &held {
-        Some(held) => {
-            held.moved(kept.0);
-        }
-        None if clock::ahead(kept, clock::seconds()) => {
-            return Err(Error::Unstarted(Unstarted::Ahead));
-        }
-        None => {}
-    }
-    let failed = |failed: Failed| match &failed {
-        Failed::Store(error) => unmade(error),
-        Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
-    };
-    runtime.block_on(machine.make()).map_err(failed)?;
-    let charted = charter::applied(&runtime, &machine, start.charter())?;
+    let charted = made(&runtime, start, &machine, held.as_deref())?;
     drop(lock);
-    let listener =
-        bind(start.address()).map_err(|error| Error::Unstarted(unlistened(error.kind())))?;
-    let listener = {
-        let _entered = runtime.enter();
-        TcpListener::from_std(listener).map_err(|_| Error::Unstarted(Unstarted::Unrun))?
+    let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;
+    let beside = match start.a2a() {
+        Some(a2a) => {
+            let address = Address::new(*start.address().ip(), a2a.port);
+            Some((a2a, listened(&runtime, address, bind, Unstarted::TakenA2a)?))
+        }
+        None => None,
     };
-    let port = listener
-        .local_addr()
-        .map_err(|_| Error::Unstarted(Unstarted::Unbound))?
-        .port();
     let signals = {
         let _entered = runtime.enter();
         let unrun = |_| Error::Unstarted(Unstarted::Unrun);
@@ -281,12 +265,21 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Moded::Production => Mode::Production,
     };
     let telling = Arc::clone(&repeats);
+    let edge = match beside {
+        Some((a2a, (socket, port))) => {
+            let shared = (Arc::clone(&machine), Arc::clone(&identity));
+            let edge = a2a::edge(start, a2a, (socket, port), shared, &repeats)?;
+            Some((edge, port))
+        }
+        None => None,
+    };
     let server = Server::new(listener, machine, identity, mode, clock)
         .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
     Ok(Box::new(Listening {
         runtime,
         server,
         port,
+        edge,
         signals,
         drain: start.drain(),
         repeats,
@@ -294,32 +287,75 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     }))
 }
 
+/// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
+/// it, returning what came of them; the clock `held` where it is one, which starts at the store's
+/// own time, and the start refused on the system's clock where the store keeps a time ahead of it.
+fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
+    runtime: &Runtime,
+    start: &Serve,
+    machine: &Machine<S, A>,
+    held: Option<&HeldClock>,
+) -> Result<Vec<Event>, Error> {
+    let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
+    let unmade = |error: &store::Error| unmade(start.storage(), error);
+    let kept = runtime
+        .block_on(machine.store().time())
+        .map_err(|error| unmade(&error))?;
+    match held {
+        Some(held) => {
+            held.moved(kept.0);
+        }
+        None if clock::ahead(kept, clock::seconds()) => {
+            return Err(Error::Unstarted(Unstarted::Ahead));
+        }
+        None => {}
+    }
+    let failed = |failed: Failed| match &failed {
+        Failed::Store(error) => unmade(error),
+        Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
+    };
+    runtime.block_on(machine.make()).map_err(failed)?;
+    charter::applied(runtime, machine, start.charter())
+}
+
 impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
     fn port(&self) -> u16 {
         self.port
+    }
+
+    fn a2a_port(&self) -> Option<u16> {
+        self.edge.as_ref().map(|(_, port)| *port)
     }
 
     fn serve(self: Box<Self>) -> Result<Why, Error> {
         let Self {
             runtime,
             server,
+            edge,
             signals: (mut interrupt, mut terminate),
             drain,
             repeats,
             ..
         } = *self;
         let mut why = None;
-        let ran = runtime.block_on(server.run(async {
+        let asked = async {
             let stopped = stopped(&mut interrupt, &mut terminate).await;
             why = Some(stopped);
             match stopped {
                 Why::Interrupted => Stop::Now,
                 Why::Terminated => Stop::Draining(drain),
             }
-        }));
+        };
+        let (stop, told) = watch::channel(None);
+        let api = async {
+            (server.run(a2a::stopping(told.clone())).await)
+                .map_err(|_| Error::Unstarted(Unstarted::Unbound))
+        };
+        let edge = a2a::served(edge.map(|(edge, _)| edge), told.clone());
+        let ran = runtime.block_on(a2a::both(api, edge, asked, &stop));
         runtime.shutdown_timeout(ENDING);
         repeats.ended();
-        ran.map_err(|_| Error::Unstarted(Unstarted::Unbound))?;
+        ran?;
         why.ok_or(Error::Ended)
     }
 }
@@ -384,15 +420,31 @@ fn trusted(issuers: &[cli::serve::settings::Issuer]) -> Vec<Issuer> {
         .collect()
 }
 
-/// Returns why a start did not come to listen where its bind failed as `kind` says: another
-/// program at the port, which another port clears; or a refusal of the system's own, which no port
-/// named is sure to clear.
-fn unlistened(kind: ErrorKind) -> Unstarted {
-    if kind == ErrorKind::AddrInUse {
-        Unstarted::Taken
-    } else {
-        Unstarted::Unbound
-    }
+/// Returns the listener that `bind` gives at `address`, on `runtime`, and the port it holds.
+///
+/// # Errors
+///
+/// `taken` where another program listens there, which another port clears; [`Unstarted::Unbound`]
+/// where the system refuses otherwise, which no port named is sure to clear; and
+/// [`Unstarted::Unrun`] where the runtime does not take the listener.
+fn listened(
+    runtime: &Runtime,
+    address: Address,
+    bind: Bind,
+    taken: Unstarted,
+) -> Result<(TcpListener, u16), Error> {
+    let listener = bind(address).map_err(|error| {
+        let in_use = error.kind() == ErrorKind::AddrInUse;
+        Error::Unstarted(if in_use { taken } else { Unstarted::Unbound })
+    })?;
+    let _entered = runtime.enter();
+    let listener =
+        TcpListener::from_std(listener).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+    let port = listener
+        .local_addr()
+        .map_err(|_| Error::Unstarted(Unstarted::Unbound))?
+        .port();
+    Ok((listener, port))
 }
 
 /// Returns once `interrupt` or `terminate` is received, saying which.
