@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task read with its messages (`Speak::told`): the task as a read of it shows it, then the
+//! A task read with its messages (`Speak::task_with_messages`): the task as a read of it shows it, then the
 //! message that opened it, its answer and its newest messages, each as a read of it shows it, all
 //! at one head; and what that costs the store, which does not grow with the messages; and a pull's
 //! showing of its tasks (`Machine::read_shown`), read side by side the same way, but for the turns
@@ -9,7 +9,7 @@ use kernel::acts::Stated;
 use kernel::project::Reader;
 use kernel::shape::ledger::Id;
 use kernel::shape::parties::Credential;
-use munus_machine::{Speak, Told};
+use munus_machine::{Speak, TaskWithMessages};
 use wire::{MessageSeen, Read, Seen, TaskSeen};
 
 use super::super::signals::{ANA, BO, RULE};
@@ -66,9 +66,9 @@ fn read(by: &str, thing: &str) -> Read {
 }
 
 /// What `by` reads of the task `task` with its newest `newest` messages.
-fn told(world: &World, by: &str, task: &str, newest: usize) -> Option<Told> {
+fn told(world: &World, by: &str, task: &str, newest: usize) -> Option<TaskWithMessages> {
     let of = format!(r#"{{"task":"{task}"}}"#);
-    answered(Speak::told(
+    answered(Speak::task_with_messages(
         &world.machine,
         &who(by),
         &read(by, &of),
@@ -124,7 +124,7 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
     });
 
     for (told, (task, messages)) in each {
-        assert_eq!(told, Some(Told { task, messages }));
+        assert_eq!(told, Some(TaskWithMessages { task, messages }));
     }
     let all = told(&world, "ana", "task-1", 100).unwrap();
     let said: Vec<String> = (all.messages.iter())

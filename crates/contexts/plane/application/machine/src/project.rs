@@ -93,7 +93,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
     ) -> Result<Option<Vec<u8>>, Failed> {
-        Ok(self.read_said(acting, read).await?.1)
+        Ok(self.told(acting, read).await?.1)
     }
 
     /// Reads `read` as `acting`, with what a message it names says as [`Machine::content`] gives
@@ -102,7 +102,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// As [`Machine::content`].
-    pub(crate) async fn read_said(
+    pub(crate) async fn told(
         &self,
         acting: &Principal,
         read: &Read,

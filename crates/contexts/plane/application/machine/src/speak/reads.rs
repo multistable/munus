@@ -20,9 +20,9 @@
 //! a read of the task does.
 
 mod task;
-mod told;
+mod with_messages;
 
-pub use told::Told;
+pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
@@ -102,7 +102,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         reading: &Reading,
     ) -> Result<(Shown, Option<Vec<u8>>), Failed> {
         match reading {
-            Reading::Seat(read) => self.read_said(acting, read).await,
+            Reading::Seat(read) => self.told(acting, read).await,
             Reading::Owner(read) => Ok((self.read_as_owner(acting, read).await?, None)),
         }
     }

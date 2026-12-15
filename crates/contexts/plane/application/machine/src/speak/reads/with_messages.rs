@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task read with its messages (`Told`): what a read of the task shows, then the message that
+//! A task read with its messages (`TaskWithMessages`): what a read of the task shows, then the message that
 //! opened it, its answer and its newest messages, each as a read of it shows it, with what it says,
 //! all in one conversation at one head. The task is read first, since it says which messages there
 //! are; the messages are then read side by side, their facts in one read of the store, the entries
@@ -24,7 +24,7 @@ use crate::speak::message::{message_seen, text};
 /// A task read with its messages, at one head: the task as a read of it shows it, and the
 /// messages of it that were asked for, each as a read of it shows it, with what it says.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Told {
+pub struct TaskWithMessages {
     /// The task.
     pub task: TaskSeen,
     /// The message that opened it, then the messages that joined it that were asked for, its answer
@@ -45,12 +45,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, for a read of anything but a task, made as the scope's owner, who
     /// is shown no message, or in a capacity, and a seat not written `<role>/<key>`; and whatever
     /// [`Machine::viewed`] fails with, for the task and for each message.
-    pub async fn told(
+    pub async fn task_with_messages(
         &self,
         principal: &Text,
         read: &wire::Read,
         newest: usize,
-    ) -> Result<Option<Told>, Failed> {
+    ) -> Result<Option<TaskWithMessages>, Failed> {
         let of = named(&self.setting.space, &read.of)?;
         if !matches!(of, Named::Task(_)) {
             return Err(Failed::NotBuilt(
@@ -65,7 +65,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         };
         for _ in 0..AGAIN {
-            match self.told_at_one_head(&acting, &read, newest).await {
+            match self.with_messages_at_one_head(&acting, &read, newest).await {
                 Ok(told) => return Ok(told),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -74,13 +74,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Err(overtaken())
     }
 
-    /// Reads what [`Machine::told`] reads, `read` made as `acting`, at one head.
-    async fn told_at_one_head(
+    /// Reads what [`Machine::task_with_messages`] reads, `read` made as `acting`, at one head.
+    async fn with_messages_at_one_head(
         &self,
         acting: &Principal,
         read: &Read,
         newest: usize,
-    ) -> Result<Option<Told>, Halt> {
+    ) -> Result<Option<TaskWithMessages>, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
         let found = self
@@ -121,7 +121,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
             }
         }
-        Ok(Some(Told {
+        Ok(Some(TaskWithMessages {
             task: seen,
             messages,
         }))

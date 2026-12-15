@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Failed, Heard, Speak, Told};
+use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Thing, Waited};
 
 /// A machine that shows what it is given.
@@ -100,12 +100,12 @@ impl Speak for Scripted {
         }))
     }
 
-    fn told(
+    fn task_with_messages(
         &self,
         principal: &Text,
         read: &Read,
         newest: usize,
-    ) -> impl Future<Output = Result<Option<Told>, Failed>> + Send {
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
         let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
         ready(asked.and_then(|()| {
             let MadeAs::Seat(seat) = &read.made_as else {
@@ -129,7 +129,7 @@ impl Speak for Scripted {
                     Some(_) | None => None,
                 })
                 .collect();
-            Ok(Some(Told {
+            Ok(Some(TaskWithMessages {
                 task: task.clone(),
                 messages,
             }))
