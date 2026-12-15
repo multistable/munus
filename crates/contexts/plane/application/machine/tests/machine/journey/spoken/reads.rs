@@ -169,11 +169,11 @@ fn a_task_says_when_its_seat_took_it_on_while_it_is_open() {
 
     let taken = seen(&world);
     world.at(40);
-    let mut word = send(agent("ana"), "on it");
-    if let Stated::Send(stated) = &mut word {
+    let mut said = send(agent("ana"), "on it");
+    if let Stated::Send(stated) = &mut said {
         stated.about = Some(Id("task-1".to_owned()));
     }
-    landed(world.act("bo", Some(agent("bo")), word));
+    landed(world.act("bo", Some(agent("bo")), said));
     let working = seen(&world);
     world.at(70);
     lands(&world, "bo", ANSWER);
