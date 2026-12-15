@@ -135,7 +135,9 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
     let envelope = task::envelope(task);
     let history = task::history(task);
     let reply = history.pause.reply.map(|open| open.by);
-    let wake = (history.wakes.iter()).filter_map(|arrival| woken(&arrival.wake)).min();
+    let wake = (history.wakes.iter())
+        .filter_map(|arrival| woken(&arrival.wake))
+        .min();
     match task {
         Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next, wake]
             .into_iter()

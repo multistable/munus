@@ -134,7 +134,9 @@ pub fn called(
     owed.sort_by_key(|(at, _, _, _)| *at);
     let mut held: Vec<Id> = Vec::new();
     for (_, id, of, standing) in owed {
-        let was = rung.task(&id).or_else(|| tasks.iter().find(|was| task::id(was) == &id));
+        let was = rung
+            .task(&id)
+            .or_else(|| tasks.iter().find(|was| task::id(was) == &id));
         let (Some(mut found), false) = (was.cloned(), held.contains(&id)) else {
             continue;
         };
@@ -232,9 +234,8 @@ fn call(rung: &mut Rung, found: &mut Task, (of, owed): (&Id, &Owed), at: &Door) 
         ..Declared::default()
     };
     let task = task::id(found).clone();
-    let (_, id) = rung.record(|place, now| {
-        named(Reaction::Wake, declared, (place, now), (&task, of), calls)
-    });
+    let (_, id) =
+        rung.record(|place, now| named(Reaction::Wake, declared, (place, now), (&task, of), calls));
     let now = rung.now();
     rung.call(Call {
         id,

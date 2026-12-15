@@ -221,7 +221,14 @@ pub fn decided(
     };
     let (wake, appended) = decide(card.as_ref(), (&to, first), (rules, principal), now, round)?;
     let opened = round.need::<kind::Made>((Name(TASK.into()), 1))?.clone();
-    kept(&mut verdict, &opened, Arrival { of: opened.clone(), wake });
+    kept(
+        &mut verdict,
+        &opened,
+        Arrival {
+            of: opened.clone(),
+            wake,
+        },
+    );
     verdict.measures.extend(appended);
     Ok(verdict)
 }

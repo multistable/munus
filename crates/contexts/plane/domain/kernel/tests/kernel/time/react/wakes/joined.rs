@@ -36,7 +36,10 @@ fn at(who: &str) -> Seat {
 fn both(doors: bool) -> World {
     let mut world = woken(Waking::WhenAsked, 12, 900);
     let ana = registration(&world, "ana");
-    world.state.cards.insert(ana.clone(), card(Waking::WhenAsked));
+    world
+        .state
+        .cards
+        .insert(ana.clone(), card(Waking::WhenAsked));
     if doors {
         world.doors = vec![ana, registration(&world, "bo")];
     }
@@ -59,15 +62,17 @@ fn message(world: &World) -> Id {
 /// How many calls of each wake `task-1` keeps, in the order they came; none where it is owed no
 /// more.
 fn calls(world: &World) -> Vec<(Id, Option<u32>)> {
-    (task::history(world.task(&one()).expect("task-1")).wakes.iter())
-        .map(|arrival| {
-            let calls = match &arrival.wake {
-                Wake::Granted(granted) => granted.owed.as_ref().map(|owed| owed.calls),
-                Wake::Folded | Wake::Deferred(_) => None,
-            };
-            (arrival.of.clone(), calls)
-        })
-        .collect()
+    (task::history(world.task(&one()).expect("task-1"))
+        .wakes
+        .iter())
+    .map(|arrival| {
+        let calls = match &arrival.wake {
+            Wake::Granted(granted) => granted.owed.as_ref().map(|owed| owed.calls),
+            Wake::Folded | Wake::Deferred(_) => None,
+        };
+        (arrival.of.clone(), calls)
+    })
+    .collect()
 }
 
 /// The wakes `who`'s party reads at its seat.
@@ -104,7 +109,10 @@ fn two_wakes_of_one_task_are_each_called_at_their_own_door() {
         })
         .collect();
     let number = |who: &str| vec![Said::Seat(at(who)), Said::Number(1)];
-    assert_eq!(said, [(number("bo"), vec![one()]), (number("ana"), vec![one()])]);
+    assert_eq!(
+        said,
+        [(number("bo"), vec![one()]), (number("ana"), vec![one()])]
+    );
     assert_ne!(woke[0].id, woke[1].id);
     let called: Vec<(Id, Seat)> = (reacted.calls.iter())
         .map(|call| (call.of.clone(), call.key.clone()))

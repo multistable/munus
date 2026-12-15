@@ -58,7 +58,10 @@ impl Decider for Woken {
             return Ok(Replied::default());
         };
         let history = task::parts_mut(&mut found).1;
-        let arrival = history.wakes.iter_mut().find(|arrival| arrival.of == woke.of);
+        let arrival = history
+            .wakes
+            .iter_mut()
+            .find(|arrival| arrival.of == woke.of);
         match arrival.map(|arrival| &mut arrival.wake) {
             Some(Wake::Granted(Granted {
                 at: _,

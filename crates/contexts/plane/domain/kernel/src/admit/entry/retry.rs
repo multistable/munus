@@ -27,8 +27,8 @@ use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Id, Outcome};
 use crate::shape::machine::{Decision, Receipt, Referred, Values};
-use crate::shape::task::Task;
 use crate::shape::parties::Principal;
+use crate::shape::task::Task;
 
 /// The words of a retry of a gated act, whose answer is what has become of it since.
 const GATED: &str = "a retry of a gated act, which may have passed since (§8.1, step 2)";

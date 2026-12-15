@@ -32,9 +32,9 @@ fn bo() -> Seat {
 /// The wake `task-1`'s send owed, as `world` keeps it, the first of its arrivals: none where
 /// `world` has no `task-1`, and within, none where the send owed none.
 pub fn first_wake(world: &World) -> Option<Option<Wake>> {
-    world.task(&one()).map(|found| {
-        (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone())
-    })
+    world
+        .task(&one())
+        .map(|found| (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone()))
 }
 
 /// The id of `who`'s registration of its own agent's seat in `world`.
@@ -158,10 +158,7 @@ fn a_quiet_send_owes_no_wake_unless_the_card_says_arrivals_wake_its_address() {
     let arrived = told(&mut arrivals, "ana", quiet(), 0);
 
     assert_eq!(silent, None);
-    assert_eq!(
-        first_wake(&asked),
-        Some(None)
-    );
+    assert_eq!(first_wake(&asked), Some(None));
     assert_eq!(arrived, Some(Decision::Granted));
 }
 

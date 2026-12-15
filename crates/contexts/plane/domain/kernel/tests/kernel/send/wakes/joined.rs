@@ -90,8 +90,15 @@ fn joined(world: &World) -> Vec<Id> {
 #[test]
 fn each_message_that_joins_a_task_owes_a_wake_of_its_own_which_a_retry_says_again() {
     let mut world = woken(Waking::OnArrival, 12, 900);
-    let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
-    let said = [says("ana", "bo", "a1", false), says("ana", "bo", "a2", false)];
+    let sent = act(
+        "ana",
+        "s1",
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
+    let said = [
+        says("ana", "bo", "a1", false),
+        says("ana", "bo", "a2", false),
+    ];
 
     let first = [
         decided(&mut world, &sent, 0),
@@ -143,7 +150,11 @@ fn a_holder_s_message_owes_its_sender_a_wake_under_the_sender_s_card() {
         let mut world = woken(bo, 12, 900);
         let registration = registration(&world, "ana");
         world.state.cards.insert(registration, card(ana));
-        let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+        let sent = act(
+            "ana",
+            "s1",
+            Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+        );
         let opened = decided(&mut world, &sent, 0);
         world.must(
             "bo",
@@ -185,7 +196,11 @@ fn a_holder_s_message_owes_its_sender_a_wake_under_the_sender_s_card() {
 #[test]
 fn a_message_that_joins_and_asks_where_the_card_forbids_is_deferred_by_the_card() {
     let mut world = woken(Waking::Not, 12, 900);
-    let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+    let sent = act(
+        "ana",
+        "s1",
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
     decided(&mut world, &sent, 0);
 
     let asked = decided(&mut world, &says("ana", "bo", "a1", true), 10);
