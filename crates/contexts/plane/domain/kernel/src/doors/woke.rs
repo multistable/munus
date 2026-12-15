@@ -43,17 +43,14 @@ impl Decider for Woken {
 
     fn checks(woke: &Woke, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
         let at = *round.need::<kind::Revision>(())?;
-        let found = match round.need::<kind::Task>(woke.of.clone())?.clone() {
-            Some(found) => Some(found),
-            None => {
-                let about = (round.need::<kind::Message>(woke.of.clone())?.as_ref())
-                    .and_then(|message| message.envelope.about.clone());
-                match about {
-                    Some(about) => round.need::<kind::Task>(about.fact)?.clone(),
-                    None => None,
-                }
+        let mut found = round.need::<kind::Task>(woke.of.clone())?.clone();
+        if found.is_none() {
+            let about = (round.need::<kind::Message>(woke.of.clone())?.as_ref())
+                .and_then(|message| message.envelope.about.clone());
+            if let Some(about) = about {
+                found = round.need::<kind::Task>(about.fact)?.clone();
             }
-        };
+        }
         let Some(mut found) = found else {
             return Ok(Replied::default());
         };

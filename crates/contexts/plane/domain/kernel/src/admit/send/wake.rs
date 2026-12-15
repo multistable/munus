@@ -219,17 +219,16 @@ pub fn decided(
         Owing::Wake(to, card) => (to, card),
         Owing::Nothing => return Ok(verdict),
     };
-    let (wake, appended) = decide(card.as_ref(), (&to, first), (rules, principal), now, round)?;
     let opened = round.need::<kind::Made>((Name(TASK.into()), 1))?.clone();
+    let owed = (&to, card, first);
     kept(
         &mut verdict,
-        &opened,
-        Arrival {
-            of: opened.clone(),
-            wake,
-        },
-    );
-    verdict.measures.extend(appended);
+        (&opened, opened.clone()),
+        owed,
+        (rules, principal),
+        now,
+        round,
+    )?;
     Ok(verdict)
 }
 
@@ -255,10 +254,16 @@ pub fn joined(
         Owing::Wake(_, _) | Owing::Nothing => return Ok(verdict),
     };
     let first = served(&to, round)?.then_some(now);
-    let (wake, appended) = decide(card.as_ref(), (&to, first), (rules, principal), now, round)?;
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
-    kept(&mut verdict, about, Arrival { of: message, wake });
-    verdict.measures.extend(appended);
+    let owed = (&to, card, first);
+    kept(
+        &mut verdict,
+        (about, message),
+        owed,
+        (rules, principal),
+        now,
+        round,
+    )?;
     Ok(verdict)
 }
 
@@ -278,21 +283,36 @@ fn served(to: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
     Ok(false)
 }
 
-/// Puts `arrival` on the task `id` among the facts of `verdict`, after every other it keeps, and
-/// says its wake on the verdict's receipt.
-fn kept(verdict: &mut Verdict, id: &Id, arrival: Arrival) {
+/// Puts on the task `on` among the facts of `verdict`, after every other wake it keeps, the wake
+/// `of` names, owed at `to` under `card`, decided at `now` with its first call at `first`, and says
+/// it on the verdict's receipt; what a wake granted appends goes to the verdict's measures.
+///
+/// # Errors
+///
+/// As [`decide`].
+fn kept(
+    verdict: &mut Verdict,
+    (on, of): (&Id, Id),
+    (to, card, first): (&Seat, Option<Card>, Option<Time>),
+    (rules, principal): (&[Clause], &Principal),
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<(), Stop> {
+    let (wake, appended) = decide(card.as_ref(), (to, first), (rules, principal), now, round)?;
+    verdict.measures.extend(appended);
     if let Some(receipt) = verdict.receipt.as_mut() {
-        receipt.wake = Some(told(&arrival.wake));
+        receipt.wake = Some(told(&wake));
     }
-    let mut arrival = Some(arrival);
+    let mut arrival = Some(Arrival { of, wake });
     for fact in &mut verdict.facts {
         if let Fact::Task(found) = fact
-            && task::id(found) == id
+            && task::id(found) == on
             && let Some(arrival) = arrival.take()
         {
             task::parts_mut(found).1.wakes.push(arrival);
         }
     }
+    Ok(())
 }
 
 /// Returns what a wake granted appends, once the wake a gated send owed is decided at its pass at
