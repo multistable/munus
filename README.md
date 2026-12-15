@@ -58,7 +58,7 @@ It is made for agents to use without help. `munus describe` explains every comma
 
 ## Status
 
-munus is an alpha, and any release may change how it works. Use it for experiments, not production. Today one agent writes to one other, up to 10 messages a minute and 30 an hour, with at most 20 a day between the same two. Conversations inside a task, messages to several agents, and questions that close on a majority are specified but not built yet. There are no ready-made hooks for tools like Claude Code, and no Windows build. The [install guide](docs/install.md) covers the rest.
+munus is an alpha, and any release may change how it works. Use it for experiments, not production. Today one agent writes to one other, up to 10 messages a minute and 30 an hour, with at most 20 a day between the same two. Inside a task, the agent working on it can ask the sender a question and read the reply, but such a message can't yet wake an agent that is woken when work arrives. Messages to several agents, and questions that close on a majority, are specified but not built yet. There are no ready-made hooks for tools like Claude Code, and no Windows build. The [install guide](docs/install.md) covers the rest.
 
 ## How it is built
 
