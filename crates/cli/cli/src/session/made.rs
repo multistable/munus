@@ -11,7 +11,7 @@ use super::file::Session;
 use crate::World;
 
 /// `send`'s template.
-pub(super) const SEND: &str = "munus send <to> --text <text> [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]";
+pub(super) const SEND: &str = "munus send <to> --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]";
 
 /// Returns the text of the argument `name`, where it is given.
 fn text(args: &Map<String, Value>, name: &str) -> Option<String> {
@@ -38,8 +38,27 @@ fn made(
     Ok(act)
 }
 
-/// Makes a `send`: the seat it is to, then its deadline and its turn, each where it states one,
-/// carrying its text, and asking for a wake at the seat where `--wake` is given (§8.4, rule 7);
+/// Returns whether `args` of a `send` state together what no one send says, which the plane would
+/// read in no form: two ends of its task; a task it is about and the message whose thread it is in,
+/// each of which says what it is about; a name for its conversation beside either, whose thread it
+/// is in; a time to reply by, or that it may only join, with no task it is about; and an end of a
+/// task on a send that may only join one, and opens none.
+fn at_odds(args: &Map<String, Value>) -> bool {
+    let given = |name: &str| {
+        (args.get(name)).is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)))
+    };
+    let (task, thread) = (given("about"), given("thread"));
+    let (within, deadline) = (given("within"), given("deadline"));
+    (within && deadline)
+        || (task && thread)
+        || (given("context") && (task || thread))
+        || ((given("joins") || given("reply_by")) && !task)
+        || (given("joins") && (within || deadline))
+}
+
+/// Makes a `send`: the seat it is to, then what it is about, the name of its conversation, its
+/// deadline, that it may only join, the time to reply by and its turn, each where it states one, in
+/// the order of their names, carrying its text, and asking for a wake at the seat where `--wake` is given (§8.4, rule 7);
 /// made as `--as` states, else as the session's seat. The wire's deadline is an
 /// instant of the ledger's time, so `--within` is counted from the world's clock: on one machine
 /// the session's clock is the server's, and a server on a held clock, a test's, takes
@@ -50,20 +69,25 @@ pub(super) fn send(
     id: Text,
     world: &World,
 ) -> Result<Act, Stopped> {
+    if at_odds(args) {
+        let usage = Text::new(SEND)?;
+        return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(&usage))));
+    }
+    let number = |name: &str| args.get(name).and_then(Value::as_u64);
     let mut declared: Vec<Value> = text(args, "to").map(Value::from).into_iter().collect();
-    let deadline = match (
-        args.get("within").and_then(Value::as_u64),
-        args.get("deadline").and_then(Value::as_u64),
-    ) {
-        (Some(_), Some(_)) => {
-            let usage = Text::new(SEND)?;
-            return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(&usage))));
-        }
-        (Some(within), None) => Some(world.seconds().saturating_add(within)),
-        (None, deadline) => deadline,
-    };
-    if let Some(deadline) = deadline {
+    for (option, kind) in [("about", "task"), ("thread", "message")] {
+        declared.extend(text(args, option).map(|id| json!(["about", [kind, id]])));
+    }
+    declared.extend(pair(args, "context"));
+    let within = number("within").map(|within| world.seconds().saturating_add(within));
+    if let Some(deadline) = within.or_else(|| number("deadline")) {
         declared.push(json!(["deadline", deadline.to_string()]));
+    }
+    if args.get("joins").and_then(Value::as_bool) == Some(true) {
+        declared.push(json!(["joins", true]));
+    }
+    if let Some(reply_by) = number("reply_by") {
+        declared.push(json!(["reply_by", reply_by.to_string()]));
     }
     match (text(args, "turn"), &session.open) {
         (Some(none), _) => declared.push(json!(["turn", none])),
