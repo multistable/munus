@@ -16,7 +16,7 @@ use munus_kernel::shape::task::{Ending, Task};
 use munus_kernel::shape::turn::Item;
 
 use super::{pause, said, taken};
-use crate::saying::acts::{AGENTS, bare, by, one, refusal, send};
+use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, words};
 use crate::saying::joined::about;
 use crate::saying::world::World;
 use crate::talk::seat;
@@ -204,6 +204,46 @@ fn a_refused_act_records_no_question_unanswered() {
     assert_eq!(world.state.entries.len(), entries);
     assert_eq!(pause(&world), stood);
     assert_eq!(world.state.heads[&seat("agent", "bo")], head);
+}
+
+/// A task that ended with its question open has no clock to run again: an act on it after the time
+/// to reply by records nothing of the question.
+///
+/// Scenario: ana sends `x` to bo, who takes it and at 10 asks, to be replied to by 50; at 20 ana
+/// cancels the task. At 60 bo, who held it, reports it complete, late; the courier passes (§4.5,
+/// §5).
+///
+/// Expected behavior:
+/// - bo's report is recorded as `late`, with nothing before it, and bo's head is told of nothing;
+/// - the pass records nothing, and the task stands canceled at 20, its deadline 100.
+#[test]
+fn a_task_that_ended_with_its_question_open_has_nothing_recorded_of_it() {
+    let mut world = taken();
+    world.now = Time(10);
+    by(&mut world, "bo", said("ana", Some(50)))
+        .unwrap()
+        .unwrap();
+    world.now = Time(20);
+    by(&mut world, "ana", Stated::Cancel(Canceling::Task(one())))
+        .unwrap()
+        .unwrap();
+    let ended = world.task(&one()).cloned();
+    let told = world.state.heads[&seat("agent", "bo")].clone();
+    world.now = Time(60);
+    let completion = Stated::Report(Report {
+        task: one(),
+        completion: true,
+    });
+
+    let late = by(&mut world, "bo", completion);
+
+    assert_eq!(words(&late), [(Act::Report, vec![bare("late")])]);
+    let before = world.state.entries.len();
+    world.react().expect("a pass built");
+    assert_eq!(world.state.entries.len(), before);
+    assert_eq!(world.task(&one()).cloned(), ended);
+    assert_eq!(world.state.heads[&seat("agent", "bo")], told);
+    assert_eq!(deadline(&world), Some(Time(100)));
 }
 
 /// A question to be replied to by a time already past goes unanswered at once, and moves no

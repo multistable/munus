@@ -123,9 +123,9 @@ impl Fallen {
 
     /// What fell due on the holds it keeps alone: each one's end and the tasks that end returned,
     /// with no end of another hold, no question gone unanswered, no expiry of a task, a set or a
-    /// gated act, nor what these serve or move. The ends it keeps take the next revisions one by one from where the first
-    /// entry on the way took its own, so that what a refusal commits leaves no gap (§1.1; §9,
-    /// clause 2).
+    /// gated act, nor what these serve or move. The ends it keeps take the next revisions one by
+    /// one from where the first entry on the way took its own, so that what a refusal commits leaves
+    /// no gap (§1.1; §9, clause 2).
     fn own(&self) -> Self {
         let ids: Vec<&Id> = self
             .holds

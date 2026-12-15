@@ -2,10 +2,10 @@
 //! Steps 3 and 4 of a pass (§8.2), each as an act records it on its way: the clocks of questions
 //! whose time to reply ran out, after the ends of holds, in the order the questions were asked
 //! (`admit::task::fallen::unanswered`); and then the deadlines of tasks, in the order of the
-//! revisions that made them (`admit::task::fallen::expire`). A task is made by the entry under its source's act whose
-//! effects name it, and two that one entry made follow the order of its effects (§1.1, §1.2). A
-//! task a hold's end returned, or whose clock runs again, in the same pass expires as that left
-//! it, and each step after reads a task as these steps left it (`stepped`).
+//! revisions that made them (`admit::task::fallen::expire`). A task is made by the entry under its
+//! source's act whose effects name it, and two that one entry made follow the order of its effects
+//! (§1.1, §1.2). A task a hold's end returned, or whose clock runs again, in the same pass expires
+//! as that left it, and each step after reads a task as these steps left it (`stepped`).
 
 use alloc::vec::Vec;
 

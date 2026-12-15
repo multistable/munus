@@ -27,9 +27,10 @@
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
 //! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
 //! again. So are held the end of a hold's source, which the model does not record; a gated act's
-//! expiry (step 2); a set's deadline and a copy under it (steps 5 and 6); a gated task, where the clauses that bound its start hold a line not
-//! built; a task several doors serve, and one at a door that pushes; and a hand whose wait ran out
-//! at a door whose registration covers no seat with a head.
+//! expiry (step 2); a set's deadline and a copy under it (steps 5 and 6); a gated task, where the
+//! clauses that bound its start hold a line not built; a task several doors serve, and one at a door
+//! that pushes; and a hand whose wait ran out at a door whose registration covers no seat with a
+//! head.
 
 mod closed;
 mod doors;

@@ -111,7 +111,7 @@ pub fn unanswered(mut found: Task, by: Time) -> Task {
 /// How a task's clock stands at a time (§4.3, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clock {
-    /// It runs: no question is open.
+    /// It runs: no question is open; or the task has ended, and has no clock left to stop.
     Runs,
     /// A question stops it, and its time to reply by is still to come.
     Stopped,
@@ -120,10 +120,11 @@ pub enum Clock {
 }
 
 /// Returns how the clock of `found` stands at `now` (§4.3, §5): stopped while a question is open
-/// and its time to reply by is still to come, run out from that time on, and running otherwise.
+/// and its time to reply by is still to come, run out from that time on, and running otherwise. A
+/// task that ended with its question open keeps it as it stood, and nothing falls due of it.
 #[must_use]
 pub fn clock(found: &Task, now: Time) -> Clock {
-    match task::history(found).pause.reply {
+    match (task::history(found).pause.reply).filter(|_| task::open(found)) {
         Some(open) if now < open.by => Clock::Stopped,
         Some(open) => Clock::RanOut(open.by),
         None => Clock::Runs,
