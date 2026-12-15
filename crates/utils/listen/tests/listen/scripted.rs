@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A listener on a port of the loopback address, whose calls a script answers by their path; and
+//! calls written byte for byte on a connection of their own, with each answer read whole.
+
+use std::io::{Read as _, Write as _};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use hyper::body::Incoming;
+use hyper::{Request, Response, StatusCode};
+use munus_listen::{Answers, Bounds, Came, Cut, Phases, Stop, read_off, run, whole};
+use tokio::sync::{Notify, oneshot};
+
+/// How long a test waits for a whole answer, or for a run to return, before it fails.
+const ANSWERED: Duration = Duration::from_secs(3);
+
+/// The bounds a test holds its listener to: a body of 1 KiB, a quarter of a second to send a head
+/// or a body, eight connections, and a second for a drain's calls in flight to end.
+pub const QUICK: Bounds = Bounds {
+    body: 1_024,
+    head: 16_384,
+    headers: 32,
+    head_time: Duration::from_millis(250),
+    body_time: Duration::from_millis(250),
+    connections: 8,
+    drain_time: Duration::from_secs(1),
+};
+
+/// The script: a call to `/whole` is answered how many bytes its body is, or 413 where it is over
+/// its bound; one to `/off`, 400, its body read off; one to `/phase`, the listener's phase; and one
+/// to `/held`, once the test lets it go.
+struct Script {
+    /// The bounds it reads a body within.
+    bounds: Bounds,
+    /// The listener's phase.
+    phases: Phases,
+    /// What tells the test that a call is held.
+    held: Arc<Notify>,
+    /// What lets a held call go.
+    let_go: Arc<Notify>,
+}
+
+impl Answers for Script {
+    type Body = String;
+
+    async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
+        let (head, body) = request.into_parts();
+        let (status, said) = match head.uri.path() {
+            "/whole" => match whole(&head, body, &self.bounds).await? {
+                Came::Whole(bytes) => (StatusCode::OK, bytes.len().to_string()),
+                Came::Over => (StatusCode::PAYLOAD_TOO_LARGE, "over".to_owned()),
+            },
+            "/off" => {
+                read_off(&head, body, &self.bounds).await?;
+                (StatusCode::BAD_REQUEST, "refused".to_owned())
+            }
+            "/held" => {
+                self.held.notify_one();
+                self.let_go.notified().await;
+                (StatusCode::OK, "let go".to_owned())
+            }
+            _ => (StatusCode::OK, format!("{:?}", self.phases.now())),
+        };
+        let mut answer = Response::new(said);
+        *answer.status_mut() = status;
+        Ok(answer)
+    }
+}
+
+/// A listener running on a thread of its own, on a runtime of one thread of its own, until it is
+/// stopped.
+pub struct Listening {
+    /// The address it listens on.
+    pub address: SocketAddr,
+    /// Its phase.
+    pub phases: Phases,
+    /// What tells the test that a call is held.
+    held: Arc<Notify>,
+    /// What lets a held call go.
+    let_go: Arc<Notify>,
+    /// What stops it, and how.
+    stop: Option<oneshot::Sender<Stop>>,
+    /// Told once its run returned.
+    ran: Receiver<()>,
+    /// Its thread.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Listening {
+    /// Starts a listener on a port of `127.0.0.1`, within `bounds`.
+    pub fn start(bounds: Bounds) -> Self {
+        let listening = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listening.local_addr().unwrap();
+        listening.set_nonblocking(true).unwrap();
+        let (phases, held, let_go) = (
+            Phases::new(),
+            Arc::new(Notify::new()),
+            Arc::new(Notify::new()),
+        );
+        let script = Script {
+            bounds,
+            phases: phases.clone(),
+            held: Arc::clone(&held),
+            let_go: Arc::clone(&let_go),
+        };
+        let (stop, stopped) = oneshot::channel::<Stop>();
+        let (tell, ran) = channel();
+        let telling = phases.clone();
+        let thread = std::thread::spawn(move || {
+            waited(async move {
+                let listener = tokio::net::TcpListener::from_std(listening).unwrap();
+                let stop = async { stopped.await.unwrap_or(Stop::Now) };
+                run(listener, Arc::new(script), bounds, telling, stop).await;
+            });
+            let _told = tell.send(());
+        });
+        Self {
+            address,
+            phases,
+            held,
+            let_go,
+            stop: Some(stop),
+            ran,
+            thread: Some(thread),
+        }
+    }
+
+    /// Stops the listener as `stop` says, and returns at once, its run going on.
+    pub fn stop(&mut self, stop: Stop) {
+        if let Some(stopping) = self.stop.take() {
+            let _sent = stopping.send(stop);
+        }
+    }
+
+    /// Says whether its run returned in time.
+    pub fn ran(&self) -> bool {
+        self.ran.recv_timeout(ANSWERED).is_ok()
+    }
+
+    /// Returns once a call is held.
+    pub fn holds(&self) {
+        waited(self.held.notified());
+    }
+
+    /// Lets the call it holds go.
+    pub fn let_go(&self) {
+        self.let_go.notify_one();
+    }
+
+    /// Returns a connection on which `bytes` are written, and nothing read yet.
+    pub fn opened(&self, bytes: &[u8]) -> TcpStream {
+        let mut stream = TcpStream::connect(self.address).unwrap();
+        stream.set_read_timeout(Some(ANSWERED)).unwrap();
+        stream.write_all(bytes).unwrap();
+        stream
+    }
+
+    /// Returns the answer to a call of `path` that carries `body`, sent whole before it is read.
+    pub fn call(&self, path: &str, body: &[u8]) -> String {
+        read(&mut self.opened(&bytes(path, body)))
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.stop(Stop::Now);
+        if let Some(thread) = self.thread.take() {
+            let _joined = thread.join();
+        }
+    }
+}
+
+/// Returns a call of `path` that carries `body`, as it is written on its connection.
+pub fn bytes(path: &str, body: &[u8]) -> Vec<u8> {
+    let length = body.len();
+    let head = format!("POST {path} HTTP/1.1\r\nhost: here\r\ncontent-length: {length}\r\n\r\n");
+    [head.as_bytes(), body].concat()
+}
+
+/// Returns what `stream` is answered, its line's status and its body, until the connection closes:
+/// empty where it closes with no answer.
+///
+/// # Panics
+///
+/// Where the connection is reset, or is neither answered nor closed in time.
+pub fn read(stream: &mut TcpStream) -> String {
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).unwrap();
+    let Some((head, body)) = raw.split_once("\r\n\r\n") else {
+        return raw;
+    };
+    let status = head.split(' ').nth(1).unwrap_or_default();
+    format!("{status} {body}").trim_end().to_owned()
+}
+
+/// Returns what `future` gives, on a runtime of one thread of its own.
+pub fn waited<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
