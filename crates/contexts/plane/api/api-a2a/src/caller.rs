@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Who is calling: the principal the identity seam names, and the seat it acts as, which a client
+//! of A2A, knowing no seat, cannot state. The edge grants nothing: it only says which seat a call
+//! is made as, and the machine judges whether the principal attends it.
+
+use std::collections::BTreeMap;
+
+use hyper::header::HeaderMap;
+use machine::Presented;
+use wire::Text;
+
+/// Which seat each principal acts as, as the host's settings say.
+///
+/// # Examples
+///
+/// ```
+/// use munus_api_a2a::{Callers, Others};
+/// use wire::Text;
+///
+/// let named = [(Text::new("app:agent:7")?, Text::new("client/7")?)].into();
+/// let callers = Callers { named, others: Others::Under(Text::new("a2a")?) };
+/// assert_eq!(callers.seat(&Text::new("app:agent:7")?), Some(Text::new("client/7")?));
+/// assert_eq!(callers.seat(&Text::new("ana")?), Some(Text::new("a2a/ana")?));
+/// # Ok::<(), wire::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Callers {
+    /// The seat, `<role>/<key>`, of each principal that is named.
+    pub named: BTreeMap<Text, Text>,
+    /// The seat of every other.
+    pub others: Others,
+}
+
+/// The seat of a principal that nobody named one for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Others {
+    /// Of this role, at the principal's own name.
+    Under(Text),
+    /// None: the call is refused.
+    Nobody,
+}
+
+impl Callers {
+    /// Returns the seat `principal` acts as; none where it has none.
+    #[must_use]
+    pub fn seat(&self, principal: &Text) -> Option<Text> {
+        match (self.named.get(principal), &self.others) {
+            (Some(seat), _) => Some(seat.clone()),
+            (None, Others::Under(role)) => {
+                Text::new(&format!("{}/{}", role.as_str(), principal.as_str())).ok()
+            }
+            (None, Others::Nobody) => None,
+        }
+    }
+}
+
+/// A caller: the principal the seam names, and the seat it acts as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Caller {
+    /// The principal.
+    pub(crate) principal: Text,
+    /// The seat.
+    pub(crate) seat: Text,
+}
+
+/// Returns what the call whose headers are `headers` presents to the identity seam.
+pub(crate) fn presented(headers: &HeaderMap) -> Presented {
+    Presented::of(|name| {
+        (headers.get_all(name).iter())
+            .map(|value| value.as_bytes().to_vec())
+            .collect()
+    })
+}

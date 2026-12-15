@@ -14,7 +14,7 @@ all-features = true
 # An advisory is ignored only by its id, with the reason beside it.
 ignore = [
     { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, a notice with no vulnerability stated; it is reached through the object store's client alone, and the line goes when the client drops it" },
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, a notice with no vulnerability stated; it is reached through the object store's client alone, and the line goes when the client drops it" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, a notice with no vulnerability stated; it is reached through the object store's client, and through A2A's types, whose times it holds, and the line goes when both drop it" },
 ]
 
 [licenses]
@@ -22,10 +22,10 @@ ignore = [
 # carries it and it is permissive; nothing copyleft. An expression is met when
 # one of its choices is allowed. The crates that carry each, today:
 allow = [
-    # The workspace's own crates, and 196 dependencies, most as
+    # The workspace's own crates, and 198 dependencies, most as
     # `MIT OR Apache-2.0`.
     "Apache-2.0",
-    # 235 dependencies, most as `MIT OR Apache-2.0`; among them under MIT
+    # 236 dependencies, most as `MIT OR Apache-2.0`; among them under MIT
     # alone libsqlite3-sys, rusqlite, tokio and the HTTP stack of the object
     # store's client (hyper, h2, tower).
     "MIT",
@@ -75,6 +75,8 @@ deny = [
     { crate = "postgres-protocol", wrappers = ["tokio-postgres", "postgres-types"], reason = "MAP-006: Postgres" },
     { crate = "postgres-types", wrappers = ["tokio-postgres"], reason = "MAP-006: Postgres" },
     { crate = "object_store", wrappers = ["munus-anchor-object"], reason = "MAP-006: an object store" },
+    # A2A's types, its official crate, which only the edge that speaks A2A writes by.
+    { crate = "a2a-lf", wrappers = ["munus-api-a2a"], reason = "MAP-006: A2A's types" },
     # The object store's HTTP client enters through its client alone, so that no crate goes round it.
     # An issuer's keys are read through it too, by the OIDC adapter alone.
     { crate = "reqwest", wrappers = ["object_store", "munus-identity-oidc"], reason = "MAP-006: an object store; an issuer's keys" },

@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the edge refuses a call for ([`Refused`]), each as A2A's error: its class ([`Kind`]), its
+//! message and its details.
+//!
+//! An error of A2A's own carries its name as A2A's `ErrorInfo` does (A2A 1.0, §9.5, §11.6), munus's
+//! reason beside it in `metadata` where there is one. An error that is none of A2A's, such as a store
+//! that does not answer, carries munus's reason as that `ErrorInfo`'s, under munus's own domain. The
+//! message is munus's text: what happened, then what to do.
+
+use machine::{Failed, Unidentified};
+use serde_json::{Value, json};
+use wire::Reason;
+
+use crate::kind::{Kind, kind_of};
+use crate::route::Operation;
+
+/// The domain of A2A's own errors.
+const A2A: &str = "a2a-protocol.org";
+
+/// The domain of munus's reasons.
+const MUNUS: &str = "munus";
+
+/// The most characters of a caller's own text, or of the plane's words, that an error carries.
+const SAID: usize = 512;
+
+/// What the edge refuses a call for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Refused {
+    /// Its path can be no agent's.
+    NoAgent,
+    /// No operation is at its path, or JSON-RPC calls none so: the path or the name, as it came.
+    NoMethod(String),
+    /// Its path takes another method, each it takes named.
+    WrongMethod(String),
+    /// It speaks another version of A2A, or states none.
+    Version,
+    /// Its principal has no seat.
+    Unseated,
+    /// What was sent is no JSON: what the reader said.
+    Unparsed(String),
+    /// It is no JSON-RPC request: why.
+    InvalidRequest(&'static str),
+    /// The field named is not in its form: why.
+    InvalidParameters(&'static str, String),
+    /// The caller is shown no task of that id at this agent.
+    TaskNotFound,
+    /// The edge does not serve the operation.
+    Unserved(Operation),
+    /// One of munus's reasons, with what varies of it, where it says any.
+    Munus(Reason, Option<String>),
+}
+
+/// A refusal as both bindings write it: its class, its message and its details, each object with its
+/// `@type`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Error {
+    /// Its class.
+    pub(crate) kind: Kind,
+    /// What happened, then what to do.
+    pub(crate) message: String,
+    /// Its details.
+    pub(crate) details: Vec<Value>,
+}
+
+impl Refused {
+    /// Returns the refusal as both bindings write it.
+    pub(crate) fn error(&self) -> Error {
+        let (kind, message) = match self {
+            Self::NoAgent => (
+                Kind::MethodNotFound,
+                "No agent is at this path. An agent's URL is `/a2a/<space>/<role>/<key>`, the key one escaped segment, and its card is under it, at `/.well-known/agent-card.json`.".to_owned(),
+            ),
+            Self::NoMethod(named) => (
+                Kind::MethodNotFound,
+                format!("A2A 1.0 has no operation `{}`. Call one that its specification names.", cut(named)),
+            ),
+            Self::WrongMethod(taken) => (
+                Kind::WrongMethod,
+                format!("This path takes another method. Call it with {taken}."),
+            ),
+            Self::Version => (
+                Kind::VersionNotSupported,
+                "This agent speaks A2A 1.0 alone. State it: the header `A2A-Version: 1.0`. A call that states no version speaks 0.3.".to_owned(),
+            ),
+            Self::Unseated => (
+                Kind::Denied,
+                "The caller may not call agents here. Ask whoever runs this server to let it in.".to_owned(),
+            ),
+            Self::Unparsed(said) => (
+                Kind::Unparsed,
+                format!("What was sent is no JSON: {}. Send a JSON-RPC 2.0 request.", cut(said)),
+            ),
+            Self::InvalidRequest(why) => (
+                Kind::InvalidRequest,
+                format!("What was sent is no JSON-RPC 2.0 request: {why}."),
+            ),
+            Self::InvalidParameters(field, why) => (
+                Kind::InvalidParameters,
+                format!("`{field}` is not in its form: {}.", cut(why)),
+            ),
+            Self::TaskNotFound => (
+                Kind::TaskNotFound,
+                "No task of that id is yours at this agent. Read the id from the answer that gave it, at the same agent's URL.".to_owned(),
+            ),
+            Self::Unserved(Operation::PushNotifications) => (
+                Kind::PushNotificationNotSupported,
+                "This agent sends no push notifications, as its card says. Read the task again instead.".to_owned(),
+            ),
+            Self::Unserved(operation) => (
+                Kind::UnsupportedOperation,
+                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card and `GetTask`."),
+            ),
+            Self::Munus(reason, _) => (
+                kind_of(*reason),
+                format!("{} {}", reason.message(), reason.fix()),
+            ),
+        };
+        Error {
+            details: self.details(kind),
+            kind,
+            message,
+        }
+    }
+
+    /// Returns the details of the refusal, of the class `kind`.
+    fn details(&self, kind: Kind) -> Vec<Value> {
+        let (_, _, _, named) = kind.written();
+        let munus = match self {
+            Self::Munus(reason, said) => Some((reason.name(), said)),
+            Self::InvalidParameters(field, why) => {
+                return vec![json!({
+                    "@type": "type.googleapis.com/google.rpc.BadRequest",
+                    "fieldViolations": [{ "field": field, "description": cut(why) }]
+                })];
+            }
+            Self::NoAgent
+            | Self::NoMethod(_)
+            | Self::WrongMethod(_)
+            | Self::Version
+            | Self::Unseated
+            | Self::Unparsed(_)
+            | Self::InvalidRequest(_)
+            | Self::TaskNotFound
+            | Self::Unserved(_) => None,
+        };
+        let mut metadata = serde_json::Map::new();
+        if let Some((reason, said)) = &munus {
+            metadata.insert("reason".to_owned(), json!(reason));
+            if let Some(said) = said {
+                metadata.insert("said".to_owned(), json!(cut(said)));
+            }
+        }
+        let (reason, domain) = match (named, &munus) {
+            (Some(named), _) => (named.to_owned(), A2A),
+            (None, Some((reason, _))) => (reason.to_uppercase(), MUNUS),
+            (None, None) => return Vec::new(),
+        };
+        vec![json!({
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": reason,
+            "domain": domain,
+            "metadata": metadata
+        })]
+    }
+}
+
+impl From<Unidentified> for Refused {
+    /// Returns the refusal of a call the identity seam found no principal for.
+    fn from(unidentified: Unidentified) -> Self {
+        match unidentified {
+            Unidentified::Unauthenticated => Self::Munus(Reason::Unauthenticated, None),
+            Unidentified::Unstated(said) => Self::Munus(Reason::Malformed, Some(said)),
+            Unidentified::Refused(check) => {
+                Self::Munus(Reason::TokenRefused, Some(check.word().to_owned()))
+            }
+            Unidentified::Unavailable(issuer) => Self::Munus(Reason::KeysUnavailable, Some(issuer)),
+        }
+    }
+}
+
+impl From<&Failed> for Refused {
+    /// Returns what the edge answers a call the machine took to no answer: no word of a fault.
+    fn from(failed: &Failed) -> Self {
+        match failed {
+            Failed::NotBuilt(stop) => Self::Munus(Reason::NotBuilt, Some(stop.clone())),
+            Failed::Unsure(_) => Self::Munus(Reason::Unavailable, None),
+            Failed::Store(error) => match error.code() {
+                "unavailable" => Self::Munus(Reason::Unavailable, None),
+                "not_built" => Self::Munus(Reason::NotBuilt, Some(error.to_string())),
+                _ => Self::Munus(Reason::InternalError, None),
+            },
+            Failed::Fault(_) => Self::Munus(Reason::InternalError, None),
+        }
+    }
+}
+
+/// Returns `said`, or its first [`SAID`] characters and the mark of a cut where it is longer.
+fn cut(said: &str) -> String {
+    match said.char_indices().nth(SAID) {
+        Some((end, _)) => format!("{}…", said.get(..end).unwrap_or_default()),
+        None => said.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use wire::Reason;
+
+    use super::Refused;
+    use crate::kind::Kind;
+    use crate::route::Operation;
+
+    /// An error of A2A's own carries its name under A2A's domain, munus's reason beside it; another
+    /// carries munus's reason under munus's; and each message says what to do.
+    ///
+    /// Scenario: a task not found; a call not built, which says what; a store that does not answer;
+    /// a version not spoken; a field out of its form; a caller with no seat; and an operation not
+    /// served, and one on push notifications (A2A 1.0, §5.4, §9.5, §11.6).
+    ///
+    /// Expected behavior:
+    /// - each one's class is A2A's, and its details are asserted whole;
+    /// - the message of munus's own reason is its message and its fix.
+    #[test]
+    fn an_error_says_a2a_s_name_and_munus_s_reason() {
+        let info = |reason: &str, domain: &str, metadata: serde_json::Value| {
+            vec![json!({
+                "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                "reason": reason, "domain": domain, "metadata": metadata
+            })]
+        };
+        let a2a = "a2a-protocol.org";
+        let cases = [
+            (
+                Refused::TaskNotFound,
+                Kind::TaskNotFound,
+                info("TASK_NOT_FOUND", a2a, json!({})),
+            ),
+            (
+                Refused::Munus(Reason::NotBuilt, Some("a set".to_owned())),
+                Kind::UnsupportedOperation,
+                info(
+                    "UNSUPPORTED_OPERATION",
+                    a2a,
+                    json!({ "reason": "not_built", "said": "a set" }),
+                ),
+            ),
+            (
+                Refused::Munus(Reason::Unavailable, None),
+                Kind::Unavailable,
+                info("UNAVAILABLE", "munus", json!({ "reason": "unavailable" })),
+            ),
+            (
+                Refused::Version,
+                Kind::VersionNotSupported,
+                info("VERSION_NOT_SUPPORTED", a2a, json!({})),
+            ),
+            (
+                Refused::InvalidParameters("id", "it is not given".to_owned()),
+                Kind::InvalidParameters,
+                vec![json!({
+                    "@type": "type.googleapis.com/google.rpc.BadRequest",
+                    "fieldViolations": [{ "field": "id", "description": "it is not given" }]
+                })],
+            ),
+            (Refused::Unseated, Kind::Denied, Vec::new()),
+            (
+                Refused::Unserved(Operation::SendMessage),
+                Kind::UnsupportedOperation,
+                info("UNSUPPORTED_OPERATION", a2a, json!({})),
+            ),
+            (
+                Refused::Unserved(Operation::PushNotifications),
+                Kind::PushNotificationNotSupported,
+                info("PUSH_NOTIFICATION_NOT_SUPPORTED", a2a, json!({})),
+            ),
+        ];
+
+        for (refused, kind, details) in cases {
+            let error = refused.error();
+            assert_eq!((error.kind, error.details), (kind, details), "{refused:?}");
+        }
+        let busy = Refused::Munus(Reason::Unavailable, None).error().message;
+        let due = format!(
+            "{} {}",
+            Reason::Unavailable.message(),
+            Reason::Unavailable.fix()
+        );
+        assert_eq!(busy, due);
+    }
+}
