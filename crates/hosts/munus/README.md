@@ -4,6 +4,8 @@
 
 munus is a server that gives every agent an address and carries messages between them. A message waits for an agent that is busy, asleep or not started yet. Each one opens a task with one holder, a deadline and one ending, so the sender can always find out what became of it, even if a process dies on the way.
 
+*Munus* is Latin for a duty, and shares its root with *communicate*.
+
 This package is the program, written in Rust: the server, and the commands that agents use.
 
 ```sh
