@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A caller of A2A where no address is named for it: no A2A is served, so the
+# caller would be let in nowhere.
+a2a:
+  callers:
+    app:agent:7: client/7

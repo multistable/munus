@@ -8,12 +8,9 @@
 //! machine is not served; neither is believed over the other. A production server takes any host:
 //! it listens beyond this machine, and a call there carries a token that no page holds.
 
-use hyper::header::{AUTHORIZATION, HeaderMap};
+use hyper::header::HeaderMap;
 use hyper::http::request::Parts;
 use machine::Presented;
-
-/// The header that states the principal a call is made by.
-const PRINCIPAL: &str = "munus-principal";
 
 /// The names of this machine's loopback address that a call in development gives its host.
 const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
@@ -21,12 +18,7 @@ const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
 /// Returns what the call whose headers are `headers` presents to the identity seam: each value of
 /// its `authorization`, and each principal it states, as they came.
 pub(crate) fn presented(headers: &HeaderMap) -> Presented {
-    let values = |name: &str| {
-        (headers.get_all(name).iter())
-            .map(|value| value.as_bytes().to_vec())
-            .collect()
-    };
-    Presented::new(values(AUTHORIZATION.as_str()), values(PRINCIPAL))
+    Presented::of(|name| listen::values(headers, name))
 }
 
 /// Says whether the call whose head is `head` names this machine's loopback address, as

@@ -22,11 +22,13 @@ workspace = true
 # with its listener, its timer and its signals.
 [dependencies]
 anchor-file.workspace = true
+api-a2a.workspace = true
 api-http.workspace = true
 cli.workspace = true
 door-http.workspace = true
 identity-oidc.workspace = true
 kernel.workspace = true
+listen.workspace = true
 machine.workspace = true
 store.workspace = true
 store-embedded.workspace = true

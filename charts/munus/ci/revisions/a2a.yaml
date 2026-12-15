@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that opens A2A, or moves it to another address, alone.
+a2a:
+  publicUrl: https://other-agents.example

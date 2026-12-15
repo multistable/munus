@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# A crate of the plane's `api`: a driving adapter, which imports the machine,
+# the wire and the listener of the workspace.
+[package]
+name = "munus-api-a2a"
+description = "A2A 1.0 over a munus machine: an agent's card for each address, and its tasks, over both of A2A's HTTP bindings; a driving adapter that translates and decides nothing."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.4"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# A2A's own types, its official crate, at exactly the version whose reading
+# and writing of each value the edge uses `tests/api-a2a/types.rs` holds. No
+# other crate reaches it (`deny.toml`).
+a2a-lf = "=0.4.3"
+# The time of a task's status, which A2A's types hold as chrono's.
+chrono = { version = "0.4.45", default-features = false }
+# A card's `ETag`, the SHA-256 of its bytes: it is needed at each read of a
+# card, of a few kilobytes.
+hmac-sha256 = { version = "1.1.15", default-features = false }
+# A call is accepted, held to its bounds and its body read by `listen`, and
+# answered here, in hyper's types.
+hyper = { version = "1.12.0", default-features = false }
+listen.workspace = true
+machine.workspace = true
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net"] }
+wire.workspace = true
+
+[dev-dependencies]
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }

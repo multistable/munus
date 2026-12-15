@@ -405,7 +405,7 @@ fn each_event() -> Result<Vec<Event>, Failed> {
         repeated: 0,
     };
     Ok(vec![
-        Event::Ready(Ready::new(&serve, 50_123)),
+        Event::Ready(Ready::new(&serve, 50_123, Some(50_124))),
         Event::CourierFailed(failing(Failure::Unsure, "unavailable")),
         Event::FollowerFailed(failing(Failure::NotBuilt, "a read not built")),
         Event::CallFailed(failing(Failure::Fault, "a held value did not read back")),

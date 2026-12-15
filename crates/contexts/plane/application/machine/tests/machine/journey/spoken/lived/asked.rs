@@ -321,18 +321,27 @@ fn a_send_that_may_only_join_is_refused_where_it_would_open_a_task() {
 }
 
 /// A send about a conversation's first message opens a new task in that conversation's thread, once
-/// the first task has ended; and to whoever may not see the message it is no fact.
+/// the first task has ended; a message said on a task is in that task's thread; and to whoever may
+/// not see the message it is no fact.
 ///
-/// Scenario: ana's `message-1` opened `task-1`, which bo answers. ana says to bo about `message-1`;
-/// cy, who was shown none of it, says to bo about `message-1`; and ana about `task-1` named as a
-/// message (§4.1, §4.3, §8.3).
+/// Scenario: ana's `message-1` opened `task-1`; bo asks ana on it, then answers it. ana says to bo
+/// about `message-1`; cy, who was shown none of it, says to bo about `message-1`; and ana about
+/// `task-1` named as a message (§4.1, §4.3, §8.3).
 ///
 /// Expected behavior:
-/// - ana's opens `task-2`, whose message is in the thread `message-1`, as `message-1` is;
+/// - bo's question and his answer, each said on `task-1`, are in the thread `task-1`;
+/// - ana's opens a task of its own, `task-3`, the question having used up a task's number, whose
+///   message is in the thread `message-1`, as `message-1` is;
 /// - cy's and the misnamed are refused `no_such_fact`, and open nothing.
 #[test]
 fn a_send_about_a_thread_s_first_message_opens_a_new_task_in_that_thread() {
     let world = taken("thread");
+    let on_it = json!([["about", ["task", "task-1"]]]);
+    let asked = opened(
+        &world,
+        "bo",
+        &says("bo", "ana", "b3", &on_it, "in which base?"),
+    );
     let answer = acting("bo", "b4", "answer", "task-1", r#","content":"11""#);
     opened(&world, "bo", &answer);
     let thread = json!([["about", ["message", "message-1"]]]);
@@ -350,9 +359,16 @@ fn a_send_about_a_thread_s_first_message_opens_a_new_task_in_that_thread() {
         &says("ana", "bo", "a3", &misnamed, "and 10+3?"),
     );
 
-    assert_eq!(next, Ok(vec![named("task", "task-2")]));
-    let message = read(&world, "ana", "task", "task-2").unwrap()["message"].clone();
+    assert_eq!(next, Ok(vec![named("task", "task-3")]));
+    let message = read(&world, "ana", "task", "task-3").unwrap()["message"].clone();
     let of = |id: &str| read(&world, "ana", "message", id).unwrap();
+    let (_, question) = asked.unwrap();
+    let answered = read(&world, "ana", "task", "task-1").unwrap()["answer"].clone();
+    let on_task = [of(&question), of(answered.as_str().unwrap())];
+    assert_eq!(
+        on_task.map(|said| said["thread"].clone()),
+        [json!("task-1"), json!("task-1")]
+    );
     let second = of(message.as_str().unwrap());
     assert_eq!(
         (&second["about"], &second["thread"]),
@@ -361,7 +377,7 @@ fn a_send_about_a_thread_s_first_message_opens_a_new_task_in_that_thread() {
     assert_eq!(of("message-1")["thread"], "message-1");
     assert_eq!(stranger, Err("no_such_fact".to_owned()));
     assert_eq!(misnamed, Err("no_such_fact".to_owned()));
-    assert_eq!(read(&world, "ana", "task", "task-3"), None);
+    assert_eq!(read(&world, "ana", "task", "task-4"), None);
 }
 
 /// Two senders may give their conversations one name, and neither learns of the other by it: each
