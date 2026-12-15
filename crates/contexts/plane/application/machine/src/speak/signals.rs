@@ -23,12 +23,12 @@
 //! nothing to the puller. So the answer leaves it out and shows the pull's other tasks, and a later
 //! pull that names it is refused `not_held`, since the plane has it back (§4.5).
 //!
-//! Each task comes with its message as the puller reads it: the seat it was said as, its kind, and
-//! what it says, the content its act carried read back as JSON, where the puller reads it at the
-//! grade of content and the act carried any. Every message is read before anything is kept, as the
-//! seat the pull is made as: one the machine cannot read, or whose content is no JSON text, stops
-//! the pull, which keeps nothing. A pull is decided again once its messages are read, so that what
-//! moved meanwhile is not shown as it stood.
+//! Each task comes with its message as the puller reads it, as a read of the message gives it
+//! (`speak/message.rs`): what its envelope holds, and what it says where the puller reads it at the
+//! grade of content and the act carried any content. Every message is read before anything is kept,
+//! as the seat the pull is made as: one the machine cannot read, or whose content is no JSON text,
+//! stops the pull, which keeps nothing. A pull is decided again once its messages are read, so that
+//! what moved meanwhile is not shown as it stood.
 //!
 //! A cursor names no seat in the kernel: the registration that reports it is its principal's at
 //! the seat its task is at (§4.6). It answers the position munus holds after it, the furthest
@@ -61,7 +61,7 @@ use wire::{
     Signal, Signalled, Text,
 };
 
-use super::message::{message_of, said, spelled, text};
+use super::message::{message_seen, spelled, text};
 use super::{forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
@@ -145,8 +145,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 capacity: None,
             };
             for shown in self.read_shown(acting, &reader, &unread).await? {
-                let mut seen = message_of(&shown.message)?;
-                seen.text = said(&shown.message.id, shown.content.as_deref())?;
+                let seen = message_seen(&shown.message, shown.content.as_deref())?;
+                let seen = seen.ok_or_else(|| {
+                    Failed::NotBuilt(format!(
+                        "a pull that shows the message `{}`, read at the grade of existence",
+                        shown.message.id.0
+                    ))
+                })?;
                 messages.insert(shown.task, seen);
             }
             return Err(Halt::Moved);

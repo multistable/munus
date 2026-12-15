@@ -13,7 +13,7 @@ use kernel::shape::seats::Seat;
 use super::at_content;
 
 /// Returns the message ana's send leaves to bo, its audience stamped at the grade given.
-fn message_at(grade: Grade) -> Message {
+pub(crate) fn message_at(grade: Grade) -> Message {
     let seat = |point: &str| Seat {
         space: Space(Name("work".to_owned())),
         role: Name("agent".to_owned()),

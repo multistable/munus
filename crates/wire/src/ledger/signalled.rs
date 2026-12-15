@@ -187,13 +187,20 @@ impl Shown {
     }
 }
 
-/// What a reader sees of a message: the seat it was said as, its kind, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`).
+/// What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its thread and its time, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`).
 ///
-/// What it says is its `text`: the content its act carried, as the act
-/// carried it, which the plane never interprets (§1.2). It is there only for a
-/// reader that reads the message at the grade of content, its stakeholders by
-/// default, the receiver and the sender (§8.1, step 3). A later version may add
-/// a time to reply by, as a field an older reader ignores.
+/// Each field but `text` is one its envelope holds, which every reader that is
+/// shown the message reads: its stakeholders always read the envelope, at that
+/// grade or at the grade of content. What it says is its `text`: the content
+/// its act carried, as the act carried it, which the plane never interprets
+/// (§1.2). It is there only for a reader at the grade of content, the
+/// message's stakeholders by default, the receiver and the sender (§8.1, step
+/// 3). A reader at the grade of existence reads none of these fields: what it
+/// reads is [`Seen::Nothing`](crate::Seen::Nothing), as for an id that names
+/// nothing.
+///
+/// Each optional field is absent where the message has none of what it names,
+/// or where a munus older than the field wrote it; the latter gives no `id`.
 ///
 /// # Examples
 ///
@@ -204,9 +211,10 @@ impl Shown {
 /// let mut seen = MessageSeen::new(Text::new("agent/ana")?);
 /// seen.kind = Some(Text::new("post")?);
 /// seen.text = Some(Content::new(json!("A quote, please.")));
+/// seen.id = Some(Text::new("m1")?);
 /// assert_eq!(
 ///     serde_json::to_string(&seen)?,
-///     r#"{"author":"agent/ana","kind":"post","text":"A quote, please."}"#
+///     r#"{"author":"agent/ana","kind":"post","text":"A quote, please.","id":"m1"}"#
 /// );
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -223,6 +231,34 @@ pub struct MessageSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Content")]
     pub text: Option<Content>,
+    /// The message, by its id, which a read of it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub id: Option<Text>,
+    /// The act that said it, by the id its author's client made before it sent it: its envelope's, read at the grade of the envelope (§1.2, §8.3, §9, clause 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub act: Option<Text>,
+    /// The principal that said it, as the seat `author`: its envelope's, read at the grade of the envelope, so a reader shown the message reads it whether or not it reads the `text`, and a reader at the grade of existence does not (§1.1, §1.2, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub principal: Option<Text>,
+    /// The seat it is to, where it is to one seat: its envelope's, read at the grade of the envelope (§4.1, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub to: Option<Text>,
+    /// The fact it is about, by its id, where it is about one, such as the task it answers: its envelope's, read at the grade of the envelope (§4.1, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub about: Option<Text>,
+    /// Its thread, by its key: the fact it is about, or itself where it is about none; read at the grade of the envelope (§4.1, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub thread: Option<Text>,
+    /// When it was said, in seconds of the ledger's time: its envelope's, read at the grade of the envelope (§1.1, §8.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Natural")]
+    pub at: Option<Natural>,
 }
 
 /// How a message seen's fields are read.
@@ -237,12 +273,33 @@ struct MessageSeenFields {
     /// What it says, where its reader reads it at the grade of content.
     #[serde(default, deserialize_with = "expect::present")]
     text: Option<Content>,
+    /// The message, by its id.
+    #[serde(default, deserialize_with = "expect::present")]
+    id: Option<Text>,
+    /// The act that said it.
+    #[serde(default, deserialize_with = "expect::present")]
+    act: Option<Text>,
+    /// The principal that said it.
+    #[serde(default, deserialize_with = "expect::present")]
+    principal: Option<Text>,
+    /// The seat it is to, where it is to one seat.
+    #[serde(default, deserialize_with = "expect::present")]
+    to: Option<Text>,
+    /// The fact it is about, where it is about one.
+    #[serde(default, deserialize_with = "expect::present")]
+    about: Option<Text>,
+    /// Its thread.
+    #[serde(default, deserialize_with = "expect::present")]
+    thread: Option<Text>,
+    /// When it was said.
+    #[serde(default, deserialize_with = "expect::present")]
+    at: Option<Natural>,
 }
 
 expect::own_object!(MessageSeen, fields MessageSeenFields, "a message seen, which is a JSON object");
 
 impl MessageSeen {
-    /// Returns what is seen of a message said as `author`, of no kind, with nothing of what it says.
+    /// Returns what is seen of a message said as `author`, and nothing more of it; a caller sets each optional field it has.
     ///
     /// # Examples
     ///
@@ -250,7 +307,7 @@ impl MessageSeen {
     /// use munus_wire::{MessageSeen, Text};
     ///
     /// let seen = MessageSeen::new(Text::new("agent/ana")?);
-    /// assert!(seen.kind.is_none() && seen.text.is_none());
+    /// assert!(seen.kind.is_none() && seen.text.is_none() && seen.id.is_none());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
@@ -259,6 +316,13 @@ impl MessageSeen {
             author,
             kind: None,
             text: None,
+            id: None,
+            act: None,
+            principal: None,
+            to: None,
+            about: None,
+            thread: None,
+            at: None,
         }
     }
 }

@@ -2,7 +2,7 @@
 //! The journey `a-question-shown-and-answered`: a sender asks a recipient a question with a
 //! fifteen-minute deadline; the recipient's runtime takes the task and pulls it into a turn, which
 //! shows it; nothing has ended while it is shown; the recipient answers, and the sender is served
-//! the ending, completed by the answer, once.
+//! the ending, completed by the answer, once, and reads what the answer says.
 //!
 //! Under a fault, the fault is armed for the pull's keep, and armed again for the answer's
 //! commit, and the runtime makes each again. A pull made again finds the turn its lost keep kept,
@@ -21,7 +21,7 @@ use crate::journey::{ANSWERED_OVER, Came, Journey, Under, done, fell, held, sent
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-question-shown-and-answered",
-    says: "A sender asks a recipient with a fifteen-minute deadline; the recipient's runtime takes the task and pulls it into a turn, which shows it once; nothing has ended while it is shown; the recipient answers, and the sender is served the ending, completed by the answer, once. Under a fault, the pull's keep and then the answer's commit meet it, and each is made again, the answer under its id.",
+    says: "A sender asks a recipient with a fifteen-minute deadline; the recipient's runtime takes the task and pulls it into a turn, which shows it once; nothing has ended while it is shown; the recipient answers, and the sender is served the ending, completed by the answer, once, and reads what it says. Under a fault, the pull's keep and then the answer's commit meet it, and each is made again, the answer under its id.",
     holds: &[
         Invariant::ShownBeforeDone,
         Invariant::EndingsReachTheSender,
@@ -68,7 +68,17 @@ fn asked(driver: &mut dyn Driver, under: Under) -> Result<(), Came> {
         "read after the answer",
         driver.endings(&ana, &task),
         &[Ending::Completed(Completion::Answer)],
-    )
+    )?;
+    let step = "read what the answer says";
+    let said = done(step, driver.answer_read(&ana, &task))?;
+    if said.as_deref() == Some(SAYS) {
+        Ok(())
+    } else {
+        Err(Came::Broke {
+            step,
+            what: format!("the sender read {said:?} where {SAYS:?} was due"),
+        })
+    }
 }
 
 /// Pulls the task into the recipient's turn, under `under`, and holds that the turn shows it alone,

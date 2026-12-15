@@ -3,7 +3,9 @@
 //! opens a task of its own, what a joined message meets and what it does not, and the lookups it
 //! makes first.
 
-use munus_kernel::acts::{Canceling, Stated, Taking};
+use munus_kernel::acts::{Answering, Canceling, Stated, Taking};
+use munus_kernel::saying::ending;
+use munus_kernel::saying::on::Report;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
@@ -133,6 +135,77 @@ fn a_message_about_a_task_said_by_one_of_its_two_seats_to_the_other_joins_it() {
         task::history(found).joined,
         [Id("message-2".to_owned()), Id("message-3".to_owned())]
     );
+}
+
+/// The answer that ended a task is the joined message of the kind `answer`, where an answer ended
+/// it, and no message where anything else did, whatever joined the task before.
+///
+/// Scenario: three spaces in each of which ana sent `x` to bo, bo said about the task to ana, and
+/// ana about it to bo, so that two messages joined it (§4.3). bo answers the first task, then
+/// answers it again, late; he reports the second complete; ana cancels the third (§4.5).
+///
+/// Expected behavior:
+/// - before its end, no joined message answers the first task;
+/// - the first task's answer is the third that joined it, `message-4`, and neither message that
+///   joined it before, nor the message it is the copy of; the late answer joins nothing;
+/// - of the second and the third no message is the answer, though two joined each;
+/// - the answer of the first task is no answer of the third.
+#[test]
+fn the_answer_that_ended_a_task_is_the_one_of_its_kind_and_none_where_another_act_ended_it() {
+    let talked = || {
+        let mut world = two_seats();
+        let said = |to| Stated::Send(about(&seat("agent", to), "task-1"));
+        world.must("bo", Some(seat("agent", "bo")), said("ana"));
+        world.must("ana", Some(seat("agent", "ana")), said("bo"));
+        world
+    };
+    let ids = |ids: &[&str]| -> Vec<Id> { ids.iter().map(|id| Id((*id).to_owned())).collect() };
+    let answering = |world: &World| -> Vec<Id> {
+        let found = world.task(&one()).expect("the task");
+        ids(&["message-1"])
+            .iter()
+            .chain(&task::history(found).joined)
+            .filter(|id| ending::answers(&message(world, &id.0), found))
+            .cloned()
+            .collect()
+    };
+    let completed = Stated::Report(Report {
+        task: one(),
+        completion: true,
+    });
+    let (mut answered, mut reported, mut canceled) = (talked(), talked(), talked());
+
+    let open = answering(&answered);
+    by(&mut answered, "bo", Stated::Answer(Answering::Task(one())))
+        .expect("built")
+        .expect("admitted");
+    by(&mut answered, "bo", Stated::Answer(Answering::Task(one())))
+        .expect("built")
+        .expect("recorded late");
+    by(&mut reported, "bo", completed)
+        .expect("built")
+        .expect("admitted");
+    by(&mut canceled, "ana", Stated::Cancel(Canceling::Task(one())))
+        .expect("built")
+        .expect("admitted");
+
+    let joined = |world: &World| {
+        task::history(world.task(&one()).expect("the task"))
+            .joined
+            .clone()
+    };
+    assert_eq!(open, Vec::<Id>::new());
+    assert_eq!(
+        joined(&answered),
+        ids(&["message-2", "message-3", "message-4"])
+    );
+    assert_eq!(answering(&answered), ids(&["message-4"]));
+    for other in [&reported, &canceled] {
+        assert_eq!(joined(other), ids(&["message-2", "message-3"]));
+        assert_eq!(answering(other), Vec::<Id>::new());
+    }
+    let canceled = canceled.task(&one()).expect("the task");
+    assert!(!ending::answers(&message(&answered, "message-4"), canceled));
 }
 
 /// A message about a task from one of its two seats to a third party opens a task of its own; one

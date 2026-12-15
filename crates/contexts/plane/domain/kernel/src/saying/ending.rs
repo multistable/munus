@@ -6,10 +6,12 @@
 use alloc::vec::Vec;
 
 use crate::shape::ask::Fault;
-use crate::shape::ledger::{Meter, Name, Time};
+use crate::shape::envelope::Kind;
+use crate::shape::ledger::{Id, Meter, Name, Time};
 use crate::shape::parties::Party;
+use crate::shape::saying::Message;
 use crate::shape::task::{
-    Changed, Closed, Ending, Former, Gated, Reason, Taken, Task, Waiting, Working,
+    By, Changed, Closed, Ending, Former, Gated, Reason, Taken, Task, Waiting, Working,
 };
 use crate::shape::turn::{Item, Served};
 
@@ -140,4 +142,35 @@ pub fn reason(given: Option<&Name>) -> Option<Reason> {
         Some("gone") => Some(Reason::Gone),
         Some(_) => None,
     }
+}
+
+/// The kind of the message an `answer` leaves (§4.3).
+pub const ANSWER: &str = "answer";
+
+/// Returns the messages among which the answer that ended `found` is: every one that joined it, in
+/// order, where an answer completed it; and none where it is open or ended in any other way, since
+/// a report, attention, a refusal, a cancel and the clock each end a task and leave no message,
+/// whatever joined it before (§4.3, §4.5).
+#[must_use]
+pub fn answered_among(found: &Task) -> &[Id] {
+    match found {
+        Task::Closed(closed) => match closed.ending {
+            Ending::Completed(By::Answer) => &closed.history.joined,
+            Ending::Completed(By::Report | By::Attention)
+            | Ending::Refused(_)
+            | Ending::Canceled(_)
+            | Ending::Expired => &[],
+        },
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => &[],
+    }
+}
+
+/// Returns whether `message` is the answer that ended `found` (§4.3, §4.5): one of those that
+/// joined it, where an answer completed it, whose own kind is `answer`. Only an `answer` leaves a
+/// message of that kind, in the step that ends the task, and one made after the end leaves none,
+/// so a task has one at most; it is told by its kind and never by its place among the joined.
+#[must_use]
+pub fn answers(message: &Message, found: &Task) -> bool {
+    matches!(&message.envelope.kind, Kind::Message(Some(kind)) if kind.0 == ANSWER)
+        && answered_among(found).contains(&message.id)
 }

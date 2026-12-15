@@ -45,7 +45,8 @@ pub fn ran(journey: &Journey, flaw: Flaw) -> Vec<(&'static str, &'static str)> {
 const PAIR: usize = 20;
 
 /// One task: its id, the act that opened it, its sender and recipient, its deadline, its
-/// custodian and the ids of the answers made to it, and its ending, where it has one.
+/// custodian, the ids of the answers made to it and what the one that ended it says, and its
+/// ending, where it has one.
 struct Kept {
     task: Task,
     id: Option<String>,
@@ -55,6 +56,7 @@ struct Kept {
     deadline: u64,
     custodian: Option<Agent>,
     answers: Vec<String>,
+    said: Option<String>,
     releases: usize,
     ending: Option<Ending>,
 }
@@ -125,6 +127,7 @@ impl Ideal {
             deadline: self.now + said.within,
             custodian: None,
             answers: Vec::new(),
+            said: None,
             releases: 0,
             ending: None,
         };
@@ -301,8 +304,8 @@ impl Driver for Ideal {
         self.attend_turn(agent, turn)
     }
 
-    fn answer(&mut self, agent: &Agent, task: &Task, id: &str, _: &str) -> Answer<()> {
-        self.answer_task(agent, task, id)
+    fn answer(&mut self, agent: &Agent, task: &Task, id: &str, text: &str) -> Answer<()> {
+        self.answer_task(agent, task, (id, text))
     }
 
     fn release(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
@@ -349,6 +352,12 @@ impl Driver for Ideal {
         };
         let times = if self.flaw == Flaw::ServesTwice { 2 } else { 1 };
         Answer::Done(ending.map_or_else(Vec::new, |ending| vec![ending; times]))
+    }
+
+    fn answer_read(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        let kept = (self.tasks.iter()).find(|kept| kept.task == *task && kept.sender == *sender);
+        let said = kept.and_then(|kept| kept.said.clone());
+        Answer::Done(said.filter(|_| self.flaw != Flaw::TellsNoAnswer))
     }
 
     fn asides(&mut self, at: &Address, task: &Task) -> Answer<usize> {

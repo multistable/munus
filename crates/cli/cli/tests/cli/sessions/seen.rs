@@ -22,7 +22,7 @@ const NONCE: &str = "0123456789abcdef";
 /// Returns a place whose session `ana`, at `server`'s address, holds `named`, has printed
 /// `shown`, and has its first turn open where `open` says, with the tree of a
 /// client that makes one attempt of each call.
-fn at(
+pub fn at(
     server: &Scripted,
     (named, shown, open): (&[&str], &[&str], bool),
 ) -> Result<(Place, munus_cli::Tree), Failed> {

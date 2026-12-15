@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`,
 # `not_ended` or `nothing`, with what the waiter sees.
@@ -24,9 +24,9 @@ OpenWaitedName: TypeAlias = Union["WaitedName", str]
 # The name of a wait's answer, as `waited` spells it.
 WaitedName: TypeAlias = Literal["ended", "not_ended", "nothing"]
 
-# What a reader sees of what it read: an object of one key, `task`, `seat`, `head`, `hold` or
-# `nothing`.
-Seen: TypeAlias = Union[Union["SeenTask", "SeenSeat", "SeenHead", "SeenHold", "SeenNothing"], dict[str, Any]]
+# What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
+# `hold` or `nothing`.
+Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenNothing"], dict[str, Any]]
 
 SeenTask = TypedDict(
     "SeenTask",
@@ -35,8 +35,8 @@ SeenTask = TypedDict(
     },
 )
 
-# What a reader sees of a task: its position, how it ended, and whether it is unattended (§4.5; §13,
-# the read `{task}`).
+# What a reader sees of a task: its position, how it ended, whether it is unattended, its two seats,
+# its times, and its messages by their ids (§4.5; §13, the read `{task}`).
 TaskSeen = TypedDict(
     "TaskSeen",
     {
@@ -44,6 +44,15 @@ TaskSeen = TypedDict(
         "ending": NotRequired["OpenEnding"],
         "detail": NotRequired["OpenDetail"],
         "unattended": bool,
+        "message": NotRequired[str],
+        "joined": NotRequired[list[str]],
+        "answer": NotRequired[str],
+        "from": NotRequired[str],
+        "to": NotRequired[str],
+        "opened": NotRequired[str],
+        "ended": NotRequired[str],
+        "deadline": NotRequired[str],
+        "taken_on": NotRequired[str],
     },
 )
 
@@ -65,6 +74,32 @@ OpenDetail: TypeAlias = Union["Detail", str]
 # The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}`
 # `detail`).
 Detail: TypeAlias = Literal["answer", "report", "attention", "declined", "failed", "gone", "at_the_close", "line_met", "stop", "proceed", "escalate"]
+
+SeenMessage = TypedDict(
+    "SeenMessage",
+    {
+        "message": "MessageSeen",
+    },
+)
+
+# What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its
+# thread and its time, and what it says where its reader reads it at the grade of content (§4.1,
+# §8.3; §13, the read `{message}`).
+MessageSeen = TypedDict(
+    "MessageSeen",
+    {
+        "author": str,
+        "kind": NotRequired[str],
+        "text": NotRequired[Any],
+        "id": NotRequired[str],
+        "act": NotRequired[str],
+        "principal": NotRequired[str],
+        "to": NotRequired[str],
+        "about": NotRequired[str],
+        "thread": NotRequired[str],
+        "at": NotRequired[str],
+    },
+)
 
 SeenSeat = TypedDict(
     "SeenSeat",

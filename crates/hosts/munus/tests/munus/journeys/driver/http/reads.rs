@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's reads through a running munus: the endings served at an agent's address, the words
-//! that a task was set aside, the tasks that wait at an address and whether a task waits, each a
-//! read made as the agent's own seat and answered from what the server wrote.
+//! The driver's reads through a running munus: the endings served at an agent's address, what the
+//! answer that ended a task says, the words that a task was set aside, the tasks that wait at an
+//! address and whether a task waits, each a read made as the agent's own seat and answered from what
+//! the server wrote.
 //!
 //! The words served to the space's owner are read as the owner, of the owner's head, made as
 //! `"owner"`, as a client of the wire reads them. It never reads around the server. A host test of
@@ -13,7 +14,7 @@ use wire::{Open, Seen, Waited};
 
 use super::calls::{failed, then, unopened};
 use super::{Http, OWNER, SPACE, at, text};
-use crate::journeys::driver::paired::heard::ending;
+use crate::journeys::driver::paired::heard::{ending, said};
 
 impl Http {
     /// Each ending of `task` served at `agent`'s address, read from its head, then the task.
@@ -38,6 +39,25 @@ impl Http {
                 })
             },
         )
+    }
+
+    /// What the answer that ended `task` says, read as `sender`: the task, then the message that it
+    /// names as its answer.
+    pub(super) fn answer_said(&self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        then(self.seen_as(sender, &json!({"task": task.0})), |seen| {
+            let Seen::Task(task) = &seen else {
+                return Answer::Failed(format!("a task read as {seen:?}"));
+            };
+            let Some(answer) = &task.answer else {
+                return Answer::Done(None);
+            };
+            then(self.seen_as(sender, &json!({"message": answer})), |seen| {
+                said(&seen).map_or_else(
+                    || Answer::Failed(format!("an answer read as {seen:?}")),
+                    |said| Answer::Done(Some(said)),
+                )
+            })
+        })
     }
 
     /// How many times `to` was served word that `task` was set aside: an agent's head read as its

@@ -6,7 +6,7 @@ reads of the wire's shapes, its typed models generated from the wire's published
 `Turn`, which meets its duty before it attends; and a door's checks of a bell or a wake's call
 (`Door`), and its answers, `reply` and `called`."""
 
-from .client import Client
+from .client import Client, WaitedWithAnswer
 from .door import Door, called, reply
 from .errors import (
     BellAltered,
@@ -57,6 +57,7 @@ __all__ = [
     "UnseenTasks",
     "Unreachable",
     "Unsure",
+    "WaitedWithAnswer",
     "called",
     "reply",
 ]

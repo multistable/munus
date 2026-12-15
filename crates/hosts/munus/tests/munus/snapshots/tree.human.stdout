@@ -63,10 +63,10 @@ result:
         description: Reports that the session showed a task to its agent, after the showing.
       -
         path: read
-        description: Reads a task, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.
+        description: Reads a task, a message and what it says, the session's seat, its head or a hold it holds; `--as owner` reads as the scope's owner.
       -
         path: wait
-        description: Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most.
+        description: Waits until a task has ended, or its seconds have passed: 60 by default, 300 at most; a task that an answer ended comes with what the answer says.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals

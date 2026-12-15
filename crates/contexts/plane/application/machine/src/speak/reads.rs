@@ -9,12 +9,14 @@
 //! read that names a capacity stops as not built.
 //! A read of what its reader may not see answers nothing, as an id that names nothing does, so
 //! that no answer says the thing exists; the kernel says which stops those are
-//! (`kernel::project::unseen`). What is seen of a task, a seat, a seat's head or a hold its reader
-//! holds travels, a hold with its incarnation, which a replica presents to join it (§3.3); a read
-//! of a message or a set, which
-//! the wire's `Seen` names no word for in this version, stops as not built before anything is
-//! read, and so does a wait on a set. A wait on a message is answered each task it opened that
-//! the waiter sees (§4.7).
+//! (`kernel::project::unseen`). What is seen of a task, a message, a seat, a seat's head or a hold
+//! its reader holds travels, a task with its messages by their ids (`speak/reads/task.rs`), a
+//! message with what it says where its reader reads it at the grade of content
+//! (`speak/message.rs`), and a hold with its incarnation, which a replica presents to join it
+//! (§3.3); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
+//! built before anything is read, and so does a wait on one. A wait on a message is answered each
+//! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
+//! a read of the task does.
 
 mod task;
 
@@ -30,6 +32,7 @@ use wire::{
 };
 
 use super::forms;
+use super::message::message_seen;
 use crate::machine::{Failed, Machine};
 use crate::wait;
 
@@ -41,8 +44,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a read in a capacity, of a message, a set or a thing this
-    /// version does not know, and a seat not written `<role>/<key>`; and whatever
+    /// A [`Failed`]: not built, for a read in a capacity, of a set or a thing this version does not
+    /// know, and a seat not written `<role>/<key>`; and whatever
     /// [`Machine::read`] and [`Machine::read_as_owner`] fail with.
     pub async fn viewed(
         &self,
@@ -50,10 +53,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &wire::Read,
     ) -> Result<Option<Seen>, Failed> {
         let of = named(&self.setting.space, &read.of)?;
-        if let Named::Message(_) | Named::Set(_) = &of {
+        if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
-                "the wire's `Seen` names a task, a seat, a seat's head or a hold; a message and a \
-                 set are a later version's"
+                "the wire's `Seen` names a task, a message, a seat, a seat's head or a hold; a \
+                 set is a later version's"
                     .to_owned(),
             ));
         }
@@ -66,7 +69,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let shown = self.sight(&acting, &reading).await;
         let seen = match shown {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
-            shown => seen(&shown?)?,
+            shown => {
+                let (shown, content) = shown?;
+                self.worded(&acting, &shown, content.as_deref()).await?
+            }
         };
         match (seen, seat) {
             (Some(Seen::Seat(counted)), Some(seat)) => {
@@ -79,12 +85,50 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
     }
 
-    /// Returns what `reading` shows, made by `acting`, as the seat it names or as the owner.
-    async fn sight(&self, acting: &Principal, reading: &Reading) -> Result<Shown, Failed> {
+    /// Returns what `reading` shows, made by `acting`, as the seat it names or as the owner, with
+    /// what a message it shows says where it is read at the grade of content. The owner is shown no
+    /// message (`kernel::project::owner`).
+    async fn sight(
+        &self,
+        acting: &Principal,
+        reading: &Reading,
+    ) -> Result<(Shown, Option<Vec<u8>>), Failed> {
         match reading {
-            Reading::Seat(read) => self.read(acting, read).await,
-            Reading::Owner(read) => self.read_as_owner(acting, read).await,
+            Reading::Seat(read) => self.told(acting, read).await,
+            Reading::Owner(read) => Ok((self.read_as_owner(acting, read).await?, None)),
         }
+    }
+
+    /// Returns what `shown`, which `acting` reads, is in the wire's words, a message with what its
+    /// bytes `content` say, and a task with its answer where one ended it; none, for nothing, and
+    /// for a message read at the grade of existence.
+    async fn worded(
+        &self,
+        acting: &Principal,
+        shown: &Shown,
+        content: Option<&[u8]>,
+    ) -> Result<Option<Seen>, Failed> {
+        let mut seen = seen(shown, content)?;
+        if let (Some(Seen::Task(seen)), Shown::Task { task, .. }) = (&mut seen, shown) {
+            seen.answer = self.answer_of(acting, task).await?;
+        }
+        Ok(seen)
+    }
+
+    /// Returns what each of `sights`, which `acting` reads, is in the wire's words, each a task.
+    ///
+    /// # Errors
+    ///
+    /// A fault, where one is nothing or no task, a seat or a head.
+    async fn each(&self, acting: &Principal, sights: &[Shown]) -> Result<Vec<Seen>, Failed> {
+        let mut each = Vec::with_capacity(sights.len());
+        for one in sights {
+            let seen = self.worded(acting, one, None).await?;
+            each.push(seen.ok_or_else(|| {
+                Failed::Fault("a wait saw nothing among what it names".to_owned())
+            })?);
+        }
+        Ok(each)
     }
 
     /// Returns the ids of the open tasks that the plane has at the seat whose head `head` reads,
@@ -93,7 +137,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// out, as a read of it answers nothing.
     async fn waiting(&self, acting: &Principal, head: &Reading) -> Result<Vec<Text>, Failed> {
         let served = match self.sight(acting, head).await {
-            Ok(Shown::Head(served)) => served,
+            Ok((Shown::Head(served), _)) => served,
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
             Ok(_) => return Ok(Vec::new()),
             Err(failed) => return Err(failed),
@@ -110,7 +154,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .sight(acting, &head.of(Named::Task(task.fact.clone())))
                 .await
             {
-                Ok(Shown::Task { position, .. }) => Some(position),
+                Ok((Shown::Task { position, .. }, _)) => Some(position),
                 Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => None,
                 Ok(_) => None,
                 Err(failed) => return Err(failed),
@@ -149,8 +193,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Reading::Owner(read) => self.wait_as_owner(&acting, read, seconds.map(Time)).await?,
         };
         Ok(match waited {
-            wait::Waited::Ended(seen) => Waited::Ended(each(&seen)?),
-            wait::Waited::NotEnded(seen) => Waited::NotEnded(each(&seen)?),
+            wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen).await?),
+            wait::Waited::NotEnded(seen) => Waited::NotEnded(self.each(&acting, &seen).await?),
             wait::Waited::Nothing => Waited::Nothing,
         })
     }
@@ -250,26 +294,13 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     )))
 }
 
-/// Returns what each of `seen` is in the wire's words, each a task.
-///
-/// # Errors
-///
-/// A fault, where one is nothing or no task, a seat or a head.
-fn each(sights: &[Shown]) -> Result<Vec<Seen>, Failed> {
-    (sights.iter())
-        .map(|one| {
-            seen(one)?
-                .ok_or_else(|| Failed::Fault("a wait saw nothing among what it names".to_owned()))
-        })
-        .collect()
-}
-
-/// Returns what `seen` is in the wire's words; none, for nothing.
+/// Returns what `seen` is in the wire's words, a message with what its bytes `content` say; none, for
+/// nothing, and for a message read at the grade of existence.
 ///
 /// # Errors
 ///
 /// A fault, where it is what no read the wire names shows, or a count is negative.
-fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
+fn seen(seen: &Shown, content: Option<&[u8]>) -> Result<Option<Seen>, Failed> {
     Ok(Some(match seen {
         Shown::Nothing => return Ok(None),
         Shown::Task {
@@ -278,9 +309,12 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
             unattended,
             showings: _,
         } => {
-            let mut seen = task::task_seen(task, *position);
+            let mut seen = task::task_seen(task, *position)?;
             seen.unattended = *unattended;
             Seen::Task(seen)
+        }
+        Shown::Message(message) => {
+            return Ok(message_seen(message, content)?.map(Seen::Message));
         }
         Shown::Seat {
             unattended,
@@ -291,8 +325,7 @@ fn seen(seen: &Shown) -> Result<Option<Seen>, Failed> {
             served.iter().map(given).collect::<Result<_, _>>()?,
         )),
         Shown::Hold { hold, tokens: _ } => Seen::Hold(held(hold)?),
-        other @ (Shown::Message(_)
-        | Shown::Budget(_)
+        other @ (Shown::Budget(_)
         | Shown::Turn { .. }
         | Shown::Gated(_)
         | Shown::Set(_)

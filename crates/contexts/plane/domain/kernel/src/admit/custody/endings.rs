@@ -100,7 +100,7 @@ pub fn answer(
     let message = send::message(
         &saying,
         message_id.clone(),
-        Some(Name("answer".into())),
+        Some(Name(crate::saying::ending::ANSWER.into())),
         made.digest.clone(),
         now,
     );

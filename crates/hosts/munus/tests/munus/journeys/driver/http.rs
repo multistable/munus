@@ -374,6 +374,10 @@ impl Driver for Http {
         self.endings_read(agent, task)
     }
 
+    fn answer_read(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        self.answer_said(sender, task)
+    }
+
     fn asides(&mut self, at: &kit::Address, task: &Task) -> Answer<usize> {
         self.asides_read(at, task)
     }

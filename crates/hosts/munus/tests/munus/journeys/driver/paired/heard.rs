@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The paired driver's signals and reads: a pull, a cursor, and the reads of endings, of the words
-//! that a task was set aside, of a seat's waiting tasks and of whether a task waits, each made in
-//! both spaces and compared.
+//! The paired driver's signals and reads: a pull, a cursor, and the reads of endings, of what the
+//! answer that ended a task says, of the words that a task was set aside, of a seat's waiting tasks
+//! and of whether a task waits, each made in both spaces and compared.
+
+use std::fmt::Debug;
 
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::{self, Fetch};
@@ -16,7 +18,7 @@ use machine::{Failed, Heard};
 use serde_json::{Value, json};
 use wire::Open;
 
-use super::{Paired, ShownAs, at, kit_refusal, machine_of, text, unanswered};
+use super::{Paired, ShownAs, at, kit_refusal, machine_of, text};
 use crate::journeys::driver::space::{OWNER, owner_at};
 use crate::journeys::driver::unread::Unread;
 use crate::journeys::driver::{answered, failed, principal, refused, seat};
@@ -139,6 +141,40 @@ impl Paired {
         let kernel = self.kernel.endings(agent, task);
         let wired = self.endings_seen(agent, task);
         self.compare(("endings", "endings"), &kernel, &wired);
+        wired
+    }
+
+    /// Reads what the answer that ended `task` says in both spaces, and answers the wired space's:
+    /// the task, then the message that it names as its answer. An act is made in process with the
+    /// bytes of the wire's content, so what the kernel's says is read back from them as JSON.
+    pub(super) fn answer_both(&mut self, sender: &Agent, task: &Task) -> Answer<Option<String>> {
+        let kernel = match self.kernel.answer_read(sender, task) {
+            Answer::Done(said) => {
+                Answer::Done(said.and_then(|said| serde_json::from_str(&said).ok()))
+            }
+            other @ (Answer::Refused(_)
+            | Answer::Unsure
+            | Answer::Failed(_)
+            | Answer::NotBuilt(_)) => other,
+        };
+        let answer = match self.viewed(sender, &json!({"task": task.0})) {
+            Ok(Some(wire::Seen::Task(seen))) => Ok(seen.answer),
+            Ok(other) => Err(Answer::Failed(format!("a task read as {other:?}"))),
+            Err(error) => Err(failed(error)),
+        };
+        let wired = match answer {
+            Ok(Some(answer)) => match self.viewed(sender, &json!({"message": answer})) {
+                Ok(Some(seen)) => said(&seen).map_or_else(
+                    || Answer::Failed(format!("an answer read as {seen:?}")),
+                    |said| Answer::Done(Some(said)),
+                ),
+                Ok(None) => Answer::Done(None),
+                Err(error) => failed(error),
+            },
+            Ok(None) => Answer::Done(None),
+            Err(answer) => answer,
+        };
+        self.compare(("answer", "answer"), &kernel, &wired);
         wired
     }
 
@@ -278,6 +314,26 @@ impl Paired {
             Err(error) => failed(error),
         }
     }
+}
+
+/// An answer that was not done, as one of another type.
+fn unanswered<T: Debug, U>(answer: &Answer<T>) -> Answer<U> {
+    match answer {
+        Answer::Done(done) => Answer::Failed(format!("{done:?} was done")),
+        Answer::Refused(refusal) => Answer::Refused(refusal.clone()),
+        Answer::Unsure => Answer::Unsure,
+        Answer::Failed(what) => Answer::Failed(what.clone()),
+        Answer::NotBuilt(what) => Answer::NotBuilt(what.clone()),
+    }
+}
+
+/// The text of a message the wire shows; none where it shows no message, or one that says no text.
+pub(crate) fn said(seen: &wire::Seen) -> Option<String> {
+    let wire::Seen::Message(message) = seen else {
+        return None;
+    };
+    let text = message.text.as_ref()?;
+    text.value().as_str().map(str::to_owned)
 }
 
 /// The kit's word for how a task the wire shows ended, where it has.

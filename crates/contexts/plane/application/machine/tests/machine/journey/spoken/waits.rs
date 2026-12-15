@@ -40,6 +40,9 @@ fn line(polled: Poll<Result<wire::Waited, Failed>>) -> Option<Result<String, Fai
     }
 }
 
+/// What a wait on `task-1` is answered once bo answered it, at 0, with `message-2`.
+const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened":"0","ended":"0","deadline":"1209600"}}]}"#;
+
 /// Ana's wait on `message-1`, as `agent/ana`, as the wire writes it.
 const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"message-1"}}"#;
 
@@ -53,9 +56,9 @@ const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"mess
 ///
 /// Expected behavior:
 /// - both are held after they begin and after the take;
-/// - after the answer, the wire's is answered
-///   `{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}`,
-///   and the kernel's ended: `task-1` closed, ended `completed` by `answer`.
+/// - after the answer, the wire's is answered `ended`, seeing `task-1` closed, completed by
+///   `answer`, and naming the answer, `message-2`, the one message that joined it; and the kernel's
+///   ended: `task-1` closed, ended `completed` by `answer`.
 #[test]
 fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
     let (_world, machine, bells) = sent("spoken wait ends", None);
@@ -91,8 +94,11 @@ fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
     assert_eq!(
         after_the_answer,
         (
-            Some(Ok(r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}"#.to_owned())),
-            Told::Ended(vec![task_1(Position::Closed, Some(Ending::Completed(By::Answer)))])
+            Some(Ok(ANSWERED.to_owned())),
+            Told::Ended(vec![task_1(
+                Position::Closed,
+                Some(Ending::Completed(By::Answer))
+            )])
         )
     );
 }
@@ -106,9 +112,8 @@ fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
 ///
 /// Expected behavior:
 /// - both are held at 0 and at 30;
-/// - at 31 the wire's is answered
-///   `{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}`, and the
-///   kernel's not ended: `task-1` waiting.
+/// - at 31 the wire's is answered `not_ended`, seeing `task-1` waiting, unattended, of `message-1`,
+///   and naming no answer; and the kernel's not ended: `task-1` waiting.
 #[test]
 fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     let (world, machine, bells) = sent("spoken wait not ended", None);
@@ -131,7 +136,7 @@ fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     assert_eq!(
         at_its_deadline,
         (
-            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}"#.to_owned())),
+            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","deadline":"1209600"}}]}"#.to_owned())),
             Told::NotEnded(vec![task_1(Position::Waiting, None)])
         )
     );
@@ -260,8 +265,11 @@ fn an_owner_s_wait_on_a_task_ends_when_the_task_ends() {
     assert_eq!(
         after_the_answer,
         (
-            Some(Ok(r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}"#.to_owned())),
-            Told::Ended(vec![task_1(Position::Closed, Some(Ending::Completed(By::Answer)))])
+            Some(Ok(ANSWERED.to_owned())),
+            Told::Ended(vec![task_1(
+                Position::Closed,
+                Some(Ending::Completed(By::Answer))
+            )])
         )
     );
 }

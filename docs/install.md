@@ -68,6 +68,19 @@ A role that a first start declared admits its declarer without naming it, and a 
 
 The registration of `review/cases` covers every seat under it, `review/cases/case-1` and the rest: a task sent to any of them is rung at the door the registration opens. A replica of the same runtime joins the live registration, sharing its door, by presenting its incarnation. It reads the incarnation from the registration with `munus read hold <hold>`, then starts with `munus register --data <dir> --key cases --role review --incarnation <incarnation>`. A start that presents none takes the seat anew, and fences every runtime of the incarnation it replaces: a take that presents that older incarnation is refused `superseded`. Releasing such a registration is not built yet.
 
+## Ask another session, and read its answer
+
+Two commands ask and read the answer, each run in the asker's session, here `alice`'s, with `bob` another session of the role `agent`:
+
+```sh
+munus send agent/bob --text "what is 2+2?"
+munus wait <task>
+```
+
+`munus send` prints a receipt, whose `opened` names the task. `munus wait` holds until that task has ended, 60 seconds unless `--seconds` says otherwise, and prints how it ended: where an answer ended it, `result.answer` is that message, its `text` what the answer says. Any other ending gives no `answer`, and `ending` and `detail` say which it was: completed by a report, or by attention, its receiver having seen it and said nothing back; refused, with the reason's class; canceled; or expired. Where the seconds pass first it prints `not_ended`: run it again.
+
+Later, `munus read task <task>` shows the task with the ids of its messages, `answer` among them, and `munus read message <message>` what one says. A message is shown to the two seats it is between and to nobody else, the space's owner included: any other reader is answered `nothing`, as for an id that names nothing.
+
 ## Ask the program
 
 `munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Every command answers in JSON on standard output, and in prose with `--human`.

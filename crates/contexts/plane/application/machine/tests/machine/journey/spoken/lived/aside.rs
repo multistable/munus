@@ -256,11 +256,11 @@ fn a_task_set_aside_still_ends_at_its_deadline() {
     assert_eq!(before, "set_aside");
     assert_eq!(
         waited_before,
-        r#"{"waited":"not_ended","seen":[{"task":{"position":"set_aside","unattended":true}}]}"#
+        r#"{"waited":"not_ended","seen":[{"task":{"position":"set_aside","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","deadline":"7200"}}]}"#
     );
     assert_eq!(
         waited_after,
-        r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"expired","unattended":false}}]}"#
+        r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"expired","unattended":false,"message":"message-1","from":"agent/ana","to":"agent/bo","opened":"0","ended":"7200","deadline":"7200"}}]}"#
     );
     assert_eq!(
         field(&world, "task-1", "ending").as_deref(),

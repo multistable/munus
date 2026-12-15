@@ -1,45 +1,73 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is seen of a message a pull shows, in the wire's words: the seat it was said as, its kind,
-//! and what it says.
+//! A message as the wire carries what is seen of it (`wire::MessageSeen`), one way for a read of it
+//! and for a pull that shows it: what its envelope holds, for a reader at the grade of the envelope
+//! or of content, and what it says for a reader at the grade of content alone. A reader at the
+//! grade of existence is given none of it, the principal that said it, whom it is to, what it is
+//! about, its thread and its time among what it is not given (§8.3).
 
+use kernel::project;
 use kernel::shape::envelope::Kind;
 use kernel::shape::ledger::Id;
-use kernel::shape::parties::Author;
+use kernel::shape::machine::Grade;
+use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
-use wire::{Content, MessageSeen, Text};
+use wire::{Content, MessageSeen, Natural, Text};
 
 use crate::machine::Failed;
 
-/// Returns what is seen of `message`: the seat it was said as, and its kind, where it has one.
-pub(super) fn message_of(message: &Message) -> Result<MessageSeen, Failed> {
-    let Author::Principal { seat, .. } = &message.envelope.source.author else {
+/// Returns what is seen of `message`, which the projection shows its reader, where `content` is the
+/// bytes the store keeps of what it says; none where its reader reads it at the grade of existence.
+/// What it says is the content its act carried, as the JSON library wrote it, read back by the
+/// wire's reader of a content; none where its reader reads it below the grade of content, and none
+/// where the act carried no content, which the store keeps as no bytes.
+///
+/// # Errors
+///
+/// Not built, for a message said as no seat, and where the bytes are not a JSON text the wire's
+/// content reads, such as bytes an act made other than through the wire carried; a fault, for a
+/// message of another fact's kind.
+pub(super) fn message_seen(
+    message: &Message,
+    content: Option<&[u8]>,
+) -> Result<Option<MessageSeen>, Failed> {
+    let content = match project::grade(message) {
+        Grade::Content => content,
+        Grade::Envelope => None,
+        Grade::Existence => return Ok(None),
+    };
+    let Author::Principal {
+        principal, seat, ..
+    } = &message.envelope.source.author
+    else {
         return Err(Failed::NotBuilt(format!(
             "the message `{}` was said as no seat, which the wire's message seen does not carry",
             message.id.0
         )));
     };
-    let mut seen = MessageSeen::new(text(&spelled(seat))?);
     let Kind::Message(kind) = &message.envelope.kind else {
         return Err(Failed::Fault(format!(
             "the message `{}` is of the kind {:?}",
             message.id.0, message.envelope.kind
         )));
     };
+    let mut seen = MessageSeen::new(text(&spelled(seat))?);
     seen.kind = kind.as_ref().map(|kind| text(&kind.0)).transpose()?;
-    Ok(seen)
+    seen.text = said(&message.id, content)?;
+    seen.id = Some(text(&message.id.0)?);
+    seen.act = Some(text(&message.envelope.source.act.0)?);
+    seen.principal = Some(text(&principal.0.0)?);
+    seen.to = seat_of(Some(&message.to))?;
+    seen.about = (message.envelope.about.as_ref())
+        .map(|about| text(&about.fact.0))
+        .transpose()?;
+    seen.thread = Some(text(&message.thread.0)?);
+    seen.at = Some(Natural::from(message.envelope.lifetime.started.0));
+    Ok(Some(seen))
 }
 
-/// Returns what the message `id` says, as the wire's `text`, from the bytes `content` the store
-/// keeps with the act that made it: the content the act carried, as the JSON library wrote it,
-/// read back by the wire's reader of a content; none where its reader reads it below the grade of
-/// content, and none where the act carried no content, which the store keeps as no bytes.
-///
-/// # Errors
-///
-/// Not built, where the bytes are not a JSON text the wire's content reads, such as bytes an act
-/// made other than through the wire carried.
-pub(super) fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
+/// Returns what the message `id` says, as the wire's `text`, from its bytes `content`.
+fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, Failed> {
     match content {
         None | Some([]) => Ok(None),
         Some(bytes) => serde_json::from_slice(bytes).map(Some).map_err(|error| {
@@ -48,6 +76,14 @@ pub(super) fn said(id: &Id, content: Option<&[u8]>) -> Result<Option<Content>, F
                 id.0
             ))
         }),
+    }
+}
+
+/// Returns the seat `party` is, as the wire's text; none where it is no one seat, or no party.
+pub(super) fn seat_of(party: Option<&Party>) -> Result<Option<Text>, Failed> {
+    match party {
+        Some(Party::Seat(seat)) => text(&spelled(seat)).map(Some),
+        Some(Party::Selection(_) | Party::Scope(_) | Party::Plane(_)) | None => Ok(None),
     }
 }
 
@@ -60,3 +96,6 @@ pub(super) fn spelled(seat: &Seat) -> String {
 pub(super) fn text(value: &str) -> Result<Text, Failed> {
     Text::new(value).map_err(|error| Failed::Fault(format!("a text `{value}`: {error}")))
 }
+
+#[cfg(test)]
+mod tests;

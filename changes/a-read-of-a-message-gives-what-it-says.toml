@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus read", "munus wait", "munus-client (Python)"]
+text = "A sender reads what its answer says: `munus read message <id>` gives a message to the two seats it is between, its sender's and the one it is to, with its `text`, where it was not built, and answers any other reader `nothing`, as of an id that names nothing; a task seen names its messages, `message`, `joined` and, only where an answer ended it, `answer`, with `from`, `to`, `opened`, `ended`, `deadline` and `taken_on`; a message seen, in a pull's answer too, carries its `id`, `act`, `principal`, `to`, `about`, `thread` and `at`; `munus wait` on a task that an answer ended prints that message as `answer` beside the ending, by a second read; and the Python client has `read_message`, and its waits give `answer` the same way. An older reader ignores each field."

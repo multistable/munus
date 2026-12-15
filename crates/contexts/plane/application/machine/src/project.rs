@@ -91,7 +91,21 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
     ) -> Result<Option<Vec<u8>>, Failed> {
-        Ok(self.projected(acting, read, Fill::Content).await?.1)
+        Ok(self.told(acting, read).await?.1)
+    }
+
+    /// Reads `read` as `acting`, with what a message it names says as [`Machine::content`] gives
+    /// it, both at one head.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::content`].
+    pub(crate) async fn told(
+        &self,
+        acting: &Principal,
+        read: &Read,
+    ) -> Result<(Seen, Option<Vec<u8>>), Failed> {
+        self.projected(acting, read, Fill::Content).await
     }
 
     /// Reads, as `acting` reading as `reader`, each task of `tasks` a pull shows, in their order:
@@ -118,7 +132,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .read(acting, &as_reader(Thing::Task(id.clone())))
                 .await?;
             let read = as_reader(Thing::Message(message_id(id, &found)?));
-            let (seen, content) = self.projected(acting, &read, Fill::Content).await?;
+            let (seen, content) = self.told(acting, &read).await?;
             shown.push(Shown {
                 task: id.clone(),
                 message: message(id, &seen)?,
@@ -191,7 +205,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What a read fills beside what the projection shows.
 #[derive(Clone, Copy, Debug)]

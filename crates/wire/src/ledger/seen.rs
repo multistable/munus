@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task, a seat, a seat's head, or a hold it holds; or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`), a seat, a seat's head, or a hold it holds; or nothing there.
 
 mod task;
 
@@ -9,16 +9,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Item, Natural, Open, Text, Unknown, expect};
+use crate::{Item, MessageSeen, Natural, Open, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; or nothing there.
+/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
-/// later version may answer another thing, such as a message or a set: this
-/// one keeps a key it does not know, as an [`Unknown<Seen>`], with its value
-/// as it came. What does not exist and what its reader may not see are seen
-/// alike, as [`Seen::Nothing`], `{"nothing":{}}`: an answer, never a failure,
-/// and one that does not say whether the thing exists.
+/// later version may answer another thing, such as a set: this one keeps a
+/// key it does not know, as an [`Unknown<Seen>`], with its value as it came.
+/// What does not exist and what its reader may not see are seen alike, as
+/// [`Seen::Nothing`], `{"nothing":{}}`: an answer, never a failure, and one
+/// that does not say whether the thing exists.
 ///
 /// # Examples
 ///
@@ -34,6 +34,8 @@ use crate::{Item, Natural, Open, Text, Unknown, expect};
 pub enum Seen {
     /// A task (§13, the read `{task}`).
     Task(TaskSeen),
+    /// A message its reader is a party to (§13, the read `{message}`).
+    Message(MessageSeen),
     /// A seat (§13, the read `{seat}`).
     Seat(SeatSeen),
     /// A seat's head (§13, the read `{head}`).
@@ -49,6 +51,8 @@ pub enum Seen {
 impl Seen {
     /// The key of a task seen.
     pub const TASK: &'static str = "task";
+    /// The key of a message seen.
+    pub const MESSAGE: &'static str = "message";
     /// The key of a seat seen.
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head seen.
@@ -58,8 +62,9 @@ impl Seen {
     /// The key of nothing there.
     pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 5] = [
+    pub const KEYS: [&'static str; 6] = [
         Self::TASK,
+        Self::MESSAGE,
         Self::SEAT,
         Self::HEAD,
         Self::HOLD,
@@ -71,10 +76,11 @@ crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `seat`, `head`, `hold` or `nothing`",
-    "What a reader sees of what it read: an object of one key, `task`, `seat`, `head`, `hold` or `nothing`.",
+    "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
+        Message(MessageSeen) = MESSAGE,
         Seat(SeatSeen) = SEAT,
         Head(HeadSeen) = HEAD,
         Hold(HoldSeen) = HOLD,

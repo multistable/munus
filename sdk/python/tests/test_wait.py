@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The sender's wait, against a server on the system's clock: held until the task ends, past the
-client's own timeout, and answered `ended`; answered at once, `not_ended`, for no seconds; and
-`nothing` for what its waiter cannot see."""
+client's own timeout, and answered `ended`, with what the answer says; answered at once,
+`not_ended`, for no seconds; and `nothing` for what its waiter cannot see."""
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 
@@ -20,9 +21,11 @@ def test_a_wait_held_past_the_client_s_timeout_answers_ended_once_its_task_ends(
     a proxy that loses nothing, her client's timeout half a second; a second after, bo answers it.
 
     Expected behavior:
-    - the wait answers `ended`, seeing the task closed, completed by its answer;
+    - the wait answers `ended`, seeing the task closed, completed by its answer, and beside it
+      that message: bo's, `done`;
     - it answered after bo's answer, a second on, and well before its ten seconds;
-    - it took one attempt: the proxy passed one call.
+    - it took one attempt, and the read of the answer one more: the proxy passed two calls, the
+      second of the message the task names.
     """
     ana, from_, to = seats
     task = server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]
@@ -43,8 +46,39 @@ def test_a_wait_held_past_the_client_s_timeout_answers_ended_once_its_task_ends(
 
     seen = waited["seen"][0]["task"]
     assert (waited["waited"], seen["ending"], seen["detail"]) == ("ended", "completed", "answer")
+    assert (waited["answer"]["author"], waited["answer"]["text"]) == (to, "done")
     assert 1.0 <= took < 10
-    assert len(proxy.bodies) == 1
+    assert [json.loads(body)["of"] for body in proxy.bodies] == [{"task": task}, {"message": seen["answer"]}]
+
+
+def test_a_wait_on_a_task_no_answer_ended_gives_none(server, seats):
+    """A wait on a task that ended otherwise gives the ending alone, and makes no second read.
+
+    Scenario: ana sends bo a task, which he refuses; and another, which she cancels; she waits on
+    each for 0 seconds, through a proxy that loses nothing.
+
+    Expected behavior:
+    - the first wait answers `ended`, the task refused, its reason `declined`; the second, canceled;
+    - neither gives an `answer`, and the proxy passed the two waits alone.
+    """
+    ana, from_, to = seats
+    asker, bo = server.client(ana), server.client(to.removeprefix("agent/"))
+    refused, canceled = [asker.send(from_, to, f"{n}?")["opened"][0]["fact"] for n in range(2)]
+    bo.refuse(to, refused, reason="declined")
+    asker.act({"act": "cancel", "as": {"seat": from_}, "declared": [["task", canceled]]})
+    proxy = Proxy(server.api, lose=0)
+    waiter = Client(proxy.url, lambda: server.token, principal=ana)
+
+    try:
+        waits = [waiter.wait_task(from_, task, seconds=0) for task in (refused, canceled)]
+    finally:
+        proxy.close()
+
+    endings = [(wait["waited"], wait["seen"][0]["task"]["ending"]) for wait in waits]
+    assert endings == [("ended", "refused"), ("ended", "canceled")]
+    assert waits[0]["seen"][0]["task"]["detail"] == "declined"
+    assert [wait.get("answer") for wait in waits] == [None, None]
+    assert len(proxy.bodies) == 2
 
 
 def test_a_wait_of_no_seconds_answers_at_once_not_ended(server, seats):
