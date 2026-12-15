@@ -236,12 +236,13 @@ fn a_refused_setting_says_to_give_up_and_tell_the_person() -> Result<(), Failed>
 
 /// The settings file's schema takes what the strict reader takes, and refuses what it refuses.
 ///
-/// Scenario: the published schema, `munus_cli::serve::settings::schema::schema()`, and three settings
-/// files written as JSON: the page's own file, every setting at its development default; one with
-/// the key `listen.adress`, which no setting names; and one with `listen.port` given as a text.
+/// Scenario: the published schema, `munus_cli::serve::settings::schema::schema()`, and four settings
+/// files written as JSON: the page's own file, with A2A's settings as a file may give them; one with
+/// the key `listen.adress`, which no setting names; one with `listen.port` given as a text; and
+/// one whose caller acts as `client`, which names no key.
 ///
 /// Expected behavior:
-/// - the schema takes the first, and refuses the second and the third.
+/// - the schema takes the first, and refuses each other.
 #[test]
 fn the_schema_takes_what_the_reader_takes() -> Result<(), Failed> {
     let schema = munus_cli::serve::settings::schema::schema();
@@ -250,12 +251,14 @@ fn the_schema_takes_what_the_reader_takes() -> Result<(), Failed> {
         "mode": "development", "space": "dev", "owner": "owner", "clock": "system",
         "listen": { "address": "127.0.0.1", "port": 7117 },
         "store": { "kind": "memory" },
-        "identity": { "kind": "development" }
+        "identity": { "kind": "development" },
+        "a2a": { "port": 7118, "public_cards": true, "callers": { "ana": "client/ana" } }
     });
 
     assert!(validator.is_valid(&whole));
     assert!(!validator.is_valid(&serde_json::json!({ "listen": { "adress": "127.0.0.1" } })));
     assert!(!validator.is_valid(&serde_json::json!({ "listen": { "port": "7117" } })));
+    assert!(!validator.is_valid(&serde_json::json!({ "a2a": { "callers": { "ana": "client" } } })));
     Ok(())
 }
 

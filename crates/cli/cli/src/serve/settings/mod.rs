@@ -18,6 +18,7 @@
 //! `munus serve`, `munus config check` and `munus config show` read through the same layers, and
 //! the first two check through the same check, so none takes what another refuses.
 
+mod a2a;
 mod charter;
 mod file;
 mod issuers;
@@ -204,6 +205,7 @@ impl Settings {
             let (value, source) = layer(setting, Some(production), &file, layers)?;
             values.push((setting, value, source));
         }
+        a2a::ported(&mut values);
         Ok(Self { values })
     }
 
@@ -330,7 +332,7 @@ impl Settings {
     /// production takes no held clock, no store in memory and no development identity; `oidc`
     /// names its issuers, and development's identity none; no two issuers share a prefix or an
     /// `iss`; each issuer's keys are read over `https`, or `http` on this machine; and with `oidc`
-    /// the owner is a principal an issuer's token names.
+    /// the owner is a principal an issuer's token names; and A2A's settings, as `a2a` holds them.
     ///
     /// # Errors
     ///
@@ -371,7 +373,7 @@ impl Settings {
 }
 
 /// Returns each rule's refusal where the settings break it, in the order they are checked.
-fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 10] {
+fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 11] {
     let at = |path: &str, change: &str| {
         let source = settings.source(path).unwrap_or(Source::Default);
         Some(refused(path, source, change))
@@ -423,6 +425,7 @@ fn rules(settings: &Settings) -> [Option<Box<Refusal>>; 10] {
         issuers::twice(&issuers).and_then(|change| at("identity.issuers", &change)),
         issuers::unpinned(&issuers).and_then(|change| at("identity.issuers", &change)),
         issuers::unnamed(settings, &issuers).and_then(|change| at("owner", &change)),
+        a2a::broken(settings).and_then(|(path, change)| at(path, change)),
     ]
 }
 

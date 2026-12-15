@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The settings' layers with no file, a variable of another kind, each rule of the check, the
-//! table's defaults and the ranges a door's bell may reach, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
+//! table's defaults, the ranges a door's bell may reach and A2A's settings, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
 
 use std::ffi::OsString;
 
@@ -225,4 +225,155 @@ fn the_ranges_a_bell_may_reach_are_read_and_a_text_that_is_none_is_refused() {
     }
     let token = read(&json!({}), &[("MUNUS_DOORS_TOKEN", "/var/run/token")]).unwrap();
     assert_eq!(token.text("doors.token"), Some("/var/run/token"));
+}
+
+/// A2A's port, where none is given, is the one after the API's, and any free one where that is
+/// `0` or has none after it.
+///
+/// Scenario: the port read for `listen.port` 7117, 7200, 0 and 65535; and for 7200 with
+/// `MUNUS_A2A_PORT=9000`; then in production at 7200.
+///
+/// Expected behavior:
+/// - it is 7118, 7201, 0 and 0, each from `default`;
+/// - the one given is 9000, from `environment`, and production's own 7118, from `mode`.
+#[test]
+fn a2a_s_port_is_the_one_after_the_api_s() {
+    let port = |options: Value, variables: &[(&str, &str)]| {
+        let settings = read(&options, variables).unwrap();
+        let port = settings.value("a2a.port").and_then(Value::as_u64);
+        (port, settings.source("a2a.port"))
+    };
+
+    let came = [7_117, 7_200, 0, 65_535].map(|port_of| port(json!({ "port": port_of }), &[]));
+    let given = port(json!({ "port": 7_200 }), &[("MUNUS_A2A_PORT", "9000")]);
+    let production = port(json!({ "mode": "production", "port": 7_200 }), &[]);
+
+    let after = [7_118, 7_201, 0, 0].map(|port| (Some(port), Some(Source::Default)));
+    assert_eq!(came, after);
+    assert_eq!(given, (Some(9_000), Some(Source::Environment)));
+    assert_eq!(production, (Some(7_118), Some(Source::Mode)));
+}
+
+/// Each setting of A2A takes what its kind says and refuses the rest, naming itself.
+///
+/// Scenario: for each, values its variable gives: addresses with and without a port and a path,
+/// one of IPv6; then with another scheme, no host, a user, a query, a fragment, a space, a port
+/// past the last, an unclosed bracket; callers as a table, an empty one, one that gives a
+/// principal twice, a seat with no key, and a list; a root with and without a `/`; and words for
+/// whether cards are for anyone.
+///
+/// Expected behavior:
+/// - each of the first is taken, and each of the others is `settings_refused` naming its setting
+///   from `environment`.
+#[test]
+fn each_setting_of_a2a_takes_what_its_kind_says() {
+    let taken = |variable: &str, value: &str| match read(&json!({}), &[(variable, value)]) {
+        Ok(_) => Ok(()),
+        Err(refusal) => {
+            let (setting, source, _) = named(&refusal);
+            Err((setting, source))
+        }
+    };
+    let cases: [(&str, &str, &[&str], &[&str]); 4] = [
+        (
+            "MUNUS_A2A_PUBLIC_URL",
+            "a2a.public_url",
+            &[
+                "https://agents.example",
+                "http://127.0.0.1:7118",
+                "https://agents.example:8443/munus/",
+                "http://[::1]:7118",
+            ],
+            &[
+                "agents.example",
+                "ftp://agents.example",
+                "https://",
+                "https:///a2a",
+                "https://ana@agents.example",
+                "https://agents.example?x=1",
+                "https://agents.example/#a",
+                "https://agents example",
+                "https://agents.example:65536",
+                "https://[::1",
+                "https://::1",
+            ],
+        ),
+        (
+            "MUNUS_A2A_CALLERS",
+            "a2a.callers",
+            &[r#"{"app:agent:7":"client/7"}"#, "{}"],
+            &[
+                r#"{"app:agent:7":"client/7","app:agent:7":"client/8"}"#,
+                r#"{"app:agent:7":"client"}"#,
+                r#"{"":"client/7"}"#,
+                r#"["client/7"]"#,
+            ],
+        ),
+        (
+            "MUNUS_A2A_ROOT",
+            "a2a.root",
+            &["agent/desk", "review/cases/7"],
+            &["agent", "/desk", "agent/"],
+        ),
+        (
+            "MUNUS_A2A_PUBLIC_CARDS",
+            "a2a.public_cards",
+            &["true", "false"],
+            &["yes", "1", ""],
+        ),
+    ];
+
+    for (variable, setting, takes, refuses) in cases {
+        for value in takes {
+            assert_eq!(taken(variable, value), Ok(()), "{value}");
+        }
+        for value in refuses {
+            let refused = Err((setting.to_owned(), "environment".to_owned()));
+            assert_eq!(taken(variable, value), refused, "{value}");
+        }
+    }
+}
+
+/// Production serves A2A only where its address is named, and refuses a setting of A2A's that
+/// would then do nothing; and A2A never takes the API's port.
+///
+/// Scenario: production's settings with nothing of A2A's; with the address; with each other setting
+/// alone, and beside the address; and, in development, `a2a.port` given the API's own port, and both
+/// given `0`.
+///
+/// Expected behavior:
+/// - A2A is served with the address, and not without;
+/// - each other setting alone breaks a rule, named, and none does beside the address;
+/// - the API's own port breaks one, named `a2a.port`, and `0` twice breaks none.
+#[test]
+fn production_serves_a2a_only_at_the_address_it_names() {
+    let broken = |options: Value, variables: &[(&str, &str)]| {
+        let settings = read(&options, variables).unwrap();
+        (
+            settings.serves_a2a(),
+            super::a2a::broken(&settings).map(|(path, _)| path),
+        )
+    };
+    let production = json!({ "mode": "production" });
+    let url = ("MUNUS_A2A_PUBLIC_URL", "https://agents.example");
+    let others = [
+        (("MUNUS_A2A_PORT", "7118"), "a2a.port"),
+        (("MUNUS_A2A_CALLERS", "{}"), "a2a.callers"),
+        (("MUNUS_A2A_ROOT", "agent/desk"), "a2a.root"),
+        (("MUNUS_A2A_PUBLIC_CARDS", "true"), "a2a.public_cards"),
+    ];
+
+    assert_eq!(broken(production.clone(), &[]), (false, None));
+    assert_eq!(broken(production.clone(), &[url]), (true, None));
+    for (other, path) in others {
+        assert_eq!(broken(production.clone(), &[other]), (false, Some(path)));
+        assert_eq!(broken(production.clone(), &[url, other]), (true, None));
+    }
+    let same = [("MUNUS_A2A_PORT", "7200")];
+    let free = [("MUNUS_A2A_PORT", "0")];
+    assert_eq!(
+        broken(json!({ "port": 7_200 }), &same),
+        (true, Some("a2a.port"))
+    );
+    assert_eq!(broken(json!({ "port": 0 }), &free), (true, None));
 }

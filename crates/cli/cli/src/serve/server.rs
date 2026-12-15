@@ -34,7 +34,8 @@ pub trait Logs: Send + Sync {
 /// [`crate::main`] is given and hands every start the line asks for.
 pub trait Server: Migrating + Sync {
     /// Starts `start`: opens the store and the anchor where it keeps them, makes the space it
-    /// serves where it is new, and listens on its address; from then on, each failure of the
+    /// serves where it is new, and listens on its address, and on A2A's port where it serves
+    /// A2A; from then on, each failure of the
     /// server's own loops and calls is told to `log`.
     ///
     /// # Errors
@@ -48,6 +49,9 @@ pub trait Server: Migrating + Sync {
 pub trait Serving {
     /// Returns the port its listener holds: the start's, or the one the system chose for `0`.
     fn port(&self) -> u16;
+
+    /// Returns the port A2A is served on, none where the start serves none.
+    fn a2a_port(&self) -> Option<u16>;
 
     /// Serves until `SIGINT` or `SIGTERM`; then accepts no more calls, lets every call it holds
     /// go, a wait among them, and stops; and returns which signal stopped it.

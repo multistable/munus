@@ -311,8 +311,8 @@
       "name": "port_taken",
       "code": "generic",
       "message": "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
-      "causes": "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given.",
-      "fix": "Start again with `--port` naming another port, or `0` for one that the system chooses, which `server.ready` then gives.",
+      "causes": "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given, or at the port after it, where development serves A2A.",
+      "fix": "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
       "details": {}
     },
     {
@@ -435,7 +435,7 @@
       "name": "settings_refused",
       "code": "generic",
       "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
-      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; or `doors.token` names a file this server cannot read, or one that holds no token.",
+      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; `doors.token` names a file this server cannot read, or one that holds no token; or a production start is given a setting of A2A without `a2a.public_url`, or A2A the API's own port.",
       "fix": "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.",
       "details": {
         "setting": "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",

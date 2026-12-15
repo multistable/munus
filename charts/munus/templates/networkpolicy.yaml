@@ -23,4 +23,8 @@ spec:
       ports:
         - port: http
           protocol: TCP
+        {{- if .Values.a2a.publicUrl }}
+        - port: a2a
+          protocol: TCP
+        {{- end }}
 {{- end }}

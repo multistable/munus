@@ -14,5 +14,5 @@ mod race;
 pub use accept::{Answers, Phase, Phases, Stop, run};
 pub use body::{Came, Cut, read_off, whole};
 pub use bounds::Bounds;
-pub use head::{decoded, named, names};
+pub use head::{decoded, named, names, values};
 pub use race::{Raced, raced};

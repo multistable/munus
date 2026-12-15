@@ -76,6 +76,7 @@ class Server:
             self.stop()
             raise
         self.api: str = ready["api"]
+        self.a2a: str = ready["a2a"]
         self.token: str = ready["token"]
 
     def client(self, who: str | None, **settings: float) -> Client:

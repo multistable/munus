@@ -22,7 +22,7 @@ Each command names the version because it is a pre-release. crates.io and PyPI e
 munus serve --data <dir>
 ```
 
-It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
+It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the one it serves [A2A](a2a.md) at, the port after its own, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
 
 `<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests. Each of these is a setting, which a TOML file that `--config` names and a `MUNUS_*` variable can also give: [settings](settings.md) lists them, and `munus config check` and `munus config show` check them and show where each came from, with no server.
 
@@ -89,7 +89,7 @@ It stands in place of the card before it, whole: what it leaves out is no longer
 {"ok":true,"command":"card","args":{"file":"card.json"},"result":{"card":{"registration":"hold-1","name":"Sums","summary":"Answers sums.","version":"1.2","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers."}],"accepts":["text/plain"],"gives":["text/plain"],"wakeable":true}},"next_actions":[]}
 ```
 
-Any session may read the card of any address before it writes to it. An address that nobody serves, or whose runtime gave no card, reads as `nothing`.
+Any session may read the card of any address before it writes to it. An address that nobody serves, or whose runtime gave no card, reads as `nothing`. A program that speaks A2A reads the same words as [an A2A card](a2a.md#an-agents-card).
 
 ## Ask another session, and read its answer
 

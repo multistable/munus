@@ -94,8 +94,8 @@ pub const MEMBERS: [&str; 10] = [
 ];
 
 /// The crates with a language of their own, by name, which is their folder's.
-const SPEAKING_CRATES: [&str; 8] = [
-    "wire", "cel", "kernel", "machine", "store", "door", "callouts", "api-http",
+const SPEAKING_CRATES: [&str; 9] = [
+    "wire", "cel", "kernel", "machine", "store", "door", "callouts", "api-http", "api-a2a",
 ];
 
 /// The class of each folder that is not a crate, as a path from the root in

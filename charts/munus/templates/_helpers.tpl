@@ -63,6 +63,25 @@ owner = {{ .Values.owner | toJson }}
 address = "0.0.0.0"
 port = {{ .Values.listen.port | int }}
 drain = {{ .Values.listen.drain | int }}
+{{- with .Values.a2a }}
+{{- if .publicUrl }}
+
+[a2a]
+public_url = {{ .publicUrl | toJson }}
+port = {{ .port | int }}
+public_cards = {{ .publicCards }}
+{{- with .root }}
+root = {{ . | toJson }}
+{{- end }}
+{{- with .callers }}
+
+[a2a.callers]
+{{- range $principal, $seat := . }}
+{{ $principal | toJson }} = {{ $seat | toJson }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 
 [store]
 kind = {{ .Values.store.kind | toJson }}
