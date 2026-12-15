@@ -5,10 +5,11 @@
 //! receipt says; a gated send's decided at its pass; and what is not built of it. In `serving`,
 //! whose card it reads: the registration's that serves the address, a prefix's included.
 
+mod joined;
 mod serving;
 
 use munus_kernel::acts::Stated;
-use munus_kernel::saying::send::{Addressed, Send, Topic};
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
@@ -284,9 +285,8 @@ fn a_gated_send_s_wake_is_decided_at_its_pass() {
 /// address of a selection.
 ///
 /// Scenario: where bo's card says arrivals wake bo, ana's send to `review/space`, a seat of two
-/// places, asking for a wake in two copies; a quiet send to bo, then one asking for a wake about
-/// the task it opened, which joins it; and a quiet send to a selection of bo and cy (§4.3, §4.7;
-/// §8.4, rule 7).
+/// places, asking for a wake in two copies; a quiet send to bo; and a quiet send to a selection of
+/// bo and cy (§4.7; §8.4, rule 7).
 ///
 /// Expected behavior:
 /// - each stops as not built, in the words of what is not built.
@@ -305,15 +305,6 @@ fn a_wake_that_admission_has_not_built_stops_the_send() {
     );
     let silent = by(&mut world, "ana", Stated::Send(quiet()));
     assert!(matches!(silent, Ok(Ok(_))), "{silent:?}");
-    let about = by(
-        &mut world,
-        "ana",
-        Stated::Send(Send {
-            about: Some(Topic::Fact(one())),
-            content: Digest("about it".to_owned()),
-            ..asking()
-        }),
-    );
     let selection = by(
         &mut world,
         "ana",
@@ -328,10 +319,6 @@ fn a_wake_that_admission_has_not_built_stops_the_send() {
     assert_eq!(
         copies.map(|_| ()),
         stopped("a wake owed by a send of several copies (§4.7; §8.4, rule 7)")
-    );
-    assert_eq!(
-        about.map(|_| ()),
-        stopped("a wake owed by a message that joins a task (§4.3; §8.4, rule 7)")
     );
     assert_eq!(
         selection.map(|_| ()),

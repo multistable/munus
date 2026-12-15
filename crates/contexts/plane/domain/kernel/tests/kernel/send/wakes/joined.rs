@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A message that joins a task owes a wake as a send does (§4.3; §8.4, rule 7): where it asks for
+//! one, or where the card at the seat it is sent to says arrivals wake it; decided as it is
+//! admitted, by the guard on wakes at that seat; kept by the task beside its send's, named by the
+//! message; and said again by a retry of it.
+
+use munus_kernel::acts::{Made, Stated, Taking};
+use munus_kernel::saying::send::{Send, Topic};
+use munus_kernel::saying::task;
+use munus_kernel::shape::ledger::{Digest, Id, Time};
+use munus_kernel::shape::machine::Decision;
+use munus_kernel::shape::seats::{Seat, Waking};
+use munus_kernel::shape::task::{Deferral, Wake};
+
+use super::{card, registration, woken};
+use crate::saying::acts::{one, send};
+use crate::saying::world::World;
+use crate::talk::{made, seat};
+
+/// `who`'s act under the id `id`, as its agent's seat, saying `id`.
+fn act(who: &str, id: &str, stated: Stated) -> Made {
+    made(who, Some(seat("agent", who)), id, stated)
+}
+
+/// `who`'s message under the id `id` to `to`'s agent's seat about `task-1`, named as a task,
+/// asking for a wake where `wake` says so.
+fn says(who: &str, to: &str, id: &str, wake: bool) -> Made {
+    let stated = Send {
+        about: Some(Topic::Task(one())),
+        content: Digest(id.to_owned()),
+        wake,
+        ..send(&seat("agent", to), Vec::new())
+    };
+    act(who, id, Stated::Send(stated))
+}
+
+/// What `made`, decided at `now`, says on its receipt of its wake; none where it owes none.
+fn decided(world: &mut World, made: &Made, now: u64) -> Option<Decision> {
+    world.now = Time(now);
+    match world.decided(made) {
+        Ok(Ok(verdict)) => verdict.receipt.and_then(|receipt| receipt.wake),
+        other => panic!("{:?} came to {other:?}", made.id),
+    }
+}
+
+/// What a receipt says of `wake`.
+const fn told(wake: &Wake) -> Decision {
+    match wake {
+        Wake::Granted(_) => Decision::Granted,
+        Wake::Folded => Decision::Folded,
+        Wake::Deferred(why) => Decision::Deferred(*why),
+    }
+}
+
+/// The wakes `task-1` keeps, in the order they came: what names each, what was decided of it, and
+/// the seat it is owed at while it is owed.
+fn kept(world: &World) -> Vec<(Id, Decision, Option<Seat>)> {
+    let found = world.task(&one()).expect("task-1");
+    (task::history(found).wakes.iter())
+        .map(|arrival| {
+            let owed = match &arrival.wake {
+                Wake::Granted(granted) => granted.owed.as_ref().map(|owed| owed.to.clone()),
+                Wake::Folded | Wake::Deferred(_) => None,
+            };
+            (arrival.of.clone(), told(&arrival.wake), owed)
+        })
+        .collect()
+}
+
+/// The messages that joined `task-1`, in order.
+fn joined(world: &World) -> Vec<Id> {
+    task::history(world.task(&one()).expect("task-1"))
+        .joined
+        .clone()
+}
+
+/// Each message that joins a task owes a wake of its own, decided as a send's is, kept by the task
+/// beside its send's and named by the message; a retry of each says what was decided for it.
+///
+/// Scenario: bo's card says arrivals wake bo, under 12 wakes a day and a fold of 900 seconds. ana
+/// sends bo `task-1` at 0 under `s1`; at 100, inside the fold of the wake granted at 0, she says on
+/// it under `a1`; at 1000, past that fold, under `a2`. Then each of the three is sent again, the
+/// last first (§4.3; §8.1, step 2; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - the receipts say granted, folded and granted;
+/// - `task-1` keeps three wakes, named by `task-1` and by each message that joined it, granted and
+///   owed at bo, folded, and granted and owed at bo;
+/// - each retry says again what was decided for its own, and changes nothing.
+#[test]
+fn each_message_that_joins_a_task_owes_a_wake_of_its_own_which_a_retry_says_again() {
+    let mut world = woken(Waking::OnArrival, 12, 900);
+    let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+    let said = [says("ana", "bo", "a1", false), says("ana", "bo", "a2", false)];
+
+    let first = [
+        decided(&mut world, &sent, 0),
+        decided(&mut world, &said[0], 100),
+        decided(&mut world, &said[1], 1000),
+    ];
+    let before = world.state.clone();
+    let again = [
+        decided(&mut world, &said[1], 1100),
+        decided(&mut world, &said[0], 1100),
+        decided(&mut world, &sent, 1100),
+    ];
+
+    let (granted, folded) = (Some(Decision::Granted), Some(Decision::Folded));
+    assert_eq!(first, [granted, folded, granted]);
+    let messages = joined(&world);
+    let bo = Some(seat("agent", "bo"));
+    assert_eq!(
+        kept(&world),
+        [
+            (one(), Decision::Granted, bo.clone()),
+            (messages[0].clone(), Decision::Folded, None),
+            (messages[1].clone(), Decision::Granted, bo),
+        ]
+    );
+    assert_eq!(again, [granted, folded, granted]);
+    assert_eq!(world.state, before);
+}
+
+/// A message from the task's holder to its sender owes a wake at the sender's seat, under the
+/// sender's card, not the holder's.
+///
+/// Scenario: ana's card and bo's say different things. In the first world, ana's says arrivals
+/// wake ana, and bo's that bo may not be woken; in the second, the reverse. In each, ana sends bo
+/// `task-1` asking no wake, bo takes it, and says on it to ana, asking none (§4.3; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - in the first world, ana's send owes no wake, and bo's message is granted one, owed at ana's
+///   seat and named by the message;
+/// - in the second, ana's send is granted one, owed at bo's seat, and bo's message owes none.
+#[test]
+fn a_holder_s_message_owes_its_sender_a_wake_under_the_sender_s_card() {
+    let ways = [
+        (Waking::OnArrival, Waking::Not),
+        (Waking::Not, Waking::OnArrival),
+    ];
+    let mut came = Vec::new();
+    for (ana, bo) in ways {
+        let mut world = woken(bo, 12, 900);
+        let registration = registration(&world, "ana");
+        world.state.cards.insert(registration, card(ana));
+        let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+        let opened = decided(&mut world, &sent, 0);
+        world.must(
+            "bo",
+            Some(seat("agent", "bo")),
+            Stated::Take(Taking::Task(one())),
+        );
+        let answered = decided(&mut world, &says("bo", "ana", "b1", false), 10);
+        came.push((opened, answered, kept(&world), joined(&world)));
+    }
+
+    let [(none, granted, first, messages), (sent, nothing, second, _)] = came.as_slice() else {
+        panic!("{came:?}");
+    };
+    assert_eq!((*none, *granted), (None, Some(Decision::Granted)));
+    assert_eq!(
+        first,
+        &[(
+            messages[0].clone(),
+            Decision::Granted,
+            Some(seat("agent", "ana"))
+        )]
+    );
+    assert_eq!((*sent, *nothing), (Some(Decision::Granted), None));
+    assert_eq!(
+        second,
+        &[(one(), Decision::Granted, Some(seat("agent", "bo")))]
+    );
+}
+
+/// A message that joins a task and asks for a wake where the card at its address says what runs
+/// there may not be woken is deferred by the card, as a send's would be, and is admitted.
+///
+/// Scenario: bo's card says bo may not be woken; ana sends bo `task-1` asking no wake, then says
+/// on it asking for one (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - the message is admitted, its receipt says deferred by the card, and `task-1` keeps that,
+///   named by the message.
+#[test]
+fn a_message_that_joins_and_asks_where_the_card_forbids_is_deferred_by_the_card() {
+    let mut world = woken(Waking::Not, 12, 900);
+    let sent = act("ana", "s1", Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+    decided(&mut world, &sent, 0);
+
+    let asked = decided(&mut world, &says("ana", "bo", "a1", true), 10);
+
+    let card = Decision::Deferred(Deferral::Card);
+    assert_eq!(asked, Some(card));
+    assert_eq!(kept(&world), [(joined(&world)[0].clone(), card, None)]);
+}

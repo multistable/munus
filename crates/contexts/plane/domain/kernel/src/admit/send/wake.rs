@@ -15,14 +15,16 @@
 //! task: called at the next pass where a door serves its address, else at the first pass after a
 //! door opens over it. The receipt says what was decided. A gated send's wake is decided at its
 //! pass, as a send's is, for the task the pass opens. A send about a fact that opens a task of its
-//! own owes a wake as any send does. A wake owed by a send to a selection, by a send of several
-//! copies, and by a message that joins a task ([`joins`]), are not built: where a card by prefix
-//! says arrivals wake it, a quiet send to a selection holding a key it covers, and a message that
-//! joins a task at one, stop there.
+//! own owes a wake as any send does, and so does a message that joins a task ([`joined`]): its
+//! wake is decided as it is admitted, kept by the task it joined beside every other, named by the
+//! message, and owed at the seat it was sent to, the task's or, for a holder's message, its
+//! sender's, under the card there. A wake owed by a send to a selection and by a send of several
+//! copies are not built: where a card by prefix says arrivals wake it, a quiet send to a selection
+//! holding a key it covers stops there.
 
 use alloc::vec::Vec;
 
-use crate::admit::send::opens::TASK;
+use crate::admit::send::opens::{MESSAGE, TASK};
 use crate::parties::acting;
 use crate::rules::wakes;
 use crate::saying::send::{Addressed, Send};
@@ -41,9 +43,6 @@ const SELECTION: &str = "a wake owed at an address of a selection (§4.7; §8.4,
 
 /// The stop of a wake owed by a send of several copies.
 const COPIES: &str = "a wake owed by a send of several copies (§4.7; §8.4, rule 7)";
-
-/// The stop of a wake owed by a message that joins a task, which opens none to owe it on.
-const JOINED: &str = "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)";
 
 /// The stop of a wake owed at an address that the registrations of several principals serve, a
 /// card among theirs saying it may be woken.
@@ -87,7 +86,7 @@ pub fn reads(
         (Addressed::Seat(_) | Addressed::Selection(_), _) => return,
     };
     let gated = crate::rules::gate::waits(rules).is_ok_and(|waits| waits.is_some());
-    if send.copies != 1 || send.about.is_some() || gated {
+    if send.copies != 1 || gated {
         return;
     }
     let cards = known(to, round);
@@ -148,21 +147,6 @@ fn receiver(cards: &[Option<Card>]) -> Result<Option<Card>, Stop> {
 /// pool's.
 fn forbidden(cards: &[Option<Card>]) -> bool {
     !receiver(cards).is_ok_and(|card| card.is_some_and(|card| wakeable(&card)))
-}
-
-/// Holds that a message about a fact that joins its task at `to` owes no wake: it asks for none,
-/// and no card at `to` says arrivals wake what runs there. A wake it owes is owed on no task, and
-/// is not built.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the holders of `to` or a card is not known; [`Stop::NotBuilt`] for a wake
-/// it owes.
-pub fn joins(send: &Send, to: &Seat, round: &mut Round<'_>) -> Result<(), Stop> {
-    if send.wake || arrives(&cards(to, round)?) {
-        return Err(Stop::NotBuilt(NotBuilt(JOINED)));
-    }
-    Ok(())
 }
 
 /// Returns whether a card among `cards` says arrivals wake what runs at its door.
@@ -240,6 +224,51 @@ pub fn decided(
     kept(&mut verdict, &opened, Arrival { of: opened.clone(), wake });
     verdict.measures.extend(appended);
     Ok(verdict)
+}
+
+/// Returns `verdict`, a message's that joined the task `about`, with the wake `owing` decided at
+/// `now` as a send's is, where it was admitted (§4.3; §8.4, rule 7): kept by the task beside every
+/// other, named by the message, said on its receipt, and, where it is granted, appended to the
+/// guard on wakes and owed, its first call at once where a door serves its address, else none.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the id of its message, the doors at its address or a sum the guard reads
+/// is not known; as [`decide`].
+pub fn joined(
+    mut verdict: Verdict,
+    owing: Owing,
+    about: &Id,
+    (rules, principal): (&[Clause], &Principal),
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let (to, card) = match owing {
+        Owing::Wake(to, card) if verdict.act.is_ok() => (to, card),
+        Owing::Wake(_, _) | Owing::Nothing => return Ok(verdict),
+    };
+    let first = served(&to, round)?.then_some(now);
+    let (wake, appended) = decide(card.as_ref(), (&to, first), (rules, principal), now, round)?;
+    let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
+    kept(&mut verdict, about, Arrival { of: message, wake });
+    verdict.measures.extend(appended);
+    Ok(verdict)
+}
+
+/// Returns whether a door that a registration over `to` opened serves it, as a send's tasks are
+/// served (`doors::served`).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the holders of `to` or a door is not known.
+fn served(to: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
+    let holders = round.need::<kind::Holders>(to.clone())?;
+    for registration in holders.iter().filter_map(super::registration) {
+        if round.need::<kind::Door>(registration.clone())?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Puts `arrival` on the task `id` among the facts of `verdict`, after every other it keeps, and

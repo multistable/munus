@@ -28,6 +28,8 @@ use crate::saying::world::World;
 use crate::send::wakes::{asking, first_wake, registration, woken};
 use crate::talk::seat;
 
+mod joined;
+
 /// The world of `woken` where bo's registration has a door that waits 30 seconds, in which ana
 /// asked bo for a wake at 0, under a fold of `fold` seconds.
 fn called(fold: u64) -> World {

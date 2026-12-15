@@ -112,7 +112,7 @@ fn refers(own: &Entry, round: &mut Round<'_>) -> Result<Option<Id>, Stop> {
         Act::Send => match own.effects.as_slice() {
             [_message, task] => Ok(Some(task.fact.clone())),
             [] => Err(Stop::Fault(NAMELESS)),
-            [task] => joined(own, &task.fact, round).map(Some),
+            [task] => joined(own, &task.fact, round).map(|(message, _)| Some(message)),
             [_, _, _, ..] => Err(Stop::NotBuilt(NotBuilt(
                 "a refusal of another act under the id of a send that opened several tasks",
             ))),
@@ -143,16 +143,17 @@ fn refers(own: &Entry, round: &mut Round<'_>) -> Result<Option<Id>, Stop> {
     }
 }
 
-/// Returns the message that the send recorded as `own` joined the task `task` with (§4.3). Its entry
-/// names the task alone, as §1.1's table has it, so the message is found among those the task lists:
-/// the one whose source is that act, its id and its author (§9, clause 3). Every message of the task
-/// is asked in one round, however many joined it.
+/// Returns the message that the send recorded as `own` joined the task `task` with (§4.3), and what
+/// was decided of the wake it owed, where it owed one (§8.4, rule 7). Its entry names the task
+/// alone, as §1.1's table has it, so the message is found among those the task lists: the one whose
+/// source is that act, its id and its author (§9, clause 3). Every message of the task is asked in
+/// one round, however many joined it.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the task or a message of it is not known; [`Stop::Fault`] where the plane
 /// has no such task, or no message of it came of the act.
-fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<Id, Stop> {
+fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<(Id, Option<Decision>), Stop> {
     let Some(found) = round.need::<kind::Task>(task.clone())? else {
         return Err(Stop::Fault(Fault(
             "a send recorded as joining a task the plane does not have",
@@ -166,7 +167,7 @@ fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<Id, Stop> {
         let message = round.need::<kind::Message>(id.clone())?;
         let source = message.as_ref().map(|message| &message.envelope.source);
         if source.is_some_and(|source| source.act == own.id && source.author == own.author) {
-            return Ok(id.clone());
+            return Ok((id.clone(), woken(found, id)));
         }
     }
     Err(Stop::Fault(Fault(
@@ -191,10 +192,11 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
             let made_facts = match own.effects.as_slice() {
                 [] => return Err(Stop::Fault(NAMELESS)),
                 [task] => {
+                    let (message, wake) = joined(own, &task.fact, round)?;
                     return Ok(Some(Receipt {
-                        refers: Referred::Message(joined(own, &task.fact, round)?),
+                        refers: Referred::Message(message),
                         outcome: None,
-                        wake: None,
+                        wake,
                     }));
                 }
                 [_message, made_facts @ ..] => made_facts,

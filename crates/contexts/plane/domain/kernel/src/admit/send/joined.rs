@@ -136,7 +136,7 @@ pub fn checks(
         return Ok(Decided::Opens(on.fallen));
     };
     single(send)?;
-    wake::joins(send, to, round)?;
+    let owing = wake::owing(send, round)?;
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     let counting = Sent {
         principal,
@@ -170,6 +170,7 @@ pub fn checks(
     if verdict.act.is_ok() {
         verdict.measures = counted;
     }
+    let verdict = wake::joined(verdict, owing, about, (rules, principal), now, round)?;
     Ok(Decided::Verdict(Box::new(fallen.carried(verdict))))
 }
 
