@@ -26,6 +26,9 @@ use std::pin::Pin;
 
 pub use development::Development;
 
+/// The header a call carries its credential in.
+const AUTHORIZATION: &str = "authorization";
+
 /// The header a call states its principal in.
 pub const PRINCIPAL: &str = "munus-principal";
 
@@ -59,6 +62,25 @@ impl Presented {
             authorization,
             stated,
         }
+    }
+
+    /// Returns what a call presents, read from its headers: `values` gives every value of the header
+    /// of a name, as they came. So every edge presents a call alike, whatever it adapts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_identity::Presented;
+    ///
+    /// let presented = Presented::of(|name| match name {
+    ///     "munus-principal" => vec![b"ana".to_vec()],
+    ///     _ => Vec::new(),
+    /// });
+    /// assert_eq!(presented.stated(), Ok("ana"));
+    /// assert!(presented.bearer().is_none());
+    /// ```
+    pub fn of(values: impl Fn(&str) -> Vec<Vec<u8>>) -> Self {
+        Self::new(values(AUTHORIZATION), values(PRINCIPAL))
     }
 
     /// Returns the token the call carries as `Bearer <token>`, its one `authorization` header,
