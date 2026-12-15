@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task as A2A writes one (A2A 1.0, §4.1.1): what the machine shows the caller of the task, then
-//! of each message of it that the answer carries, one read each. The first read fixes which
-//! messages there are, and a message never changes once it is said, so what is read later says what
-//! it said then; where one is no longer shown, the caller may no longer look, and is answered as a
-//! read made now would be.
+//! A task as A2A writes one (A2A 1.0, §4.1.1): what the machine shows the caller of the task with
+//! the messages the answer carries, in one read at one head (`Speak::told`): the one that opened
+//! it, its answer, and the newest of those that joined it, one more than the history asks for, so
+//! that the answer never takes a place of it. The status of a task that waits on its sender, or was
+//! refused, says the holder's last word, which is nearly always among them; one older is read
+//! alone, as is any message the machine left out. A message never changes once it is said, so what
+//! is read later says what it said then; where one is no longer shown, the caller may no longer
+//! look, and is answered as a read made now would be.
 
 use std::collections::BTreeMap;
 
@@ -189,17 +192,26 @@ impl<M: Speak> Serving<M> {
         named: &Map<String, Value>,
     ) -> Result<Value, Refused> {
         let asked = Asked::read(named)?;
-        let Some(Seen::Task(task)) = self.shown(caller, Thing::Task(asked.id.clone())).await?
-        else {
-            return Err(Refused::TaskNotFound);
+        let read = Read::new(
+            MadeAs::Seat(caller.seat.clone()),
+            Thing::Task(asked.id.clone()),
+        );
+        let newest = asked.history.saturating_add(1);
+        let whole = match self.machine.told(&caller.principal, &read, newest).await {
+            Ok(Some(whole)) => whole,
+            Ok(None) => return Err(Refused::TaskNotFound),
+            Err(failed) => return Err(self.failed(&failed)),
         };
+        let task = whole.task;
         if task.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
             return Err(Refused::TaskNotFound);
         }
         let fault = || Refused::Munus(Reason::InternalError, None);
         let (state, says) = standing(&task).ok_or_else(fault)?;
         let opening = task.message.clone().ok_or_else(fault)?;
-        let mut told = Told::new();
+        let mut told: Told = (whole.messages.into_iter())
+            .filter_map(|said| Some((said.id.clone()?, said)))
+            .collect();
         let context =
             (self.told(caller, &mut told, &opening).await?.thread.clone()).ok_or_else(fault)?;
         let writing = Writing {
