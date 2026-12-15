@@ -20,7 +20,7 @@ use kernel::shape::seats::{
 };
 use kernel::shape::task::{
     self, Acted, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted, Handing,
-    History, Milestones, Owed, Pause, Reason, Reply, Stamp, Taken, Task, Waiting, Wake, Working,
+    History, Milestones, Owed, Reason, Stamp, Taken, Task, Waiting, Wake, Working,
 };
 use store::Keys;
 
@@ -242,14 +242,7 @@ fn history() -> Box<History> {
             revision: Revision(12),
             time: Time(12),
         }],
-        pause: Pause {
-            length: Time(13),
-            taken: Time(14),
-            reply: Some(Reply {
-                since: Time(15),
-                by: Time(16),
-            }),
-        },
+        pause: super::fourth::pause(),
         set: Some(id("s1")),
         hands: Handing {
             counts: vec![(principal("bo"), 2)],

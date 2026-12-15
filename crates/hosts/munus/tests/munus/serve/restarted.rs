@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act made through the client lands on the built program, and is still there after the
-//! program is killed and started again on the same directory.
+//! program is killed and started again on the same directory; and a directory an earlier release
+//! served is served on by this one, an agent's turn open in it (`older`).
+
+mod older;
 
 use wire::{AgentSeat, Pull, Signal, Text};
 

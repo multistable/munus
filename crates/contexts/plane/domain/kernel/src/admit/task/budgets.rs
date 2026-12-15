@@ -115,8 +115,9 @@ pub fn ending(
     Ok(step)
 }
 
-/// Returns each task whose budget among `overruns` records an overrun, as it stands, once each:
-/// the overrun's entry names it, so the verdict carries it (§1.1).
+/// Returns each task whose budget among `overruns` records an overrun, once each: the overrun's
+/// entry names it, so the verdict carries it (§1.1). Each is as the store holds it, and not as the
+/// same step moved it before, where it did: an end of the task, or its question gone unanswered.
 ///
 /// # Errors
 ///
