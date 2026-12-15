@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "kit"]
+text = "The kernel records a question whose time to reply runs out with no reply (§5; §8.2, step 3): at the courier's pass, or first on the way of the next admitted act on its task, the plane's `unanswered`, due at the time to reply by; the custodian's seat is told, and the task's clock runs again from that time, so its deadline moves on by the time it stood. Every question a step names comes before any deadline, in the order the questions were asked. Until now such a task could be acted on no more. No message over the wire asks a question yet. A store this version writes keeps when a task's open question was asked and how many went unanswered: a store written by 0.1.0-alpha.4 or before is read, and an earlier release does not read a store written now. 14 vectors more pass against the kernel, and 3 through the machine."
