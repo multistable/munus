@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act records where two things fall due together on its way (§8.1, step 4; §8.2): the
-//! end of a hold that gives back the task the act names, then that task's end at its deadline; and
-//! a task's expiry that passes the budget of the task above it.
+//! end of a hold that gives back the task the act names, then that task's end at its deadline, or
+//! the question on it that nobody replied to; and a task's expiry that passes the budget of the task
+//! above it.
 
 use munus_kernel::acts::{Stated, Taking, Witnessed};
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said as Turned;
+use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
@@ -17,7 +19,9 @@ use munus_kernel::shape::parties::Principal;
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
 use munus_kernel::shape::task::{Changed, Task};
 
+use super::react::leased;
 use crate::saying::acts::{AGENTS, bare, one, send};
+use crate::saying::joined::about;
 use crate::saying::world::World;
 use crate::talk::{name, seat};
 
@@ -264,6 +268,58 @@ fn a_refused_act_on_a_task_whose_hold_ends_on_its_way_records_the_return_and_not
             "{stated:?}"
         );
     }
+}
+
+/// An act on a task whose holder's hold ends on its way, refused, records that end, which gives the
+/// task back, and leaves the question on it open, with nothing recorded of its time to reply.
+///
+/// Scenario: under a lease of 30 that work breaks, ana and bo registered at 0, and ana sent bo
+/// `task-1` with a deadline of 100; bo takes it, and at 10 asks ana about it, to be replied to by
+/// 20, which is the last work under its hold. At 50 bo reports on it (§3.3, rule 5; §5; §8.1, step
+/// 4, and "What a refused act commits").
+///
+/// Expected behavior:
+/// - the report is refused `not_holder`, and the plane records one entry, the end of bo's hold;
+/// - the task waits at its seat, its question open as bo left it and its deadline 100.
+#[test]
+fn a_refused_act_on_a_task_whose_hold_ends_on_its_way_leaves_its_question_open() {
+    let mut world = leased(30, None, &["ana", "bo"]);
+    let (ana, bo) = (seat("agent", "ana"), seat("agent", "bo"));
+    let sent = Send {
+        deadline: Some(Time(100)),
+        ..send(&bo, Vec::new())
+    };
+    world.must("ana", Some(ana.clone()), Stated::Send(sent));
+    world.must("bo", Some(bo.clone()), Stated::Take(Taking::Task(one())));
+    world.now = Time(10);
+    let question = Send {
+        reply_by: Some(Time(20)),
+        ..about(&ana, "task-1")
+    };
+    world.must("bo", Some(bo.clone()), Stated::Send(question));
+    let pause = |world: &World| task::history(world.task(&one()).expect("task-1")).pause;
+    let (before, asked) = (world.state.entries.len(), pause(&world));
+    world.now = Time(50);
+
+    let came = world.act(
+        "bo",
+        Some(bo),
+        Stated::Report(Report {
+            task: one(),
+            completion: false,
+        }),
+    );
+
+    assert!(matches!(&came, Ok(Err(refusal)) if refusal.code == name("not_holder")));
+    let recorded: Vec<Act> = (world.state.entries[before..].iter())
+        .map(|entry| entry.act)
+        .collect();
+    assert_eq!(recorded, [Act::Reaction(Reaction::End)]);
+    let standing = world.task(&one()).expect("task-1");
+    assert!(matches!(standing, Task::Waiting(_)));
+    assert!(asked.reply.is_some());
+    assert_eq!(pause(&world), asked);
+    assert_eq!(task::deadline(task::envelope(standing)), Some(Time(100)));
 }
 
 /// An expiry that passes the budget above its task carries that task among what fell due, in the

@@ -66,6 +66,22 @@ fn ask(world: &mut World, who: &str, task: &Id, (at, reply_by): (u64, u64)) {
     by(world, who, Stated::Send(question)).unwrap().unwrap();
 }
 
+/// A space where cy sent `review/space` two copies under a line at 0, their set's deadline 1,000,
+/// and bo took `task-1` and asked cy about it at 10, to be replied to by 500.
+fn questioned() -> World {
+    let mut world = under(ClosingRule::One, Rest::Cancel);
+    take(&mut world, "bo", &one());
+    world.now = Time(10);
+    let question = Send {
+        reply_by: Some(Time(500)),
+        ..about(&seat("agent", "cy"), "task-1")
+    };
+    by(&mut world, "bo", Stated::Send(question))
+        .unwrap()
+        .unwrap();
+    world
+}
+
 /// The clocks of questions run again before any deadline is read, in the order the questions were
 /// asked, whatever their tasks and their times to reply; and a pass after it records nothing more.
 ///
@@ -199,16 +215,7 @@ fn a_task_its_holder_s_end_returned_waits_at_its_seat_with_its_clock_running_aga
 /// - the set stands open with its deadline at 1,000.
 #[test]
 fn a_copy_s_question_gone_unanswered_runs_its_clock_again_and_leaves_its_set_alone() {
-    let mut world = under(ClosingRule::One, Rest::Cancel);
-    take(&mut world, "bo", &one());
-    world.now = Time(10);
-    let question = Send {
-        reply_by: Some(Time(500)),
-        ..about(&seat("agent", "cy"), "task-1")
-    };
-    by(&mut world, "bo", Stated::Send(question))
-        .unwrap()
-        .unwrap();
+    let mut world = questioned();
     let before = world.state.entries.len();
     world.now = Time(600);
 
@@ -223,4 +230,41 @@ fn a_copy_s_question_gone_unanswered_runs_its_clock_again_and_leaves_its_set_alo
         panic!("the set has closed");
     };
     assert_eq!(open.deadline, Time(1_000));
+}
+
+/// A pass late for a copy's question and for its set's deadline runs the copy's clock again, and
+/// holds the set, whose close it has not built, with every copy under it open.
+///
+/// Scenario: cy sent `review/space` two copies under a line at 0, their set's deadline 1,000; bo
+/// takes `task-1`, and at 10 asks cy, to be replied to by 500. The courier passes at 1,100 (§4.7;
+/// §8.2, steps 3, 5 and 6).
+///
+/// Expected behavior:
+/// - the pass records the question unanswered, due at 500, and nothing else;
+/// - it holds the set and the copy nobody asked on, and not the one whose clock it ran again;
+/// - the set and both copies stand open.
+#[test]
+fn a_pass_late_for_a_copy_s_question_and_its_set_runs_the_clock_again_and_holds_the_set() {
+    let mut world = questioned();
+    let before = world.state.entries.len();
+    world.now = Time(1_100);
+
+    let reacted = world.react().expect("a pass built");
+
+    assert_eq!(
+        plane(&world, before),
+        [word("unanswered", &one(), 500, 1_100)]
+    );
+    let mut held: Vec<&str> = (reacted.held.iter())
+        .map(|held| held.fact.0.as_str())
+        .collect();
+    held.sort_unstable();
+    assert_eq!(held, ["set-1", "task-2"]);
+    assert!(matches!(
+        set(&world, &Id("set-1".to_owned())),
+        Some(Set::Open(_))
+    ));
+    for copy in [one(), id(2)] {
+        assert!(task::open(world.task(&copy).expect("the copy")));
+    }
 }
