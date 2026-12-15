@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{CardSeen, Natural, Purpose, Text, Waking, expect};
+use crate::{Card, Natural, Purpose, Text, Waking, expect};
 
 /// What munus kept of a door: the door as it stands, its wait and its hands at once as the plane
 /// settled them, and how many tasks waiting under its registration it made due to be handed
@@ -83,12 +83,13 @@ impl DoorKept {
 /// # Examples
 ///
 /// ```
-/// use munus_wire::{CardKept, CardSeen, Text};
+/// use munus_wire::{Card, CardKept, Text};
 ///
 /// let line = r#"{"registration":"r1","name":"Sums","wakeable":true}"#;
 /// let kept: CardKept = serde_json::from_str(line)?;
-/// assert!(kept.card.waking.wakeable);
-/// assert_eq!(serde_json::to_string(&CardKept::standing(Text::new("r1")?, kept.card))?, line);
+/// assert!(kept.waking.wakeable);
+/// let card: Card = serde_json::from_str(line)?;
+/// assert_eq!(serde_json::to_string(&CardKept::from(card))?, line);
 /// assert_eq!(serde_json::to_string(&CardKept::new(Text::new("r1")?))?, r#"{"registration":"r1"}"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -97,9 +98,24 @@ impl DoorKept {
 pub struct CardKept {
     /// The registration whose card it is.
     pub registration: Text,
-    /// The card as it stands, each thing it says a field of it.
+    /// What its address is for, each thing it says a field of the card.
     #[serde(flatten)]
-    pub card: CardSeen,
+    pub purpose: Purpose,
+    // jscpd:ignore-start: a card kept says how its runtime is reached in the fields a card says it in, read the same way
+    /// The seconds its door waits for a reply, where the card states them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Natural")]
+    pub wait: Option<Natural>,
+    /// Whether a hand repeated is safe (§8.4, rule 9).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeat_safe: bool,
+    /// Whether its runtimes share state.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared_state: bool,
+    /// What it declares of waking what runs at its door, each declaration a field of the card.
+    #[serde(flatten)]
+    pub waking: Waking,
+    // jscpd:ignore-end
 }
 
 /// How a kept card's fields are read.
@@ -108,9 +124,23 @@ pub struct CardKept {
 struct CardKeptFields {
     /// The registration.
     registration: Text,
-    /// The card as it stands.
+    /// What its address is for.
     #[serde(flatten)]
-    card: CardSeen,
+    purpose: Purpose,
+    // jscpd:ignore-start: as above
+    /// The wait.
+    #[serde(default, deserialize_with = "expect::present")]
+    wait: Option<Natural>,
+    /// Whether a hand repeated is safe.
+    #[serde(default)]
+    repeat_safe: bool,
+    /// Whether its runtimes share state.
+    #[serde(default)]
+    shared_state: bool,
+    /// What it declares of waking.
+    #[serde(flatten)]
+    waking: Waking,
+    // jscpd:ignore-end
 }
 
 expect::own_object!(CardKept, fields CardKeptFields, "what a card kept, which is a JSON object");
@@ -119,7 +149,8 @@ impl CardKept {
     /// Returns what munus kept of the card of `registration`, where the card says nothing.
     #[must_use]
     pub const fn new(registration: Text) -> Self {
-        let card = CardSeen {
+        Self {
+            registration,
             purpose: Purpose::unsaid(),
             wait: None,
             repeat_safe: false,
@@ -128,13 +159,20 @@ impl CardKept {
                 wakeable: false,
                 arrivals_wake: false,
             },
-        };
-        Self::standing(registration, card)
+        }
     }
+}
 
-    /// Returns what munus kept of the card of `registration`, which now says `card`.
-    #[must_use]
-    pub const fn standing(registration: Text, card: CardSeen) -> Self {
-        Self { registration, card }
+impl From<Card> for CardKept {
+    /// Returns what munus kept of `card`: all of it, as it now stands.
+    fn from(card: Card) -> Self {
+        Self {
+            registration: card.registration,
+            purpose: card.purpose,
+            wait: card.wait,
+            repeat_safe: card.repeat_safe,
+            shared_state: card.shared_state,
+            waking: card.waking,
+        }
     }
 }

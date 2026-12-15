@@ -201,7 +201,7 @@ fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
     card.repeat_safe = true;
 
     let ana = answered(world.machine.heard(&text("ana"), &Signal::Door(door))).unwrap();
-    let stands = wire::CardSeen::from(card.clone());
+    let stands = wire::CardKept::from(card.clone());
     let kept = answered(world.machine.heard(&text("runtime"), &Signal::Card(card))).unwrap();
 
     let Heard::Refused { refusal, .. } = ana else {
@@ -211,13 +211,7 @@ fn a_door_is_opened_by_its_registrant_alone_and_a_card_is_kept() {
         refusal.reason(),
         &wire::Open::Known(wire::Reason::NotHolder)
     );
-    assert_eq!(
-        kept,
-        Heard::Kept(Signalled::Card(wire::CardKept::standing(
-            text(&registration.0),
-            stands
-        )))
-    );
+    assert_eq!(kept, Heard::Kept(Signalled::Card(stands)));
 }
 
 /// A door at a URL no bell can reach is refused as it opens, and one that can be reached is kept

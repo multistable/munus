@@ -9,9 +9,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use client::Retry;
 use munus_cli::{Call, Plane, Unanswered};
 use wire::{
-    Act, CardKept, CardSeen, CursorKept, FactKind, HeadSeen, MessageSeen, Natural, Position,
-    PullKept, Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing,
-    Waited,
+    Act, CardKept, CursorKept, FactKind, HeadSeen, MessageSeen, Natural, Position, PullKept, Read,
+    Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Waited,
 };
 
 /// What a test world's plane answers a read of a hold: a live registration of `review/cases` and
@@ -216,10 +215,7 @@ impl Plane for Shared {
                         })
                         .collect(),
                 )),
-                Signal::Card(card) => Signalled::Card(CardKept::standing(
-                    card.registration.clone(),
-                    CardSeen::from(card.clone()),
-                )),
+                Signal::Card(card) => Signalled::Card(CardKept::from(card.clone())),
                 Signal::Cursor(_) | Signal::Unknown(..) | _ => {
                     Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
                 }

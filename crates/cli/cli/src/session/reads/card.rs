@@ -131,12 +131,7 @@ fn card(world: &World, named: &str, hold: &str) -> Result<Card, Stopped> {
     // refuses one, as the server does, where the last would take back what the first said.
     let seen: CardSeen = serde_json::from_str(&text)
         .map_err(|said| refused(format!("a card as the wire spells it: {said}")))?;
-    let mut card = Card::new(Text::new(hold)?, seen.wait);
-    card.repeat_safe = seen.repeat_safe;
-    card.shared_state = seen.shared_state;
-    card.waking = seen.waking;
-    card.purpose = seen.purpose;
-    Ok(card)
+    Ok(seen.card(Text::new(hold)?))
 }
 
 /// Returns the first field of `given`, a card, or of a skill of it, that neither has: what it is a

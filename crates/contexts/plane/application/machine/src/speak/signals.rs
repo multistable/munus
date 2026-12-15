@@ -279,10 +279,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         match &heard.kept {
             Ok(Some(Kept::Card {
                 registration, card, ..
-            })) => Ok(Heard::Kept(Signalled::Card(CardKept::standing(
-                text(&registration.0)?,
-                cards::seen(*card, says)?,
-            )))),
+            })) => {
+                let stands = cards::seen(*card, says)?.card(text(&registration.0)?);
+                Ok(Heard::Kept(Signalled::Card(CardKept::from(stands))))
+            }
             Ok(_) | Err(_) => Ok(answered("card", &heard)?),
         }
     }
