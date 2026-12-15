@@ -119,7 +119,7 @@ pub fn unanswered<'t>(
 /// closed at its deadline (§4.5). While a question stops the task's clock its deadline does not run
 /// (§4.3). A copy under a line names its set, whose deadline is the copy's and does not stop for a
 /// question: where it has come, the set closes `expired` first, and the copy as its close leaves it
-/// (`set::lapsed`, §4.7).
+/// (`set::lapsed`, §4.7). The other copies' questions are not recorded first: the gap `set` names.
 ///
 /// # Errors
 ///

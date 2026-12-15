@@ -8,6 +8,13 @@
 //! sender is told one ending, the set's. A set whose deadline has come on an act's way closes
 //! `expired` first, since a copy names its set (§8.1, step 4). What follows for an act gated after
 //! the close is its default's, which is not built: a close on which anything waits stops.
+//!
+//! A gap the reference model does not have (§8.2, step 3): an act on one copy under a line records
+//! first that copy's question gone unanswered alone (`fallen::expire`), and an act on its set none
+//! of its copies'. Where the set stays open, the courier's pass or an act on another copy records
+//! that one's late; where the set closes on the act's way, at its deadline or by its cancel, the
+//! close ends the other copies with their questions unrecorded, and a task that has ended has no
+//! clock, so those are lost. No set can be made over the wire, so nobody meets it yet.
 
 use alloc::vec;
 use alloc::vec::Vec;
