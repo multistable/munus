@@ -127,7 +127,6 @@ pub const GENERATORS: &[Generator] = &[
             "NOTICE",
             "crates/",
             copies::SOURCE,
-            "README.md",
             "models/reference/README.md",
             "site/docusaurus.config.js",
         ],

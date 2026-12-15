@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The plane's first crate of `api`: a driving adapter, which imports the
-# machine and the wire of the workspace.
+# machine, the wire and the listener of the workspace.
 [package]
 name = "munus-api-http"
 description = "The HTTP API of munus: the routes of its version 1 over a machine, who calls, the problem form and the bounds; a driving adapter that decides nothing."
@@ -19,18 +19,15 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 [lints]
 workspace = true
 
-# A connection is served by hyper's HTTP/1.1 server over a tokio stream
-# (`hyper-util`'s `tokio` gives the stream and the timer to hyper), each on a
-# task of its own: tokio's `rt` for the tasks, `net` for the listener, `sync`
-# for the bound on connections, `time` for the bound on a body's time. The
-# host gives the runtime. serde_json reads a call's body into the wire's shape
-# and writes the machine's answer. Hyper's `client` is on too, though the
-# server uses none of it, so that the program, which serves through this
-# crate, ships hyper as its tests build it: they call it through the client.
+# A call is accepted, held to its bounds and its body read by `listen`, and
+# answered here, in hyper's types: tokio's `net` for the listener the host
+# gives, `sync` for the waits' share of the connections, `time` for the bounds
+# on a pass of the clock and on readiness. serde_json reads a call's body into
+# the wire's shape and writes the machine's answer.
 [dependencies]
-hyper = { version = "1.12.0", default-features = false, features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+hyper = { version = "1.12.0", default-features = false }
+listen.workspace = true
 machine.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
-tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }
+tokio = { version = "1.54.1", default-features = false, features = ["net", "sync", "time"] }
 wire.workspace = true

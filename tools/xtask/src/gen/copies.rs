@@ -22,11 +22,7 @@ pub const LICENCE_FILES: [&str; 2] = ["LICENSE", "NOTICE"];
 pub const SOURCE: &str = "docs/spec/index.md";
 
 /// Each place that presents the specification and holds a copy of its notice.
-pub const NOTICE_COPIES: [&str; 3] = [
-    "README.md",
-    "models/reference/README.md",
-    "site/docusaurus.config.js",
-];
+pub const NOTICE_COPIES: [&str; 2] = ["models/reference/README.md", "site/docusaurus.config.js"];
 
 /// The markers of the notice in its source.
 const SOURCE_MARKERS: (&str, &str) = ("<!-- begin notice -->", "<!-- end notice -->");

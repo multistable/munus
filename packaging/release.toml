@@ -21,7 +21,7 @@ pypi-client-project = "munus-client"
 # nothing and states its own `0.0.N`, one N for every internal crate, raised by
 # one at every release whether it changed or not.
 stable-crates = ["munus", "munus-client", "munus-wire"]
-internal-crates = ["munus-anchor-file", "munus-api-http", "munus-anchor-object", "munus-cli", "munus-door", "munus-door-http", "munus-egress", "munus-identity", "munus-identity-oidc", "munus-kernel", "munus-kit", "munus-machine", "munus-postgres-address", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite"]
+internal-crates = ["munus-anchor-file", "munus-api-http", "munus-anchor-object", "munus-cli", "munus-door", "munus-door-http", "munus-egress", "munus-identity", "munus-identity-oidc", "munus-kernel", "munus-kit", "munus-listen", "munus-machine", "munus-postgres-address", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite"]
 
 # The scope on npm. The package that chooses a platform is `<scope>/munus`;
 # each platform's package is `<scope>/<npm>`.
