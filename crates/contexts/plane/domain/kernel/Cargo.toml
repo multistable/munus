@@ -5,7 +5,7 @@
 name = "munus-kernel"
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.3"
+version = "0.0.4"
 description = "The kernel: the specification's nouns, and how the kernel is asked and what it asks back."
 edition.workspace = true
 rust-version.workspace = true
