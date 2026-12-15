@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A directory that an earlier release's own program wrote, served on by this build: the agents
+//! that were at work as it was upgraded go on with the turn they had open.
+//!
+//! `older/` keeps, for each release whose spelling this build reads and no longer writes, the
+//! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token. It was
+//! written over HTTP by `munus serve --data <dir> --clock held`, its clock moved to 4,102,444,800,
+//! the first second of 2100, before the first act, so that a start on a held clock, which is never
+//! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
+//! stopped by `SIGTERM`.
+
+use wire::{AgentSeat, Cursor, Pull, Signal, Text};
+
+use crate::serve::kept_folder_named;
+use crate::serve::running::{Running, act, dev};
+
+/// What the program of 0.1.0-alpha.4 left: its store and its anchor.
+const ALPHA_4: [(&str, &[u8]); 2] = [
+    ("ledger", include_bytes!("older/0.1.0-alpha.4/ledger")),
+    ("anchor", include_bytes!("older/0.1.0-alpha.4/anchor")),
+];
+
+/// The text `text`.
+fn text(text: &str) -> Text {
+    Text::new(text).unwrap()
+}
+
+/// Bo's seat.
+fn bo() -> AgentSeat {
+    AgentSeat::new(text("agent/bo"))
+}
+
+/// Whether `bytes` hold `wanted`.
+fn holds(bytes: &[u8], wanted: &str) -> bool {
+    bytes
+        .windows(wanted.len())
+        .any(|window| window == wanted.as_bytes())
+}
+
+/// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
+/// agent is shown a task of it again, reports what it showed, does its work, and ends it.
+///
+/// Scenario: the directory that 0.1.0-alpha.4's program left, where the owner had declared `agent`,
+/// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
+/// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
+/// kept in that release's spelling, 4. This build's program starts on the directory with the held
+/// clock. Bo pulls `task-1` into `u1` a second time, reports `task-2` shown, answers `task-1`, releases `task-2`, and attends `u1` (§4.6).
+///
+/// Expected behavior:
+/// - the pull shows `task-1` with ana's message;
+/// - the cursor is kept at 2, past the 1 that the earlier release kept;
+/// - the answer, the release and the attend land.
+#[test]
+fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
+    let folder = kept_folder_named("munus-older");
+    for (file, bytes) in ALPHA_4 {
+        std::fs::write(folder.join("kept").join(file), bytes).unwrap();
+    }
+    let running = Running::start_in(
+        &folder,
+        &["--port", "0", "--clock", "held", "--data", "kept"],
+    );
+    let agent = running.client("bo");
+
+    let pull = Signal::Pull(Pull::new(bo(), text("u1"), vec![text("task-1")]));
+    let pulled = serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap();
+    let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
+    let shown = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
+    let acts = [
+        r#"{"id":"b3","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"green"}"#,
+        r#"{"id":"b4","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
+        r#"{"id":"b5","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"]}"#,
+    ];
+    let landed: Vec<_> = acts
+        .iter()
+        .map(|line| agent.act(&dev(), &act(line)).map(|_| ()))
+        .collect();
+
+    for written in [
+        r#"{"spelling":4,"turn":{"Open""#,
+        r#"{"spelling":4,"cursor":1}"#,
+    ] {
+        assert!(holds(ALPHA_4[0].1, written), "{written}");
+    }
+    let first = &pulled["pull"]["shown"][0];
+    assert_eq!(first["task"], "task-1", "{pulled}");
+    assert_eq!(first["message"]["text"], "status?", "{pulled}");
+    assert_eq!(shown["cursor"]["kept"], "2", "{shown}");
+    assert!(landed.iter().all(Result::is_ok), "{landed:?}");
+}
