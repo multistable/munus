@@ -51,13 +51,14 @@ fn a_session_says_the_card_its_file_holds() -> Result<(), Failed> {
 ///
 /// Scenario: `munus card` run on a file that is not there; one that is no JSON; one that holds a
 /// list; a card that misspells `summary`; one whose skill has a field no skill has; one that names a
-/// registration; one whose name is `null`; one whose skill does not say what it is; and one of more
-/// bytes than a call's body.
+/// registration; one whose name is `null`; one whose skill does not say what it is; one that says
+/// `wakeable` twice, `true` then `false`, which read as the last would take its wake back; one whose
+/// skill gives its `id` twice; and one of more bytes than a call's body.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_value`, naming `<file>` and the file as the line gave it;
-/// - what was expected names the field misspelt, the skill's, `registration`, and the wire's own
-///   words for the two the wire refuses;
+/// - what was expected names the field misspelt, the skill's, `registration`, the key given twice,
+///   and the wire's own words for the two the wire refuses;
 /// - the plane is sent nothing.
 #[test]
 fn a_file_that_holds_no_card_is_refused_saying_what_is_wrong() -> Result<(), Failed> {
@@ -75,6 +76,14 @@ fn a_file_that_holds_no_card_is_refused_saying_what_is_wrong() -> Result<(), Fai
         (r#"{"registration":"hold-9"}"#, "no `registration`"),
         (r#"{"name":null}"#, "expected a text, not `null`"),
         (r#"{"skills":[{"id":"sums"}]}"#, "missing field `summary`"),
+        (
+            r#"{"wakeable":true,"name":"Sums","wakeable":false}"#,
+            "duplicate field `wakeable`",
+        ),
+        (
+            r#"{"skills":[{"id":"sums","summary":"Adds.","id":"adds"}]}"#,
+            "duplicate field `id`",
+        ),
         (&long, "at most 1048576 bytes"),
     ];
 

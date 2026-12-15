@@ -5,12 +5,13 @@
 //! the file is all that is said, and the same line run again says the same.
 //!
 //! A field that no card has is refused and named, where the wire's reader would leave it out: a
-//! card that misspells what it says would otherwise be kept without it, and nothing would tell.
+//! card that misspells what it says would otherwise be kept without it, and nothing would tell. A
+//! key given twice in one object is refused and named, as the wire's reader refuses it.
 
 use std::path::Path as FilePath;
 
 use serde_json::{Map, Value, json};
-use wire::{Card, Effect, Leaf, Reason, Refusal, Signal, Text};
+use wire::{Card, CardSeen, Effect, Leaf, Reason, Refusal, Signal, Text};
 
 use super::super::act::{Through, through};
 use super::{READS, answered, arg, declared, valued};
@@ -90,8 +91,8 @@ fn said(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `invalid_value`, naming the file and what was expected of it: one this
-/// user can read, of no more than a call's body; a card as JSON, which names no `registration` and
-/// no field that a card, or a skill of it, does not have.
+/// user can read, of no more than a call's body; a card as JSON, which names no `registration`, no
+/// field that a card, or a skill of it, does not have, and no key twice in one object.
 fn card(world: &World, named: &str, hold: &str) -> Result<Card, Stopped> {
     let refused = |expected: String| -> Stopped {
         let made = || -> Result<Refusal, wire::Error> {
@@ -114,7 +115,7 @@ fn card(world: &World, named: &str, hold: &str) -> Result<Card, Stopped> {
                 wire::BODY_BOUND
             ))
         })?;
-    let mut given: Map<String, Value> = serde_json::from_str(&text)
+    let given: Map<String, Value> = serde_json::from_str(&text)
         .map_err(|said| refused(format!("a file that holds a card as a JSON object: {said}")))?;
     if given.contains_key(REGISTRATION) {
         return Err(refused(format!(
@@ -126,9 +127,16 @@ fn card(world: &World, named: &str, hold: &str) -> Result<Card, Stopped> {
             "{of} whose every field is one of {known}, and `{unknown}` is none"
         )));
     }
-    given.insert(REGISTRATION.to_owned(), Value::from(hold));
-    serde_json::from_value(Value::Object(given))
-        .map_err(|said| refused(format!("a card as the wire spells it: {said}")))
+    // The text, not `given`, whose reading kept the last of a key given twice: the wire's reader
+    // refuses one, as the server does, where the last would take back what the first said.
+    let seen: CardSeen = serde_json::from_str(&text)
+        .map_err(|said| refused(format!("a card as the wire spells it: {said}")))?;
+    let mut card = Card::new(Text::new(hold)?, seen.wait);
+    card.repeat_safe = seen.repeat_safe;
+    card.shared_state = seen.shared_state;
+    card.waking = seen.waking;
+    card.purpose = seen.purpose;
+    Ok(card)
 }
 
 /// Returns the first field of `given`, a card, or of a skill of it, that neither has: what it is a
