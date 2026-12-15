@@ -16,6 +16,7 @@ use munus_kernel::shape::seats::{Match, Seat};
 use munus_kernel::shape::task::Task;
 
 use crate::saying::acts::{AGENTS, bare};
+use crate::saying::joined::about;
 use crate::saying::world::{Came, World};
 use crate::talk::{declaration, name, seat};
 
@@ -159,6 +160,43 @@ fn close(set: &str) -> Words {
 /// bo's attend of `u`.
 fn attend() -> Words {
     (Act::Attend, vec![bare("u")], Vec::new())
+}
+
+/// An attend names no task its agent asked about: to ask is to take the task on, and an attend
+/// completes only tasks not taken on, so a question gone unanswered there waits for the plane's
+/// own step, and is not lost.
+///
+/// Scenario: ana sends `agent/bo` two tasks with the deadline 400; bo takes both, pulls them in `u`
+/// and is shown through; at 150 he asks ana about `task-1`, to be replied to by 160, and at 170 he
+/// attends `u`; then the plane reacts (§4.3; §4.6; §8.1, step 4; §8.2, step 3).
+///
+/// Expected behavior:
+/// - the attend is admitted, completes `task-2` by attention, and records nothing of `task-1`,
+///   which stays open with its question;
+/// - the pass after it records the `unanswered` of `task-1`.
+#[test]
+fn an_attend_names_no_task_asked_about_and_the_plane_s_next_step_records_its_question() {
+    let one = || sent(&["bo"], Some(400), None);
+    let mut world = attending(vec![one(), one()], &["task-1", "task-2"]);
+    let asked = Send {
+        reply_by: Some(Time(160)),
+        ..about(&seat("agent", "ana"), "task-1")
+    };
+    world.must("bo", Some(seat("agent", "bo")), Stated::Send(asked));
+
+    world.now = Time(170);
+    let (came, appended) = attends(&mut world, seat("agent", "bo"));
+    let before = world.state.entries.len();
+    let open = matches!(world.task(&id("task-1")), Some(Task::Working(_)));
+    world.react().expect("a pass built");
+
+    assert!(matches!(came, Ok(Ok(_))), "{came:?}");
+    assert_eq!(appended, [attend(), end("completed", "task-2")]);
+    assert!(open, "{:?}", world.task(&id("task-1")));
+    let passed: Vec<Act> = (world.state.entries[before..].iter())
+        .map(|entry| entry.act)
+        .collect();
+    assert_eq!(passed, [Act::Reaction(Reaction::Unanswered)]);
 }
 
 /// An attend records first what fell due on the tasks it names in §8.2's order, whatever the order
