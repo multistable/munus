@@ -139,8 +139,9 @@ fn carried(of: &str, value: &Value) -> Result<Value, serde_json::Error> {
 ///
 /// Scenario: the 54 examples of `examples.json`, vendored from the specification of 1.0.1 with
 /// their text as written: of cards, tasks, messages, parts, sends, streams, lists and the calls of
-/// JSON-RPC; 15 of them with a mend and why, among them six that lack an id the protobuf or the
-/// crate requires, two of version 0.3, and four that are no JSON as written.
+/// JSON-RPC; 15 of them with a mend and why, some for two reasons: nine lack a field the protobuf
+/// or the crate requires, three are no JSON as written, three cut a file's bytes short with `...`,
+/// and three are of version 0.3's form.
 ///
 /// Expected behavior:
 /// - each example with no mend is written back as the same value of JSON;
