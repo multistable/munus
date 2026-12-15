@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The machine admits an act and makes a read through a store, deciding nothing.
+//! The machine admits an act and makes a read through a store, deciding nothing but `chartered`.
 //!
 //! The kernel decides; the store keeps; the machine asks the one and writes to the other. A
 //! [`Machine`] serves one space, given as a value ([`Setting`]): its owner and the lines of §6.7

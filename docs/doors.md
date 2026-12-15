@@ -75,7 +75,7 @@ A wake is called only at the door of the registration that serves its address wh
 - the serving registration's card says it may not be woken, or it gave none;
 - the registrations of a second principal serve the address too, a pool.
 
-A held wake is called once what held it has passed. In the server, a registration of a role matched by prefix cannot end yet, so a wake held as a pool's under such a role stays held for good, past its fold.
+A held wake is called once what held it has passed, but a wake called before it was held ends with its fold, held or not. In the server, a registration of a role matched by prefix cannot end yet, so under such a role a wake held at its first call stays held past its fold: for good where it is held as a pool's, and, where the serving registration's card says it may not be woken or it gave none, until the registration that serves the address has a card that says it may.
 
 A send owes a wake where it asks for one, or where a card at its address says arrivals wake it. munus does not build a wake owed by a message that joins a task, at an address of a selection, by a send of several copies, or at a pool where a card says it may be woken, and such a send is refused as not built. So:
 
