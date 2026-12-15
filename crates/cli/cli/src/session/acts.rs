@@ -167,10 +167,10 @@ fn tasked(
     }
 }
 
-/// Returns `send`'s declaration.
-fn send_leaf() -> Declared {
+/// Returns `send`'s options, the seat it is to among them.
+fn sending() -> Map<String, Value> {
     let numbers = |what: &str, least: u64| json!({ "description": what, "type": "integer", "minimum": least, "maximum": 9_007_199_254_740_991_u64 });
-    let options = [
+    [
         option("to", "The seat the message is to, as `agent/bo`.", ARGUMENT),
         option("text", "The message's content, as text.", DIRECTORY),
         (
@@ -200,14 +200,20 @@ fn send_leaf() -> Declared {
             "What the act is made as, where not the session's seat: another seat, or `owner`.",
             ARGUMENT,
         ),
-    ];
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// Returns `send`'s declaration.
+fn send_leaf() -> Declared {
     let line = |rest: &str| format!("munus send agent/bo --text status{rest}");
     Declared {
         path: "send",
         summary: "Sends a message to a seat, naming the open turn unless `--turn none`.",
         template: SEND.to_owned(),
         positional: "to",
-        options: options.into_iter().collect(),
+        options: sending(),
         required: &["text"],
         examples: vec![
             line(""),
