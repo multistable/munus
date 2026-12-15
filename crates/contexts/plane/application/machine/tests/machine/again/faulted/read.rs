@@ -186,8 +186,8 @@ fn a_task_a_pull_shows_that_reads_as_nothing_is_a_fault() {
 ///
 /// Expected behavior:
 /// - the pull fails as a fault that names the task;
-/// - it read the store's time three times: the pull's one conversation, the read of the task and
-///   the read of its message.
+/// - it read the store's time twice: the pull's one conversation, and the one that reads the
+///   tasks it shows and then their messages.
 #[test]
 fn the_message_of_a_task_a_pull_shows_that_reads_as_nothing_is_a_fault() {
     let world = taken("a message lost");
@@ -205,5 +205,5 @@ fn the_message_of_a_task_a_pull_shows_that_reads_as_nothing_is_a_fault() {
             "the message of the task `task-1` a pull shows reads as no message".to_owned()
         ))
     );
-    assert_eq!(tries, 3);
+    assert_eq!(tries, 2);
 }

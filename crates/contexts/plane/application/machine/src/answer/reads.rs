@@ -3,10 +3,16 @@
 //! index finds, the entries recorded under an id; and the answers that are such a read and a
 //! filter by the kernel's own predicates: an entry by its author, a role by its name, the tasks a
 //! message opened, and the entry of the act that made a message.
+//!
+//! A read by id is kept in the conversation (`Asking::rows`, `Asking::recorded`), at its one head,
+//! and never made twice in it; those a round's questions make are gathered first, into one read
+//! of the facts and one of the entries ([`Machine::gather`]).
+
+use std::collections::BTreeSet;
 
 use kernel::acts;
 use kernel::saying::task;
-use kernel::shape::ask::{Answers, kind};
+use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name};
 use kernel::shape::parties::{Author, Principal};
 use kernel::shape::saying::Message;
@@ -80,17 +86,87 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// The fact under `id`, where one is.
+    /// The fact under `id`, where one is: a row of what the plane keeps of a door is none.
     pub(crate) async fn fact(
         &self,
         asking: &mut Asking<'_>,
         id: &Id,
     ) -> Result<Option<Fact>, Halt> {
-        Ok(self
-            .facts(asking, By::Facts(vec![id.clone()]))
-            .await?
-            .into_iter()
-            .next())
+        let kept = self.kept_rows(asking, std::slice::from_ref(id)).await?;
+        match kept.into_iter().flatten().next() {
+            Some(bytes) => match read_row(&bytes)? {
+                spell::door::Row::Fact(fact) => Ok(Some(*fact)),
+                spell::door::Row::Hands(..) | spell::door::Row::Ended(_) => Ok(None),
+            },
+            None => Ok(None),
+        }
+    }
+
+    /// The bytes kept in the facts' table under each of `ids`, in that order, none where nothing
+    /// is: what the conversation has not read yet in one read, the rest as it read it.
+    pub(crate) async fn kept_rows(
+        &self,
+        asking: &mut Asking<'_>,
+        ids: &[Id],
+    ) -> Result<Vec<Option<Vec<u8>>>, Halt> {
+        let unread: BTreeSet<&Id> = (ids.iter())
+            .filter(|id| !asking.rows.contains_key(*id))
+            .collect();
+        if !unread.is_empty() {
+            let unread: Vec<Id> = unread.into_iter().cloned().collect();
+            let rows = self.rows(asking, By::Facts(unread.clone())).await?;
+            asking.rows.extend(unread.into_iter().map(|id| (id, None)));
+            asking
+                .rows
+                .extend(rows.into_iter().map(|row| (row.id, Some(row.written))));
+        }
+        Ok((ids.iter())
+            .map(|id| asking.rows.get(id).cloned().flatten())
+            .collect())
+    }
+
+    /// Reads the entries recorded under each of `ids` that the conversation has not read yet, in
+    /// one read, and keeps them by their ids.
+    pub(crate) async fn recorded_under(
+        &self,
+        asking: &mut Asking<'_>,
+        ids: &[Id],
+    ) -> Result<(), Halt> {
+        let unread: BTreeSet<&Id> = (ids.iter())
+            .filter(|id| !asking.recorded.contains_key(*id))
+            .collect();
+        if unread.is_empty() {
+            return Ok(());
+        }
+        let unread: Vec<Id> = unread.into_iter().cloned().collect();
+        let rows = self.rows(asking, By::Entries(unread.clone())).await?;
+        asking
+            .recorded
+            .extend(unread.into_iter().map(|id| (id, Vec::new())));
+        for row in rows {
+            asking.recorded.entry(row.id).or_default().push(row.written);
+        }
+        Ok(())
+    }
+
+    /// Reads together what the questions `asked` read by id and the conversation has not read yet:
+    /// the facts' rows in one read, and the entries in another, so that one round of questions
+    /// costs the store one read of each kind, however many ids it names.
+    pub(crate) async fn gather(
+        &self,
+        asking: &mut Asking<'_>,
+        asked: &[&Question],
+    ) -> Result<(), Halt> {
+        let (mut facts, mut entries) = (Vec::new(), Vec::new());
+        for question in asked {
+            match read_by(question) {
+                Some(ById::Fact(id)) => facts.push(id),
+                Some(ById::Entries(id)) => entries.push(id),
+                None => {}
+            }
+        }
+        self.kept_rows(asking, &facts).await?;
+        self.recorded_under(asking, &entries).await
     }
 
     /// The era and the head the conversation reads at: the ones pinned, or, where no read has
@@ -208,13 +284,86 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// The entries recorded under `id`, of whichever author, each read back from its bytes.
-    pub(super) async fn entries(
+    pub(crate) async fn entries(
         &self,
         asking: &mut Asking<'_>,
         id: &Id,
     ) -> Result<Vec<Entry>, Halt> {
-        let rows = self.rows(asking, By::Entries(vec![id.clone()])).await?;
-        rows.iter().map(|row| read_entry(&row.written)).collect()
+        self.recorded_under(asking, std::slice::from_ref(id))
+            .await?;
+        (asking.recorded.get(id).into_iter().flatten())
+            .map(|bytes| read_entry(bytes))
+            .collect()
+    }
+}
+
+/// What a question reads by id: a row of the facts' table, or the entries recorded under an id.
+enum ById {
+    /// The row under this id.
+    Fact(Id),
+    /// The entries under this id.
+    Entries(Id),
+}
+
+/// Returns what `question` reads first by id, where it reads by one; none for a question answered
+/// by another read, or by none.
+fn read_by(question: &Question) -> Option<ById> {
+    match question {
+        Question::Hold(id)
+        | Question::Task(id)
+        | Question::Message(id)
+        | Question::Set(id)
+        | Question::Gated(id)
+        | Question::Copies(id)
+        | Question::Sourced(id)
+        | Question::Shown(id) => Some(ById::Fact(id.clone())),
+        Question::OpenTurn((registration, _)) => Some(ById::Fact(registration.clone())),
+        Question::Role(name) => Some(ById::Fact(spell::role(name))),
+        Question::Hands(registration) => Some(ById::Fact(spell::door::hands_key(registration))),
+        Question::Keyed((registration, seat)) => {
+            Some(ById::Fact(spell::door::ended_key(registration, seat)))
+        }
+        Question::Entry((_, _, id)) | Question::Entries(id) => Some(ById::Entries(id.clone())),
+        Question::Principal(_)
+        | Question::Owner(_)
+        | Question::Chain(_)
+        | Question::Begun(_)
+        | Question::Revoked(_)
+        | Question::Offered(_)
+        | Question::Holders(_)
+        | Question::Overlapping(_)
+        | Question::Held(_)
+        | Question::Rules(_)
+        | Question::Measure(_)
+        | Question::Without(_)
+        | Question::Sum(_)
+        | Question::Head(_)
+        | Question::Turn(_)
+        | Question::Cursor(_)
+        | Question::Door(_)
+        | Question::Card(_)
+        | Question::RunOut(_)
+        | Question::Under(_)
+        | Question::Capped(_)
+        | Question::Owed(_)
+        | Question::Signal(_)
+        | Question::Worked(_)
+        | Question::Revision(())
+        | Question::Due(_)
+        | Question::Made(_)
+        | Question::Roles(())
+        | Question::Epochs(_)
+        | Question::Authorization(_)
+        | Question::Members(_)
+        | Question::Grant(_)
+        | Question::Waiting(_)
+        | Question::Budget(_)
+        | Question::Meter(_)
+        | Question::Live(_)
+        | Question::Nearest(_)
+        | Question::Condition(_)
+        | Question::Digest(_)
+        | Question::Draw(_) => None,
     }
 }
 

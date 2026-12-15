@@ -94,7 +94,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         reading: &Reading,
     ) -> Result<(Shown, Option<Vec<u8>>), Failed> {
         match reading {
-            Reading::Seat(read) => self.told(acting, read).await,
+            Reading::Seat(read) => self.read_said(acting, read).await,
             Reading::Owner(read) => Ok((self.read_as_owner(acting, read).await?, None)),
         }
     }

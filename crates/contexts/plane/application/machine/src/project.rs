@@ -7,9 +7,11 @@
 //! shows the reader the message and says it reads it at the grade of content
 //! (`kernel::project::grade`; §8.1, step 3), so a reader the projection shows nothing learns
 //! nothing of it. It is read at the conversation's head, after the projection, at the place of
-//! that entry; a head that moved between them makes the read again. A pull's shown tasks are read
-//! the same way, each as the puller, with its message and what the message says (§4.6; §8.4,
-//! rule 1).
+//! that entry; a head that moved between them makes the read again. Several reads may be made
+//! side by side in one conversation, at one head ([`Machine::read_each`]): their projections
+//! together, then what the messages they show say, in one read of the store's contents. A pull's
+//! shown tasks are read so, each as the puller, then their messages with what each says (§4.6;
+//! §8.4, rule 1).
 
 use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{self, Project, Read, Reader, Seen, Thing};
@@ -21,7 +23,7 @@ use kernel::shape::saying::Message;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Ended, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 
 /// A task a pull shows, with its message as the puller reads it, and what the message says where
@@ -91,7 +93,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
     ) -> Result<Option<Vec<u8>>, Failed> {
-        Ok(self.told(acting, read).await?.1)
+        Ok(self.read_said(acting, read).await?.1)
     }
 
     /// Reads `read` as `acting`, with what a message it names says as [`Machine::content`] gives
@@ -100,7 +102,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// As [`Machine::content`].
-    pub(crate) async fn told(
+    pub(crate) async fn read_said(
         &self,
         acting: &Principal,
         read: &Read,
@@ -108,13 +110,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         self.projected(acting, read, Fill::Content).await
     }
 
-    /// Reads, as `acting` reading as `reader`, each task of `tasks` a pull shows, in their order:
-    /// the task, then its message, then what the message says where the projection shows the
-    /// message at the grade of content (§4.6). It commits nothing.
+    /// Reads, as `acting` reading as `reader`, each task of `tasks` a pull shows, in their order,
+    /// all at one head: the tasks side by side, then their messages, with what each says where the
+    /// projection shows it at the grade of content (§4.6). It commits nothing.
     ///
     /// # Errors
     ///
-    /// As [`Machine::content`], for the task and for its message; and a fault, where a task of
+    /// As [`Machine::content`], for the tasks and for their messages; and a fault, where a task of
     /// `tasks` reads as no task, or its message as no message.
     pub async fn read_shown(
         &self,
@@ -122,17 +124,43 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         reader: &Reader,
         tasks: &[Id],
     ) -> Result<Vec<Shown>, Failed> {
+        for _ in 0..AGAIN {
+            match self.shown_at_one_head(acting, reader, tasks).await {
+                Ok(shown) => return Ok(shown),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
+            }
+        }
+        Err(overtaken())
+    }
+
+    /// Reads what [`Machine::read_shown`] reads, at one head.
+    async fn shown_at_one_head(
+        &self,
+        acting: &Principal,
+        reader: &Reader,
+        tasks: &[Id],
+    ) -> Result<Vec<Shown>, Halt> {
+        let now = self.store.time().await?;
+        let mut asking = self.asking(acting, &UNASSERTED, now).await?;
         let as_reader = |of| Read {
             reader: reader.clone(),
             of,
         };
-        let mut shown = Vec::new();
-        for id in tasks {
-            let found = self
-                .read(acting, &as_reader(Thing::Task(id.clone())))
-                .await?;
-            let read = as_reader(Thing::Message(message_id(id, &found)?));
-            let (seen, content) = self.told(acting, &read).await?;
+        let reads: Vec<Read> = (tasks.iter())
+            .map(|id| as_reader(Thing::Task(id.clone())))
+            .collect();
+        let mut messages = Vec::with_capacity(tasks.len());
+        for (id, found) in tasks.iter().zip(self.read_each(&reads, &mut asking).await?) {
+            let (found, _) = found.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
+            messages.push(as_reader(Thing::Message(message_id(id, &found)?)));
+        }
+        let mut shown = Vec::with_capacity(tasks.len());
+        for (id, said) in tasks
+            .iter()
+            .zip(self.read_each(&messages, &mut asking).await?)
+        {
+            let (seen, content) = said.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
             shown.push(Shown {
                 task: id.clone(),
                 message: message(id, &seen)?,
@@ -140,6 +168,35 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             });
         }
         Ok(shown)
+    }
+
+    /// Reads each of `reads` side by side in the conversation `asking` reads at, as its acting
+    /// principal, through the kernel's `Project`, with what a message each shows says where it
+    /// shows one at the grade of content, the contents in one read: for each, what the projection
+    /// shows, or the words of the check it stopped at. It commits nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::content`], but for a projection that stops, which is its read's own.
+    pub(crate) async fn read_each(
+        &self,
+        reads: &[Read],
+        asking: &mut Asking<'_>,
+    ) -> Result<Vec<Result<(Seen, Option<Vec<u8>>), String>>, Halt> {
+        let (ended, _) = self.rounds_each::<Project>(reads, asking).await?;
+        let shown: Vec<&Seen> = (ended.iter())
+            .filter_map(|end| match end {
+                Ended::Gave(seen) => Some(seen),
+                Ended::Stopped(..) => None,
+            })
+            .collect();
+        let mut said = self.said_each(&shown, asking).await?.into_iter();
+        Ok((ended.into_iter())
+            .map(|end| match end {
+                Ended::Gave(seen) => Ok((seen, said.next().flatten())),
+                Ended::Stopped(what, _) => Err(what),
+            })
+            .collect())
     }
 
     /// Reads `read` as `acting`, and fills what `fill` names at the same head.
@@ -179,28 +236,59 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// shows it at the grade of content: the content kept with the entry that made it. None for
     /// anything else.
     async fn said(&self, seen: &Seen, asking: &mut Asking<'_>) -> Result<Option<Vec<u8>>, Halt> {
-        let Some(message) = at_content(seen) else {
-            return Ok(None);
-        };
-        let Some(entry) = self.own_entry(asking, message).await? else {
-            return Err(Halt::fault(format!(
-                "the message `{}` names no entry of an act under its source",
-                message.id.0
-            )));
-        };
-        let at = Bookmark {
-            generation: entry.generation,
-            revision: entry.revision,
-        };
-        let kept = self.store.contents(&self.setting.space, &[at]).await?;
-        asking.pin(kept.era, kept.head)?;
-        match kept.contents.into_iter().next().flatten() {
-            Some(content) => Ok(Some(content)),
-            None => Err(Halt::fault(format!(
-                "the store keeps no content with the entry of the act that made the message `{}`",
-                message.id.0
-            ))),
+        Ok(self.said_each(&[seen], asking).await?.pop().flatten())
+    }
+
+    /// What each message of `seen` shows says, as [`Machine::said`] reads one, in that order: the
+    /// entries that made them read in one read, and their contents in one more, where any is read
+    /// at the grade of content; none for anything else.
+    async fn said_each(
+        &self,
+        seen: &[&Seen],
+        asking: &mut Asking<'_>,
+    ) -> Result<Vec<Option<Vec<u8>>>, Halt> {
+        let messages: Vec<Option<&Message>> = seen.iter().map(|one| at_content(one)).collect();
+        let acts: Vec<Id> = (messages.iter().flatten())
+            .map(|message| message.envelope.source.act.clone())
+            .collect();
+        self.recorded_under(asking, &acts).await?;
+        let mut at = Vec::with_capacity(acts.len());
+        for message in messages.iter().flatten() {
+            let Some(entry) = self.own_entry(asking, message).await? else {
+                return Err(Halt::fault(format!(
+                    "the message `{}` names no entry of an act under its source",
+                    message.id.0
+                )));
+            };
+            at.push(Bookmark {
+                generation: entry.generation,
+                revision: entry.revision,
+            });
         }
+        if at.is_empty() {
+            return Ok(vec![None; seen.len()]);
+        }
+        let kept = self.store.contents(&self.setting.space, &at).await?;
+        asking.pin(kept.era, kept.head)?;
+        let mut contents = kept.contents.into_iter();
+        let mut said = Vec::with_capacity(seen.len());
+        for message in messages {
+            let Some(message) = message else {
+                said.push(None);
+                continue;
+            };
+            match contents.next().flatten() {
+                Some(content) => said.push(Some(content)),
+                None => {
+                    return Err(Halt::fault(format!(
+                        "the store keeps no content with the entry of the act that made the \
+                         message `{}`",
+                        message.id.0
+                    )));
+                }
+            }
+        }
+        Ok(said)
     }
 }
 

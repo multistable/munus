@@ -223,13 +223,11 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         if let By::Facts(ids) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
         }
-        let hidden = self.twist.hides(&by);
+        let hidden = self.twist.hidden(&by);
         let read = self.store.read(space, by);
         async move {
             let mut read = read.await?;
-            if hidden {
-                read.rows.clear();
-            }
+            read.rows.retain(|row| !hidden.contains(&row.id));
             self.twist.read(&mut read);
             Ok(read)
         }
