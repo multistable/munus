@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use store::{By, Content, Counted, Feed, Kept, Read, Turns};
+use store::{By, Contents, Counted, Feed, Kept, Read, Turns};
 
 /// The bytes a garbled row, value or entry answers, which no spelling reads back.
 const GARBLED: &[u8] = b"garbled";
@@ -123,10 +123,10 @@ impl Twist {
         }
     }
 
-    /// The content `kept` as answered.
-    pub(super) fn content(&self, kept: &mut Content) {
+    /// The contents `kept` as answered.
+    pub(super) fn contents(&self, kept: &mut Contents) {
         if self.withheld.load(Ordering::SeqCst) {
-            kept.content = None;
+            kept.contents.iter_mut().for_each(|content| *content = None);
         }
     }
 

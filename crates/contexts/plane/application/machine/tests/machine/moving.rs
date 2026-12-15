@@ -31,7 +31,7 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Commit, Content, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
+    Begun, Beside, By, Commit, Contents, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
     Ledger, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
 };
 
@@ -220,8 +220,8 @@ impl<S> Moving<S> {
 impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.reach(Call::Read);
-        if let By::Fact(id) = &by {
-            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
+        if let By::Facts(ids) = &by {
+            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
         }
         let hidden = self.twist.hides(&by);
         let read = self.store.read(space, by);
@@ -301,17 +301,17 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         }
     }
 
-    fn content(
+    fn contents(
         &self,
         space: &Space,
-        at: Bookmark,
-    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        at: &[Bookmark],
+    ) -> impl Future<Output = Result<Contents, Error>> + Send {
         self.reach(Call::Read);
-        let content = self.store.content(space, at);
+        let contents = self.store.contents(space, at);
         async move {
-            let mut content = content.await?;
-            self.twist.content(&mut content);
-            Ok(content)
+            let mut contents = contents.await?;
+            self.twist.contents(&mut contents);
+            Ok(contents)
         }
     }
 

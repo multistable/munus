@@ -192,9 +192,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             generation: entry.generation,
             revision: entry.revision,
         };
-        let kept = self.store.content(&self.setting.space, at).await?;
+        let kept = self.store.contents(&self.setting.space, &[at]).await?;
         asking.pin(kept.era, kept.head)?;
-        match kept.content {
+        match kept.contents.into_iter().next().flatten() {
             Some(content) => Ok(Some(content)),
             None => Err(Halt::fault(format!(
                 "the store keeps no content with the entry of the act that made the message `{}`",

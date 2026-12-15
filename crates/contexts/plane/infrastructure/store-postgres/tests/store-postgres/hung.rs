@@ -286,7 +286,7 @@ fn a_connection_idle_past_the_bound_on_an_answer_is_not_cut() {
         let taken = relay.taken();
         tokio::time::sleep(BOUND * 2).await;
 
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
         let read = within(store.read(&home(), first())).await;
         let again = within(store.read(&home(), first())).await;
 
@@ -318,7 +318,7 @@ fn a_connection_opened_again_on_a_server_that_never_answers_is_refused_within_it
         let relay = Relay::new().await;
         let (_place, store) = through("reopening", &relay).await;
         store.commit(step(0, &["first"])).await.unwrap();
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
 
         relay.silence();
         let lost = within(store.read(&home(), first())).await;
@@ -350,7 +350,7 @@ fn a_call_on_a_server_that_stops_answering_is_cut_within_its_bound() {
         let relay = Relay::new().await;
         let (_place, store) = through("cut", &relay).await;
         store.commit(step(0, &["first"])).await.unwrap();
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
 
         relay.silence();
         let (cut, took) = timed(store.read(&home(), first())).await;
@@ -390,7 +390,7 @@ fn a_commit_whose_answer_never_comes_is_cut_and_found_landed_once() {
         relay.carry();
         let again = Box::pin(within(store.commit(step(1, &["second"])))).await;
         let anew = Box::pin(within(store.commit(step(2, &["second"])))).await;
-        let second = By::Entry(Id("second".to_owned()));
+        let second = By::Entries(vec![Id("second".to_owned())]);
         let read = within(store.read(&home(), second)).await.unwrap();
 
         assert_eq!(cut, Some(Err(Error::Unavailable)));

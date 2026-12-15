@@ -106,7 +106,12 @@ fn last_beat(world: &World, hold: &Id) -> Option<u64> {
 
 /// The hold `id` as the store holds it.
 fn hold(world: &World, id: &Id) -> Hold {
-    let read = answered(world.machine.store().read(&space(), By::Fact(id.clone())));
+    let read = answered(
+        world
+            .machine
+            .store()
+            .read(&space(), By::Facts(vec![id.clone()])),
+    );
     match (read.unwrap().rows.first()).map(|row| spell::read_fact(&row.written)) {
         Some(Ok(Fact::Hold(hold))) => hold,
         other => panic!("no hold `{}`: {other:?}", id.0),

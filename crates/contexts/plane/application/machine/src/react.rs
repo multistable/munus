@@ -13,7 +13,7 @@
 use kernel::react::React;
 use kernel::shape::ask::{Answers, Held, Question, Reacted};
 
-use kernel::shape::ledger::{Bookmark, Id};
+use kernel::shape::ledger::Bookmark;
 use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
@@ -79,7 +79,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn space_head(&self) -> Result<Bookmark, Failed> {
         (self
             .store
-            .read(&self.setting.space, By::Fact(Id(String::new())))
+            .read(&self.setting.space, By::Facts(Vec::new()))
             .await)
             .map(|read| read.head)
             .map_err(Failed::Store)

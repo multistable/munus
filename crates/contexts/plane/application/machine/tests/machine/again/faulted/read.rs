@@ -108,7 +108,7 @@ fn a_message_whose_act_left_no_entry_is_a_fault_where_what_it_says_is_read() {
         .machine
         .store()
         .twist()
-        .hide(By::Entry(Id("act-4".to_owned())), 0);
+        .hide(By::Entries(vec![Id("act-4".to_owned())]), 0);
 
     let (said, tries) = says(&world);
 
@@ -165,7 +165,7 @@ fn a_task_a_pull_shows_that_reads_as_nothing_is_a_fault() {
         .machine
         .store()
         .twist()
-        .hide(By::Fact(id("task-1")), 1);
+        .hide(By::Facts(vec![id("task-1")]), 1);
 
     let (pulled, tries) = pulls(&world);
 
@@ -195,7 +195,7 @@ fn the_message_of_a_task_a_pull_shows_that_reads_as_nothing_is_a_fault() {
         .machine
         .store()
         .twist()
-        .hide(By::Fact(id("message-1")), 0);
+        .hide(By::Facts(vec![id("message-1")]), 0);
 
     let (pulled, tries) = pulls(&world);
 

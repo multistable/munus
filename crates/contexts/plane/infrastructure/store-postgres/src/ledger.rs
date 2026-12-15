@@ -8,9 +8,10 @@
 //! head and the rows it gives are of one revision (§8.3): the era and the head joined to what is
 //! found, a row of the era and head alone where nothing is; a read by overlap joins every search
 //! it makes (`cover`) into that one statement. Keys order by their bytes:
-//! a read by party answers in the order of the facts' ids, a read by id in the order of the
-//! entries' revisions, a read by due time the earliest first, and a read by overlap in the order
-//! of the ids, each fact once.
+//! a read by party or by the ids of facts answers in the order of the facts' ids, a read by the ids
+//! of entries in the order of the entries' revisions, a read by due time the earliest first, and a
+//! read by overlap in the order of the ids, each fact once. A read by ids asks for them all in the
+//! one statement, as an array, so an id named twice finds its rows once.
 //!
 //! The read of one group over a window takes every amount appended to the group, each at the
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
@@ -22,7 +23,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::kept::form::{self, standing};
 use store::kept::keys::{self, natural, number};
 use store::{
-    Begun, By, Commit, Content, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
+    Begun, By, Commit, Contents, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
     TurnBy, Turns, Work,
 };
 use tokio_postgres::types::{ToSql, Type};
@@ -41,12 +42,13 @@ const HEAD: &str = "SELECT era.era, head.generation, head.revision, head.time";
 /// The era and the space's head, joined to what a read finds.
 const JOINED: &str = "FROM {s}.era LEFT JOIN {s}.head ON head.space = $1";
 
-/// A fact by its id.
-const BY_FACT: &str = "LEFT JOIN {s}.fact AS found ON found.space = $1 AND found.id = $2";
+/// The facts under any of some ids, in the order of their ids.
+const BY_FACTS: &str = "LEFT JOIN {s}.fact AS found ON found.space = $1 AND found.id = ANY($2)
+    ORDER BY found.id";
 
-/// The entries under an id, of whichever author, in the order of their revisions.
-const BY_ENTRY: &str = "LEFT JOIN LATERAL (SELECT id, written, revision FROM {s}.entry
-        WHERE space = $1 AND id = $2) AS found ON true
+/// The entries under any of some ids, of whichever author, in the order of their revisions.
+const BY_ENTRIES: &str = "LEFT JOIN LATERAL (SELECT id, written, revision FROM {s}.entry
+        WHERE space = $1 AND id = ANY($2)) AS found ON true
     ORDER BY found.revision";
 
 /// The facts whose envelope names a party, in the order of their ids.
@@ -80,14 +82,8 @@ impl Ledger for Postgres {
     async fn read(&self, space: &Space, by: By) -> Result<Read, Error> {
         let kept = keys::space(space).as_bytes().to_vec();
         let (body, values): (String, Vec<Value>) = match &by {
-            By::Fact(id) => (
-                BY_FACT.to_owned(),
-                vec![Value::Key(id.0.as_bytes().to_vec())],
-            ),
-            By::Entry(id) => (
-                BY_ENTRY.to_owned(),
-                vec![Value::Key(id.0.as_bytes().to_vec())],
-            ),
+            By::Facts(ids) => (BY_FACTS.to_owned(), vec![keyed(ids)]),
+            By::Entries(ids) => (BY_ENTRIES.to_owned(), vec![keyed(ids)]),
             By::Party(party) => (
                 BY_PARTY.to_owned(),
                 vec![Value::Key(keys::party(party).into_bytes())],
@@ -195,8 +191,8 @@ impl Ledger for Postgres {
         self.found(space, &by).await
     }
 
-    async fn content(&self, space: &Space, at: Bookmark) -> Result<Content, Error> {
-        self.kept_content(space, at).await
+    async fn contents(&self, space: &Space, at: &[Bookmark]) -> Result<Contents, Error> {
+        self.kept_contents(space, at).await
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -206,6 +202,11 @@ impl Ledger for Postgres {
     async fn commit(&self, step: Step) -> Result<Commit, Error> {
         commit::commit(self, &step).await
     }
+}
+
+/// Returns the ids `ids` as one parameter, an array of their bytes.
+fn keyed(ids: &[Id]) -> Value {
+    Value::Keys(ids.iter().map(|id| id.0.as_bytes().to_vec()).collect())
 }
 
 /// Returns the era and the space's head a read's first row gives.

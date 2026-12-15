@@ -140,7 +140,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// The row under `id`, where one is.
     async fn row(&self, asking: &mut Asking<'_>, id: Id) -> Result<Option<Row>, Halt> {
-        let rows = self.rows(asking, By::Fact(id)).await?;
+        let rows = self.rows(asking, By::Facts(vec![id])).await?;
         rows.first().map(|row| row_of(&row.written)).transpose()
     }
 }

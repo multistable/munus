@@ -2,7 +2,7 @@
 //! A courier's pass that met the cap of its rounds is not made again while the space's head
 //! stands, and is made again once it has moved.
 
-use kernel::shape::ledger::{Bookmark, Id, Name, Revision, Space};
+use kernel::shape::ledger::{Bookmark, Name, Revision, Space};
 use kernel::shape::parties::Principal;
 use store::{By, Ledger, MemoryAnchor};
 use store_embedded::Memory;
@@ -27,7 +27,7 @@ fn a_pass_that_met_the_cap_is_not_made_again_while_the_head_stands() {
     let setting = Setting::new(space.clone(), Principal(Name("owner".to_owned())));
     let machine = Machine::new(place.open().unwrap(), MemoryAnchor::default(), setting);
     ready(machine.make()).unwrap();
-    let head = ready(machine.store.read(&space, By::Fact(Id(String::new()))))
+    let head = ready(machine.store.read(&space, By::Facts(Vec::new())))
         .unwrap()
         .head;
 

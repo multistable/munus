@@ -87,7 +87,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         id: &Id,
     ) -> Result<Option<Fact>, Halt> {
         Ok(self
-            .facts(asking, By::Fact(id.clone()))
+            .facts(asking, By::Facts(vec![id.clone()]))
             .await?
             .into_iter()
             .next())
@@ -99,7 +99,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Some(pinned) = asking.pinned {
             return Ok(pinned);
         }
-        self.rows(asking, By::Fact(Id(String::new()))).await?;
+        self.rows(asking, By::Facts(Vec::new())).await?;
         asking
             .pinned
             .ok_or_else(|| Halt::fault("a read pinned no head".to_owned()))
@@ -213,7 +213,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         asking: &mut Asking<'_>,
         id: &Id,
     ) -> Result<Vec<Entry>, Halt> {
-        let rows = self.rows(asking, By::Entry(id.clone())).await?;
+        let rows = self.rows(asking, By::Entries(vec![id.clone()])).await?;
         rows.iter().map(|row| read_entry(&row.written)).collect()
     }
 }

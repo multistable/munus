@@ -46,7 +46,7 @@ fn a_step_begun_while_the_era_moves_is_refused_for_the_era_it_then_reads() {
         admin.batch_execute("COMMIT").await.unwrap();
         let answer = committing.await.unwrap();
         let read = store
-            .read(&home(), By::Entry(Id("second".to_owned())))
+            .read(&home(), By::Entries(vec![Id("second".to_owned())]))
             .await
             .unwrap();
 
@@ -101,7 +101,7 @@ fn a_step_that_rests_on_a_signal_waits_for_a_keep_under_way_and_is_then_told_it_
         admin.batch_execute("COMMIT").await.unwrap();
         let answer = committing.await.unwrap();
         let read = store
-            .read(&home(), By::Entry(Id("rests".to_owned())))
+            .read(&home(), By::Entries(vec![Id("rests".to_owned())]))
             .await
             .unwrap();
 
@@ -153,7 +153,7 @@ fn a_call_dropped_while_it_waits_leaves_no_transaction_open() {
             store.commit(step(2, &["again"])).await,
         ];
         let read = other
-            .read(&home(), By::Entry(Id("dropped".to_owned())))
+            .read(&home(), By::Entries(vec![Id("dropped".to_owned())]))
             .await
             .unwrap();
         let open: i64 = admin
@@ -237,7 +237,9 @@ fn a_step_on_a_server_that_takes_no_writes_is_unusable_and_read_only() {
         let refusing = at.open().await.unwrap();
 
         let refused = refusing.commit(step(0, &["e1"])).await;
-        let read = store.read(&home(), By::Entry(Id("e1".to_owned()))).await;
+        let read = store
+            .read(&home(), By::Entries(vec![Id("e1".to_owned())]))
+            .await;
 
         let read_only = Cause::ReadOnly(Code::Sqlstate(*b"25006"));
         assert_eq!(refused, Err(Error::Unusable(read_only)));

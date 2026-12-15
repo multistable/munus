@@ -162,8 +162,11 @@ fn a_restore_takes_only_this_store_s_backup_and_an_import_only_an_export() {
         ];
         let first = Id("one".to_owned());
         let reads = [
-            store.read(&home(), By::Entry(first.clone())).await.unwrap(),
-            empty.read(&home(), By::Entry(first)).await.unwrap(),
+            store
+                .read(&home(), By::Entries(vec![first.clone()]))
+                .await
+                .unwrap(),
+            empty.read(&home(), By::Entries(vec![first])).await.unwrap(),
         ];
 
         assert_eq!(
@@ -209,7 +212,7 @@ fn the_entries_trigger_stands_after_a_restore_whether_it_lands_or_fails() {
         let head_record = at.and_then(|at| twice.get(at).cloned()).unwrap();
         twice.insert(at.unwrap(), head_record);
         let doubled = records::written(&BACKUP, &twice).unwrap();
-        let first = || By::Entry(Id("one".to_owned()));
+        let first = || By::Entries(vec![Id("one".to_owned())]);
 
         let failed = store.restore(&mut supply(&doubled), Era(1)).await;
         let after_failed = store.read(&home(), first()).await.unwrap();
@@ -291,7 +294,7 @@ fn a_first_commit_and_a_keep_beside_a_restore_wait_for_it_and_then_find_the_era_
         let committed = committing.await.unwrap();
         let keeps = keeping.await.unwrap();
         let in_b = store
-            .read(&b, By::Entry(Id("first".to_owned())))
+            .read(&b, By::Entries(vec![Id("first".to_owned())]))
             .await
             .unwrap();
         let signal = store.signal(&home(), Signal::Heartbeat, &t).await;
@@ -482,7 +485,9 @@ fn a_restore_by_a_role_that_does_not_own_the_store_s_tables_is_unusable() {
         ] {
             admin.query_typed(&statement, &[]).await.unwrap();
         }
-        let read = store.read(&home(), By::Entry(Id("one".to_owned()))).await;
+        let read = store
+            .read(&home(), By::Entries(vec![Id("one".to_owned())]))
+            .await;
         let refused_after = changed(&admin, &schema).await;
 
         let denied = Cause::Unopenable(Code::Sqlstate(*b"42501"));

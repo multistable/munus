@@ -465,7 +465,7 @@ fn what_one_read_at_one_revision_found_is_said_in_words_that_do_not_grow() {
     let said = said.unwrap_err();
     assert_eq!(
         said,
-        "one read of the wide facts by party at the head at (1, 100) found 5000 rows, where 50 \
+        "one read of the wide facts at the head at (1, 100) found 5000 rows, where 50 \
          rows at 100, the step of that head, were due; they hold 100 values from 1 to 100 and 0 \
          rows that write no number, and the first row off it is `f0` at 1"
     );

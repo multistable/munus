@@ -21,7 +21,7 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Capability, Commit, Content, Counted, Courier, Due, Era, Error, Feed,
+    Begun, Beside, By, Capability, Commit, Contents, Counted, Courier, Due, Era, Error, Feed,
     Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply,
     Turn, TurnBy, Turns, Work,
 };
@@ -135,12 +135,12 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
         self.store.turns(space, by)
     }
 
-    fn content(
+    fn contents(
         &self,
         space: &Space,
-        at: Bookmark,
-    ) -> impl Future<Output = Result<Content, Error>> + Send {
-        self.store.content(space, at)
+        at: &[Bookmark],
+    ) -> impl Future<Output = Result<Contents, Error>> + Send {
+        self.store.contents(space, at)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
