@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Card, Natural, Purpose, Waking, expect};
+use crate::{Card, Natural, Purpose, Text, Waking, expect};
 
 /// What a reader sees of an address's card: what its address is for, and how its runtime is reached, as the runtime that serves it said them (§8.4, §12).
 ///
@@ -74,6 +74,21 @@ struct CardSeenFields {
 }
 
 expect::own_object!(CardSeen, fields CardSeenFields, "a card seen, which is a JSON object");
+
+impl CardSeen {
+    /// Returns the card of `registration` that says all this says.
+    #[must_use]
+    pub fn card(self, registration: Text) -> Card {
+        Card {
+            registration,
+            wait: self.wait,
+            repeat_safe: self.repeat_safe,
+            shared_state: self.shared_state,
+            waking: self.waking,
+            purpose: self.purpose,
+        }
+    }
+}
 
 impl From<Card> for CardSeen {
     /// Returns what is seen of `card`: all it says, and not whose it is.

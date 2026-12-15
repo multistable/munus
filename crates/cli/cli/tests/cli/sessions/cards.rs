@@ -22,7 +22,7 @@ fn said(place: &Place, file: &str, text: &str) -> Result<Value, Failed> {
 /// them `false` written out; `munus card` is run on it twice.
 ///
 /// Expected behavior:
-/// - each run answers that the card of `hold-0` was kept;
+/// - each run answers the card of `hold-0` as the plane says it now stands, whole;
 /// - the plane is sent the same card twice, naming `hold-0`, its `false` left out as the wire writes
 ///   it.
 #[test]
@@ -34,15 +34,10 @@ fn a_session_says_the_card_its_file_holds() -> Result<(), Failed> {
     let first = said(&place, "mine.json", file)?;
     let again = said(&place, "mine.json", file)?;
 
-    assert_eq!(
-        (&first["ok"], &first["result"]),
-        (
-            &json!(true),
-            &json!({ "card": { "registration": "hold-0" } })
-        )
-    );
-    assert_eq!(again, first);
     let sent = r#"{"card":{"registration":"hold-0","wakeable":true,"name":"Sums","skills":[{"id":"sums","summary":"Adds.","examples":["2+2?"]}],"gives":["text/plain"]}}"#;
+    let stands: Value = serde_json::from_str(sent)?;
+    assert_eq!((&first["ok"], &first["result"]), (&json!(true), &stands));
+    assert_eq!(again, first);
     assert_eq!(place.plane.order(), [sent, sent]);
     Ok(())
 }
@@ -51,13 +46,14 @@ fn a_session_says_the_card_its_file_holds() -> Result<(), Failed> {
 ///
 /// Scenario: `munus card` run on a file that is not there; one that is no JSON; one that holds a
 /// list; a card that misspells `summary`; one whose skill has a field no skill has; one that names a
-/// registration; one whose name is `null`; one whose skill does not say what it is; and one of more
-/// bytes than a call's body.
+/// registration; one whose name is `null`; one whose skill does not say what it is; one that says
+/// `wakeable` twice, `true` then `false`, which read as the last would take its wake back; one whose
+/// skill gives its `id` twice; and one of more bytes than a call's body.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_value`, naming `<file>` and the file as the line gave it;
-/// - what was expected names the field misspelt, the skill's, `registration`, and the wire's own
-///   words for the two the wire refuses;
+/// - what was expected names the field misspelt, the skill's, `registration`, the key given twice,
+///   and the wire's own words for the two the wire refuses;
 /// - the plane is sent nothing.
 #[test]
 fn a_file_that_holds_no_card_is_refused_saying_what_is_wrong() -> Result<(), Failed> {
@@ -75,6 +71,14 @@ fn a_file_that_holds_no_card_is_refused_saying_what_is_wrong() -> Result<(), Fai
         (r#"{"registration":"hold-9"}"#, "no `registration`"),
         (r#"{"name":null}"#, "expected a text, not `null`"),
         (r#"{"skills":[{"id":"sums"}]}"#, "missing field `summary`"),
+        (
+            r#"{"wakeable":true,"name":"Sums","wakeable":false}"#,
+            "duplicate field `wakeable`",
+        ),
+        (
+            r#"{"skills":[{"id":"sums","summary":"Adds.","id":"adds"}]}"#,
+            "duplicate field `id`",
+        ),
         (&long, "at most 1048576 bytes"),
     ];
 

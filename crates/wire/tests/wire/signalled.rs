@@ -23,13 +23,14 @@ written_by_the_library!(Signalled);
 /// an object, a whole number past 2^53 in it as a string; a pull that shows
 /// nothing; a cursor that leaves the position 4; a cursor where munus holds
 /// no position; a heartbeat's answer, which this version does not know; a door
-/// as it stands, with the tasks it woke; and a card's (§1.3, §4.6, §8.3,
-/// §8.4).
+/// as it stands, with the tasks it woke; and two cards as they stand, one
+/// that names its registration alone and one that says what its address is
+/// for (§1.3, §4.6, §8.3, §8.4, §12).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the answers are, in order, five pulls', two cursors', the key
-///   `heartbeat`, kept with its value, a door's and a card's;
+///   `heartbeat`, kept with its value, a door's and two cards';
 /// - the pulls show, in order, `t1`; `t3` and `t1`; `t1`; `t2`; and nothing,
 ///   each in the turn `u1`;
 /// - the shown messages are said as `agent/ana`, `agent/ana`, `agent/cy`,
@@ -55,7 +56,7 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
     let due = [
         &["pull"; 5][..],
         &["cursor"; 2],
-        &["heartbeat", "door", "card"],
+        &["heartbeat", "door", "card", "card"],
     ]
     .concat();
     assert_eq!(keys, due);
@@ -122,8 +123,8 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 
 /// Every answer of a signal that a later version wrote is written back without what it added, and every invalid one is refused in the words its example states.
 ///
-/// Scenario: three answers that carry fields a later version added, a message's
-/// time to reply by and a door's among them, each with the line that this version writes
+/// Scenario: four answers that carry fields a later version added, a message's
+/// time to reply by, a door's and a card's among them, each with the line that this version writes
 /// back, which keeps the message's text; and the answers that every language must refuse, each with
 /// `because` and `rust`: among them an object of no key or of two, the text
 /// `nothing`, a pull's answer without its turn or its list, a task shown
@@ -132,7 +133,7 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 /// number past 2^53 as a JSON number.
 ///
 /// Expected behavior:
-/// - each of the three newer lines differs from its line written back, is read,
+/// - each of the four newer lines differs from its line written back, is read,
 ///   and is written back as that line, which is itself written back byte for
 ///   byte;
 /// - each of the 13 invalid examples has a `because` that ends with a full
@@ -140,7 +141,7 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 ///   being its `rust`.
 #[test]
 fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
-    assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(3));
+    assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(4));
     assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(13));
 }
 

@@ -365,7 +365,9 @@ class Client:
         `summary`, its runtime's `version`, its `skills`, each an `id` and a `summary`, with a
         `name`, `tags` and `examples` where they help, and the media types it `accepts` and
         `gives`. The card stands in place of the one before it, whole: what is left out is no
-        longer said.
+        longer said, `wakeable` among it. The answer is the card as it now stands, with its
+        registration; a server before cards said what their address is for answers with the
+        registration alone, and keeps none of these words.
 
         Raises `ValueError`, before anything is sent, where one of the last three is a text."""
         card: dict[str, Any] = {"registration": registration}

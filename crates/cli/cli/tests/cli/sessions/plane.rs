@@ -215,7 +215,7 @@ impl Plane for Shared {
                         })
                         .collect(),
                 )),
-                Signal::Card(card) => Signalled::Card(CardKept::new(card.registration.clone())),
+                Signal::Card(card) => Signalled::Card(CardKept::from(card.clone())),
                 Signal::Cursor(_) | Signal::Unknown(..) | _ => {
                     Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
                 }

@@ -9,15 +9,16 @@ import pytest
 
 def test_a_card_says_what_its_address_is_for_and_is_read_by_another(server, seats):
     """A card's words come back whole to a reader who holds no seat there, and a card given again
-    stands in place of the one before.
+    stands in place of the one before, each answered as it then stands.
 
     Scenario: bo registers a seat of his own, `agent/<bo>-card`, and gives its card with every word
     and that he may be woken. Ana reads the card; bo gives another that says a version alone, and
     ana reads it again. Ana also reads the card of an address nobody serves.
 
     Expected behavior:
-    - the first read sees every word, each as given, with `wakeable`, and no registration;
-    - the second sees the version alone;
+    - the first card is answered whole, with its registration, and the first read sees every word,
+      each as given, with `wakeable`, and no registration;
+    - the second is answered, and read, as the version alone, with no `wakeable`;
     - the address nobody serves reads as `nothing`.
     """
     ana, from_, to = seats
@@ -38,22 +39,22 @@ def test_a_card_says_what_its_address_is_for_and_is_read_by_another(server, seat
         gives=("text/plain", "application/json"),
     )
     whole = asker.read_card(from_, seat)
-    runtime.card(hold, version="3")
+    kept_again = runtime.card(hold, version="3")
     again = asker.read_card(from_, seat)
     nobody = asker.read_card(from_, f"agent/{bo}-nobody")
 
-    assert kept == {"registration": hold}
-    assert whole == {
-        "card": {
-            "name": "Sums",
-            "summary": "Answers sums.",
-            "version": "2",
-            "skills": [skill],
-            "accepts": ["text/plain"],
-            "gives": ["text/plain", "application/json"],
-            "wakeable": True,
-        }
+    stands = {
+        "name": "Sums",
+        "summary": "Answers sums.",
+        "version": "2",
+        "skills": [skill],
+        "accepts": ["text/plain"],
+        "gives": ["text/plain", "application/json"],
+        "wakeable": True,
     }
+    assert kept == {"registration": hold, **stands}
+    assert whole == {"card": stands}
+    assert kept_again == {"registration": hold, "version": "3"}
     assert again == {"card": {"version": "3"}}
     assert nobody == {"nothing": {}}
 

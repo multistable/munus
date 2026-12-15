@@ -75,7 +75,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 /// # Errors
 ///
 /// A fault, where the words are none the wire reads.
-fn seen(card: Card, says: Option<&str>) -> Result<CardSeen, Failed> {
+pub(super) fn seen(card: Card, says: Option<&str>) -> Result<CardSeen, Failed> {
     let mut seen = CardSeen::default();
     if let Some(says) = says {
         seen.purpose = serde_json::from_str(says)

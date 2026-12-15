@@ -5,14 +5,16 @@
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
-use kernel::shape::seats::Places;
-use munus_machine::{Failed, Speak};
+use kernel::shape::ledger::{Id, Signal as Kind};
+use kernel::shape::seats::{Card, Places, Waking};
+use munus_machine::{Failed, Speak, spell};
+use store::Beside;
 use wire::{CardSeen, Text};
 
 use super::super::signals::{kept, signalled};
 use super::super::{spoken, who};
 use super::{read, viewed};
-use crate::space::{World, answered, declare, lines};
+use crate::space::{World, answered, declare, lines, space};
 
 /// The owner's rule of `review`, whose seats match by prefix and whose holds have no lease.
 const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["review",["eligible","any"],["lease","none"],["match","prefix"],["scope","key"]]}"#;
@@ -53,10 +55,10 @@ fn registered(place: &str, takes: &[(&str, &str)]) -> World {
 }
 
 /// Gives the registration `hold-<n>` of `by` a card that says `says`, each a field after its
-/// registration.
-fn carded(world: &World, (by, n): (&str, u32), says: &str) {
+/// registration, and returns what munus answered it kept.
+fn carded(world: &World, (by, n): (&str, u32), says: &str) -> String {
     let line = format!(r#"{{"card":{{"registration":"hold-{n}"{says}}}}}"#);
-    kept(signalled(world, by, &line));
+    kept(signalled(world, by, &line))
 }
 
 /// What `by` sees of the card of `seat`, read as `agent/<by>`.
@@ -144,13 +146,16 @@ fn an_address_with_no_one_card_reads_as_nothing_whatever_the_cause() {
     assert_eq!(card_of(&world, "ana", "agent/bo"), Ok(Some(own)));
 }
 
-/// A card given again stands in place of the one before, whole, and one that says nothing is still
+/// A card given again stands in place of the one before, whole, and is answered as it now stands,
+/// so that one that leaves out `wakeable` says so where it is given; one that says nothing is still
 /// a card.
 ///
 /// Scenario: bo gives a card with a name, a summary and that he may be woken; then one with a
 /// version alone; then one that says nothing (§12).
 ///
 /// Expected behavior:
+/// - each answer is the card as it now stands, with its registration, and nothing of the one
+///   before: the second has no `wakeable`;
 /// - each read sees the last card whole, nothing of the one before;
 /// - the last is a card seen with no field, and not nothing.
 #[test]
@@ -163,12 +168,20 @@ fn a_card_given_again_stands_in_place_of_the_one_before() {
         "",
     ]
     .map(|says| {
-        carded(&world, ("bo", 1), says);
-        card_of(&world, "ana", "agent/bo").unwrap().unwrap()
+        let said = carded(&world, ("bo", 1), says);
+        (said, card_of(&world, "ana", "agent/bo").unwrap().unwrap())
     });
 
     assert_eq!(
-        each,
+        each.clone().map(|(said, _)| said),
+        [
+            r#"{"card":{"registration":"hold-1","name":"Bo","summary":"Answers.","wakeable":true}}"#,
+            r#"{"card":{"registration":"hold-1","version":"3"}}"#,
+            r#"{"card":{"registration":"hold-1"}}"#,
+        ]
+    );
+    assert_eq!(
+        each.map(|(_, read)| read),
         [
             r#"{"card":{"name":"Bo","summary":"Answers.","wakeable":true}}"#,
             r#"{"card":{"version":"3"}}"#,
@@ -177,6 +190,41 @@ fn a_card_given_again_stands_in_place_of_the_one_before() {
     );
     let bare = answered(Speak::carded(&world.machine, &who("agent/bo")));
     assert_eq!(bare, Ok(Some(CardSeen::default())));
+}
+
+/// A card that says nothing of what its address is for is kept in the bytes a card was kept in
+/// before a card said any of it, so that a store written so reads as before; one that says
+/// something is kept beside its words.
+///
+/// Scenario: bo gives a card that says only that he may be woken; then the same card with a name
+/// (§8.4, §12).
+///
+/// Expected behavior:
+/// - the first is kept as the plane's `card` writes it, the form `spell/spelling-<n>.txt` pins
+///   for a card, and not as a card beside words;
+/// - the second is kept as a card beside the words `{"name":"Bo"}`.
+#[test]
+fn a_card_that_says_nothing_new_keeps_the_bytes_it_had() {
+    let world = registered("cards-bytes", &[("bo", "agent/bo")]);
+    let held = |world: &World| {
+        let about = Id("hold-1".to_owned());
+        let kept = answered(world.machine.store().signal(&space(), Kind::Card, &about));
+        kept.unwrap().unwrap().value
+    };
+    let card = Card {
+        repeat_safe: false,
+        shared_state: false,
+        wait: None,
+        waking: Waking::WhenAsked,
+    };
+
+    carded(&world, ("bo", 1), r#","wakeable":true"#);
+    let plain = held(&world);
+    carded(&world, ("bo", 1), r#","wakeable":true,"name":"Bo""#);
+    let worded = held(&world);
+
+    assert_eq!(plain, spell::door::card(&card));
+    assert_eq!(worded, spell::door::carded(&card, r#"{"name":"Bo"}"#));
 }
 
 /// What is no read of an address's card stops as not built, naming what it is.

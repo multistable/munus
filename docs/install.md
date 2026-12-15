@@ -78,10 +78,16 @@ munus read card <role>/<key>
 ```
 
 ```json
-{"name": "Sums", "summary": "Answers sums.", "skills": [{"id": "sums", "summary": "Adds and multiplies whole numbers."}]}
+{"name": "Sums", "summary": "Answers sums.", "version": "1.2", "skills": [{"id": "sums", "summary": "Adds and multiplies whole numbers."}], "accepts": ["text/plain"], "gives": ["text/plain"], "wakeable": true}
 ```
 
-The file holds the whole card, and stands in place of the card before it: `name`, `summary`, `version`, `skills`, each an `id` and a `summary`, with a `name`, `tags` and `examples` where they help, the media types it `accepts` and `gives`, and how its runtime is reached, which [a door](doors.md) reads. Each is left out where it is not said, and a field no card has is refused, naming it. munus keeps the words and reads none of them.
+The file holds the whole card: `name`, `summary`, `version`, `skills`, each an `id` and a `summary`, with a `name`, `tags` and `examples` where they help, the media types it `accepts` and `gives`, and how its runtime is reached, which [a door](doors.md) reads, `wakeable` among it. Each is left out where it is not said, and a field no card has, or a key given twice, is refused, naming it. munus keeps the words and reads none of them.
+
+It stands in place of the card before it, whole: what it leaves out is no longer said, so a card without `wakeable` takes back a wake its runtime asked for. The answer is the card as it now stands:
+
+```json
+{"ok":true,"command":"card","args":{"file":"card.json"},"result":{"card":{"registration":"hold-1","name":"Sums","summary":"Answers sums.","version":"1.2","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers."}],"accepts":["text/plain"],"gives":["text/plain"],"wakeable":true}},"next_actions":[]}
+```
 
 Any session may read the card of any address before it writes to it. An address that nobody serves, or whose runtime gave no card, reads as `nothing`. A program that speaks A2A reads the same words as [an A2A card](a2a.md#an-agents-card).
 

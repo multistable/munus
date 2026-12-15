@@ -151,7 +151,7 @@ fn a_hidden_thing_is_answered_as_a_missing_one_byte_for_byte() {
 /// `agent/zed`, which nobody holds (§12).
 ///
 /// Expected behavior:
-/// - the card is answered kept, naming bo's registration, and is read whole, without it;
+/// - the card is answered as it stands, naming bo's registration, and is read whole, without it;
 /// - the two others are answered 200, `{"nothing":{}}`, in the same bytes.
 #[test]
 fn a_card_is_read_over_the_api_by_anyone_it_lets_in() {
@@ -171,7 +171,7 @@ fn a_card_is_read_over_the_api_by_anyone_it_lets_in() {
 
     assert_eq!(
         serde_json::to_string(&kept).unwrap(),
-        r#"{"card":{"registration":"hold-1"}}"#
+        r#"{"card":{"registration":"hold-1","name":"Sums","skills":[{"id":"sums","summary":"Adds."}]}}"#
     );
     assert_eq!(
         serde_json::to_string(&seen).unwrap(),
