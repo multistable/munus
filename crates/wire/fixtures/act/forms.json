@@ -72,11 +72,18 @@
   },
   {
     "act": "send",
-    "form": "the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content",
+    "form": "the seat it is to, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
     "valid": [
       "{\"id\":\"s1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"],\"content\":\"status?\"}",
       "{\"id\":\"s2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"status?\"}",
-      "{\"id\":\"s3\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"turn\",\"none\"]],\"content\":{\"ask\":\"status\"}}"
+      "{\"id\":\"s3\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"turn\",\"none\"]],\"content\":{\"ask\":\"status\"}}",
+      "{\"id\":\"s7\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]]],\"content\":\"which base?\"}",
+      "{\"id\":\"s8\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"reply_by\",\"7200\"]],\"content\":\"which base?\"}",
+      "{\"id\":\"s9\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"joins\",true]],\"content\":\"which base?\"}",
+      "{\"id\":\"s10\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"joins\",true],[\"reply_by\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"which base?\"}",
+      "{\"id\":\"s11\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"deadline\",\"9000\"],[\"reply_by\",\"7200\"]],\"content\":\"which base?\"}",
+      "{\"id\":\"s12\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"message\",\"message-1\"]],[\"deadline\",\"9000\"]],\"content\":\"which base?\"}",
+      "{\"id\":\"s13\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"deadline\",\"9000\"],[\"turn\",\"none\"]],\"content\":\"which base?\"}"
     ],
     "invalid": [
       {
@@ -90,6 +97,58 @@
       {
         "example": "{\"id\":\"s6\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"]}",
         "because": "A send carries its content."
+      },
+      {
+        "example": "{\"id\":\"s14\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",\"task-1\"]],\"content\":\"which base?\"}",
+        "because": "A fact is named as the pair of its kind and its id, never by its id alone."
+      },
+      {
+        "example": "{\"id\":\"s15\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"set\",\"set-1\"]]],\"content\":\"which base?\"}",
+        "because": "A send is about a task or a message."
+      },
+      {
+        "example": "{\"id\":\"s16\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"joins\",false]],\"content\":\"which base?\"}",
+        "because": "`joins` is stated as `true`, or left out where the send may open a task of its own."
+      },
+      {
+        "example": "{\"id\":\"s17\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"joins\",true]],\"content\":\"which base?\"}",
+        "because": "A send that may only join says which task it joins."
+      },
+      {
+        "example": "{\"id\":\"s18\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"message\",\"message-1\"]],[\"joins\",true]],\"content\":\"which base?\"}",
+        "because": "A send joins a task, and never a message."
+      },
+      {
+        "example": "{\"id\":\"s19\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"deadline\",\"9000\"],[\"joins\",true]],\"content\":\"which base?\"}",
+        "because": "A send that may only join opens no task, so its deadline would say nothing."
+      },
+      {
+        "example": "{\"id\":\"s20\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"reply_by\",\"7200\"]],\"content\":\"which base?\"}",
+        "because": "A time to reply by is a question's, about a task."
+      },
+      {
+        "example": "{\"id\":\"s21\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"message\",\"message-1\"]],[\"reply_by\",\"7200\"]],\"content\":\"which base?\"}",
+        "because": "A time to reply by is a question's, about a task; a message about a message opens a task of its own."
+      },
+      {
+        "example": "{\"id\":\"s22\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"reply_by\",7200]],\"content\":\"which base?\"}",
+        "because": "A time travels as a whole number written as a string, never as a JSON number."
+      },
+      {
+        "example": "{\"id\":\"s23\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"context\",\"trip-to-lisbon\"]],\"content\":\"which base?\"}",
+        "because": "A message about a fact is in that fact's thread, so it names no conversation of its own."
+      },
+      {
+        "example": "{\"id\":\"s24\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"\"]],\"content\":\"which base?\"}",
+        "because": "A conversation's name is a text of 1 to 256 characters."
+      },
+      {
+        "example": "{\"id\":\"s25\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"]],\"content\":\"which base?\"}",
+        "because": "A conversation's name is a text of 1 to 256 characters."
+      },
+      {
+        "example": "{\"id\":\"s26\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"about\",[\"task\",\"task-1\"]]],\"content\":\"which base?\"}",
+        "because": "Its pairs come in the order of their names, `about` before `context`."
       }
     ]
   },

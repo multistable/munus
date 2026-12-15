@@ -21,7 +21,8 @@ pub mod journey;
 pub mod scoreboard;
 
 pub use driver::{
-    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Remark, Remarks, Said,
+    Sent, Shown, Task,
 };
 pub use invariant::Invariant;
 pub use journey::{Came, Journey};

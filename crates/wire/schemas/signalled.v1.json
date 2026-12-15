@@ -106,6 +106,14 @@
         "message": {
           "$ref": "#/$defs/MessageSeen",
           "description": "The message it is the copy of, as its receiver may see it."
+        },
+        "joined_messages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The messages that joined it since, by their ids, in the order they joined, each read by its id; absent where none has. A pull shows a task its runtime holds again, so a runtime that pulls learns here of a reply to its question (§4.3, §4.6)."
         }
       },
       "required": [
@@ -129,6 +137,11 @@
         },
         "text": {
           "description": "What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3)."
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name its author gave the conversation it is of, where it gave one and its reader reads what it says: its author's own word, which munus keeps and never reads, so it is read together with who said it, as two authors may use one name."
         },
         "id": {
           "type": "string",

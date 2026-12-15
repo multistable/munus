@@ -5,6 +5,7 @@
 
 use kernel::acts::{Releasing, Stated};
 use kernel::project::{Read, Reader, Seen, Thing};
+use kernel::saying::send::Send;
 use kernel::seats::end::Release;
 use kernel::shape::ask::Verdict;
 use kernel::shape::ledger::{Fact, Id};
@@ -12,17 +13,25 @@ use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
-use munus_machine::{Failed, Shown};
+use munus_machine::{Failed, Shown, Told};
 
 use super::{id, landed, pulled};
 use crate::moving::Point;
 use crate::space::{
-    World, agent, answer, answered, declare, lines, made, principal, register, send, take,
+    World, agent, answer, answered, declare, lines, made, name, principal, register, send, take,
 };
 
 /// What the machine is told an act's content is, for a message whose act says `what`.
 fn said(what: &str) -> Vec<u8> {
     format!("{what}, said").into_bytes()
+}
+
+/// What a message whose act says `what` tells its reader, in the conversation `context`.
+fn told(what: &str, context: Option<&str>) -> Told {
+    Told {
+        content: said(what),
+        context: context.map(name),
+    }
 }
 
 /// The space where the owner declared `agent`, and `bo`, `ana` and `cy` each took a seat of it.
@@ -233,14 +242,79 @@ fn a_pull_shows_each_task_with_its_message_and_what_it_says() {
             Shown {
                 task: id("task-1"),
                 message: first,
-                content: Some(said("first by ana")),
+                told: Some(told("first by ana", None)),
             },
             Shown {
                 task: id("task-2"),
                 message: second,
-                content: Some(said("second by cy")),
+                told: Some(told("second by cy", None)),
             },
         ])
+    );
+}
+
+/// The name an author gives its conversation is kept with its send and told with what the message
+/// says, to the seat that pulls it, by a machine started again as well; a conversation given no
+/// name tells of none.
+///
+/// Scenario: `ana` sends to `agent/bo` under `first`, naming the conversation `trip`, and under
+/// `second`, naming none; `bo` takes both tasks and pulls them; the tasks the pull shows are read
+/// through the machine, and through another started on the same store (§1.1, §4.6, §8.3).
+///
+/// Expected behavior:
+/// - both machines tell `bo` what each message says, the first with the name `trip` and the second
+///   with none;
+/// - the first send's entry keeps the name as its field `context`, and no fact holds it.
+#[test]
+fn the_name_an_author_gives_its_conversation_is_kept_with_its_send_and_told_with_what_it_says() {
+    let mut world = seated("context kept");
+    for (act, context) in [("first", Some("trip")), ("second", None)] {
+        let Stated::Send(stated) = send(agent("bo"), act) else {
+            panic!("a send");
+        };
+        let stated = Stated::Send(Send {
+            context: context.map(name),
+            ..stated
+        });
+        let made = made("ana", Some(agent("ana")), act, stated);
+        landed(answered(world.machine.admit(
+            &principal("ana"),
+            &made,
+            &said(act),
+        )));
+    }
+    let tasks = ["task-1", "task-2"];
+    for task in tasks {
+        landed(world.act("bo", Some(agent("bo")), take(task)));
+    }
+    pulled(world.pull("bo", agent("bo"), "work", &tasks));
+
+    let read = shown(&world, "bo", &tasks).unwrap();
+    let ids: Vec<Id> = tasks.iter().map(|task| id(task)).collect();
+    let again = answered((world.restarted()).read_shown(
+        &principal("bo"),
+        &reader("bo", agent("bo")),
+        &ids,
+    ));
+
+    let tells: Vec<Option<Told>> = read.iter().map(|shown| shown.told.clone()).collect();
+    assert_eq!(
+        tells,
+        [
+            Some(told("first", Some("trip"))),
+            Some(told("second", None))
+        ]
+    );
+    assert_eq!(again, Ok(read));
+    let kept = (world.ledger().into_iter())
+        .find(|entry| entry.id == id("first"))
+        .unwrap();
+    assert_eq!(
+        kept.declared.fields,
+        [(
+            name("context"),
+            kernel::shape::envelope::Said::Name(name("trip"))
+        )]
     );
 }
 

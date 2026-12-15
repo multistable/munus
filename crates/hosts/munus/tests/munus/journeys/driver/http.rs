@@ -47,7 +47,7 @@ use std::time::Duration;
 
 use client::{Client, Retry};
 use kit::scoreboard::Declared;
-use kit::{Agent, Answer, Driver, Ending, Fault, Said, Sent, Shown, Task};
+use kit::{Agent, Answer, Driver, Ending, Fault, Remark, Remarks, Said, Sent, Shown, Task};
 use serde_json::json;
 use wire::{AgentSeat, Natural, Signalled, Text};
 
@@ -274,6 +274,14 @@ impl Driver for Http {
                 }
             },
         )
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_over(from, task, to, remark)
+    }
+
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_over(agent, task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {

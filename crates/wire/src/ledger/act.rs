@@ -54,7 +54,7 @@ pub struct Act {
     pub generation: Option<Natural>,
     /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
     /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
-    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `about`, the pair of `task` or `message` and its id, as `["about",["task","task-1"]]`, `context`, its author's own name for the conversation it starts, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, for a send that may only join its task, and `reply_by`, a time, these two beside a task alone, and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
     /// It answers any other act, and any other form, as not built.
     pub declared: Vec<Value>,
     /// Its content, which the plane never interprets, where it has one (§1.2).
@@ -102,7 +102,7 @@ struct ActLine {
     generation: Option<Natural>,
     /// What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names, each name once (§1.1).
     /// A fact it names is the pair of its kind and its id, as `["task","task-1"]`; a time is an instant of the ledger's time in seconds, as an entry's `time` is, a whole number written as a string, as `["deadline","7200"]`.
-    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `deadline` and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
+    /// The plane reads a `rule` as the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; a `take` as the seat it takes, then `incarnation`, the live one a replica presents, where it states one, or the pair `task` alone; a `send` as the seat it is to, then `about`, the pair of `task` or `message` and its id, as `["about",["task","task-1"]]`, `context`, its author's own name for the conversation it starts, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, for a send that may only join its task, and `reply_by`, a time, these two beside a task alone, and `turn`, which names a turn or is `none`, each where it states one, with its content; an `answer` and a `cancel` as the pair `task` alone; an `attend` as the turn it ends alone; a `release` as the pair `hold` or the pair `task` alone; a `report` as `completion`, where it is one, then the pair `task`; and a `refuse` as the pair `reason`, where it gives one, then `task`.
     /// It answers any other act, and any other form, as not built.
     #[serde(deserialize_with = "expect::list")]
     declared: Vec<Value>,
@@ -190,6 +190,9 @@ struct Parts<'a> {
 }
 
 impl Act {
+    /// The most characters of the name a `send` gives the conversation it starts, its `context`.
+    pub const CONTEXT: usize = 256;
+
     /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing, has no content and asks for no wake.
     ///
     /// # Examples

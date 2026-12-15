@@ -171,8 +171,8 @@
       "name": "not_custodian",
       "code": "refused",
       "message": "The principal does not have the task in custody as the seat the act is made as.",
-      "causes": "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's.",
-      "fix": "Give the act up.",
+      "causes": "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; a `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or is to another seat than the other of the two; or its id was mistyped, and names another's.",
+      "fix": "Give the act up. Where it is a `send` that may only join a task, send it again only as one of that task's two seats, to the other.",
       "details": {}
     },
     {
@@ -393,8 +393,8 @@
       "name": "closed",
       "code": "refused",
       "message": "What the act is on has ended.",
-      "causes": "The task that a `take`, a `cancel` or an `amend` names was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.",
-      "fix": "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered.",
+      "causes": "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.",
+      "fix": "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered. A `send` about it without `joins` opens a new task.",
       "details": {}
     },
     {
@@ -694,7 +694,7 @@
       "name": "no_such_fact",
       "code": "refused",
       "message": "The act names an id that names no fact its author may see.",
-      "causes": "What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).",
+      "causes": "What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).",
       "fix": "Give the act up, and read the id it named; make the act again only with an id that read shows.",
       "details": {}
     },

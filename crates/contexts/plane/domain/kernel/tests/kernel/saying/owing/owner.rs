@@ -6,6 +6,7 @@
 
 use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
+use munus_kernel::saying::send::Topic;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::NotBuilt;
@@ -153,7 +154,7 @@ pub(super) fn ask() -> Stated {
 /// `task-1`, which joins it (`message-2`, §4.3).
 fn untasked(sender: &str) -> Vec<(World, Canceling)> {
     let mut about = send(&seat("agent", "bo"), Vec::new());
-    about.about = Some(one());
+    about.about = Some(Topic::Fact(one()));
     let joined = vec![
         Stated::Send(send(&seat("agent", "bo"), Vec::new())),
         Stated::Send(about),

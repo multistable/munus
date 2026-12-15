@@ -7,11 +7,14 @@
 //! telling its sender and the owner, as a twelfth release sets one aside; a cursor passes a held
 //! task and every task before it at its address, whichever session reported it; an attend ends
 //! its session's turn and completes each task the turn fetched that a cursor passed and no answer
-//! took on; an answer completes its task, and one made again under its id is the one act. Each
+//! took on; an answer completes its task, and one made again under its id is the one act, as a
+//! remark on it is, the recipient's question waiting until the sender's next. Each
 //! answer is read from what it holds, but where a flaw says otherwise; a fault armed falls on a
 //! pull's keep or an answer's write.
 
-use munus_kit::{Address, Agent, Answer, Completion, Ending, Fault, Refusal, Shown, Task};
+use munus_kit::{
+    Address, Agent, Answer, Completion, Ending, Fault, Refusal, Remark, Remarks, Shown, Task,
+};
 
 use super::{Flaw, Ideal, Kept};
 
@@ -327,6 +330,46 @@ impl Ideal {
             self.set_aside(task);
         }
         Answer::Done(())
+    }
+
+    /// Says `remark` on `task` as `from`, one of its two parties: once for its id, and, from the
+    /// recipient, as a question where it waits for a reply, which the sender's next remark ends.
+    pub(super) fn say_on(&mut self, from: &Agent, task: &Task, remark: &Remark) -> Answer<()> {
+        let anew = self.flaw == Flaw::RetriesAsNew;
+        let unasked = self.flaw == Flaw::TakesNoQuestion;
+        let Some(kept) = (self.tasks.iter_mut())
+            .find(|kept| kept.task == *task && (kept.to == *from || kept.sender == *from))
+        else {
+            return refusal("no_such_fact");
+        };
+        let made = |(by, id, _): &(Agent, String, String)| by == from && *id == remark.id;
+        if !anew && kept.remarks.iter().any(made) {
+            return Answer::Done(());
+        }
+        let armed = self.armed.take();
+        if armed == Some(Fault::FailTheNextCommit) {
+            return Answer::Unsure;
+        }
+        kept.asks = kept.to == *from && remark.within.is_some() && !unasked;
+        (kept.remarks).push((from.clone(), remark.id.clone(), remark.text.clone()));
+        if armed.is_some() {
+            Answer::Unsure
+        } else {
+            Answer::Done(())
+        }
+    }
+
+    /// Reads what was said on `task` since it was sent.
+    pub(super) fn remarks_on(&self, task: &Task) -> Answer<Remarks> {
+        let Some(kept) = self.tasks.iter().find(|kept| kept.task == *task) else {
+            return refusal("no_such_fact");
+        };
+        Answer::Done(Remarks {
+            waits: kept.asks,
+            said: (kept.remarks.iter())
+                .map(|(_, _, text)| text.clone())
+                .collect(),
+        })
     }
 
     /// Answers `task` as `agent`, saying `text`, under `id`: the one act where that id answered it

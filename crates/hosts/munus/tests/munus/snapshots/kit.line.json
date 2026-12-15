@@ -1,14 +1,14 @@
 {
-  "journeys_written": 15,
+  "journeys_written": 16,
   "in_process": {
-    "runs": 26,
-    "held": 26,
+    "runs": 29,
+    "held": 29,
     "broke": 0,
     "not_built": 0
   },
   "through_a_running_munus": {
-    "runs": 26,
-    "held": 24,
+    "runs": 29,
+    "held": 27,
     "broke": 0,
     "not_built": 2
   },
@@ -81,6 +81,24 @@
     },
     {
       "journey": "a-question-shown-and-answered",
+      "tier": "in process",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
+      "tier": "in process",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
+      "tier": "in process",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
       "tier": "in process",
       "under": "fail-the-next-commit",
       "came": "held"
@@ -241,6 +259,24 @@
     },
     {
       "journey": "a-question-shown-and-answered",
+      "tier": "through a running munus",
+      "under": "fail-the-next-commit",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
+      "tier": "through a running munus",
+      "under": "nothing",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
+      "tier": "through a running munus",
+      "under": "lose-the-next-answer",
+      "came": "held"
+    },
+    {
+      "journey": "a-question-back-and-its-reply",
       "tier": "through a running munus",
       "under": "fail-the-next-commit",
       "came": "held"

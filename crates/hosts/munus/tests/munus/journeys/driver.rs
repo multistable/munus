@@ -19,6 +19,7 @@ pub(super) mod http;
 mod owner;
 pub(super) mod paired;
 mod released;
+mod said;
 mod showing;
 mod space;
 pub(super) mod unread;
@@ -31,7 +32,6 @@ use std::task::{Context, Poll, Waker};
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
 use kernel::project::owner::OwnerRead;
 use kernel::project::{Read, Reader, Seen, Thing};
-use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Digest, Id, Name, Time};
 use kernel::shape::machine::Referred;
@@ -40,7 +40,8 @@ use kernel::shape::seats::Seat;
 use kernel::shape::task::{self, By};
 use kernel::shape::turn::Item;
 use kit::{
-    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Remark, Remarks, Said,
+    Sent, Shown, Task,
 };
 use machine::{Admission, Failed, Machine, Pass, Setting};
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
@@ -230,20 +231,7 @@ impl Driver for InProcess {
             Ok(opened) => opened.hands.now().0,
             Err(answer) => return answer,
         };
-        let send = Stated::Send(Send {
-            to: Addressed::Seat(seat(&said.to.0)),
-            content: Digest(said.text.clone()),
-            deadline: Some(Time(now.saturating_add(said.within))),
-            expires: None,
-            budget: Vec::new(),
-            turn: None,
-            parent: None,
-            about: None,
-            reply_by: None,
-            copies: 1,
-            set: None,
-            wake: false,
-        });
+        let send = said::sending(said, now);
         let admitted = self.admit(
             &from.0,
             Some(seat(&from.0)),
@@ -257,15 +245,25 @@ impl Driver for InProcess {
             Ok(Admission::Landed { verdict, .. } | Admission::Retried { verdict }) => {
                 match verdict.receipt.map(|receipt| receipt.refers) {
                     Some(Referred::One(task)) => Answer::Done(Sent { task: Task(task.0) }),
-                    other @ (Some(Referred::Several(_)) | None) => Answer::Failed(format!(
-                        "a send to one seat whose receipt refers to {other:?}"
-                    )),
+                    other @ (Some(Referred::Message(_) | Referred::Several(_)) | None) => {
+                        Answer::Failed(format!(
+                            "a send to one seat whose receipt refers to {other:?}"
+                        ))
+                    }
                 }
             }
             Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
             Ok(Admission::Chartered { role }) => chartered(&role),
             Err(answer) => answer,
         }
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_on(from, task, to, remark)
+    }
+
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_on(agent, task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {

@@ -70,6 +70,28 @@ pub struct Said {
     pub id: String,
 }
 
+/// What an agent says on a task after it was sent: its text, whether it is a question, which waits
+/// for a reply, and the id its author's client made for it before sending.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remark {
+    /// Its text.
+    pub text: String,
+    /// Within how many seconds from now a reply is wanted, where it is a question; none where it is
+    /// not.
+    pub within: Option<u64>,
+    /// The id its author's client made, which a retry repeats.
+    pub id: String,
+}
+
+/// What an agent reads of what was said on a task after it was sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remarks {
+    /// Whether the task waits for a reply to its recipient's question.
+    pub waits: bool,
+    /// The text of each remark, in the order they were made.
+    pub said: Vec<String>,
+}
+
 /// What a send that was done opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
@@ -153,6 +175,15 @@ pub trait Driver {
 
     /// Sends what `said` says, from `from`'s address.
     fn send(&mut self, from: &Agent, said: &Said) -> Answer<Sent>;
+
+    /// Says `remark` on `task` as `from`, one of the task's two parties, to `to`, the other: it opens
+    /// no task. From the recipient, one that waits for a reply is a question, which stops the task's
+    /// clock until the sender's next remark, or until its time to reply is over.
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()>;
+
+    /// Returns what `agent`, one of the task's two parties, reads of what was said on `task` after
+    /// it was sent.
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks>;
 
     /// Takes `task` into the custody of `agent`'s runtime, as a runtime takes a task handed to it:
     /// custody moves, and no duty.

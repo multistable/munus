@@ -7,7 +7,7 @@
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
+use wire::{Act, Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::act::{Make, acted};
 use super::made::{SEND, answer, cancel, refuse, release, report, send, take};
@@ -167,12 +167,38 @@ fn tasked(
     }
 }
 
-/// Returns `send`'s declaration.
-fn send_leaf() -> Declared {
+/// Returns `send`'s options, the seat it is to among them.
+fn sending() -> Map<String, Value> {
     let numbers = |what: &str, least: u64| json!({ "description": what, "type": "integer", "minimum": least, "maximum": 9_007_199_254_740_991_u64 });
-    let options = [
+    [
         option("to", "The seat the message is to, as `agent/bo`.", ARGUMENT),
         option("text", "The message's content, as text.", DIRECTORY),
+        option(
+            "about",
+            "The task the message is about: from one of the task's two seats to the other, it joins the task while it is open, and else opens a new one.",
+            ARGUMENT,
+        ),
+        (
+            "reply_by".to_owned(),
+            numbers(
+                "With `--about`, when a reply is due, an instant of the ledger's time in seconds: from the task's holder it is a question, which stops the task's clock until the reply or that time.",
+                0,
+            ),
+        ),
+        (
+            "joins".to_owned(),
+            json!({ "description": "With `--about`, that the message may only join the task: refused where it would open a new one, as `closed` once the task has ended.", "type": "boolean" }),
+        ),
+        option(
+            "thread",
+            "The first message of a conversation, by its id: the message opens a new task in that conversation.",
+            ARGUMENT,
+        ),
+        option(
+            "context",
+            "The session's own name for the conversation the message starts, shown to whoever is shown its text; never with `--about` or `--thread`, whose conversation it is in already.",
+            Act::CONTEXT,
+        ),
         (
             "within".to_owned(),
             numbers(
@@ -200,19 +226,29 @@ fn send_leaf() -> Declared {
             "What the act is made as, where not the session's seat: another seat, or `owner`.",
             ARGUMENT,
         ),
-    ];
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// Returns `send`'s declaration.
+fn send_leaf() -> Declared {
     let line = |rest: &str| format!("munus send agent/bo --text status{rest}");
     Declared {
         path: "send",
         summary: "Sends a message to a seat, naming the open turn unless `--turn none`.",
         template: SEND.to_owned(),
         positional: "to",
-        options: options.into_iter().collect(),
+        options: sending(),
         required: &["text"],
         examples: vec![
             line(""),
             line(" --deadline 7200 --turn none"),
             line(" --wake"),
+            line(" --about task-1 --reply-by 7200"),
+            line(" --about task-1 --joins"),
+            line(" --thread message-1"),
+            line(" --context release-notes"),
         ],
         refusing: vec![
             (
@@ -234,6 +270,10 @@ fn send_leaf() -> Declared {
             Reason::TurnEnded,
             Reason::NoSuchTurn,
             Reason::Undeclared,
+            Reason::Closed,
+            Reason::NotCustodian,
+            Reason::NoSuchFact,
+            Reason::Gated,
         ],
         resolve: to,
         run: run_send,

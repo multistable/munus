@@ -277,7 +277,11 @@ impl Paired {
     }
 
     /// Reads `thing`, as the wire writes it, by `agent` as its own seat, through the wire.
-    fn viewed(&self, agent: &Agent, thing: &Value) -> Result<Option<wire::Seen>, Failed> {
+    pub(super) fn viewed(
+        &self,
+        agent: &Agent,
+        thing: &Value,
+    ) -> Result<Option<wire::Seen>, Failed> {
         let read = json!({"as": {"seat": at(&agent.0)}, "of": thing});
         let read: wire::Read = serde_json::from_value(read).unwrap();
         answered(machine_of(&self.wired).viewed(&text(&agent.0), &read))

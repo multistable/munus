@@ -119,7 +119,7 @@ impl InProcess {
 }
 
 /// The reader that `agent` is at its own seat.
-fn reader(agent: &Agent) -> Reader {
+pub(super) fn reader(agent: &Agent) -> Reader {
     Reader {
         credential: Credential(agent.0.clone()),
         seat: seat(&agent.0),
@@ -135,8 +135,8 @@ fn said(opened: &Opened, agent: &Agent, tasks: &[Id]) -> Answer<Vec<Shown>> {
             (shown.into_iter())
                 .map(|shown| Shown {
                     task: Task(shown.task.0),
-                    text: (shown.content)
-                        .map(|content| String::from_utf8_lossy(&content).into_owned()),
+                    text: (shown.told)
+                        .map(|told| String::from_utf8_lossy(&told.content).into_owned()),
                 })
                 .collect(),
         ),

@@ -9,6 +9,7 @@ mod cards;
 use kernel::acts::Stated;
 use kernel::project::owner::{OwnerRead, UNSEEN};
 use kernel::project::{Seen, Thing};
+use kernel::saying::send::Topic;
 use kernel::saying::task::Position;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
@@ -173,7 +174,7 @@ fn a_task_says_when_its_seat_took_it_on_while_it_is_open() {
     world.at(40);
     let mut said = send(agent("ana"), "on it");
     if let Stated::Send(stated) = &mut said {
-        stated.about = Some(Id("task-1".to_owned()));
+        stated.about = Some(Topic::Fact(Id("task-1".to_owned())));
     }
     landed(world.act("bo", Some(agent("bo")), said));
     let working = seen(&world);

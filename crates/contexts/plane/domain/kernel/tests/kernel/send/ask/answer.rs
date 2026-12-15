@@ -323,6 +323,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: Some(Closing {

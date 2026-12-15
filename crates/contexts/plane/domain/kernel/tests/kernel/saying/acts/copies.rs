@@ -6,7 +6,7 @@
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::saying::{copies, custody, ending};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
@@ -38,6 +38,7 @@ fn two(to: &Seat) -> Stated {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 2,
         set: None,
@@ -88,7 +89,7 @@ fn one_principal_takes_one_copy_however_its_take_lands() {
     let mut world = pooled();
     let mut said = two(&seat("agent", "cy"));
     if let Stated::Send(send) = &mut said {
-        send.about = Some(id("task-2"));
+        send.about = Some(Topic::Fact(id("task-2")));
         send.copies = 1;
     }
     let report = Stated::Report(Report {

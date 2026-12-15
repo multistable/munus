@@ -6,7 +6,7 @@
 
 use kernel::acts::Stated;
 use kernel::project::{Seen, Thing};
-use kernel::saying::send::Send;
+use kernel::saying::send::{Send, Topic};
 use kernel::saying::task;
 use kernel::shape::act::Act;
 use kernel::shape::ledger::{Digest, Id, Outcome, Time};
@@ -45,7 +45,7 @@ fn ask(world: &mut World, at: u64, reply_by: u64) {
     };
     let question = Send {
         content: Digest(format!("asked at {at}")),
-        about: Some(Id("task-1".to_owned())),
+        about: Some(Topic::Fact(Id("task-1".to_owned()))),
         reply_by: Some(Time(reply_by)),
         ..stated
     };

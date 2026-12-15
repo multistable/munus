@@ -28,11 +28,17 @@ impl World {
             digest: Digest(format!("act-{next}'s")),
             stated,
         };
+        self.rounds_of(&made)
+    }
+
+    /// Returns the questions of each round `made` is decided in at the world's time; nothing is
+    /// folded.
+    pub fn rounds_of(&self, made: &Made) -> Vec<Vec<Question>> {
         let mut known = Answers::default();
         let mut handed = BTreeMap::new();
         let mut rounds = Vec::new();
         for _ in 0..ROUNDS {
-            match decide::<Admit>(&made, self.now, &known).expect("answers that fit") {
+            match decide::<Admit>(made, self.now, &known).expect("answers that fit") {
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);

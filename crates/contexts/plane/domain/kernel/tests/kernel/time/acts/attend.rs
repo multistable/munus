@@ -40,6 +40,7 @@ fn sent(to: &[&str], deadline: Option<u64>, rest: Option<Rest>) -> Stated {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: rest.map(|rest| Closing {

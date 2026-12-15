@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A message as the wire carries what is seen of it (`wire::MessageSeen`), one way for a read of it
 //! and for a pull that shows it: what its envelope holds, for a reader at the grade of the envelope
-//! or of content, and what it says for a reader at the grade of content alone. A reader at the
+//! or of content, and what it says, with the name its author gave its conversation, for a reader at
+//! the grade of content alone. A reader at the
 //! grade of existence is given none of it, the principal that said it, whom it is to, what it is
 //! about, its thread and its time among what it is not given (§8.3).
 
@@ -15,11 +16,13 @@ use kernel::shape::seats::Seat;
 use wire::{Content, MessageSeen, Natural, Text};
 
 use crate::machine::Failed;
+use crate::project::Told;
 
-/// Returns what is seen of `message`, which the projection shows its reader, where `content` is the
-/// bytes the store keeps of what it says; none where its reader reads it at the grade of existence.
+/// Returns what is seen of `message`, which the projection shows its reader, where `told` is the
+/// bytes the store keeps of what it says and the name of its conversation; none where its reader reads it at the grade of existence.
 /// What it says is the content its act carried, as the JSON library wrote it, read back by the
-/// wire's reader of a content; none where its reader reads it below the grade of content, and none
+/// wire's reader of a content; it and the name are none where its reader reads it below the grade of
+/// content, and it is none
 /// where the act carried no content, which the store keeps as no bytes.
 ///
 /// # Errors
@@ -29,10 +32,10 @@ use crate::machine::Failed;
 /// message of another fact's kind.
 pub(super) fn message_seen(
     message: &Message,
-    content: Option<&[u8]>,
+    told: Option<&Told>,
 ) -> Result<Option<MessageSeen>, Failed> {
-    let content = match project::grade(message) {
-        Grade::Content => content,
+    let told = match project::grade(message) {
+        Grade::Content => told,
         Grade::Envelope => None,
         Grade::Existence => return Ok(None),
     };
@@ -53,7 +56,10 @@ pub(super) fn message_seen(
     };
     let mut seen = MessageSeen::new(text(&spelled(seat))?);
     seen.kind = kind.as_ref().map(|kind| text(&kind.0)).transpose()?;
-    seen.text = said(&message.id, content)?;
+    seen.text = said(&message.id, told.map(|told| told.content.as_slice()))?;
+    seen.context = (told.and_then(|told| told.context.as_ref()))
+        .map(|context| text(&context.0))
+        .transpose()?;
     seen.id = Some(text(&message.id.0)?);
     seen.act = Some(text(&message.envelope.source.act.0)?);
     seen.principal = Some(text(&principal.0.0)?);
