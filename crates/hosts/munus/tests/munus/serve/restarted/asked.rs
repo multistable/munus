@@ -37,7 +37,8 @@ pub fn send(who: &str, to: &str, id: &str, pairs: &[Value], content: &str) -> Va
 /// store's: bo asks ana about the task she sent him; the program is killed and started again; bo,
 /// who lost his answer, asks again under the same id; ana reads the task and the question, and
 /// replies; bo pulls the task, reads what joined it last, and answers; and ana reads the task.
-pub fn one_task_from_start_to_end(start: impl Fn() -> Running) {
+/// Returns what each of them read.
+pub fn one_task_from_start_to_end(start: impl Fn() -> Running) -> Value {
     let mut first = start();
     assert!(first.ready().is_some(), "{}", first.err());
     first.client("owner").act(&dev(), &act(RULE)).unwrap();
@@ -79,22 +80,28 @@ pub fn one_task_from_start_to_end(start: impl Fn() -> Running) {
     bo.act(&dev(), &act(&answer.to_string())).unwrap();
     let ended = read(&ana, "ana", "task", on(&task));
 
-    assert_eq!(asked.0, "message");
-    assert_eq!(again, asked);
-    assert_eq!(waits["position"], "input_required");
-    assert_eq!(waits["reply_by"], json!(due.to_string()));
-    assert_eq!(waits["joined_messages"], json!([asked.1]));
-    assert_eq!(heard["text"], "in which base?");
-    assert_eq!(shown["joined_messages"], json!([asked.1, reply.1]));
-    assert_eq!(
-        (&told["text"], &told["author"]),
-        (&json!("ten"), &json!("agent/ana"))
-    );
-    assert_eq!(
-        (&ended["position"], &ended["detail"]),
-        (&json!("closed"), &json!("answer"))
-    );
-    assert_eq!(ended["joined_messages"].as_array().map(Vec::len), Some(3));
+    json!({
+        "question": [asked.0, heard["text"], again == asked],
+        "waits": [waits["position"], waits["reply_by"] == json!(due.to_string())],
+        "joined": [waits["joined_messages"] == json!([asked.1]),
+            shown["joined_messages"] == json!([asked.1, reply.1])],
+        "reply": [told["text"], told["author"]],
+        "ended": [ended["position"], ended["detail"],
+            ended["joined_messages"].as_array().map(Vec::len)],
+    })
+}
+
+/// What the journey [`one_task_from_start_to_end`] comes to: one question, sent twice and said once;
+/// a task that waits for it alone, until the hour is over; a pull that names it and the reply; and
+/// the task answered, with three messages joined.
+pub fn one_task() -> Value {
+    json!({
+        "question": ["message", "in which base?", true],
+        "waits": ["input_required", true],
+        "joined": [true, true],
+        "reply": ["ten", "agent/ana"],
+        "ended": ["closed", "answer", 3],
+    })
 }
 
 /// A question, its reply and the answer are one task, and the question one message, though the
@@ -113,5 +120,8 @@ pub fn one_task_from_start_to_end(start: impl Fn() -> Running) {
 fn a_question_and_its_reply_are_one_task_across_a_kill() {
     let data = missing("munus-asked");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
-    one_task_from_start_to_end(|| Running::start(&words));
+
+    let read = one_task_from_start_to_end(|| Running::start(&words));
+
+    assert_eq!(read, one_task());
 }

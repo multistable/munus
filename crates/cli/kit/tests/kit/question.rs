@@ -222,7 +222,7 @@ fn an_answer_that_never_meets_its_fault_leaves_the_faulted_runs_not_built_at_the
 /// driver in memory with no flaw, under nothing, and under each fault armed for the question.
 ///
 /// Expected behavior:
-/// - it holds `one-act-per-id`, `nothing-lost` and `endings-reach-the-sender`, under nothing, the
+/// - it holds `endings-reach-the-sender`, `nothing-lost` and `one-act-per-id`, under nothing, the
 ///   answer lost and the write failed;
 /// - each run holds.
 #[test]
@@ -232,9 +232,9 @@ fn a_question_asked_back_holds_through_a_driver_that_does_what_the_kit_expects()
     assert_eq!(
         back.holds,
         [
-            Invariant::OneActPerId,
-            Invariant::NothingLost,
             Invariant::EndingsReachTheSender,
+            Invariant::NothingLost,
+            Invariant::OneActPerId,
         ]
     );
     assert_eq!(back.under, question().under);

@@ -25,9 +25,8 @@ use std::fmt::Debug;
 use std::rc::Rc;
 
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
-use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Time};
+use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kit::journey::{Journey, Under};
@@ -273,21 +272,7 @@ impl Driver for Paired {
         let line = json!({"id": said.id, "act": "send", "as": {"seat": at(&from.0)},
             "declared": [at(&said.to.0), ["deadline", deadline.to_string()]],
             "content": said.text});
-        let send = Stated::Send(Send {
-            to: Addressed::Seat(seat(&said.to.0)),
-            content: Digest(String::new()),
-            deadline: Some(Time(deadline)),
-            expires: None,
-            budget: Vec::new(),
-            turn: None,
-            parent: None,
-            about: None,
-            context: None,
-            reply_by: None,
-            copies: 1,
-            set: None,
-            wake: false,
-        });
+        let send = crate::journeys::driver::said::sending(said, now);
         match self.both(&from.0, Some(seat(&from.0)), send, &line) {
             Answer::Done(Acted::Receipt(receipt)) => match receipt.opened.as_slice() {
                 [one] => {

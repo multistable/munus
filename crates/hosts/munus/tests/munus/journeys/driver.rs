@@ -32,7 +32,6 @@ use std::task::{Context, Poll, Waker};
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
 use kernel::project::owner::OwnerRead;
 use kernel::project::{Read, Reader, Seen, Thing};
-use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Digest, Id, Name, Time};
 use kernel::shape::machine::Referred;
@@ -232,21 +231,7 @@ impl Driver for InProcess {
             Ok(opened) => opened.hands.now().0,
             Err(answer) => return answer,
         };
-        let send = Stated::Send(Send {
-            to: Addressed::Seat(seat(&said.to.0)),
-            content: Digest(said.text.clone()),
-            deadline: Some(Time(now.saturating_add(said.within))),
-            expires: None,
-            budget: Vec::new(),
-            turn: None,
-            parent: None,
-            about: None,
-            context: None,
-            reply_by: None,
-            copies: 1,
-            set: None,
-            wake: false,
-        });
+        let send = said::sending(said, now);
         let admitted = self.admit(
             &from.0,
             Some(seat(&from.0)),

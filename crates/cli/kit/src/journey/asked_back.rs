@@ -19,9 +19,9 @@ pub const JOURNEY: Journey = Journey {
     word: "a-question-back-and-its-reply",
     says: "A sender asks a recipient for something; the recipient's runtime takes the task and asks back on it, and the sender reads that the task waits for a reply and the question once; it replies on the task, the recipient reads both in order on a task that waits no more, and answers; the sender is served the ending, completed by the answer, once. Under a fault, the question meets it and is asked again under its id.",
     holds: &[
-        Invariant::OneActPerId,
-        Invariant::NothingLost,
         Invariant::EndingsReachTheSender,
+        Invariant::NothingLost,
+        Invariant::OneActPerId,
     ],
     under: &[
         Under::Nothing,

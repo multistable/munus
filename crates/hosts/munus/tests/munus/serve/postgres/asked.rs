@@ -2,7 +2,7 @@
 //! A question and its reply between two sessions of the built program on Postgres, killed and
 //! started again between them: the journey of `restarted/asked.rs`, on the other store.
 
-use super::super::restarted::asked::one_task_from_start_to_end;
+use super::super::restarted::asked::{one_task, one_task_from_start_to_end};
 use super::super::running::Running;
 use super::sql::Database;
 use super::{emptied, folders, migrated, named, settings};
@@ -26,5 +26,9 @@ fn a_question_and_its_reply_are_one_task_across_a_kill_on_postgres() {
     let direct = database.address(&database.user, "");
     settings(&folder, &data, (&direct, &schema, None), "");
     assert_eq!(migrated(&folder, &[]).0, Some(0));
-    one_task_from_start_to_end(|| Running::start_in(&folder, &["--config", "munus.toml"]));
+
+    let read =
+        one_task_from_start_to_end(|| Running::start_in(&folder, &["--config", "munus.toml"]));
+
+    assert_eq!(read, one_task());
 }
