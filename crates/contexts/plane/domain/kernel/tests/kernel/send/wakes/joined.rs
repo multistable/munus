@@ -9,13 +9,14 @@ use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::machine::Decision;
+use munus_kernel::shape::rules::Bound;
 use munus_kernel::shape::seats::{Seat, Waking};
 use munus_kernel::shape::task::{Deferral, Wake};
 
 use super::{card, registration, woken};
 use crate::saying::acts::{one, send};
 use crate::saying::world::World;
-use crate::talk::{made, seat};
+use crate::talk::{lined, made, seat};
 
 /// `who`'s act under the id `id`, as its agent's seat, saying `id`.
 fn act(who: &str, id: &str, stated: Stated) -> Made {
@@ -212,4 +213,50 @@ fn a_message_that_joins_and_asks_where_the_card_forbids_is_deferred_by_the_card(
     let card = Decision::Deferred(Deferral::Card);
     assert_eq!(asked, Some(card));
     assert_eq!(kept(&world), [(joined(&world)[0].clone(), card, None)]);
+}
+
+/// A message's wake counts against the guard on wakes as a send's does: against the line on an
+/// address's wakes of a day, and against its author's share of that line.
+///
+/// Scenario: bo's card says bo may be woken when asked, under no fold. In the first world, under a
+/// line of 2 wakes a day and no share, ana sends bo `task-1` asking for a wake, says on it asking
+/// for one too, and then cy sends bo a task asking for one. In the second, under a line of 4 and a
+/// share of one half, ana sends bo `task-1` asking for a wake, says on it asking for one, and sends
+/// bo another task asking for one (§6.7, the rows `wakes` and `wakes share`; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - in the first, ana's two wakes are granted, and cy's is deferred by the guard;
+/// - in the second, ana's two are granted, and her third is deferred by her share.
+#[test]
+fn a_message_s_wake_counts_against_the_line_on_wakes_and_its_author_s_share() {
+    let to = seat("agent", "bo");
+    let sent = |who: &str, id: &str| {
+        let stated = Send {
+            content: Digest(id.to_owned()),
+            ..send(&to, Vec::new())
+        };
+        asking(act(who, id, Stated::Send(stated)))
+    };
+    let mut lined_alone = woken(Waking::WhenAsked, 2, 0);
+    lined_alone.lines = vec![
+        lined("wakes", Bound::Count(2)),
+        lined("fold", Bound::Length(Time(0))),
+    ];
+    let mut shared = woken(Waking::WhenAsked, 4, 0);
+
+    let line = [
+        decided(&mut lined_alone, &sent("ana", "s1"), 0),
+        decided(&mut lined_alone, &asking(says("ana", "bo", "a1")), 10),
+        decided(&mut lined_alone, &sent("cy", "c1"), 20),
+    ];
+    let share = [
+        decided(&mut shared, &sent("ana", "s1"), 0),
+        decided(&mut shared, &asking(says("ana", "bo", "a1")), 10),
+        decided(&mut shared, &sent("ana", "s2"), 20),
+    ];
+
+    let granted = Some(Decision::Granted);
+    let by = |why| Some(Decision::Deferred(why));
+    assert_eq!(line, [granted, granted, by(Deferral::Guard)]);
+    assert_eq!(share, [granted, granted, by(Deferral::Share)]);
 }

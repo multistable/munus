@@ -214,3 +214,29 @@ fn a_wake_a_message_owed_is_called_though_its_task_has_ended() {
         .collect();
     assert_eq!(called, [(message, at("ana"))]);
 }
+
+/// A task falls due at the soonest of its wakes: a message's wake whose door is open is called at
+/// once, though the task's send's waits for a door that is not.
+///
+/// Scenario: as above, but a door serves ana's seat alone: the wake ana's send owed at bo waits for
+/// a door, and the one bo's message owed at ana is first called at 0. The courier passes at 0
+/// (§8.2; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - `task-1` falls due at 0, the first call of its message's wake;
+/// - the pass at 0 calls the message's wake at ana, and nothing at bo.
+#[test]
+fn a_task_falls_due_at_the_soonest_of_its_wakes() {
+    let mut world = both(&["ana"]);
+    let message = message(&world);
+    let found = world.task(&one()).cloned().expect("task-1");
+
+    world.now = Time(0);
+    let reacted = world.react().expect("a pass");
+
+    assert_eq!(keys::due(&found), Some(Time(0)));
+    let called: Vec<(Id, Seat)> = (reacted.calls.iter())
+        .map(|call| (call.of.clone(), call.key.clone()))
+        .collect();
+    assert_eq!(called, [(message, at("ana"))]);
+}
