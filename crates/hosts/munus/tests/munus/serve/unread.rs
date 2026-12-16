@@ -125,11 +125,26 @@ fn sent(who: &str, number: u32) -> Act {
     ))
 }
 
+/// Returns a port of the loopback address that the system gave as free, the one after it free too:
+/// a server started in development at a port listens for A2A at the next.
+fn paired() -> u16 {
+    loop {
+        let first = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = first.local_addr().unwrap().port();
+        let next = port
+            .checked_add(1)
+            .map(|next| TcpListener::bind(("127.0.0.1", next)));
+        if next.is_some_and(|next| next.is_ok()) {
+            return port;
+        }
+    }
+}
+
 /// A server whose standard output is full before it starts still serves once `server.ready` has
 /// waited its second to be written, and a signal still ends it.
 ///
 /// Scenario: the built program on a directory of the test's own that keeps a token, at a port
-/// the system chose for a listener the test then closed; its standard output a socket that the
+/// the system chose for a listener the test then closed, the port after it, A2A's, free too; its standard output a socket that the
 /// test fills before the program starts, and never reads. Through the client, which tries again
 /// until the server answers, the owner declares `agent`; then the server is sent `SIGTERM`. Each
 /// wait is [`PATIENT`]: a server whose ready line never stops waiting neither answers nor ends,
@@ -141,11 +156,7 @@ fn sent(who: &str, number: u32) -> Act {
 #[test]
 fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends_it() {
     let data = kept_folder_named("munus-full-before").join("kept");
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = paired();
     let (reader, out) = UnixStream::pair().unwrap();
     filled(&out);
     let words = [
@@ -162,7 +173,7 @@ fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends
     let (status, err) = server.ended(PATIENT);
     drop(reader);
 
-    assert!(landed.is_ok(), "{landed:?}");
+    assert!(landed.is_ok(), "{landed:?}; its standard error: {err}");
     assert!(sent);
     assert_eq!(status.and_then(|status| status.code()), Some(1));
     assert_eq!(err, "");
