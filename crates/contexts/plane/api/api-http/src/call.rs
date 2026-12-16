@@ -74,6 +74,8 @@ enum Admitted {
         principal: Text,
         /// The attributes the identity seam asserts for it, by name.
         asserted: BTreeMap<String, String>,
+        /// How long its credential still holds, where it runs out.
+        lasts: Option<Duration>,
     },
 }
 
@@ -104,6 +106,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 call,
                 principal,
                 asserted,
+                lasts,
             }) => match self.whole(&head, body).await? {
                 Ok(bytes) => {
                     let called = Called {
@@ -111,6 +114,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         principal: &principal,
                         asserted: &asserted,
                         query: head.uri.query(),
+                        lasts,
                     };
                     self.called(called, &bytes).await
                 }
@@ -201,6 +205,7 @@ impl<M: Speak> Serving<M> {
             call,
             principal,
             asserted: identified.asserted,
+            lasts: identified.lasts,
         })
     }
 
@@ -254,10 +259,10 @@ impl<M: Speak> Serving<M> {
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
-                let waited = match raced(pin!(self.phases.draining()), held).await {
+                let waited = match raced(pin!(self.phases.unheld(called.lasts)), held).await {
                     Raced::Done(waited) => waited,
-                    // A drain stops holding: the wait is answered as one of no length would be,
-                    // what is seen now, `not_ended` where nothing came.
+                    // A drain's start or the token's end stops the hold: the wait is answered as
+                    // one of no length would be, what is seen now, `not_ended` where nothing came.
                     Raced::Stopped(()) => {
                         let now = (Some(0), waiting.1);
                         self.machine.waited_until(principal, &read, now).await
@@ -292,6 +297,8 @@ struct Called<'a> {
     asserted: &'a BTreeMap<String, String>,
     /// Its route's query, which gives a wait's length.
     query: Option<&'a str>,
+    /// How long its credential still holds, where it runs out: a wait is held no longer.
+    lasts: Option<Duration>,
 }
 
 /// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once
