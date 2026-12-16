@@ -491,7 +491,7 @@ fn tasks_at_one_seat_reach_the_agent_one_at_a_time() {
 /// them.
 ///
 /// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
-/// again on its port and data a second later; ana replies to the question, then sends `bonjour`.
+/// again on its port and data 300 ms later; ana replies to the question, then sends `bonjour`.
 ///
 /// Expected behavior:
 /// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
@@ -508,7 +508,7 @@ fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
         place.task("ana", &asked)["position"] == "input_required"
     });
 
-    place.restarted(Duration::from_secs(1));
+    place.restarted(Duration::from_millis(300));
     place.send(
         "ana",
         "w2",
