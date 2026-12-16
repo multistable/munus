@@ -102,9 +102,18 @@ where
             } else {
                 refusing = None;
             }
+            // While refusals go on, no pause outlasts the time they may, and no attempt starts
+            // after it: the call ends at that time, not a pause later.
+            let ends = refusing.and_then(|since| since.checked_add(retries.refused));
             let wait = pause(retries, made, draw());
-            standing = Some(failed);
+            let wait = ends.map_or(wait, |ends| {
+                wait.min(ends.saturating_duration_since(Instant::now()))
+            });
+            standing = Some(failed.clone());
             tokio::time::sleep(wait).await;
+            if ends.is_some_and(|ends| Instant::now() >= ends) {
+                return Err(failed);
+            }
         }
     };
     let ended = tokio::time::timeout(retries.deadline.saturating_add(held), calls).await;
