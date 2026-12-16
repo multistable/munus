@@ -9,7 +9,7 @@
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -71,35 +71,14 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
     }
     let folder = folder.canonicalize().map_err(|error| error.to_string())?;
     let repo = repo.canonicalize().map_err(|error| error.to_string())?;
-    let mount = |from: PathBuf, to: &str, how: &str| format!("{}:{to}{how}", from.display());
-    // Our own code, built for Linux: the workspace unwritable, its build and cargo's own beside it.
-    ran(Command::new("docker")
-        .args(["run", "--rm", "--user", &user, "--workdir", "/src"])
-        .args(["--volume", &mount(repo, "/src", ":ro")])
-        .args(["--volume", &mount(folder.join("linux"), "/target", "")])
-        .args(["--volume", &mount(folder.join("cargo"), "/cargo", "")])
-        .args([
-            "--env",
-            "CARGO_HOME=/cargo",
-            "--env",
-            "CARGO_TARGET_DIR=/target",
-        ])
-        .args([
-            "--env",
-            "RUSTUP_TOOLCHAIN=1.100.0",
-            "--env",
-            "CARGO_BUILD_JOBS=4",
-        ])
-        .args([
-            BUILDER, "cargo", "build", "--locked", "-p", "munus", "-p", "a2a-kit",
-        ]))?;
+    built(&repo, &folder, &user)?;
     fetch(&folder)?;
     let kit = |how: &str| {
         let mut command = Command::new("docker");
         command
             .args(["run", "--rm", "--user", &user, "--workdir", "/kit"])
-            .args(["--volume", &mount(folder.join("kit"), "/kit", "")])
-            .args(["--volume", &mount(folder.join("cache"), "/cache", how)])
+            .args(["--volume", &mount(&folder.join("kit"), "/kit", "")])
+            .args(["--volume", &mount(&folder.join("cache"), "/cache", how)])
             .args(["--env", "HOME=/tmp", "--env", "UV_CACHE_DIR=/cache/uv"])
             .args([
                 "--env",
@@ -119,7 +98,7 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
     let judged = ran(Command::new("docker")
         .args(["run", "--detach", "--name", &server, "--user", &user])
         .args(["--network", &network, "--network-alias", SUT])
-        .args(["--volume", &mount(folder.join("linux/debug"), "/run/a2a-kit", ":ro")])
+        .args(["--volume", &mount(&folder.join("linux/debug"), "/run/a2a-kit", ":ro")])
         .args([BUILDER, "/run/a2a-kit/a2a-kit", "serve", "/run/a2a-kit/munus"])
         .stdout(Stdio::null()))
     .and_then(|()| {
@@ -134,25 +113,7 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
             .map(drop)
             .map_err(|error| format!("the kit's container did not start: {error}"))
     });
-    // munus's container ends only where the run must stop, as when the kit sends a credential of
-    // its own: its last words are the run's.
-    let judged = judged.and_then(|()| {
-        let state = Command::new("docker")
-            .args(["inspect", "--format", "{{.State.Running}}", &server])
-            .output()
-            .map_err(|error| error.to_string())?;
-        if String::from_utf8_lossy(&state.stdout).trim() == "true" {
-            return Ok(());
-        }
-        let logs = Command::new("docker")
-            .args(["logs", "--tail", "5", &server])
-            .output()
-            .map_err(|error| error.to_string())?;
-        Err(format!(
-            "munus's container ended during the run, which stops it: {}",
-            String::from_utf8_lossy(&logs.stderr).trim()
-        ))
-    });
+    let judged = judged.and_then(|()| ended(&server));
     let _ = Command::new("docker")
         .args(["rm", "--force", &server])
         .stdout(Stdio::null())
@@ -164,6 +125,57 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
         .stderr(Stdio::null())
         .status();
     judged
+}
+
+/// Returns the volume of `from` at `to`, `how` after it: `:ro` for one unwritable.
+fn mount(from: &Path, to: &str, how: &str) -> String {
+    format!("{}:{to}{how}", from.display())
+}
+
+/// Builds munus and the tool for Linux, from the workspace at `repo`, into `folder`'s `linux`: our
+/// own code, in the toolchain's image, the workspace unwritable, the build and cargo's own beside it.
+fn built(repo: &Path, folder: &Path, user: &str) -> Result<(), String> {
+    ran(Command::new("docker")
+        .args(["run", "--rm", "--user", user, "--workdir", "/src"])
+        .args(["--volume", &mount(repo, "/src", ":ro")])
+        .args(["--volume", &mount(&folder.join("linux"), "/target", "")])
+        .args(["--volume", &mount(&folder.join("cargo"), "/cargo", "")])
+        .args([
+            "--env",
+            "CARGO_HOME=/cargo",
+            "--env",
+            "CARGO_TARGET_DIR=/target",
+        ])
+        .args([
+            "--env",
+            "RUSTUP_TOOLCHAIN=1.100.0",
+            "--env",
+            "CARGO_BUILD_JOBS=4",
+        ])
+        .args([
+            BUILDER, "cargo", "build", "--locked", "-p", "munus", "-p", "a2a-kit",
+        ]))
+}
+
+/// Returns, once the kit has run, whether munus's container `server` still runs: it ends only
+/// where the run must stop, as when the kit sends a credential of its own, and its last words are
+/// the run's.
+fn ended(server: &str) -> Result<(), String> {
+    let state = Command::new("docker")
+        .args(["inspect", "--format", "{{.State.Running}}", server])
+        .output()
+        .map_err(|error| error.to_string())?;
+    if String::from_utf8_lossy(&state.stdout).trim() == "true" {
+        return Ok(());
+    }
+    let logs = Command::new("docker")
+        .args(["logs", "--tail", "5", server])
+        .output()
+        .map_err(|error| error.to_string())?;
+    Err(format!(
+        "munus's container ended during the run, which stops it: {}",
+        String::from_utf8_lossy(&logs.stderr).trim()
+    ))
 }
 
 /// Returns this machine's user and group, as `<uid>:<gid>`, so the containers write what this user owns.
