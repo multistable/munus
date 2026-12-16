@@ -35,6 +35,8 @@ pub mod door;
 pub mod fifth;
 pub mod first;
 pub mod fourth;
+mod said;
+mod scanned;
 pub mod second;
 mod spelling;
 pub mod third;
@@ -47,6 +49,10 @@ use kernel::shape::turn::{Head, Turn};
 use serde_json::{Map, Value};
 use store::Keys;
 
+pub use said::{
+    ScannedEntry, ScannedMessage, of_entry, of_message, scanned_entry, scanned_message,
+};
+pub use scanned::{Scanned, of_task, scanned};
 pub use spelling::Unread;
 
 use spelling::Spelling;

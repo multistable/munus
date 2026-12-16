@@ -30,6 +30,8 @@ store.workspace = true
 # The published language, which the machine reads an act in and answers it in.
 wire.workspace = true
 # The machine spells an entry and a fact as JSON, as the wire does.
+# A scan reads the few fields of a task it keeps straight from its bytes.
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 # `preserve_order` writes an object's fields in the order they are put, so
 # that one value has one spelling in every build: without it, a build that
 # also holds a crate turning it on would write another order than one that
