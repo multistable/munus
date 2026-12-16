@@ -17,7 +17,9 @@ const SECONDS: &str = "seconds";
 /// The route's parameter of what it waits for.
 const UNTIL: &str = "until";
 
-/// What a wait on a seat that names `until` is refused for, in the words of a `malformed`.
+/// What a wait on a seat that names `until` is refused for, in the words of a `malformed`: any
+/// `until`, `changed` among them, since a seat has no ending, question, position or messages for
+/// one to name; it is a form that does not exist, not one still to be built.
 pub(crate) const NO_UNTIL: &str = "a wait on a seat takes `seconds` alone, and no `until`: it is answered `waiting` once a task waits at the seat for a holder, or `not_ended` once its seconds pass";
 
 /// Says whether `query`, a wait's route's query, names `until`, which a wait on a seat takes none

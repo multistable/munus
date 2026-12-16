@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use machine::{Acted, Awaited, Failed, Heard, Speak, TaskWithMessages};
 use tokio::sync::Notify;
-use wire::{Act, CardSeen, Natural, Read, Refusal, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, Position, Read, Refusal, Seen, Signal, Text, Until, Waited};
 
 use crate::served::SPACE;
 
@@ -282,6 +282,31 @@ impl Speak for Scripted {
             serde_json::to_string(read).unwrap()
         );
         self.ask("waited", principal, &BTreeMap::new(), value);
+        let holding = Holding::new(&self.waits);
+        async move {
+            let mut holding = holding;
+            // A wait of no length is a read, answered at once, as the machine answers it.
+            if self.holds && seconds != Some(0) {
+                self.waits.answer.notified().await;
+            }
+            holding.answered = true;
+            self.waited.clone()
+        }
+    }
+
+    fn changed_since(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (joined, position, seconds): (usize, Position, Option<u64>),
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
+        let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
+        let value = format!(
+            "{} past {joined} joined and {} for {length}",
+            serde_json::to_string(read).unwrap(),
+            serde_json::to_string(&position).unwrap()
+        );
+        self.ask("changed_since", principal, &BTreeMap::new(), value);
         let holding = Holding::new(&self.waits);
         async move {
             let mut holding = holding;

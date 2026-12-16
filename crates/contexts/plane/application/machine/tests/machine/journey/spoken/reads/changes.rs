@@ -26,7 +26,7 @@ use crate::showing::landed;
 use crate::space::{World, agent, answered, declare, lines, made, principal, register, send, take};
 
 /// Makes an act by `who`, as `seat`, under the id `id`, through `machine`, its content a JSON text.
-fn act(
+pub(in crate::journey::spoken) fn act(
     machine: &Nudged,
     who: &str,
     seat: Option<Seat>,
@@ -44,7 +44,7 @@ fn act(
 /// The space where `bo`, `ana` and `cy` each took a seat of `agent`, `ana` sent `status?` and `cy`
 /// sent `price?` to `agent/bo`, opening `task-1` and `task-2`, and `bo` took both, all at 0,
 /// through a machine that nudges the tests' seam; and the hold `bo` took its seat under.
-fn taken(name: &str) -> (World, Nudged, Bells, Id) {
+pub(in crate::journey::spoken) fn taken(name: &str) -> (World, Nudged, Bells, Id) {
     let world = World::new(name, lines());
     let bells = Bells::new(world.clock());
     let machine = world.nudged(bells.clone());
@@ -70,13 +70,13 @@ fn taken(name: &str) -> (World, Nudged, Bells, Id) {
 }
 
 /// `by`'s read of the task `task`, as `agent/<by>`.
-fn read(by: &str, task: &str) -> Read {
+pub(in crate::journey::spoken) fn read(by: &str, task: &str) -> Read {
     let line = format!(r#"{{"as":{{"seat":"agent/{by}"}},"of":{{"task":"{task}"}}}}"#);
     serde_json::from_str(&line).unwrap()
 }
 
 /// What `by` reads of the task `task` with none of the messages that joined it.
-fn told(machine: &Nudged, by: &str, task: &str) -> TaskWithMessages {
+pub(in crate::journey::spoken) fn told(machine: &Nudged, by: &str, task: &str) -> TaskWithMessages {
     let told = answered(Speak::task_with_messages(
         machine,
         &who(by),
@@ -87,7 +87,7 @@ fn told(machine: &Nudged, by: &str, task: &str) -> TaskWithMessages {
 }
 
 /// `bo`'s report on `task`, which takes it on.
-fn report(task: &str) -> Stated {
+pub(in crate::journey::spoken) fn report(task: &str) -> Stated {
     Stated::Report(Report {
         task: Id(task.to_owned()),
         completion: false,

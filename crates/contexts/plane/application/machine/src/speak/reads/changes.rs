@@ -110,7 +110,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 /// Returns whether `found` moved past what its waiter saw: more than `joined` messages joined it,
 /// or it reads in another position than `seen`.
 fn moved(found: &TaskWithMessages, joined: usize, seen: Position) -> bool {
-    found.task.joined_messages.len() > joined || found.task.position != Open::Known(seen)
+    found.task.joined_messages.len() != joined || found.task.position != Open::Known(seen)
 }
 
 /// Returns whether `found` changed past the revision `after`, where its reader had the first
