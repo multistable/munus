@@ -211,11 +211,13 @@ fn answer(head: &[u8], answered: &mut impl BufRead, back: &mut TcpStream) -> std
         } else {
             back.write_all(&with_length(head, restored.len()))?;
         }
+        back.write_all(b"\r\n")?;
         back.write_all(&restored)?;
         back.flush()?;
         return Ok(!closes(&text));
     }
     back.write_all(head)?;
+    back.write_all(b"\r\n")?;
     back.flush()?;
     let chunks = chunked(&text);
     let mut pending: Vec<u8> = Vec::new();
