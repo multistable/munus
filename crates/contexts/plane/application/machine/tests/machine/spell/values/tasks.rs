@@ -83,11 +83,11 @@ fn history() -> Box<History> {
         wakes: vec![sent(Wake::Granted(Granted {
             at: Time(19),
             ends: Time(919),
-            owed: Some(Owed {
+            owed: Owed {
                 to: seat("agent", "bo"),
                 calls: 2,
                 next: Some(Time(21)),
-            }),
+            },
         }))],
     })
 }
@@ -131,8 +131,8 @@ pub fn tasks() -> Vec<Task> {
 }
 
 /// A task in each of its open positions, its send's wake granted: gated and waiting, owed with its
-/// next call set; taken, answered, owed no more; at work, owed and waiting for a door, never
-/// called, beside the wake a message that joined it owed at its sender's seat, called once.
+/// next call set; taken, answered and so ended; at work, owed and waiting for a door, never called,
+/// beside the wake a message that joined it owed at its sender's seat, called once.
 fn open() -> Vec<Task> {
     let granted = |owed| {
         Wake::Granted(Granted {
@@ -151,11 +151,11 @@ fn open() -> Vec<Task> {
         wake: Wake::Granted(Granted {
             at: Time(20),
             ends: Time(920),
-            owed: Some(Owed {
+            owed: Owed {
                 to: seat("agent", "ana"),
                 calls: 1,
                 next: Some(Time(30)),
-            }),
+            },
         }),
     };
     let (envelope, to) = (envelope(), seat("agent", "bo"));
@@ -183,7 +183,7 @@ fn open() -> Vec<Task> {
             to: to.clone(),
             custody: custody(),
             taken_on: Some(Time(17)),
-            history: with(vec![sent(granted(None))]),
+            history: with(vec![sent(Wake::Ended)]),
         }),
         Task::Working(Working {
             id: id("t1"),
@@ -193,11 +193,11 @@ fn open() -> Vec<Task> {
             custody: custody(),
             taken_on: Time(17),
             history: with(vec![
-                sent(granted(Some(Owed {
+                sent(granted(Owed {
                     to: seat("agent", "bo"),
                     calls: 0,
                     next: None,
-                }))),
+                })),
                 joined,
             ]),
         }),

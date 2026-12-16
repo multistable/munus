@@ -64,8 +64,8 @@ fn calls(world: &World) -> Vec<(Id, Option<u32>)> {
         .iter())
     .map(|arrival| {
         let calls = match &arrival.wake {
-            Wake::Granted(granted) => granted.owed.as_ref().map(|owed| owed.calls),
-            Wake::Folded | Wake::Deferred(_) => None,
+            Wake::Granted(granted) => Some(granted.owed.calls),
+            Wake::Ended | Wake::Folded | Wake::Deferred(_) => None,
         };
         (arrival.of.clone(), calls)
     })

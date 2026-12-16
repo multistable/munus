@@ -382,12 +382,10 @@ fn decide(
     let mut wake = wakes::decide(&lines, to, principal, now, round)?;
     match &mut wake {
         Wake::Granted(granted) => {
-            if let Some(owed) = granted.owed.as_mut() {
-                owed.next = first;
-            }
+            granted.owed.next = first;
             Ok((wake, wakes::counted(to, principal)))
         }
-        Wake::Folded | Wake::Deferred(_) => Ok((wake, Vec::new())),
+        Wake::Ended | Wake::Folded | Wake::Deferred(_) => Ok((wake, Vec::new())),
     }
 }
 
@@ -395,7 +393,7 @@ fn decide(
 #[must_use]
 pub const fn told(wake: &Wake) -> Decision {
     match wake {
-        Wake::Granted(_) => Decision::Granted,
+        Wake::Granted(_) | Wake::Ended => Decision::Granted,
         Wake::Folded => Decision::Folded,
         Wake::Deferred(why) => Decision::Deferred(*why),
     }

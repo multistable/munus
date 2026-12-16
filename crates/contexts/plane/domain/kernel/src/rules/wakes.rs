@@ -146,11 +146,11 @@ pub fn decide(
     Ok(Wake::Granted(Granted {
         at: now,
         ends: Time(now.0.saturating_add(fold.0)),
-        owed: Some(Owed {
+        owed: Owed {
             to: to.clone(),
             calls: 0,
             next: None,
-        }),
+        },
     }))
 }
 

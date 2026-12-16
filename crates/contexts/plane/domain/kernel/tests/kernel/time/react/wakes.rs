@@ -21,7 +21,7 @@ use munus_kernel::shape::ledger::{Digest, Fact, Id, Name, Time};
 use munus_kernel::shape::machine::{Decision, Reaction};
 use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::seats::{Region, Waking};
-use munus_kernel::shape::task::{Granted, Owed, Task, Wake};
+use munus_kernel::shape::task::{Owed, Task, Wake};
 
 use crate::saying::acts::one;
 use crate::saying::world::World;
@@ -68,7 +68,8 @@ fn calls(world: &mut World, times: &[u64]) -> Vec<Option<i64>> {
 /// What the wake owed to `task-1` stands at.
 fn owed(world: &World) -> Option<Owed> {
     match first_wake(world) {
-        Some(Wake::Granted(granted)) => granted.owed,
+        Some(Wake::Granted(granted)) => Some(granted.owed),
+        Some(Wake::Ended) => None,
         other => panic!("no wake granted: {other:?}"),
     }
 }
@@ -154,7 +155,7 @@ fn a_granted_wake_is_called_once_though_the_courier_comes_after_its_fold() {
 ///
 /// Expected behavior:
 /// - the first `ok` records one entry, the plane's `wake` stating `ok`, naming `task-1`, and the
-///   wake is owed no more, its grant kept;
+///   wake is ended: granted, and owed no more;
 /// - the pass at 90 calls nothing; the second `ok` decides nothing.
 #[test]
 fn a_wake_answered_ok_is_not_called_again() {
@@ -181,14 +182,7 @@ fn a_wake_answered_ok_is_not_called_again() {
         said,
         [(vec![Said::Name(Name("ok".to_owned()))], vec![one()])]
     );
-    assert_eq!(
-        first_wake(&world),
-        Some(Wake::Granted(Granted {
-            at: Time(0),
-            ends: Time(900),
-            owed: None,
-        }))
-    );
+    assert_eq!(first_wake(&world), Some(Wake::Ended));
     assert_eq!(after, [None]);
     assert_eq!(again, Replied::default());
 }

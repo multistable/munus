@@ -145,8 +145,8 @@ pub fn called(
         };
         match standing {
             Standing::Ended => {
-                if let Some(granted) = granted(&mut found, &of) {
-                    granted.owed = None;
+                if let Some(wake) = wake(&mut found, &of) {
+                    *wake = Wake::Ended;
                 }
             }
             Standing::Call => match door(&owing.to, round) {
@@ -173,13 +173,11 @@ fn owing(found: &Task, of: &Id) -> Option<Owed> {
         .map(|(_, _, owed)| owed.clone())
 }
 
-/// Returns the grant of the wake `of` names on `found`, where it was granted.
-fn granted<'a>(found: &'a mut Task, of: &Id) -> Option<&'a mut Granted> {
-    let arrival = (task::parts_mut(found).1.wakes.iter_mut()).find(|arrival| &arrival.of == of)?;
-    match &mut arrival.wake {
-        Wake::Granted(granted) => Some(granted),
-        Wake::Folded | Wake::Deferred(_) => None,
-    }
+/// Returns what was decided of the wake `of` names on `found`, where it names one.
+fn wake<'a>(found: &'a mut Task, of: &Id) -> Option<&'a mut Wake> {
+    (task::parts_mut(found).1.wakes.iter_mut())
+        .find(|arrival| &arrival.of == of)
+        .map(|arrival| &mut arrival.wake)
 }
 
 /// Returns the door a wake owed at `to` is called at, where one is open: the door of the
@@ -250,8 +248,8 @@ fn call(rung: &mut Rung, found: &mut Task, (of, owed): (&Id, &Owed), at: &Door) 
 
 /// Puts the wake `of` names on `found` at `calls` calls, its next at `next`.
 fn set(found: &mut Task, of: &Id, next: Option<Time>, calls: u32) {
-    if let Some(owed) = granted(found, of).and_then(|granted| granted.owed.as_mut()) {
-        owed.calls = calls;
-        owed.next = next;
+    if let Some(Wake::Granted(granted)) = wake(found, of) {
+        granted.owed.calls = calls;
+        granted.owed.next = next;
     }
 }

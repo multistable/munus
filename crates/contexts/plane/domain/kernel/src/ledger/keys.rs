@@ -194,18 +194,8 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
 /// brings forward, where it waits for a door and was never called; none where none is owed.
 fn woken(wake: &Wake) -> Option<crate::shape::ledger::Time> {
     let (ends, owed) = match wake {
-        Wake::Granted(Granted {
-            at: _,
-            ends,
-            owed: Some(owed),
-        }) => (*ends, owed),
-        Wake::Granted(Granted {
-            at: _,
-            ends: _,
-            owed: None,
-        })
-        | Wake::Folded
-        | Wake::Deferred(_) => return None,
+        Wake::Granted(Granted { at: _, ends, owed }) => (*ends, owed),
+        Wake::Ended | Wake::Folded | Wake::Deferred(_) => return None,
     };
     let awaited = (owed.next.is_none() && owed.calls == 0).then_some(door::AWAITED);
     [owed.next, (owed.calls > 0).then_some(ends), awaited]

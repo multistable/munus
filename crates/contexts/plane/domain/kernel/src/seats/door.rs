@@ -377,8 +377,8 @@ pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<T
 /// call, whatever becomes of the task meanwhile (§8.4, rule 7).
 pub fn owes(found: &Task) -> impl Iterator<Item = (&Id, &Granted, &Owed)> {
     (task::history(found).wakes.iter()).filter_map(|arrival| match &arrival.wake {
-        Wake::Granted(granted) => (granted.owed.as_ref()).map(|owed| (&arrival.of, granted, owed)),
-        Wake::Folded | Wake::Deferred(_) => None,
+        Wake::Granted(granted) => Some((&arrival.of, granted, &granted.owed)),
+        Wake::Ended | Wake::Folded | Wake::Deferred(_) => None,
     })
 }
 

@@ -173,11 +173,11 @@ fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
                 wake: Wake::Granted(Granted {
                     at: Time(0),
                     ends: Time(900),
-                    owed: Some(Owed {
+                    owed: Owed {
                         to,
                         calls: 0,
                         next: Some(Time(5)),
-                    }),
+                    },
                 }),
             }];
             Task::Closed(ended)

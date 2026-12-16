@@ -130,11 +130,11 @@ fn a_send_that_asks_is_granted_one_wake_which_its_task_keeps() {
         Some(Wake::Granted(Granted {
             at: Time(100),
             ends: Time(1000),
-            owed: Some(Owed {
+            owed: Owed {
                 to: bo(),
                 calls: 0,
                 next: None,
-            }),
+            },
         }))
     );
 }

@@ -5,10 +5,11 @@
 //! An `ok` ends the wake it names, by what arrived and owed it: a task, whose send owed it, or a
 //! message, which joined the task it is about and owed it there. The runtime will take a turn, and
 //! that wake is called no more; any other wake of the task is owed still. The plane's `wake` stating
-//! `ok` is recorded on the task, which keeps that it was granted, its id derived from what names the
-//! wake. An `ok` to a wake that is owed no more, answered already or its fold ended, or that names
-//! nothing the plane has, decides nothing, as a reply to a hand that has ended does (rule 2). The
-//! door that answers is not compared with the one called.
+//! `ok` is recorded on the task, which keeps that the wake was granted and has ended, and nothing
+//! more of it; the entry's id is derived from what names the wake. An `ok` to a wake that is owed
+//! no more, answered already or its fold ended, or that names nothing the plane has, decides
+//! nothing, as a reply to a hand that has ended does (rule 2). The door that answers is not
+//! compared with the one called.
 
 use alloc::vec;
 
@@ -20,7 +21,7 @@ use crate::shape::ask::{Decider, Replied, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Fact, Name, Time};
 use crate::shape::machine::Reaction;
-use crate::shape::task::{Granted, Wake};
+use crate::shape::task::Wake;
 
 /// The decider of a door's `ok` to a wake (§8.4, rule 7).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,22 +60,12 @@ impl Decider for Woken {
             .wakes
             .iter_mut()
             .find(|arrival| arrival.of == woke.of);
-        match arrival.map(|arrival| &mut arrival.wake) {
-            Some(Wake::Granted(Granted {
-                at: _,
-                ends: _,
-                owed: owed @ Some(_),
-            })) => *owed = None,
-            Some(
-                Wake::Granted(Granted {
-                    at: _,
-                    ends: _,
-                    owed: None,
-                })
-                | Wake::Folded
-                | Wake::Deferred(_),
-            )
-            | None => return Ok(Replied::default()),
+        let Some(wake) = arrival.map(|arrival| &mut arrival.wake) else {
+            return Ok(Replied::default());
+        };
+        match *wake {
+            Wake::Granted(_) => *wake = Wake::Ended,
+            Wake::Ended | Wake::Folded | Wake::Deferred(_) => return Ok(Replied::default()),
         }
         let ok = Declared {
             said: vec![Said::Name(Name("ok".into()))],

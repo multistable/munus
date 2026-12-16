@@ -178,8 +178,11 @@ pub struct Arrival {
 /// where it asks for one, or where the card at its address says arrivals wake it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Wake {
-    /// Granted: the plane calls it at the door that serves the address.
+    /// Granted and owed: the plane calls it at the door that serves the address.
     Granted(Granted),
+    /// Granted, and owed no more: a door answered `ok`, or its fold ended after a call. It keeps
+    /// nothing of its grant, which nothing reads once it has ended.
+    Ended,
     /// Folded into a wake granted at the address less than a fold before.
     Folded,
     /// Deferred, and why.
@@ -197,21 +200,20 @@ pub enum Deferral {
     Card,
 }
 
-/// A granted wake (§8.4, rule 7): when it was granted, when its fold ends, and, while it is owed,
-/// its calls.
+/// A granted wake still owed (§8.4, rule 7): when it was granted, when its fold ends, and what is
+/// owed of it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Granted {
     /// When it was granted, which its fold is counted from.
     pub at: Time,
     /// When its fold ends: the grant, and the line on the fold in force then.
     pub ends: Time,
-    /// Its calls while it is owed; none once a door answered `ok`, or its fold ended after a call.
-    pub owed: Option<Owed>,
+    /// What is owed of it: its address and its calls.
+    pub owed: Owed,
 }
 
-/// A wake still owed (§8.4, rule 7): the address it wakes, how often the plane has called it, and
-/// when it calls it next, where a door serves its address; none while none does. A wake owed no
-/// more keeps none of it.
+/// What is owed of a granted wake (§8.4, rule 7): the address it wakes, how often the plane has
+/// called it, and when it calls it next, where a door serves its address; none while none does.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Owed {
     /// The address it wakes: the seat what owed it came to, at whose door it is called.

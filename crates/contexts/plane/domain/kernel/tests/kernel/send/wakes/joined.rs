@@ -53,7 +53,7 @@ fn decided(world: &mut World, made: &Made, now: u64) -> Option<Decision> {
 /// What a receipt says of `wake`.
 const fn told(wake: &Wake) -> Decision {
     match wake {
-        Wake::Granted(_) => Decision::Granted,
+        Wake::Granted(_) | Wake::Ended => Decision::Granted,
         Wake::Folded => Decision::Folded,
         Wake::Deferred(why) => Decision::Deferred(*why),
     }
@@ -66,8 +66,8 @@ fn kept(world: &World) -> Vec<(Id, Decision, Option<Seat>)> {
     (task::history(found).wakes.iter())
         .map(|arrival| {
             let owed = match &arrival.wake {
-                Wake::Granted(granted) => granted.owed.as_ref().map(|owed| owed.to.clone()),
-                Wake::Folded | Wake::Deferred(_) => None,
+                Wake::Granted(granted) => Some(granted.owed.to.clone()),
+                Wake::Ended | Wake::Folded | Wake::Deferred(_) => None,
             };
             (arrival.of.clone(), told(&arrival.wake), owed)
         })
