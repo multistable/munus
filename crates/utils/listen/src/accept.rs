@@ -120,6 +120,19 @@ impl Phases {
         drop(told.wait_for(|told| told.phase != Phase::Serving).await);
     }
 
+    /// Returns once a call held for a caller whose credential holds for `lasts`, or does not run
+    /// out where none is given, is held no longer: at the start of the listener's drain, or once
+    /// the credential stops holding, whichever comes first. Its holder then answers what it has.
+    pub async fn unheld(&self, lasts: Option<Duration>) {
+        let expired = async {
+            match lasts {
+                Some(lasts) => tokio::time::sleep(lasts).await,
+                None => std::future::pending().await,
+            }
+        };
+        raced(pin!(self.draining()), expired).await;
+    }
+
     /// Tells that the listener is at `phase`, its drain ending at `ends` where it drains.
     fn tell(&self, phase: Phase, ends: Option<Instant>) {
         self.0.send_replace(Told { phase, ends });

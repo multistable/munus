@@ -15,7 +15,6 @@
 //! - `contextId` alone, naming anything else: nothing, in a conversation of the client's own name,
 //!   which every answer of its task gives back.
 
-use std::future::pending;
 use std::pin::pin;
 
 use listen::{Holding, Raced, raced};
@@ -112,16 +111,8 @@ impl<M: Speak> Serving<M> {
         if posted.holding.is_some() {
             // The server stops holding at its drain's start, or once the caller's token stops
             // holding, and answers the task as it stands.
-            let expired = async {
-                match caller.lasts {
-                    Some(lasts) => tokio::time::sleep(lasts).await,
-                    None => pending().await,
-                }
-            };
-            let stop = async {
-                raced(pin!(self.phases.draining()), expired).await;
-            };
-            if let Raced::Done(held) = raced(pin!(stop), self.holding(caller, &task)).await {
+            let unheld = pin!(self.phases.unheld(caller.lasts));
+            if let Raced::Done(held) = raced(unheld, self.holding(caller, &task)).await {
                 held?;
             }
         }
