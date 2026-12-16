@@ -36,6 +36,9 @@ use crate::fault::{column, fault, text};
 mod carried;
 mod turns;
 
+#[cfg(test)]
+mod tests;
+
 /// The era and the space's head, the head of every read.
 const HEAD: &str = "SELECT era.era, head.generation, head.revision, head.time";
 
