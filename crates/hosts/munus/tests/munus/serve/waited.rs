@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A wait on the system's clock, through the built program and the client: answered `not_ended`
 //! at least its seconds after it was made, and less than a second and a half after them, never an
-//! interval of the follower's late.
+//! interval of the follower's late. A runtime's wait on its own seat, answered `waiting` once a
+//! send opens a task there, and refused `not_holder` to a principal that does not attend it.
 
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant, SystemTime};
 
-use wire::{MadeAs, Read, Text, Thing};
+use client::Class;
+use wire::{MadeAs, Open, Read, Reason, Text, Thing};
 
 use super::running::{RULE, Running, act, dev, registration};
 
@@ -92,4 +94,49 @@ fn a_wait_on_the_system_s_clock_is_answered_past_its_seconds_and_within_a_second
     let took = answered.duration_since(made);
     assert!(took >= Duration::from_secs(SECONDS.into()), "{took:?}");
     assert!(took < held, "{took:?}");
+}
+
+/// A runtime's wait on its own seat is held until a send opens a task there, and answered
+/// `waiting` then, its seat seen with that task; another principal's wait on the seat is refused
+/// `not_holder`.
+///
+/// Scenario: the built program, where the owner declared `agent` and ana and bo registered; bo
+/// waits on his own seat for ten seconds, through the client; 300 ms later ana sends bo
+/// `status?`, opening `task-1`. Then ana waits on bo's seat, made as bo's, for no seconds.
+///
+/// Expected behavior:
+/// - bo's wait is still held when ana sends, and is then answered `waiting`, his seat seen with
+///   `task-1` waiting;
+/// - ana's is refused 409, `not_holder`.
+#[test]
+fn a_runtime_s_wait_on_its_seat_is_answered_waiting_once_a_task_waits_there() {
+    let running = Running::start(&["--port", "0"]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    for who in ["ana", "bo"] {
+        running.client(who).act(&dev(), &registration(who)).unwrap();
+    }
+    let seat = Text::new("agent/bo").unwrap();
+    let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
+    let (bo, seat_s) = (running.client("bo"), read.clone());
+    let waiting = std::thread::spawn(move || bo.wait(&dev(), &seat_s, 10));
+
+    // A channel no one sends on paces the test: bo's wait is still held 300 ms after it was made.
+    let (_pace, paced) = channel::<()>();
+    let _paused = paced.recv_timeout(Duration::from_millis(300));
+    let held = !waiting.is_finished();
+    running.client("ana").act(&dev(), &act(SEND)).unwrap();
+    let waited = waiting.join().unwrap().unwrap();
+    let refused = running.client("ana").wait(&dev(), &read, 0).unwrap_err();
+
+    assert!(held, "the server never held bo's wait");
+    let waited = serde_json::to_value(waited).unwrap();
+    assert_eq!(waited["waited"], "waiting", "{waited}");
+    assert_eq!(
+        waited["seen"][0]["seat"]["waiting"],
+        serde_json::json!(["task-1"])
+    );
+    let Class::Refused(problem) = refused.class() else {
+        panic!("ana's wait came to {refused:?}");
+    };
+    assert_eq!(problem.refusal().reason(), &Open::Known(Reason::NotHolder));
 }
