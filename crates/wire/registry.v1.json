@@ -318,7 +318,7 @@
       "fix": "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
       "details": {},
       "also": {
-        "setting": "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, always carried."
+        "setting": "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, carried where the start names the setting, as every start of `munus serve` does."
       }
     },
     {
@@ -525,7 +525,7 @@
       "name": "schema_unmigrated",
       "code": "generic",
       "message": "The store's schema holds no store yet, or one older than this `munus` reads.",
-      "causes": "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does. A server never migrates its store; `munus migrate` does.",
+      "causes": "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does.",
       "fix": "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.",
       "details": {
         "holds": "The version of the store the schema holds, or `none` where it holds no store.",

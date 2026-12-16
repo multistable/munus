@@ -29,7 +29,7 @@ pub(super) const STORE_UNTRUSTED_FIX: &str = "Address the store as `postgresql:/
 pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str =
     "The store's schema holds no store yet, or one older than this `munus` reads.";
 /// The usual causes of `schema_unmigrated`.
-pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does. A server never migrates its store; `munus migrate` does.";
+pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does.";
 /// What `schema_unmigrated` asks.
 pub(super) const SCHEMA_UNMIGRATED_FIX: &str = "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.";
 /// What `schema_locked` says.

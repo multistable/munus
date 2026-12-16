@@ -18,7 +18,7 @@ A refusal for this reason declares no key, and carries these in its `details`:
 
 | Key | What it holds |
 |---|---|
-| `setting` | The path of the setting that names the port, `listen.port` or `a2a.port`: a text, always carried. |
+| `setting` | The path of the setting that names the port, `listen.port` or `a2a.port`: a text, carried where the start names the setting, as every start of `munus serve` does. |
 
 ## See also
 

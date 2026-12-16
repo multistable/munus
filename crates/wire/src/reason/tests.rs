@@ -387,6 +387,8 @@ fn each_reason_has_its_one_code() {
 /// Expected behavior:
 /// - the refusal's details hold its reason's declared keys, in their order, then
 ///   those its entry says it also carries, `Reason::also`, and no other;
+/// - `port_taken`'s other constructor, which names no setting, carries its declared
+///   keys alone, as its entry's meaning of `setting` allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -405,6 +407,13 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
             (reason.message(), reason.fix())
         );
     }
+    let bare = Refusal::port_taken();
+    let declared: Vec<&str> = Reason::PortTaken
+        .details()
+        .iter()
+        .map(|(key, _)| *key)
+        .collect();
+    assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
 }
 
 /// A reason's fix never repeats its message.

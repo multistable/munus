@@ -21,7 +21,7 @@ const ALSO: &[(Reason, &[(&str, &str)])] = &[
         Reason::PortTaken,
         &[(
             "setting",
-            "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, always carried.",
+            "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, carried where the start names the setting, as every start of `munus serve` does.",
         )],
     ),
     (
