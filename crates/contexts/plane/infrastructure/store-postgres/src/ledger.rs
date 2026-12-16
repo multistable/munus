@@ -62,9 +62,14 @@ const BY_PARTY: &str = "LEFT JOIN LATERAL (SELECT fact.id, fact.written FROM {s}
 
 /// The facts whose envelope names a party and whose id begins with a text, in the order of their
 /// ids: a range of the party's index, since every id that begins with the start sorts at or after
-/// it and before it followed by the byte 0xFF, which no text in UTF-8 holds.
-const BY_PARTY_BEGINS: &str = "LEFT JOIN LATERAL (SELECT fact.id, fact.written FROM {s}.fact_party
-        JOIN {s}.fact ON fact.space = fact_party.space AND fact.id = fact_party.fact
+/// it and before it followed by the byte 0xFF, which no text in UTF-8 holds. Each fact is read by
+/// its key from the row of the party's index that names it, a subquery for each, which the server
+/// never joins otherwise: estimating the range at thousands of rows, it read the space's facts
+/// whole to join them.
+pub(crate) const BY_PARTY_BEGINS: &str = "LEFT JOIN LATERAL (SELECT fact_party.fact AS id,
+            (SELECT fact.written FROM {s}.fact
+                WHERE fact.space = fact_party.space AND fact.id = fact_party.fact) AS written
+        FROM {s}.fact_party
         WHERE fact_party.space = $1 AND fact_party.party = $2
             AND fact_party.fact >= $3 AND fact_party.fact < $3 || '\\xff'::bytea) AS found ON true
     ORDER BY found.id";
