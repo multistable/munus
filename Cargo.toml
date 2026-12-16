@@ -29,6 +29,7 @@ members = [
     "crates/utils/egress",
     "crates/utils/listen",
     "crates/utils/postgres-address",
+    "tools/a2a-kit",
     "tools/replay",
     "tools/replay-machine",
     "tools/xtask",

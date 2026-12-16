@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(table.layers.len(), 5);
         assert_eq!(table.contexts.len(), 2);
         assert_eq!(table.crates.len(), 4);
-        assert_eq!(table.tools.len(), 3);
+        assert_eq!(table.tools.len(), 4);
         assert_eq!(
             table
                 .contexts_row()

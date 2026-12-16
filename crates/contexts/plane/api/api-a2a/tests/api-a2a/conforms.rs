@@ -8,7 +8,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::bindings::edge;
-use crate::edge::{Answer, BO};
+use crate::edge::{Answer, BO, Edge, development};
+use crate::sends::{acts, asked};
 
 /// Returns the error object of `answer`, read as plain JSON, once its shape is checked: the answer
 /// is 200 or `status`, `application/json`, and its body `jsonrpc`, `id` and `error` alone, the
@@ -254,4 +255,48 @@ fn the_proto_s_names_are_read_in_a_body_and_not_in_a_query() {
             .as_str()
             .is_some_and(|message| message.contains("historyLength"))
     );
+}
+
+/// What a sender writes under `data` and `metadata` is kept as it came, its keys with `_` among
+/// them, while the message's own fields named by the proto are read as their JSON names, over both
+/// bindings; and a field of no name the proto has is ignored, never taken for another.
+///
+/// Scenario: the guest sends, over JSON-RPC and then over HTTP+JSON, a message named by the
+/// proto, `message_id` and `parts`, with a part of data `{"key_x": 1, "a_b": {"c_d": 2}}` and
+/// metadata `{"trace_id": "t-1"}`; then reads `task-1` over JSON-RPC beside a field `x_` and a
+/// field `x`.
+///
+/// Expected behavior:
+/// - what each send gave the machine is the part's data and the metadata with their keys as they
+///   came;
+/// - the read is answered the task: `x_` is no other spelling of `x`, and neither is a field.
+#[test]
+fn a_sender_s_own_keys_are_kept_and_a_name_of_no_field_is_ignored() {
+    let free = json!({ "data": { "key_x": 1, "a_b": { "c_d": 2 } } });
+    let metadata = json!({ "trace_id": "t-1" });
+    let message = json!({
+        "message_id": "m1",
+        "role": "ROLE_USER",
+        "parts": [free],
+        "metadata": metadata
+    });
+    let rpc = Edge::start(asked(0), development());
+    let http = Edge::start(asked(0), development());
+
+    rpc.rpc(BO, "SendMessage", &json!({ "message": message }))
+        .send();
+    (http.call("POST", &format!("{BO}/message:send")))
+        .carrying(&json!({ "message": message }).to_string())
+        .send();
+    let read = edge()
+        .rpc(BO, "GetTask", &json!({ "id": "task-1", "x_": 1, "x": 2 }))
+        .send();
+
+    for edge in [&rpc, &http] {
+        let content = acts(edge)[0]["content"].clone();
+        assert_eq!(content["parts"][0], free, "{content}");
+        assert_eq!(content["metadata"], metadata, "{content}");
+    }
+    assert_eq!(read.status(), 200);
+    assert_eq!(read.json()["result"]["id"], "task-1", "{read:?}");
 }
