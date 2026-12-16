@@ -21,6 +21,8 @@ workspace = true
 # runtime of tokio's on several threads, since the store answers on the thread that polls it,
 # with its listener, its timer and its signals.
 [dependencies]
+# `munus front`: the agent's side of a front, which the program hands each start of it.
+a2a.workspace = true
 anchor-file.workspace = true
 api-a2a.workspace = true
 api-http.workspace = true

@@ -47,7 +47,12 @@ impl Scripted {
     /// Starts an agent that answers each call in turn with one of `answers`, a status and a body
     /// in JSON, the last standing.
     pub fn answering(answers: Vec<(u16, String)>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        Self::answering_at(0, answers)
+    }
+
+    /// Starts the agent of [`Scripted::answering`] on `port`, the system's choice for 0.
+    fn answering_at(port: u16, answers: Vec<(u16, String)>) -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
         let at = listener.local_addr().unwrap();
         let heard = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&heard);
@@ -67,6 +72,28 @@ impl Scripted {
             }
         });
         Self { at, heard }
+    }
+
+    /// Starts an agent as [`Scripted::answering`] does, its answers made from the URLs of its
+    /// own paths, which `answers` is given.
+    pub fn serving(answers: impl FnOnce(&dyn Fn(&str) -> String) -> Vec<(u16, String)>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let url = move |path: &str| format!("http://127.0.0.1:{port}{path}");
+        let answers = answers(&url);
+        Self::answering_at(port, answers)
+    }
+
+    /// The agent at `at`'s `path`, in JSON-RPC, with no credential, through an egress that the
+    /// policy lets reach 127.0.0.1.
+    pub fn agent_at(at: SocketAddr, path: &str) -> Agent {
+        let egress = Egress::new(Policy::read(&["127.0.0.1"]).unwrap(), Caps::STANDARD);
+        let interface = Interface {
+            url: format!("http://127.0.0.1:{}{path}", at.port()),
+            binding: munus_a2a::Binding::JsonRpc,
+        };
+        Agent::new(Arc::new(egress), interface, None, Duration::from_secs(3))
     }
 
     /// The URL of `path` at it.

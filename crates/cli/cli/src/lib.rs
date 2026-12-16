@@ -51,5 +51,6 @@ pub use error::{Database, Error, Uncharted, Unkept, Unlimited, Unstarted};
 pub use line::{HELP, HUMAN, Read, read};
 pub use profile::Unread;
 pub use profile::form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
+pub use session::front;
 pub use tree::{tree, tree_in};
 pub use write::{Log, Streams, main, print, run};

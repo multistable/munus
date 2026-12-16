@@ -1287,6 +1287,7 @@ version = "0.1.0-alpha.4"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
+ "munus-a2a",
  "munus-anchor-file",
  "munus-api-a2a",
  "munus-api-http",
@@ -1315,11 +1316,16 @@ name = "munus-a2a"
 version = "0.0.4"
 dependencies = [
  "a2a-lf",
+ "hmac-sha256",
+ "munus-cli",
+ "munus-client",
  "munus-egress",
+ "munus-wire",
  "percent-encoding",
  "serde",
  "serde_json",
  "tokio",
+ "url",
 ]
 
 [[package]]

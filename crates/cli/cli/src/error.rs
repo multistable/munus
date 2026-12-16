@@ -80,6 +80,9 @@ pub enum Error {
     /// The plane answered an act in a form the leaf does not read: a receipt with no fact, or a
     /// call the client could not make.
     Plane,
+    /// A start of `front` that cannot front its agent, refused as this refusal says,
+    /// `agent_unfit` or a refusal of its session's.
+    Unfronted(Box<wire::Refusal>),
 }
 
 /// Why a data directory keeps no development token, each with the change that clears it.
@@ -205,6 +208,11 @@ impl fmt::Display for Error {
             Self::Plane => {
                 formatter.write_str("the plane answered an act in a form that the leaf does not read")
             }
+            Self::Unfronted(refusal) => write!(
+                formatter,
+                "the agent cannot be fronted: {}",
+                refusal.message()
+            ),
         }
     }
 }
@@ -254,6 +262,7 @@ impl Error {
                 Some(Refusal::store_unopened())
             }
             Self::Database(why) => why.refusal(),
+            Self::Unfronted(refusal) => Some(*refusal),
             Self::Charter(why) => why.refusal(),
             Self::Limit(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)

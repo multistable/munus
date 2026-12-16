@@ -14,6 +14,15 @@ use crate::Failed;
 /// The version of A2A this client speaks, in the interface it calls and in `A2A-Version`.
 pub const VERSION: &str = "1.0";
 
+/// Whether a credential follows `Bearer` in its header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bearer {
+    /// It does: HTTP's bearer scheme.
+    Said,
+    /// It does not: an API key, as it is.
+    Bare,
+}
+
 /// The binding an interface is called in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Binding {
@@ -142,4 +151,21 @@ pub fn credential(
         SecurityScheme::OpenIdConnect(_) => Err(Unfit::Scheme("openIdConnect".to_owned())),
         SecurityScheme::MutualTls(_) => Err(Unfit::Scheme("mtls".to_owned())),
     }
+}
+
+/// Returns the header the agent's credential is presented in, as the first security requirement
+/// of `card` names it, and whether it follows `Bearer`; none where the card asks for none.
+///
+/// # Errors
+///
+/// As [`credential`], but for [`Unfit::NoCredential`]: no credential is read here.
+pub fn presented(card: &AgentCard) -> Result<Option<(String, Bearer)>, Unfit> {
+    Ok(credential(card, Some(""))?.map(|(name, value)| {
+        let bearer = if value.starts_with("Bearer") {
+            Bearer::Said
+        } else {
+            Bearer::Bare
+        };
+        (name, bearer)
+    }))
 }

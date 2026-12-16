@@ -15,10 +15,11 @@
 
 mod agent;
 pub mod card;
+pub mod front;
 
 pub use a2a;
-pub use agent::Agent;
-pub use card::{Binding, Interface, Unfit};
+pub use agent::{Agent, Presenting};
+pub use card::{Bearer, Binding, Interface, Unfit};
 
 /// Why a call to an agent came to no answer of its operation's shape.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,4 +43,6 @@ pub enum Failed {
     },
     /// The answer is not the shape its operation answers: what the reader said of it.
     NotTheShape(String),
+    /// The agent's credential could not be read from its file, so no call was made.
+    Uncredentialed,
 }

@@ -1262,6 +1262,17 @@ result:
                 properties:
                   code:
                     const: unauthenticated
+            -
+              if:
+                properties:
+                  reason:
+                    const: agent_unfit
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -1695,6 +1706,10 @@ result:
               type: string
               const: credential_refused
               description: The server did not take the credential that the command sent.
+            -
+              type: string
+              const: agent_unfit
+              description: The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -3102,6 +3117,21 @@ result:
                   details:
                     required:
                       - source
+            -
+              if:
+                properties:
+                  name:
+                    const: agent_unfit
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
+                      - named
         CodeEntry:
           type: object
           properties:

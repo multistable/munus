@@ -8,4 +8,6 @@ mod calls;
 #[cfg(test)]
 mod card;
 #[cfg(test)]
+mod front;
+#[cfg(test)]
 mod scripted;

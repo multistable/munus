@@ -23,7 +23,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::Failed;
-use crate::card::{Binding, Interface, VERSION};
+use crate::card::{Bearer, Binding, Interface, VERSION};
 
 /// What of a task's id is written as it is in a path: the unreserved characters of RFC 3986.
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
@@ -40,6 +40,8 @@ pub struct Agent<R = System> {
     interface: Interface,
     /// The header its credential is presented in, where it asks for one.
     credential: Option<(String, String)>,
+    /// Where the credential is read again before each call, where it is read from a file.
+    reading: Option<Presenting>,
     /// The time each call is given.
     within: Duration,
     /// The id of the next JSON-RPC request.
@@ -60,8 +62,20 @@ impl<R: Resolve> Agent<R> {
             egress,
             interface,
             credential,
+            reading: None,
             within,
             next: AtomicU64::new(1),
+        }
+    }
+
+    /// Returns the agent with its credential read by `presenting` before each call, in place of
+    /// one given once, so that a credential turned in its file is taken at the next call.
+    #[must_use]
+    pub fn presenting(self, presenting: Presenting) -> Self {
+        Self {
+            reading: Some(presenting),
+            credential: None,
+            ..self
         }
     }
 
@@ -134,17 +148,22 @@ impl<R: Resolve> Agent<R> {
         }
     }
 
-    /// The headers every call carries: A2A's version, and the credential where there is one.
-    fn headers(&self) -> Vec<(&str, &str)> {
-        let mut headers = vec![
+    /// The headers every call carries: A2A's version, and the credential where there is one,
+    /// read at this call where it is read from a file.
+    fn headers(&self) -> Result<Vec<(String, String)>, Failed> {
+        let mut headers: Vec<(String, String)> = [
             ("a2a-version", VERSION),
             ("accept", "application/json"),
             ("content-type", "application/json"),
-        ];
-        if let Some((name, value)) = &self.credential {
-            headers.push((name.as_str(), value.as_str()));
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into();
+        if let Some(presenting) = &self.reading {
+            headers.push(presenting.header().ok_or(Failed::Uncredentialed)?);
+        } else if let Some((name, value)) = &self.credential {
+            headers.push((name.clone(), value.clone()));
         }
-        headers
+        Ok(headers)
     }
 
     /// Calls `method` with `params` over JSON-RPC, and returns its `result`.
@@ -155,7 +174,8 @@ impl<R: Resolve> Agent<R> {
     ) -> Result<T, Failed> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let body = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        let headers = self.headers();
+        let owned = self.headers()?;
+        let headers = borrowed(&owned);
         let answer =
             (self
                 .egress
@@ -188,7 +208,8 @@ impl<R: Resolve> Agent<R> {
         rest: Rest<'_, B>,
     ) -> Result<T, Failed> {
         let base = self.interface.url.trim_end_matches('/');
-        let headers = self.headers();
+        let owned = self.headers()?;
+        let headers = borrowed(&owned);
         let answer = match rest {
             Rest::Get(path) => {
                 let url = format!("{base}{path}");
@@ -202,6 +223,37 @@ impl<R: Resolve> Agent<R> {
             }
         };
         read(&whole(answer.map_err(Failed::Unreached)?)?)
+    }
+}
+
+/// Returns `owned`'s headers, borrowed as `egress` takes them.
+fn borrowed(owned: &[(String, String)]) -> Vec<(&str, &str)> {
+    (owned.iter())
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect()
+}
+
+/// How an agent's credential is presented, read again before each call: the header it goes in,
+/// whether it follows `Bearer`, and what reads it, from the file its operator names.
+#[derive(Clone)]
+pub struct Presenting {
+    /// The header's name.
+    pub name: String,
+    /// Whether the header says `Bearer` before it.
+    pub bearer: Bearer,
+    /// What reads the credential, none where it cannot be read.
+    pub read: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+}
+
+impl Presenting {
+    /// Returns the header, read now; none where the credential cannot be read.
+    fn header(&self) -> Option<(String, String)> {
+        let secret = (self.read)()?;
+        let value = match self.bearer {
+            Bearer::Said => format!("Bearer {secret}"),
+            Bearer::Bare => secret,
+        };
+        Some((self.name.clone(), value))
     }
 }
 

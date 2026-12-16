@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A front's start: the policy its calls are held to, the card read once, and the agent at the
+//! interface the card names, its credential read from its file at each call. Whatever keeps the
+//! agent from being fronted is refused `agent_unfit`, saying why and naming what, never a secret.
+
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cli::front::Fronting;
+use egress::{Caps, Egress, Policy, Resolve, Trust, Unanswered};
+use wire::{Refusal, Text};
+
+use crate::card::{self, Binding, Unfit};
+use crate::{Agent, Failed, Presenting};
+
+/// The time each call to the agent is given.
+const WITHIN: Duration = Duration::from_secs(30);
+
+/// What the log says of the agent at start: its name, and the binding it is called in.
+pub(crate) struct Card {
+    /// The agent's name, as its card gives it.
+    pub(crate) name: String,
+    /// The binding, as A2A names it.
+    pub(crate) binding: String,
+}
+
+/// Returns the policy a front's calls are held to: the ranges of `allow`, and each address the
+/// host of `card`, the card's URL, resolves to now by `resolver`, since its operator named that
+/// host. A host that later resolves elsewhere is held to the policy at each call, as any other.
+///
+/// # Errors
+///
+/// `agent_unfit`, `address`, naming a range that is no range; `unreached` for a URL with no host,
+/// or a host that resolves to no address.
+pub async fn policy<R: Resolve>(
+    card: &str,
+    allow: &[String],
+    resolver: &R,
+) -> Result<Policy, Box<Refusal>> {
+    let mut ranges: Vec<String> = allow.to_vec();
+    for address in resolved(card, resolver).await? {
+        ranges.push(address.ip().to_string());
+    }
+    let named: Vec<&str> = ranges.iter().map(String::as_str).collect();
+    Policy::read(&named).map_err(|unread| unfit("address", &unread.0))
+}
+
+/// Returns the addresses the host of `url` resolves to by `resolver`.
+async fn resolved<R: Resolve>(url: &str, resolver: &R) -> Result<Vec<SocketAddr>, Box<Refusal>> {
+    let parsed = url::Url::parse(url).map_err(|_| unfit("unreached", "the URL"))?;
+    let host = (parsed.host_str())
+        .map(|host| {
+            host.trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_owned()
+        })
+        .ok_or_else(|| unfit("unreached", "the URL's host"))?;
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let found = (resolver.resolve(&host, port).await).map_err(|_| unfit("unreached", &host))?;
+    if found.is_empty() {
+        return Err(unfit("unreached", &host));
+    }
+    Ok(found)
+}
+
+/// Returns the agent `start` fronts, at the interface its card names, and what the log says of
+/// it: the card read once through a secured egress under [`policy`], the interface's addresses
+/// each checked against it, and the credential's header chosen.
+///
+/// # Errors
+///
+/// `agent_unfit`, as its `why` says.
+pub(crate) async fn agent(start: &Fronting) -> Result<(Agent, Card), Box<Refusal>> {
+    let (agent, name, binding) = reached(
+        &start.card,
+        &start.allow,
+        start.agent_token.clone(),
+        egress::System,
+    )
+    .await?;
+    Ok((agent, Card { name, binding }))
+}
+
+/// Returns the agent whose card is at `card`, as a front's start reads it, its addresses resolved by
+/// `resolver`, with the agent's name and its binding, its credential read from `token` at each
+/// call.
+///
+/// # Errors
+///
+/// `agent_unfit`, as its `why` says.
+pub async fn reached<R: Resolve>(
+    card: &str,
+    allow: &[String],
+    token: PathBuf,
+    resolver: R,
+) -> Result<(Agent<R>, String, String), Box<Refusal>> {
+    let policy = policy(card, allow, &resolver).await?;
+    let egress = Egress::resolving(policy.clone(), Caps::STANDARD, resolver)
+        .secured(&Trust::Platform)
+        .map_err(|_| unfit("unreached", "the platform's roots"))?;
+    let read = card::read(&egress, card, WITHIN).await;
+    let at = card;
+    let card = read.map_err(|failed| match failed {
+        Failed::Unreached(Unanswered::Forbidden(address)) => unfit("address", &address.to_string()),
+        Failed::Unreached(_)
+        | Failed::Refused { .. }
+        | Failed::Rejected { .. }
+        | Failed::NotTheShape(_)
+        | Failed::Uncredentialed => unfit("unreached", at),
+    })?;
+    let interface = card::interface(&card).map_err(|why| unfitted(&why))?;
+    for address in resolved(&interface.url, egress.resolver()).await? {
+        if !policy.allows(address.ip()) || refused_plain(&interface.url, address.ip(), &policy) {
+            return Err(unfit("address", &address.ip().to_string()));
+        }
+    }
+    let presented = card::presented(&card).map_err(|why| unfitted(&why))?;
+    let binding = match interface.binding {
+        Binding::JsonRpc => a2a::TRANSPORT_PROTOCOL_JSONRPC,
+        Binding::Rest => a2a::TRANSPORT_PROTOCOL_HTTP_JSON,
+    }
+    .to_owned();
+    let mut agent = Agent::new(Arc::new(egress), interface, None, WITHIN);
+    if let Some((name, bearer)) = presented {
+        if read_token(&token).is_none() {
+            return Err(unfit("credential", &token.to_string_lossy()));
+        }
+        agent = agent.presenting(Presenting {
+            name,
+            bearer,
+            read: Arc::new(move || read_token(&token)),
+        });
+    }
+    Ok((agent, card.name, binding))
+}
+
+/// Whether `url` is `http` to `address` outside every range `policy` names: a public address is
+/// called over `https` alone.
+fn refused_plain(url: &str, address: IpAddr, policy: &Policy) -> bool {
+    url.starts_with("http://") && !policy.names(address)
+}
+
+/// Returns the agent's credential, read from `file` now: its first line, the white space round
+/// it left out; none where the file cannot be read or holds none.
+fn read_token(file: &PathBuf) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let line = text.lines().next()?.trim().to_owned();
+    (!line.is_empty()).then_some(line)
+}
+
+/// Returns the refusal `agent_unfit` that `why` says.
+fn unfitted(why: &Unfit) -> Box<Refusal> {
+    match why {
+        Unfit::NoInterface(offered) => unfit("no_interface", &offered.join(", ")),
+        Unfit::Scheme(scheme) => unfit("scheme", scheme),
+        Unfit::Undeclared(name) => unfit("scheme", name),
+        Unfit::NoCredential => unfit("credential", "--agent-token"),
+    }
+}
+
+/// Returns the refusal `agent_unfit`, `why`, naming `named`, cut to a text where it is long.
+fn unfit(why: &str, named: &str) -> Box<Refusal> {
+    let cut: String = named.chars().take(120).collect();
+    let text = |said: &str| Text::new(said).or_else(|_| Text::new("-"));
+    match (text(why), text(&cut)) {
+        (Ok(why), Ok(named)) => Box::new(Refusal::agent_unfit(&why, &named)),
+        (Err(_), _) | (_, Err(_)) => Box::new(Refusal::internal_error()),
+    }
+}
+
+/// Returns the kind of `unanswered`, in a word, naming no header and nothing the agent said.
+pub(crate) fn missed(unanswered: &Unanswered) -> &'static str {
+    match unanswered {
+        Unanswered::Address(_) => "address",
+        Unanswered::Scheme(_) => "scheme",
+        Unanswered::Unencrypted(_) => "unencrypted",
+        Unanswered::Untrusted => "untrusted",
+        Unanswered::Unresolved => "unresolved",
+        Unanswered::Forbidden(_) => "forbidden",
+        Unanswered::Unreached => "unreached",
+        Unanswered::TimedOut => "timed_out",
+        Unanswered::TooLarge => "too_large",
+        Unanswered::Broken => "broken",
+        Unanswered::Header(_) => "header",
+    }
+}

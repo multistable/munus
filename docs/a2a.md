@@ -173,10 +173,48 @@ root = "agent/desk"
 curl https://agents.example/a2a/<space>/agent/desk/.well-known/agent-card.json
 ```
 
+## An A2A agent behind an address
+
+The other way round: an agent that speaks only A2A, served by someone else's framework, takes work from munus's senders. Its operator runs `munus front` beside it, once, which attends a munus address for it:
+
+```sh
+munus front https://agents.example/translator/.well-known/agent-card.json \
+    --server http://munus.internal:7117 --space work --role agent --key translator \
+    --state ./translator.state --agent-token ./agent.token
+```
+
+Its first line says what it fronts, then it serves until `SIGINT` or `SIGTERM`, which it writes as `front.stopped`:
+
+```json
+{"event":"front.ready","card":"Translator","binding":"JSONRPC","seat":"agent/translator","at_once":"4"}
+```
+
+Any sender of munus then works with the agent as with any session: `munus send agent/translator --text "translate 'bonjour'"`, then `munus wait <task>`. `munus front` is a runtime like any other. munus's server never calls the agent: `munus front` waits on its seat, takes what waits there, and carries each task to the agent and back.
+
+| The agent's task | `munus front` does at munus |
+|---|---|
+| `SUBMITTED`, `WORKING` | `report`, which takes the task on |
+| `INPUT_REQUIRED` | a question on the task, saying the agent's status message, to be replied to by the task's deadline |
+| the sender replies at munus | a message on the agent's same task, in the agent's own context |
+| `COMPLETED`, or a message in answer | `answer`, saying the artifacts' parts, else the message's |
+| `REJECTED`; `FAILED` | the agent's last word as a message on the task, then `refuse`, `declined` or `failed` |
+| `CANCELED` | `refuse`, `declined` |
+| munus's task canceled or expired | `CancelTask` at the agent |
+| the agent out of reach | the task is kept and tried again, from a second to thirty apart, until munus's deadline ends it |
+
+- **Waiting, never polling.** It holds one wait on its seat for new work, and one wait on each task whose question is open, as its holder, answered when a message joins it or it ends. It reads the agent's task with `GetTask`, from a second to thirty apart, under the task's deadline; it opens no stream to the agent. Held calls: one, plus one for each task held at the agent, at most `--at-once` + 1, within a server's 96 by default.
+- **`--at-once`**, 4 by default, at most 64: how many tasks it holds at the agent at once, so that a busy seat can't flood someone else's server; more wait at munus. munus hands the tasks at one seat one at a time, so a front of one seat holds one today; the bound is for a front of several.
+- **The state file, `--state`,** written whole and renamed into place before the first wait on the agent, says which of the agent's tasks answers which of munus's, and the agent's context for each munus conversation. It holds no credential. If it is lost, the message is sent again under the same id, a UUID derived from the space and the act, never readable as munus's: an agent that spots a repeat gives the same task, and one that doesn't opens a second.
+- **Conversations stay apart.** The agent's own `contextId` is kept for each munus conversation; a sender's `--context` is never passed on, nor the tasks a message refers to, so two senders who use one name never share one memory at the agent.
+- **What it calls:** the card's URL its operator gave, read once, at start, so a card changed later is read at the next start; and the interface that card names first in JSON-RPC or HTTP+JSON at `1.0`. Each call goes through the same guard as a door's bell: resolved, each address checked, never redirected, its answer capped at 64 KiB. Public addresses are called over `https` alone. The addresses the card's host resolves to at start are allowed, since its operator named it; `--allow` adds ranges, separated by commas; a cloud's metadata service is never reached. A host that later resolves elsewhere is refused at the call. A part's `url` is passed on as it came and never fetched; no push configuration is made.
+- **The credentials.** The agent's is read from `--agent-token`'s file at each call, so a rotated one is taken, and is presented as the card asks: HTTP's bearer, or an API key in a header; OAuth 2, OpenID Connect and mutual TLS are refused at start, naming the scheme. It is never taken from an argument, never sent to munus, and never written to the state file, a log or any output. munus's credential is the one any session of munus uses ([the profile](profile.md)), and is never sent to the agent.
+- **A start it can't front** prints one refusal, `agent_unfit`, whose `why` says what to change: `address` (add a range to `--allow`), `credential` (a readable `--agent-token`), `scheme`, `no_interface` or `unreached` (the agent's card).
+
 ## Not here yet
 
 - Listing tasks, answered `UnsupportedOperationError`.
 - A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
 - Push notifications, which are answered `PushNotificationNotSupportedError`; read the task again instead.
 - The extended card, extensions, and the gRPC binding.
-- Calls out: munus calls no A2A agent of another server.
+- Calls out from the server: munus's server calls no A2A agent; `munus front`, run beside an agent, does.
+- A stream to a fronted agent, `SubscribeToTask`: its gate is a fronted agent whose card declares streaming and someone who needs the speed.

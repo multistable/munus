@@ -63,7 +63,9 @@ pub use a2a::A2a;
 pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
-pub use event::{Applied, Change, Event, Failed, Failure, Limit, LimitApplied, Ready, Why};
+pub use event::{
+    Applied, Change, Event, Failed, Failure, FrontReady, Limit, LimitApplied, Ready, Why,
+};
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
 use serde_json::{Map, Value, json};
@@ -275,6 +277,19 @@ pub(crate) fn layered(world: &World, args: &Map<String, Value>) -> Result<Settin
     })
 }
 
+/// Returns the value under `key` of `answered`'s result where it is the leaf at `path`'s own;
+/// none for any other answer: another leaf's, a refusal, or the leaf's help.
+pub(crate) fn own<'a>(answered: &'a Answered, path: &str, key: &str) -> Option<&'a Value> {
+    let output = answered.output();
+    if output.command().as_str() != path {
+        return None;
+    }
+    let Outcome::Result { result, .. } = output.outcome() else {
+        return None;
+    };
+    result.get(key)
+}
+
 /// Returns the start that `answered` gives where it is the leaf's own result: its arguments, and
 /// the token its run made or kept where its identity is development's, or its issuers, as the
 /// result carries them. None for any other answer: another leaf's, a refusal, or the leaf's help.
@@ -286,14 +301,7 @@ pub(crate) fn layered(world: &World, args: &Map<String, Value>) -> Result<Settin
 /// read back from the result, not from the line, since the settings file and the variables gave
 /// it as much as the line did.
 pub(crate) fn started(answered: &Answered) -> Result<Option<Serve>, Error> {
-    let output = answered.output();
-    if output.command().as_str() != PATH {
-        return Ok(None);
-    }
-    let Outcome::Result { result, .. } = output.outcome() else {
-        return Ok(None);
-    };
-    let Some(start) = result.get("serve") else {
+    let Some(start) = own(answered, PATH, "serve") else {
         return Ok(None);
     };
     let token = match start.get("token") {

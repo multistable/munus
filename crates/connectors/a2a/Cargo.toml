@@ -21,16 +21,26 @@ workspace = true
 # A2A's types, its official crate, pinned as the edge pins it: a card, a message, a task, and the
 # three operations' requests, written and read by their own serde.
 a2a-lf = "=0.4.3"
+# `munus front`'s leaf, its start and its log, which this crate fronts for the program.
+cli.workspace = true
+# The front's calls to munus, as a runtime's, made by the session's client.
+client.workspace = true
+# The opaque id a munus message is sent to the agent under, derived from munus's.
+hmac-sha256 = { version = "1.1.15", default-features = false }
+# The front's runtime: its loop, the waits it holds, and the signals that stop it.
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+# The card's URL, read for its host, which the operator named.
+url = { version = "2.5.9", default-features = false, features = ["std"] }
+# munus's words: acts, reads, waits and refusals.
+wire.workspace = true
 # Every call to an agent: resolved, checked against the operator's policy, connected to as
 # checked, never redirected, capped, and over `https` where it was secured.
 egress.workspace = true
 # What writes a request and reads an answer, through A2A's types.
-serde = { version = "1.0.229", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 # The bodies of JSON-RPC, and an answer read before it is typed.
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 # A task's id written into the path of HTTP+JSON as one segment.
 percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-# The runtime the tests' calls run on.
-tokio = { version = "1.54.1", default-features = false, features = ["rt", "time"] }

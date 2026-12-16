@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The front's calls to munus: each made by a client of the session's seat, got anew for the
+//! call, on a thread of its own, since the client blocks. A held call is answered at a drain's
+//! start or at its credential's end, and a call refused `busy` says when to come again; neither is
+//! a failure here, and the caller waits as it is told.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cli::front::Fronting;
+use client::{Class, Failure};
+use serde_json::{Value, json};
+use wire::{
+    Act, ActName, AgentSeat, MadeAs, Open, Position, Pull, Read, Reason, Receipt, Seen, Signal,
+    Signalled, Text, Thing, Waited,
+};
+
+/// How a call to munus came to nothing.
+#[derive(Debug)]
+pub(crate) enum Missed {
+    /// munus refused it, for this reason, with what munus said: final for the act.
+    Refused(Reason, String),
+    /// No answer came, or munus asked to be called later: the call may be made again after this
+    /// long.
+    Later(Duration),
+    /// The front could not make the call: its session or credential, in words.
+    Unmade(String),
+}
+
+/// The longest a held wait on munus is: five minutes, munus's own ceiling.
+pub(crate) const HELD: u16 = 300;
+
+/// The front's way to munus.
+#[derive(Clone)]
+pub(crate) struct Munus {
+    /// The start, which makes each client.
+    start: Arc<Fronting>,
+}
+
+impl Munus {
+    /// Returns the way to munus that `start` makes clients for.
+    pub(crate) const fn new(start: Arc<Fronting>) -> Self {
+        Self { start }
+    }
+
+    /// Returns the seat attended, as a signal is made as it.
+    fn seat(&self) -> Result<AgentSeat, Missed> {
+        Text::new(&self.start.seat)
+            .map(AgentSeat::new)
+            .map_err(|fault| Missed::Unmade(fault.to_string()))
+    }
+
+    /// Runs `call` with a client of the seat and its space, on a thread of its own.
+    async fn called<T: Send + 'static>(
+        &self,
+        call: impl FnOnce(&client::Client, &Text) -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, Missed> {
+        let start = Arc::clone(&self.start);
+        let ran = tokio::task::spawn_blocking(move || {
+            let (client, space) = start
+                .munus()
+                .map_err(|refusal| Missed::Unmade(refusal.message().to_owned()))?;
+            call(&client, &space).map_err(|failure| missed(&failure))
+        })
+        .await;
+        ran.map_err(|fault| Missed::Unmade(fault.to_string()))?
+    }
+
+    /// Makes the act `name` under the id `id`, stating `declared`, with `content`.
+    pub(crate) async fn act(
+        &self,
+        (name, id): (ActName, &str),
+        declared: Vec<Value>,
+        content: Option<Value>,
+    ) -> Result<Receipt, Missed> {
+        let mut act = Act::new(
+            Text::new(id).map_err(|fault| Missed::Unmade(fault.to_string()))?,
+            name,
+            MadeAs::Seat(self.seat()?.seat),
+        );
+        act.declared = declared;
+        act.content = content.map(wire::Content::new);
+        self.called(move |client, space| client.act(space, &act))
+            .await
+    }
+
+    /// Waits on the seat, held until a task waits there for a holder or `HELD` seconds pass, and
+    /// returns the tasks that wait.
+    pub(crate) async fn waiting(&self) -> Result<Vec<String>, Missed> {
+        let seat = self.seat()?.seat;
+        let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
+        let waited = self
+            .called(move |client, space| client.wait(space, &read, HELD))
+            .await?;
+        Ok((waited.seen().iter())
+            .filter_map(|seen| {
+                if let Seen::Seat(seat) = seen {
+                    Some(seat.waiting.iter().map(|task| task.as_str().to_owned()))
+                } else {
+                    None
+                }
+            })
+            .flatten()
+            .collect())
+    }
+
+    /// Pulls `task` in the turn `turn`, and returns its message as the pull shows it.
+    pub(crate) async fn pulled(
+        &self,
+        turn: &str,
+        task: &str,
+    ) -> Result<Option<wire::MessageSeen>, Missed> {
+        let seat = self.seat()?;
+        let named = |text: &str| Text::new(text).map_err(|fault| Missed::Unmade(fault.to_string()));
+        let pull = Signal::Pull(Pull::new(seat, named(turn)?, vec![named(task)?]));
+        let signalled = self
+            .called(move |client, space| client.signal(space, &pull))
+            .await?;
+        let Signalled::Pull(kept) = signalled else {
+            return Ok(None);
+        };
+        Ok((kept.shown.into_iter())
+            .find(|shown| shown.task.as_str() == task)
+            .map(|shown| shown.message))
+    }
+
+    /// Reads `of` as the seat, and returns what is seen.
+    pub(crate) async fn read(&self, of: Thing) -> Result<Option<Seen>, Missed> {
+        let read = Read::new(MadeAs::Seat(self.seat()?.seat), of);
+        let seen = self
+            .called(move |client, space| client.read(space, &read))
+            .await?;
+        Ok(Some(seen))
+    }
+
+    /// Waits on `task` as its holder until it changes past `joined` messages and `position`, and
+    /// returns the answer: `changed`, `ended` or `not_ended`.
+    pub(crate) async fn changed(
+        &self,
+        task: &str,
+        (joined, position): (usize, Position),
+    ) -> Result<Waited, Missed> {
+        let seat = self.seat()?.seat;
+        let task = Text::new(task).map_err(|fault| Missed::Unmade(fault.to_string()))?;
+        let read = Read::new(MadeAs::Seat(seat), Thing::Task(task));
+        self.called(move |client, space| {
+            client.wait_changed(space, &read, HELD, (joined, position))
+        })
+        .await
+    }
+}
+
+/// Returns the pair `["task", task]`, as an act names its task.
+pub(crate) fn task_pair(task: &str) -> Value {
+    json!(["task", task])
+}
+
+/// Returns how `failure` missed: a refusal with its reason, a held call cut or refused `busy` as
+/// a call to make again after what it says, or none in reach, again after a second.
+fn missed(failure: &Failure) -> Missed {
+    match failure.class() {
+        Class::Refused(problem) => match problem.refusal().reason() {
+            // The client has waited what each `Retry-After` asked already, and come to the end
+            // of its attempts: the front comes again after a second more.
+            Open::Known(Reason::Busy | Reason::Unavailable) | Open::Unknown(_) => {
+                Missed::Later(Duration::from_secs(1))
+            }
+            Open::Known(reason) => Missed::Refused(
+                *reason,
+                serde_json::Value::Object(problem.refusal().details().clone()).to_string(),
+            ),
+        },
+        Class::Unauthenticated => {
+            Missed::Unmade("munus did not take the session's credential".to_owned())
+        }
+        Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => {
+            Missed::Later(Duration::from_secs(1))
+        }
+    }
+}
