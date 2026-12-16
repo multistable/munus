@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The loopback shim of the design's §3.9: it stands between the kit and munus on 127.0.0.1, one
-//! request to a connection, and changes two things, each written in the result's file:
+//! The shim of the design's §3.9: it stands between the kit and munus, in munus's container on the
+//! run's own network, which reaches nothing else, one request to a connection, and changes two things, each written in the result's file:
 //!
 //! - it adds the development token, as `authorization: Bearer`, which the kit never sends;
 //! - it gives each message the kit sends a `messageId` of its own, the kit's with `~shim<n>` after
@@ -9,7 +9,7 @@
 //! - it holds a message whose text the kit sent to the same agent within munus's repeats guard's
 //!   window, the run's least, [`PACE`], until that window has passed, and changes no byte of it.
 //!
-//! Every other byte passes as it came. It answers only callers on 127.0.0.1.
+//! Every other byte passes as it came.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -64,9 +64,6 @@ impl Shim {
 
     /// Forwards one request on `stream` and writes its answer back.
     fn one(&self, mut stream: TcpStream) -> std::io::Result<()> {
-        if !stream.peer_addr()?.ip().is_loopback() {
-            return Ok(());
-        }
         let mut reader = BufReader::new(stream.try_clone()?);
         let Some((head, body)) = message(&mut reader)? else {
             return Ok(());

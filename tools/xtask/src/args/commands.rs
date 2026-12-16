@@ -93,7 +93,7 @@ pub const COMMANDS: &[Listed] = &[
         word: "a2a-kit",
         takes: "[--write]",
         options: &["--write"],
-        does: "Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, prints each requirement's word on each binding, and fails where a word is `fail` or the result is not `docs/a2a-kit.toml`, which `--write` writes instead; it needs the network, curl, tar and uv.",
+        does: "Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, in containers alone, prints each requirement's word on each binding, and fails where a word is `fail` or one `docs/a2a-kit.toml` does not hold, which `--write` writes instead; with no container runtime it refuses.",
         read: a2a_kit_options,
     },
 ];

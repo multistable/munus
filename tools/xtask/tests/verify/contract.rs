@@ -328,7 +328,7 @@ const LISTED: [&str; 9] = [
     "cargo xtask semantic [RULE …] [--base REF] [--format text|json|github]  # Judges each rule of the semantic tier over its labelled cases, or with `--base` asks perch every rule of the change's code, with perch's key, which only CI holds.",
     "cargo xtask land N --message FILE [--check] [--format text|json|github]  # Merges the pull request N by squash once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, or refuses with the move that clears the refusal; `--check` merges nothing.",
     "cargo xtask hook start|shell|stop --host claude  # Answers an agent's session at its start, before a shell command and at a stop, from the event's payload on standard input, and always exits 0.",
-    "cargo xtask a2a-kit [--write]  # Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, prints each requirement's word on each binding, and fails where a word is `fail` or the result is not `docs/a2a-kit.toml`, which `--write` writes instead; it needs the network, curl, tar and uv.",
+    "cargo xtask a2a-kit [--write]  # Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, in containers alone, prints each requirement's word on each binding, and fails where a word is `fail` or one `docs/a2a-kit.toml` does not hold, which `--write` writes instead; with no container runtime it refuses.",
 ];
 
 /// The tool alone, and with `--help`, prints every command with its line and exits zero.

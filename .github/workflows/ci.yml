@@ -566,18 +566,22 @@ jobs:
           retention-days: 30
 
   # A2A's conformance kit, a third party's program, against the change's own
-  # munus (`docs/a2a-kit.toml`): on a change to the edge, the machine, the
-  # wire or the tool. It reads nothing of the repository's but its checkout,
-  # holds no secret and no token it could use, and keeps no artefact; its one
-  # cache is its own, the Python and the kit's environment that uv makes,
-  # named by the pin that fixes the kit's lock, and no other job reads it.
+  # munus (`docs/a2a-kit.toml`): on a change to what can change an answer. The
+  # command is the laptop's: munus is built in a container, and the kit is
+  # installed and run in containers that mount only its unpacked archive, its
+  # own cache and its report's folder, the run's on a network of its own that
+  # reaches munus alone. The job reads nothing of the repository's but its
+  # checkout, holds no secret and no token it could use, and keeps no artefact;
+  # its one cache is its own, the Python and the packages the kit's install
+  # writes, named by the file that pins the kit and the images, which no other
+  # job reads and which the kit's run mounts unwritable.
   a2a-kit:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'a2a-kit') }}
     runs-on: ubuntu-24.04
-    # The toolchain, a build of munus and the tool, the kit's environment
-    # (grpcio built from its source the first time), and the kit's run.
-    timeout-minutes: 45
+    # munus and the tool built in a container, the kit's environment (grpcio
+    # built from its source the first time), and the kit's run.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -588,27 +592,13 @@ jobs:
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
 
-      - name: Read the pins
-        id: pins
-        run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
-
-      - name: Install uv at its pin
-        uses: $/.github/actions/release-tool
-        with:
-          name: uv
-          url: https://github.com/astral-sh/uv/releases/download/${{ steps.pins.outputs.uv }}/uv-x86_64-unknown-linux-gnu.tar.gz
-          sha256: ${{ steps.pins.outputs.uv-sha256 }}
-          programs: uv uvx
-
-      - name: Restore the kit's own environment
+      - name: Restore the kit's own cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/uv
-            ~/.local/share/uv/python
+          path: target/xtask/a2a-kit/cache
           key: a2a-kit-${{ runner.os }}-${{ hashFiles('tools/a2a-kit/src/run.rs') }}
 
-      - name: Run the kit, and hold its result to docs/a2a-kit.toml
+      - name: Run the kit in containers, and hold its result to docs/a2a-kit.toml
         run: cargo xtask a2a-kit
 
   # Every test that the base's runners run is one that the change's run, by

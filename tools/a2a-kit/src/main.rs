@@ -3,11 +3,11 @@
 //!
 //! Its result is held to `docs/a2a-kit.toml`.
 //!
-//! - `a2a-kit fetch <folder>`: fetches the kit at its pinned commit, held to its digest, and its
-//!   dependencies by its lock's hashes.
-//! - `a2a-kit run <munus> <folder> <file>`: runs it against the program `munus`, prints the result's
-//!   table, and fails where a word is `fail` or the result is not the file.
-//! - `a2a-kit write <munus> <folder> <file>`: the same, and writes the file from the result.
+//! - `a2a-kit run <repo> <folder> <file>`: runs the kit, in containers alone, against a munus built
+//!   from the workspace at `repo`, in `folder`; prints the result's table, and fails where a word
+//!   is `fail` or one the file does not hold. With no container runtime it refuses.
+//! - `a2a-kit write <repo> <folder> <file>`: the same, and writes the file from the result.
+//! - `a2a-kit serve <munus>`: in munus's container, serves munus, the agent and the shim.
 //! - `a2a-kit read <folder> <file> [--write]`: holds the report a run left in `folder` to the file,
 //!   or writes the file from it, with no run.
 
@@ -27,7 +27,7 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # written by `a2a-kit write` from the kit's report, never by hand. `cargo xtask
 # a2a-kit` fails where a run comes to another file, or to a word `fail`.
 #
-# The run's shim, on 127.0.0.1 between the kit and munus, changes three things,
+# The run's shim, between the kit and munus on the run's own network, changes three things,
 # each a departure of the run and not of munus:
 # 1. it adds the development token, which the kit never sends;
 # 2. it gives each message an id of its own that keeps the kit's prefix, since
@@ -53,12 +53,12 @@ fn main() -> ExitCode {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut out = io::stdout();
     let came = match words.as_slice() {
-        ["fetch", folder] => run::fetch(Path::new(folder)),
-        ["run", munus, folder, file] => judged((munus, folder, file), Writing::Hold, &mut out),
-        ["write", munus, folder, file] => judged((munus, folder, file), Writing::File, &mut out),
+        ["serve", munus] => run::serve(Path::new(munus)),
+        ["run", repo, folder, file] => judged((repo, folder, file), Writing::Hold, &mut out),
+        ["write", repo, folder, file] => judged((repo, folder, file), Writing::File, &mut out),
         ["read", folder, file] => held(folder, file, Writing::Hold, &mut out),
         ["read", folder, file, "--write"] => held(folder, file, Writing::File, &mut out),
-        _ => Err("usage: a2a-kit fetch <folder> | run|write <munus> <folder> <file> | read <folder> <file> [--write]".to_owned()),
+        _ => Err("usage: a2a-kit run|write <repo> <folder> <file> | serve <munus> | read <folder> <file> [--write]".to_owned()),
     };
     match came {
         Ok(()) => ExitCode::SUCCESS,
@@ -80,11 +80,11 @@ enum Writing {
 
 /// Runs the kit, then holds or writes its result as `write` says.
 fn judged(
-    (munus, folder, file): (&str, &str, &str),
+    (repo, folder, file): (&str, &str, &str),
     write: Writing,
     out: &mut dyn io::Write,
 ) -> Result<(), String> {
-    run::run(Path::new(munus), Path::new(folder))?;
+    run::run(Path::new(repo), Path::new(folder))?;
     held(folder, file, write, out)
 }
 
