@@ -69,6 +69,28 @@ impl Place {
         Self { path, running }
     }
 
+    /// Stops the server as a crash would, and starts it again on the same port and data, once
+    /// `away` has passed: a restart, or a rollout.
+    pub fn restarted(&mut self, away: Duration) {
+        let port = self.port();
+        self.running.killed();
+        let (_pace, paced) = channel::<()>();
+        let _paused = paced.recv_timeout(away);
+        let data = self.path.join("data");
+        let words = [
+            "--data",
+            data.to_str().unwrap(),
+            "--port",
+            &port,
+            "--space",
+            "dev",
+            "--owner",
+            "owner",
+        ];
+        self.running = Running::start_in(&self.path, &words);
+        self.running.ready().unwrap();
+    }
+
     /// The server's port.
     pub fn port(&self) -> String {
         self.running.address().port().to_string()

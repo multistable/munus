@@ -66,6 +66,8 @@ pub(crate) struct Fronted {
     log: Arc<dyn Logs>,
     /// Whether a signal has stopped the front, and which.
     stopped: watch::Receiver<Option<Why>>,
+    /// Whether munus is out of reach now, so that the log says it once, not at each try.
+    away: std::sync::atomic::AtomicBool,
 }
 
 impl Fronted {
@@ -80,6 +82,30 @@ impl Fronted {
             () = tokio::time::sleep(pause) => Ok(()),
             _ = stopped.wait_for(Option::is_some) => Err("the front stopped".to_owned()),
         }
+    }
+
+    /// Waits after a call to munus that came to nothing, `tries` in a row: from a second, twice
+    /// as long each time, thirty at most, munus's own `Retry-After` the least; says once that
+    /// munus is out of reach, however long it stays so.
+    ///
+    /// # Errors
+    ///
+    /// That the front stopped.
+    pub(crate) async fn away(&self, asked: Duration, tries: u32) -> Result<(), String> {
+        use std::sync::atomic::Ordering;
+        if !self.away.swap(true, Ordering::SeqCst) {
+            self.fail(
+                Failure::Unsure,
+                "munus is out of reach: the front keeps its state and tries again",
+            );
+        }
+        let backoff = Duration::from_secs(1u64 << tries.min(5)).min(Duration::from_secs(30));
+        self.paused(backoff.max(asked)).await
+    }
+
+    /// Notes that munus answered, so that the next time it is out of reach is said again.
+    pub(crate) fn back(&self) {
+        self.away.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Tells the log that a call to the agent for `task` failed: the task and the kind of failure,
@@ -121,6 +147,7 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         state,
         log: Arc::clone(&log),
         stopped,
+        away: std::sync::atomic::AtomicBool::new(false),
     });
     log.event(&Event::FrontReady(FrontReady {
         card: card.name,
@@ -165,6 +192,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
     let held: Arc<Mutex<BTreeSet<String>>> = Arc::default();
     let room = Arc::new(Notify::new());
     let mut stopped = front.stopped.clone();
+    let mut tries = 0_u32;
     for task in front.state.kept().tasks.into_keys() {
         launch(&front, &held, &room, task);
     }
@@ -187,6 +215,10 @@ async fn attend(front: Arc<Fronted>) -> Why {
             () = room.notified(), if full => continue,
             waited = front.munus.waiting(), if !full => waited,
         };
+        if waited.is_ok() {
+            tries = 0;
+            front.back();
+        }
         match waited {
             Ok(tasks) => {
                 for task in tasks {
@@ -202,7 +234,8 @@ async fn attend(front: Arc<Fronted>) -> Why {
                 }
             }
             Err(Missed::Later(pause)) => {
-                let _ = front.paused(pause).await;
+                tries = tries.saturating_add(1);
+                let _ = front.away(pause, tries).await;
             }
             Err(Missed::Refused(reason, _)) => {
                 front.fail(

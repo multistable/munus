@@ -485,3 +485,44 @@ fn tasks_at_one_seat_reach_the_agent_one_at_a_time() {
         front.written()
     );
 }
+
+/// A munus that goes away and comes back is lived through: the front keeps its state, says once
+/// that munus is out of reach, tries again with backoff, and picks up its waits where it left
+/// them.
+///
+/// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
+/// again on its port and data a second later; ana replies to the question, then sends `bonjour`.
+///
+/// Expected behavior:
+/// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
+/// - the front said munus was out of reach once at most (today the client's own retries cover a
+///   second's absence), and is still running.
+#[test]
+fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
+    let mut place = Place::made("away");
+    let agent = Agent::start(Ids::Forgotten);
+    let mut front = place.front(&agent, &[]);
+    front.ready();
+    let asked = place.send("ana", "w1", &json!("ask"), &[]);
+    let question = eventually(CARRIED, || {
+        place.task("ana", &asked)["position"] == "input_required"
+    });
+
+    place.restarted(Duration::from_secs(1));
+    place.send(
+        "ana",
+        "w2",
+        &json!("warm"),
+        &[json!(["about", ["task", asked]])],
+    );
+    let (_, replied) = place.ended("ana", &asked);
+    let fresh = place.send("ana", "w3", &json!("bonjour"), &[]);
+    let (_, answered) = place.ended("ana", &fresh);
+
+    let written = front.written();
+    assert!(question, "{written}");
+    assert_eq!(replied, Some(json!("done: ask warm")), "{written}");
+    assert_eq!(answered, Some(json!("done: bonjour")), "{written}");
+    assert!(written.matches("out of reach").count() <= 1, "{written}");
+    assert!(front.child.try_wait().unwrap().is_none(), "{written}");
+}
