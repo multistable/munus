@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a task read as after each step that changed that (§4.5): a step's output notes each task
-//! among its facts whose position is not its last note's, at the revision of the step's act, the
-//! entry that made what the act says, or, for a step of the plane's alone, of its last entry. A
-//! step is read only whole, at its last entry, so each revision of a step tells a read alike; the
-//! act's is the one a message the act made is said at, so that a message and the change its step
-//! made are told at one revision, never as a state between them that no read sees. A task moved
-//! twice in one step is noted once, as the step left it; and the entry that moved a task need not
-//! name it, as the end of a hold names the hold alone and returns the tasks held under it (§3.3,
-//! rule 5). `shape::ask::decide` notes every output.
+//! among its facts whose position is not its last note's, at the revision `shape::task::Noted`
+//! says, once, as the step left it. The entry that moved a task need not name it, as the end of a
+//! hold names the hold alone and returns the tasks held under it (§3.3, rule 5).
+//! `shape::ask::decide` notes every output.
 
 use crate::saying::task::{history, parts_mut, position};
 use crate::shape::ask::{Fault, Verdict, Written};

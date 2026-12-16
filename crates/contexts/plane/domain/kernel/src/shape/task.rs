@@ -189,8 +189,11 @@ pub enum Position {
 }
 
 /// What a task read as after a step that changed that (§4.5): its position, at the revision of the
-/// step's act, or of its last entry where it is the plane's alone: a revision of the step, which a
-/// read sees whole.
+/// step's act, or of its last entry where the step is the plane's alone. A read sees a step whole,
+/// so any revision of it tells a read alike; the act's is the one a message the act makes is said
+/// at. So a message and the change its step made share one revision: an answer's step ends with the
+/// plane's `end`, and noted there the answer and the close would stand apart, as a state between
+/// them that no read ever saw, still open with the answer as its last word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Noted {
     /// The revision of the step's act, or of its last entry.
