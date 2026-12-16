@@ -75,7 +75,7 @@ fn started() -> Vec<String> {
         format!(
             "docker run --detach --rm --name {NAME} --publish 127.0.0.1::5432 --env \
              POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=munus --env POSTGRES_DB=munus \
-             --tmpfs /var/lib/postgresql/data postgres:16.15@sha256:abc"
+             --tmpfs /var/lib/postgresql/data public.ecr.aws/docker/library/postgres:16.15@sha256:abc"
         ),
         format!("docker port {NAME} 5432/tcp"),
         format!(
@@ -113,7 +113,7 @@ fn a_change_to_the_store_on_postgres_runs_its_tests_on_a_throwaway_postgres_then
     assert!(
         run.err.iter().any(|line| line.contains(
             "The tests of `munus-store-postgres` ran on a throwaway Postgres of \
-             `postgres:16.15@sha256:abc`, which the stage started and then removed."
+             `public.ecr.aws/docker/library/postgres:16.15@sha256:abc`, which the stage started and then removed."
         )),
         "{:?}",
         run.err
