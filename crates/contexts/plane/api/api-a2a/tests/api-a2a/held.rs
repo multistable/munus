@@ -85,7 +85,10 @@ fn held_sends_take_a_share_of_the_connections_and_leave_the_rest_answered() {
         http.body()
     );
     let said = rpc.json()["error"]["message"].as_str().unwrap().to_owned();
-    assert!(said.starts_with("This agent holds as many calls open as it can now."), "{said}");
+    assert!(
+        said.starts_with("This agent holds as many calls open as it can now."),
+        "{said}"
+    );
     assert!(!said.contains("wait"), "{said}");
     assert_eq!(
         (rpc.header("retry-after"), http.header("retry-after")),

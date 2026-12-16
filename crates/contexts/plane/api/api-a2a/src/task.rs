@@ -159,7 +159,9 @@ impl<M: Speak> Serving<M> {
             history,
             metadata: None,
         };
-        serde_json::to_value(written).map_err(|_| fault())
+        let mut written = serde_json::to_value(written).map_err(|_| fault())?;
+        kept_in_order(&mut written, &told);
+        Ok(written)
     }
 
     /// Returns the task `id` as `caller` is shown it at `agent`.
@@ -333,6 +335,42 @@ impl Writing<'_> {
 /// its thread, the conversation's first message, about which a send opens a task in it.
 pub(crate) fn context(opening: &MessageSeen) -> Option<Text> {
     opening.context.clone().or_else(|| opening.thread.clone())
+}
+
+/// Puts on `written`, a task as A2A's types wrote it, the parts and the metadata of each message of
+/// it, and of its artifact, as the messages `told` were kept, in the order their senders gave
+/// (`parts::in_order`): a message by the id its sender gave it, the artifact by its answer's.
+pub(crate) fn kept_in_order(written: &mut Value, told: &Told) {
+    let stored: BTreeMap<&str, &Map<String, Value>> = (told.iter())
+        .filter_map(|(id, said)| {
+            let kept = crate::parts::stored(said.text.as_ref())?;
+            let named = [Some(id.as_str()), said.act.as_ref().map(Text::as_str)];
+            Some(named.into_iter().flatten().map(move |named| (named, kept)))
+        })
+        .flatten()
+        .collect();
+    let put = |message: &mut Value| {
+        let named = message.get("messageId").and_then(Value::as_str);
+        if let Some(kept) = named.and_then(|named| stored.get(named)) {
+            crate::parts::in_order(message, kept);
+        }
+    };
+    let history = written.get_mut("history").and_then(Value::as_array_mut);
+    history.into_iter().flatten().for_each(put);
+    let status = written
+        .get_mut("status")
+        .and_then(|status| status.get_mut("message"));
+    status.into_iter().for_each(put);
+    let artifacts = written.get_mut("artifacts").and_then(Value::as_array_mut);
+    for artifact in artifacts.into_iter().flatten() {
+        let named = artifact.get("artifactId").and_then(Value::as_str);
+        if let Some(kept) = named.and_then(|named| stored.get(named)) {
+            let parts = kept.get("parts").cloned();
+            if let (Some(parts), Some(slot)) = (parts, artifact.get_mut("parts")) {
+                *slot = parts;
+            }
+        }
+    }
 }
 
 /// Returns the artifact that the answer `id`, which says `said`, is (A2A 1.0, §4.1.7).
