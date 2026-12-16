@@ -1,0 +1,26 @@
+# database_refused
+
+The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
+
+Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+
+## Causes
+
+The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward, a newer one among them, which the store never moves back.
+
+## What to do
+
+Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.
+
+## Details
+
+A refusal for this reason carries these keys in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `cause` | What the store found, in words: the server, its settings, the schema, the user's rights or the password. |
+
+## See also
+
+- `munus describe database_refused` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.
