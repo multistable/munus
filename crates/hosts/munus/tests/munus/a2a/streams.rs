@@ -18,7 +18,7 @@ use crate::serve::running::{RULE, Running, WITHIN, act, dev, registration};
 const PATIENCE: Duration = Duration::from_millis(40);
 
 /// A call that A2A's port answers with a stream, and every byte read of it.
-struct Listening {
+pub struct Listening {
     /// Its connection.
     connection: TcpStream,
     /// Every byte read so far.
@@ -28,7 +28,7 @@ struct Listening {
 impl Listening {
     /// Posts `body` to `path` on A2A's port at `address`, as `who`, beside development's `token`,
     /// and keeps the connection to read what comes.
-    fn open(
+    pub fn open(
         (address, token): &(SocketAddr, String),
         who: &str,
         (path, body): (&str, &Value),
@@ -79,20 +79,20 @@ impl Listening {
     }
 
     /// Takes in until it holds `count` events, and returns them.
-    fn first(&mut self, count: usize) -> Vec<Value> {
+    pub fn first(&mut self, count: usize) -> Vec<Value> {
         self.take_in(|listening| listening.events().len() >= count);
         self.events()
     }
 
     /// Takes in until it ends, and returns every event.
-    fn all(&mut self) -> Vec<Value> {
+    pub fn all(&mut self) -> Vec<Value> {
         self.take_in(Self::over);
         self.events()
     }
 }
 
 /// The statuses among `events`, after the first, in order.
-fn statuses(events: &[Value]) -> Vec<Value> {
+pub fn statuses(events: &[Value]) -> Vec<Value> {
     (events.iter().skip(1))
         .filter_map(|event| event.get("statusUpdate"))
         .map(|update| update["status"].clone())
@@ -123,7 +123,7 @@ fn got(running: &Running, who: &str, task: &str) -> Value {
 }
 
 /// `who`'s message `id` to bo, saying `text`, about `task` where it names one.
-fn message(id: &str, text: &str, task: Option<&str>) -> Value {
+pub fn message(id: &str, text: &str, task: Option<&str>) -> Value {
     let mut message = json!({ "messageId": id, "role": "ROLE_USER", "parts": [{ "text": text }] });
     if let Some(task) = task {
         message["taskId"] = json!(task);
@@ -132,7 +132,7 @@ fn message(id: &str, text: &str, task: Option<&str>) -> Value {
 }
 
 /// Makes `line`, an act as the wire writes it, as `who` over `/v1`; whether it was admitted.
-fn made(running: &Running, who: &str, line: &Value) -> bool {
+pub fn made(running: &Running, who: &str, line: &Value) -> bool {
     running
         .client(who)
         .act(&dev(), &act(&line.to_string()))
@@ -140,7 +140,7 @@ fn made(running: &Running, who: &str, line: &Value) -> bool {
 }
 
 /// bo's act `word` on `task`, under `id`, with `more` declared after it and `content` where given.
-fn bo_s(id: &str, word: &str, task: &str, more: &[Value], content: Option<&str>) -> Value {
+pub fn bo_s(id: &str, word: &str, task: &str, more: &[Value], content: Option<&str>) -> Value {
     let declared: Vec<Value> = (more.iter().cloned())
         .chain(std::iter::once(json!(["task", task])))
         .collect();
@@ -219,7 +219,7 @@ fn step(running: &Running, (who, task): (&str, &str), (drawn, n): (&mut Drawn, u
 }
 
 /// A call of JSON-RPC, under the id 1.
-fn rpc(method: &str, params: &Value) -> Value {
+pub fn rpc(method: &str, params: &Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })
 }
 
