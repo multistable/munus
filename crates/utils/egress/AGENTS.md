@@ -1,7 +1,7 @@
 <!-- begin generated line -->
 The outbound call to an address that a user registered, guarded against a forged address.
 <!-- end generated line -->
-The crate `egress`, of the row `utils`: it imports nothing of the workspace. Only `door-http` depends on it (`deny.toml`), so no adapter calls a registered address round it.
+The crate `egress`, of the row `utils`: it imports nothing of the workspace. Only `door-http` and the A2A connector depend on it (`deny.toml`), so no crate calls an address a user registered, or an agent an operator fronts, round it.
 
 ## Rules
 

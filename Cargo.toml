@@ -11,6 +11,7 @@ members = [
     "crates/cli/cli",
     "crates/cli/client",
     "crates/cli/kit",
+    "crates/connectors/a2a",
     "crates/contexts/plane/api/api-a2a",
     "crates/contexts/plane/api/api-http",
     "crates/contexts/plane/application/machine",

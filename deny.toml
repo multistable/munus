@@ -75,15 +75,17 @@ deny = [
     { crate = "postgres-protocol", wrappers = ["tokio-postgres", "postgres-types"], reason = "MAP-006: Postgres" },
     { crate = "postgres-types", wrappers = ["tokio-postgres"], reason = "MAP-006: Postgres" },
     { crate = "object_store", wrappers = ["munus-anchor-object"], reason = "MAP-006: an object store" },
-    # A2A's types, its official crate, which only the edge that speaks A2A writes by.
-    { crate = "a2a-lf", wrappers = ["munus-api-a2a"], reason = "MAP-006: A2A's types" },
+    # A2A's types, its official crate, which only the edge that speaks A2A and the client of an
+    # A2A agent write by.
+    { crate = "a2a-lf", wrappers = ["munus-api-a2a", "munus-a2a"], reason = "MAP-006: A2A's types" },
     # The object store's HTTP client enters through its client alone, so that no crate goes round it.
     # An issuer's keys are read through it too, by the OIDC adapter alone.
     { crate = "reqwest", wrappers = ["object_store", "munus-identity-oidc"], reason = "MAP-006: an object store; an issuer's keys" },
     # A call to an address that a user registered goes through the door's
-    # adapter alone, which reaches it through `egress`, so that no crate calls
-    # one round the defence against a forged address.
-    { crate = "munus-egress", wrappers = ["munus-door-http"], reason = "MAP-006: an address a user registered" },
+    # adapter, and one to an A2A agent an operator fronts through its client,
+    # each reaching it through `egress`, so that no crate calls one round the
+    # defence against a forged address.
+    { crate = "munus-egress", wrappers = ["munus-door-http", "munus-a2a"], reason = "MAP-006: an address a user registered; an agent an operator fronts" },
 ]
 
 [sources]

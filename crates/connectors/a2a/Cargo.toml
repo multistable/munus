@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# The first crate of `connectors`: the wire joined to one foreign system, A2A's
+# agents, outside the server.
+[package]
+name = "munus-a2a"
+description = "The client of an A2A agent, over egress: its card read, the interface it prefers chosen, and SendMessage, GetTask and CancelTask over JSON-RPC or HTTP+JSON, each with the agent's credential."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.4"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# A2A's types, its official crate, pinned as the edge pins it: a card, a message, a task, and the
+# three operations' requests, written and read by their own serde.
+a2a-lf = "=0.4.3"
+# Every call to an agent: resolved, checked against the operator's policy, connected to as
+# checked, never redirected, capped, and over `https` where it was secured.
+egress.workspace = true
+# What writes a request and reads an answer, through A2A's types.
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
+# The bodies of JSON-RPC, and an answer read before it is typed.
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+# A task's id written into the path of HTTP+JSON as one segment.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# The runtime the tests' calls run on.
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time"] }
