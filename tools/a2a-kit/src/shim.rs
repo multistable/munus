@@ -23,6 +23,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+mod http;
+
+use http::{Message, chunk, chunked, closes, header, read_head, with_length};
+
 /// What the shim adds to each message's id, before its number.
 pub const SUFFIX: &str = "~shim";
 
@@ -33,9 +37,6 @@ pub const PACE: Duration = Duration::from_millis(1_100);
 /// The longest munus may be silent within one call's answer: past it the call is cut, and the
 /// kit's case fails, where it would wait for ever.
 pub const CALL: Duration = Duration::from_mins(1);
-
-/// The most bytes of a request's or an answer's head the shim reads.
-const HEAD: usize = 64 * 1024;
 
 /// The shim: where it forwards, the token it adds, and its count of messages.
 pub struct Shim {
@@ -273,37 +274,6 @@ fn answer(head: &[u8], answered: &mut impl BufRead, back: &mut TcpStream) -> std
     Ok(false)
 }
 
-/// Returns the head `head` with its `content-length` made `length`, every other byte kept.
-fn with_length(head: &[u8], length: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(head.len());
-    for line in head.split_inclusive(|byte| *byte == b'\n') {
-        let name = line.split(|byte| *byte == b':').next().unwrap_or_default();
-        if name.eq_ignore_ascii_case(b"content-length") {
-            let ending: &[u8] = if line.ends_with(b"\r\n") {
-                b"\r\n"
-            } else {
-                b"\n"
-            };
-            out.extend_from_slice(name);
-            out.extend_from_slice(format!(": {length}").as_bytes());
-            out.extend_from_slice(ending);
-        } else {
-            out.extend_from_slice(line);
-        }
-    }
-    out
-}
-
-/// Whether the message of `head` ends its connection.
-fn closes(head: &str) -> bool {
-    head.starts_with("HTTP/1.0")
-        || head
-            .lines()
-            .next()
-            .is_some_and(|line| line.ends_with("HTTP/1.0"))
-        || header(head, "connection").is_some_and(|value| value.eq_ignore_ascii_case("close"))
-}
-
 /// The names of the headers that carry a credential.
 const CREDENTIALS: [&str; 4] = [
     "authorization",
@@ -361,80 +331,6 @@ impl From<std::io::Error> for Stop {
     }
 }
 
-/// A request as the kit sent it: its head's bytes, to the blank line, and its body's.
-struct Message {
-    /// The head's bytes, each line with its ending, the blank line left out.
-    head: Vec<u8>,
-    /// The body, its chunks joined where it came in chunks.
-    body: Vec<u8>,
-    /// The body's bytes as they came, framing and all.
-    sent: Vec<u8>,
-}
-
-impl Message {
-    /// Reads one request from `reader`; none where the connection closed first.
-    fn read(reader: &mut impl BufRead) -> std::io::Result<Option<Self>> {
-        let Some(head) = read_head(reader)? else {
-            return Ok(None);
-        };
-        let text = String::from_utf8_lossy(&head).into_owned();
-        let (mut body, mut sent) = (Vec::new(), Vec::new());
-        if let Some(length) =
-            header(&text, "content-length").and_then(|length| length.parse::<usize>().ok())
-        {
-            body.resize(length, 0);
-            reader.read_exact(&mut body)?;
-            sent.clone_from(&body);
-        } else if chunked(&text) {
-            while let Some(chunk) = chunk(reader)? {
-                sent.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-                sent.extend_from_slice(&chunk);
-                sent.extend_from_slice(b"\r\n");
-                body.extend_from_slice(&chunk);
-            }
-            sent.extend_from_slice(b"0\r\n\r\n");
-        }
-        Ok(Some(Self { head, body, sent }))
-    }
-
-    /// The request's first line.
-    fn start(&self) -> String {
-        String::from_utf8_lossy(&self.head)
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_owned()
-    }
-
-    /// Whether the request ends its connection.
-    fn closes(&self) -> bool {
-        closes(&String::from_utf8_lossy(&self.head))
-    }
-
-    /// Returns the request as munus is sent it: the kit's head with the token's line after it, and
-    /// the kit's body, or `renamed` in its place, its length or chunks with it.
-    fn forwarded(&self, token: &str, renamed: Option<&[u8]>) -> Vec<u8> {
-        let text = String::from_utf8_lossy(&self.head).into_owned();
-        let mut out = match renamed {
-            Some(body) if header(&text, "content-length").is_some() => {
-                with_length(&self.head, body.len())
-            }
-            _ => self.head.clone(),
-        };
-        out.extend_from_slice(format!("authorization: Bearer {token}\r\n\r\n").as_bytes());
-        match renamed {
-            None => out.extend_from_slice(&self.sent),
-            Some(body) if chunked(&text) => {
-                out.extend_from_slice(format!("{:x}\r\n", body.len()).as_bytes());
-                out.extend_from_slice(body);
-                out.extend_from_slice(b"\r\n0\r\n\r\n");
-            }
-            Some(body) => out.extend_from_slice(body),
-        }
-        out
-    }
-}
-
 /// Returns the JSON of the parts of the message `body` sends, where it sends one.
 fn parts(body: &[u8]) -> Option<String> {
     let value: Value = serde_json::from_slice(body).ok()?;
@@ -470,58 +366,6 @@ pub fn restored(body: &[u8]) -> Vec<u8> {
         at += 1;
     }
     out
-}
-
-/// Reads the head of an HTTP/1.1 message from `reader`: its bytes, each line with its ending, the
-/// blank line that ends it left out; none where the connection closed first, or the head is past
-/// [`HEAD`].
-fn read_head(reader: &mut impl BufRead) -> std::io::Result<Option<Vec<u8>>> {
-    let mut head = Vec::new();
-    loop {
-        let mut line = Vec::new();
-        if reader.read_until(b'\n', &mut line)? == 0 {
-            return Ok(None);
-        }
-        if line == b"\r\n" || line == b"\n" {
-            break;
-        }
-        head.extend_from_slice(&line);
-        if head.len() > HEAD {
-            return Ok(None);
-        }
-    }
-    Ok(Some(head))
-}
-
-/// Returns the value of the header `name` that `head` holds, where it holds one.
-fn header(head: &str, name: &str) -> Option<String> {
-    head.lines().skip(1).find_map(|line| {
-        let (key, value) = line.split_once(':')?;
-        key.trim()
-            .eq_ignore_ascii_case(name)
-            .then(|| value.trim().to_owned())
-    })
-}
-
-/// Whether the message of `head` comes in chunks.
-fn chunked(head: &str) -> bool {
-    header(head, "transfer-encoding").is_some_and(|coding| coding.eq_ignore_ascii_case("chunked"))
-}
-
-/// Reads the next chunk of a body that comes in chunks; none at its last.
-fn chunk(reader: &mut impl BufRead) -> std::io::Result<Option<Vec<u8>>> {
-    let mut size = String::new();
-    reader.read_line(&mut size)?;
-    let size = usize::from_str_radix(size.trim().split(';').next().unwrap_or("0"), 16).unwrap_or(0);
-    let mut end = String::new();
-    if size == 0 {
-        reader.read_line(&mut end)?;
-        return Ok(None);
-    }
-    let mut chunk = vec![0; size];
-    reader.read_exact(&mut chunk)?;
-    reader.read_line(&mut end)?;
-    Ok(Some(chunk))
 }
 
 #[cfg(test)]
