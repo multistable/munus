@@ -89,6 +89,13 @@ pub const COMMANDS: &[Listed] = &[
         does: "Answers an agent's session at its start, before a shell command and at a stop, from the event's payload on standard input, and always exits 0.",
         read: hook_words,
     },
+    Listed {
+        word: "a2a-kit",
+        takes: "[--write]",
+        options: &["--write"],
+        does: "Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, prints each requirement's word on each binding, and fails where a word is `fail` or the result is not `docs/a2a-kit.toml`, which `--write` writes instead; it needs the network, curl, tar and uv.",
+        read: a2a_kit_options,
+    },
 ];
 
 impl Listed {
@@ -327,6 +334,19 @@ fn apart(rest: &[String]) -> (Vec<String>, Vec<&String>) {
 )]
 fn hook_words(_listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
     Ok(Command::Hook(hook::Asked::read(rest)))
+}
+
+/// Reads the words of `a2a-kit`: `--write` alone, or none.
+fn a2a_kit_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    match rest {
+        [] => Ok(Command::A2aKit {
+            file: super::a2a_kit::File::Hold,
+        }),
+        [word] if word == "--write" => Ok(Command::A2aKit {
+            file: super::a2a_kit::File::Write,
+        }),
+        [word, ..] => Err(listed.takes_no(word)),
+    }
 }
 
 /// Reads the command of `ci` and its words, which [`crate::ci::parse`]
