@@ -35,7 +35,7 @@ const POSTGRES: Kind = Kind {
     needs: NEEDS,
     variable: VARIABLE,
     pin: "postgres",
-    repository: "postgres",
+    repository: "public.ecr.aws/docker/library/postgres",
 };
 
 /// The port the image's server listens on, inside its container.
