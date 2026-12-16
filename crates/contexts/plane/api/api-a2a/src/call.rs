@@ -346,19 +346,33 @@ fn renamed(value: Value) -> Result<Value, Refused> {
     })
 }
 
-/// Returns the JSON name of the proto's field `name`: each `_` taken out and the letter after it
-/// made upper case, as `history_length` is `historyLength`; a name with no `_` as it is.
+/// Returns the JSON name of `name` where it is in the proto's own form, lower-case words of
+/// letters and digits joined by single `_`, the first a letter: each `_` taken out and the letter
+/// after it made upper case, as `history_length` is `historyLength`. Any other name is as it came,
+/// so that a name of no field, as `x_` or `message_Id`, stays one, which §5.7 has ignored.
 fn camel(name: &str) -> String {
+    let words: Vec<&str> = name.split('_').collect();
+    let proto = words.len() > 1
+        && name.starts_with(|letter: char| letter.is_ascii_lowercase())
+        && (words.iter()).all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        });
+    if !proto {
+        return name.to_owned();
+    }
     let mut json = String::with_capacity(name.len());
-    let mut upper = false;
-    for letter in name.chars() {
-        if letter == '_' && !json.is_empty() {
-            upper = true;
-        } else if upper {
-            json.extend(letter.to_uppercase());
-            upper = false;
+    for (at, word) in words.iter().enumerate() {
+        let mut letters = word.chars();
+        if at > 0
+            && let Some(first) = letters.next()
+        {
+            json.extend(first.to_uppercase());
+            json.push_str(letters.as_str());
         } else {
-            json.push(letter);
+            json.push_str(word);
         }
     }
     json
@@ -376,12 +390,15 @@ mod tests {
     ///
     /// Scenario: a send's params named by the proto, its message's parts and its configuration
     /// among them, its metadata and a data part holding keys with `_`; then an object that names
-    /// `history_length` and `historyLength`.
+    /// `history_length` and `historyLength`; then one of names not in the proto's form, `x_` beside
+    /// `x`, `message_Id`, `_a` and `a__b`, and one that is, `a_1b`.
     ///
     /// Expected behavior:
     /// - each name of the proto is its JSON name, in the parts' list too;
     /// - the metadata's and the data part's own keys are as they came;
-    /// - the object named twice is refused, naming `historyLength`.
+    /// - the object named twice is refused, naming `historyLength`;
+    /// - the names not in the proto's form are as they came, and `x_` is not taken for `x`, while
+    ///   `a_1b` is `a1b`.
     #[test]
     fn the_proto_s_names_are_read_and_free_keys_are_kept() {
         let given = json!({
@@ -394,10 +411,13 @@ mod tests {
         });
         let given = given.as_object().cloned().unwrap_or_default();
         let twice = json!({ "history_length": 1, "historyLength": 2 });
+        let strange = json!({ "x_": 1, "x": 2, "message_Id": 3, "_a": 4, "a__b": 5, "a_1b": 6 });
+        let strange = strange.as_object().cloned().unwrap_or_default();
         let twice = twice.as_object().cloned().unwrap_or_default();
 
         let read = json_names(given).map(Value::Object);
         let refused = json_names(twice);
+        let kept = json_names(strange).map(Value::Object);
 
         assert_eq!(
             read,
@@ -409,6 +429,10 @@ mod tests {
                 },
                 "configuration": { "returnImmediately": true, "historyLength": 0 }
             }))
+        );
+        assert_eq!(
+            kept,
+            Ok(json!({ "x_": 1, "x": 2, "message_Id": 3, "_a": 4, "a__b": 5, "a1b": 6 }))
         );
         assert!(
             matches!(&refused, Err(Refused::InvalidParameters(_, why)) if why.contains("`historyLength`")),
