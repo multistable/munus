@@ -92,6 +92,61 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
     assert!(TcpStream::connect(address).is_err());
 }
 
+/// A client that waits again in a loop makes a handful of calls through a drain, not thousands: the
+/// wait it holds at the signal is answered then, and the next is refused `busy`, told to try again
+/// once the drain is over, while every other call is still served.
+///
+/// Scenario: the built program in memory, its `listen.drain` five seconds, where the owner declared
+/// `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of ten seconds on
+/// `task-1`, and the server is sent `SIGTERM`. Ana then waits again each time she is answered
+/// `not_ended`, and stops when she is told to pause, or at her hundredth call; then reads
+/// `task-1`. The server is then killed.
+///
+/// Expected behavior:
+/// - ana makes two calls: the wait held at the signal, answered 200 `not_ended`, and one refused
+///   503 `busy` with `Retry-After: 5`, the rest of the drain, past which she pauses;
+/// - her read is answered, `task-1` waiting.
+#[test]
+fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
+    let mut running = sent(&["--port", "0"], "5");
+    let mut wait = waiting(&running);
+
+    running.signal("TERM");
+    let mut answers = Vec::new();
+    while answers.len() < 100 {
+        let mut answer = String::new();
+        wait.read_to_string(&mut answer).unwrap();
+        let again = answer.contains(r#""waited":"not_ended""#);
+        answers.push(answer);
+        if !again {
+            break;
+        }
+        wait = waiting(&running);
+    }
+    let read = running.client("ana").read(&dev(), &of_task_1()).unwrap();
+    running.killed();
+
+    let statuses: Vec<&str> = (answers.iter())
+        .filter_map(|answer| answer.lines().next())
+        .collect();
+    assert_eq!(
+        statuses,
+        ["HTTP/1.1 200 OK", "HTTP/1.1 503 Service Unavailable"],
+        "{answers:?}"
+    );
+    let refused = answers.last().unwrap();
+    assert!(refused.contains(r#""reason":"busy""#), "{refused}");
+    assert!(refused.contains("\r\nretry-after: 5\r\n"), "{refused}");
+    let read = serde_json::to_value(read).unwrap();
+    assert_eq!(read["task"]["position"], "waiting", "{read}");
+}
+
+/// Ana's read of `task-1`, as her seat.
+fn of_task_1() -> wire::Read {
+    let read = serde_json::json!({ "as": { "seat": "agent/ana" }, "of": { "task": "task-1" } });
+    serde_json::from_value(read).unwrap()
+}
+
 /// Starts the built program in memory with `words`, its `listen.drain` `drain` seconds, where the
 /// owner declared `agent`, ana and bo registered and ana sent bo `status?`, which opened `task-1`.
 fn sent(words: &[&str], drain: &str) -> Running {

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::sends::at;
 use super::{BO, GUESTS};
-use crate::serve::drain::eventually;
+use crate::serve::drain::{eventually, status};
 use crate::serve::missing;
 use crate::serve::running::{RULE, Running, act, dev, registration};
 
@@ -31,15 +31,54 @@ fn sent(address: SocketAddr, request: &str) -> TcpStream {
     connection
 }
 
-/// The answer that comes on `connection` within `within`: its status and its body, as JSON; none
-/// where no whole answer came in that time.
-fn answered(connection: &mut TcpStream, within: Duration) -> Option<(u16, Value)> {
+/// The answer that comes on `connection` within `within`, every byte of it; none where no whole
+/// answer came in that time.
+fn whole(connection: &mut TcpStream, within: Duration) -> Option<String> {
     connection.set_read_timeout(Some(within)).unwrap();
     let mut answer = String::new();
     connection.read_to_string(&mut answer).ok()?;
+    Some(answer)
+}
+
+/// The answer that comes on `connection` within `within`: its status and its body, as JSON; none
+/// where no whole answer came in that time.
+fn answered(connection: &mut TcpStream, within: Duration) -> Option<(u16, Value)> {
+    let answer = whole(connection, within)?;
     let (head, body) = answer.split_once("\r\n\r\n")?;
     let status = head.split(' ').nth(1)?.parse().ok()?;
     Some((status, serde_json::from_str(body).ok()?))
+}
+
+/// Starts the built program with `words`, its `listen.drain` `drain` seconds, where the owner
+/// declared `agent` and `a2a` and bo registered.
+fn fronted(words: &[&str], drain: &str) -> Running {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let running = Running::start_with(&folder, words, &[("MUNUS_LISTEN_DRAIN", drain)]);
+    for rule in [RULE, GUESTS] {
+        running.client("owner").act(&dev(), &act(rule)).unwrap();
+    }
+    running
+        .client("bo")
+        .act(&dev(), &registration("bo"))
+        .unwrap();
+    running
+}
+
+/// The tasks on bo's head, as `running` serves it, in the order served.
+fn bo_s_tasks(running: &Running) -> Vec<String> {
+    let head = json!({ "as": { "seat": "agent/bo" }, "of": { "head": "agent/bo" } });
+    let head: wire::Read = serde_json::from_value(head).unwrap();
+    let seen = serde_json::to_value(running.client("bo").read(&dev(), &head).unwrap()).unwrap();
+    (seen["head"]["items"].as_array().unwrap().iter())
+        .filter(|item| item["word"] == "task")
+        .map(|item| item["fact"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// ana's message `id`, saying `text`, over JSON-RPC.
+fn rpc(id: &str, text: &str, timing: Timing) -> Value {
+    let params = message(id, text, timing);
+    json!({ "jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": params })
 }
 
 /// A request `POST path` of `body` to A2A's port, made by `who`, beside development's `token`.
@@ -94,17 +133,9 @@ fn task_of(answer: &Value) -> (Value, Value) {
 fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_again() {
     let data = missing("munus-a2a-drained");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let mut first = Running::start_with(&folder, &words, &[("MUNUS_LISTEN_DRAIN", DRAIN)]);
-    for rule in [RULE, GUESTS] {
-        first.client("owner").act(&dev(), &act(rule)).unwrap();
-    }
-    first.client("bo").act(&dev(), &registration("bo")).unwrap();
+    let mut first = fronted(&words, DRAIN);
     let (a2a, token) = at(&first);
-    let rpc = |id: &str, timing| {
-        let params = message(id, "what is 10+1?", timing);
-        json!({ "jsonrpc": "2.0", "id": 1, "method": "SendMessage", "params": params })
-    };
+    let rpc = |id: &str, timing| rpc(id, "what is 10+1?", timing);
     let rest = |id: &str, timing| message(id, "what is 10+2?", timing);
     let rest_path = format!("{BO}/message:send");
     let mut m1 = sent(
@@ -115,22 +146,9 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
         a2a,
         &a2a_request(&token, "ana", (&rest_path, &rest("m2", Timing::Held))),
     );
-    let head = serde_json::from_value(
-        json!({ "as": { "seat": "agent/bo" }, "of": { "head": "agent/bo" } }),
-    );
-    let head: wire::Read = head.unwrap();
-    let tasks = || -> Vec<String> {
-        let seen = serde_json::to_value(first.client("bo").read(&dev(), &head).unwrap()).unwrap();
-        (seen["head"]["items"].as_array().unwrap().iter())
-            .filter(|item| item["word"] == "task")
-            .map(|item| item["fact"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert!(
-        eventually(|| tasks().len() == 2),
-        "the two sends did not land"
-    );
-    let tasks = tasks();
+    let landed = eventually(|| bo_s_tasks(&first).len() == 2);
+    assert!(landed, "the two sends did not land");
+    let tasks = bo_s_tasks(&first);
     let wait_body = json!({ "as": { "seat": "agent/bo" }, "of": { "task": tasks[0] } }).to_string();
     let mut wait = sent(
         first.address(),
@@ -172,4 +190,75 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
         panic!("a send made again was not answered: {again:?}");
     };
     assert_eq!((task_of(&b1), task_of(&b2)), (first_m1, first_m2));
+}
+
+/// From a drain's start the server holds nothing new: a send to be held that comes during it is
+/// refused busy, told to try again once the drain is over, before anything is recorded; a send
+/// answered at once is served; and the refused send, made again at the next start, is one task.
+///
+/// Scenario: the built program on a data directory, its drain three seconds; the owner declares
+/// `agent` and `a2a`, and bo registers; the server is sent `SIGTERM`. Once `/readyz` fails, ana
+/// sends bo `m1` over JSON-RPC, to be held, and `m2` over HTTP+JSON, answered at once, and bo reads
+/// his head. The server is killed and started again on the same directory; ana sends `m1` again,
+/// answered at once, and bo reads his head.
+///
+/// Expected behavior:
+/// - `m1` is refused in a 200, its error `BUSY`, with a `Retry-After` of what is left of the
+///   drain, 2 or 3 seconds, its message saying that the server is stopping;
+/// - `m2` is answered its task, submitted, the one task on bo's head;
+/// - at the next start `m1` is answered a task of its own, and bo's head holds the two.
+#[test]
+fn a_send_to_be_held_during_a_drain_is_refused_and_made_again_is_one_task() {
+    let data = missing("munus-a2a-drained-sent");
+    let words = ["--port", "0", "--data", data.to_str().unwrap()];
+    let mut first = fronted(&words, "3");
+    let (a2a, token) = at(&first);
+    let rest = message("m2", "what is 10+2?", Timing::AtOnce);
+
+    first.signal("TERM");
+    let draining = eventually(|| status(&first, "/readyz").contains(" 503 "));
+    let m1 = rpc("m1", "what is 10+1?", Timing::Held);
+    let refused = whole(
+        &mut sent(a2a, &a2a_request(&token, "ana", (BO, &m1))),
+        INSIDE,
+    );
+    let path = format!("{BO}/message:send");
+    let m2 = (path.as_str(), &rest);
+    let at_once = answered(&mut sent(a2a, &a2a_request(&token, "ana", m2)), INSIDE);
+    let during = bo_s_tasks(&first);
+    first.killed();
+    let second = Running::start(&words);
+    let (a2a, token) = at(&second);
+    let again = rpc("m1", "what is 10+1?", Timing::AtOnce);
+    let again = answered(
+        &mut sent(a2a, &a2a_request(&token, "ana", (BO, &again))),
+        INSIDE,
+    );
+    let after = bo_s_tasks(&second);
+
+    assert!(
+        draining,
+        "`/readyz` was never answered 503 after the signal"
+    );
+    let refused = refused.expect("the send to be held was not answered");
+    let (head, body) = refused.split_once("\r\n\r\n").unwrap();
+    let error: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(error["error"]["data"][0]["reason"], "BUSY", "{body}");
+    let said = error["error"]["message"].as_str().unwrap();
+    assert!(said.starts_with("This server is stopping"), "{said}");
+    let pause = (head.lines())
+        .find_map(|line| line.strip_prefix("retry-after: "))
+        .and_then(|seconds| seconds.parse::<u64>().ok());
+    assert!(matches!(pause, Some(2 | 3)), "{head}");
+    let Some((200, at_once)) = at_once else {
+        panic!("the send answered at once was not served: {at_once:?}");
+    };
+    let (task, state) = task_of(&at_once);
+    assert_eq!(state, "TASK_STATE_SUBMITTED");
+    assert_eq!(during, [task.as_str().unwrap()]);
+    let Some((200, again)) = again else {
+        panic!("the refused send made again was not served: {again:?}");
+    };
+    let (again, _) = task_of(&again);
+    assert_eq!(after, [task.as_str().unwrap(), again.as_str().unwrap()]);
 }
