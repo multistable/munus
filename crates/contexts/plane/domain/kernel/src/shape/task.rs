@@ -189,10 +189,11 @@ pub enum Position {
 }
 
 /// What a task read as after a step that changed that (§4.5): its position, at the revision of the
-/// step's last entry, the head a read after the step is at.
+/// step's act, or of its last entry where it is the plane's alone: a revision of the step, which a
+/// read sees whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Noted {
-    /// The revision of the step's last entry.
+    /// The revision of the step's act, or of its last entry.
     pub at: Revision,
     /// What the task read as after the step.
     pub position: Position,

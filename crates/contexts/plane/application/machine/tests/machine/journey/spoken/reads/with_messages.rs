@@ -14,6 +14,7 @@ use kernel::acts::{Releasing, Stated};
 use kernel::project::Reader;
 use kernel::saying::send::Topic;
 use kernel::seats::end::Release;
+use kernel::shape::act::Act;
 use kernel::shape::ledger::{Entry, Id, Name};
 use kernel::shape::parties::{Author, Credential};
 use munus_machine::{Admission, Speak, TaskWithMessages};
@@ -173,7 +174,7 @@ fn alike(earlier: Option<&TaskWithMessages>, later: Option<&TaskWithMessages>) {
 ///   the messages that joined it, which name none, none;
 /// - each read is at the ledger's last revision, says each message's revision, that of the entry
 ///   its act made, and what the task read as after each step that changed that: waiting, taken,
-///   working and closed, the last at the answer's step.
+///   working and closed, the last at the answer, before the plane's `end` that follows it.
 #[test]
 fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
     let world = world("told", &[6]);
@@ -204,7 +205,11 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
     let (waiting, taken, working) = (Position::Waiting, Position::Taken, Position::Working);
     assert_eq!(positions, [waiting, taken, working, Position::Closed]);
     assert!(revisions.windows(2).all(|pair| pair[0] < pair[1]));
-    assert_eq!(revisions.last(), Some(&at.get()));
+    let answered = (ledger.iter().rev())
+        .find(|entry| matches!(entry.act, Act::Answer))
+        .map(|entry| entry.revision.0);
+    assert_eq!(revisions.last(), answered.as_ref());
+    assert!(answered < Some(at.get()));
     let all = told(&world, "ana", "task-1", 100).unwrap();
     let said: Vec<String> = (all.messages.iter())
         .map(|message| serde_json::to_string(&message.text).unwrap())

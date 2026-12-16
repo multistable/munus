@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a task read as after each step that changed that (§4.5): noted on the task at the step's
-//! last entry, so that its last note is what it reads as. Held over walks of acts and passes of the
+//! act, or its last entry where it is the plane's alone, so that its last note is what it reads as. Held over walks of acts and passes of the
 //! courier drawn from a seed, and on one task's course, step by step.
 
 use std::collections::BTreeSet;
@@ -28,10 +28,12 @@ const STEPS: usize = 60;
 
 /// Holds that every task of `after`, the state one step made of `before`, notes what it reads as:
 /// its notes in the order of their revisions, each at another position than the note before it,
-/// the last at its position; the notes it had before kept as they were; and one note more, at the
-/// step's last entry, where the step made it or changed its position, and none where it did not.
+/// the last at its position; the notes it had before kept as they were; and one note more, at a
+/// revision of the step, where the step made it or changed its position, and none where it did not.
 fn noted(before: &State, after: &State) -> Result<(), String> {
+    let since = before.entries.last().map(|entry| entry.revision);
     let head = after.entries.last().map(|entry| entry.revision);
+    let of_the_step = |at: Revision| Some(at) > since && Some(at) <= head;
     for (id, fact) in &after.facts {
         let Fact::Task(found) = fact else {
             continue;
@@ -58,7 +60,7 @@ fn noted(before: &State, after: &State) -> Result<(), String> {
         };
         let changed = was.map(task::position) != Some(now);
         match (changed, added) {
-            (true, [one]) if Some(one.at) == head => {}
+            (true, [one]) if of_the_step(one.at) => {}
             (false, []) => {}
             _ => return Err(format!("{id:?} noted {added:?} at a step to {head:?}")),
         }
@@ -143,8 +145,8 @@ fn on_walks_of_acts_and_passes_every_task_s_last_note_is_what_it_reads_as() {
     assert!(left.contains(&true), "{reached:?}");
 }
 
-/// A task notes each change of what it reads as at the last entry of the step that made it, and
-/// nothing at a step that leaves it as it was.
+/// A task notes each change of what it reads as at the act of the step that made it, and nothing at
+/// a step that leaves it as it was.
 ///
 /// Scenario: ana sends bo `x` with a deadline of 100, and bo takes it; bo reports on it twice; bo
 /// asks ana a question about it, to be replied to by 50; ana replies; bo answers (§4.3 to §4.5).
@@ -152,15 +154,15 @@ fn on_walks_of_acts_and_passes_every_task_s_last_note_is_what_it_reads_as() {
 /// Expected behavior:
 /// - it notes `waiting` at the send, `taken` at the take, `working` at the first report and nothing
 ///   at the second, `input-required` at the question, `working` at ana's reply, and `closed` at the
-///   last entry of the answer's step;
-/// - each note is at the head after its step.
+///   answer, where its message is said, before the plane's `end` that follows it in its step;
+/// - each note is at the revision of its step's act.
 #[test]
 fn a_task_notes_each_change_of_what_it_reads_as_at_the_step_that_made_it() {
     let mut world = World::new(&AGENTS, &[]);
     let mut heads = Vec::new();
     let mut act = |world: &mut World, who: &str, stated: Stated| {
-        world.must(who, Some(seat("agent", who)), stated);
-        heads.push(world.state.entries.last().map(|entry| entry.revision));
+        let verdict = world.must(who, Some(seat("agent", who)), stated);
+        heads.push(verdict.act.ok().map(|entry| entry.revision));
     };
     let question = Stated::Send(Send {
         reply_by: Some(Time(50)),
