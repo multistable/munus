@@ -43,7 +43,7 @@ mod tests;
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
-pub use reads::TaskWithMessages;
+pub use reads::{SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
 
 use std::collections::BTreeMap;

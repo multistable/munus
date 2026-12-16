@@ -20,9 +20,11 @@
 //! a read of the task does.
 
 mod changes;
+mod sent;
 mod task;
 mod with_messages;
 
+pub use sent::{SentTask, TasksSent};
 pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;

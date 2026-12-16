@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, pending, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
+use machine::{Acted, Failed, Heard, SentTask, Speak, TaskWithMessages, TasksSent};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
-use wire::{MessageSeen, Natural, Open, Until, Waited};
+use wire::{MessageSeen, Natural, Open, Position, Until, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -260,6 +260,58 @@ impl Speak for Scripted {
                 Err(failed) => Err(failed),
             }
         }
+    }
+
+    fn tasks_sent(
+        &self,
+        principal: &Text,
+        read: &Read,
+    ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
+        let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
+        ready(asked.and_then(|()| {
+            let (MadeAs::Seat(seat), Thing::Seat(to)) = (&read.made_as, &read.of) else {
+                return never();
+            };
+            let mine = format!("{} ", seat.as_str());
+            let message = |id: &Text| {
+                let thing = serde_json::to_string(&Thing::Message(id.clone())).unwrap();
+                match self.shown.get(&format!("{mine}{thing}")) {
+                    Some(Seen::Message(message)) => Some(message),
+                    Some(_) | None => None,
+                }
+            };
+            let tasks = (self.shown.iter())
+                .filter(|(key, _)| key.starts_with(&mine))
+                .filter_map(|(_, seen)| {
+                    if let Seen::Task(task) = seen {
+                        Some(task)
+                    } else {
+                        None
+                    }
+                })
+                .filter(|task| task.from.as_ref() == Some(seat) && task.to.as_ref() == Some(to))
+                .map(|task| {
+                    let opening = task.message.as_ref().and_then(message);
+                    let context =
+                        opening.and_then(|said| said.context.clone().or(said.thread.clone()));
+                    let asking = task.position == Open::Known(Position::InputRequired);
+                    let asked_at = (task.joined_messages.iter().rev())
+                        .filter(|_| asking)
+                        .filter_map(message)
+                        .find(|said| Some(&said.author) != task.from.as_ref())
+                        .and_then(|said| said.at.clone());
+                    SentTask {
+                        task: task.clone(),
+                        context,
+                        asked_at,
+                    }
+                })
+                .collect();
+            Ok(TasksSent {
+                at: Natural::from(self.head),
+                tasks,
+            })
+        }))
     }
 
     fn waited_until(

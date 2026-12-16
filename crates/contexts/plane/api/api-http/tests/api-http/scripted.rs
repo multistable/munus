@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
+use machine::{Acted, Failed, Heard, Speak, TaskWithMessages, TasksSent};
 use tokio::sync::Notify;
 use wire::{Act, CardSeen, Natural, Read, Seen, Signal, Text, Until, Waited};
 
@@ -236,6 +236,18 @@ impl Speak for Scripted {
         self.ask("task_with_messages", principal, &BTreeMap::new(), value);
         ready(Err(Failed::NotBuilt(
             "the API reads no task with its messages".to_owned(),
+        )))
+    }
+
+    fn tasks_sent(
+        &self,
+        principal: &Text,
+        read: &Read,
+    ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
+        let value = serde_json::to_string(read).unwrap();
+        self.ask("tasks_sent", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the HTTP API reads no tasks sent".to_owned(),
         )))
     }
 
