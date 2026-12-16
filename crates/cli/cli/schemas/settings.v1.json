@@ -288,6 +288,118 @@
             "additionalProperties": false
           },
           "description": "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own."
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "hops": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "description": "a count, as `20`"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            },
+            "repeats": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a length, as `24h`"
+            },
+            "rate": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a count in a window, as `20/24h`"
+            },
+            "burst": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a count in a window, as `20/24h`"
+            },
+            "limit for a pair": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a count in a window, as `20/24h`"
+            },
+            "unattended": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "description": "a count, as `20`"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            },
+            "gated": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "description": "a count, as `20`"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            },
+            "share": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a share, as `1/2`"
+            },
+            "selections": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "description": "a count, as `20`"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            },
+            "wakes": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "description": "a count, as `20`"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              ]
+            },
+            "fold": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a length, as `24h`"
+            },
+            "wakes share": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "description": "a share, as `1/2`"
+            }
+          },
+          "additionalProperties": false,
+          "description": "The lines of §6.7 that the space's owner sets through the settings, in the file as a `[charter.limits]` table, or the variable as a JSON object, from a line's name to its value in the line's form: a count, `20`; a count in a window, `30/1h`; a length, `24h`; or a share, `1/2`, as the settings' page lists each line with its form and its default. At each start, before it listens, the server reads the owner's lines its store holds and makes, as the space's owner, the `rule` of each line here that it lacks or holds at another value, its id carrying the charter's digest; a line the store holds that this leaves out is told to the log, and kept: it goes back to its default only where a value here says so. A start where a line cannot be made to stand is refused, and the server refuses every `rule` that sets a line named here, as it does a role of `charter.roles`. A name that is no line an owner sets, a line that nothing enforces yet, by the clock or the spend on wakes, and a value of another form than its line's are refused by `munus config check`. `selections` is taken and kept, though no send names a selection yet. With none, every line stands at its default, or where an owner's `rule` set it."
         }
       },
       "additionalProperties": false

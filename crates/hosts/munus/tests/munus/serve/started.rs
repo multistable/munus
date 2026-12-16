@@ -4,6 +4,7 @@
 //! that is taken prints its one refusal; and a start with a charter (`charter`).
 
 mod charter;
+mod limits;
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;

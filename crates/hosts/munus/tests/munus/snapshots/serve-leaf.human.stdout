@@ -222,6 +222,88 @@ result:
                       - scope
                       - eligible
                     additionalProperties: false
+                limits:
+                  type: object
+                  properties:
+                    hops:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 4294967295
+                    repeats:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a length, as `24h`
+                    rate:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a count in a window, as `20/24h`
+                    burst:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a count in a window, as `20/24h`
+                    limit for a pair:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a count in a window, as `20/24h`
+                    unattended:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 4294967295
+                    gated:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 4294967295
+                    share:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a share, as `1/2`
+                    selections:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 4294967295
+                    wakes:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 4294967295
+                    fold:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a length, as `24h`
+                    wakes share:
+                      type: string
+                      pattern: ^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$
+                      description: a share, as `1/2`
+                  additionalProperties: false
               required:
                 - digest
                 - roles

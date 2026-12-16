@@ -63,7 +63,7 @@ pub use a2a::A2a;
 pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
-pub use event::{Applied, Change, Event, Failed, Failure, Ready, Why};
+pub use event::{Applied, Change, Event, Failed, Failure, Limit, LimitApplied, Ready, Why};
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
 use serde_json::{Map, Value, json};

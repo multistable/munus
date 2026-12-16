@@ -10,9 +10,9 @@ use serde_json::{Map, Value};
 use toml::de::{DeTable, DeValue};
 use wire::Refusal;
 
-use super::Source;
 use super::refused;
 use super::table::{setting, tables};
+use super::{Kind, Source};
 
 /// The longest settings file read, in bytes: far past any file the table can fill, so a larger
 /// one is no settings file.
@@ -75,13 +75,14 @@ fn walked(
         };
         match (setting(&path), value.get_ref()) {
             (Some(known), held) => {
-                let read = valued(held).and_then(|value| known.kind.value(&value));
+                let valued = valued(held);
+                let read = valued.as_ref().and_then(|value| known.kind.value(value));
                 let read = read.ok_or_else(|| {
-                    refused(
-                        known.path,
-                        Source::File,
-                        &format!("Give `{}` {}.", known.path, known.kind.takes()),
-                    )
+                    let change = match (&valued, known.kind) {
+                        (Some(given), Kind::Limits) => known.kind.wants(Some(given)),
+                        _ => format!("Give `{}` {}.", known.path, known.kind.takes()),
+                    };
+                    refused(known.path, Source::File, &change)
                 })?;
                 given.push((known.path, read));
             }

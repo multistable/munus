@@ -55,7 +55,7 @@ pub const LOOPBACK: &str = "127.0.0.1";
 
 /// Every setting, in the order the reference page and `munus config show` give them, and the
 /// order a start checks them in.
-pub const SETTINGS: [Setting; 27] = [
+pub const SETTINGS: [Setting; 28] = [
     Setting {
         path: "mode",
         kind: Kind::Word(MODES),
@@ -253,6 +253,15 @@ pub const SETTINGS: [Setting; 27] = [
         variable: "MUNUS_CHARTER_ROLES",
         line: Line::None,
         about: "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. With none, no role is declared at a start, and a runtime's first take in an empty space declares its own.",
+    },
+    Setting {
+        path: "charter.limits",
+        kind: Kind::Limits,
+        default: None,
+        production: None,
+        variable: "MUNUS_CHARTER_LIMITS",
+        line: Line::None,
+        about: "The lines of §6.7 that the space's owner sets through the settings, in the file as a `[charter.limits]` table, or the variable as a JSON object, from a line's name to its value in the line's form: a count, `20`; a count in a window, `30/1h`; a length, `24h`; or a share, `1/2`, as the settings' page lists each line with its form and its default. At each start, before it listens, the server reads the owner's lines its store holds and makes, as the space's owner, the `rule` of each line here that it lacks or holds at another value, its id carrying the charter's digest; a line the store holds that this leaves out is told to the log, and kept: it goes back to its default only where a value here says so. A start where a line cannot be made to stand is refused, and the server refuses every `rule` that sets a line named here, as it does a role of `charter.roles`. A name that is no line an owner sets, a line that nothing enforces yet, by the clock or the spend on wakes, and a value of another form than its line's are refused by `munus config check`. `selections` is taken and kept, though no send names a selection yet. With none, every line stands at its default, or where an owner's `rule` set it.",
     },
     Setting {
         path: "a2a.port",

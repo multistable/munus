@@ -17,7 +17,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Content, MadeAs, Text};
 
 use crate::Error;
@@ -99,6 +99,8 @@ pub struct Role {
 pub struct Charter {
     /// Each role, in the order of their names.
     roles: Vec<Role>,
+    /// Each line of §6.7 that `charter.limits` sets, and its value, in the order of their names.
+    limits: Vec<(String, String)>,
 }
 
 impl Charter {
@@ -109,7 +111,25 @@ impl Charter {
         let mut roles: Vec<Role> = (value.and_then(Value::as_array))
             .map_or_else(Vec::new, |tables| tables.iter().filter_map(role).collect());
         roles.sort_by(|one, other| one.name.cmp(&other.name));
-        Self { roles }
+        Self {
+            roles,
+            limits: Vec::new(),
+        }
+    }
+
+    /// Returns the same charter, with the lines that `value`, the value of `charter.limits` its
+    /// kind took, sets; none where it is none.
+    #[must_use]
+    pub fn limiting(mut self, value: Option<&Value>) -> Self {
+        let mut limits: Vec<(String, String)> =
+            (value.and_then(Value::as_object)).map_or_else(Vec::new, |lines| {
+                (lines.iter())
+                    .filter_map(|(line, value)| Some((line.clone(), value.as_str()?.to_owned())))
+                    .collect()
+            });
+        limits.sort();
+        self.limits = limits;
+        self
     }
 
     /// Returns the charter that the start's value writes under `charter`, where it writes one: an
@@ -124,7 +144,11 @@ impl Charter {
             return Ok(Self::default());
         };
         let roles = written.get("roles").and_then(listed).ok_or(Error::Json)?;
-        let charter = Self::read(Some(&roles));
+        let limits = match written.get("limits") {
+            Some(limits) => Some(super::limits::listed(limits).ok_or(Error::Json)?),
+            None => None,
+        };
+        let charter = Self::read(Some(&roles)).limiting(limits.as_ref());
         if written.get("digest").and_then(Value::as_str) == Some(charter.digest().as_str()) {
             Ok(charter)
         } else {
@@ -132,10 +156,22 @@ impl Charter {
         }
     }
 
-    /// Whether it declares no role.
+    /// Whether it declares no role and sets no line.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.roles.is_empty()
+        self.roles.is_empty() && self.limits.is_empty()
+    }
+
+    /// Returns each line it sets and its value, in the order of their names.
+    #[must_use]
+    pub fn limits(&self) -> &[(String, String)] {
+        &self.limits
+    }
+
+    /// Returns the name of each line it sets, in their order.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        self.limits.iter().map(|(line, _)| line.clone()).collect()
     }
 
     /// Returns each role, in the order of their names.
@@ -151,10 +187,16 @@ impl Charter {
     }
 
     /// Returns its digest, `sha256:` and 64 lowercase hexadecimal digits: of its roles, in the
-    /// order of their names, as [`Charter::tables`] writes them.
+    /// order of their names, as [`Charter::tables`] writes them, and of its lines, where it sets
+    /// any, so that a charter of roles alone has the digest it had before a charter set lines.
     #[must_use]
     pub fn digest(&self) -> String {
-        Content::new(json!({ "charter": self.tables() }))
+        let mut charter = Map::new();
+        charter.insert("charter".to_owned(), self.tables());
+        if !self.limits.is_empty() {
+            charter.insert("limits".to_owned(), self.limited());
+        }
+        Content::new(Value::Object(charter))
             .digest()
             .map_or_else(|_| String::new(), |digest| digest.as_str().to_owned())
     }
@@ -165,9 +207,43 @@ impl Charter {
         Value::Array(self.roles.iter().map(table).collect())
     }
 
-    /// Returns it as the start's value writes it: its digest and its roles.
+    /// Returns its lines as `charter.limits` writes them, a table from each line to its value.
+    #[must_use]
+    pub fn limited(&self) -> Value {
+        Value::Object(
+            (self.limits.iter())
+                .map(|(line, value)| (line.clone(), Value::from(value.as_str())))
+                .collect(),
+        )
+    }
+
+    /// Returns it as the start's value writes it: its digest and its roles, and its lines where
+    /// it sets any.
     pub(in crate::serve) fn value(&self) -> Value {
-        json!({ "digest": self.digest(), "roles": self.tables() })
+        let mut value = Map::new();
+        value.insert("digest".to_owned(), Value::from(self.digest()));
+        value.insert("roles".to_owned(), self.tables());
+        if !self.limits.is_empty() {
+            value.insert("limits".to_owned(), self.limited());
+        }
+        Value::Object(value)
+    }
+
+    /// Returns each line's `rule`, made as the owner, in the order of the lines: the pair `limit`
+    /// alone, of the one line and its value. Its id is a placeholder, which the start replaces
+    /// with its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Wire`] where the placeholder is no text the wire takes: a fault of the program.
+    pub fn limit_rules(&self) -> Result<Vec<Act>, Error> {
+        (self.limits.iter())
+            .map(|(line, value)| {
+                let mut act = Act::new(Text::new(UNNAMED)?, ActName::Rule, MadeAs::Owner);
+                act.declared = vec![json!(["limit", [[line, value]]])];
+                Ok(act)
+            })
+            .collect()
     }
 
     /// Returns each role's `rule`, made as the owner, in the order of the roles: the role, then
@@ -207,7 +283,8 @@ impl Charter {
             "type": "object",
             "properties": {
                 "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
-                "roles": schema()
+                "roles": schema(),
+                "limits": super::limits::schema()
             },
             "required": ["digest", "roles"]
         })

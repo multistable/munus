@@ -3,6 +3,8 @@
 //! alike: each table read strictly, each rule refusing its case naming the setting and where its
 //! value came from; and a start's result naming its charter by a digest that its roles alone make.
 
+mod limits;
+
 use serde_json::{Value, json};
 
 use crate::config::{answered, fresh, tree};

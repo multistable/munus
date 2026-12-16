@@ -228,7 +228,8 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     let machine = Machine::new(store, anchor, setting)
         .nudging(seam.clone())
         .ringing(door.clone())
-        .chartering(chartering);
+        .chartering(chartering)
+        .limiting((start.charter().lines().into_iter()).map(Name).collect());
     let charted = made(&runtime, start, &machine, held.as_deref())?;
     drop(lock);
     let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;

@@ -157,6 +157,8 @@ impl Logs for Log {
             }
             Event::CharterApplied(_)
             | Event::CharterExtra(_)
+            | Event::LimitApplied(_)
+            | Event::LimitExtra(_)
             | Event::CourierFailed(_)
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
