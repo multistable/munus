@@ -162,6 +162,10 @@ pub struct History {
     /// send's, and each joined message's, where it owed one (§6.7; §8.4, rule 7): what a receipt
     /// on each says again.
     pub wakes: Vec<Arrival>,
+    /// What it read as after each step that changed that, in order (§4.5): so the last is what it
+    /// reads as. None for a task kept before it kept them, until a step names it. No rule reads
+    /// them.
+    pub positions: Vec<Noted>,
 }
 
 /// A task's position, a view (§4.5): its own position, or one of the two that are read off
@@ -182,6 +186,16 @@ pub enum Position {
     SetAside,
     /// It has ended.
     Closed,
+}
+
+/// What a task read as after a step that changed that (§4.5): its position, at the revision of the
+/// step's last entry, the head a read after the step is at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Noted {
+    /// The revision of the step's last entry.
+    pub at: Revision,
+    /// What the task read as after the step.
+    pub position: Position,
 }
 
 /// What arrived on a task and owed its address a wake, and what the plane decided of the wake

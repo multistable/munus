@@ -19,8 +19,8 @@ use super::values::{keys, tasks};
 /// wrote them.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with no wake and its question at no place, and is the task
-///   of the round trip once given its wake and its pause;
+/// - each of the eight tasks reads back with no wake, no note of what it read as and its question
+///   at no place, and is the task of the round trip once given its wake, its notes and its pause;
 /// - each other line is the line of spelling 4 for the same value, its number aside, and reads.
 #[test]
 fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -44,9 +44,11 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).wakes, []);
+        assert_eq!(task::history(found).positions, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
+        task::parts_mut(&mut given).1.positions = task::history(then).positions.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         assert_eq!(&given, then);
     }
@@ -64,7 +66,7 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
 ///
 /// Expected behavior:
 /// - it reads as a waiting task whose history is the one it was written with, field by field, no
-///   wake, and its question at no place;
+///   wake, no note of what it read as, and its question at no place;
 /// - written again, it is spelled in spelling 6 and reads back the same.
 #[test]
 fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_history_unchanged() {
@@ -83,6 +85,7 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_hist
     let mut was = written.as_ref().map(|then| task::history(then).clone());
     if let (Some(history), Some(then)) = (was.as_mut(), &written) {
         history.wakes = Vec::new();
+        history.positions = Vec::new();
         history.pause = before_five(then);
     }
     let again = spell::fact(&Fact::Task(found.clone()), keys()).map(|fact| {

@@ -4,7 +4,8 @@
 //! keeps a list, one for each arrival that owed one, each named by what arrived, its address with
 //! what is owed of it, and a wake owed no more as ended, with nothing of its grant. A wake of
 //! spelling 5 is the first of the list, named by its task, owed at the task's seat, or ended where
-//! it was owed no more; a task that kept none keeps an empty list. Nothing writes spelling 5.
+//! it was owed no more; a task that kept none keeps an empty list. A task of spelling 5 noted none
+//! of what it read as, and reads with none. Nothing writes spelling 5.
 
 use serde_json::{Map, Value};
 
@@ -46,6 +47,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
             }
         };
         history.insert("wakes".to_owned(), Value::Array(wakes));
+        history.insert("positions".to_owned(), Value::Array(Vec::new()));
     }
     if let Some(spelling) = object.get_mut("spelling") {
         *spelling = Value::from(super::SPELLING);

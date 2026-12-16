@@ -24,8 +24,8 @@ pub fn before_six(then: &Task) -> Vec<Arrival> {
 /// at work among them keeping the wake a joined message owed besides its send's.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with its send's wake alone, as it was, and is the task of
-///   the round trip once given its other wakes;
+/// - each of the eight tasks reads back with its send's wake alone, as it was, and no note of what
+///   it read as, and is the task of the round trip once given its other wakes and its notes;
 /// - each other line is the line of spelling 6 for the same value, its number aside.
 #[test]
 fn spelling_five_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -49,8 +49,10 @@ fn spelling_five_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).wakes, before_six(then));
+        assert_eq!(task::history(found).positions, []);
         let mut given = found.clone();
         task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
+        task::parts_mut(&mut given).1.positions = task::history(then).positions.clone();
         assert_eq!(&given, then);
     }
     for (line, now) in &others {

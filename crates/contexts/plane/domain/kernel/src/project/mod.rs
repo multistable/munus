@@ -30,7 +30,7 @@ use crate::parties::capacity::{self, InCapacity};
 use crate::saying::task::{self, Position};
 use crate::saying::turn;
 use crate::seats::{read, region};
-use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{Decider, Fault, NotBuilt, Round, Stop, Written, kind};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Carried, Generation, Grouped, Id, Measure, Meter, Name, Time};
 use crate::shape::machine::Grade;
@@ -148,6 +148,13 @@ pub enum Seen {
     /// The wakes owed at a seat, each by what arrived and owed it, a task or a message that joined
     /// one, in the order owed (§8.4).
     Wakes(Vec<Id>),
+}
+
+/// A read writes nothing: what it sees is as it is.
+impl Written for Seen {
+    fn noted(self) -> Result<Self, Fault> {
+        Ok(self)
+    }
 }
 
 /// The decider of a read (§8.3).

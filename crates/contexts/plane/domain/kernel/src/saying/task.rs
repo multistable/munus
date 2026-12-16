@@ -165,3 +165,5 @@ pub fn deadline(envelope: &Envelope) -> Option<Time> {
         End::Lease(_) | End::Term(_) | End::Source(_) | End::Condition(_) => None,
     })
 }
+
+mod noted;

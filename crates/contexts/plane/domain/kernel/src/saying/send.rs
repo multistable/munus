@@ -293,6 +293,7 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
         history: Box::new(History {
             stamp: by.stamp,
             turn,
+            positions: Vec::new(),
             pause: Pause {
                 length: Time(deadline.0.saturating_sub(now.0)),
                 ..Pause::default()
