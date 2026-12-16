@@ -237,6 +237,8 @@ pub enum Reason {
     CredentialUnusable,
     /// The server did not take the credential that the command sent.
     CredentialRefused,
+    /// The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.
+    AgentUnfit,
 }
 
 impl Reason {
@@ -347,6 +349,7 @@ impl Reason {
         Self::NoCredential,
         Self::CredentialUnusable,
         Self::CredentialRefused,
+        Self::AgentUnfit,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -460,6 +463,7 @@ impl Reason {
             Self::NoServer => "no_server",
             Self::NoCredential => "no_credential",
             Self::CredentialUnusable => "credential_unusable",
+            Self::AgentUnfit => "agent_unfit",
             Self::CredentialRefused => "credential_refused",
         }
     }

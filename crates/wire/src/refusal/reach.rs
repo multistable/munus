@@ -62,6 +62,25 @@ impl Refusal {
         Self::new(Reason::CredentialUnusable, &[source, why])
     }
 
+    /// Returns the refusal of a runtime's start that cannot front its agent: `why`, one of
+    /// `unreached`, `no_interface`, `scheme`, `address` or `credential`, and what it `named`; never
+    /// a credential.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::agent_unfit(&Text::new("scheme")?, &Text::new("oauth2")?);
+    /// assert_eq!(refusal.details()["named"], "oauth2");
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn agent_unfit(why: &Text, named: &Text) -> Self {
+        Self::new(Reason::AgentUnfit, &[why, named])
+    }
+
     /// Returns the refusal of a command whose token, from the credential at `source`, the server
     /// did not take; never the token.
     ///

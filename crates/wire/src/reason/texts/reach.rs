@@ -30,3 +30,9 @@ pub(super) const CREDENTIAL_REFUSED_MESSAGE: &str =
 pub(super) const CREDENTIAL_REFUSED: &str = "The credential has expired, or was made for another server: by an issuer, for an audience or for an organisation that the server's settings do not trust. One that the profile's `credential` command printed was got again once, at the server's first refusal, and refused again.";
 /// What to do about `credential_refused`.
 pub(super) const CREDENTIAL_REFUSED_FIX: &str = "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.";
+
+pub(super) const AGENT_UNFIT_MESSAGE: &str = "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.";
+
+pub(super) const AGENT_UNFIT: &str = "`munus front` read the agent's card once, at its start, and stopped there: `why` says what it met. `unreached`, the card could not be fetched, or did not read as a card; `no_interface`, the card names no interface in JSON-RPC or HTTP+JSON at `1.0`, `named` listing those it names; `scheme`, the card asks for a credential in a scheme other than HTTP's bearer or an API key in a header, `named` naming it; `address`, an address the card or its interface resolves to is not public and no `--allow` range holds it, or is a cloud's metadata service, which none may allow, `named` naming it; `credential`, the file `--agent-token` names is missing or unreadable, or the card asks for a credential and none is named. Nothing is said of the credential itself.";
+
+pub(super) const AGENT_UNFIT_FIX: &str = "For `address`, add a range that holds it to `--allow`, where you run the agent there; for `credential`, name a readable file with `--agent-token`; for the rest, the agent's operator changes its card. Then start `munus front` again.";

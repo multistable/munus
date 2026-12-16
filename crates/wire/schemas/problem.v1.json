@@ -2609,6 +2609,41 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "agent_unfit"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "why": {
+                "type": "string",
+                "minLength": 1
+              },
+              "named": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "why",
+              "named"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -3157,6 +3192,11 @@
           "type": "string",
           "const": "credential_refused",
           "description": "The server did not take the credential that the command sent."
+        },
+        {
+          "type": "string",
+          "const": "agent_unfit",
+          "description": "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

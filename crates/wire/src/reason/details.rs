@@ -56,6 +56,17 @@ const CREDENTIAL_UNUSABLE: &[(&str, &str)] = &[
     ),
 ];
 
+const AGENT_UNFIT: &[(&str, &str)] = &[
+    (
+        "why",
+        "What kept the agent from being fronted: `unreached`, `no_interface`, `scheme`, `address` or `credential`.",
+    ),
+    (
+        "named",
+        "What it names: the card's interfaces, its scheme, or the address refused; never a credential.",
+    ),
+];
+
 const STORE_UNTRUSTED: &[(&str, &str)] = &[(
     "cause",
     "What the store found, in words: the address's TLS, the CA bundle, or the server's handshake.",
@@ -197,7 +208,8 @@ impl Reason {
             | Self::AnchorUnmatched
             | Self::CharterRefused
             | Self::LimitRefused
-            | Self::CredentialUnusable => Code::Generic,
+            | Self::CredentialUnusable
+            | Self::AgentUnfit => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
             }
@@ -324,6 +336,7 @@ impl Reason {
             Self::TokenRefused => TOKEN_REFUSED,
             Self::KeysUnavailable => KEYS_UNAVAILABLE,
             Self::CredentialUnusable => CREDENTIAL_UNUSABLE,
+            Self::AgentUnfit => AGENT_UNFIT,
             Self::CredentialRefused => &[SOURCE],
             Self::StoreUntrusted => STORE_UNTRUSTED,
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,

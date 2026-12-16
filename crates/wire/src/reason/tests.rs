@@ -165,6 +165,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::NoServer => Refusal::no_server(),
         Reason::NoCredential => Refusal::no_credential(),
         Reason::CredentialUnusable => Refusal::credential_unusable(&text("s"), &text("w")),
+        Reason::AgentUnfit => Refusal::agent_unfit(&text("w"), &text("n")),
         Reason::CredentialRefused => Refusal::credential_refused(&text("s")),
     }
 }
@@ -372,6 +373,7 @@ fn each_reason_has_its_one_code() {
             ("no_credential", Code::Usage),
             ("credential_unusable", Code::Generic),
             ("credential_refused", Code::Unauthenticated),
+            ("agent_unfit", Code::Generic),
         ]
     );
 }

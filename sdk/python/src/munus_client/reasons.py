@@ -721,6 +721,13 @@ REASONS: dict[str, Reason] = {
         "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.",
         ("source",),
     ),
+    "agent_unfit": Reason(
+        "agent_unfit",
+        "generic",
+        "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.",
+        "For `address`, add a range that holds it to `--allow`, where you run the agent there; for `credential`, name a readable file with `--agent-token`; for the rest, the agent's operator changes its card. Then start `munus front` again.",
+        ("why", "named"),
+    ),
 }
 
 
@@ -1312,6 +1319,12 @@ class CredentialRefused(Refused):
     reason = "credential_refused"
 
 
+class AgentUnfit(Refused):
+    """`agent_unfit`: The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use."""
+
+    reason = "agent_unfit"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1412,4 +1425,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "no_credential": NoCredential,
     "credential_unusable": CredentialUnusable,
     "credential_refused": CredentialRefused,
+    "agent_unfit": AgentUnfit,
 }

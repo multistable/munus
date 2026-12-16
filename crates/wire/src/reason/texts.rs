@@ -189,6 +189,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NoServer => reach::NO_SERVER_MESSAGE,
         Reason::NoCredential => reach::NO_CREDENTIAL_MESSAGE,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_MESSAGE,
+        Reason::AgentUnfit => reach::AGENT_UNFIT_MESSAGE,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_MESSAGE,
     }
 }
@@ -341,6 +342,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoServer => reach::NO_SERVER,
         Reason::NoCredential => reach::NO_CREDENTIAL,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE,
+        Reason::AgentUnfit => reach::AGENT_UNFIT,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED,
     }
 }
