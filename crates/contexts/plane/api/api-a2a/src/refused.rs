@@ -118,6 +118,10 @@ impl Refused {
                 Kind::ContentTypeNotSupported,
                 format!("This agent does not read `{}`, by its card. Send parts of a media type its card's `defaultInputModes` names, or none.", cut(media)),
             ),
+            Self::Ended(Operation::CancelTask) => (
+                Kind::TaskNotCancelable,
+                "This task has ended, and cannot be canceled. Read it to learn how it ended.".to_owned(),
+            ),
             Self::Ended(_) => (
                 Kind::UnsupportedOperation,
                 "This task has ended, and takes no more messages. Send without `taskId` to start another.".to_owned(),

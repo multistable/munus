@@ -3,7 +3,8 @@
 //! of each message of it that the answer carries, one read each. The first read fixes which
 //! messages there are, and a message never changes once it is said, so what is read later says what
 //! it said then; where one is no longer shown, the caller may no longer look, and is answered as a
-//! read made now would be. A message sent over A2A, which opens a task or joins one, is `send`'s.
+//! read made now would be. A message sent over A2A, which opens a task or joins one, is `send`'s;
+//! a task canceled, `cancel`'s.
 
 use std::collections::BTreeMap;
 
@@ -20,6 +21,7 @@ use crate::caller::Caller;
 use crate::parts::parts;
 use crate::refused::Refused;
 
+mod cancel;
 mod seat;
 mod send;
 

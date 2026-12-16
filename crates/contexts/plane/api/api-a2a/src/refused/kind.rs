@@ -11,6 +11,8 @@ use wire::Reason;
 pub(crate) enum Kind {
     /// `TaskNotFoundError`.
     TaskNotFound,
+    /// `TaskNotCancelableError`.
+    TaskNotCancelable,
     /// `PushNotificationNotSupportedError`.
     PushNotificationNotSupported,
     /// `UnsupportedOperationError`.
@@ -62,6 +64,7 @@ impl Kind {
         use a2a::error_code as code;
         match self {
             Self::TaskNotFound => (code::TASK_NOT_FOUND, Some("TASK_NOT_FOUND")),
+            Self::TaskNotCancelable => (code::TASK_NOT_CANCELABLE, Some("TASK_NOT_CANCELABLE")),
             Self::PushNotificationNotSupported => (
                 code::PUSH_NOTIFICATION_NOT_SUPPORTED,
                 Some("PUSH_NOTIFICATION_NOT_SUPPORTED"),
@@ -95,7 +98,8 @@ impl Kind {
     const fn http(self) -> (StatusCode, &'static str) {
         match self {
             Self::TaskNotFound | Self::MethodNotFound => (StatusCode::NOT_FOUND, "NOT_FOUND"),
-            Self::PushNotificationNotSupported
+            Self::TaskNotCancelable
+            | Self::PushNotificationNotSupported
             | Self::UnsupportedOperation
             | Self::VersionNotSupported => (StatusCode::BAD_REQUEST, "FAILED_PRECONDITION"),
             Self::Unparsed
@@ -289,7 +293,7 @@ mod tests {
     /// Each class of A2A's own errors is written with the code and the status its specification
     /// gives it.
     ///
-    /// Scenario: the five of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
+    /// Scenario: the six of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
     /// names A2A's own types give their codes.
     ///
     /// Expected behavior:
@@ -299,6 +303,7 @@ mod tests {
     fn each_of_a2a_s_errors_is_written_as_its_specification_says() {
         let due = [
             (Kind::TaskNotFound, -32001, 404, "NOT_FOUND"),
+            (Kind::TaskNotCancelable, -32002, 400, "FAILED_PRECONDITION"),
             (
                 Kind::PushNotificationNotSupported,
                 -32003,

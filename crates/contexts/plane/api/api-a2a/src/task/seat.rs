@@ -86,27 +86,32 @@ pub(crate) fn refused(acted: &Acted, operation: Operation) -> Refused {
 }
 
 /// Returns the take of `caller`'s seat, as its principal and made as that seat, under the id
-/// `take:` and the SHA-256 of the principal, the seat and `act`, the id of the act it is taken for,
-/// written as a JSON list, so that no two of them give one id.
+/// [`digested`] of the principal, the seat and `act`, the id of the act it is taken for.
 fn taking(caller: &Caller, act: &Text) -> Result<Act, Refused> {
-    let named = json!([
+    let named = [
         caller.principal.as_str(),
         caller.seat.as_str(),
-        act.as_str()
-    ])
-    .to_string();
-    let mut id = String::from("take:");
-    for byte in hmac_sha256::Hash::hash(named.as_bytes()) {
-        // A write to a `String` never fails.
-        let _ = write!(id, "{byte:02x}");
-    }
+        act.as_str(),
+    ];
     let mut take = Act::new(
-        Text::new(&id).map_err(|_| fault())?,
+        digested("take", &named)?,
         ActName::Take,
         MadeAs::Seat(caller.seat.clone()),
     );
     take.declared = vec![json!(caller.seat.as_str())];
     Ok(take)
+}
+
+/// Returns the id of an act the edge makes for a caller, `word`, `:` and the SHA-256 of `named`,
+/// written as a JSON list so that no two lists give one id, in 64 lowercase hexadecimal digits:
+/// the same act, whichever process makes it, and whenever.
+pub(crate) fn digested(word: &str, named: &[&str]) -> Result<Text, Refused> {
+    let mut id = format!("{word}:");
+    for byte in hmac_sha256::Hash::hash(json!(named).to_string().as_bytes()) {
+        // A write to a `String` never fails.
+        let _ = write!(id, "{byte:02x}");
+    }
+    Text::new(&id).map_err(|_| fault())
 }
 
 /// Returns the refusal of a fault of the edge's own.

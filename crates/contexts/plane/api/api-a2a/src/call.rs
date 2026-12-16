@@ -193,9 +193,9 @@ impl<M: Speak> Serving<M> {
         match operation? {
             Operation::GetTask => self.task(agent, caller, named).await,
             Operation::SendMessage => self.sent(agent, caller, named).await,
+            Operation::CancelTask => self.canceled(agent, caller, named).await,
             unserved @ (Operation::SendStreamingMessage
             | Operation::ListTasks
-            | Operation::CancelTask
             | Operation::SubscribeToTask
             | Operation::GetExtendedAgentCard
             | Operation::PushNotifications) => Err(Refused::Unserved(unserved)),
