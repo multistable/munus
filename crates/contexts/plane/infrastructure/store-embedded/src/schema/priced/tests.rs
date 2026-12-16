@@ -2,6 +2,8 @@
 //! The planner's statistics: written at the schema's making, the same for every store, written
 //! again where a store holds others, and one read where they stand.
 
+mod plans;
+
 use rusqlite::Connection;
 
 use super::{held, kept, statistics};

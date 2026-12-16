@@ -58,7 +58,7 @@ pub struct Memory<C> {
     /// The database's name.
     name: String,
     /// What is told the text of every statement each connection on the place runs, where
-    /// anything is: the test that holds that every statement seeks (`schema::priced::plans`).
+    /// anything is: the test that holds that every statement seeks (`schema::priced::tests::plans`).
     heard: Option<Heard>,
 }
 

@@ -126,6 +126,4 @@ pub(crate) fn kept(connection: &mut Connection) -> rusqlite::Result<()> {
 }
 
 #[cfg(test)]
-mod plans;
-#[cfg(test)]
 mod tests;
