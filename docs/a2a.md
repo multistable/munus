@@ -86,7 +86,7 @@ What the message names says where it goes:
 
 - **The call is held** until its task ends or asks the caller a question, as a task does that reads `TASK_STATE_INPUT_REQUIRED`. A reply is a second message naming the task. With `configuration.returnImmediately` the task is answered as it stands at once. munus sets no limit of its own on how long a call is held, but it stops holding it in two cases, and answers the task as it stands then: when the caller's token expires, and when a stopping server begins its drain. Such a task may have neither ended nor asked anything, as one answered at once may not have. A client that asked to be held and is answered a task in neither state was let go early: the answer carries the task, so the client reads on with `SubscribeToTask` or `GetTask`, or sends the same message again under its `messageId`, with a new token where its own expired, or to the server that serves next: it finds the same task and is held again. Once the drain has begun the server holds no new call: a send to be held that comes during it is refused busy before anything is sent, as when every place is taken (below), with a `Retry-After` of what is left of the drain, so that a client that sends again after it finds the next server. A send answered at once, a read and a cancel are served until the server closes. A client that leaves lets the call go.
 - **Held calls take a share of the connections:** 48 of the edge's 64, as the API's waits take 96 of its 128, so that cards, reads and cancels are always answered. A send to be held that finds every place taken is refused at once, before anything is sent, as busy and worth sending again: over HTTP+JSON 503 with `Retry-After: 1`, over JSON-RPC an error whose reason is `BUSY`, in a 200 that says `Retry-After: 1` too. A send answered at once takes no place.
-- **A send the space's owner makes wait for an approval** is answered a `Message` of the agent's, not a task: the message is recorded, and no task is open until it is approved. Such a client can't follow its send over A2A yet: the task its approval opens isn't given back, and the same message sent again under its id is refused `UnsupportedOperationError` (`not_built`), since munus can't yet say what a retry of a gated send became. Listing the caller's tasks, which is to come, is how it will find it.
+- **A send the space's owner makes wait for an approval** is answered a `Message` of the agent's, not a task: the message is recorded, and no task is open until it is approved. Such a client can't follow its send over A2A yet: the task its approval opens isn't given back, and the same message sent again under its id is refused `UnsupportedOperationError` (`not_built`), since munus can't yet say what a retry of a gated send became.
 - **The message's id is the act's.** A message sent again under its `messageId`, by the same caller, is the same act: it finds the same one task, and is held again. The same id with another message is refused, `InvalidParams`.
 - **What it says is kept as it came.** One part of text with nothing beside it is kept as its text, so a munus agent reads it as one. Any other message, a text with its own `metadata` among them, is kept as an object of its `parts`, with its `referenceTaskIds`, its own `metadata` and its `extensions` beside them, each where it gave it: so the agent that reads it is shown them, and `GetTask` gives each back as it came. munus looks up no referenced task. What belongs to the request and not to its message is not read: the request's own `metadata`, its `tenant`, and any field A2A 1.0 does not name.
 - **A part is read before A2A's types read it**, since they would change one: a part with no content or two, a `text` that is no string, `raw` bytes that are not padded base64 of RFC 4648's own alphabet, or a field a part has not, is refused `InvalidParams`.
@@ -143,6 +143,45 @@ Both give the same task:
 
 A task that is not the caller's, one at another agent's URL, and an id that never was are answered alike: `TaskNotFoundError`, the same bytes, so that no answer says the task exists.
 
+## List tasks
+
+`ListTasks` over JSON-RPC, or `GET <agent>/tasks` over HTTP+JSON, lists the tasks the caller sent to that agent, a page at a time:
+
+```sh
+curl "http://127.0.0.1:7118/a2a/dev/agent/bo/tasks?pageSize=2" \
+  -H "Authorization: Bearer $TOKEN" -H "A2A-Version: 1.0"
+```
+
+```json
+{"tasks":[{"id":"task-5","contextId":"message-5","status":{"state":"TASK_STATE_SUBMITTED","timestamp":"2026-12-16T21:06:29Z"},"history":[…]},
+          {"id":"task-4","contextId":"message-4","status":{"state":"TASK_STATE_COMPLETED","timestamp":"2026-12-16T21:06:29Z"},"history":[…]}],
+ "nextPageToken":"l1.1797455189.7461736b2d34.f241d2bf…","pageSize":2,"totalSize":5}
+```
+
+The same call again with `pageToken` set to that `nextPageToken` gives the next two, and the last page's `nextPageToken` is `""`. Over JSON-RPC:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"ListTasks","params":{"status":"TASK_STATE_INPUT_REQUIRED","historyLength":2}}
+```
+
+| In A2A | In munus |
+|---|---|
+| the tasks listed | those the caller sent to this agent, each as `GetTask` writes it; never another caller's, and none the caller is not shown, which is not counted either |
+| `contextId` | the conversation `GetTask` gives back; one the caller never used lists nothing, and is not refused |
+| `status` | `GetTask`'s state of each task, as the table of states above says; `TASK_STATE_UNSPECIFIED` is no filter |
+| `statusTimestampAfter` | `GetTask`'s `status.timestamp`, at or after it, to the second munus keeps |
+| the order | `status.timestamp`, newest first, then the task's id, by its bytes, newest first |
+| `pageSize` | 1 to 100, 50 where unset; the answer's `pageSize` is the size used |
+| `pageToken` | the token of the page before; `nextPageToken` is empty on the last page and on an empty list |
+| `totalSize` | the caller's tasks the filters keep, when the call is read |
+| `historyLength`, `includeArtifacts` | as `GetTask`; artifacts only where asked, and then `[]` for a task with no answer |
+
+A field that does not read is refused `InvalidParams`, naming it.
+
+- **A token** holds the place of the last task given, its status time and its id, and a SHA-256 digest of that place with the caller, the agent and the filters. The digest finds a token that was damaged, or made for another caller, another agent or other filters: each is refused `InvalidParams`, in the same words. It protects nobody's tasks: every page is read with the caller's own rights, so a token anyone writes by hand lists only that caller's own tasks. `pageSize` and `historyLength` may change from one page to the next.
+- **While tasks change:** a page is the tasks after the token's place, and a task's status time only grows. So a task that changes between two pages moves ahead of the place and is not listed again in that pass, a task that does not change is listed once, and a task opened after the first page is not listed in that pass; the next pass from the first page shows them all. `totalSize` is counted at each call.
+- **What a page costs:** each page reads every task the caller has sent, then filters and sorts them, since munus's store keeps a caller's tasks in the order of their ids and A2A orders them by their status time; then it reads the page's own tasks with their messages, in a few reads. So a page costs by the tasks its caller has sent, about 20 µs of CPU a task on the embedded store, and not by the space or by other callers' tasks: about 20 ms at 1,000 tasks, and about 215 ms at 10,000, where a filter by `contextId`, which reads each task's opening message too, takes about 340 ms. A caller that keeps many thousands of tasks pays it on each page.
+
 ## Errors
 
 Over HTTP+JSON an error has its status and a body `{"error": …}`. Over JSON-RPC it is the answer's `error`, and once the request was read the status is always 200, since a client of A2A reads no error from another. What is refused before a request is read keeps its HTTP status on both: 401 for a token, 403 for a caller with no address, 404 for a path, 413 for a body over 1 MiB, 421 for another host in development; at an agent's JSON-RPC URL its body is still a JSON-RPC error, with the id `null`. Every answer to a JSON-RPC post at that URL is `application/json`, where a `GET` there is answered in HTTP+JSON's form, and every JSON-RPC error is `code`, `message` and `data` alone, `data` a list of objects that each name their `@type`, as A2A's §9.5 has it; HTTP+JSON answers `application/a2a+json`. A request may say it sends either; munus does not judge it. A `/` after an agent's URL is that URL for a JSON-RPC post. In a request's body, on either binding, a field may be named by the proto's own name, `history_length`, as well as by its JSON name, `historyLength`, as a ProtoJSON parser reads both; munus writes the JSON name alone, an object that names one field both ways is refused, a query's parameters are read by their JSON names alone, and a field that names nothing is ignored, as A2A's §5.7 says an implementation should. The token comes before the space: a call with none is answered 401 at a space munus does not serve too, and only a caller let in is told 404, unless cards are anyone's, whose card names its space anyway.
@@ -181,7 +220,6 @@ The shim changes three things, each written in the file: it adds the token, whic
 
 ## Not here yet
 
-- Listing tasks, answered `UnsupportedOperationError`.
 - A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
 - Push notifications, which are answered `PushNotificationNotSupportedError`; read the task again instead.
 - The extended card, extensions, and the gRPC binding.
