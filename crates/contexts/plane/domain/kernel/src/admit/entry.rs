@@ -152,6 +152,23 @@ pub fn repeated(
     }
 }
 
+/// The plane's own entry for the `count`th `reaction` on `fact`, as [`repeated`] makes it, its id
+/// derived from what names it, `named`, in the fact's place: several things owe a wake on one task,
+/// each named by what arrived, each called and answered on its own count (§8.2; §8.4, rule 7).
+/// Where `named` is the fact, it is the entry [`repeated`] makes.
+#[must_use]
+pub fn named(
+    reaction: Reaction,
+    declared: Declared,
+    (at, now): (Bookmark, Time),
+    (fact, named): (&Id, &Id),
+    count: u32,
+) -> Entry {
+    let mut entry = repeated(reaction, declared, (at, now), &[named], count);
+    entry.effects = alloc::vec![Effect::from(fact.clone())];
+    entry
+}
+
 /// Returns the id the plane derives for a reaction (§8.2): from its kind, what it acts on and
 /// the space's generation, and from its count where it repeats without moving the generation.
 #[must_use]

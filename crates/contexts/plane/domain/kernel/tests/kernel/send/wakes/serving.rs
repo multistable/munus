@@ -4,7 +4,8 @@
 //! cover a seat, the one of exactly that seat serves, else the one begun first (§3.1); the
 //! registrations of several principals are a pool (§3.4), whatever their cards say; where the one
 //! that serves gave no card, nothing there may be woken; and a joining message and a selection read
-//! the same card, so a card by prefix that says arrivals wake it stops both at a key it covers.
+//! the same card, so a card by prefix that says arrivals wake it owes the first a wake at a key it
+//! covers, and stops the second.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking, Witnessed};
@@ -112,11 +113,11 @@ fn a_prefix_registration_s_card_owes_a_wake_at_each_key_it_covers() {
     registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
 
     let under = decided(&mut world, quiet(&runner("pool/k0"), "to a key"));
-    let kept = world.task(&one()).map(|found| task::history(found).wake);
+    let kept = super::first_wake(&world);
     let own = decided(&mut world, quiet(&runner("pool"), "to its point"));
 
     assert_eq!(under, Some(Decision::Granted));
-    assert!(matches!(kept, Some(Some(Wake::Granted(_)))), "{kept:?}");
+    assert!(matches!(kept, Some(Wake::Granted(_))), "{kept:?}");
     assert_eq!(own, Some(Decision::Granted));
 }
 
@@ -323,7 +324,7 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
     };
     let approved = world.act("owner", None, Stated::Witness(Witnessed::Approval(gated)));
     let kept: Vec<Option<Wake>> = (world.tasks().into_iter())
-        .map(|found| task::history(found).wake)
+        .map(|found| (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone()))
         .collect();
 
     assert_eq!(
@@ -336,8 +337,8 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
 
 /// A message that joins a task, and a send to a selection, read the card of the registration that
 /// serves each address, a prefix's included: where a card by prefix says arrivals wake what runs
-/// there, a quiet message that joins a task at a key it covers, and a quiet send to a selection
-/// that holds one, owe a wake that is not built.
+/// there, a quiet message that joins a task at a key it covers owes a wake, decided as a send's
+/// is, and a quiet send to a selection that holds one owes a wake that is not built.
 ///
 /// Scenario: `runner` of one place; the runtime registers `runner/pool`, its card saying arrivals
 /// wake what runs there; ana sends `runner/pool/k0` a task asking no wake, then a message asking
@@ -347,10 +348,10 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
 ///
 /// Expected behavior:
 /// - the first send is granted a wake;
-/// - the joining message stops as not built, a wake owed by a message that joins a task;
+/// - the joining message owes one too, folded into the first, granted less than a fold before;
 /// - the send to the selection stops as not built, a wake owed at an address of a selection.
 #[test]
-fn a_prefix_card_saying_arrivals_wake_stops_a_quiet_join_and_selection_at_a_key_it_covers() {
+fn a_prefix_card_saying_arrivals_wake_owes_a_quiet_join_a_wake_and_stops_a_selection_under_it() {
     let mut world = space_of(1);
     registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
     let first = decided(&mut world, quiet(&runner("pool/k0"), "opens a task"));
@@ -363,19 +364,15 @@ fn a_prefix_card_saying_arrivals_wake_stops_a_quiet_join_and_selection_at_a_key_
         ..quiet(&runner("pool/k0"), "to both")
     };
 
-    let came =
-        [joined, selection].map(|stated| by(&mut world, "ana", Stated::Send(stated)).map(|_| ()));
+    let joins = decided(&mut world, joined);
+    let came = by(&mut world, "ana", Stated::Send(selection)).map(|_| ());
 
     assert_eq!(first, Some(Decision::Granted));
+    assert_eq!(joins, Some(Decision::Folded));
     assert_eq!(
         came,
-        [
-            Err(NotBuilt(
-                "a wake owed by a message that joins a task (§4.3; §8.4, rule 7)"
-            )),
-            Err(NotBuilt(
-                "a wake owed at an address of a selection (§4.7; §8.4, rule 7)"
-            )),
-        ]
+        Err(NotBuilt(
+            "a wake owed at an address of a selection (§4.7; §8.4, rule 7)"
+        ))
     );
 }

@@ -158,17 +158,31 @@ pub struct History {
     /// it is found by never read its message: the content its count in `repeats` is grouped by
     /// (§6.7). None for a task kept before it kept this, whose keys read its message.
     pub said: Option<Digest>,
-    /// The wake its send owed its address, as the plane decided it when the task opened, where it
-    /// owed one (§6.7; §8.4, rule 7): what a receipt on its send says again.
-    pub wake: Option<Wake>,
+    /// What the plane decided of the wake each arrival on it owed, in the order they came: its
+    /// send's, and each joined message's, where it owed one (§6.7; §8.4, rule 7): what a receipt
+    /// on each says again.
+    pub wakes: Vec<Arrival>,
 }
 
-/// What the plane decided of a wake a task's send owed its address (§6.7; §8.4, rule 7): a send
-/// owes one where it asks for one, or where the card at its address says arrivals wake it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// What arrived on a task and owed its address a wake, and what the plane decided of the wake
+/// (§4.3; §8.4, rule 7): the send that opened the task, or a message that joined it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Arrival {
+    /// What arrived, which names its wake: the task a send opened, or the message that joined it.
+    pub of: Id,
+    /// What was decided of its wake.
+    pub wake: Wake,
+}
+
+/// What the plane decided of a wake a send owed its address (§6.7; §8.4, rule 7): a send owes one
+/// where it asks for one, or where the card at its address says arrivals wake it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Wake {
-    /// Granted: the plane calls it at the door that serves the address.
+    /// Granted and owed: the plane calls it at the door that serves the address.
     Granted(Granted),
+    /// Granted, and owed no more: a door answered `ok`, or its fold ended after a call. It keeps
+    /// nothing of its grant, which nothing reads once it has ended.
+    Ended,
     /// Folded into a wake granted at the address less than a fold before.
     Folded,
     /// Deferred, and why.
@@ -186,22 +200,24 @@ pub enum Deferral {
     Card,
 }
 
-/// A granted wake (§8.4, rule 7): when it was granted, when its fold ends, and, while it is owed,
-/// its calls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A granted wake still owed (§8.4, rule 7): when it was granted, when its fold ends, and what is
+/// owed of it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Granted {
     /// When it was granted, which its fold is counted from.
     pub at: Time,
     /// When its fold ends: the grant, and the line on the fold in force then.
     pub ends: Time,
-    /// Its calls while it is owed; none once a door answered `ok`, or its fold ended after a call.
-    pub owed: Option<Owed>,
+    /// What is owed of it: its address and its calls.
+    pub owed: Owed,
 }
 
-/// A wake still owed (§8.4, rule 7): how often the plane has called it, and when it calls it
-/// next, where a door serves its address; none while none does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+/// What is owed of a granted wake (§8.4, rule 7): the address it wakes, how often the plane has
+/// called it, and when it calls it next, where a door serves its address; none while none does.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Owed {
+    /// The address it wakes: the seat what owed it came to, at whose door it is called.
+    pub to: Seat,
     /// How often it has been called.
     pub calls: u32,
     /// When it is next called.

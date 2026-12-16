@@ -124,7 +124,7 @@ fn a_clause_reads_back_whole_under_its_name_and_one_of_another_scope_is_not_spel
     );
     assert_eq!(
         pinned.map(String::from_utf8),
-        Ok(Ok(r#"{"spelling":5,"clause":{"name":"hops","scope":{"Space":"work"},"layer":"Charter","modal":"MustNot","rollout":"Enforce","reads":{"Line":{"bound":{"Count":1}}},"effect":"Refuse"}}"#.to_owned()))
+        Ok(Ok(r#"{"spelling":6,"clause":{"name":"hops","scope":{"Space":"work"},"layer":"Charter","modal":"MustNot","rollout":"Enforce","reads":{"Line":{"bound":{"Count":1}}},"effect":"Refuse"}}"#.to_owned()))
     );
     assert_eq!(spell::read_entry(&spell::entry(&entry)), Ok(entry));
     assert_eq!(
