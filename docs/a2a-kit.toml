@@ -1,0 +1,628 @@
+# SPDX-License-Identifier: Apache-2.0
+# A2A's conformance kit against munus: each requirement's word on each binding,
+# written by `a2a-kit write` from the kit's report, never by hand. `cargo xtask
+# a2a-kit` fails where a run comes to another file, or to a word `fail`.
+#
+# The run's shim, on 127.0.0.1 between the kit and munus, changes three things,
+# each a departure of the run and not of munus:
+# 1. it adds the development token, which the kit never sends;
+# 2. it gives each message an id of its own that keeps the kit's prefix, since
+#    the kit sends one id with many texts, and takes that suffix out of every
+#    answer, so that the kit reads its own ids back;
+# 3. it holds a message whose text the kit sent to the same agent within the
+#    run's repeats window, `1s`, the least an owner's line takes, until that
+#    window has passed, and changes no byte of it: munus's guard on repeats
+#    (§6.7) refuses the same message while the first is unattended, held by
+#    `setting::the_owner_s_limit_lands_and_the_repeats_guard_counts_over_the_owner_s_window`
+#    (refused within the window, admitted after it).
+
+["AUTH-INTASK-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-INTASK-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-INTASK-003"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-INTASK-004"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-INTASK-005"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-INTASK-006"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus asks for no authorization within a task (§7.6)"
+
+["AUTH-SCOPE-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "callers::a_principal_acts_as_the_seat_it_is_given"
+
+["AUTH-SCOPE-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "callers::a_principal_acts_as_the_seat_it_is_given"
+
+["AUTH-SCOPE-003"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "callers::a_principal_acts_as_the_seat_it_is_given"
+
+["AUTH-SERVER-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: a client's duty, to verify the server's certificate"
+
+["AUTH-SERVER-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "callers::a_call_with_no_credential_learns_nothing"
+
+["AUTH-TLS-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)"
+
+["AUTH-TLS-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)"
+
+["BIND-CUSTOM-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no custom binding"
+
+["BIND-CUSTOM-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no custom binding"
+
+["BIND-EQUIV-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"
+
+["BIND-EQUIV-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"
+
+["BIND-EQUIV-003"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"
+
+["BIND-EQUIV-004"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"
+
+["BIND-FIELD-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-CACHE-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-CACHE-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-CACHE-003"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "a MAY that munus does not take: the card carries an ETag and no Last-Modified"
+
+["CARD-CLIENT-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: a client's duty"
+
+["CARD-DISC-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-EXT-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no extension"
+
+["CARD-EXT-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no extension"
+
+["CARD-PROTO-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-PROTO-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CARD-SIGN-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: the card carries no signature"
+
+["CARD-SIGN-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: the card carries no signature"
+
+["CARD-SIGN-003"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: the card carries no signature"
+
+["CARD-SIGN-004"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: the card carries no signature"
+
+["CARD-STRUCT-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-CANCEL-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-CANCEL-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-CANCEL-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-CAP-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-CAP-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "a requirement of an agent that does not stream, and the card declares streaming"
+
+["CORE-CAP-003"]
+jsonrpc = "pass"
+http_json = "not tested by the kit"
+why = "bindings::what_is_not_served_says_so_on_both_bindings"
+
+["CORE-CAP-004"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no extension, so none is required"
+
+["CORE-ERR-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-ERR-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-EXECUTION-MODE-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-EXECUTION-MODE-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-GET-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-GET-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-HIST-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-HIST-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-HIST-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-HIST-004"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-HIST-005"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses"
+
+["CORE-HIST-006"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses"
+
+["CORE-LIST-001"]
+jsonrpc = "not yet"
+http_json = "not yet"
+why = "A5, lists"
+
+["CORE-LIST-002"]
+jsonrpc = "not yet"
+http_json = "not yet"
+why = "A5, lists"
+
+["CORE-LIST-003"]
+jsonrpc = "not yet"
+http_json = "not yet"
+why = "A5, lists"
+
+["CORE-LIST-004"]
+jsonrpc = "not yet"
+http_json = "not yet"
+why = "A5, lists"
+
+["CORE-LIST-005"]
+jsonrpc = "not yet"
+http_json = "not yet"
+why = "A5, lists"
+
+["CORE-MULTI-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-001a"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-002a"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-004"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-005"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-MULTI-006"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-SEND-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-SEND-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-SEND-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-STREAM-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-STREAM-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["CORE-STREAM-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-ART-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-MSG-001"]
+jsonrpc = "departure"
+http_json = "departure"
+why = "a send is answered a Task, since every send is owed and followed; the text allows either"
+
+["DM-MSG-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-PART-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-SERIAL-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-SERIAL-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-SERIAL-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-SERIAL-004"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-SERIAL-005"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-STATUS-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-TASK-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["DM-TASK-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["GRPC-ERR-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-ERR-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-ERR-003"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-META-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-SVC-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-SVC-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["GRPC-SVC-003"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no gRPC interface"
+
+["HTTP_JSON-ERR-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-ERR-002"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-FMT-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-QP-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-SSE-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-STATUS-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-SVC-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-SVC-002"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-URL-001"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["HTTP_JSON-URL-002"]
+jsonrpc = "doesn't apply"
+http_json = "pass"
+why = "a requirement of another binding"
+
+["JSONRPC-ERR-001"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-ERR-002"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-ERR-003"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-FMT-001"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-FMT-002"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-SSE-001"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-SSE-002"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-SVC-001"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["JSONRPC-SVC-002"]
+jsonrpc = "pass"
+http_json = "doesn't apply"
+why = "a requirement of another binding"
+
+["PUSH-CREATE-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-CREATE-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-DEL-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-DEL-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-DELIVER-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-DELIVER-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-DELIVER-003"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-GET-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-GET-002"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["PUSH-LIST-001"]
+jsonrpc = "doesn't apply"
+http_json = "doesn't apply"
+why = "the card declares no push notifications"
+
+["STREAM-ORDER-001"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-ORDER-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-ORDER-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-ORDER-004"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-SUB-001"]
+jsonrpc = "pass"
+http_json = "not tested by the kit"
+why = "streams::a_stream_s_raw_bytes_are_events_of_the_call_s_binding_and_end"
+
+["STREAM-SUB-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-SUB-003"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["STREAM-SUB-004"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["VER-CLIENT-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: a client's duty"
+
+["VER-CLIENT-002"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "doesn't apply: a client's duty"
+
+["VER-SERVER-001"]
+jsonrpc = "not tested by the kit"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"
+
+["VER-SERVER-002"]
+jsonrpc = "pass"
+http_json = "pass"
+
+["VER-SERVER-003"]
+jsonrpc = "pass"
+http_json = "not tested by the kit"
+why = "bindings::both_bindings_give_one_result"

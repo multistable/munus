@@ -171,6 +171,12 @@ root = "agent/desk"
 curl https://agents.example/a2a/<space>/agent/desk/.well-known/agent-card.json
 ```
 
+## Conformance
+
+A2A's own conformance kit, `a2a-tck`, runs against munus in CI on every change to the edge, the machine or the wire: `cargo xtask a2a-kit`. It takes the kit at one commit, held to its archive's digest, installs what it needs by the kit's own lock, and runs it against a munus of the change, with an agent that answers the kit's scenarios and a shim between the two, all on `127.0.0.1`. Each requirement's word on each binding is in [`a2a-kit.toml`](a2a-kit.toml), written by the tool from the kit's report and never by hand: `pass`; `departure`, a difference the file names and gives its reason for; `doesn't apply`, with what the card declares or leaves out; `not tested by the kit`, with our own test or the reason it does not apply; and `not yet`, with the package that brings it. A run that comes to another file, or to a `fail`, fails. The kit needs the network and Python 3.15, which uv installs; locally, run it in a container of its own.
+
+The shim changes three things, each written in the file: it adds the token, which the kit never sends; it gives each message an id of its own that keeps the kit's prefix, since the kit sends one id with many texts, and takes that back out of every answer; and it holds a message the kit sent again to the same agent until munus's guard on repeats lets it pass, which the run sets to its least.
+
 ## Not here yet
 
 - Listing tasks, answered `UnsupportedOperationError`.
