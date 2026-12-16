@@ -26,6 +26,10 @@ const NARROWS: u64 = 10;
 /// One row of `sqlite_stat1`: the table, the index, and what it says of the index.
 type Stat = (String, String, String);
 
+/// One row of `sqlite_stat1` as a store may hold it: its index none where `ANALYZE` wrote a row
+/// of a table with no index.
+type Held = (String, Option<String>, String);
+
 /// Returns the statistics of every index of the schema `connection` holds, in the order of the
 /// schema: the table, the index's name as `sqlite_stat1` names it (a table's own key, where the
 /// table has no rowid, by the table's name), and the counts.
@@ -73,31 +77,56 @@ fn statistics(connection: &Connection) -> rusqlite::Result<Vec<Stat>> {
     Ok(stats)
 }
 
-/// Returns what `sqlite_stat1` holds, in the order of [`statistics`]; none where it is missing.
-fn held(connection: &Connection) -> rusqlite::Result<Vec<Stat>> {
-    let exists: bool = connection.query_row(
-        "SELECT count(*) > 0 FROM sqlite_schema WHERE name = 'sqlite_stat1'",
-        [],
-        |row| row.get(0),
-    )?;
-    if !exists {
-        return Ok(Vec::new());
-    }
-    connection
-        .prepare("SELECT tbl, idx, stat FROM sqlite_stat1 ORDER BY tbl, idx")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect()
+/// Returns what the statistics' tables hold, `sqlite_stat1`'s rows in the order of [`statistics`],
+/// each index as a text where it names one, and the rows of `sqlite_stat4`; none of either where a
+/// table is missing. A person's `ANALYZE` writes rows of any shape: a table with no index, as the
+/// era and the clock, under no index at all, and, in a build with it, the samples of `sqlite_stat4`.
+fn held(connection: &Connection) -> rusqlite::Result<(Vec<Held>, i64)> {
+    let named = |table: &str| -> rusqlite::Result<bool> {
+        connection.query_row(
+            "SELECT count(*) > 0 FROM sqlite_schema WHERE name = ?1",
+            [table],
+            |row| row.get(0),
+        )
+    };
+    let rows = if named("sqlite_stat1")? {
+        connection
+            .prepare("SELECT tbl, idx, stat FROM sqlite_stat1 ORDER BY tbl, idx")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    } else {
+        Vec::new()
+    };
+    let samples = if named("sqlite_stat4")? {
+        connection.query_row("SELECT count(*) FROM sqlite_stat4", [], |row| row.get(0))?
+    } else {
+        0
+    };
+    Ok((rows, samples))
 }
 
-/// Writes the statistics of every index in place of what `sqlite_stat1` held, in the transaction
-/// the caller holds, and has the connection read them.
+/// Returns whether what the statistics' tables hold, `held`, is exactly `wanted` and no sample.
+fn standing(held: &(Vec<Held>, i64), wanted: &[Stat]) -> bool {
+    let (rows, samples) = held;
+    *samples == 0
+        && rows.len() == wanted.len()
+        && (rows.iter().zip(wanted)).all(|((table, index, stat), want)| {
+            (table, index.as_ref(), stat) == (&want.0, Some(&want.1), &want.2)
+        })
+}
+
+/// Writes the statistics of every index in place of whatever the statistics' tables held, rows of
+/// any shape and any sample of `sqlite_stat4`, in the transaction the caller holds, and has the
+/// connection read them.
 ///
 /// # Errors
 ///
 /// A failure of SQLite's.
 pub(crate) fn write(connection: &Connection) -> rusqlite::Result<()> {
     let stats = statistics(connection)?;
-    connection.execute_batch("ANALYZE sqlite_schema; DELETE FROM sqlite_stat1;")?;
+    connection.execute_batch(
+        "ANALYZE sqlite_schema; DELETE FROM sqlite_stat1; DROP TABLE IF EXISTS sqlite_stat4;",
+    )?;
     let mut put =
         connection.prepare("INSERT INTO sqlite_stat1 (tbl, idx, stat) VALUES (?1, ?2, ?3)")?;
     for (table, index, counts) in &stats {
@@ -106,8 +135,8 @@ pub(crate) fn write(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch("ANALYZE sqlite_schema;")
 }
 
-/// Writes the statistics where the store holds others or none, in one transaction that waits on
-/// any other writer and reads them again inside it; costs one read where they stand.
+/// Writes the statistics where the store holds others, of any shape, or none, in one transaction
+/// that waits on any other writer and reads them again inside it; costs one read where they stand.
 ///
 /// # Errors
 ///
@@ -115,14 +144,26 @@ pub(crate) fn write(connection: &Connection) -> rusqlite::Result<()> {
 pub(crate) fn kept(connection: &mut Connection) -> rusqlite::Result<()> {
     let mut wanted = statistics(connection)?;
     wanted.sort();
-    if held(connection)? == wanted {
+    if standing(&held(connection)?, &wanted) {
         return Ok(());
     }
     let pricing = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if held(&pricing)? != wanted {
+    if !standing(&held(&pricing)?, &wanted) {
         write(&pricing)?;
     }
     pricing.commit()
+}
+
+/// Drops the statistics' tables from a database, as a backup's image is taken: they are derived
+/// from the schema, so an image is the same whichever build took it, and a build that keeps no
+/// statistics restores it.
+///
+/// # Errors
+///
+/// A failure of SQLite's.
+pub(crate) fn dropped(connection: &Connection) -> rusqlite::Result<()> {
+    connection
+        .execute_batch("DROP TABLE IF EXISTS sqlite_stat1; DROP TABLE IF EXISTS sqlite_stat4;")
 }
 
 #[cfg(test)]

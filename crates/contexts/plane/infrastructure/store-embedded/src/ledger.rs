@@ -376,12 +376,13 @@ fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<
 }
 
 /// The facts under some ids, `{ids}` their places: by the table's key.
-const FACTS_BY_ID: &str = "SELECT id, written, 0 FROM fact WHERE space = ? AND id IN ({ids})";
+pub(crate) const FACTS_BY_ID: &str =
+    "SELECT id, written, 0 FROM fact WHERE space = ? AND id IN ({ids})";
 
 /// The entries under some ids, of whichever author, with their revisions, `{ids}` their places:
 /// by the index `entry_id`, which the planner's statistics price below the table's key on the
 /// space alone (`priced`).
-const ENTRIES_BY_ID: &str =
+pub(crate) const ENTRIES_BY_ID: &str =
     "SELECT id, written, revision FROM entry WHERE space = ? AND id IN ({ids})";
 
 /// How many ids one statement of a read by ids names at most: far below the parameters SQLite

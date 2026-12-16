@@ -37,6 +37,7 @@ use store::{Era, Error, Operator, Sink, Supply};
 
 use crate::fault::fault;
 use crate::keys::{natural, number};
+use crate::schema::priced;
 use crate::{Clock, Embedded, schema};
 
 /// How many bytes a backup or an export gives its sink at once.
@@ -129,18 +130,42 @@ fn reading<T>(
     Ok(read)
 }
 
-/// Returns the heads and the database's image, read in one transaction; `between` runs in it
-/// once the heads are read and before the image is copied, the crate's tests' point.
+/// Returns the heads and the database's image, read in one transaction, without the statistics'
+/// tables (`unpriced`); `between` runs in it once the heads are read and before the image is
+/// copied, the crate's tests' point.
 pub(crate) fn image(
     connection: &mut Connection,
     between: Point<'_>,
 ) -> Result<(Heads, Vec<u8>), Error> {
-    reading(connection, |connection| {
+    let (heads, image) = reading(connection, |connection| {
         let heads = heads(connection)?;
         between(connection)?;
         let image = connection.serialize("main").map_err(fault)?.to_vec();
         Ok((heads, image))
-    })
+    })?;
+    Ok((heads, unpriced(image)?))
+}
+
+/// Returns `image` without the statistics' tables (`schema::priced::dropped`), so that a backup is
+/// the same whichever build took it and a build that keeps no statistics restores it; the restoring
+/// store writes its own statistics again. The copy is made after the read transaction ends.
+fn unpriced(mut image: Vec<u8>) -> Result<Vec<u8>, Error> {
+    // A database in memory keeps no write-ahead log, so the copy is opened as the rollback
+    // journal's, as a restore opens an image (`whole`); the image keeps its own journal bytes.
+    let journal: Vec<u8> = image.get(18..20).map(<[u8]>::to_vec).unwrap_or_default();
+    for byte in image.get_mut(18..20).into_iter().flatten() {
+        *byte = 1;
+    }
+    let mut copy = Connection::open_in_memory().map_err(fault)?;
+    copy.deserialize_read_exact("main", image.as_slice(), image.len(), false)
+        .map_err(fault)?;
+    drop(image);
+    priced::dropped(&copy).map_err(fault)?;
+    let mut unpriced = copy.serialize("main").map_err(fault)?.to_vec();
+    if let Some(bytes) = unpriced.get_mut(18..20) {
+        bytes.copy_from_slice(&journal);
+    }
+    Ok(unpriced)
 }
 
 /// Returns the heads and the bytes of an export, its records read in one transaction; `between`
@@ -217,7 +242,8 @@ fn replaced(connection: &Connection) -> Result<Vec<String>, Error> {
     let mut statement = connection
         .prepare(
             "SELECT name FROM main.sqlite_schema WHERE type = 'table'
-                 AND name NOT IN ('era', 'clock', 'refusal') ORDER BY name",
+                 AND name NOT IN ('era', 'clock', 'refusal') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+             ORDER BY name",
         )
         .map_err(fault)?;
     let names = statement.query_map([], |row| row.get(0)).map_err(fault)?;
@@ -227,9 +253,14 @@ fn replaced(connection: &Connection) -> Result<Vec<String>, Error> {
 /// A row of a database's schema: its type, its name and its statement.
 type Described = (String, String, Option<String>);
 
-/// Returns every row of a database's schema but where each is kept.
+/// Returns every row of a database's schema but where each is kept, and but the statistics'
+/// tables, which are derived from the schema (`schema::priced`) and which an image of a build that
+/// keeps none, or of this build, lacks.
 fn schema_of(connection: &Connection, database: &str) -> Result<Vec<Described>, Error> {
-    let query = format!("SELECT type, name, sql FROM {database}.sqlite_schema ORDER BY type, name");
+    let query = format!(
+        "SELECT type, name, sql FROM {database}.sqlite_schema
+         WHERE name NOT LIKE 'sqlite\\_stat%' ESCAPE '\\' ORDER BY type, name"
+    );
     let mut statement = connection.prepare(&query).map_err(fault)?;
     let described = statement
         .query_map([], |row| row.try_into())
@@ -296,6 +327,7 @@ fn replace(connection: &mut Connection, era: i64, inside: Point<'_>) -> Result<H
     }
     inside(&replacing)?;
     drop(untriggered);
+    priced::write(&replacing).map_err(fault)?;
     replacing
         .execute_batch(
             "INSERT INTO main.refusal SELECT * FROM incoming.refusal WHERE true

@@ -3,10 +3,11 @@
 //! again where a store holds others, and one read where they stand.
 
 mod plans;
+mod survived;
 
 use rusqlite::Connection;
 
-use super::{held, kept, statistics};
+use super::{held, kept, standing, statistics};
 use crate::schema;
 
 /// The statistics a store is made with, and kept.
@@ -26,10 +27,10 @@ fn a_store_is_made_with_its_statistics_and_keeps_them() {
     let made = held(&connection).unwrap();
     let mut wanted = statistics(&connection).unwrap();
     wanted.sort();
-    assert_eq!(made, wanted);
-    assert!(made.contains(&(
+    assert!(standing(&made, &wanted), "{made:?}");
+    assert!(made.0.contains(&(
         "entry".to_owned(),
-        "entry_id".to_owned(),
+        Some("entry_id".to_owned()),
         "1000000 1000000 10 1".to_owned()
     )));
 
