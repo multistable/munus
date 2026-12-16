@@ -28,7 +28,7 @@ pub(super) const UNAVAILABLE_MESSAGE: &str =
 pub(super) const UNAVAILABLE: &str =
     "The store was busy or stopped, the answer to a commit was lost, or the server was stopping.";
 /// The usual causes of `busy`.
-pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.";
+pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass, and the server keeps the rest of its connections for acts, signals and reads; or the server is stopping: it answered the waits it held when its drain began, and holds no new one until it has stopped.";
 /// The usual causes of `door_unreachable`.
 pub(super) const DOOR_UNREACHABLE: &str = "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.";
 /// What to do about `door_unreachable`.

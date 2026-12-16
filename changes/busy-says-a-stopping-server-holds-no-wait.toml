@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-wire", "output.v1", "description.v1", "problem.v1", "registry.v1", "munus-client (Python)"]
+text = "`busy` says what is true of a wait refused during a drain as well as of one past the waits' share: the server holds as many waits as it takes, or is stopping and holds none. Its causes say that a stopping server answered the waits it held when its drain began and holds no new one; its fix waits the seconds the answer's `Retry-After` gives, one where the server is full and what is left of its drain where it is stopping, so that the server that serves next holds the wait."

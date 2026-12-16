@@ -97,7 +97,7 @@ pub enum Reason {
     NotBuilt,
     /// The plane's store did not answer, and what was asked may or may not have been done.
     Unavailable,
-    /// The server holds as many waits as it takes, so it did not hold this one.
+    /// The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one.
     Busy,
     /// The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
     BuiltIn,
