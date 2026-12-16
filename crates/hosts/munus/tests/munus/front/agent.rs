@@ -2,7 +2,8 @@
 //! An A2A agent of the tests' own on a port of the loopback address, over JSON-RPC, that knows
 //! nothing of munus: its card, then `SendMessage`, `GetTask` and `CancelTask`, each read as the
 //! specification writes it, every request kept with its headers. What it does with a message is
-//! what the message's text says: `ask`, a question, then an answer of the reply; `reject`, `fail`
+//! what the message's text says: `ask`, a question, then an answer of the reply, a message on the
+//! task that begins `note` taken as said and leaving the question open; `reject`, `fail`
 //! and `slow`, or any text it begins, which works until it is canceled; any other text, answered `done: <text>`. Where it
 //! keeps ids, a message id it has seen gives back the task it opened.
 
@@ -60,6 +61,9 @@ struct Held {
     ids: BTreeMap<String, String>,
     /// The name the card says.
     name: String,
+    /// The credential it takes from now on, where it checks one: a call with another is
+    /// answered 401.
+    takes: Option<String>,
 }
 
 /// The agent, until it is dropped.
@@ -131,6 +135,11 @@ impl Agent {
         contexts
     }
 
+    /// Takes `credential` alone from now on: a call with another is answered 401.
+    pub fn takes(&self, credential: &str) {
+        self.held.lock().unwrap().takes = Some(credential.to_owned());
+    }
+
     /// Renames the agent, as its card says from now on.
     pub fn rename(&self, name: &str) {
         name.clone_into(&mut self.held.lock().unwrap().name);
@@ -141,6 +150,17 @@ impl Agent {
 fn served(stream: TcpStream, held: &Mutex<Held>, port: u16, keeps: Ids) {
     let Some(heard) = read(&stream) else { return };
     held.lock().unwrap().heard.push(heard.clone());
+    let takes = held.lock().unwrap().takes.clone();
+    if let Some(takes) = takes.filter(|_| heard.line.starts_with("POST")) {
+        let presented = (heard.headers.iter()).find(|(name, _)| name == "authorization");
+        if presented.map(|(_, value)| value.as_str()) != Some(format!("Bearer {takes}").as_str()) {
+            let mut stream = stream;
+            drop(stream.write_all(
+                b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            ));
+            return;
+        }
+    }
     let body = if heard.line.starts_with("GET") {
         let name = held.lock().unwrap().name.clone();
         card(&name, port)
@@ -208,7 +228,11 @@ fn sent(held: &mut Held, message: &Value, keeps: Ids) -> Value {
         .to_owned();
     let id = message["messageId"].as_str().unwrap_or_default().to_owned();
     if let Some(task) = message["taskId"].as_str() {
-        if let Some(kept) = held.tasks.get_mut(task) {
+        if let Some(kept) = held
+            .tasks
+            .get_mut(task)
+            .filter(|_| !text.starts_with("note"))
+        {
             kept.reply = Some(text);
             kept.state = "TASK_STATE_WORKING";
         }

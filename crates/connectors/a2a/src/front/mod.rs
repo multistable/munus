@@ -11,6 +11,7 @@
 //! followed, a part's `url` passed on and never fetched, no push configuration made.
 
 mod carry;
+mod ending;
 mod munus;
 mod said;
 mod start;
@@ -68,6 +69,10 @@ pub(crate) struct Fronted {
     stopped: watch::Receiver<Option<Why>>,
     /// Whether munus is out of reach now, so that the log says it once, not at each try.
     away: std::sync::atomic::AtomicBool,
+    /// What stops the front, sent by a signal or by what no wait mends.
+    stop: watch::Sender<Option<Why>>,
+    /// What no wait mends, which ends the command with this refusal, where it came.
+    ended: Mutex<Option<Box<wire::Refusal>>>,
 }
 
 impl Fronted {
@@ -101,6 +106,15 @@ impl Fronted {
         }
         let backoff = Duration::from_secs(1u64 << tries.min(5)).min(Duration::from_secs(30));
         self.paused(backoff.max(asked)).await
+    }
+
+    /// Ends the front on what no wait mends, `refusal`: it gives back every task it holds, and
+    /// writes that one refusal in place of `front.stopped`. The first such refusal stands.
+    pub(crate) fn end(&self, refusal: Box<wire::Refusal>) {
+        if let Ok(mut ended) = self.ended.lock() {
+            ended.get_or_insert(refusal);
+        }
+        let _ = self.stop.send(Some(Why::Terminated));
     }
 
     /// Notes that munus answered, so that the next time it is out of reach is said again.
@@ -148,6 +162,8 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         log: Arc::clone(&log),
         stopped,
         away: std::sync::atomic::AtomicBool::new(false),
+        stop: stop.clone(),
+        ended: Mutex::new(None),
     });
     log.event(&Event::FrontReady(FrontReady {
         card: card.name,
@@ -157,6 +173,10 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
     }))?;
     tokio::spawn(signalled(stop));
     let why = attend(Arc::clone(&front)).await;
+    let ended = front.ended.lock().ok().and_then(|mut ended| ended.take());
+    if let Some(refusal) = ended {
+        return Err(Error::Unfronted(refusal));
+    }
     log.event(&Event::FrontStopped(why))?;
     Ok(why)
 }
@@ -205,8 +225,14 @@ async fn attend(front: Arc<Fronted>) -> Why {
         if let Some(why) = *stopped.borrow() {
             // A stop gives back what it never sent on, within a few seconds: a munus out of
             // reach then keeps those tasks until they are taken back.
+            let given = if front.ended.lock().is_ok_and(|ended| ended.is_some()) {
+                Given::Every
+            } else {
+                Given::Unsent
+            };
             let _given =
-                tokio::time::timeout(Duration::from_secs(3), release_unsent(&front, &held)).await;
+                tokio::time::timeout(Duration::from_secs(3), release_unsent(&front, &held, given))
+                    .await;
             return why;
         }
         let full = count(&held) >= usize::from(front.start.at_once);
@@ -244,6 +270,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
                 );
                 let _ = front.paused(Duration::from_secs(1)).await;
             }
+            Err(Missed::Ended(refusal)) => front.end(refusal),
             Err(Missed::Unmade(why)) => {
                 front.fail(Failure::Fault, &format!("the seat's wait: {why}"));
                 let _ = front.paused(Duration::from_secs(1)).await;
@@ -296,6 +323,10 @@ async fn took(front: &Fronted, task: &str) -> bool {
         .await
     {
         Ok(_) => true,
+        Err(Missed::Ended(refusal)) => {
+            front.end(refusal);
+            false
+        }
         Err(Missed::Refused(..) | Missed::Later(_) | Missed::Unmade(_)) => false,
     }
 }
@@ -324,22 +355,37 @@ fn launch(
 }
 
 /// Releases each task among `held` that the state file does not name: taken, and never sent on
-/// to the agent, so that another runtime may take it.
-async fn release_unsent(front: &Fronted, held: &Mutex<BTreeSet<String>>) {
+/// to the agent, so that another runtime may take it; or, where the front ends on what no wait
+/// mends, every task it holds, each forgotten in the state file, so that none sits at it to its
+/// deadline.
+async fn release_unsent(front: &Fronted, held: &Mutex<BTreeSet<String>>, given: Given) {
     let kept = front.state.kept();
-    let unsent: Vec<String> = held.lock().map_or_default(|held| {
+    let tasks: Vec<String> = held.lock().map_or_default(|held| {
         (held.iter())
-            .filter(|task| !kept.tasks.contains_key(*task))
+            .filter(|task| given == Given::Every || !kept.tasks.contains_key(*task))
             .cloned()
             .collect()
     });
-    for task in unsent {
+    for task in tasks {
         let id = format!("front-{task}-release");
-        let _ = front
-            .munus
+        let released = (front.munus)
             .act((ActName::Release, &id), vec![task_pair(&task)], None)
             .await;
+        if released.is_ok() {
+            let _forgotten = front.state.change(|state| {
+                state.tasks.remove(&task);
+            });
+        }
     }
+}
+
+/// What a stop gives back of the tasks the front holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Given {
+    /// Those never sent on to the agent: a signal's stop.
+    Unsent,
+    /// Every one: an end on what no wait mends.
+    Every,
 }
 
 /// How many tasks are held at the agent.

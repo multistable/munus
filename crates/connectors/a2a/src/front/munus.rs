@@ -23,8 +23,11 @@ pub(crate) enum Missed {
     /// No answer came, or munus asked to be called later: the call may be made again after this
     /// long.
     Later(Duration),
-    /// The front could not make the call: its session or credential, in words.
+    /// The front could not make the call: its session, in words.
     Unmade(String),
+    /// munus did not take the session's credential, or none could be got: what no wait mends,
+    /// as munus or the session refused it.
+    Ended(Box<wire::Refusal>),
 }
 
 /// The longest a held wait on munus is: five minutes, munus's own ceiling.
@@ -57,9 +60,7 @@ impl Munus {
     ) -> Result<T, Missed> {
         let start = Arc::clone(&self.start);
         let ran = tokio::task::spawn_blocking(move || {
-            let (client, space) = start
-                .munus()
-                .map_err(|refusal| Missed::Unmade(refusal.message().to_owned()))?;
+            let (client, space) = start.munus().map_err(Missed::Ended)?;
             call(&client, &space).map_err(|failure| missed(&failure))
         })
         .await;
@@ -172,9 +173,7 @@ fn missed(failure: &Failure) -> Missed {
                 serde_json::Value::Object(problem.refusal().details().clone()).to_string(),
             ),
         },
-        Class::Unauthenticated => {
-            Missed::Unmade("munus did not take the session's credential".to_owned())
-        }
+        Class::Unauthenticated => Missed::Ended(Box::new(wire::Refusal::unauthenticated())),
         Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => {
             Missed::Later(Duration::from_secs(1))
         }

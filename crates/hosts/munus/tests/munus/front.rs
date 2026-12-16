@@ -450,40 +450,41 @@ fn a_lost_state_file_sends_again_under_the_same_id() {
     assert_eq!(agent.tasks(), 1);
 }
 
-/// Tasks at one seat reach the agent one at a time: munus hands the next task at a key only once
-/// the one before has ended, so a front of one seat holds one task at the agent whatever
-/// `--at-once` allows; its bound binds a seat that several keys share.
+/// The front holds no more tasks at the agent than `--at-once`: munus hands a seat its next task
+/// while the one before waits for a reply to its question, and at the bound the front leaves it
+/// waiting at munus until one ends.
 ///
-/// Scenario: `--at-once 1`; ana sends `slow` and `slow too`; once the agent holds one task, the
-/// first is canceled at munus.
+/// Scenario: `--at-once 1`; ana sends `ask`, and the agent's question reaches her; cy sends
+/// `slow`; a second on, ana replies.
 ///
 /// Expected behavior:
-/// - for two seconds the agent holds one task;
-/// - once the first is canceled, the second reaches it.
+/// - while the question is open, cy's task stays `waiting` at munus, and the agent holds one task;
+/// - once ana's task is answered, cy's is taken and reaches the agent.
 #[test]
-fn tasks_at_one_seat_reach_the_agent_one_at_a_time() {
+fn at_its_bound_the_front_leaves_the_next_task_waiting_at_munus() {
     let place = Place::made("bound");
     let agent = Agent::start(Ids::Forgotten);
     let front = place.front(&agent, &["--at-once", "1"]);
     front.ready();
-    let first = place.send("ana", "b1", &json!("slow"), &[]);
-    place.send("ana", "b2", &json!("slow too"), &[]);
-    let one = eventually(CARRIED, || agent.tasks() == 1);
-    let two_early = eventually(Duration::from_secs(2), || agent.tasks() == 2);
-    let cancel = json!({ "id": "b3", "act": "cancel", "as": { "seat": "agent/ana" }, "declared": [["task", first]] });
-    place
-        .running
-        .client("ana")
-        .act(&dev(), &act(&cancel.to_string()))
-        .unwrap();
-    let two = eventually(CARRIED, || agent.tasks() == 2);
-
-    assert!(
-        one && !two_early && two,
-        "{:?} {}",
-        agent.calls(),
-        front.written()
+    let asked = place.send("ana", "b1", &json!("ask"), &[]);
+    let question = eventually(CARRIED, || {
+        place.task("ana", &asked)["position"] == "input_required"
+    });
+    let next = place.send("cy", "b2", &json!("slow"), &[]);
+    let handed = eventually(Duration::from_secs(2), || agent.tasks() == 2);
+    let waiting = place.task("cy", &next)["position"] == "waiting";
+    place.send(
+        "ana",
+        "b3",
+        &json!("warm"),
+        &[json!(["about", ["task", asked]])],
     );
+    let (_, answer) = place.ended("ana", &asked);
+    let taken = eventually(CARRIED, || agent.tasks() == 2);
+
+    assert!(question && !handed && waiting, "{}", front.written());
+    assert_eq!(answer, Some(json!("done: ask warm")));
+    assert!(taken, "{}", front.written());
 }
 
 /// A munus that goes away and comes back is lived through: the front keeps its state, says once
@@ -525,4 +526,110 @@ fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
     assert_eq!(answered, Some(json!("done: bonjour")), "{written}");
     assert!(written.matches("out of reach").count() <= 1, "{written}");
     assert!(front.child.try_wait().unwrap().is_none(), "{written}");
+}
+
+/// A message that joins between the agent's question and its reply is sent on as itself, and the
+/// reply as itself: each once, in order, neither taken for the other, and the question asked once.
+///
+/// Scenario: ana sends `ask`, and the agent's question reaches her; she says `note: formal` on the
+/// task, which leaves the question open at the agent, then replies `warm`.
+///
+/// Expected behavior:
+/// - the agent was sent, on its task, `note: formal` then `warm`, each once;
+/// - ana saw one question, and the task ends answered `done: ask warm`.
+#[test]
+fn a_message_between_a_question_and_its_reply_is_each_sent_once_in_order() {
+    let place = Place::made("between");
+    let agent = Agent::start(Ids::Forgotten);
+    let front = place.front(&agent, &[]);
+    front.ready();
+    let asked = place.send("ana", "m1", &json!("ask"), &[]);
+    let question = eventually(CARRIED, || {
+        place.task("ana", &asked)["position"] == "input_required"
+    });
+    let about = [json!(["about", ["task", asked]])];
+    place.send("ana", "m2", &json!("note: formal"), &about);
+    place.send("ana", "m3", &json!("warm"), &about);
+    let (ended, answer) = place.ended("ana", &asked);
+
+    let on_task: Vec<Value> = (agent.calls().into_iter())
+        .filter(|(method, params)| {
+            method == "SendMessage" && params["message"]["taskId"].is_string()
+        })
+        .map(|(_, params)| params["message"]["parts"][0]["text"].clone())
+        .collect();
+    let questions = (ended["joined_messages"].as_array().unwrap().iter())
+        .filter(|id| place.said("ana", id.as_str().unwrap()) == json!("which tone?"))
+        .count();
+    assert!(question, "{}", front.written());
+    assert_eq!(on_task, [json!("note: formal"), json!("warm")]);
+    assert_eq!(questions, 1);
+    assert_eq!(answer, Some(json!("done: ask warm")));
+}
+
+/// What no wait mends ends the command: the agent refusing its credential twice, the file read
+/// again between, gives back the task the front held and writes one refusal, `agent_unfit`,
+/// `credential`, exiting 1.
+///
+/// Scenario: the front runs; the agent starts taking another credential than its file holds; ana
+/// sends `bonjour`.
+///
+/// Expected behavior:
+/// - the front ends, exit 1, its last line the refusal `agent_unfit` with `why` `credential`;
+/// - ana's task is given back to munus, `waiting` again.
+#[test]
+fn an_agent_that_refuses_its_credential_ends_the_front_and_gives_back_its_task() {
+    let place = Place::made("refused");
+    let agent = Agent::start(Ids::Forgotten);
+    let mut front = place.front(&agent, &[]);
+    front.ready();
+    agent.takes("another-secret");
+
+    let task = place.send("ana", "x1", &json!("bonjour"), &[]);
+    let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
+    let status = front.exited(Duration::from_secs(5));
+    let written = front.written();
+    let last: Value =
+        serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
+
+    assert!(ended, "{written}");
+    assert_eq!(
+        status.and_then(|status| status.code()),
+        Some(1),
+        "{written}"
+    );
+    assert_eq!(
+        (&last["error"]["reason"], &last["error"]["details"]["why"]),
+        (&json!("agent_unfit"), &json!("credential")),
+        "{written}"
+    );
+    assert_eq!(place.task("ana", &task)["position"], "waiting");
+}
+
+/// munus refusing the session's credential ends the command too, after giving back what it holds:
+/// one refusal, `unauthenticated`.
+///
+/// Scenario: the front runs; the token in munus's data directory is replaced by another, so the
+/// front's next call is refused.
+///
+/// Expected behavior:
+/// - the front ends, its last line the refusal `unauthenticated`, exit as its class says.
+#[test]
+fn munus_refusing_the_front_s_credential_ends_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = Place::made("unauthenticated");
+    let agent = Agent::start(Ids::Forgotten);
+    let front = place.front(&agent, &[]);
+    front.ready();
+    let token = place.at("data").join("token");
+    std::fs::write(&token, format!("dev_{}", "0".repeat(32))).unwrap();
+    std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
+    let written = front.written();
+
+    assert!(ended, "{written}");
+    let last: Value =
+        serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
+    assert_eq!(last["error"]["reason"], "unauthenticated", "{written}");
 }

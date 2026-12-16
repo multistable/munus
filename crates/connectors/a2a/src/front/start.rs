@@ -161,7 +161,7 @@ fn unfitted(why: &Unfit) -> Box<Refusal> {
 }
 
 /// Returns the refusal `agent_unfit`, `why`, naming `named`, cut to a text where it is long.
-fn unfit(why: &str, named: &str) -> Box<Refusal> {
+pub(crate) fn unfit(why: &str, named: &str) -> Box<Refusal> {
     let cut: String = named.chars().take(120).collect();
     let text = |said: &str| Text::new(said).or_else(|_| Text::new("-"));
     match (text(why), text(&cut)) {

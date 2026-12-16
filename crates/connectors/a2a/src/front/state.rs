@@ -30,10 +30,18 @@ pub(crate) struct Sent {
     pub(crate) task: String,
     /// The agent's context.
     pub(crate) context: String,
-    /// How many of the munus task's messages the agent has been sent, beside the first: the
-    /// replies it has, so that a reply is sent once.
+    /// How many questions the front has put on the munus task for the agent, so that each act
+    /// it makes there has an id of its own.
     #[serde(default)]
-    pub(crate) replies: usize,
+    pub(crate) asked: usize,
+    /// The munus task's joined messages already handled, by id: each sent on to the agent once,
+    /// or the front's own, never sent.
+    #[serde(default)]
+    pub(crate) relayed: Vec<String>,
+    /// The id of the agent's message last put to the sender as a question, so that it is put
+    /// once.
+    #[serde(default)]
+    pub(crate) question: Option<String>,
 }
 
 /// The file and what it holds, changed by one writer at a time.

@@ -255,6 +255,18 @@ impl Front {
         format!("{}{}", self.out.text(), self.err.text())
     }
 
+    /// Returns how it ended, looking every 50 ms for `within`; none where it runs still.
+    pub fn exited(&mut self, within: Duration) -> Option<std::process::ExitStatus> {
+        let (_pace, paced) = channel::<()>();
+        for _ in 0..(within.as_millis() / 50) {
+            if let Some(status) = self.child.try_wait().ok().flatten() {
+                return Some(status);
+            }
+            let _paused = paced.recv_timeout(Duration::from_millis(50));
+        }
+        self.child.try_wait().ok().flatten()
+    }
+
     /// Kills it, as a crash would.
     pub fn killed(&mut self) {
         let _killed = self.child.kill();

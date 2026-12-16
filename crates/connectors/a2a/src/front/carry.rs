@@ -38,7 +38,7 @@ enum Become {
     /// The agent works on it: munus's `report`.
     Working,
     /// The agent asks the sender a question, saying this.
-    Asks(Value),
+    Asks(Value, Option<String>),
     /// The agent answered, saying this: munus's `answer`.
     Answers(Value),
     /// The agent declined or failed, with its last word: a message, then munus's `refuse`.
@@ -96,7 +96,9 @@ async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, String> {
     let sent = Sent {
         task: agent_task.id.clone(),
         context: agent_task.context_id.clone(),
-        replies: 0,
+        asked: 0,
+        relayed: Vec::new(),
+        question: None,
     };
     let kept = sent.clone();
     front.state.change(|state| {
@@ -121,8 +123,8 @@ async fn follow(front: &Fronted, task: &str, mut sent: Sent) -> Result<(), Strin
                     reported = true;
                 }
             }
-            Some(Become::Asks(question)) => {
-                sent = asked(front, task, sent, question).await?;
+            Some(Become::Asks(question, said_by)) => {
+                sent = asked(front, task, sent, (question, said_by)).await?;
                 pause = FIRST;
                 continue;
             }
@@ -135,6 +137,7 @@ async fn follow(front: &Fronted, task: &str, mut sent: Sent) -> Result<(), Strin
             forget(front, task)?;
             return Ok(ended);
         }
+        let _relayed = relay(front, task, &mut sent).await?;
         pause = (pause * 2).min(LONGEST);
     }
 }
@@ -146,7 +149,7 @@ async fn asked(
     front: &Fronted,
     task: &str,
     mut sent: Sent,
-    question: Value,
+    (question, said_by): (Value, Option<String>),
 ) -> Result<Sent, String> {
     let seen = task_seen(front, task).await?;
     let to = seen
@@ -154,14 +157,25 @@ async fn asked(
         .as_ref()
         .map_or_default(|from| from.as_str().to_owned());
     let deadline = seen.deadline.as_ref().map(|at| at.get().to_string());
-    let asking = sent.replies;
     let mut declared = vec![json!(to), json!(["about", ["task", task]])];
     if let Some(deadline) = deadline {
         declared.push(json!(["reply_by", deadline]));
     }
     declared.push(json!(["turn", turn(task)]));
-    act(front, task, ActName::Send, declared, Some(question)).await?;
-    let mut seen = task_seen(front, task).await?;
+    // The agent's question is put to the sender once: while the agent still asks the same, a
+    // message that joined meanwhile was said, not a reply, and the front waits for the next.
+    if said_by.is_none() || sent.question != said_by {
+        act(front, task, ActName::Send, declared, Some(question)).await?;
+        sent.asked += 1;
+        sent.question = said_by;
+        keep(front, task, &sent)?;
+    }
+    // What joined before the wait, a reply among it, is sent on now: the wait answers only what
+    // comes after what it names.
+    let (relayed, mut seen) = relay(front, task, &mut sent).await?;
+    if relayed > 0 {
+        return Ok(sent);
+    }
     loop {
         let joined = seen.joined_messages.len();
         let position = match &seen.position {
@@ -172,47 +186,63 @@ async fn asked(
             front.munus.changed(task, (joined, position), HELD)
         })
         .await?;
-        if let Waited::Changed(sight) | Waited::NotEnded(sight) = &waited {
-            seen = first_task(sight).unwrap_or(seen);
-        } else {
+        if !matches!(waited, Waited::Changed(_) | Waited::NotEnded(_)) {
             front.agent.cancel(&sent.task).await.ok();
             forget(front, task)?;
             return Err(format!("{task}: ended at munus while the agent asked"));
         }
-        let replies: Vec<String> = (seen.joined_messages.iter())
-            .skip(asking + 1)
-            .map(|id| id.as_str().to_owned())
-            .collect();
-        if let Some(reply) = replies.first() {
-            sent = replied(front, task, sent, reply).await?;
+        let (relayed, read) = relay(front, task, &mut sent).await?;
+        if relayed > 0 || read.position != Open::Known(Position::InputRequired) {
             return Ok(sent);
         }
-        if seen.position != Open::Known(Position::InputRequired) {
-            return Ok(sent);
-        }
+        seen = read;
     }
 }
 
-/// Sends the sender's `reply` on `task` to the agent's same task, in its own context, and counts
-/// it sent in the state file.
-async fn replied(front: &Fronted, task: &str, mut sent: Sent, reply: &str) -> Result<Sent, String> {
-    let of = text(reply)?;
-    let read = again(front, || front.munus.read(Thing::Message(of.clone()))).await?;
-    let Some(Seen::Message(message)) = read else {
-        return Err(format!("{task}: its reply {reply} could not be read"));
-    };
-    let act = message.act.as_ref().map_or(reply, |act| act.as_str());
-    let id = said::opaque(&front.start.space, act);
-    let content = message.text.as_ref().map(|text| text.value().clone());
-    let on = (Some(sent.context.clone()), Some(sent.task.clone()));
-    let sending = said::message(id, content.as_ref(), on);
-    reach(front, task, || front.agent.send(sending.clone())).await?;
-    sent.replies += 2;
+/// Sends the agent each message that joined `task` and that it has not been sent, in the order
+/// they joined, to its same task in its own context: every message of the sender's, a reply to
+/// the agent's question or not, known by what it is, never by where it falls. The front's own
+/// messages are passed over. Each is counted handled in the state file once sent, so that none is
+/// sent twice. Returns how many were sent, and the task as it was read for them, so that a wait
+/// after names exactly what was handled.
+async fn relay(
+    front: &Fronted,
+    task: &str,
+    sent: &mut Sent,
+) -> Result<(usize, wire::TaskSeen), String> {
+    let seen = task_seen(front, task).await?;
+    let mut count = 0;
+    for id in &seen.joined_messages {
+        let id = id.as_str();
+        if sent.relayed.iter().any(|done| done == id) {
+            continue;
+        }
+        let of = text(id)?;
+        let read = again(front, || front.munus.read(Thing::Message(of.clone()))).await?;
+        let Some(Seen::Message(message)) = read else {
+            return Err(format!("{task}: its message {id} could not be read"));
+        };
+        if message.author.as_str() != front.start.seat {
+            let act = message.act.as_ref().map_or(id, |act| act.as_str());
+            let opaque = said::opaque(&front.start.space, act);
+            let content = message.text.as_ref().map(|text| text.value().clone());
+            let on = (Some(sent.context.clone()), Some(sent.task.clone()));
+            let sending = said::message(opaque, content.as_ref(), on);
+            reach(front, task, || front.agent.send(sending.clone())).await?;
+            count += 1;
+        }
+        sent.relayed.push(id.to_owned());
+        keep(front, task, sent)?;
+    }
+    Ok((count, seen))
+}
+
+/// Keeps `sent` for `task` in the state file.
+fn keep(front: &Fronted, task: &str, sent: &Sent) -> Result<(), String> {
     let kept = sent.clone();
     front.state.change(|state| {
         state.tasks.insert(task.to_owned(), kept);
-    })?;
-    Ok(sent)
+    })
 }
 
 /// Returns a text of an id munus gave.
@@ -276,6 +306,7 @@ fn becomes(task: &Task) -> Option<Become> {
         TaskState::Unspecified | TaskState::AuthRequired => None,
         TaskState::InputRequired => Some(Become::Asks(
             said(&task.status.message).unwrap_or_else(|| json!("")),
+            (task.status.message.as_ref()).map(|message| message.message_id.clone()),
         )),
         TaskState::Completed => {
             let parts: Vec<a2a::Part> = (task.artifacts.iter().flatten())
@@ -296,7 +327,7 @@ fn becomes(task: &Task) -> Option<Become> {
 /// Makes `task`'s end at munus as `ended` says, and forgets it.
 async fn end(front: &Fronted, task: &str, ended: Become) -> Result<(), String> {
     match ended {
-        Become::Working | Become::Asks(_) => return Ok(()),
+        Become::Working | Become::Asks(..) => return Ok(()),
         Become::Answers(content) => {
             act(
                 front,
@@ -361,7 +392,7 @@ async fn act(
         .kept()
         .tasks
         .get(task)
-        .map_or(0, |sent| sent.replies);
+        .map_or(0, |sent| sent.asked);
     let id = format!("front-{task}-{word}-{count}");
     let made = again(front, || {
         front
@@ -400,6 +431,10 @@ async fn again<T, F: std::future::Future<Output = Result<T, Missed>>>(
                 return Err(format!("refused {}: {said}", word.unwrap_or_default()));
             }
             Err(Missed::Unmade(why)) => return Err(why),
+            Err(Missed::Ended(refusal)) => {
+                front.end(refusal);
+                return Err("the front ends: munus did not take its credential".to_owned());
+            }
         }
     }
 }
@@ -412,6 +447,7 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
     call: impl Fn() -> F,
 ) -> Result<T, String> {
     let mut pause = FIRST;
+    let mut refused = false;
     loop {
         match call().await {
             Ok(answer) => return Ok(answer),
@@ -419,6 +455,17 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
                 return Err(format!("{task}: the agent knows no such task"));
             }
             Err(failed) => {
+                if let Some(refusal) = super::ending::unmendable(&failed, &mut refused, front) {
+                    front.end(refusal);
+                    return Err(format!(
+                        "{task}: the front ends: what the agent refused needs a person"
+                    ));
+                }
+                if refused {
+                    // The credential was refused once: its file is read again at the next call,
+                    // made at once, and a second refusal ends the front.
+                    continue;
+                }
                 front.told(task, &failed);
                 if ended_at_munus(front, task, pause).await?.is_some() {
                     return Err(format!(
