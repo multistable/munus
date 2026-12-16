@@ -171,11 +171,12 @@ fn shown() -> Value {
                 "properties": {
                     "file": file,
                     "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
+                    "space": held(text.clone(), "The space a session's start reaches where `--space` names none, none where none is named: the server's default, `dev`."),
                     "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`, or the program of the profile's `credential` command; never the credential."),
                     "credential_wait": held(json!({ "type": "integer", "minimum": 1, "maximum": 600 }), "The most seconds the profile's `credential` command runs before it is killed, with every program it started, and the line refused."),
                     "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
                 },
-                "required": ["file", "server", "credential", "credential_wait", "output"],
+                "required": ["file", "server", "space", "credential", "credential_wait", "output"],
                 "additionalProperties": false
             }
         },
@@ -235,12 +236,14 @@ fn profiled(profile: &Profile) -> Value {
         };
         held(json!(named), *origin)
     });
+    let space = (profile.space()).map_or_else(none, |(space, origin)| held(json!(space), *origin));
     let (wait, waited) = profile.wait();
     let (form, origin) = profile.output().unwrap_or((Form::Json, Origin::Default));
     let output = held(json!(form.word()), origin);
     json!({
         "file": file,
         "server": server,
+        "space": space,
         "credential": credential,
         "credential_wait": held(json!(wait), waited),
         "output": output

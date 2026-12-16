@@ -287,6 +287,13 @@ REASONS: dict[str, Reason] = {
         "Give the act up, and tell the person who runs munus that no server answers at the session's address.",
         ("server",),
     ),
+    "nothing_to_wait_on": Reason(
+        "nothing_to_wait_on",
+        "not_found",
+        "The id that the wait names names no task that the session sees, and no message it sees that opened one.",
+        "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.",
+        ("id",),
+    ),
     "unsure": Reason(
         "unsure",
         "transient",
@@ -940,6 +947,12 @@ class NotRunning(Refused):
     reason = "not_running"
 
 
+class NothingToWaitOn(Refused):
+    """`nothing_to_wait_on`: The id that the wait names names no task that the session sees, and no message it sees that opened one."""
+
+    reason = "nothing_to_wait_on"
+
+
 class Unsure(Refused):
     """`unsure`: The act's answer was lost, so the act may or may not have landed."""
 
@@ -1350,6 +1363,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "volume_full": VolumeFull,
     "no_session": NoSession,
     "not_running": NotRunning,
+    "nothing_to_wait_on": NothingToWaitOn,
     "unsure": Unsure,
     "token_unreadable": TokenUnreadable,
     "key_unusable": KeyUnusable,

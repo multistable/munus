@@ -44,6 +44,24 @@ impl Refusal {
         Self::new(Reason::NotRunning, &[server])
     }
 
+    /// Returns the refusal of a wait on an id that names no task that the session sees, and no
+    /// message it sees that opened one, that id.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::nothing_to_wait_on(&Text::new("0123456789abcdef")?);
+    /// assert_eq!(refusal.code(), Code::NotFound);
+    /// assert_eq!(refusal.details()["id"], "0123456789abcdef");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn nothing_to_wait_on(id: &Text) -> Self {
+        Self::new(Reason::NothingToWaitOn, &[id])
+    }
+
     /// Returns the refusal of an act whose answer was lost, so that it may or may not have landed,
     /// its id, which `munus again` takes.
     ///

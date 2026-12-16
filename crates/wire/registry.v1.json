@@ -360,6 +360,16 @@
       }
     },
     {
+      "name": "nothing_to_wait_on",
+      "code": "not_found",
+      "message": "The id that the wait names names no task that the session sees, and no message it sees that opened one.",
+      "causes": "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).",
+      "fix": "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.",
+      "details": {
+        "id": "The id that the wait named, as it came."
+      }
+    },
+    {
       "name": "unsure",
       "code": "transient",
       "message": "The act's answer was lost, so the act may or may not have landed.",

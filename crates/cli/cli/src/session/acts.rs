@@ -7,13 +7,13 @@
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{Act, Effect, Leaf, Path, Reason, Refusal, Text};
+use wire::{Act, Effect, FactKind, Leaf, NextAction, Open, Path, Reason, Refusal, Text};
 
 use super::act::{Make, acted};
 use super::made::{SEND, answer, cancel, refuse, release, report, send, take};
-use super::receipted;
+use super::{receipted, receipted_then};
 use crate::bound::{ARGUMENT, DIRECTORY};
-use crate::{Command, Error, Ran, Resolve, Run, Tree};
+use crate::{Command, Error, Ran, Resolve, Run, Tree, shell};
 
 /// The longest an act's leaf runs, in seconds: the client's deadline of 30 seconds over its
 /// attempts, and 10 more for an answer.
@@ -391,9 +391,27 @@ fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
     receipted(path, args, came)
 }
 
-/// Runs `send`.
+/// Runs `send`, and offers the wait on each task its receipt says it opened, by that task's id:
+/// the receipt's own `id` is the act's, which no wait takes.
 fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
-    run(tree, args, "send", send)
+    let came = acted(tree.world(), "send", &args, send);
+    receipted_then("send", args, came, waits)
+}
+
+/// Returns the wait on each task that `receipt` says its send opened, where its id is a word a
+/// line takes.
+fn waits(receipt: &wire::Receipt) -> Result<Vec<NextAction>, Error> {
+    (receipt.opened.iter())
+        .filter(|opened| opened.kind == Open::Known(FactKind::Task))
+        .map(|opened| opened.fact.as_str())
+        .filter(|task| task.chars().count() <= ARGUMENT)
+        .map(|task| {
+            Ok(NextAction::new(
+                Text::new(&shell::line(["wait", task]))?,
+                Text::new("Wait until the task has ended, and read its answer")?,
+            ))
+        })
+        .collect()
 }
 
 /// Runs `answer`.

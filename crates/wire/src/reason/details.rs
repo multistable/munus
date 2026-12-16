@@ -172,9 +172,11 @@ impl Reason {
             | Self::WrongMethod
             | Self::NoServer
             | Self::NoCredential => Code::Usage,
-            Self::UnknownName | Self::UnknownRoute | Self::UnknownSpace | Self::NoSession => {
-                Code::NotFound
-            }
+            Self::UnknownName
+            | Self::UnknownRoute
+            | Self::UnknownSpace
+            | Self::NoSession
+            | Self::NothingToWaitOn => Code::NotFound,
             Self::TimedOut
             | Self::Unavailable
             | Self::Busy
@@ -306,6 +308,7 @@ impl Reason {
                 "key",
                 "The key that the command looked for a session at: `MUNUS_KEY`, or the worktree's name where it is unset.",
             )],
+            Self::NothingToWaitOn => &[("id", "The id that the wait named, as it came.")],
             Self::NotRunning => &[(
                 "server",
                 "The address that the session names, at which no server answered.",

@@ -50,7 +50,12 @@ pub const fn share(connections: usize) -> usize {
 /// assert!(held.take(&phases).is_ok());
 /// ```
 #[derive(Clone, Debug)]
-pub struct Held(Arc<Semaphore>);
+pub struct Held {
+    /// The places the share holds.
+    places: usize,
+    /// The places not taken.
+    free: Arc<Semaphore>,
+}
 
 /// A place taken in a share of held calls, given back when it is dropped. It is owned, so that a
 /// call whose answer goes on after its handler returns, as a stream's does, carries it with that
@@ -65,7 +70,10 @@ impl Held {
     /// Returns the places of a share of `places` held calls.
     #[must_use]
     pub fn new(places: usize) -> Self {
-        Self(Arc::new(Semaphore::new(places)))
+        Self {
+            places,
+            free: Arc::new(Semaphore::new(places)),
+        }
     }
 
     /// Returns a place for one call while it is held, where the listener whose `phases` they are
@@ -79,9 +87,28 @@ impl Held {
         if let Some(left) = phases.left() {
             return Err(Unheld::Draining(left));
         }
-        (Arc::clone(&self.0).try_acquire_owned())
+        (Arc::clone(&self.free).try_acquire_owned())
             .map(|place| Holding { _place: place })
             .map_err(|_| Unheld::Full)
+    }
+
+    /// Returns how many places of the share are taken now, by calls it holds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_listen::{Held, Phases};
+    ///
+    /// let (held, phases) = (Held::new(2), Phases::new());
+    /// assert_eq!(held.taken(), 0);
+    /// let first = held.take(&phases);
+    /// assert_eq!(held.taken(), 1);
+    /// drop(first);
+    /// assert_eq!(held.taken(), 0);
+    /// ```
+    #[must_use]
+    pub fn taken(&self) -> usize {
+        self.places.saturating_sub(self.free.available_permits())
     }
 }
 

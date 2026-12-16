@@ -99,7 +99,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 Err(Refused::Unavailable)
             }
             Ok(Admitted::Clock(clock)) => match self.whole(&head, body).await? {
-                Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time).await,
+                Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time, &self.waits).await,
                 Err(refused) => Err(refused),
             },
             Ok(Admitted::Call {
@@ -340,14 +340,20 @@ struct Called<'a> {
 }
 
 /// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once
-/// the courier's loop has passed at it, written as the wire writes it.
+/// the courier's loop has passed at it, with how many waits `waits`, the waits' share, holds then,
+/// written as the wire writes it: what a test reads to know that a wait it sent is held.
 ///
 /// # Errors
 ///
 /// `malformed`, where the body is not a move, or moves the clock past [`FURTHEST`], which it
 /// refuses before it moves; `unavailable`, where no pass at the time it holds is reported within
 /// `within`: the clock stays moved, and the same move sent again waits for a pass again.
-async fn moved(clock: &HeldClock, bytes: &[u8], within: Duration) -> Result<String, Refused> {
+async fn moved(
+    clock: &HeldClock,
+    bytes: &[u8],
+    within: Duration,
+    waits: &Held,
+) -> Result<String, Refused> {
     let advance: Advance = shaped(serde_json::from_slice(bytes))?;
     let to = advance.to.get();
     if to > FURTHEST {
@@ -360,7 +366,9 @@ async fn moved(clock: &HeldClock, bytes: &[u8], within: Duration) -> Result<Stri
     tokio::time::timeout(within, clock.passed(now))
         .await
         .map_err(|_| Refused::Unavailable)?;
-    written(serde_json::to_string(&Advanced::new(Natural::from(now))))
+    let held = u64::try_from(waits.taken()).unwrap_or(u64::MAX);
+    let advanced = Advanced::new(Natural::from(now)).holding(Natural::from(held));
+    written(serde_json::to_string(&advanced))
 }
 
 /// Returns a body as the wire's reader `read` it into a shape.
