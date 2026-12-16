@@ -17,8 +17,9 @@
 use machine::wait::CEILING;
 use machine::{Acted, Speak};
 use serde_json::{Map, Value, json};
-use wire::{Act, ActName, Content, FactKind, MadeAs, Open, Read, Receipt, Seen, Text, Thing};
+use wire::{Act, ActName, ActOutcome, Content, FactKind, MadeAs, Open, Read, Receipt, Seen};
 use wire::{Reason, Until, Waited};
+use wire::{Text, Thing};
 
 use super::seat::refused;
 use super::{context, counted};
@@ -94,6 +95,10 @@ impl<M: Speak> Serving<M> {
             Acted::Receipt(receipt) => receipt,
             other @ Acted::Refused { .. } => return Err(refused(&other, Operation::SendMessage)),
         };
+        if receipt.outcome == Some(Open::Known(ActOutcome::Gated)) {
+            drop(holding);
+            return Ok(json!({ "message": waiting(&receipt.id, &about)? }));
+        }
         let task = match about {
             About::Task(task) => task,
             About::Nothing | About::Message(_) | About::Named(_) => opened(&receipt)?,
@@ -216,6 +221,32 @@ fn sending(agent: &Agent, caller: &Caller, (id, content): (Text, Content), about
     };
     act.content = Some(content);
     act
+}
+
+/// What the agent answers a send that a rule of the space's owner gates: what is true of it.
+const WAITING: &str = "The space's owner has a rule that this message waits for an approval. It is recorded, under its messageId, and no task is open until it is approved: this agent can't show you that task yet.";
+
+/// Returns the message the agent answers the send `id`, about what `about` says, that a rule of
+/// the space's owner gates: recorded, and no task open until it is approved (§5). A2A lets a send
+/// be answered a `Message` in place of a task (A2A 1.0, §3.1.1). Its id is made of the send's, so
+/// that each answer gives the same; its conversation is the one the send named, where it named one.
+fn waiting(id: &Text, about: &About) -> Result<Value, Refused> {
+    let (context, task) = match about {
+        About::Nothing => (None, None),
+        About::Task(task) => (None, Some(task.as_str().to_owned())),
+        About::Message(named) | About::Named(named) => (Some(named.as_str().to_owned()), None),
+    };
+    let message = a2a::Message {
+        message_id: format!("{}:waiting", id.as_str()),
+        context_id: context,
+        task_id: task,
+        role: a2a::Role::Agent,
+        parts: vec![a2a::Part::text(WAITING)],
+        metadata: None,
+        extensions: None,
+        reference_task_ids: None,
+    };
+    serde_json::to_value(message).map_err(|_| fault())
 }
 
 /// Returns the task `receipt` says its send opened.

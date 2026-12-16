@@ -23,7 +23,7 @@ pub struct Scripted {
     /// What it fails every call with, where it does.
     failed: Option<Failed>,
     /// What each act is answered, in turn, by its id, or by its word where no id was given one.
-    acts: Mutex<BTreeMap<String, VecDeque<Acted>>>,
+    acts: Mutex<BTreeMap<String, VecDeque<Result<Acted, Failed>>>>,
     /// What each wait is answered, in turn, by the task it names.
     waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
     /// The tasks each wait on which is held, never answered.
@@ -50,10 +50,16 @@ impl Scripted {
     /// The same machine, answering the act `key` names, by its id or its word, with each of
     /// `answers` in turn, the last again once they are spent.
     pub fn acting(self, key: &str, answers: Vec<Acted>) -> Self {
-        self.acts
-            .lock()
-            .unwrap()
-            .insert(key.to_owned(), answers.into());
+        let answers = answers.into_iter().map(Ok).collect();
+        self.acts.lock().unwrap().insert(key.to_owned(), answers);
+        self
+    }
+
+    /// The same machine, failing the act `key` names with `failed`, after the answers it has for it.
+    pub fn failing_act(self, key: &str, failed: Failed) -> Self {
+        (self.acts.lock().unwrap().entry(key.to_owned()))
+            .or_default()
+            .push_back(Err(failed));
         self
     }
 
@@ -119,7 +125,7 @@ impl Speak for Scripted {
             let mut acts = self.acts.lock().unwrap();
             let named = key.into_iter().find(|key| acts.contains_key(*key));
             let answers = named.and_then(|key| acts.get_mut(key));
-            answers.and_then(next).map_or_else(never, Ok)
+            answers.and_then(next).unwrap_or_else(never)
         }))
     }
 
