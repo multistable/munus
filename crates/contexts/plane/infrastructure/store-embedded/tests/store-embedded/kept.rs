@@ -137,7 +137,8 @@ fn a_guard_is_held_to_the_last_value_of_its_own_signal_about_its_own_thing_in_it
     }
 
     let before = drive(store.commit(resting()));
-    let unwritten = drive(store.read(&space(), By::Entry(Id("resting".to_owned())))).unwrap();
+    let unwritten =
+        drive(store.read(&space(), By::Entries(vec![Id("resting".to_owned())]))).unwrap();
     drive(store.keep(&space(), Signal::Heartbeat, &t, at_five("beat"), at(0, 0))).unwrap();
     drive(store.keep(
         &space(),

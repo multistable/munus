@@ -232,7 +232,7 @@ fn defaulted<L: Ledger>(ledger: &L) -> Vec<Option<Error>> {
         ready(ledger.begun(&space(), &Region::Seat(seat.clone()))).err(),
         ready(ledger.worked(&space(), &Id("h1".to_owned()))).err(),
         ready(ledger.counted(&space(), (&measure, &group), None, Time(0), None)).err(),
-        ready(ledger.content(&space(), empty())).err(),
+        ready(ledger.contents(&space(), &[empty()])).err(),
     ]
 }
 
@@ -303,7 +303,7 @@ fn the_group_of_a_step_is_handed_alone() {
 /// Scenario: a type that implements `Ledger` with its read, its time and its commit alone is
 /// asked each call the port gives a default: one group of a measure over a window, what was
 /// served to a seat's head, how many holds began at a region, the last work under a hold, one group of a measure over live
-/// facts, and the content kept with an entry.
+/// facts, and the content kept with each of some entries.
 ///
 /// Expected behavior:
 /// - each of the six answers `NotBuilt`.

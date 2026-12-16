@@ -184,9 +184,9 @@ where
                 ("x", b"seat"),
                 ("x", b"owner"),
             ];
-            found(&store, &s, By::Entry(id("x")), &x).await?;
+            found(&store, &s, By::Entries(vec![id("x")]), &x).await?;
             let v = [("v", b"owner's v".as_slice()), ("v", b"p's v")];
-            found(&store, &s, By::Entry(id("v")), &v).await?;
+            found(&store, &s, By::Entries(vec![id("v")]), &v).await?;
             store.arm(Point::BeforeTheCommit);
             judge::refused(
                 &commit(&store, one(now, &first, "z", b"z")).await,
@@ -201,7 +201,7 @@ where
             let w = one(next(now), &first, "w", b"w");
             judge::refused(&commit(&store, w.clone()).await, Error::Unavailable)?;
             judge::moved_head(&commit(&store, w).await, next(next(now)))?;
-            found(&store, &s, By::Entry(id("w")), &[("w", b"w")]).await?;
+            found(&store, &s, By::Entries(vec![id("w")]), &[("w", b"w")]).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -259,17 +259,17 @@ where
             let recorded = one(&s, at(1, 2), &bo, "bo-1", again(b"made again"));
             judge::refused(&commit(&store, recorded).await, Error::IdRecorded)?;
             let stands: [(&str, &[u8]); 1] = [("task-1", b"moved")];
-            found_at(&store, &s, By::Fact(id("task-1")), &stands, at(1, 2)).await?;
+            found_at(&store, &s, By::Facts(vec![id("task-1")]), &stands, at(1, 2)).await?;
             unwritten(&store, &s, &["ana-2"]).await?;
-            found(&store, &s, By::Fact(id("task-2")), &[]).await?;
+            found(&store, &s, By::Facts(vec![id("task-2")]), &[]).await?;
             let elsewhere = one(&b, EMPTY, &ana, "ana-2", again(b"elsewhere"));
             judge::landed(&commit(&store, elsewhere).await, at(1, 1))?;
             let there: [(&str, &[u8]); 1] = [("task-1", b"elsewhere")];
-            found(&store, &b, By::Fact(id("task-1")), &there).await?;
+            found(&store, &b, By::Facts(vec![id("task-1")]), &there).await?;
             let moved_again = one(&s, at(1, 2), &ana, "ana-3", task(b"moved again"));
             judge::landed(&commit(&store, moved_again).await, at(1, 3))?;
             let stands: [(&str, &[u8]); 1] = [("task-1", b"moved again")];
-            found_at(&store, &s, By::Fact(id("task-1")), &stands, at(1, 3)).await?;
+            found_at(&store, &s, By::Facts(vec![id("task-1")]), &stands, at(1, 3)).await?;
             Ok(Ran::Held)
         }
         .await,

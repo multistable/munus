@@ -293,7 +293,7 @@ fn spread(read: &Read, values: &[Option<u64>], facts: usize) -> String {
             },
         );
     format!(
-        "one read of the wide facts by party at the head at {} found {} rows, where {facts} rows \
+        "one read of the wide facts at the head at {} found {} rows, where {facts} rows \
          at {due}, the step of that head, were due; they hold {} values{range} and {unread} rows \
          that write no number, and {off}",
         shown(read.head),

@@ -56,10 +56,10 @@ where
             let facts = vec![fact("own", b"own", Keys::default())];
             let landed = commit(&store, step(&b, era, head_after(1), own, facts)).await;
             judge::landed(&landed, next(head_after(1)))?;
-            found(&store, &b, By::Entry(id("own")), &[("own", b"own")]).await?;
-            found(&store, &b, By::Fact(id("own")), &[("own", b"own")]).await?;
-            found(&store, &a, By::Entry(id("own")), &[]).await?;
-            found(&store, &a, By::Fact(id("own")), &[]).await?;
+            found(&store, &b, By::Entries(vec![id("own")]), &[("own", b"own")]).await?;
+            found(&store, &b, By::Facts(vec![id("own")]), &[("own", b"own")]).await?;
+            found(&store, &a, By::Entries(vec![id("own")]), &[]).await?;
+            found(&store, &a, By::Facts(vec![id("own")]), &[]).await?;
             unwritten(&store, &b, &ids(2)).await?;
             Ok(Ran::Held)
         }

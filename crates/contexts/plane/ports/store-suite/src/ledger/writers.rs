@@ -143,12 +143,16 @@ async fn reads<L: Ledger>(
             Watch::Steps => {
                 let k = judge::step_whole(&read(&reader, &s, By::Party(party())).await?)?;
                 let first = ids(k + 1).into_iter().next().unwrap_or_default();
-                let first = read(&reader, &s, By::Entry(id(&first))).await?;
+                let first = read(&reader, &s, By::Entries(vec![id(&first)])).await?;
                 judge::entry_seen_whole(&first, k + 1)?;
                 k
             }
             Watch::Wide => {
-                judge::one_revision(&read(&reader, &s, By::Party(wide_party())).await?, WIDE)?
+                let by_party = read(&reader, &s, By::Party(wide_party())).await?;
+                let k = judge::one_revision(&by_party, WIDE)?;
+                let named = (0..WIDE).map(|f| id(&format!("f{f}"))).collect();
+                judge::one_revision(&read(&reader, &s, By::Facts(named)).await?, WIDE)?;
+                k
             }
         };
         attended.read(n);
@@ -253,7 +257,7 @@ where
                     found(
                         &reader,
                         &s,
-                        By::Entry(id(&name)),
+                        By::Entries(vec![id(&name)]),
                         &[(&name, name.as_bytes())],
                     )
                     .await?;
@@ -333,7 +337,8 @@ where
 /// Holds that every read is at one revision: all it finds is of the head it gives.
 ///
 /// One writer commits forty steps, each moving fifty facts of one party to its number, while two
-/// readers, each with a handle of its own, read the fifty by party again and again; after each
+/// readers, each with a handle of its own, read the fifty by party and by their ids, in one read
+/// each, again and again; after each
 /// commit the writer waits until each reader has read once more. Every read finds the fifty at
 /// one number and gives the head of that step, each reader's last read, made after the writer
 /// ended, sees the last step, and the readers made at least one read each after every commit.

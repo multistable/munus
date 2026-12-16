@@ -208,7 +208,7 @@ fn a_schema_s_name_names_one_schema_whatever_it_holds() {
         let read = store
             .read(
                 &home(),
-                By::Entry(kernel::shape::ledger::Id("named".to_owned())),
+                By::Entries(vec![kernel::shape::ledger::Id("named".to_owned())]),
             )
             .await
             .unwrap();

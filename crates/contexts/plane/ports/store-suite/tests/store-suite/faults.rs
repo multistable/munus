@@ -454,20 +454,20 @@ fn the_wrapper_passes_the_read_of_the_turns_through_to_its_store() {
 /// that call a default.
 ///
 /// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked for the
-/// content kept with the entry at a place; the port's default answers `NotBuilt` too, so only the
-/// calls the store was asked tell the two apart (§1.2).
+/// content kept with the entries at two places; the port's default answers `NotBuilt` too, so only
+/// the calls the store was asked tell the two apart (§1.2).
 ///
 /// Expected behavior:
 /// - the read answers the store's `NotBuilt`;
-/// - the store was asked `content`, once, and nothing else.
+/// - the store was asked `contents`, once, and nothing else.
 #[test]
 fn the_wrapper_passes_the_read_of_an_entry_s_content_through_to_its_store() {
     let (faults, calls) = wrapped(&[]);
 
-    let answer = ready(faults.content(&space(), empty()));
+    let answer = ready(faults.contents(&space(), &[empty(), empty()]));
 
     assert_eq!(answer, Err(Error::NotBuilt));
-    assert_eq!(asked(&calls), ["content"]);
+    assert_eq!(asked(&calls), ["contents"]);
 }
 
 /// The wrapper passes a keep over a value read through to its store, though the port gives that

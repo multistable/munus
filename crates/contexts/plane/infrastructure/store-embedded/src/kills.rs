@@ -592,12 +592,12 @@ fn the_child_with_no_journal_passes_every_other_call_of_the_port_to_the_store() 
     };
 
     let by_store = (
-        drive(store.read(&space, By::Fact(Id("f".to_owned())))),
+        drive(store.read(&space, By::Facts(vec![Id("f".to_owned())]))),
         drive(store.sum(&space, &measure, &[], Window::Rolling(Time(10)), Time(1))),
         drive(store.time()),
     );
     let by_holding = (
-        drive(holding.read(&space, By::Fact(Id("f".to_owned())))),
+        drive(holding.read(&space, By::Facts(vec![Id("f".to_owned())]))),
         drive(holding.sum(&space, &measure, &[], Window::Rolling(Time(10)), Time(1))),
         drive(holding.time()),
     );

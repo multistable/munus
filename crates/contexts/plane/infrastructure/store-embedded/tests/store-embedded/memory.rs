@@ -67,14 +67,14 @@ fn a_store_in_memory_is_shared_by_its_handles_and_gone_once_nothing_holds_it() {
     let writer = place.open().unwrap();
     let landed = drive(writer.commit(one(at(0, 0), at(1, 1), 1, "x"))).unwrap();
     let reader = place.open().unwrap();
-    let shared = drive(reader.read(&space(), By::Entry(Id("x".to_owned())))).unwrap();
+    let shared = drive(reader.read(&space(), By::Entries(vec![Id("x".to_owned())]))).unwrap();
     drop((place, writer, reader));
 
     let again = Memory::new("gone", Backward::default())
         .unwrap()
         .open()
         .unwrap();
-    let after = drive(again.read(&space(), By::Entry(Id("x".to_owned())))).unwrap();
+    let after = drive(again.read(&space(), By::Entries(vec![Id("x".to_owned())]))).unwrap();
 
     assert_eq!(landed, Commit::Landed(at(1, 1)));
     assert_eq!((shared.head, shared.rows.len()), (at(1, 1), 1));

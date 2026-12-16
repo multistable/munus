@@ -30,7 +30,7 @@ fn same_rows(what: &str, found: &Read, due: &Read) -> Result<(), String> {
 /// Holds that the reads by due time and by id of `b`, and what is due, are the same on the store
 /// imported into as on the store exported from.
 async fn same_reads<S: Ledger + Courier>(from: &S, into: &S, b: &Space) -> Result<(), String> {
-    let reads = [By::Due(Time(7)), By::Fact(id("due"))];
+    let reads = [By::Due(Time(7)), By::Facts(vec![id("due")])];
     for by in reads {
         let what = format!("after the import, {}", which(b, &by));
         let one = read(from, b, by.clone()).await?;

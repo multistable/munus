@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
 use cli::{Database, Error, Unstarted};
-use kernel::shape::ledger::{Id, Revision, Space};
+use kernel::shape::ledger::{Revision, Space};
 use store::{Anchor, Ledger};
 use store_postgres::{Connect, Migration, Password, Postgres as Handle, Schema, Unopened};
 
@@ -80,7 +80,7 @@ pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Err
 ///
 /// [`Error::Database`] with [`Database::Refused`] where the store's ledger cannot be read.
 pub async fn entered(store: &Handle, space: &Space) -> Result<bool, Error> {
-    let read = (store.read(space, store::By::Fact(Id(String::new()))).await).map_err(|error| {
+    let read = (store.read(space, store::By::Facts(Vec::new())).await).map_err(|error| {
         Error::Database(Database::Refused(format!(
             "the store's ledger could not be read: {error}"
         )))

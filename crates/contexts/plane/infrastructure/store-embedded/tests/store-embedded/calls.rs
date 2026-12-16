@@ -26,7 +26,7 @@ fn opened(name: &str) -> Embedded<Backward> {
 
 /// Returns what a read of the entries under an id found: the head and how many rows.
 fn entries(store: &Embedded<Backward>, id: &str) -> (Bookmark, usize) {
-    let read: Read = drive(store.read(&space(), By::Entry(Id(id.to_owned())))).unwrap();
+    let read: Read = drive(store.read(&space(), By::Entries(vec![Id(id.to_owned())]))).unwrap();
     (read.head, read.rows.len())
 }
 
@@ -300,15 +300,21 @@ fn a_read_by_id_answers_what_its_own_space_holds_under_the_id_and_nothing_of_ano
         [Ok(Commit::Landed(at(1, 1))), Ok(Commit::Landed(at(1, 1)))]
     );
     assert_eq!(
-        found(&space(), By::Entry(Id("x".to_owned()))),
+        found(&space(), By::Entries(vec![Id("x".to_owned())])),
         [row("in a", "x")]
     );
-    assert_eq!(found(&b, By::Entry(Id("x".to_owned()))), [row("in b", "x")]);
     assert_eq!(
-        found(&space(), By::Fact(Id("f".to_owned()))),
+        found(&b, By::Entries(vec![Id("x".to_owned())])),
+        [row("in b", "x")]
+    );
+    assert_eq!(
+        found(&space(), By::Facts(vec![Id("f".to_owned())])),
         [row("in a", "f")]
     );
-    assert_eq!(found(&b, By::Fact(Id("f".to_owned()))), [row("in b", "f")]);
+    assert_eq!(
+        found(&b, By::Facts(vec![Id("f".to_owned())])),
+        [row("in b", "f")]
+    );
 }
 
 /// The head keeps the time of the step's last entry, so a later step may not go behind it.

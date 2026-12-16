@@ -48,7 +48,7 @@ fn a_fact_named_twice_in_one_step_stands_at_its_last_state_found_by_its_last_key
         let landed = store.commit(moves).await;
         let space = home();
         let read = |by| store.read(&space, by);
-        let found = read(By::Fact(Id("f".to_owned()))).await.unwrap();
+        let found = read(By::Facts(vec![Id("f".to_owned())])).await.unwrap();
         let by = [
             read(By::Party(Party::Seat(seat("member", "p1"))))
                 .await
@@ -105,7 +105,7 @@ fn every_name_the_kernel_can_make_is_kept_and_found_in_the_order_of_its_bytes() 
             .await
             .unwrap();
         let entry = store
-            .read(&home(), By::Entry(Id("entry\u{0}id".to_owned())))
+            .read(&home(), By::Entries(vec![Id("entry\u{0}id".to_owned())]))
             .await
             .unwrap();
 
