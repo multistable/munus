@@ -122,6 +122,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "No session is kept at the command's key, so it knows no server or seat to call."
         }
         Reason::NotRunning => "No server answers at the address that the session names.",
+        Reason::NothingToWaitOn => {
+            "The id that the wait names names no task that the session sees, and no message it sees that opened one."
+        }
         Reason::Unsure => "The act's answer was lost, so the act may or may not have landed.",
         Reason::TokenUnreadable => {
             "The token at the path that the session names is missing, or this user cannot read it."
@@ -278,6 +281,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::VolumeFull => start::VOLUME_FULL,
         Reason::NoSession => session::NO_SESSION,
         Reason::NotRunning => session::NOT_RUNNING,
+        Reason::NothingToWaitOn => session::NOTHING_TO_WAIT_ON,
         Reason::Unsure => session::UNSURE,
         Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
         Reason::KeyUnusable => session::KEY_UNUSABLE,
@@ -351,6 +355,8 @@ mod session {
     pub(super) const NO_SESSION: &str = "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.";
     /// The usual causes of `not_running`.
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
+    /// The usual causes of `nothing_to_wait_on`.
+    pub(super) const NOTHING_TO_WAIT_ON: &str = "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).";
     /// The usual causes of `token_unreadable`.
     pub(super) const TOKEN_UNREADABLE: &str = "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.";
     /// The usual causes of `key_unusable`.

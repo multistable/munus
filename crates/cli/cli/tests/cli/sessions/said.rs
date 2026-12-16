@@ -103,6 +103,163 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
     Ok(())
 }
 
+/// A wait on an id that names no task waits on the message of that id, and one that names neither
+/// is refused with what to wait on instead, never answered as a wait on nothing.
+///
+/// Scenario: the client's scripted server, which answers a wait on a task of the id as nothing,
+/// then one on the message of that id as ended by the answer `message-2`, then reads it; `munus
+/// wait message-1`. Then a server that answers both waits as nothing; `munus wait` with a send's
+/// own id, `0123456789abcdef0123456789abcdef`.
+///
+/// Expected behavior:
+/// - the first prints the ending and the answer, having asked the server to wait on the task
+///   `message-1`, then on the message `message-1`, then read `message-2`;
+/// - the second is refused `nothing_to_wait_on`, of the code `not_found`, its `id` the one given,
+///   its fix naming the receipt's `opened` and `munus wait <task>`, after a wait on each kind.
+#[test]
+fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), Failed> {
+    let nothing = json!({ "waited": "nothing", "seen": [] });
+    let server = Scripted::start(vec![
+        says(&nothing),
+        says(&ended(&answered_task())),
+        says(&json!({ "message": message() })),
+    ]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+    let line = answered(&tree, &["wait", "message-1"])?;
+
+    let printed = json!({ "waited": "ended", "seen": [answered_task()], "answer": message() });
+    assert_eq!(line["result"], printed, "{line}");
+    let asked: Vec<Value> = (heard(&server)?.into_iter())
+        .map(|(_, body)| body["of"].clone())
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            json!({ "task": "message-1" }),
+            json!({ "message": "message-1" }),
+            json!({ "message": "message-2" })
+        ]
+    );
+
+    let id = "0123456789abcdef0123456789abcdef";
+    let server = Scripted::start(vec![says(&nothing), says(&nothing)]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+    let refused = answered(&tree, &["wait", id])?;
+
+    assert_eq!(
+        refused["error"]["reason"], "nothing_to_wait_on",
+        "{refused}"
+    );
+    assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+    assert_eq!(refused["error"]["details"]["id"], id, "{refused}");
+    let fix = refused["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.contains("`opened`") && fix.contains("`munus wait <task>`"),
+        "{fix}"
+    );
+    assert_eq!(heard(&server)?.len(), 2, "{refused}");
+    Ok(())
+}
+
+/// A failure of the first wait is the line's own, never taken for an id that names nothing, and
+/// no wait on a message follows it.
+///
+/// Scenario: a scripted server that answers every wait `busy`, 503, as a problem; then one that
+/// answers 401, a token not let in; each with `munus wait task-1`.
+///
+/// Expected behavior:
+/// - the first is refused `busy`, the second `unauthenticated`; neither `nothing_to_wait_on`;
+/// - each server heard waits on the task `task-1` alone, never on a message.
+#[test]
+fn a_failure_of_the_first_wait_stays_itself() -> Result<(), Failed> {
+    let busy = wire::Problem::new(wire::Refusal::busy(), 503, None)?;
+    let busy = serde_json::to_string(&busy)?;
+    let cases = [
+        (Step::Answer(503, busy), "busy"),
+        (Step::Answer(401, String::new()), "unauthenticated"),
+    ];
+    for (step, reason) in cases {
+        let steps = (0..4).map(|_| step.clone()).collect();
+        let server = Scripted::start(steps);
+        let (_place, tree) = at(&server, (&[], &[], false))?;
+
+        let refused = answered(&tree, &["wait", "task-1"])?;
+
+        assert_eq!(refused["error"]["reason"], reason, "{refused}");
+        let asked: Vec<Value> = (heard(&server)?.into_iter())
+            .map(|(_, body)| body["of"].clone())
+            .collect();
+        assert!(!asked.is_empty(), "{refused}");
+        assert!(
+            asked.iter().all(|of| *of == json!({ "task": "task-1" })),
+            "{asked:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A message that opened no task, such as an answer, is refused as an id that names nothing, with
+/// the same bytes as a message the session is not shown.
+///
+/// Scenario: a scripted server that answers a wait on the task `message-2` as nothing and one on
+/// the message `message-2` as ended, seeing nothing, as an answer that opened no task is; then a
+/// server that answers both waits as nothing, as for a message the session is not shown; each with
+/// `munus wait message-2`.
+///
+/// Expected behavior:
+/// - each is refused `nothing_to_wait_on`, its `id` `message-2`, after two waits;
+/// - the two lines are the same, so the session learns nothing of what it may not see.
+#[test]
+fn a_message_that_opened_no_task_is_refused_as_one_not_shown() -> Result<(), Failed> {
+    let nothing = json!({ "waited": "nothing", "seen": [] });
+    let mut printed = Vec::new();
+    for second in [json!({ "waited": "ended", "seen": [] }), nothing.clone()] {
+        let server = Scripted::start(vec![says(&nothing), says(&second)]);
+        let (_place, tree) = at(&server, (&[], &[], false))?;
+        let refused = answered(&tree, &["wait", "message-2"])?;
+
+        assert_eq!(
+            refused["error"]["reason"], "nothing_to_wait_on",
+            "{refused}"
+        );
+        assert_eq!(refused["error"]["details"]["id"], "message-2", "{refused}");
+        assert_eq!(heard(&server)?.len(), 2, "{refused}");
+        printed.push(refused);
+    }
+    assert_eq!(printed.first(), printed.last());
+    Ok(())
+}
+
+/// A message that opened several tasks prints each one's ending as `seen` has it, and no answer,
+/// since one answer printed for several would mislead; with one task, its answer.
+///
+/// Scenario: a scripted server that answers a wait on the task `message-1` as nothing, and one on
+/// the message as ended, seeing two tasks, each ended by an answer, as a send to two seats that
+/// another client made is seen; `munus wait message-1`.
+///
+/// Expected behavior:
+/// - the line prints the two tasks as the server saw them, and no `answer`;
+/// - the server heard two waits and no read of a message.
+#[test]
+fn a_message_that_opened_several_tasks_prints_each_ending_and_no_answer() -> Result<(), Failed> {
+    let mut other = answered_task();
+    other["task"]["to"] = json!("agent/cy");
+    other["task"]["answer"] = json!("message-3");
+    other["task"]["joined_messages"] = json!(["message-3"]);
+    let both = json!({ "waited": "ended", "seen": [answered_task(), other] });
+    let server = Scripted::start(vec![
+        says(&json!({ "waited": "nothing", "seen": [] })),
+        says(&both),
+    ]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+
+    let line = answered(&tree, &["wait", "message-1"])?;
+
+    assert_eq!(line["result"], both, "{line}");
+    assert_eq!(heard(&server)?.len(), 2, "{line}");
+    Ok(())
+}
+
 /// A wait until asked is sent with `until=asked` and prints that its task asks, with no second read.
 ///
 /// Scenario: the client's scripted server, which answers a wait on `task-1` that it asks, the task
