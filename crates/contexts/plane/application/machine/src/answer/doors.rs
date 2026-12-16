@@ -8,6 +8,7 @@
 //! and the doors whose hands ran out by a time from the rows a read by due time finds
 //! (`spell::door`).
 
+use kernel::saying::task;
 use kernel::shape::ask::{Answers, kind};
 use kernel::shape::hand::Hands;
 use kernel::shape::ledger::{Id, Signal, Time};
@@ -15,7 +16,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::{Anchor, Beside, By, Ledger};
 
 use crate::converse::{Asking, Halt};
-use crate::machine::Machine;
+use crate::machine::{Failed, Machine};
 use crate::spell::{self, door::Row};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -136,6 +137,30 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
         }
         Ok(())
+    }
+
+    /// Returns the tasks waiting under `seat`'s region to be handed, not set aside, as the kernel
+    /// answers a door's question of them (§8.4), from one read by overlap of regions: what a
+    /// runtime at the seat can take. A task is found within its seat's region only while it waits
+    /// there or is gated there, so the read costs by what is open at the seat and the holds that
+    /// cover it, never by what the seat was ever served.
+    ///
+    /// # Errors
+    ///
+    /// The store's, and a fault where a row it holds does not read back.
+    pub(crate) async fn waiting_under(&self, seat: &Seat) -> Result<Vec<Id>, Failed> {
+        let region = Region::Seat(seat.clone());
+        let read = (self
+            .store
+            .read(&self.setting.space, By::Region(region.clone())))
+        .await
+        .map_err(Failed::Store)?;
+        let facts = tasks_in(&read.rows, |case| case == "Waiting").map_err(|halt| match halt {
+            Halt::Failed(failed) => failed,
+            Halt::Moved => Failed::Fault("a read by region pinned no head".to_owned()),
+        })?;
+        let under = kernel::seats::door::under(facts.iter(), &region);
+        Ok(under.iter().map(|found| task::id(found).clone()).collect())
     }
 
     /// The row under `id`, where one is.

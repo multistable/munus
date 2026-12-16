@@ -2,24 +2,29 @@
 //! A task that three of an agent's sessions in a row died showing, through the wire: the next pull
 //! that names it sets it aside in its own step and shows the rest, its sender is told, a redrive
 //! starts its count again, and its deadline still ends it (§4.5, §4.6); two set aside in one pull
-//! go in the order of the head; and a step on the task that lands while the pull is made, in
+//! go in the order of the head; a seat whose only open task is set aside, which a wait on it waits
+//! out; and a step on the task that lands while the pull is made, in
 //! `aside/raced.rs`.
 
 mod raced;
 
 use std::ops::Range;
+use std::pin::pin;
+use std::task::Poll;
 
 use kernel::acts::{Assigned, Stated};
 use kernel::shape::act::Act;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::machine::Reaction;
-use munus_machine::{Admission, Awaited, Heard};
+use munus_machine::{Admission, Awaited, Heard, follow};
 use wire::Refusal;
 
 use super::super::moved::{acting, field, lands, position};
 use super::super::reads::viewed;
 use super::super::signals::{ANA, BO, RULE, kept, pulling, signalled};
 use super::showing_in;
+use crate::journey::wait::bells::Bells;
+use crate::journey::wait::{follows, poll};
 use crate::space::{World, agent, answered, lines, made, principal};
 
 /// Ana's send to `agent/bo` with the deadline 7200, which opens `task-1`: what bo's sessions die
@@ -358,4 +363,52 @@ fn two_tasks_at_their_line_are_set_aside_in_the_order_of_the_head() {
     let told = [("aside", "task-1"), ("aside", "task-2")];
     assert_eq!(head(&world, "ana"), holding(&told));
     assert_eq!(owner_s_head(&world), holding(&told));
+}
+
+/// A seat whose only open task is set aside waits its whole time: a task set aside waits under no
+/// region, since no runtime can take it until a person offers it again, so a wait on the seat is
+/// never answered `waiting` for it.
+///
+/// Scenario: through the wire, three of bo's sessions in a row die showing `task-1`, and his fourth
+/// pull of it sets it aside; the follower runs; at 0 bo waits on his own seat for 30 seconds; the
+/// clock moves to 30, then to 31, the follower polled after each.
+///
+/// Expected behavior:
+/// - `task-1` is set aside;
+/// - the wait is held at 0 and at 30;
+/// - at 31 it is answered `not_ended`, the seat seen with nothing waiting.
+#[test]
+fn a_seat_whose_only_open_task_is_set_aside_waits_its_whole_time() {
+    let world = poisoned("aside-seat-waits");
+    die(&world, 1..4, &["task-1"]);
+    let _fourth = kept(signalled(&world, "bo", &pulling("fourth", &["task-1"])));
+    let bells = Bells::new(world.clock());
+    let machine = world.nudged(bells.clone());
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let read: wire::Read =
+        serde_json::from_str(r#"{"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"}}"#).unwrap();
+    let bo = super::super::who("bo");
+    let mut wait = pin!(machine.waited(&bo, &read, Some(30)));
+
+    let begun = poll(wait.as_mut()).is_pending();
+    world.at(30);
+    follows(follower.as_mut());
+    let before = poll(wait.as_mut()).is_pending();
+    world.at(31);
+    follows(follower.as_mut());
+    let after = poll(wait.as_mut());
+
+    assert_eq!(position(&world, "task-1"), "set_aside");
+    assert_eq!((begun, before), (true, true));
+    let Poll::Ready(Ok(Awaited::Answered(waited))) = after else {
+        panic!("the wait came to {after:?}");
+    };
+    let waited = serde_json::to_value(waited).unwrap();
+    assert_eq!(waited["waited"], "not_ended", "{waited}");
+    assert_eq!(
+        waited["seen"][0]["seat"]["waiting"],
+        serde_json::json!([]),
+        "{waited}"
+    );
 }

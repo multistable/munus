@@ -133,19 +133,29 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(each)
     }
 
-    /// Returns the ids of the open tasks that the plane has at the seat whose head `head` reads,
-    /// waiting for a holder: each task served to the head, once, at its first place, whose
-    /// position its reader reads as `waiting` (§4.5, §4.6). A task its reader may not see is left
-    /// out, as a read of it answers nothing.
-    async fn waiting(&self, acting: &Principal, head: &Reading) -> Result<Vec<Text>, Failed> {
+    /// Returns the ids of the open tasks that the plane has at `seat`, whose head `head` reads,
+    /// waiting for a holder: each task served to the head, once, at its first place, that waits
+    /// under the seat's region to be handed, not set aside, and whose position its reader reads as
+    /// `waiting` (§4.5, §4.6, §8.4). A task its reader may not see is left out, as a read of it
+    /// answers nothing. Only the tasks found within the seat's region are read one by one, so the
+    /// list costs by what waits at the seat and not by what it was ever served; the head gives
+    /// their order.
+    async fn waiting(
+        &self,
+        acting: &Principal,
+        (head, seat): (&Reading, &Seat),
+    ) -> Result<Vec<Text>, Failed> {
         let served = match self.sight(acting, head).await {
             Ok((Shown::Head(served), _)) => served,
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
             Ok(_) => return Ok(Vec::new()),
             Err(failed) => return Err(failed),
         };
+        let under = self.waiting_under(seat).await?;
         let mut waiting: Vec<Text> = Vec::new();
-        for task in served.iter().filter(|served| served.word == Word::Task) {
+        for task in (served.iter())
+            .filter(|served| served.word == Word::Task && under.contains(&served.fact))
+        {
             let id = Text::new(&task.fact.0).map_err(|error| {
                 Failed::Fault(format!("a task's id `{}`: {error}", task.fact.0))
             })?;

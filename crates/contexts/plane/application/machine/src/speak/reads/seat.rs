@@ -10,7 +10,9 @@
 //! reads it again before it sleeps, so that no task lands unseen between its first read and its
 //! hold. The follower wakes it at every entry, since no fact an entry names is the seat that the
 //! step served, whose head the store keeps beside the step; so each entry, while the wait is held,
-//! costs a read of the seat, of its head, and of each task its head serves.
+//! costs a read of the seat, of its head, of the tasks within its region, and of each of those
+//! that waits there. A task set aside is not within it, and so never answers the wait: no runtime
+//! can take it until a person offers it again.
 
 use kernel::project::{self, Thing as Named};
 use kernel::shape::ledger::Time;
@@ -80,7 +82,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let Some(Seen::Seat(counted)) = seen(&shown, told.as_ref())? else {
             return Err(Failed::Fault("a read of a seat showed no seat".to_owned()));
         };
-        let waiting = (self.waiting(acting, &reading.of(Named::Head(seat.clone())))).await?;
+        let head = reading.of(Named::Head(seat.clone()));
+        let waiting = self.waiting(acting, (&head, seat)).await?;
         Ok(Some(counted.waiting(waiting)))
     }
 }
