@@ -79,7 +79,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         };
         for _ in 0..AGAIN {
-            let Some(found) = self.task_in_one_conversation(&acting, &read, newest).await? else {
+            let Some(found) = self
+                .task_in_one_conversation(&acting, &read, newest)
+                .await?
+            else {
                 return Ok(None);
             };
             if let Some(messages) = self.messages_in_pieces(&acting, &found).await? {

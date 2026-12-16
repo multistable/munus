@@ -23,8 +23,8 @@ use kernel::shape::envelope::Said;
 use kernel::shape::ledger::{Bookmark, Entry, Id, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Attributes, Capacity, Chain, Credential, Principal};
-use kernel::shape::seats::Seat;
 use kernel::shape::saying::Message;
+use kernel::shape::seats::Seat;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
 
@@ -33,9 +33,10 @@ use crate::machine::{Failed, Machine};
 
 /// The most messages, or tasks a pull shows, read in one conversation: a read of more is made in
 /// pieces of this many, each at one head, so that a head moved by a write anywhere in the space
-/// makes one piece again and not the whole. A task of 1,000 messages read whole on Postgres takes
-/// about 50 ms, so a piece about 5: read in one conversation, such a task read while the space was
-/// written to ten times a second or more ran out of its tries; in pieces, none did.
+/// makes one piece again and not the whole. Read in one conversation on the embedded store, a task
+/// of 1,000 messages read while the space was written to thirty times a second ran out of its tries
+/// nine times in ten; in pieces of this many, never, on Postgres or the embedded store, for about
+/// 15 ms more of a quiet read on Postgres, the pieces' own reads.
 pub(crate) const PIECE: usize = 100;
 
 /// Who a conversation found its readers to be, at its head: the principal each credential names,
@@ -155,7 +156,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Reads, as `acting` reading as `reader`, each task of `tasks` a pull shows, in their order:
-    /// in pieces of at most [`PIECE`] tasks, each piece at one head, the tasks side by side, then
+    /// in pieces of at most a hundred tasks, each piece at one head, the tasks side by side, then
     /// their messages, with what each says where the projection shows it at the grade of content
     /// (§4.6). A head that moves under a piece makes that piece again, and no other. It commits
     /// nothing.

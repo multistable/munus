@@ -19,6 +19,7 @@
 //! It counts the reads of its time, one for each try of a call. What it answers wrongly once a
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
+mod again;
 mod shared;
 mod twist;
 
@@ -26,7 +27,7 @@ pub use shared::Shared;
 pub use twist::{Fed, Twist};
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
@@ -70,10 +71,6 @@ enum Call {
 /// What runs at the point armed.
 type Writer = Box<dyn FnOnce() + Send>;
 
-/// What runs again and again: after how many rows read each time, the writer, and the rows read
-/// since it last ran.
-type Again = (usize, Arc<dyn Fn() + Send + Sync>, usize);
-
 /// The most pages of the due list one wrapper answers, far past what any test's loop reads.
 pub const PAGES: usize = 256;
 
@@ -84,7 +81,7 @@ pub struct Moving<S> {
     /// The point armed and its writer, and the reads made since.
     armed: Mutex<Option<(Point, Writer, usize)>>,
     /// The writer that comes in again, after how many rows, and the rows read since it came in.
-    again: Mutex<Option<Again>>,
+    again: Mutex<Option<again::Again>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
     /// Whether the due list reads from its start whatever item it is asked after.
@@ -194,18 +191,6 @@ impl<S> Moving<S> {
             Some((point, Box::new(writer), 0));
     }
 
-    /// Arms `writer` to come in before a read at a head each time the reads since it last came in
-    /// have given `rows` rows of facts or entries, or contents, from now on.
-    pub fn arm_every(&self, rows: usize, writer: impl Fn() + Send + Sync + 'static) {
-        *self.again.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((rows, Arc::new(writer), 0));
-    }
-
-    /// Stops the writer that comes in again.
-    pub fn disarm_every(&self) {
-        *self.again.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    }
-
     /// Runs the writer where the call is the one its point names, and the writer that comes in
     /// again where its count of reads is reached.
     fn reach(&self, call: Call) {
@@ -236,34 +221,6 @@ impl<S> Moving<S> {
         if due && let Some((_, writer, _)) = armed.take() {
             drop(armed);
             writer();
-        }
-    }
-}
-
-impl<S> Moving<S> {
-    /// Runs the writer that comes in again where the rows read since it last came in reach its
-    /// count, and counts them from none again. It writes through a store of its own.
-    fn write_again(&self) {
-        let mut again = self.again.lock().unwrap_or_else(PoisonError::into_inner);
-        let writer = match again.as_mut() {
-            Some((rows, writer, given)) if *given >= *rows => {
-                *given = 0;
-                Some(Arc::clone(writer))
-            }
-            Some(_) | None => None,
-        };
-        drop(again);
-        if let Some(writer) = writer {
-            writer();
-        }
-    }
-
-    /// Counts `rows` rows read towards the writer that comes in again.
-    fn given(&self, rows: usize) {
-        if let Some((_, _, given)) =
-            (self.again.lock().unwrap_or_else(PoisonError::into_inner)).as_mut()
-        {
-            *given += rows;
         }
     }
 }

@@ -10,9 +10,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kernel::acts::{Releasing, Stated};
-use kernel::seats::end::Release;
-use kernel::saying::send::Topic;
 use kernel::project::Reader;
+use kernel::saying::send::Topic;
+use kernel::seats::end::Release;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
 use munus_machine::{Admission, Speak, TaskWithMessages};
@@ -162,7 +162,12 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
         all.messages.last().and_then(|last| last.id.clone())
     );
     let talks: Vec<Option<String>> = (all.messages.iter())
-        .map(|message| message.context.as_ref().map(|talk| talk.as_str().to_owned()))
+        .map(|message| {
+            message
+                .context
+                .as_ref()
+                .map(|talk| talk.as_str().to_owned())
+        })
         .collect();
     let mut expected = vec![None; 6];
     expected[0] = Some("talk-1".to_owned());
@@ -282,7 +287,11 @@ fn twelve_messages_are_told_in_the_order_they_joined() {
         .collect();
     let expected: Vec<String> = (std::iter::once(1).chain(3..=13))
         .map(|act| {
-            let by = if act == 1 || act % 2 == 0 { "ana" } else { "bo" };
+            let by = if act == 1 || act % 2 == 0 {
+                "ana"
+            } else {
+                "bo"
+            };
             let by = if act == 13 { "bo" } else { by };
             format!("\"{by} says {act}\"")
         })
@@ -301,17 +310,20 @@ const ROWS_BETWEEN_WRITES: usize = 400;
 fn written_elsewhere(world: &World) {
     let another = world.another();
     let made = AtomicUsize::new(0);
-    world.machine.store().arm_every(ROWS_BETWEEN_WRITES, move || {
-        let n = made.fetch_add(1, Ordering::SeqCst);
-        let line = crate::space::made(
-            "ana",
-            Some(agent("ana")),
-            &format!("elsewhere-{n}"),
-            send(agent("bo"), &format!("elsewhere {n}")),
-        );
-        let landed = answered(another.admit(&principal("ana"), &line, b"\"elsewhere\""));
-        assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
-    });
+    world
+        .machine
+        .store()
+        .arm_every(ROWS_BETWEEN_WRITES, move || {
+            let n = made.fetch_add(1, Ordering::SeqCst);
+            let line = crate::space::made(
+                "ana",
+                Some(agent("ana")),
+                &format!("elsewhere-{n}"),
+                send(agent("bo"), &format!("elsewhere {n}")),
+            );
+            let landed = answered(another.admit(&principal("ana"), &line, b"\"elsewhere\""));
+            assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
+        });
 }
 
 /// A task of 250 messages read while the space is written to elsewhere is told whole, and as it is
@@ -411,9 +423,9 @@ fn a_pull_s_150_tasks_are_read_whole_while_the_space_is_written_to() {
     world.machine.store().disarm_every();
     let after = answered(world.machine.read_shown(&principal("bo"), &reader, &ids));
 
-    let read = during.as_ref().map(|shown| {
-        (shown.len(), shown.iter().all(|one| one.told.is_some()))
-    });
+    let read = during
+        .as_ref()
+        .map(|shown| (shown.len(), shown.iter().all(|one| one.told.is_some())));
     assert_eq!(read, Ok((150, true)));
     assert_eq!(during, after);
 }
