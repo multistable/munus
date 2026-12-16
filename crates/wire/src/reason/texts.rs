@@ -193,7 +193,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
 const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
 
 /// The usual causes of `closed`, kept apart so that [`causes`] stays one screen.
-const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
+const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
 
 /// Returns the usual causes of `reason`, for its reference page.
 #[expect(
@@ -245,7 +245,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's."
         }
         Reason::NotCustodian => {
-            "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; or its id was mistyped, and names another's."
+            "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; a `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or is to another seat than the other of the two; or its id was mistyped, and names another's."
         }
         Reason::NotOwed => {
             "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's."

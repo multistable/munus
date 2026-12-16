@@ -198,7 +198,7 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
 /// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
-/// kind its act opens, and the decision on the wake it asked for or owed, where it decided one.
+/// kind its act opens, or the message that joined a task, and the decision on the wake it asked for or owed, where it decided one.
 fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
     let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let Some(answered) = answered else {
@@ -209,9 +209,10 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
             "the kernel answered a receipt for an act that opens and holds nothing".to_owned(),
         ));
     };
-    let ids = match &answered.refers {
-        Referred::One(id) => std::slice::from_ref(id),
-        Referred::Several(ids) => ids.as_slice(),
+    let (kind, ids) = match &answered.refers {
+        Referred::One(id) => (kind, std::slice::from_ref(id)),
+        Referred::Message(id) => (FactKind::Message, std::slice::from_ref(id)),
+        Referred::Several(ids) => (kind, ids.as_slice()),
     };
     for id in ids {
         let fact = Text::new(&id.0)

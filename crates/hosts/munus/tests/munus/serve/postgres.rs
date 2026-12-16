@@ -7,6 +7,7 @@
 //! it, end to end (`journey`); and two starts at once with one charter (`charter`). Each test
 //! makes a schema of its own, which the store never makes.
 
+mod asked;
 mod charter;
 mod gate;
 mod journey;

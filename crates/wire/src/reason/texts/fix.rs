@@ -81,7 +81,10 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::Busy => {
             "Wait again after a pause; the answer's `Retry-After` gives one in seconds."
         }
-        Reason::NotCustodian | Reason::NotOwed => "Give the act up.",
+        Reason::NotCustodian => {
+            "Give the act up. Where it is a `send` that may only join a task, send it again only as one of that task's two seats, to the other."
+        }
+        Reason::NotOwed => "Give the act up.",
         Reason::NoSuchTurn => {
             "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
@@ -118,7 +121,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives."
         }
         Reason::Closed => {
-            "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered."
+            "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered. A `send` about it without `joins` opens a new task."
         }
         Reason::NotEligible => charter::NOT_ELIGIBLE_FIX,
         Reason::Undeclared => charter::UNDECLARED_FIX,

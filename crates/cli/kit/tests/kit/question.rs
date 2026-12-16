@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The journey `a-question-shown-and-answered` through the driver in memory: it holds where the
-//! driver does what the kit expects, and comes to what each flaw makes of it.
+//! The journeys `a-question-shown-and-answered` and `a-question-back-and-its-reply` through the
+//! driver in memory: each holds where the driver does what the kit expects, and comes to what each
+//! flaw makes of it.
 
 use munus_kit::journey::{Journey, Under};
 use munus_kit::{Fault, Invariant};
@@ -212,4 +213,52 @@ fn an_answer_that_never_meets_its_fault_leaves_the_faulted_runs_not_built_at_the
             ("not built", "answer under the fault")
         ]
     );
+}
+
+/// A question asked back holds three invariants under nothing and each fault, and holds through a
+/// driver that does what the kit expects.
+///
+/// Scenario: the journey `a-question-back-and-its-reply` as the kit lists it; and run through the
+/// driver in memory with no flaw, under nothing, and under each fault armed for the question.
+///
+/// Expected behavior:
+/// - it holds `endings-reach-the-sender`, `nothing-lost` and `one-act-per-id`, under nothing, the
+///   answer lost and the write failed;
+/// - each run holds.
+#[test]
+fn a_question_asked_back_holds_through_a_driver_that_does_what_the_kit_expects() {
+    let back = journey("a-question-back-and-its-reply");
+
+    assert_eq!(
+        back.holds,
+        [
+            Invariant::EndingsReachTheSender,
+            Invariant::NothingLost,
+            Invariant::OneActPerId,
+        ]
+    );
+    assert_eq!(back.under, question().under);
+    assert_eq!(ran(back, Flaw::None), [("held", ""); 3]);
+}
+
+/// A question taken twice for one id breaks the journey where its answer was lost, and one that
+/// makes no task wait breaks it at once.
+///
+/// Scenario: the journey run through the driver in memory, which takes a retry under an id for a new
+/// act; and through one that keeps the recipient's question as any remark.
+///
+/// Expected behavior:
+/// - the first holds with no fault and with the write failed, and breaks at the sender's read after
+///   the question where the question's answer was lost, which then reads it twice;
+/// - the second breaks at that read under each condition.
+#[test]
+fn a_question_kept_twice_or_that_waits_for_no_reply_breaks_the_journey() {
+    let back = journey("a-question-back-and-its-reply");
+    let read = ("broke", "read after the question");
+
+    assert_eq!(
+        ran(back, Flaw::RetriesAsNew),
+        [("held", ""), read, ("held", "")]
+    );
+    assert_eq!(ran(back, Flaw::TakesNoQuestion), [read; 3]);
 }

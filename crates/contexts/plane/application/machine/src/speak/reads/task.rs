@@ -104,6 +104,10 @@ pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Faile
     seen.to = Some(text(&spelled(task::to(task)))?);
     seen.opened_at = Some(Natural::from(envelope.lifetime.started.0));
     seen.deadline = task::deadline(envelope).map(|at| Natural::from(at.0));
+    // A task that ended with its question open keeps it, and waits for no reply.
+    seen.reply_by = (task::history(task).pause.reply)
+        .filter(|_| task::open(task))
+        .map(|open| Natural::from(open.by.0));
     let taken_on = match task {
         Task::Waiting(waiting) => waiting.taken_on,
         Task::Taken(taken) => taken.taken_on,

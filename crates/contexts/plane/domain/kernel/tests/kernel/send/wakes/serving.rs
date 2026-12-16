@@ -8,7 +8,7 @@
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking, Witnessed};
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::take::Take;
@@ -355,7 +355,7 @@ fn a_prefix_card_saying_arrivals_wake_stops_a_quiet_join_and_selection_at_a_key_
     registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
     let first = decided(&mut world, quiet(&runner("pool/k0"), "opens a task"));
     let joined = Send {
-        about: Some(one()),
+        about: Some(Topic::Fact(one())),
         ..quiet(&runner("pool/k0"), "about it")
     };
     let selection = Send {

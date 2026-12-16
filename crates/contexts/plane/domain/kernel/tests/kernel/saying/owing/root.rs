@@ -5,7 +5,7 @@
 use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::Report;
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Effect, Id, Time};
@@ -34,6 +34,7 @@ fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stat
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies,
         set: None,
@@ -96,7 +97,7 @@ fn a_cancel_of_the_root_ends_every_open_copy_in_one_entry() {
     world.must("cy", Some(cy.clone()), sending(&bo, "y", 1, None));
     let mut joined = sending(&bo, "z", 1, None);
     if let Stated::Send(send) = &mut joined {
-        send.about = Some(id("task-3"));
+        send.about = Some(Topic::Fact(id("task-3")));
     }
     world.must("cy", Some(cy.clone()), joined);
     let unowed = by(&mut world, "cy", root("message-3"));

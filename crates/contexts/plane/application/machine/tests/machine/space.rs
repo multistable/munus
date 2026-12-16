@@ -458,6 +458,7 @@ pub fn send(to: Seat, content: &str) -> Stated {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: None,

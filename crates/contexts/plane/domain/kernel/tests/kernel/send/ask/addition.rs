@@ -246,6 +246,7 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
         turn: None,
         parent: None,
         about: None,
+        context: None,
         reply_by: None,
         copies: 1,
         set: Some(Closing {

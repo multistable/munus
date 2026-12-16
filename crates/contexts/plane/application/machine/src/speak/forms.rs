@@ -12,7 +12,7 @@
 //! |---|---|---|
 //! | `rule` | the role it declares | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one |
 //! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
-//! | `send`, which carries its content | the seat it is to | `deadline` and `turn`, each where it states one |
+//! | `send`, which carries its content | the seat it is to | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one |
 //! | `answer` | none | `task` |
 //! | `attend` | the turn it ends | none |
 //! | `cancel` | none | `task` |
@@ -32,7 +32,7 @@ use kernel::acts::rule::Rule;
 use kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use kernel::saying::on::{Refuse, Report};
 use kernel::saying::parent::Said as Turned;
-use kernel::saying::send::{Addressed, Send};
+use kernel::saying::send::{Addressed, Send, Topic};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
@@ -65,7 +65,7 @@ const READ: [Reading; 9] = [
     ),
     (
         ActName::Send,
-        "the seat it is to, then `deadline` and `turn`, each where it states one, and carries its content",
+        "the seat it is to, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
         send,
     ),
     (ActName::Answer, "the pair `task` alone", answer),
@@ -353,12 +353,63 @@ fn take(said: &Said<'_>) -> Result<Stated, Failed> {
     }
 }
 
-/// Reads a `send` to one seat: the digest of its content, which it carries, the deadline and the
-/// turn it states.
-fn send(said: &Said<'_>) -> Result<Stated, Failed> {
-    let [to] = said.shaped(1..=1, &["deadline", "turn"])? else {
+/// Reads what a `send` is about (§4.3): a task or a message, by the pair of its kind and its id; and
+/// with `joins`, a task it may only join, which only `true` says, so that one meaning has one form.
+fn topic(said: &Said<'_>) -> Result<Option<Topic>, Failed> {
+    let joins = match said.value("joins") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(said.unread()),
+    };
+    let named = match said.value("about") {
+        None if joins => return Err(said.unread()),
+        None => return Ok(None),
+        Some(named) => named.as_array().map(Vec::as_slice),
+    };
+    let Some([Value::String(kind), Value::String(id)]) = named else {
         return Err(said.unread());
     };
+    let id = Id(id.clone());
+    match (kind.as_str(), joins) {
+        ("task", true) => Ok(Some(Topic::Joins(id))),
+        ("task", false) => Ok(Some(Topic::Task(id))),
+        ("message", false) => Ok(Some(Topic::Message(id))),
+        _ => Err(said.unread()),
+    }
+}
+
+/// Reads the name a `send` gives its conversation, of [`Act::CONTEXT`] characters at most.
+fn context(said: &Said<'_>) -> Result<Option<Name>, Failed> {
+    match said.text("context")? {
+        None => Ok(None),
+        Some(name) if (1..=Act::CONTEXT).contains(&name.chars().count()) => {
+            Ok(Some(Name(name.to_owned())))
+        }
+        Some(_) => Err(said.unread()),
+    }
+}
+
+/// Reads a `send` to one seat: the digest of its content, which it carries, what it is about, the
+/// name it gives its conversation, the deadline, the time to reply by and the turn it states. What
+/// one part leaves no meaning to is no form it reads, so that nothing a sender states is dropped
+/// unsaid: a name for the conversation beside a fact, whose thread it is in; a deadline on a send
+/// that only joins, which opens nothing to end; a time to reply by on one that joins no task.
+fn send(said: &Said<'_>) -> Result<Stated, Failed> {
+    let pairs = ["about", "context", "deadline", "joins", "reply_by", "turn"];
+    let [to] = said.shaped(1..=1, &pairs)? else {
+        return Err(said.unread());
+    };
+    let (about, conversation) = (topic(said)?, context(said)?);
+    let (deadline, reply_by) = (said.time("deadline")?, said.time("reply_by")?);
+    let meant = match &about {
+        None => reply_by.is_none(),
+        Some(Topic::Joins(_)) => conversation.is_none() && deadline.is_none(),
+        Some(Topic::Task(_)) => conversation.is_none(),
+        Some(Topic::Fact(_) | Topic::Message(_)) => conversation.is_none() && reply_by.is_none(),
+    };
+    if !meant {
+        return Err(said.unread());
+    }
     let Some(content) = said.content else {
         return Err(said.unread());
     };
@@ -370,13 +421,14 @@ fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     Ok(Stated::Send(Send {
         to: Addressed::Seat(seat_of(said, to)?),
         content: Digest(digest.as_str().to_owned()),
-        deadline: said.time("deadline")?,
+        deadline,
         expires: None,
         budget: Vec::new(),
         turn,
         parent: None,
-        about: None,
-        reply_by: None,
+        about,
+        context: conversation,
+        reply_by,
         copies: 1,
         set: None,
         wake: said.wake,

@@ -2,9 +2,11 @@
 //! An agent's sessions through the wire: what its turns show and what their `attend` ends, where a
 //! session dies and another takes over, where a cursor passes a task nobody was shown, where an
 //! answer is lost for good, where a turn runs out, and where the ledger moves while a pull reads;
-//! and a task that three sessions in a row died showing, in `lived/aside.rs`.
+//! and a task that three sessions in a row died showing, in `lived/aside.rs`; and what is said on a task after it was sent, a
+//! question and its reply among it, in `lived/asked.rs`.
 
 mod aside;
+mod asked;
 
 use std::collections::BTreeMap;
 

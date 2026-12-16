@@ -78,6 +78,10 @@ pub struct TaskSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub deadline: Option<Natural>,
+    /// By when its open question is to be replied to, in seconds of the ledger's time, while one stops its clock: its custodian asked it of the seat that sent the task, and the clock runs again at that time, or once that seat says something about the task (§4.3, §5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Natural")]
+    pub reply_by: Option<Natural>,
     /// When its seat took it on, in seconds of the ledger's time, where it has and the task is open (§4.2, §4.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
@@ -123,6 +127,9 @@ struct TaskSeenFields {
     /// When it expires.
     #[serde(default, deserialize_with = "expect::present")]
     deadline: Option<Natural>,
+    /// By when its open question is to be replied to, where one is open.
+    #[serde(default, deserialize_with = "expect::present")]
+    reply_by: Option<Natural>,
     /// When its seat took it on, where it has.
     #[serde(default, deserialize_with = "expect::present")]
     taken_on_at: Option<Natural>,
@@ -159,6 +166,7 @@ impl TaskSeen {
             opened_at: None,
             ended_at: None,
             deadline: None,
+            reply_by: None,
             taken_on_at: None,
         }
     }

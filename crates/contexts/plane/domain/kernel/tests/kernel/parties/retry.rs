@@ -2,7 +2,10 @@
 //! A retry under an act's id (§8.1, step 2; §9, clause 3): the act's key, its author's principal
 //! and seat with its id, as one function gives it for the lookup and for every entry the act
 //! records; a retry under the same digest answered with the act as recorded, appending nothing; and
-//! another act under the id refused `id_conflict`, or stopped where its answer is not built.
+//! another act under the id refused `id_conflict`, or stopped where its answer is not built; and,
+//! in `joined`, a message that joined a task, whose entry names the task alone.
+
+mod joined;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Made, Stated, Taking, recorded_under};
@@ -419,8 +422,7 @@ fn a_retry_asks_its_entry_then_the_entries_under_its_id_and_nothing_of_its_check
 /// and never passes.
 ///
 /// Scenario: a table of acts recorded under `ana`'s key at `agent/ana` and `s1`, each with the send
-/// made again under `s1`: a gated act, which may have passed since; a message that joined a task,
-/// whose entry names the task alone; and an answer, under whose id a send of other words is made,
+/// made again under `s1`: a gated act, which may have passed since; and an answer, under whose id a send of other words is made,
 /// the answer referring to no fact for the refusal to name (§8.1, step 2). What varies is the
 /// entry, and for the last the digest.
 ///
@@ -433,11 +435,6 @@ fn a_retry_whose_answer_its_entries_do_not_say_stops_as_not_built() {
             entry(Act::Send, Outcome::Gated, &["gated-1"]),
             "x",
             "a retry of a gated act, which may have passed since (§8.1, step 2)",
-        ),
-        (
-            entry(Act::Send, Outcome::Admitted, &["task-1"]),
-            "x",
-            "a retry of a message that joined a task, whose entry names the task and not the message it answered with",
         ),
         (
             entry(Act::Answer, Outcome::Admitted, &["task-1"]),

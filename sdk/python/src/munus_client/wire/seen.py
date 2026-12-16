@@ -32,6 +32,7 @@ TaskSeen = TypedDict(
         "opened_at": NotRequired[str],
         "ended_at": NotRequired[str],
         "deadline": NotRequired[str],
+        "reply_by": NotRequired[str],
         "taken_on_at": NotRequired[str],
     },
 )
@@ -71,6 +72,7 @@ MessageSeen = TypedDict(
         "author": str,
         "kind": NotRequired[str],
         "text": NotRequired[Any],
+        "context": NotRequired[str],
         "id": NotRequired[str],
         "act": NotRequired[str],
         "principal": NotRequired[str],

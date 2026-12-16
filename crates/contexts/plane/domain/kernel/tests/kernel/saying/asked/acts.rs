@@ -7,10 +7,10 @@ use munus_kernel::acts::{Answering, Assigned, Canceling, Releasing, Stated, Taki
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ledger::{Amount, Meter, Time};
+use munus_kernel::shape::ledger::{Amount, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::turn::Item;
 
@@ -91,12 +91,21 @@ fn questioned(before: Before) -> World {
     world
 }
 
+/// A message to `to`'s agent's seat about `task-1`, as `topic` names it: a task, or one it only
+/// joins, as the wire states either.
+fn naming(to: &str, topic: fn(Id) -> Topic) -> Stated {
+    Stated::Send(Send {
+        about: Some(topic(one())),
+        ..about(&seat("agent", to), "task-1")
+    })
+}
+
 /// One act on `task-1`: its name, what comes before it, who makes it, and what it states.
 type Case = (&'static str, Before, &'static str, Stated);
 
 /// Every act on a task that is admitted on one whose question went unanswered, each as the test
 /// below tells it.
-fn cases() -> [Case; 15] {
+fn cases() -> [Case; 18] {
     let report = |completion| {
         Stated::Report(Report {
             task: one(),
@@ -137,6 +146,18 @@ fn cases() -> [Case; 15] {
             Stated::Send(about(&seat("agent", "cy"), "task-1")),
         ),
         (
+            "bo to ana, joining only",
+            asked,
+            "bo",
+            naming("ana", Topic::Joins),
+        ),
+        (
+            "bo to cy, about a task",
+            asked,
+            "bo",
+            naming("cy", Topic::Task),
+        ),
+        (
             "a take of an offer",
             offered,
             "bo",
@@ -153,6 +174,12 @@ fn cases() -> [Case; 15] {
         ("an amend that offers", asked, "ana", amending(90)),
         ("ana to bo", asked, "ana", said("bo", None)),
         (
+            "ana to bo, joining only",
+            asked,
+            "ana",
+            naming("bo", Topic::Joins),
+        ),
+        (
             "a redrive",
             set_aside,
             "owner",
@@ -166,11 +193,12 @@ fn cases() -> [Case; 15] {
 ///
 /// Scenario: ana sent bo `task-1` with a deadline of 100 and a budget; bo took it, and at 10 asked,
 /// to be replied to by 50. At 60, before any pass, one act names the task. Bo's: a report on work, a
-/// completion report, an answer, a refuse, a release, a cost of 3, a message to ana, one to cy, who
-/// is neither party, a take of the earlier deadline ana had offered, and a take of the task he had
-/// given back. Ana's: a cancel, an amend to 400, which holds at once, one to 90, which is an offer,
-/// and a message to bo. The owner's redrive of the task, set aside after bo's releases. What varies
-/// is the act. The courier passes at 60 (§5; §8.1, step 4; §8.2, step 3).
+/// completion report, an answer, a refuse, a release, a cost of 3, a message to ana, the same
+/// held to joining the task, one to cy, who is neither party, the same naming a task by its kind,
+/// a take of the earlier deadline ana had offered, and a take of the task he had given back. Ana's:
+/// a cancel, an amend to 400, which holds at once, one to 90, which is an offer, a message to bo,
+/// and the same held to joining. The owner's redrive of the task, set aside after bo's releases.
+/// What varies is the act. The courier passes at 60 (§4.3; §5; §8.1, step 4; §8.2, step 3).
 ///
 /// Expected behavior:
 /// - each is admitted, the first thing its step records the plane's `unanswered` on `task-1`, due at

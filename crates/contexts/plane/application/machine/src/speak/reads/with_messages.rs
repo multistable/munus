@@ -113,8 +113,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut messages = Vec::with_capacity(reads.len());
         for said in self.read_each(&reads, &mut asking).await? {
             match said {
-                Ok((Shown::Message(message), content)) => {
-                    messages.extend(message_seen(&message, content.as_deref())?);
+                Ok((Shown::Message(message), told)) => {
+                    messages.extend(message_seen(&message, told.as_ref())?);
                 }
                 Ok(_) => {}
                 Err(stop) if project::unseen(&stop) => {}

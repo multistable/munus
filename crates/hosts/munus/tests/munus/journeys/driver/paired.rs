@@ -15,6 +15,7 @@
 
 mod each;
 pub(super) mod heard;
+pub mod said;
 
 pub use each::each_beside;
 
@@ -24,14 +25,16 @@ use std::fmt::Debug;
 use std::rc::Rc;
 
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
-use kernel::saying::send::{Addressed, Send};
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Time};
+use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kit::journey::{Journey, Under};
 use kit::scoreboard::{self, Tier};
-use kit::{Address, Agent, Answer, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task};
+use kit::{
+    Address, Agent, Answer, Driver, Ending, Fault, Refusal, Remark, Remarks, Said, Sent, Shown,
+    Task,
+};
 use machine::Acted;
 use serde_json::{Value, json};
 use store::{Feed, Followers};
@@ -269,20 +272,7 @@ impl Driver for Paired {
         let line = json!({"id": said.id, "act": "send", "as": {"seat": at(&from.0)},
             "declared": [at(&said.to.0), ["deadline", deadline.to_string()]],
             "content": said.text});
-        let send = Stated::Send(Send {
-            to: Addressed::Seat(seat(&said.to.0)),
-            content: Digest(String::new()),
-            deadline: Some(Time(deadline)),
-            expires: None,
-            budget: Vec::new(),
-            turn: None,
-            parent: None,
-            about: None,
-            reply_by: None,
-            copies: 1,
-            set: None,
-            wake: false,
-        });
+        let send = crate::journeys::driver::said::sending(said, now);
         match self.both(&from.0, Some(seat(&from.0)), send, &line) {
             Answer::Done(Acted::Receipt(receipt)) => match receipt.opened.as_slice() {
                 [one] => {
@@ -303,6 +293,14 @@ impl Driver for Paired {
             Answer::Failed(what) => Answer::Failed(what),
             Answer::NotBuilt(what) => Answer::NotBuilt(what),
         }
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, to: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_both(from, task, to, remark)
+    }
+
+    fn remarks(&mut self, agent: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_both(agent, task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {

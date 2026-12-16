@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import NotBuilt, NotEligible, TurnEnded
+from munus_client.reasons import Closed, NotBuilt, NotEligible, TurnEnded
 
 import pytest
 
@@ -67,6 +67,100 @@ def test_a_take_then_an_answer_completes_the_task(server):
     seen = ana.read_task(from_, task)["task"]
 
     assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
+
+
+def test_a_question_waits_for_its_reply_and_each_is_one_message_under_a_retry(server):
+    """A task's holder asks its sender a question on the task, reads the reply and answers: one task
+    from start to end, however often the question is sent.
+
+    Scenario: ana sends bo a task and bo takes it. bo asks ana about it, to be replied to within the
+    hour, twice under one id; ana replies on the task; bo pulls it, reads what the pull names last,
+    and answers the task.
+
+    Expected behavior:
+    - the question is one message, named by both receipts; the task reads `input_required` and says by
+      when the reply is due;
+    - after the reply the task reads `working`, with no reply due;
+    - the pull names the question and the reply, and the reply reads as ana said it;
+    - the answer completes the task.
+    """
+    ana, from_, bo, to, task = sent(server)
+    bo.take(to, task)
+    due = int(ana.read_task(from_, task)["task"]["opened_at"]) + 3600
+
+    question = [bo.send(to, from_, "in which base?", about=task, reply_by=due, id="q1") for _ in range(2)]
+    asked = ana.read_task(from_, task)["task"]
+    reply = ana.send(from_, to, "ten", about=task, joins=True)
+    replied = ana.read_task(from_, task)["task"]
+    shown = bo.pull(to, "work", [task])["shown"][0]
+    said = bo.read_message(to, shown["joined_messages"][-1])["message"]
+    bo.answer(to, task, "11")
+
+    assert question[0] == question[1]
+    named = [receipt["opened"][0] for receipt in (question[0], reply)]
+    assert [fact["kind"] for fact in named] == ["message", "message"]
+    assert (asked["position"], asked["reply_by"]) == ("input_required", str(due))
+    assert (replied["position"], replied.get("reply_by")) == ("working", None)
+    assert shown["joined_messages"] == [fact["fact"] for fact in named]
+    assert (said["text"], said["author"], said["about"]) == ("ten", from_, task)
+    assert ana.read_task(from_, task)["task"]["detail"] == "answer"
+
+
+def test_a_send_that_may_only_join_is_refused_once_its_task_has_ended(server):
+    """A send that may only join a task opens none, and one in a conversation's thread opens a new
+    one there.
+
+    Scenario: ana sends bo a task, naming the conversation, and cancels it; then says about it,
+    held to joining it; and then sends in the thread of the first message.
+
+    Expected behavior:
+    - the first message reads the conversation's name;
+    - the send about the ended task is refused `closed`;
+    - the one in the thread opens a new task, whose message is in the first message's thread.
+    """
+    ana, from_ = registered(server, "ana")
+    bo, to = registered(server, "bo")
+    receipt = ana.send(from_, to, "two seats", context="trip to Lisbon")
+    task = receipt["opened"][0]["fact"]
+    first = ana.read_task(from_, task)["task"]["message"]
+    ana.act({"id": "c1", "act": "cancel", "as": {"seat": from_}, "declared": [["task", task]]})
+
+    with pytest.raises(Closed):
+        ana.send(from_, to, "by the window", about=task, joins=True)
+    again = ana.send(from_, to, "three seats", thread=first)["opened"][0]
+
+    assert bo.read_message(to, first)["message"]["context"] == "trip to Lisbon"
+    assert again["kind"] == "task"
+    message = ana.read_task(from_, again["fact"])["task"]["message"]
+    assert ana.read_message(from_, message)["message"]["thread"] == first
+
+
+def test_a_send_that_says_two_things_at_odds_is_refused_before_it_is_sent(server):
+    """What no one send says is a `ValueError` before anything is sent, and never the plane's refusal.
+
+    Scenario: ana sends bo a message with each pair of arguments that are at odds, or one that rests
+    on `about` with none.
+
+    Expected behavior:
+    - each raises `ValueError`, and bo's seat is served nothing.
+    """
+    ana, from_ = registered(server, "ana")
+    _, to = registered(server, "bo")
+    at_odds = [
+        {"about": "task-1", "thread": "message-1"},
+        {"about": "task-1", "context": "trip"},
+        {"thread": "message-1", "context": "trip"},
+        {"joins": True},
+        {"reply_by": 7200},
+        {"thread": "message-1", "reply_by": 7200},
+        {"about": "task-1", "joins": True, "deadline": 7200},
+    ]
+
+    for stated in at_odds:
+        with pytest.raises(ValueError):
+            ana.send(from_, to, "status?", **stated)
+
+    assert server.unattended(to) == "0"
 
 
 def test_an_answer_is_read_by_its_two_seats_and_by_no_other(server):

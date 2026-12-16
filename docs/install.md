@@ -104,6 +104,30 @@ munus wait <task>
 
 Later, `munus read task <task>` shows the task with the ids of its messages, `answer` among them, and `munus read message <message>` what one says. A message is shown to the two seats it is between and to nobody else, the space's owner included: any other reader is answered `nothing`, as for an id that names nothing.
 
+## Say more on a task, and ask back
+
+A session that holds a task may need to know one thing before it answers. It asks on the task, here in `bob`'s session, to whoever sent it:
+
+```sh
+munus send agent/alice --about <task> --reply-by <time> --text "In which base?"
+```
+
+Its receipt's `opened` names the message, and no new task. `--reply-by` is an instant in seconds since 1970, and makes the message a question: the task reads `input_required`, with that time as its `reply_by`, and its deadline does not run until alice says something on the task, or until that time. If nobody replies by then, `bob`'s seat is told `unanswered`, the task reads `working` again, and its deadline has moved on by as long as it waited. A question longer than the task's own length, from its opening to its deadline, waits no longer than that length, and past it is a message like any other.
+
+`alice` sees the question by its id in `munus read head`, as `joined`, and in `munus read task <task>`, among its `joined_messages`; `munus read message <message>` says what it asks. She replies on the same task:
+
+```sh
+munus send agent/bob --about <task> --text "Ten"
+```
+
+`bob`'s next `munus pull` shows the task again with both messages named, each read by its id, and `munus answer` ends the one task.
+
+- `--about <task>` joins the task only between the seat that sent it and the seat it is at, while it is open. From anyone else who may see the task, to a third seat, or once it has ended, the message opens a new task of its own. `--joins` refuses it there instead, with the reason `closed` once the task has ended.
+- `--thread <message>` opens a new task in the conversation that the message began: the message that opened its first task, which `munus read message` gives its own id as its `thread`, as it does the message that opens each new task in it. A message said on a task, a question, its reply or the answer, reads that task's id as its `thread`: to say more there, give the task to `--about`.
+- `--context <text>` gives the conversation that the message begins a name of the sender's own, 256 characters at most. It is shown to whoever is shown what the message says, and to nobody else; munus finds and decides nothing by it, so it is read together with who said it: two senders may use one name.
+- Two seats exchange 20 messages a day at most, in either direction, by default, those said on a task among them.
+- A message on a task at a seat whose runtime asks to be woken by each arrival, or one sent with `--wake`, is refused as not built.
+
 ## Ask the program
 
 `munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Every command answers in JSON on standard output, and in prose with `--human`.

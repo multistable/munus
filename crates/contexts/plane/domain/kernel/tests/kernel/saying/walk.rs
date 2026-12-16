@@ -6,7 +6,7 @@ use munus_kernel::acts::{Answering, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter, Time};
 use munus_kernel::shape::parties::Party;
@@ -27,7 +27,8 @@ fn about(to: Seat, content: u64, task: Id, reply_by: Option<Time>) -> Stated {
         budget: Vec::new(),
         turn: None,
         parent: None,
-        about: Some(task),
+        about: Some(Topic::Fact(task)),
+        context: None,
         reply_by,
         copies: 1,
         set: None,
@@ -99,6 +100,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             turn: None,
             parent: None,
             about: None,
+            context: None,
             reply_by: None,
             copies: 1,
             set: None,

@@ -11,7 +11,8 @@ mod showing;
 
 use munus_kit::journey::{Came, JOURNEYS, Journey};
 use munus_kit::{
-    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Said, Sent, Shown, Task,
+    Address, Agent, Answer, Completion, Driver, Ending, Fault, Refusal, Remark, Remarks, Said,
+    Sent, Shown, Task,
 };
 
 pub use flaw::Flaw;
@@ -59,6 +60,10 @@ struct Kept {
     said: Option<String>,
     releases: usize,
     ending: Option<Ending>,
+    /// What was said on it since it was sent: by whom, under what id, and the text.
+    remarks: Vec<(Agent, String, String)>,
+    /// Whether its recipient's question waits for a reply.
+    asks: bool,
 }
 
 /// A send the driver answered: by whom, under what id, to whom, and the task it named.
@@ -129,6 +134,8 @@ impl Ideal {
             answers: Vec::new(),
             said: None,
             releases: 0,
+            remarks: Vec::new(),
+            asks: false,
             ending: None,
         };
         match self.tasks.iter_mut().find(|held| held.task == task) {
@@ -286,6 +293,14 @@ impl Driver for Ideal {
             });
         }
         answer
+    }
+
+    fn say(&mut self, from: &Agent, task: &Task, _: &Agent, remark: &Remark) -> Answer<()> {
+        self.say_on(from, task, remark)
+    }
+
+    fn remarks(&mut self, _: &Agent, task: &Task) -> Answer<Remarks> {
+        self.remarks_on(task)
     }
 
     fn take(&mut self, agent: &Agent, task: &Task) -> Answer<()> {

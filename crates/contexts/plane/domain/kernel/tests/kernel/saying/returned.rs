@@ -70,6 +70,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 turn: None,
                 parent: None,
                 about: None,
+                context: None,
                 reply_by: None,
                 copies: 1,
                 set: None,

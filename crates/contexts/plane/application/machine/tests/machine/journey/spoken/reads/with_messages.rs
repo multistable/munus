@@ -6,6 +6,7 @@
 //! that fetched each task, which the port reads by one task at a time.
 
 use kernel::acts::Stated;
+use kernel::saying::send::Topic;
 use kernel::project::Reader;
 use kernel::shape::ledger::Id;
 use kernel::shape::parties::Credential;
@@ -51,7 +52,7 @@ fn world(place: &str, tasks: &[usize]) -> World {
             let Stated::Send(mut about) = send(agent(to), "joins") else {
                 panic!("a send");
             };
-            about.about = Some(Id(task.clone()));
+            about.about = Some(Topic::Task(Id(task.clone())));
             said(by, Stated::Send(about));
         }
         said("bo", answer(&task));
@@ -224,7 +225,7 @@ fn a_pull_shows_five_tasks_for_the_reads_of_one_and_their_turns() {
         let (reads, times) = (store.reads(), store.times());
         let ids: Vec<Id> = tasks.iter().map(|task| Id((*task).to_owned())).collect();
         let shown = answered(world.machine.read_shown(&principal("bo"), &reader, &ids)).unwrap();
-        let said = shown.iter().all(|one| one.content.is_some());
+        let said = shown.iter().all(|one| one.told.is_some());
         (
             shown.len(),
             said,

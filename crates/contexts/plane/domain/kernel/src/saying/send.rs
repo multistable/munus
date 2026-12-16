@@ -24,7 +24,8 @@ use crate::shape::turn::{Item, Served};
 /// A `send` (§4.2, §4.7, §7, §10): its address or its selection, the digest of its content, which
 /// the plane compares and never reads, the deadline its author stated, the budget it gives each of
 /// its tasks on each meter (§1.5), what it said of its turn and the parent it named, the time its
-/// author stated as its expiry, should it wait at a gate (§5), the fact it is about, a time to
+/// author stated as its expiry, should it wait at a gate (§5), what it is about, the name its author
+/// gives its conversation, a time to
 /// reply by (§4.3), how many copies its address is given, the line its copies close as a set by
 /// (§4.7), and whether it asks for a wake (§8.4, rule 7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -44,9 +45,13 @@ pub struct Send {
     pub turn: Option<Said>,
     /// The parent it named among what its turn fetched, where it named one (§10).
     pub parent: Option<Id>,
-    /// The fact it is about, where it is about one: a message about a fact is in that fact's
+    /// What it is about, where it is about a fact: a message about a fact is in that fact's
     /// thread, and one about nothing starts its own (§4.1).
-    pub about: Option<Id>,
+    pub about: Option<Topic>,
+    /// The name its author gives the conversation the send is of, where it gives one: its author's
+    /// own word, kept in the act's entry and read with what the message says, which no rule reads
+    /// and nothing is found by. A message about a fact is in that fact's thread.
+    pub context: Option<Name>,
     /// The time to reply by it names, where it names one: a custodian's joined message that names
     /// one is a question (§4.3).
     pub reply_by: Option<Time>,
@@ -58,6 +63,31 @@ pub struct Send {
     pub set: Option<Closing>,
     /// Whether it asks for a wake at its address (§8.4, rule 7).
     pub wake: bool,
+}
+
+/// What a send is about (§4.1, §4.3), and what its author holds it to: the send is refused where the
+/// fact, or what the send would do, is another than it says.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Topic {
+    /// The fact an id names, as the text names it, by its id alone: a task, a set or a message,
+    /// whichever it is.
+    Fact(Id),
+    /// A task: the id of any other fact is the id of no task.
+    Task(Id),
+    /// A message: the id of any other fact is the id of no message.
+    Message(Id),
+    /// A task it only joins: where it would open a task of its own, it is refused.
+    Joins(Id),
+}
+
+impl Topic {
+    /// Returns the id of the fact it names.
+    #[must_use]
+    pub const fn id(&self) -> &Id {
+        match self {
+            Self::Fact(id) | Self::Task(id) | Self::Message(id) | Self::Joins(id) => id,
+        }
+    }
 }
 
 /// Whom a send is to (§4.7): one seat, which is one address, or a selection, an explicit list of
@@ -238,7 +268,7 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
         author: &by.author,
         from: &by.sender,
         to: at,
-        about: send.about.as_ref(),
+        about: send.about.as_ref().map(Topic::id),
     };
     let message = message(&saying, by.message.clone(), None, send.content.clone(), now);
     let mut owed = envelope(

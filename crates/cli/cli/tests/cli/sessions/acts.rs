@@ -12,6 +12,8 @@
 #[path = "../../../../client/tests/client/scripted.rs"]
 pub mod scripted;
 
+mod about;
+
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

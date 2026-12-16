@@ -6,17 +6,19 @@
 //! the own entry of the act that made the message (`kernel::acts::keyed`). A reader is given it only where the projection
 //! shows the reader the message and says it reads it at the grade of content
 //! (`kernel::project::grade`; §8.1, step 3), so a reader the projection shows nothing learns
-//! nothing of it. It is read at the conversation's head, after the projection, at the place of
-//! that entry; a head that moved between them makes the read again. Several reads may be made
-//! side by side in one conversation, at one head ([`Machine::read_each`]): their projections
-//! together, then what the messages they show say, in one read of the store's contents. A pull's
-//! shown tasks are read so, each as the puller, then their messages with what each says (§4.6;
-//! §8.4, rule 1).
+//! nothing of it. The name the message's author gave its conversation is kept in the same entry
+//! (`kernel::acts`) and read with the content, so whoever is given one is given the other. It is
+//! read at the conversation's head, after the projection, at the place of that entry; a head that
+//! moved between them makes the read again. Several reads may be made side by side in one
+//! conversation, at one head ([`Machine::read_each`]): their projections together, then what the
+//! messages they show say, in one read of the store's contents. A pull's shown tasks are read so,
+//! each as the puller, then their messages with what each says (§4.6; §8.4, rule 1).
 
 use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{self, Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
-use kernel::shape::ledger::{Bookmark, Id};
+use kernel::shape::envelope::Said;
+use kernel::shape::ledger::{Bookmark, Entry, Id, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::Principal;
 use kernel::shape::saying::Message;
@@ -26,6 +28,19 @@ use store::{Anchor, Beside, Ledger};
 use crate::converse::{AGAIN, Asking, Conversed, Ended, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 
+/// The name of the field in which a send's entry keeps the name its author gave the conversation.
+const CONTEXT: &str = "context";
+
+/// What a message says to a reader at the grade of content (§8.3), and the name its author gave the
+/// conversation it is of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    /// What it says: the content its act carried, as the store keeps it.
+    pub content: Vec<u8>,
+    /// The name its author gave its conversation, where it gave one.
+    pub context: Option<Name>,
+}
+
 /// A task a pull shows, with its message as the puller reads it, and what the message says where
 /// the puller reads it at the grade of content (§4.6, §8.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,9 +49,8 @@ pub struct Shown {
     pub task: Id,
     /// The message it is the copy of, as the projection shows it to the puller.
     pub message: Message,
-    /// What the message says: the content its act carried, as the store keeps it; none where the
-    /// puller reads the message below the grade of content.
-    pub content: Option<Vec<u8>>,
+    /// What the message says; none where the puller reads the message below the grade of content.
+    pub told: Option<Told>,
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -93,11 +107,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
     ) -> Result<Option<Vec<u8>>, Failed> {
-        Ok(self.told(acting, read).await?.1)
+        Ok((self.told(acting, read).await?.1).map(|told| told.content))
     }
 
     /// Reads `read` as `acting`, with what a message it names says as [`Machine::content`] gives
-    /// it, both at one head.
+    /// it, and the name of its conversation, all at one head.
     ///
     /// # Errors
     ///
@@ -106,7 +120,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         read: &Read,
-    ) -> Result<(Seen, Option<Vec<u8>>), Failed> {
+    ) -> Result<(Seen, Option<Told>), Failed> {
         self.projected(acting, read, Fill::Content).await
     }
 
@@ -160,11 +174,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .iter()
             .zip(self.read_each(&messages, &mut asking).await?)
         {
-            let (seen, content) = said.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
+            let (seen, told) = said.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
             shown.push(Shown {
                 task: id.clone(),
                 message: message(id, &seen)?,
-                content,
+                told,
             });
         }
         Ok(shown)
@@ -182,7 +196,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         reads: &[Read],
         asking: &mut Asking<'_>,
-    ) -> Result<Vec<Result<(Seen, Option<Vec<u8>>), String>>, Halt> {
+    ) -> Result<Vec<Result<(Seen, Option<Told>), String>>, Halt> {
         let (ended, _) = self.rounds_each::<Project>(reads, asking).await?;
         let shown: Vec<&Seen> = (ended.iter())
             .filter_map(|end| match end {
@@ -205,7 +219,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
         fill: Fill,
-    ) -> Result<(Seen, Option<Vec<u8>>), Failed> {
+    ) -> Result<(Seen, Option<Told>), Failed> {
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
             let filled = match self
@@ -217,7 +231,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }) => match fill {
                     Fill::Nothing => Ok((output, None)),
                     Fill::Content => {
-                        (self.said(&output, &mut asking).await).map(|content| (output, content))
+                        (self.said(&output, &mut asking).await).map(|told| (output, told))
                     }
                 },
                 Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
@@ -233,9 +247,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// What the message `seen` shows says, read at the conversation's head, where the projection
-    /// shows it at the grade of content: the content kept with the entry that made it. None for
-    /// anything else.
-    async fn said(&self, seen: &Seen, asking: &mut Asking<'_>) -> Result<Option<Vec<u8>>, Halt> {
+    /// shows it at the grade of content: the content kept with the entry that made it, and the name
+    /// of its conversation, which that entry keeps. None for anything else.
+    async fn said(&self, seen: &Seen, asking: &mut Asking<'_>) -> Result<Option<Told>, Halt> {
         Ok(self.said_each(&[seen], asking).await?.pop().flatten())
     }
 
@@ -246,13 +260,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         seen: &[&Seen],
         asking: &mut Asking<'_>,
-    ) -> Result<Vec<Option<Vec<u8>>>, Halt> {
+    ) -> Result<Vec<Option<Told>>, Halt> {
         let messages: Vec<Option<&Message>> = seen.iter().map(|one| at_content(one)).collect();
         let acts: Vec<Id> = (messages.iter().flatten())
             .map(|message| message.envelope.source.act.clone())
             .collect();
         self.recorded_under(asking, &acts).await?;
         let mut at = Vec::with_capacity(acts.len());
+        let mut contexts = Vec::with_capacity(acts.len());
         for message in messages.iter().flatten() {
             let Some(entry) = self.own_entry(asking, message).await? else {
                 return Err(Halt::fault(format!(
@@ -264,22 +279,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 generation: entry.generation,
                 revision: entry.revision,
             });
+            contexts.push(context(&entry));
         }
         if at.is_empty() {
             return Ok(vec![None; seen.len()]);
         }
         let kept = self.store.contents(&self.setting.space, &at).await?;
         asking.pin(kept.era, kept.head)?;
-        let mut contents = kept.contents.into_iter();
+        let mut contents = kept.contents.into_iter().zip(contexts);
         let mut said = Vec::with_capacity(seen.len());
         for message in messages {
             let Some(message) = message else {
                 said.push(None);
                 continue;
             };
-            match contents.next().flatten() {
-                Some(content) => said.push(Some(content)),
-                None => {
+            match contents.next() {
+                Some((Some(content), context)) => said.push(Some(Told { content, context })),
+                Some((None, _)) | None => {
                     return Err(Halt::fault(format!(
                         "the store keeps no content with the entry of the act that made the \
                          message `{}`",
@@ -290,6 +306,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         Ok(said)
     }
+}
+
+/// Returns the name the author of `entry`'s act gave its conversation, where it gave one.
+fn context(entry: &Entry) -> Option<Name> {
+    (entry.declared.fields.iter()).find_map(|(field, said)| match said {
+        Said::Name(name) if field.0 == CONTEXT => Some(name.clone()),
+        Said::Name(_)
+        | Said::Seat(_)
+        | Said::Seats(_)
+        | Said::Digest(_)
+        | Said::Number(_)
+        | Said::Waits(_)
+        | Said::Lines(_) => None,
+    })
 }
 
 #[cfg(test)]

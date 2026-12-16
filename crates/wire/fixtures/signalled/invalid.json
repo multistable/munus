@@ -63,5 +63,10 @@
     "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\",\"text\":{\"count\":9007199254740992}}}]}}",
     "because": "A whole number past 2^53 - 1 in what a message says travels as a string.",
     "rust": "the number `9007199254740992` is a whole number past ±9007199254740991, which travels as a string"
+  },
+  {
+    "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\"},\"joined_messages\":\"m2\"}]}}",
+    "because": "The messages that joined a task shown are a list, even where one did.",
+    "rust": "expected a list, not the text \"m2\""
   }
 ]

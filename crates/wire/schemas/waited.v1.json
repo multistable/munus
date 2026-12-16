@@ -247,6 +247,12 @@
           "maxLength": 20,
           "description": "When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5)."
         },
+        "reply_by": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "By when its open question is to be replied to, in seconds of the ledger's time, while one stops its clock: its custodian asked it of the seat that sent the task, and the clock runs again at that time, or once that seat says something about the task (§4.3, §5)."
+        },
         "taken_on_at": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
@@ -436,6 +442,11 @@
         },
         "text": {
           "description": "What it says: the content its act carried, which the plane never interprets, where its reader reads it at the grade of content (§1.2, §8.3)."
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name its author gave the conversation it is of, where it gave one and its reader reads what it says: its author's own word, which munus keeps and never reads, so it is read together with who said it, as two authors may use one name."
         },
         "id": {
           "type": "string",

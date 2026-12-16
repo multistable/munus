@@ -105,6 +105,11 @@
     "rust": "a text is empty, and every text holds at least one character"
   },
   {
+    "example": "{\"task\":{\"position\":\"input_required\",\"unattended\":false,\"reply_by\":3600}}",
+    "because": "A time travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `3600`"
+  },
+  {
     "example": "{\"card\":{\"version\":2}}",
     "because": "A version is its runtime's own text, never a number.",
     "rust": "expected a text, not the number `2`"
