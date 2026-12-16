@@ -133,18 +133,20 @@ impl Munus {
         Ok(Some(seen))
     }
 
-    /// Waits on `task` as its holder until it changes past `joined` messages and `position`, and
-    /// returns the answer: `changed`, `ended` or `not_ended`.
+    /// Waits on `task` as its holder, for `seconds` at most, until it changes past `joined`
+    /// messages and `position`, and returns the answer: `changed`, `ended` or `not_ended`. munus
+    /// ends the hold at its seconds, so that no wait is left held behind its caller.
     pub(crate) async fn changed(
         &self,
         task: &str,
         (joined, position): (usize, Position),
+        seconds: u16,
     ) -> Result<Waited, Missed> {
         let seat = self.seat()?.seat;
         let task = Text::new(task).map_err(|fault| Missed::Unmade(fault.to_string()))?;
         let read = Read::new(MadeAs::Seat(seat), Thing::Task(task));
         self.called(move |client, space| {
-            client.wait_changed(space, &read, HELD, (joined, position))
+            client.wait_changed(space, &read, seconds.min(HELD), (joined, position))
         })
         .await
     }

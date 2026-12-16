@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use wire::{ActName, Open, Position, Seen, Thing, Waited};
 
 use super::Fronted;
-use super::munus::{Missed, task_pair};
+use super::munus::{HELD, Missed, task_pair};
 use super::said;
 use super::state::Sent;
 
@@ -168,7 +168,10 @@ async fn asked(
             Open::Known(position) => *position,
             Open::Unknown(_) => Position::InputRequired,
         };
-        let waited = again(front, || front.munus.changed(task, (joined, position))).await?;
+        let waited = again(front, || {
+            front.munus.changed(task, (joined, position), HELD)
+        })
+        .await?;
         if let Waited::Changed(sight) | Waited::NotEnded(sight) = &waited {
             seen = first_task(sight).unwrap_or(seen);
         } else {
@@ -253,10 +256,11 @@ async fn ended_at_munus(
         Open::Unknown(_) => Position::Working,
     };
     let joined = seen.joined_messages.len();
-    let waited = tokio::time::timeout(pause, front.munus.changed(task, (joined, position))).await;
+    let seconds = u16::try_from(pause.as_secs().max(1)).unwrap_or(HELD);
+    let waited = front.munus.changed(task, (joined, position), seconds).await;
     Ok(match waited {
-        Ok(Ok(Waited::Ended(_) | Waited::Nothing)) => Some(()),
-        Ok(Ok(_) | Err(_)) | Err(_) => None,
+        Ok(Waited::Ended(_) | Waited::Nothing) => Some(()),
+        Ok(_) | Err(_) => None,
     })
 }
 
