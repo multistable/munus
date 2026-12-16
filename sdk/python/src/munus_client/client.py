@@ -19,6 +19,10 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure.
 
+An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
+that: a second where the server is full, what is left of its drain where it is stopping. A pause
+asked past the call's deadline is not waited: the call fails at once, as at the deadline.
+
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
 deadline. A wait is a read held by the server until what it names has ended or its seconds have
 passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
@@ -64,6 +68,12 @@ ACCEPTED = "application/json, application/problem+json"
 
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
+
+
+def _seconds(retry_after: str) -> float:
+    """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
+    or is written otherwise, as a date."""
+    return float(retry_after) if retry_after.isdigit() else 0.0
 
 
 class WaitedWithAnswer(Waited):
@@ -192,8 +202,9 @@ class Client:
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
+            asked = 0.0
             try:
-                status, problem, answer = self._attempt("acts", retry.body)
+                status, problem, answer, asked = self._attempt("acts", retry.body)
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
@@ -220,9 +231,10 @@ class Client:
                     landed, why = True, f"`{reason}`"
                 else:
                     landed, why = True, f"an answer of status {status} that is not a receipt"
-            if time.monotonic() + pause > ends:
+            waited = max(pause, asked)
+            if time.monotonic() + waited > ends:
                 raise Unsure(retry, why)
-            time.sleep(pause)
+            time.sleep(waited)
             pause = min(pause * 2, self.longest)
 
     def send(
@@ -524,8 +536,9 @@ class Client:
         pause = self.pause
         ends = time.monotonic() + self.deadline + hold
         while True:
+            asked = 0.0
             try:
-                status, problem, answer = self._attempt(route, body, hold=hold)
+                status, problem, answer, asked = self._attempt(route, body, hold=hold)
             except _NoAnswer as missing:
                 why = missing.why
             else:
@@ -544,14 +557,16 @@ class Client:
                     raise refusal(problem)
                 else:
                     why = f"`{problem.get('reason')}`"
-            if time.monotonic() + pause > ends:
+            waited = max(pause, asked)
+            if time.monotonic() + waited > ends:
                 raise Unreachable(why)
-            time.sleep(pause)
+            time.sleep(waited)
             pause = min(pause * 2, self.longest)
 
-    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any]:
-        """One attempt, given the client's timeout and `hold`: its status, and the problem or the
-        answer it carries."""
+    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any, float]:
+        """One attempt, given the client's timeout and `hold`: its status, the problem or the
+        answer it carries, and the seconds its `Retry-After` asks the client to pause before the
+        next, none where it asks none."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
             "authorization": f"Bearer {self.token()}",
@@ -575,12 +590,13 @@ class Client:
         finally:
             connection.close()
         kind = response.getheader("content-type", "")
+        asked = _seconds(response.getheader("retry-after", ""))
         try:
             value = json.loads(answered) if answered else None
         except ValueError:
-            return response.status, None, None
+            return response.status, None, None, asked
         if kind.startswith("application/problem+json") and isinstance(value, dict):
             if value.get("status") == response.status:
-                return response.status, value, None
-            return response.status, None, value
-        return response.status, None, value
+                return response.status, value, None, asked
+            return response.status, None, value, asked
+        return response.status, None, value, asked

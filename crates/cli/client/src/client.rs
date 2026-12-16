@@ -24,7 +24,7 @@ use wire::{
 
 use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
-use crate::retries::{self, Retries};
+use crate::retries::{self, Missed, Retries};
 use crate::retry::Retry;
 use crate::server::{Server, route};
 use crate::verdict::{Ended, Landed};
@@ -479,8 +479,8 @@ impl Client {
             let path = path(left);
             async move {
                 let request = stated.request(&path, body.to_owned())?;
-                let (status, answer) = attempt::exchange(&stated.server, request).await?;
-                attempt::answered(status, &answer)
+                let (status, asked, answer) = attempt::exchange(&stated.server, request).await?;
+                attempt::answered(status, &answer).map_err(|class| Missed { class, asked })
             }
         };
         runtime.block_on(retries::tried(&self.retries, held, landed, attempt))

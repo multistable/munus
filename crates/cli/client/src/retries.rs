@@ -7,8 +7,10 @@
 //! drawn at random between nothing and its cap ("full jitter"), so that clients
 //! that failed together do not come back together. A call that the server
 //! holds asks, in each attempt, for the whole seconds that are left of it, so
-//! that it ends within its own time whenever an attempt dropped. Time is read
-//! from tokio's timers alone.
+//! that it ends within its own time whenever an attempt dropped. An answer
+//! that asks for a pause in `Retry-After`, as a `busy` does, is tried again no
+//! sooner than that; one that asks past the call's deadline ends it at once,
+//! as the deadline would. Time is read from tokio's timers alone.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -47,13 +49,29 @@ impl Retries {
     };
 }
 
+/// An attempt that came to no answer of its call's shape: how, and the pause its answer asked for
+/// before the next attempt, where it asked one.
+#[derive(Clone, Debug)]
+pub(crate) struct Missed {
+    /// How it failed.
+    pub(crate) class: Class,
+    /// The pause its answer asked for, by `Retry-After`.
+    pub(crate) asked: Option<Duration>,
+}
+
+impl From<Class> for Missed {
+    fn from(class: Class) -> Self {
+        Self { class, asked: None }
+    }
+}
+
 /// Returns the answer of the first attempt that `attempt` makes whole, or how the call ended: by a failure the server decided, the last attempt's, or the one that stood when the deadline passed.
 ///
 /// `held` is how long the call holds the server, which every time is given
 /// beyond its own: the deadline the whole of it, and each attempt what is left
 /// of it, which `attempt` is called with. `landed` is what was known of an act
 /// before the call.
-pub(crate) async fn tried<T, F, A>(
+pub(crate) async fn tried<T, F, A, E>(
     retries: &Retries,
     held: Duration,
     mut landed: Landed,
@@ -61,7 +79,8 @@ pub(crate) async fn tried<T, F, A>(
 ) -> Result<T, Ended>
 where
     F: FnMut(Duration) -> A,
-    A: Future<Output = Result<T, Class>>,
+    A: Future<Output = Result<T, E>>,
+    E: Into<Missed>,
 {
     let mut standing: Option<Class> = None;
     let calls = async {
@@ -73,17 +92,28 @@ where
             let left = left(held, now.duration_since(*begun.get_or_insert(now)));
             let timed =
                 tokio::time::timeout(retries.answer.saturating_add(left), attempt(left)).await;
-            let failed = match timed {
+            let Missed {
+                class: failed,
+                asked,
+            } = match timed {
                 Ok(Ok(answer)) => return Ok(answer),
-                Ok(Err(class)) => class,
-                Err(_) => Class::Transport(Transport::Late),
+                Ok(Err(missed)) => missed.into(),
+                Err(_) => Class::Transport(Transport::Late).into(),
             };
             landed = landed.after(&failed);
             made = made.saturating_add(1);
             if !worth_again(&failed) || made >= retries.attempts.get() {
                 return Err(failed);
             }
-            let wait = pause(retries, made, draw());
+            let wait = pause(retries, made, draw()).max(asked.unwrap_or_default());
+            let ends = (begun.unwrap_or(now)).checked_add(retries.deadline.saturating_add(held));
+            if ends.is_some_and(|ends| {
+                Instant::now()
+                    .checked_add(wait)
+                    .is_none_or(|then| then > ends)
+            }) {
+                return Err(failed);
+            }
             standing = Some(failed);
             tokio::time::sleep(wait).await;
         }

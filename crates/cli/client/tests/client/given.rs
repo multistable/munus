@@ -104,6 +104,11 @@ pub fn read() -> Read {
     )
 }
 
+/// The problem of a wait the server did not hold, `busy`, answered with 503.
+pub fn busy() -> String {
+    written(&Problem::new(Refusal::busy(), 503, None).unwrap())
+}
+
 /// The problem of a call that could not finish, which the same call may meet no longer, answered with 503.
 pub fn transient() -> String {
     written(&Problem::new(Refusal::timed_out(), 503, None).unwrap())
