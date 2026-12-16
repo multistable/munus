@@ -9,7 +9,7 @@ use client::Retry;
 use munus_cli::session::STATE_DIR;
 use munus_cli::{Call, Plane, SystemRandom, Unanswered, World};
 use serde_json::{Value, json};
-use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Waited};
+use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Until, Waited};
 
 use super::{Failed, HOLD, Place, answered};
 
@@ -40,7 +40,7 @@ impl Plane for Superseding {
         Err(Unanswered::Unreached)
     }
 
-    fn wait(&self, _: &Call<'_>, _: &Read, _: u16) -> Result<Waited, Unanswered> {
+    fn wait(&self, _: &Call<'_>, _: &Read, _: (u16, Until)) -> Result<Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

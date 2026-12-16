@@ -67,10 +67,9 @@ impl Bounds {
     /// - `connections`, 128: a fleet of agents on one machine makes a few calls at once, a wait
     ///   holding one each; it stays below macOS's default limit of 256 open files, which the
     ///   store's files share.
-    /// - `waits`, 96 of those: a wait holds its connection for up to five minutes, so waits alone
-    ///   could fill the bound and hold every act out; 32 stay for the calls that are answered at
-    ///   once. A connection is taken before its route is read, so the share is one of the
-    ///   connections, not a bound of its own beside them.
+    /// - `waits`, 96 of those, the share of held calls (`listen::share`): a wait holds its
+    ///   connection for up to five minutes, so waits alone could fill the bound and hold every act
+    ///   out; 32 stay for the calls that are answered at once.
     /// - `pass_time`, 10 s: the courier's loop passes as soon as a move nudges it, in
     ///   milliseconds; a move outside the waits' share holds its connection no longer than a
     ///   head's time.
@@ -86,7 +85,7 @@ impl Bounds {
         head_time: Duration::from_secs(10),
         body_time: Duration::from_secs(10),
         connections: 128,
-        waits: 96,
+        waits: listen::share(128),
         pass_time: Duration::from_secs(10),
         ready_time: Duration::from_secs(1),
         drain_time: Duration::from_secs(10),

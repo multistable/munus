@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an answer says reaches the session that asked, against the client's scripted server: beside
 //! the ending a wait prints, by a second read; and after a read of the task, by the next action it
-//! names. A task that ended otherwise, or has not ended, gives none and costs no second read; and an
-//! answer that cannot be read for good costs the waiter the answer, never the ending.
+//! names. A task that ended otherwise, has not ended, or asks, gives none and costs no second read;
+//! and an answer that cannot be read for good costs the waiter the answer, never the ending.
 
 use serde_json::{Value, json};
 
@@ -99,6 +99,52 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
             ),
             ("reads".to_owned(), json!([ana, { "message": "message-2" }])),
         ]
+    );
+    Ok(())
+}
+
+/// A wait until asked is sent with `until=asked` and prints that its task asks, with no second read.
+///
+/// Scenario: the client's scripted server, which answers a wait on `task-1` that it asks, the task
+/// `input_required`; `ana`'s session at its address; `munus wait task-1 --until asked --seconds 5`.
+///
+/// Expected behavior:
+/// - the line prints what the wait answered, `asked`, which the leaf's schema describes;
+/// - the server heard one call, a wait on the task as ana's seat, its route
+///   `waits?seconds=5&until=asked`.
+#[test]
+fn a_wait_until_asked_prints_that_its_task_asks() -> Result<(), Failed> {
+    let asks = json!({ "task": {
+        "position": "input_required", "unattended": false, "message": "message-1",
+        "joined_messages": ["message-2"], "from": "agent/ana", "to": "agent/bo", "opened_at": "0",
+        "deadline": "1209600", "reply_by": "3600", "taken_on_at": "0"
+    } });
+    let asked = json!({ "waited": "asked", "seen": [asks] });
+    let server = Scripted::start(vec![says(&asked)]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+
+    let line = answered(
+        &tree,
+        &["wait", "task-1", "--until", "asked", "--seconds", "5"],
+    )?;
+
+    assert_eq!(line["result"], asked, "{line}");
+    let wait = (tree.commands().iter())
+        .map(munus_cli::Command::leaf)
+        .find(|leaf| leaf.path.as_str() == "wait")
+        .ok_or("the leaf that waits")?;
+    let schema = jsonschema::validator_for(&Value::Object(wait.result.clone()))?;
+    assert!(schema.is_valid(&line["result"]), "{line}");
+    let calls: Vec<(String, Value)> = (heard(&server)?.into_iter())
+        .map(|(route, body)| (route, json!([body["as"], body["of"]])))
+        .collect();
+    let ana = json!({ "seat": "agent/ana" });
+    assert_eq!(
+        calls,
+        [(
+            "waits?seconds=5&until=asked".to_owned(),
+            json!([ana, { "task": "task-1" }])
+        )]
     );
     Ok(())
 }

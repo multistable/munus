@@ -12,7 +12,7 @@ use hyper::body::Incoming;
 use hyper::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
-use listen::{Answers, Bounds, Came, Cut};
+use listen::{Answers, Bounds, Came, Cut, Held};
 use machine::{Failed, Identity, Presented, Speak};
 use serde_json::{Map, Value};
 use wire::{Reason, Text};
@@ -46,6 +46,10 @@ pub(crate) struct Serving<M> {
     pub(crate) facing: Facing,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
+    /// The share of the connections that calls held open take, a place for each: a send held until
+    /// its task ends or asks, and A2A's streams to come, each of which will carry its place for as
+    /// long as it runs.
+    pub(crate) held: Held,
     /// What the host is told through, where it gave any.
     pub(crate) told: Option<Telling>,
 }
@@ -93,8 +97,11 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 Err((id, refused)) => jsonrpc::answered(&id, Err(refused)),
             },
             Admitted::Rest(agent, caller, operation, id) => {
-                let named = rest::named(id, head.uri.query());
-                let came = self.operated(&head, (&agent, &caller), Ok(operation), &named);
+                let (operation, named) = match rest::named(id, head.uri.query(), &bytes) {
+                    Ok(named) => (Ok(operation), named),
+                    Err(refused) => (Err(refused), Map::new()),
+                };
+                let came = self.operated(&head, (&agent, &caller), operation, &named);
                 rest::answered(came.await)
             }
         })
@@ -136,7 +143,11 @@ impl<M: Speak> Serving<M> {
             self.tell(Told::Unseated(&principal));
             return Err(Refused::Unseated);
         };
-        let caller = Caller { principal, seat };
+        let caller = Caller {
+            principal,
+            asserted: identified.asserted,
+            seat,
+        };
         Ok(match route {
             Route::Rest(_, operation, id) => Admitted::Rest(agent, caller, operation, id),
             Route::Root | Route::Card(_) | Route::JsonRpc(_) => Admitted::JsonRpc(agent, caller),
@@ -185,10 +196,10 @@ impl<M: Speak> Serving<M> {
         version::spoken(head)?;
         match operation? {
             Operation::GetTask => self.task(agent, caller, named).await,
-            unserved @ (Operation::SendMessage
-            | Operation::SendStreamingMessage
+            Operation::SendMessage => self.sent(agent, caller, named).await,
+            Operation::CancelTask => self.canceled(agent, caller, named).await,
+            unserved @ (Operation::SendStreamingMessage
             | Operation::ListTasks
-            | Operation::CancelTask
             | Operation::SubscribeToTask
             | Operation::GetExtendedAgentCard
             | Operation::PushNotifications) => Err(Refused::Unserved(unserved)),
@@ -208,7 +219,7 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Tells the host `told`.
-    fn tell(&self, told: Told<'_>) {
+    pub(crate) fn tell(&self, told: Told<'_>) {
         if let Some(tell) = &self.told {
             tell(told);
         }

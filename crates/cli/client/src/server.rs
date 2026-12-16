@@ -15,6 +15,7 @@ use std::str::FromStr;
 use hyper::Uri;
 use hyper::http::uri::Scheme;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use wire::Text;
 
 /// The port of a URL of `http` that names none.
 const HTTP_PORT: u16 = 80;
@@ -188,6 +189,29 @@ fn written(address: IpAddr) -> String {
         IpAddr::V4(v4) => v4.to_string(),
         IpAddr::V6(v6) => format!("[{v6}]"),
     }
+}
+
+/// Returns the path of the route `name` of the space `space`, the space written so that any text is one segment of it.
+pub(crate) fn route(space: &Text, name: &str) -> String {
+    format!("/v1/spaces/{}/{name}", segment(space.as_str()))
+}
+
+/// Returns `text` as one segment of a path: each byte but a letter, a digit, `-`, `.`, `_` and `~` written `%` and two hexadecimal digits (RFC 3986, section 2.1).
+fn segment(text: &str) -> String {
+    let mut segment = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            segment.push(char::from(byte));
+        } else {
+            segment.push('%');
+            for half in [byte >> 4, byte & 0x0F] {
+                if let Some(digit) = char::from_digit(u32::from(half), 16) {
+                    segment.push(digit.to_ascii_uppercase());
+                }
+            }
+        }
+    }
+    segment
 }
 
 #[cfg(test)]

@@ -309,14 +309,15 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
 /// line: a task ended by an answer; a task not ended by the deadline; nothing,
 /// with nothing seen; a message whose two copies ended, in the order its send
 /// opened them; a message that opened nothing its waiter sees; a set, a thing
-/// seen this version does not know; and an answer this version does not know
-/// (§1.3, §4.1, §4.7).
+/// seen this version does not know; a task that asks; and an answer this
+/// version does not know (§1.3, §4.1, §4.3, §4.7).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the answers are, in order, `ended`, `not_ended`, `nothing`, `ended`,
-///   `ended`, `ended` and the text `a_later_answer`, each named as it came;
-/// - they see, in order, 1, 1, 0, 2, 0, 1 and 1 things;
+///   `ended`, `ended`, `asked` and the text `a_later_answer`, each named as it
+///   came;
+/// - they see, in order, 1, 1, 0, 2, 0, 1, 1 and 1 things;
 /// - the set seen is kept under its key, `set`.
 #[test]
 fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_there() {
@@ -331,13 +332,15 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
             "ended",
             "ended",
             "ended",
+            "asked",
             "a_later_answer"
         ]
     );
     assert!(matches!(answers[2], Waited::Nothing));
-    assert!(matches!(&answers[6], Waited::Unknown(..)));
+    assert!(matches!(&answers[6], Waited::Asked(..)));
+    assert!(matches!(&answers[7], Waited::Unknown(..)));
     let counts: Vec<usize> = answers.iter().map(|answer| answer.seen().len()).collect();
-    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1]);
+    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1, 1]);
     assert_eq!(seen_key(&answers[5].seen()[0]), "set");
 }
 

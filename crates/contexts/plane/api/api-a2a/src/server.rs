@@ -9,7 +9,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use listen::{Bounds, Phases, Stop};
+use listen::{Bounds, Held, Phases, Stop};
 use machine::{Identity, Speak};
 use tokio::net::TcpListener;
 
@@ -23,7 +23,9 @@ use crate::facing::{Facing, Hosts, Told};
 /// - `head`, 16 KiB, `headers`, 32, and 10 s to send a head or a body: as the HTTP API's, for a
 ///   client of A2A sends about ten headers, and a proxy adds its own;
 /// - `connections`, 64: the HTTP API of the same process holds 128, and the two together stay
-///   below macOS's default limit of 256 open files, which the store's files share;
+///   below macOS's default limit of 256 open files, which the store's files share; of them, calls
+///   held open take `listen::share` of them together, 48, as the API's waits take theirs, so that
+///   16 stay for cards, reads and cancels, whatever is held;
 /// - `drain_time`, 10 s: as the HTTP API's, so that the two end their drains together.
 pub const BOUNDS: Bounds = Bounds {
     body: wire::BODY_BOUND,
@@ -44,7 +46,7 @@ pub const BOUNDS: Bounds = Bounds {
 /// use std::sync::Arc;
 ///
 /// use machine::Development;
-/// use munus_api_a2a::{Callers, Cards, Facing, Hosts, Others, Server};
+/// use munus_api_a2a::{Callers, Cards, Declares, Facing, Hosts, Others, Server};
 /// use wire::Text;
 ///
 /// let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -56,6 +58,7 @@ pub const BOUNDS: Bounds = Bounds {
 ///     cards: Cards::Anyone,
 ///     root: None,
 ///     issuers: Vec::new(),
+///     declares: Declares::CharterOrRule,
 /// };
 /// let identity = Arc::new(Development::new("dev_0123").unstated("guest"));
 /// Server::new(listener, machine, identity, facing).run(std::future::pending()).await?;
@@ -116,6 +119,7 @@ impl<M: Speak + 'static> Server<M> {
                 identity,
                 facing,
                 bounds: BOUNDS,
+                held: Held::new(listen::share(BOUNDS.connections)),
                 told: None,
             },
         }
@@ -130,11 +134,13 @@ impl<M: Speak + 'static> Server<M> {
         self
     }
 
-    /// Returns the same edge, holding its callers to `bounds`.
+    /// Returns the same edge, holding its callers to `bounds`, and its held calls to their share
+    /// of its connections.
     #[must_use]
-    pub const fn bounded(mut self, bounds: Bounds) -> Self {
+    pub fn bounded(mut self, bounds: Bounds) -> Self {
         self.bounds = bounds;
         self.serving.bounds = bounds;
+        self.serving.held = Held::new(listen::share(bounds.connections));
         self
     }
 

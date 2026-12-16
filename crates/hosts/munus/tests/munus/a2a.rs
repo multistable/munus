@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A2A served by the built program, beside the API: a task in each state a call can bring it to,
+//! A2A served by the built program, beside the API, and in `sends`, a message sent over it: a task in each state a call can bring it to,
 //! as a client of A2A reads it; a port that is taken; one signal that drains both ports; and production, which serves it
 //! only where its address is named.
 
@@ -10,22 +10,24 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use wire::{Read, Signal};
 
+pub mod sends;
+
 use crate::serve::drain::eventually;
 use crate::serve::held::moved;
 use crate::serve::running::{RULE, Running, WITHIN, act, dev, registration};
 
 /// The agent bo, as A2A names it.
-const BO: &str = "/a2a/dev/agent/bo";
+pub const BO: &str = "/a2a/dev/agent/bo";
 
 /// The owner's `rule` of the role that development's A2A callers act under.
-const GUESTS: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["a2a",["eligible","any"],["scope","key"]]}"#;
+pub const GUESTS: &str = r#"{"id":"o2","act":"rule","as":"owner","declared":["a2a",["eligible","any"],["scope","key"]]}"#;
 
 /// The registration of `guest`, who calls over A2A with the token alone, at `a2a/guest`.
 const GUEST: &str =
     r#"{"id":"g0","act":"take","as":{"seat":"a2a/guest"},"declared":["a2a/guest"]}"#;
 
 /// The address that `server.ready` gives for A2A.
-fn a2a(running: &Running) -> SocketAddr {
+pub fn a2a(running: &Running) -> SocketAddr {
     let ready = running.ready().unwrap();
     let base = ready["a2a"].as_str().unwrap();
     base.strip_prefix("http://").unwrap().parse().unwrap()
@@ -50,7 +52,7 @@ fn got(running: &Running, path: &str) -> (u16, Value) {
 }
 
 /// The answer that comes on `stream`, until the server closes it: its status, and its body.
-fn answer(stream: &mut TcpStream) -> (u16, Value) {
+pub fn answer(stream: &mut TcpStream) -> (u16, Value) {
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     let (head, body) = answer.split_once("\r\n\r\n").unwrap();

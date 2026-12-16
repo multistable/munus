@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use machine::{Development, Identity};
-use munus_api_a2a::{Callers, Cards, Facing, Hosts, Others, Server, Stop, Told};
+use munus_api_a2a::{Bounds, Callers, Cards, Declares, Facing, Hosts, Others, Server, Stop, Told};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use wire::Text;
@@ -41,6 +41,7 @@ pub fn development() -> Facing {
         cards: Cards::Anyone,
         root: None,
         issuers: Vec::new(),
+        declares: Declares::CharterOrRule,
     }
 }
 
@@ -71,10 +72,33 @@ impl Edge {
 
     /// Starts an edge over `machine`, standing as `facing` says, letting calls in by `identity`.
     pub fn by(machine: Scripted, facing: Facing, identity: Arc<dyn Identity>) -> Self {
+        Self::over(Arc::new(machine), facing, identity)
+    }
+
+    /// Starts an edge over `machine`, which other edges may ask too, standing as `facing` says,
+    /// letting calls in by `identity`.
+    pub fn over(machine: Arc<Scripted>, facing: Facing, identity: Arc<dyn Identity>) -> Self {
+        Self::within(machine, facing, (identity, None))
+    }
+
+    /// Starts an edge over `machine`, standing as `facing` says, by development's identity, a call
+    /// that states nobody made by `guest`, holding its callers to `bounds`.
+    pub fn bounded(machine: Scripted, facing: Facing, bounds: Bounds) -> Self {
+        let identity = Arc::new(Development::new(TOKEN).unstated("guest"));
+        Self::within(Arc::new(machine), facing, (identity, Some(bounds)))
+    }
+
+    /// Starts an edge over `machine`, standing as `facing` says, letting calls in by `identity`,
+    /// within `bounds` where it gives any, and else the edge's own.
+    fn within(
+        machine: Arc<Scripted>,
+        facing: Facing,
+        (identity, bounds): (Arc<dyn Identity>, Option<Bounds>),
+    ) -> Self {
         let bound = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         bound.set_nonblocking(true).unwrap();
         let address = bound.local_addr().unwrap();
-        let (machine, told) = (Arc::new(machine), Arc::new(Mutex::new(Vec::new())));
+        let told = Arc::new(Mutex::new(Vec::new()));
         let (stop, stopped) = oneshot::channel();
         let (asked, telling) = (Arc::clone(&machine), Arc::clone(&told));
         let thread = std::thread::spawn(move || {
@@ -84,11 +108,19 @@ impl Edge {
                 .unwrap();
             let ran = runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(bound).unwrap();
-                Server::new(listener, asked, identity, facing)
+                let server = Server::new(listener, asked, identity, facing);
+                let server = match bounds {
+                    Some(bounds) => server.bounded(bounds),
+                    None => server,
+                };
+                server
                     .telling(move |told| {
                         let said = match told {
                             Told::Failed(failed) => format!("failed {failed:?}"),
                             Told::Unseated(principal) => format!("unseated {}", principal.as_str()),
+                            Told::Untaken(principal, seat, reason) => {
+                                format!("untaken {principal} {seat} {}", reason.name())
+                            }
                         };
                         telling.lock().unwrap().push(said);
                     })
@@ -180,8 +212,9 @@ impl Call {
         self
     }
 
-    /// Sends it, and returns its answer, whole.
-    pub fn send(&self) -> Answer {
+    /// Sends it, and returns its connection, its answer unread: the call holds the connection
+    /// until the edge answers it, or the connection is dropped.
+    pub fn held(&self) -> TcpStream {
         let headers: String = (self.headers.iter())
             .flat_map(|(name, value)| [name, ": ", value, "\r\n"])
             .collect();
@@ -189,10 +222,16 @@ impl Call {
         let length = body.len();
         let bytes = format!("{line}\r\n{headers}content-length: {length}\r\n\r\n{body}");
         let mut stream = TcpStream::connect(self.to).unwrap();
+        stream.write_all(bytes.as_bytes()).unwrap();
+        stream
+    }
+
+    /// Sends it, and returns its answer, whole.
+    pub fn send(&self) -> Answer {
+        let mut stream = self.held();
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
-        stream.write_all(bytes.as_bytes()).unwrap();
         let mut raw = String::new();
         stream.read_to_string(&mut raw).unwrap();
         Answer(raw)

@@ -7,7 +7,9 @@ use std::sync::{Arc, Barrier, Mutex, PoisonError};
 
 use munus_cli::{Call, Plane, Unanswered};
 use serde_json::{Value, json};
-use wire::{Act, Problem, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Thing, Waited};
+use wire::{
+    Act, Problem, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Thing, Until, Waited,
+};
 
 use super::super::{Failed, KEY, Place, answered};
 use super::{TURN, at, heard, names, once, pulled, scripted, seat, tree_of};
@@ -161,7 +163,7 @@ impl Plane for Raced {
         serde_json::from_value(seen).map_err(|error| Unanswered::Fault(error.to_string()))
     }
 
-    fn wait(&self, _: &Call<'_>, _: &Read, _: u16) -> Result<Waited, Unanswered> {
+    fn wait(&self, _: &Call<'_>, _: &Read, _: (u16, Until)) -> Result<Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

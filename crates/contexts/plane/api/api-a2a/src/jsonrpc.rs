@@ -6,7 +6,7 @@
 use hyper::{Response, StatusCode};
 use serde_json::{Map, Value, json};
 
-use crate::answer::{JSON, written};
+use crate::answer::{JSON, paused, written};
 use crate::refused::Refused;
 
 /// The version of JSON-RPC.
@@ -70,19 +70,27 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Request, (Value, Refused)> {
 
 /// Returns the answer to the request `id` that carries `came`: its result, or its error.
 pub(crate) fn answered(id: &Value, came: Result<Value, Refused>) -> Response<String> {
-    let body = match came {
-        Ok(result) => json!({ "jsonrpc": VERSION, "id": id, "result": result }),
+    let (body, refused) = match came {
+        Ok(result) => (
+            json!({ "jsonrpc": VERSION, "id": id, "result": result }),
+            None,
+        ),
         Err(refused) => {
             let error = refused.error();
             let (code, _, _, _) = error.kind.written();
-            json!({ "jsonrpc": VERSION, "id": id, "error": {
+            let body = json!({ "jsonrpc": VERSION, "id": id, "error": {
                 "code": code,
                 "message": error.message,
                 "data": error.details
-            }})
+            }});
+            (body, Some(refused))
         }
     };
-    written(StatusCode::OK, JSON, body.to_string())
+    let mut answer = written(StatusCode::OK, JSON, body.to_string());
+    if let Some(refused) = refused {
+        paused(&mut answer, &refused);
+    }
+    answer
 }
 
 #[cfg(test)]

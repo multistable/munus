@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who is calling: the principal the identity seam names, and the seat it acts as, which a client
 //! of A2A, knowing no seat, cannot state. The edge grants nothing: it only says which seat a call
-//! is made as, and the machine judges whether the principal attends it.
+//! is made as, and the machine judges whether the principal attends it. Where it attends none, the
+//! edge takes it for the caller at the first act that needs it, and declares no role.
 
 use std::collections::BTreeMap;
 
@@ -52,11 +53,13 @@ impl Callers {
     }
 }
 
-/// A caller: the principal the seam names, and the seat it acts as.
+/// A caller: the principal the seam names, what it asserts of the call, and the seat it acts as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Caller {
     /// The principal.
     pub(crate) principal: Text,
+    /// The attributes the seam asserts for the call, by name, which an act carries.
+    pub(crate) asserted: BTreeMap<String, String>,
     /// The seat.
     pub(crate) seat: Text,
 }
