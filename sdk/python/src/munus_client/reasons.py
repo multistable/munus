@@ -725,7 +725,7 @@ REASONS: dict[str, Reason] = {
         "agent_unfit",
         "generic",
         "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.",
-        "For `address`, add a range that holds it to `--allow`, where you run the agent there; for `credential`, name a readable file with `--agent-token`; for the rest, the agent's operator changes its card. Then start `munus front` again.",
+        "By `why`: `unreached`, make the card's URL answer with the card; `no_interface`, offer JSON-RPC or HTTP+JSON at `1.0`; `scheme`, ask for a bearer or a header's API key; `address`, add its range to `--allow`; `credential`, name a readable `--agent-token`.",
         ("why", "named"),
     ),
 }
