@@ -59,7 +59,7 @@ impl Advance {
 }
 
 /// What a server's held clock answers a move, once the courier's loop has passed at the time it
-/// holds: that time, in the store's seconds (§1.1, §8.2).
+/// holds: that time, in the store's seconds (§1.1, §8.2), and how many waits it holds open.
 ///
 /// It is the time moved to, or the time the clock held already where the move named none after
 /// it. It travels as a [`Natural`], a string.
@@ -80,6 +80,12 @@ impl Advance {
 pub struct Advanced {
     /// The time the clock holds, in the store's seconds.
     pub now: Natural,
+    /// How many waits the server's HTTP API holds open at the answer: the places its waits'
+    /// share has given out, where the server says. A call held by another listener's share, as
+    /// A2A's held sends and streams are, is not among them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Natural")]
+    pub held: Option<Natural>,
 }
 
 /// How a moved clock's fields are read.
@@ -88,6 +94,9 @@ pub struct Advanced {
 struct AdvancedFields {
     /// The time the clock holds.
     now: Natural,
+    /// How many waits the server holds open.
+    #[serde(default, deserialize_with = "expect::present")]
+    held: Option<Natural>,
 }
 
 expect::own_object!(Advanced, fields AdvancedFields, "what a held clock answers, which is a JSON object");
@@ -104,6 +113,25 @@ impl Advanced {
     /// ```
     #[must_use]
     pub const fn new(now: Natural) -> Self {
-        Self { now }
+        Self { now, held: None }
+    }
+
+    /// Returns the same answer, saying that the server holds `held` waits open.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Advanced, Natural};
+    ///
+    /// let advanced = Advanced::new(Natural::from(60)).holding(Natural::from(1));
+    /// assert_eq!(serde_json::to_string(&advanced)?, r#"{"now":"60","held":"1"}"#);
+    /// # Ok::<(), serde_json::Error>(())
+    /// ```
+    #[must_use]
+    pub fn holding(self, held: Natural) -> Self {
+        Self {
+            held: Some(held),
+            ..self
+        }
     }
 }

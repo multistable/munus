@@ -60,6 +60,20 @@ const BY_PARTY: &str = "LEFT JOIN LATERAL (SELECT fact.id, fact.written FROM {s}
         WHERE fact_party.space = $1 AND fact_party.party = $2) AS found ON true
     ORDER BY found.id";
 
+/// The facts whose envelope names a party and whose id begins with a text, in the order of their
+/// ids: a range of the party's index, since every id that begins with the start sorts at or after
+/// it and before it followed by the byte 0xFF, which no text in UTF-8 holds. Each fact is read by
+/// its key from the row of the party's index that names it, a subquery for each, which the server
+/// never joins otherwise: estimating the range at thousands of rows, it read the space's facts
+/// whole to join them.
+pub(crate) const BY_PARTY_BEGINS: &str = "LEFT JOIN LATERAL (SELECT fact_party.fact AS id,
+            (SELECT fact.written FROM {s}.fact
+                WHERE fact.space = fact_party.space AND fact.id = fact_party.fact) AS written
+        FROM {s}.fact_party
+        WHERE fact_party.space = $1 AND fact_party.party = $2
+            AND fact_party.fact >= $3 AND fact_party.fact < $3 || '\\xff'::bytea) AS found ON true
+    ORDER BY found.id";
+
 /// The facts whose due time has come by a time, the earliest first.
 pub(crate) const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM {s}.fact
         WHERE space = $1 AND due <= $2) AS found ON true
@@ -93,6 +107,13 @@ impl Ledger for Postgres {
             ),
             By::Due(time) => (BY_DUE.to_owned(), vec![Value::Number(number(time.0)?)]),
             By::Region(region) => overlapping(region)?,
+            By::PartyBegins { party, start } => (
+                BY_PARTY_BEGINS.to_owned(),
+                vec![
+                    Value::Key(keys::party(party).into_bytes()),
+                    Value::Key(start.as_bytes().to_vec()),
+                ],
+            ),
             By::Begins(start) => (
                 BY_BEGINS.to_owned(),
                 vec![Value::Key(start.as_bytes().to_vec())],
