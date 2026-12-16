@@ -65,16 +65,16 @@ fn the_repository_s_workflow_and_action_hold_their_shape() {
 #[test]
 fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     let skipped = planted(
-        "    needs: [plan, verify, advisories, rules, walk, kept]\n    if: ${{ always() }}\n",
-        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept, a2a-kit]\n    if: ${{ always() }}\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept, a2a-kit]\n",
     );
     let unneeded = planted(
-        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
-        "    needs: [plan, advisories, rules, walk, kept]\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept, a2a-kit]\n",
+        "    needs: [plan, advisories, rules, walk, kept, a2a-kit]\n",
     );
     let unkept = planted(
-        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
-        "    needs: [plan, verify, advisories, rules, walk]\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept, a2a-kit]\n",
+        "    needs: [plan, verify, advisories, rules, walk, a2a-kit]\n",
     );
 
     assert_eq!(skipped.len(), 1);

@@ -1,4 +1,4 @@
-The repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` and `replay-machine` replay the kit's vectors.
+The repository's own tools, each named in its `## Map`.
 What each may import: `crates/map.toml`.
 
 ## Rules
@@ -36,6 +36,7 @@ What each may import: `crates/map.toml`.
 ## Map
 
 <!-- begin generated map -->
+- `a2a-kit/`: runs A2A's conformance kit against munus.
 - `replay/`: replays the conformance kit's vectors against a driver of three calls.
 - `replay-machine/`: replays the kit's vectors through the machine, in its tests alone.
 - `xtask/`: judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).

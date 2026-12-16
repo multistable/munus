@@ -15,6 +15,7 @@
 //! [`land`], and what answers an agent's session, `cargo xtask hook`, is
 //! [`hook`].
 
+pub mod a2a_kit;
 pub mod commands;
 pub mod explain;
 pub mod hook;
@@ -90,6 +91,12 @@ pub enum Command {
     Land(land::Asked),
     /// Answer an agent's session at one of its moments.
     Hook(hook::Asked),
+    /// Run A2A's conformance kit against the workspace's munus, and hold its result to
+    /// `docs/a2a-kit.toml`, or with `--write` write it there.
+    A2aKit {
+        /// Whether to write the result's file rather than hold the run to it.
+        file: a2a_kit::File,
+    },
 }
 
 /// Reads the arguments that follow `cargo xtask`.
@@ -370,6 +377,7 @@ mod tests {
             Command::Semantic { .. } => Some("semantic"),
             Command::Land(_) => Some("land"),
             Command::Hook(_) => Some("hook"),
+            Command::A2aKit { .. } => Some("a2a-kit"),
         }
     }
 
@@ -377,8 +385,8 @@ mod tests {
     ///
     /// Scenario: one command line for each kind of command the tool reads, as
     /// the hubs quote them: `verify`, `gen`, `doctor`, `explain`,
-    /// `ci shape`, `semantic`, `land 7 --message m.txt` and
-    /// `hook stop --host claude`; each command read is named by its word through a match that names every
+    /// `ci shape`, `semantic`, `land 7 --message m.txt`,
+    /// `hook stop --host claude` and `a2a-kit`; each command read is named by its word through a match that names every
     /// kind, so that a kind added later is named here before the tests build.
     ///
     /// Expected behavior:
@@ -395,6 +403,7 @@ mod tests {
             "semantic",
             "land 7 --message m.txt",
             "hook stop --host claude",
+            "a2a-kit",
         ]
         .iter()
         .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
@@ -444,14 +453,14 @@ mod tests {
     /// - `fmt` is refused with
     ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
     ///   and the fix that names every command:
-    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land` or `cargo xtask hook`; `cargo xtask` lists every command with what it does.``;
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.``;
     /// - `Verify`, `-h` and the empty word get the fix of `fmt`;
     /// - `help` begins as `hook` does, and its fix names `hook` and still
     ///   says that `cargo xtask` lists every command.
     #[test]
     fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
         let refused = |args: &[String]| parse(args).expect_err("it names no command");
-        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land` or `cargo xtask hook`; `cargo xtask` lists every command with what it does.";
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.";
 
         let verfy = refused(&words("verfy"));
         assert_eq!(

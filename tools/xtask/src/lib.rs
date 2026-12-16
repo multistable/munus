@@ -199,6 +199,22 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             let landed = args::land::run(&asked, &context, system);
             land(&landed, asked.format, out, err)
         }
+        Command::A2aKit { file } => a2a_kit(&context, system, file, (out, err)),
+    }
+}
+
+/// Runs `cargo xtask a2a-kit`, prints the lines the tool printed, then its outcome, and returns
+/// its exit.
+fn a2a_kit(
+    context: &Context,
+    system: &dyn System,
+    file: args::a2a_kit::File,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+) -> Exit {
+    let (lines, outcome) = args::a2a_kit::run(context, system, file);
+    match print(&lines, out) {
+        Exit::Clean => finish(&outcome, Format::Text, out, err),
+        exit @ (Exit::Findings | Exit::ToolFailed | Exit::Unanswered) => exit,
     }
 }
 
