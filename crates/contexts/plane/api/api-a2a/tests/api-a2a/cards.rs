@@ -56,7 +56,7 @@ fn a_card_says_what_the_runtime_said_and_the_address_for_the_rest() {
             { "url": url, "protocolBinding": "JSONRPC", "protocolVersion": "1.0" },
             { "url": url, "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0" }
         ],
-        "capabilities": { "streaming": false, "pushNotifications": false, "extendedAgentCard": false },
+        "capabilities": { "streaming": true, "pushNotifications": false, "extendedAgentCard": false },
         "securitySchemes": { "bearer": { "httpAuthSecurityScheme": { "scheme": "Bearer" } } },
         "securityRequirements": [{ "schemes": { "bearer": {} } }]
     });

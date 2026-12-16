@@ -122,6 +122,10 @@ impl Refused {
                 Kind::TaskNotCancelable,
                 "This task has ended, and cannot be canceled. Read it to learn how it ended.".to_owned(),
             ),
+            Self::Ended(Operation::SubscribeToTask) => (
+                Kind::UnsupportedOperation,
+                "This task has ended, and has no more changes to stream. Read it with `GetTask` to learn how it ended.".to_owned(),
+            ),
             Self::Ended(_) => (
                 Kind::UnsupportedOperation,
                 "This task has ended, and takes no more messages. Send without `taskId` to start another.".to_owned(),
@@ -133,7 +137,11 @@ impl Refused {
             ),
             Self::Unserved(operation) => (
                 Kind::UnsupportedOperation,
-                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card, `SendMessage`, `GetTask` and `CancelTask`."),
+                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card, `SendMessage`, `SendStreamingMessage`, `GetTask`, `SubscribeToTask` and `CancelTask`."),
+            ),
+            Self::Munus(Reason::Busy, _) => (
+                kind_of(Reason::Busy),
+                "This agent holds as many calls open as it can now. Send again in a second, or ask to be answered at once (`returnImmediately`) and read the task with `GetTask`.".to_owned(),
             ),
             Self::Munus(reason, _) => (
                 kind_of(*reason),

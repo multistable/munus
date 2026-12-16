@@ -372,13 +372,24 @@ pub enum Asked<O> {
     NotBuilt(NotBuilt),
 }
 
+/// What a decider returns, as its step writes it: each task among its facts noted with what it
+/// reads as, where the step changed that (§4.5), which [`decide`] alone does, to every output.
+pub trait Written: Sized {
+    /// Returns it noted.
+    ///
+    /// # Errors
+    ///
+    /// The [`Fault`] where a task's position changed and the output records no entry.
+    fn noted(self) -> Result<Self, Fault>;
+}
+
 /// A decider, written in two halves over the time and what is known so far. It keeps nothing
 /// between calls, and given every answer it returns its output at once.
 pub trait Decider {
     /// What happened: an act, a signal, a time, a read, a door's reply or a restore.
     type Happened;
     /// What it returns: for an act, a [`Verdict`].
-    type Output;
+    type Output: Written;
 
     /// The first half: names every read it needs that what is known lets it name, and decides
     /// nothing.
@@ -412,7 +423,7 @@ pub fn decide<D: Decider>(
     let mut round = Round::new(known);
     D::reads(happened, now, &mut round);
     match D::checks(happened, now, &mut round) {
-        Ok(output) => Ok(Asked::Output(output)),
+        Ok(output) => Ok(Asked::Output(output.noted()?)),
         Err(Stop::Ask) => Ok(Asked::Questions(round.into_questions())),
         Err(Stop::NotBuilt(what)) => Ok(Asked::NotBuilt(what)),
         Err(Stop::Fault(fault)) => Err(fault),

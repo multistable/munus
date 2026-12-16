@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
-use wire::{Until, Waited};
+use wire::{MessageSeen, Natural, Open, Until, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -23,11 +23,16 @@ pub struct Scripted {
     /// What it fails every call with, where it does.
     failed: Option<Failed>,
     /// What each act is answered, in turn, by its id, or by its word where no id was given one.
-    acts: Mutex<BTreeMap<String, VecDeque<Acted>>>,
+    acts: Mutex<BTreeMap<String, VecDeque<Result<Acted, Failed>>>>,
     /// What each wait is answered, in turn, by the task it names.
     waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
     /// The tasks each wait on which is held, never answered.
     holds: Vec<String>,
+    /// What each read of a task as it changes is answered, in turn, by the task it names; once
+    /// they are spent, it is held, never answered.
+    changes: Mutex<BTreeMap<String, VecDeque<Option<TaskWithMessages>>>>,
+    /// The revision of the head a task is read at.
+    head: u64,
     /// Each call it was asked: the principal, then the read or the address.
     asked: Mutex<Vec<(String, String)>>,
 }
@@ -50,16 +55,32 @@ impl Scripted {
     /// The same machine, answering the act `key` names, by its id or its word, with each of
     /// `answers` in turn, the last again once they are spent.
     pub fn acting(self, key: &str, answers: Vec<Acted>) -> Self {
-        self.acts
-            .lock()
-            .unwrap()
-            .insert(key.to_owned(), answers.into());
+        let answers = answers.into_iter().map(Ok).collect();
+        self.acts.lock().unwrap().insert(key.to_owned(), answers);
+        self
+    }
+
+    /// The same machine, failing the act `key` names with `failed`, after the answers it has for it.
+    pub fn failing_act(self, key: &str, failed: Failed) -> Self {
+        (self.acts.lock().unwrap().entry(key.to_owned()))
+            .or_default()
+            .push_back(Err(failed));
         self
     }
 
     /// The same machine, holding each wait on the task `task` and never answering it.
     pub fn holding(mut self, task: &str) -> Self {
         self.holds.push(task.to_owned());
+        self
+    }
+
+    /// The same machine, answering each read of the task `task` as it changes with each of
+    /// `answers` in turn, and holding the reads after them.
+    pub fn changing(self, task: &str, answers: Vec<Option<TaskWithMessages>>) -> Self {
+        self.changes
+            .lock()
+            .unwrap()
+            .insert(task.to_owned(), answers.into());
         self
     }
 
@@ -119,7 +140,7 @@ impl Speak for Scripted {
             let mut acts = self.acts.lock().unwrap();
             let named = key.into_iter().find(|key| acts.contains_key(*key));
             let answers = named.and_then(|key| acts.get_mut(key));
-            answers.and_then(next).map_or_else(never, Ok)
+            answers.and_then(next).unwrap_or_else(never)
         }))
     }
 
@@ -166,17 +187,59 @@ impl Speak for Scripted {
             let named = (joined.iter().enumerate())
                 .filter(|(n, id)| *n >= from || Some(*id) == task.answer.as_ref())
                 .map(|(_, id)| id);
-            let messages = (task.message.iter().chain(named))
+            let messages: Vec<MessageSeen> = (task.message.iter().chain(named))
                 .filter_map(|id| match shown(&Thing::Message(id.clone())) {
                     Some(Seen::Message(message)) => Some(message.clone()),
                     Some(_) | None => None,
                 })
                 .collect();
+            let at = Natural::from(self.head);
+            let said_at = (messages.iter())
+                .filter_map(|message| message.id.clone())
+                .map(|id| (id, at.clone()))
+                .collect();
             Ok(Some(TaskWithMessages {
+                positions: match &task.position {
+                    Open::Known(position) => vec![(at.clone(), *position)],
+                    Open::Unknown(_) => Vec::new(),
+                },
                 task: task.clone(),
                 messages,
+                at,
+                said_at,
             }))
         }))
+    }
+
+    fn task_changes(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (placed, after, seconds): (usize, Natural, u64),
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        let line = serde_json::to_string(read).unwrap();
+        let asked = self.ask(
+            principal.as_str(),
+            format!(
+                "changes {line} after {placed} and {} for {seconds}",
+                after.get()
+            ),
+        );
+        let task = serde_json::to_value(&read.of).unwrap()["task"]
+            .as_str()
+            .map(str::to_owned);
+        let held = task.as_ref().is_some_and(|task| self.holds.contains(task));
+        let answer = asked.map(|()| {
+            let mut changes = self.changes.lock().unwrap();
+            task.and_then(|task| changes.get_mut(&task)?.pop_front())
+        });
+        async move {
+            match answer {
+                Ok(Some(answer)) if !held => Ok(answer),
+                Ok(_) => pending().await,
+                Err(failed) => Err(failed),
+            }
+        }
     }
 
     fn waited_until(

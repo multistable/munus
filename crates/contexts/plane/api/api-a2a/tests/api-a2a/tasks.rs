@@ -302,3 +302,55 @@ fn a_history_is_cut_from_its_old_end() {
     assert_eq!(history("?historyLength=1"), cut(1, "m60"));
     assert_eq!(edge.machine.asked().len() - before, 1);
 }
+
+/// A message's metadata, and a part's, come back in the order its sender gave their keys, the same
+/// on every read, over both bindings: A2A's types hold a metadata as a map of no order.
+///
+/// Scenario: the guest's `m1`, kept as one part of text whose metadata is `{"z":1,"a":2}`, its
+/// own metadata `{"z":"last","b":"first","a":"mid"}`; `task-1` read ten times over JSON-RPC and
+/// ten over HTTP+JSON.
+///
+/// Expected behavior:
+/// - each binding's ten bodies are the same bytes;
+/// - each gives the part's metadata and the message's in the order they were sent.
+#[test]
+fn a_message_s_metadata_comes_back_in_the_order_it_was_sent() {
+    let kept = json!({
+        "parts": [{ "text": "what is 2+2?", "metadata": { "z": 1, "a": 2 } }],
+        "metadata": { "z": "last", "b": "first", "a": "mid" }
+    });
+    let opening = json!({ "message": {
+        "author": GUEST, "text": kept, "id": "m1", "act": "act-m1",
+        "principal": "guest", "thread": "m1", "at": "100"
+    }});
+    let machine =
+        machine(&json!({}), &[]).showing(GUEST, r#"{"message":"m1"}"#, &opening.to_string());
+    let edge = Edge::start(machine, development());
+
+    let rpc: Vec<String> = (0..10)
+        .map(|_| {
+            edge.rpc(BO, "GetTask", &json!({ "id": "task-1" }))
+                .send()
+                .body()
+                .to_owned()
+        })
+        .collect();
+    let http: Vec<String> = (0..10)
+        .map(|_| {
+            edge.call("GET", &format!("{BO}/tasks/task-1"))
+                .send()
+                .body()
+                .to_owned()
+        })
+        .collect();
+
+    for bodies in [&rpc, &http] {
+        assert!(bodies.iter().all(|body| *body == bodies[0]), "{bodies:?}");
+        let body = &bodies[0];
+        assert!(body.contains(r#""metadata":{"z":1,"a":2}"#), "{body}");
+        assert!(
+            body.contains(r#""metadata":{"z":"last","b":"first","a":"mid"}"#),
+            "{body}"
+        );
+    }
+}

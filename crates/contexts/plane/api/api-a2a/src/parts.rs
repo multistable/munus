@@ -112,6 +112,28 @@ fn own(value: &Value) -> Option<Said> {
     })
 }
 
+/// Returns the stored object `content` is, where it is A2A's own form: its `parts` and what is
+/// beside them, as the message sent them, in the order it sent each key.
+pub(crate) fn stored(content: Option<&Content>) -> Option<&Map<String, Value>> {
+    let value = content?.value();
+    own(value).and(value.as_object())
+}
+
+/// Puts on `written`, a message or an artifact as A2A's types wrote it, the `parts` and the
+/// `metadata` of `stored`, the object it was kept as, where it holds them: A2A's types hold a
+/// metadata as a map of no order, so that what they write of one changes its order from one write
+/// to the next; what was kept is in the order the sender gave it, and the types read it as the same.
+pub(crate) fn in_order(written: &mut Value, stored: &Map<String, Value>) {
+    let Some(written) = written.as_object_mut() else {
+        return;
+    };
+    for key in [PARTS, METADATA] {
+        if let (Some(kept), Some(slot)) = (stored.get(key), written.get_mut(key)) {
+            slot.clone_from(kept);
+        }
+    }
+}
+
 /// Returns the texts `listed` is, where it is a list of texts.
 fn texts(listed: &Value) -> Option<Vec<String>> {
     (listed.as_array()?.iter())

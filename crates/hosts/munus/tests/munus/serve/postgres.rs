@@ -4,8 +4,9 @@
 //! the tests' Postgres; and each refusal of a start on Postgres, printed as its one line: a schema
 //! not migrated, a server it cannot trust, and a user that lacks its rights; a server that stops
 //! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
-//! it, end to end (`journey`); and two starts at once with one charter (`charter`). Each test
-//! makes a schema of its own, which the store never makes.
+//! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
+//! changes streamed over A2A (`streams`). Each test makes a schema of its own, which the store never
+//! makes.
 
 mod asked;
 mod burst;
@@ -16,6 +17,7 @@ mod limits;
 mod relay;
 mod sql;
 mod stalled;
+mod streams;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

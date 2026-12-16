@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["a2a"]
+text = "A client of A2A follows a task as a stream: `SendStreamingMessage` and `SubscribeToTask`, over both bindings, each tell the task, then its status after each step that changed it, in order and once, to its end; the card says it streams."

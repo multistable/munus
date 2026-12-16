@@ -13,7 +13,9 @@ use kernel::ledger::{State, apply};
 use kernel::project::{Project, Read, Seen};
 use kernel::rules::guards;
 use kernel::saying::task;
-use kernel::shape::ask::{Answers, Decider, NotBuilt, Question, Round, Stop, Verdict, kind};
+use kernel::shape::ask::{
+    Answers, Decider, NotBuilt, Question, Round, Stop, Verdict, Written, kind,
+};
 use kernel::shape::ledger::{Fact, Id, Name, Time};
 use kernel::shape::seats::Seat;
 use replay::driver::{Built, Driver, Fault, Observation};
@@ -38,7 +40,7 @@ const FIRST: (&str, &str) = (
 #[derive(Debug)]
 struct Aside<H, O>(PhantomData<(H, O)>);
 
-impl<H, O> Decider for Aside<H, O> {
+impl<H, O: Written> Decider for Aside<H, O> {
     type Happened = H;
     type Output = O;
 

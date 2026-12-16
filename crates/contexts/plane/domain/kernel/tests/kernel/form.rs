@@ -9,7 +9,9 @@
 //! `Example` is the example of the form and nothing more: it reads what an act's admission
 //! reads first and returns it, and decides nothing.
 
-use munus_kernel::shape::ask::{Answers, Asked, Decider, Question, Round, Stop, decide, kind};
+use munus_kernel::shape::ask::{
+    Answers, Asked, Decider, Fault, Question, Round, Stop, Written, decide, kind,
+};
 use munus_kernel::shape::ledger::{Entry, Id, Name, Space, Time};
 use munus_kernel::shape::parties::{Attributes, Chain, Credential, Principal};
 use munus_kernel::shape::rules::{Epoch, Scope};
@@ -72,13 +74,21 @@ struct Asking {
 }
 
 /// What the example returns: what it read, as it read it.
-type Read = (
+#[derive(Debug, PartialEq, Eq)]
+struct Read(
     Principal,
     Option<Entry>,
     Option<Chain>,
     Option<Role>,
     Vec<Epoch>,
 );
+
+/// A read writes nothing.
+impl Written for Read {
+    fn noted(self) -> Result<Self, Fault> {
+        Ok(self)
+    }
+}
 
 /// The example of the form. It decides nothing.
 struct Example;
@@ -123,7 +133,7 @@ impl Decider for Example {
         let chain = round.need::<kind::Chain>((principal.clone(), asking.seat.clone(), None))?;
         let role = round.need::<kind::Role>(asking.role.clone())?;
         let epochs = round.need::<kind::Epochs>(Self::scope(asking))?;
-        Ok((
+        Ok(Read(
             principal.clone(),
             entry.clone(),
             chain.clone(),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A2A served by the built program, beside the API, and in `sends`, a message sent over it: a task in each state a call can bring it to,
+//! A2A served by the built program, beside the API, in `sends`, a message sent over it, and in
+//! `streams`, a task's changes streamed: a task in each state a call can bring it to,
 //! as a client of A2A reads it; a port that is taken; one signal that drains both ports; and production, which serves it
 //! only where its address is named.
 
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use wire::{Read, Signal};
 
 pub mod sends;
+pub mod streams;
 
 use crate::serve::drain::eventually;
 use crate::serve::held::moved;

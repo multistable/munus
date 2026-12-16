@@ -19,8 +19,8 @@ use super::values::tasks;
 /// spelling 2 wrote them.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with no hands, nothing said and no set-aside time, and is
-///   the task of the round trip once given its own;
+/// - each of the eight tasks reads back with no hands, nothing said, no set-aside time and no note
+///   of what it read as, and is the task of the round trip once given its own;
 /// - each other line is the line of spelling 2 for the same value, its number aside, and reads.
 #[test]
 fn spelling_one_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -49,11 +49,13 @@ fn spelling_one_s_pinned_bytes_read_as_what_they_were_written_from() {
         assert_eq!(task::history(found).hands, Handing::default());
         assert_eq!(task::history(found).said, None);
         assert_eq!(task::history(found).wakes, []);
+        assert_eq!(task::history(found).positions, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.hands = task::history(then).hands.clone();
         task::parts_mut(&mut given).1.said = task::history(then).said.clone();
         task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
+        task::parts_mut(&mut given).1.positions = task::history(then).positions.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         if let (Task::Closed(closed), Task::Closed(was)) = (&mut given, then) {
             assert_eq!(closed.aside, None);

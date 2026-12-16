@@ -6,7 +6,8 @@ use kernel::shape::ledger::{Bookmark, Digest, Generation, Meter, Revision, Time}
 use kernel::shape::parties::Runtime;
 use kernel::shape::task::{
     self, Acted, Arrival, Canceled, Changed, Closed, Custodian, Custody, Deferral, Former, Granted,
-    Handing, History, Milestones, Owed, Reason, Stamp, Taken, Task, Waiting, Wake, Working,
+    Handing, History, Milestones, Noted, Owed, Position, Reason, Stamp, Taken, Task, Waiting, Wake,
+    Working,
 };
 
 use super::{envelope, id, name, principal, seat};
@@ -25,6 +26,25 @@ fn custody() -> Custody {
             shown: Some(Time(8)),
         },
     }
+}
+
+/// A task's notes of what it read as, each position once, in the order of their declaration.
+pub fn positions() -> Vec<Noted> {
+    let all = [
+        Position::Gated,
+        Position::Waiting,
+        Position::Taken,
+        Position::Working,
+        Position::InputRequired,
+        Position::SetAside,
+        Position::Closed,
+    ];
+    (all.into_iter().zip(20..))
+        .map(|(position, at)| Noted {
+            at: Revision(at),
+            position,
+        })
+        .collect()
 }
 
 /// A history in which every field holds a value other than its default.
@@ -69,6 +89,7 @@ fn history() -> Box<History> {
             revision: Revision(12),
             time: Time(12),
         }],
+        positions: positions(),
         pause: crate::spell::fourth::pause(),
         set: Some(id("s1")),
         hands: Handing {

@@ -19,8 +19,8 @@ use super::values::tasks;
 /// as this build writes them.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with nothing said, and is the task of the round trip once
-///   given what it said;
+/// - each of the eight tasks reads back with nothing said and no note of what it read as, and is the
+///   task of the round trip once given what it said and its notes;
 /// - each other line is the line of spelling 3 for the same value, its number aside, and reads.
 #[test]
 fn spelling_two_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -45,10 +45,12 @@ fn spelling_two_s_pinned_bytes_read_as_what_they_were_written_from() {
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).said, None);
         assert_eq!(task::history(found).wakes, []);
+        assert_eq!(task::history(found).positions, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.said = task::history(then).said.clone();
         task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
+        task::parts_mut(&mut given).1.positions = task::history(then).positions.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         assert_eq!(&given, then);
     }

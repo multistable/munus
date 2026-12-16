@@ -17,6 +17,6 @@ pub mod properties;
 mod reads;
 pub mod returned;
 mod signals;
-mod walk;
+pub mod walk;
 mod work;
 pub mod world;

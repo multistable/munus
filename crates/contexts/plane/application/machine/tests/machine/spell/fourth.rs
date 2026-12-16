@@ -47,8 +47,8 @@ pub fn before_five(then: &Task) -> Pause {
 ///
 /// Expected behavior:
 /// - each of the eight tasks reads back with its send's wake as it was, none of its questions
-///   unanswered and its open one asked at 0, and is the task of the round trip once given its
-///   pause and its other wakes;
+///   unanswered, its open one asked at 0 and no note of what it read as, and is the task of the
+///   round trip once given its pause, its other wakes and its notes;
 /// - each other line is the line of spelling 5 for the same value, its number aside, and reads.
 #[test]
 fn spelling_four_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -72,10 +72,12 @@ fn spelling_four_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).wakes, before_six(then));
+        assert_eq!(task::history(found).positions, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
+        task::parts_mut(&mut given).1.positions = task::history(then).positions.clone();
         assert_eq!(&given, then);
     }
     for (line, now) in &others {
