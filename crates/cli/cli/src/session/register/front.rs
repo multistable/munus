@@ -101,7 +101,7 @@ impl Fronting {
     /// The refusal the session's credential or file meets: `no_session`, `token_unreadable`,
     /// `no_credential`, `credential_unusable`; `internal_error` for a fault of the program.
     ///
-    /// The client ends a call [`REFUSED_WITHIN`] after its first refused connection.
+    /// The client ends a call half a second after its first refused connection.
     pub fn munus(&self) -> Result<(client::Client, Text), Box<Refusal>> {
         let (client, space) =
             session::seated(&self.world, &self.key).map_err(|stopped| match stopped {
