@@ -6,12 +6,18 @@
       "pattern": "^(0|[1-9][0-9]*)$",
       "maxLength": 20,
       "description": "The time the clock holds, in the store's seconds."
+    },
+    "held": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "How many waits the server's HTTP API holds open at the answer: the places its waits' share has given out, where the server says. A call held by another listener's share, as A2A's held sends and streams are, is not among them."
     }
   },
   "required": [
     "now"
   ],
-  "description": "What a server's held clock answers a move, once the courier's loop has passed at the time it holds: that time, in the store's seconds (§1.1, §8.2).",
+  "description": "What a server's held clock answers a move, once the courier's loop has passed at the time it holds: that time, in the store's seconds (§1.1, §8.2), and how many waits it holds open.",
   "title": "Advanced",
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }
