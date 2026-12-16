@@ -32,14 +32,12 @@ use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Author, Party, Principal};
-use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, By, Ledger};
 use wire::{Natural, Open, TaskSeen, Text, Thing};
 
 use super::task::{ended, position_seen};
 use super::{Reading, named, reading};
-use crate::answer::as_message;
 use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::speak::message::{seat_of, spelled, text};
@@ -294,10 +292,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             let ids: Vec<Id> = (walking.iter())
                 .filter_map(|(_, _, left)| left.last().cloned())
                 .collect();
-            self.kept_rows(asking, &ids).await?;
+            let rows = self.kept_rows(asking, &ids).await?;
             let mut next = Vec::new();
-            for ((slot, found, left), id) in walking.into_iter().zip(ids) {
-                let Some(message) = self.fact(asking, &id).await?.and_then(as_message) else {
+            for ((slot, found, left), row) in walking.into_iter().zip(rows) {
+                let message = row.as_deref().map(spell::scanned_message).transpose();
+                let Some(message) = message.map_err(unread)?.flatten() else {
                     continue;
                 };
                 if said_by(&message, found.sender.as_ref()) {
@@ -307,7 +306,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     }
                     continue;
                 }
-                *slot = Some(Natural::from(message.envelope.lifetime.started.0));
+                *slot = Some(Natural::from(message.at.0));
             }
             walking = next;
         }
@@ -316,8 +315,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 /// Returns whether `message` was said as the seat `sender` is.
-fn said_by(message: &Message, sender: Option<&Party>) -> bool {
-    match (&message.envelope.source.author, sender) {
+fn said_by(message: &ScannedMessage, sender: Option<&Party>) -> bool {
+    match (&message.author, sender) {
         (Author::Principal { seat, .. }, Some(Party::Seat(sent))) => seat == sent,
         (Author::Principal { .. } | Author::Owner(_) | Author::Plane(_), _) => false,
     }

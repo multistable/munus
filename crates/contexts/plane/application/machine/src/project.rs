@@ -19,7 +19,6 @@ use std::collections::BTreeMap;
 use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{self, Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
-use kernel::shape::envelope::Said;
 use kernel::shape::ledger::{Bookmark, Entry, Id, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Attributes, Capacity, Chain, Credential, Principal};
@@ -58,9 +57,6 @@ impl Readers {
             && (self.chains.iter()).all(|(key, value)| before.chains.get(key) == Some(value))
     }
 }
-
-/// The name of the field in which a send's entry keeps the name its author gave the conversation.
-const CONTEXT: &str = "context";
 
 /// What a message says to a reader at the grade of content (§8.3), and the name its author gave the
 /// conversation it is of.
@@ -367,16 +363,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
 /// Returns the name the author of `entry`'s act gave its conversation, where it gave one.
 pub(crate) fn context(entry: &Entry) -> Option<Name> {
-    (entry.declared.fields.iter()).find_map(|(field, said)| match said {
-        Said::Name(name) if field.0 == CONTEXT => Some(name.clone()),
-        Said::Name(_)
-        | Said::Seat(_)
-        | Said::Seats(_)
-        | Said::Digest(_)
-        | Said::Number(_)
-        | Said::Waits(_)
-        | Said::Lines(_) => None,
-    })
+    crate::spell::of_entry(entry).context
 }
 
 #[cfg(test)]

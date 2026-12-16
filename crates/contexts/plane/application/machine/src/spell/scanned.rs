@@ -213,9 +213,9 @@ struct Envelope {
     dead_code,
     reason = "each field the spelling holds is named, read or skipped"
 )]
-struct Lifetime {
+pub(super) struct Lifetime {
     /// When it started.
-    started: u64,
+    pub(super) started: u64,
     /// Skipped.
     generation: IgnoredAny,
     /// Its ends, each as the spelling writes it.

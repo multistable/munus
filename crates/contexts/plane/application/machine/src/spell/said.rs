@@ -10,7 +10,7 @@
 //! whole readers over every spelling's file of values (`tests/machine/spell/scanned.rs`).
 
 use kernel::shape::envelope::Said;
-use kernel::shape::ledger::{Entry, Id, Name};
+use kernel::shape::ledger::{Entry, Fact, Id, Name, Time};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::Author;
 use kernel::shape::saying::Message;
@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
-use super::scanned::spelled;
+use super::scanned::{Lifetime, spelled};
 use super::spelling::{Spelling, Unread};
 use super::{SPELLING, read_entry, read_fact};
 
@@ -39,6 +39,8 @@ pub struct ScannedMessage {
     pub thread: Name,
     /// The grade its audience reads it at.
     pub grade: Grade,
+    /// When it was said: its envelope's start.
+    pub at: Time,
 }
 
 /// An entry as a scan reads it: what it is recorded under, and the name of a conversation its act
@@ -65,7 +67,13 @@ pub fn scanned_message(bytes: &[u8]) -> Result<Option<ScannedMessage>, Unread> {
         return Ok(None);
     }
     if spelled(bytes) != Some(SPELLING) {
-        return Ok(crate::answer::as_message(read_fact(bytes)?).map(|message| of_message(&message)));
+        let fact = read_fact(bytes)?;
+        let message = if let Fact::Message(message) = &fact {
+            Some(of_message(message))
+        } else {
+            None
+        };
+        return Ok(message);
     }
     let kept: KeptMessage = serde_json::from_slice(bytes)
         .map_err(|error| Unread(format!("a message a scan cannot read: {error}")))?;
@@ -76,6 +84,7 @@ pub fn scanned_message(bytes: &[u8]) -> Result<Option<ScannedMessage>, Unread> {
         author: Author::get(&message.envelope.source.author)?,
         thread: Name(message.thread),
         grade: Grade::get(&message.envelope.audience.grade)?,
+        at: Time(message.envelope.lifetime.started),
     }))
 }
 
@@ -117,6 +126,7 @@ pub fn of_message(message: &Message) -> ScannedMessage {
         author: message.envelope.source.author.clone(),
         thread: message.thread.clone(),
         grade: message.envelope.audience.grade,
+        at: message.envelope.lifetime.started,
     }
 }
 
@@ -196,8 +206,8 @@ struct Envelope {
     about: IgnoredAny,
     /// Its audience.
     audience: Audience,
-    /// Skipped.
-    lifetime: IgnoredAny,
+    /// Its lifetime.
+    lifetime: Lifetime,
     /// Skipped.
     declared: IgnoredAny,
     /// Skipped.
