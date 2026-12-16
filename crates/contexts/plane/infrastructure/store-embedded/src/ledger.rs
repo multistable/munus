@@ -5,7 +5,8 @@
 //! commit, which `commit` holds.
 //!
 //! A read's first statement fixes what the transaction sees, so the era, the head and the rows
-//! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
+//! it gives are of one revision (§8.3). A read by ids runs one prepared statement for each id,
+//! each once, in that transaction: the store is in process, and has no round trip to save. In memory a read holds a writer's commit until it ends.
 //! A read by overlap answers each fact one of whose regions overlaps the region asked, each once,
 //! as `cover` finds them. A read by due time answers each fact of the space whose due time has
 //! come by the time asked, by `courier`'s statement; a time not below 2^63 is refused before the
@@ -18,8 +19,8 @@
 //! The reads of what a step carries are each one transaction too: what a seat's head was served,
 //! in the order of its places; how many facts were ever keyed at exactly a region, counted by the
 //! index on the space and the region, so it costs the facts begun there and never every fact; and
-//! when the last work under a hold came; and the content kept with the entry at a place, of that
-//! generation alone. So is the read of one group of a measure over live facts,
+//! when the last work under a hold came; and the content kept with the entry at each of some
+//! places, of that generation alone, in the order the places are named. So is the read of one group of a measure over live facts,
 //! which reads what counts in the group and holds each to the window as the reference model holds
 //! it, by the kernel's `ledger::measure::within`: a fact that began after the time read counts, as
 //! the model counts it, which `ledger::measure::holds` for a measure over a window does not. The
@@ -34,7 +35,7 @@ use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::{cover as kept_cover, form};
 use store::{
-    Begun, By, Commit, Content, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
+    Begun, By, Commit, Contents, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed,
     TurnBy, Turns, Work,
 };
 
@@ -97,11 +98,17 @@ impl<C: Clock> Ledger for Embedded<C> {
         Ok(Turns { era, head, turns })
     }
 
-    async fn content(&self, space: &Space, at: Bookmark) -> Result<Content, Error> {
-        let place = (number(at.generation.0)?, number(at.revision.0)?);
-        let read = |at: &Transaction<'_>| kept_content(at, space, place);
-        let (era, head, content) = at_head(&mut self.connection(), space, read)?;
-        Ok(Content { era, head, content })
+    async fn contents(&self, space: &Space, at: &[Bookmark]) -> Result<Contents, Error> {
+        let places = (at.iter())
+            .map(|place| Ok((number(place.generation.0)?, number(place.revision.0)?)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let read = |at: &Transaction<'_>| kept_contents(at, space, &places);
+        let (era, head, contents) = at_head(&mut self.connection(), space, read)?;
+        Ok(Contents {
+            era,
+            head,
+            contents,
+        })
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -117,7 +124,7 @@ impl<C: Clock> Ledger for Embedded<C> {
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
     let due_by = match &by {
         By::Due(time) => Some(number(time.0)?),
-        By::Fact(_) | By::Entry(_) | By::Party(_) | By::Region(_) | By::Begins(_) => None,
+        By::Facts(_) | By::Entries(_) | By::Party(_) | By::Region(_) | By::Begins(_) => None,
     };
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
@@ -126,16 +133,16 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
     let head = head(&at, space)?.at;
     let kept = keys::space(space);
     let rows = match by {
-        By::Fact(id) => rows(
-            &at,
-            "SELECT id, written FROM fact WHERE space = ?1 AND id = ?2",
-            params![kept, id.0],
-        )?,
-        By::Entry(id) => rows(
-            &at,
-            "SELECT id, written FROM entry WHERE space = ?1 AND id = ?2 ORDER BY revision",
-            params![kept, id.0],
-        )?,
+        By::Facts(ids) => {
+            let query = "SELECT id, written, 0 FROM fact WHERE space = ?1 AND id = ?2";
+            each(&at, query, kept, &ids)?
+        }
+        By::Entries(ids) => {
+            let query = "SELECT id, written, revision FROM entry WHERE space = ?1 AND id = ?2";
+            let mut found = placed(&at, query, kept, &ids)?;
+            found.sort_by_key(|(revision, _)| *revision);
+            found.into_iter().map(|(_, row)| row).collect()
+        }
         By::Party(party) => rows(
             &at,
             "SELECT fact.id, fact.written FROM fact_party JOIN fact
@@ -260,20 +267,29 @@ fn begun(connection: &mut Connection, space: &Space, region: &Region) -> Result<
 
 /// Reads the content kept with the entry at a place, its generation and its revision: none where
 /// no entry of that generation is at that revision.
-fn kept_content(
+fn kept_contents(
     at: &Transaction<'_>,
     space: &Space,
-    (generation, revision): (i64, i64),
-) -> Result<Option<Vec<u8>>, Error> {
-    at.query_row(
-        "SELECT content.content FROM entry JOIN content
-             ON content.space = entry.space AND content.revision = entry.revision
-         WHERE entry.space = ?1 AND entry.revision = ?2 AND entry.generation = ?3",
-        params![keys::space(space), revision, generation],
-        |row| row.get::<_, Vec<u8>>(0),
-    )
-    .optional()
-    .map_err(fault)
+    places: &[(i64, i64)],
+) -> Result<Vec<Option<Vec<u8>>>, Error> {
+    let mut content = at
+        .prepare(
+            "SELECT content.content FROM entry JOIN content
+                 ON content.space = entry.space AND content.revision = entry.revision
+             WHERE entry.space = ?1 AND entry.revision = ?2 AND entry.generation = ?3",
+        )
+        .map_err(fault)?;
+    let kept = keys::space(space);
+    (places.iter())
+        .map(|(generation, revision)| {
+            content
+                .query_row(params![kept, revision, generation], |row| {
+                    row.get::<_, Vec<u8>>(0)
+                })
+                .optional()
+                .map_err(fault)
+        })
+        .collect()
 }
 
 /// Reads when the last work under a hold came.
@@ -346,6 +362,46 @@ fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<
             .map_err(fault)
         })
         .collect()
+}
+
+/// Returns the rows that `query`, of the space `kept` and one id, finds for each of `ids`, each id
+/// once, in the order of the ids' bytes.
+fn each(at: &Transaction<'_>, query: &str, kept: &str, ids: &[Id]) -> Result<Vec<Row>, Error> {
+    Ok(placed(at, query, kept, ids)?
+        .into_iter()
+        .map(|(_, row)| row)
+        .collect())
+}
+
+/// Returns the rows that `query`, of the space `kept` and one id, finds for each of `ids`, each id
+/// once, in the order of the ids' bytes, each with the number its third column gives.
+fn placed(
+    at: &Transaction<'_>,
+    query: &str,
+    kept: &str,
+    ids: &[Id],
+) -> Result<Vec<(i64, Row)>, Error> {
+    let mut statement = at.prepare(query).map_err(fault)?;
+    let mut found = Vec::new();
+    for id in ids.iter().collect::<BTreeSet<_>>() {
+        let rows = statement
+            .query_map(params![kept, id.0], |row| {
+                let place = row.get::<_, i64>(2)?;
+                let id = Id(row.get(0)?);
+                Ok((
+                    place,
+                    Row {
+                        id,
+                        written: row.get(1)?,
+                    },
+                ))
+            })
+            .map_err(fault)?;
+        for row in rows {
+            found.push(row.map_err(fault)?);
+        }
+    }
+    Ok(found)
 }
 
 /// Returns the rows a query of ids and what was written of them finds.

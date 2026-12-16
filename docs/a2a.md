@@ -93,7 +93,7 @@ Both give the same task:
 | canceled | `TASK_STATE_CANCELED` | |
 | expired | `TASK_STATE_FAILED` | that its deadline passed |
 
-- **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. Each message costs the server a few reads of its store, so ask for what you show.
+- **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. The server reads a task's messages from its store a hundred at a time, a few reads for each hundred, so a long history costs more than a short one: ask for what you show.
 - **`contextId`** is one for the task and all its messages: the conversation of the message that opened it.
 - **`messageId`** is the id that the message's sender gave its act, so a sender finds its own message again.
 - **A message's content** is a part of text where it is a text. Where it is an object whose one key is `parts`, a list of A2A's own parts, it is those parts. Any other JSON value is one part of data, whole.

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A scripted machine: it shows each thing a test gave it to the one seat the test gave it for, and
-//! nothing to anyone else, and keeps what it was asked and by whom.
+//! nothing to anyone else, and keeps what it was asked and by whom. A task read with its messages
+//! is what it shows of the task, then of each message such a read names, as one call.
 
 use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Failed, Heard, Speak};
-use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Waited};
+use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
+use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Thing, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -96,6 +97,42 @@ impl Speak for Scripted {
             let thing = serde_json::to_string(&read.of).unwrap();
             let shown = self.shown.get(&format!("{} {thing}", seat.as_str()));
             Ok(shown.map_or_else(|| Seen::Nothing(NothingSeen::new()), Seen::clone))
+        }))
+    }
+
+    fn task_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        newest: usize,
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
+        ready(asked.and_then(|()| {
+            let MadeAs::Seat(seat) = &read.made_as else {
+                return never();
+            };
+            let shown = |thing: &Thing| {
+                let thing = serde_json::to_string(thing).unwrap();
+                self.shown.get(&format!("{} {thing}", seat.as_str()))
+            };
+            let Some(Seen::Task(task)) = shown(&read.of) else {
+                return Ok(None);
+            };
+            let joined = &task.joined_messages;
+            let from = joined.len().saturating_sub(newest);
+            let named = (joined.iter().enumerate())
+                .filter(|(n, id)| *n >= from || Some(*id) == task.answer.as_ref())
+                .map(|(_, id)| id);
+            let messages = (task.message.iter().chain(named))
+                .filter_map(|id| match shown(&Thing::Message(id.clone())) {
+                    Some(Seen::Message(message)) => Some(message.clone()),
+                    Some(_) | None => None,
+                })
+                .collect();
+            Ok(Some(TaskWithMessages {
+                task: task.clone(),
+                messages,
+            }))
         }))
     }
 

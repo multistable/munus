@@ -81,7 +81,7 @@ fn memory(name: &str) -> Embedded<Still> {
 
 /// Returns the era and the head of `a` a store reads.
 fn read(store: &Embedded<Still>) -> (Era, Bookmark) {
-    let read = answered(store.read(&space(), store::By::Fact(Id("f".to_owned())))).unwrap();
+    let read = answered(store.read(&space(), store::By::Facts(vec![Id("f".to_owned())]))).unwrap();
     (read.era, read.head)
 }
 

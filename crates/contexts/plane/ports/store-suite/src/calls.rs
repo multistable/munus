@@ -4,7 +4,7 @@
 //! workload's steps committed, entries read back or found missing by their ids, a space's whole
 //! feed, and the store's time read again and again.
 
-use kernel::shape::ledger::{Bookmark, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Space, Time};
 use store::{By, Era, Fed, Followers, Ledger, Read, Step};
 
 use crate::Factory;
@@ -61,14 +61,23 @@ where
 /// Returns a read in words: its space and its index with the key.
 pub(crate) fn which(space: &Space, by: &By) -> String {
     let key = match by {
-        By::Fact(id) => format!("the fact `{}`", id.0),
-        By::Entry(id) => format!("the entries under the id `{}`", id.0),
+        By::Facts(ids) => format!("the facts under the ids {}", named(ids)),
+        By::Entries(ids) => format!("the entries under the ids {}", named(ids)),
         By::Party(party) => format!("party, of {party:?}"),
         By::Region(region) => format!("region, of {region:?}"),
         By::Due(time) => format!("due time, by {}", time.0),
         By::Begins(start) => format!("the start of an id, `{start}`"),
     };
     format!("the read in `{}` by {key}", space.0.0)
+}
+
+/// Returns `ids` in words, each in backticks, or `none` where there is none.
+fn named(ids: &[Id]) -> String {
+    if ids.is_empty() {
+        return "none".to_owned();
+    }
+    let each: Vec<String> = ids.iter().map(|id| format!("`{}`", id.0)).collect();
+    each.join(", ")
 }
 
 /// Returns what a read found, or what the store answered in place of it, naming the read.
@@ -80,7 +89,7 @@ pub(crate) async fn read<L: Ledger>(store: &L, space: &Space, by: By) -> Result<
 
 /// Returns a read that finds nothing, for the era and the head it was read at.
 pub(crate) async fn head<L: Ledger>(store: &L, space: &Space) -> Result<Read, String> {
-    read(store, space, By::Fact(id(NOTHING))).await
+    read(store, space, By::Facts(vec![id(NOTHING)])).await
 }
 
 /// Holds that a space's head is the one given.
@@ -162,7 +171,7 @@ pub(crate) async fn entries_read_back<L: Ledger>(
     for k in from..=to {
         for written in workload(space, era, k).entries {
             let due: [(&str, &[u8]); 1] = [(&written.id.0, &written.written)];
-            found(store, space, By::Entry(written.id.clone()), &due).await?;
+            found(store, space, By::Entries(vec![written.id.clone()]), &due).await?;
         }
     }
     Ok(())
@@ -175,7 +184,7 @@ pub(crate) async fn unwritten<L: Ledger, S: AsRef<str>>(
     ids: &[S],
 ) -> Result<(), String> {
     for unwritten in ids {
-        found(store, space, By::Entry(id(unwritten.as_ref())), &[]).await?;
+        found(store, space, By::Entries(vec![id(unwritten.as_ref())]), &[]).await?;
     }
     Ok(())
 }

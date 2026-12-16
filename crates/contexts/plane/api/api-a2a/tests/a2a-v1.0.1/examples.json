@@ -58,7 +58,7 @@
    ],
    "version": "1.0.0"
   },
-  "why": "the example holds a comment and a trailing comma, which JSON does not, and no `version`, which the protobuf requires of a card"
+  "why": "the example holds a trailing comma, which JSON does not allow, and no `version`, which the protobuf requires of a card"
  },
  {
   "source": "docs/specification.md:1062",
@@ -259,7 +259,7 @@
    "pageSize": 10,
    "nextPageToken": "base64-encoded-next-cursor-token"
   },
-  "why": "the example holds a comment and a trailing comma, which JSON does not"
+  "why": "the example holds a comment, which JSON does not allow"
  },
  {
   "source": "docs/specification.md:1632",

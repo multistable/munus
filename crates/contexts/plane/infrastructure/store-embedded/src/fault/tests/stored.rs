@@ -42,7 +42,7 @@ fn a_commit_past_the_most_pages_answers_a_full_volume_and_lands_nothing() {
         .unwrap();
 
     let committed = answered(store.commit(made(vec![fact(64 * 1024)])));
-    let read = answered(store.read(&space(), By::Fact(Id("f".to_owned()))));
+    let read = answered(store.read(&space(), By::Facts(vec![Id("f".to_owned())])));
 
     let full = Cause::Full(Code::Sqlite("SQLITE_FULL"));
     assert_eq!(committed, Err(Error::Unusable(full)));

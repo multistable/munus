@@ -532,7 +532,7 @@ fn the_pair_s_handle_passes_every_other_call_of_the_port_to_the_store() {
         let measure = Measure {
             name: Name("sends".to_owned()),
         };
-        let fact = || By::Fact(Id("f".to_owned()));
+        let fact = || By::Facts(vec![Id("f".to_owned())]);
 
         let by_store = (
             store.read(&space, fact()).await,

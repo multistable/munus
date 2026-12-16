@@ -69,7 +69,7 @@ where
             head_is(&store, &s, on).await?;
             unwritten(&store, &s, &entries).await?;
             for covered in &facts {
-                found(&store, &s, By::Fact(id(covered)), &[]).await?;
+                found(&store, &s, By::Facts(vec![id(covered)]), &[]).await?;
             }
             let past = read(&store, &s, By::Region(slots(LARGEST, PAST))).await;
             let refused = past.map_err(|found| found.ends_with("answered `too_large`"));
@@ -84,7 +84,7 @@ where
             largest.facts = vec![fact("largest", b"largest", keys)];
             judge::landed(&commit(&store, largest).await, at(2, LARGEST))?;
             let kept = [("largest", b"largest".as_slice())];
-            found(&store, &s, By::Fact(id("largest")), &kept).await?;
+            found(&store, &s, By::Facts(vec![id("largest")]), &kept).await?;
             let last = By::Region(slots(LARGEST - 1, LARGEST));
             found(&store, &s, last, &kept).await?;
             let (t, beat) = (id("t"), Signal::Heartbeat);

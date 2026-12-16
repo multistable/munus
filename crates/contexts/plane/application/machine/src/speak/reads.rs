@@ -20,6 +20,9 @@
 //! a read of the task does.
 
 mod task;
+mod with_messages;
+
+pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};

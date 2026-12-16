@@ -3,12 +3,13 @@
 //! what was written: reads that find none of the rows they would, rows, values and entries whose
 //! bytes no spelling reads back, a count past what 64 signed bits hold, content kept with no
 //! entry, and a feed that gives an entry again after itself. Each holds from the call that sets it
-//! on; a read hidden may first be answered as the store answers it a given number of times.
+//! on; an id hidden may first be read as the store answers it a given number of times.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use store::{By, Content, Counted, Feed, Kept, Read, Turns};
+use kernel::shape::ledger::Id;
+use store::{By, Contents, Counted, Feed, Kept, Read, Turns};
 
 /// The bytes a garbled row, value or entry answers, which no spelling reads back.
 const GARBLED: &[u8] = b"garbled";
@@ -24,8 +25,8 @@ pub enum Fed {
 
 /// What the store answers wrongly, each off until a test sets it.
 pub struct Twist {
-    /// The reads that find no rows, each with how many more of them are answered first as the
-    /// store answers them.
+    /// The ids whose rows reads by ids find none of, each as a read of its kind that names it
+    /// alone, with how many more reads that name it are answered first as the store answers them.
     hidden: Mutex<Vec<(By, usize)>>,
     /// Whether each row a read by an index finds is garbled.
     rows: AtomicBool,
@@ -70,8 +71,9 @@ impl Twist {
         self.turns.store(true, Ordering::SeqCst);
     }
 
-    /// Answers each read by `by` with no rows, once `after` more of them were answered as the
-    /// store answers them.
+    /// Leaves the rows under each id that `by`, a read by ids, names out of each read by ids of its
+    /// kind that names it, once `after` more of them were answered as the store answers them: a
+    /// conversation that gathers several ids into one read finds none of them.
     pub fn hide(&self, by: By, after: usize) {
         lock(&self.hidden).push((by, after));
     }
@@ -91,20 +93,26 @@ impl Twist {
         *lock(&self.fed) = Some(fed);
     }
 
-    /// Returns whether a read by `by` made now finds no rows, counting it against those answered
-    /// first.
-    pub(super) fn hides(&self, by: &By) -> bool {
+    /// The ids whose rows the read by `by` leaves out: each hidden one it names, once the reads
+    /// before it that named it were answered as the store answers them.
+    pub(super) fn hidden(&self, by: &By) -> Vec<Id> {
         let mut hidden = lock(&self.hidden);
-        let Some((_, after)) = hidden.iter_mut().find(|(hidden, _)| hidden == by) else {
-            return false;
-        };
-        match after.checked_sub(1) {
-            Some(left) => {
-                *after = left;
-                false
+        let mut out = Vec::new();
+        for (hide, after) in hidden.iter_mut() {
+            let ((By::Facts(one), By::Facts(ids)) | (By::Entries(one), By::Entries(ids))) =
+                (&*hide, by)
+            else {
+                continue;
+            };
+            if !one.iter().any(|id| ids.contains(id)) {
+                continue;
             }
-            None => true,
+            match after.checked_sub(1) {
+                Some(left) => *after = left,
+                None => out.extend(one.iter().cloned()),
+            }
         }
+        out
     }
 
     /// The read `read`, by an index, as answered: each row garbled where rows are.
@@ -123,10 +131,10 @@ impl Twist {
         }
     }
 
-    /// The content `kept` as answered.
-    pub(super) fn content(&self, kept: &mut Content) {
+    /// The contents `kept` as answered.
+    pub(super) fn contents(&self, kept: &mut Contents) {
         if self.withheld.load(Ordering::SeqCst) {
-            kept.content = None;
+            kept.contents.iter_mut().for_each(|content| *content = None);
         }
     }
 

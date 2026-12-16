@@ -66,7 +66,7 @@ fn a_task_offered_again_whose_set_aside_is_missing_is_a_fault_at_the_first_conve
         .machine
         .store()
         .twist()
-        .hide(By::Entry(aside.clone()), 0);
+        .hide(By::Entries(vec![aside.clone()]), 0);
 
     let (pulled, tries) = tried(world.machine.store(), || {
         world.pull("bo", agent("bo"), "again", &["task-1"])

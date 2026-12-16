@@ -3,8 +3,8 @@
 //! as it was read; the read of one group of a measure over a window; the reads of what a step
 //! carries beside its entries and facts, what was served to a seat's head, the last work under a
 //! hold and how many holds began at a region; the read of one group of a measure over live facts;
-//! the read of the turns by one of their keys; the read of an entry's content, kept apart from
-//! it; the store's time; and the one conditional commit,
+//! the read of the turns by one of their keys; the read of the content kept apart with each of
+//! some entries; the store's time; and the one conditional commit,
 //! the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
@@ -36,7 +36,7 @@ pub use kernel::shape::ledger::{Counts, Keys};
 pub trait Ledger {
     /// Reads a space by one of the four indexes, at one revision, and says the era and the
     /// space's head it was read at (§8.3). A space with no entry has the head of generation 0
-    /// and revision 0.
+    /// and revision 0. A read by ids that names none finds nothing, and says the head alone.
     ///
     /// # Errors
     ///
@@ -173,22 +173,24 @@ pub trait Ledger {
         std::future::ready(Err(Error::NotBuilt))
     }
 
-    /// Reads the content kept apart with the entry at a place in the space's order, byte for byte
-    /// as its step gave it, and says the era and the space's head it was read at: none where no
-    /// entry of that generation is at that place (§1.2). Whose content a reader may read is the
-    /// plane's to say (§8.3); the store keeps it and gives it back.
+    /// Reads the content kept apart with the entry at each place of `at` in the space's order, in
+    /// the order `at` names them, each byte for byte as its step gave it, all at one revision, and
+    /// says the era and the space's head it was read at: none at a place where no entry of that
+    /// generation is (§1.2). A place named twice is answered twice; no place at all, the head
+    /// alone. Whose content a reader may read is the plane's to say (§8.3); the store keeps it and
+    /// gives it back.
     ///
     /// # Errors
     ///
-    /// [`Error::TooLarge`] when the place's generation or revision is not below 2^63;
-    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
-    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
-    /// is what a store answers that does not build it.
-    fn content(
+    /// [`Error::TooLarge`] when a place's generation or revision is not below 2^63, before
+    /// anything is read; [`Error::Unavailable`] when the store does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back; [`Error::NotBuilt`] when the
+    /// store has not built the call, which is what a store answers that does not build it.
+    fn contents(
         &self,
         space: &Space,
-        at: Bookmark,
-    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        at: &[Bookmark],
+    ) -> impl Future<Output = Result<Contents, Error>> + Send {
         let _ = (space, at);
         std::future::ready(Err(Error::NotBuilt))
     }
@@ -241,10 +243,12 @@ pub trait Ledger {
 /// Names one of the indexes, with its key: a read is by its key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum By {
-    /// By id: a fact (§1.2).
-    Fact(Id),
-    /// By id: the entries recorded under an id, of whichever author (§9, clause 3).
-    Entry(Id),
+    /// By id: the facts under any of these ids (§1.2), each once, in the order of their ids, by
+    /// the bytes of each, however often an id is named; an id that names no fact finds none.
+    Facts(Vec<Id>),
+    /// By id: the entries recorded under any of these ids, of whichever author (§9, clause 3),
+    /// each once, in the order of their revisions, however often an id is named.
+    Entries(Vec<Id>),
     /// By party: the facts whose envelope names the party, under any label (§1.2): members,
     /// and what a holder holds.
     Party(Party),
@@ -359,15 +363,16 @@ pub struct SeatHead {
     pub served: Vec<Served>,
 }
 
-/// Holds the content kept with one entry, with the era and the head it was read at.
+/// Holds the content kept with each of some entries, with the era and the head they were read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Content {
+pub struct Contents {
     /// The store's era.
     pub era: Era,
     /// The space's head: the bookmark of its last entry.
     pub head: Bookmark,
-    /// The content kept apart with the entry at the place read, or none where no entry is there.
-    pub content: Option<Vec<u8>>,
+    /// The content kept apart with the entry at each place read, in the order the places were
+    /// named, or none where no entry is there.
+    pub contents: Vec<Option<Vec<u8>>>,
 }
 
 /// Holds how many facts were ever keyed at one region, with the era and the head it was read at.

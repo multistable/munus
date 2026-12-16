@@ -3,7 +3,7 @@
 //! the anchor holds from before its first step (§1.1), and the lines of §6.7 that a send meets,
 //! each standing at its default.
 
-use kernel::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
+use kernel::shape::ledger::{Generation, Name, Revision, Space, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Line, Share};
 use store::{Advance, Anchor, By, Ledger};
@@ -65,8 +65,7 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
         if anchored.generations.contains_key(space) {
             return Ok(());
         }
-        let read =
-            (self.store.read(space, By::Fact(Id(String::new()))).await).map_err(Failed::Store)?;
+        let read = (self.store.read(space, By::Facts(Vec::new())).await).map_err(Failed::Store)?;
         if read.head.revision != Revision(0) {
             return Err(Failed::NotBuilt(format!(
                 "the anchor holds no generation of the space `{}`, whose ledger holds entries",
@@ -89,7 +88,7 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
     /// The store's error where the anchor or the store cannot be read.
     pub async fn ready(&self) -> Result<(), Failed> {
         self.anchor.read().await.map_err(Failed::Store)?;
-        let head = By::Fact(Id(String::new()));
+        let head = By::Facts(Vec::new());
         (self.store.read(&self.setting.space, head).await).map_err(Failed::Store)?;
         Ok(())
     }

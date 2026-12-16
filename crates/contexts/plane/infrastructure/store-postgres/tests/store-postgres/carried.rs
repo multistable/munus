@@ -81,7 +81,7 @@ fn a_step_that_opens_a_turn_never_writes_over_one_another_writer_opened_beside_i
         let answer = committing.await.unwrap();
         let turns = standing(&*store).await;
         let read = store
-            .read(&home(), By::Entry(Id("writes".to_owned())))
+            .read(&home(), By::Entries(vec![Id("writes".to_owned())]))
             .await
             .unwrap();
 
@@ -250,7 +250,7 @@ pub async fn kept_over(store: &Postgres, read: Option<&[u8]>) -> Result<Keep, st
 pub async fn found(store: &Postgres) -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
     let h = Id("h".to_owned());
     let value = store.signal(&home(), Signal::Heartbeat, &h).await.unwrap();
-    let read = store.read(&home(), By::Fact(h)).await.unwrap();
+    let read = store.read(&home(), By::Facts(vec![h])).await.unwrap();
     let rows = read.rows.into_iter().map(|row| row.written).collect();
     (value.map(|kept| kept.value), rows)
 }
