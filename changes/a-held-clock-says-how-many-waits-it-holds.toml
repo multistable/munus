@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus-api-http", "munus-listen"]
+text = "A server on the held clock answers a move of its clock with `held` beside `now`: how many waits its HTTP API holds open, the places its waits' share has given out, never A2A's held sends or streams. A test waits on it to know a wait is held before it races one. A server with no held clock answers nothing new, and an older client reads the answer as before."

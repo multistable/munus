@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::sends::at;
 use super::{BO, GUESTS};
 use crate::serve::drain::{eventually, status};
+use crate::serve::held::holding;
 use crate::serve::missing;
 use crate::serve::running::{RULE, Running, act, dev, registration};
 
@@ -117,10 +118,10 @@ fn task_of(answer: &Value) -> (Value, Value) {
 /// each binding of A2A and a wait of `/v1`, and touches no task; and the same sends made again at
 /// the next start find the same tasks.
 ///
-/// Scenario: the built program on a data directory, its drain a second; the owner declares `agent`
+/// Scenario: the built program on a data directory and the held clock, its drain a second; the owner declares `agent`
 /// and `a2a`, and bo registers; ana sends bo `m1` over JSON-RPC and `m2` over HTTP+JSON, each to be
 /// held until its task ends or asks, and bo holds a wait of ten seconds on the first task, over
-/// `/v1`; the server is sent `SIGTERM`, and killed once the three are answered. Then the program
+/// `/v1`, which the held clock's route comes to say it holds; the server is sent `SIGTERM`, and killed once the three are answered. Then the program
 /// is started again on the same directory, and ana sends `m1` and `m2` again, each answered at
 /// once.
 ///
@@ -133,7 +134,8 @@ fn task_of(answer: &Value) -> (Value, Value) {
 fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_again() {
     let data = missing("munus-a2a-drained");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
-    let mut first = fronted(&words, DRAIN);
+    let held = ["--clock", "held"];
+    let mut first = fronted(&[&words[..], &held[..]].concat(), DRAIN);
     let (a2a, token) = at(&first);
     let rpc = |id: &str, timing| rpc(id, "what is 10+1?", timing);
     let rest = |id: &str, timing| message(id, "what is 10+2?", timing);
@@ -157,6 +159,7 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
             wait_body.len()
         ),
     );
+    holding(&first, 1, "bo's wait on the first task");
 
     first.signal("TERM");
     let calls = thread::scope(|scope| {
@@ -177,10 +180,10 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
     );
     let again = [&mut again_m1, &mut again_m2].map(|call| answered(call, Duration::from_secs(3)));
 
-    let [Some((s1, a1)), Some((s2, a2)), Some((s3, waited))] = calls else {
+    let [Some((s1, a1)), Some((s2, a2)), Some((s3, waited))] = calls.clone() else {
         panic!("a call held at the signal was not answered within the drain's time: {calls:?}");
     };
-    assert_eq!((s1, s2, s3), (200, 200, 200));
+    assert_eq!((s1, s2, s3), (200, 200, 200), "{calls:?}");
     let submitted = json!("TASK_STATE_SUBMITTED");
     let (first_m1, first_m2) = (task_of(&a1), task_of(&a2));
     assert_eq!((&first_m1.1, &first_m2.1), (&submitted, &submitted));
