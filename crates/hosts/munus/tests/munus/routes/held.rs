@@ -2,7 +2,7 @@
 //! Waits and the held clock over the machine as a host runs it, through the client where it can
 //! send them and byte for byte where it cannot: a wait answered once its task ends, run out once
 //! the clock passes its seconds, answered at once at 0, refused past 300, and a hidden thing waited
-//! on answered as a missing one; many waits beside acts; and the clock answered after the
+//! on answered as a missing one, a task until it changes and a seat among them; many waits beside acts; and the clock answered after the
 //! courier's loop has passed at its time, moved again to it, and moved back.
 
 use std::sync::Arc;
@@ -172,14 +172,18 @@ fn a_wait_of_0_is_answered_at_once_and_one_past_300_is_refused() {
 }
 
 /// A wait on what its waiter may not see is answered as one on what does not exist, byte for byte,
-/// and at once.
+/// and at once: a wait for an ending, a wait until a task changes, and a wait on a seat.
 ///
 /// Scenario: a space served over HTTP on a held clock, where ana sent bo `status?` and cy holds
-/// `agent/cy`. Cy waits, as `agent/cy`, a minute on `task-1`, which she may not see, and a minute
-/// on `task-9`, which names nothing, each byte for byte.
+/// `agent/cy`. Cy waits, as `agent/cy`, each byte for byte: a minute on `task-1`, which she may not
+/// see, and on `task-9`, which names nothing; a minute until each changes, having seen it waiting
+/// with none joined; and a minute on the seats `agent/bo`, which she does not attend,
+/// `agent/nobody`, which no one holds, and `nothing/at-all`, of a role never declared.
 ///
 /// Expected behavior:
-/// - the two answers are the same bytes, 200, `{"waited":"nothing","seen":[]}`.
+/// - the two waits for an ending are the same bytes, 200, `{"waited":"nothing","seen":[]}`, and so
+///   are the two waits until a change;
+/// - the three waits on a seat are the same bytes, 409, `not_holder`.
 #[test]
 fn a_hidden_thing_waited_on_is_answered_as_a_missing_one_byte_for_byte() {
     let live = Live::new("held-hidden", &["ana", "bo", "cy"]);
@@ -187,19 +191,32 @@ fn a_hidden_thing_waited_on_is_answered_as_a_missing_one_byte_for_byte() {
         .act(&dev(), &act(&send("a1", None)))
         .unwrap();
 
-    let [hidden, missing] = ["task-1", "task-9"].map(|of| {
+    let waited = |query: &str, of: &str| {
         let read = serde_json::to_string(&task("cy", of)).unwrap();
+        live.sent(&live.post("cy", &format!("/v1/spaces/dev/waits?{query}"), &read))
+    };
+    let changed = "until=changed&joined=0&position=waiting&seconds=60";
+    let [hidden, missing] = ["task-1", "task-9"].map(|of| waited("seconds=60", of));
+    let [hidden_change, missing_change] = ["task-1", "task-9"].map(|of| waited(changed, of));
+    let [unattended, unheld, nonsense] = ["agent/bo", "agent/nobody", "nothing/at-all"].map(|of| {
+        let read = format!(r#"{{"as":{{"seat":"agent/cy"}},"of":{{"seat":"{of}"}}}}"#);
         live.sent(&live.post("cy", "/v1/spaces/dev/waits?seconds=60", &read))
     });
 
-    assert_eq!(
-        String::from_utf8_lossy(&hidden),
-        String::from_utf8_lossy(&missing)
-    );
-    assert_eq!(
-        answered(&hidden),
-        (200, r#"{"waited":"nothing","seen":[]}"#.to_owned())
-    );
+    let nothing = (200, r#"{"waited":"nothing","seen":[]}"#.to_owned());
+    for (one, other) in [(&hidden, &missing), (&hidden_change, &missing_change)] {
+        assert_eq!(String::from_utf8_lossy(one), String::from_utf8_lossy(other));
+        assert_eq!(answered(one), nothing);
+    }
+    for other in [&unheld, &nonsense] {
+        assert_eq!(
+            String::from_utf8_lossy(&unattended),
+            String::from_utf8_lossy(other)
+        );
+    }
+    let (status, body) = answered(&unattended);
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains(r#""reason":"not_holder""#), "{body}");
 }
 
 /// A move of the held clock is answered after the courier's loop has passed at its time; moved
