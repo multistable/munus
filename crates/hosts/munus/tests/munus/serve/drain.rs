@@ -6,7 +6,6 @@
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use super::held::{holding, moved};
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
@@ -148,9 +147,10 @@ fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
 
 /// A drain answers a wait on a seat it holds as it stands, and holds no new one.
 ///
-/// Scenario: the built program in memory, its `listen.drain` three seconds, where the owner
-/// declared `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of ten
-/// seconds on her own seat, where nothing waits, and the server is sent `SIGTERM`; then she waits
+/// Scenario: the built program in memory on a held clock, its `listen.drain` three seconds, where
+/// the owner declared `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of
+/// ten seconds on her own seat, where nothing waits; once the server counts it held, it is sent
+/// `SIGTERM`; then she waits
 /// on her seat again. The server is then killed.
 ///
 /// Expected behavior:
@@ -159,12 +159,9 @@ fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
 #[test]
 fn a_drain_answers_a_seat_s_wait_and_holds_no_new_one() {
     let seat = r#"{"as":{"seat":"agent/ana"},"of":{"seat":"agent/ana"}}"#;
-    let mut running = sent(&["--port", "0"], "3");
+    let mut running = sent(&["--port", "0", "--clock", "held"], "3");
     let mut held = waiting_on(&running, seat);
-    let mut early = [0_u8; 1];
-    held.set_read_timeout(Some(Duration::from_millis(300)))
-        .unwrap();
-    let was_held = held.read(&mut early).is_err();
+    holding(&running, 1, "ana's wait on her seat");
     held.set_read_timeout(Some(WITHIN)).unwrap();
 
     running.signal("TERM");
@@ -176,10 +173,6 @@ fn a_drain_answers_a_seat_s_wait_and_holds_no_new_one() {
         .unwrap();
     running.killed();
 
-    assert!(
-        was_held,
-        "the wait on ana's seat was answered before the signal"
-    );
     assert!(answered.starts_with("HTTP/1.1 200 OK"), "{answered}");
     let nothing_waits =
         r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;

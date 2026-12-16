@@ -150,17 +150,45 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The store's, and a fault where a row it holds does not read back.
     pub(crate) async fn waiting_under(&self, seat: &Seat) -> Result<Vec<Id>, Failed> {
         let region = Region::Seat(seat.clone());
-        let read = (self
-            .store
-            .read(&self.setting.space, By::Region(region.clone())))
-        .await
-        .map_err(Failed::Store)?;
-        let facts = tasks_in(&read.rows, |case| case == "Waiting").map_err(|halt| match halt {
-            Halt::Failed(failed) => failed,
-            Halt::Moved => Failed::Fault("a read by region pinned no head".to_owned()),
-        })?;
+        let facts = self.waiting_read(By::Region(region.clone())).await?;
         let under = kernel::seats::door::under(facts.iter(), &region);
         Ok(under.iter().map(|found| task::id(found).clone()).collect())
+    }
+
+    /// Returns each of `seats` within whose region one of the facts `named` is a task waiting to be
+    /// handed, not set aside, as [`Machine::waiting_under`] finds them: from one read of those facts
+    /// by id, so that it costs by what one entry names, never by a seat's history. It is how the
+    /// follower tells which waits on a seat an entry wakes.
+    ///
+    /// # Errors
+    ///
+    /// The store's, and a fault where a row it holds does not read back.
+    pub(crate) async fn seats_waited_at(
+        &self,
+        named: Vec<Id>,
+        seats: &[Seat],
+    ) -> Result<Vec<Seat>, Failed> {
+        if named.is_empty() || seats.is_empty() {
+            return Ok(Vec::new());
+        }
+        let facts = self.waiting_read(By::Facts(named)).await?;
+        Ok((seats.iter())
+            .filter(|seat| {
+                !kernel::seats::door::under(facts.iter(), &Region::Seat((*seat).clone())).is_empty()
+            })
+            .cloned()
+            .collect())
+    }
+
+    /// Returns the tasks `by` finds that wait, each read back, from one read at no head.
+    async fn waiting_read(&self, by: By) -> Result<Vec<kernel::shape::ledger::Fact>, Failed> {
+        let read = (self.store.read(&self.setting.space, by))
+            .await
+            .map_err(Failed::Store)?;
+        tasks_in(&read.rows, |case| case == "Waiting").map_err(|halt| match halt {
+            Halt::Failed(failed) => failed,
+            Halt::Moved => Failed::Fault("a read of what waits pinned no head".to_owned()),
+        })
     }
 
     /// The row under `id`, where one is.

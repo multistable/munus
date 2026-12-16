@@ -256,13 +256,13 @@ impl<M: Speak> Serving<M> {
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
+                if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
+                    return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
+                }
                 if let Some(past) = wait::changed(called.query).map_err(Refused::Malformed)? {
                     return self.changed(principal, &read, past, called.lasts).await;
                 }
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
-                if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
-                    return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
-                }
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
                 let now = || (self.machine).waited_until(principal, &read, (Some(0), waiting.1));

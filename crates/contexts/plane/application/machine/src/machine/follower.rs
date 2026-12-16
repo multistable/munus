@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A space's one follower in this process: the waits it holds, each on the facts whose entries
-//! wake it, or on every entry, and until its deadline, and the last entry it read through, in memory alone. A wait is
+//! wake it, or on a seat, and until its deadline, and the last entry it read through, in memory
+//! alone. A wait is
 //! held while its [`Listening`] stands, and let go when it is dropped, so that a call its caller
 //! gave up leaves nothing behind.
 //!
@@ -14,6 +15,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use kernel::shape::ledger::{Bookmark, Id, Time};
+use kernel::shape::seats::Seat;
 
 /// The waits a space's follower holds, and where it has read through.
 #[derive(Debug, Default)]
@@ -44,18 +46,18 @@ struct Following {
 pub(crate) enum On {
     /// An entry that names one of these facts.
     Facts(Vec<Id>),
-    /// Every entry: what is waited on is named by no fact an entry names, as a seat that a step
-    /// serves is not (the store keeps a seat's head beside the step).
-    Every,
+    /// An entry after which a task it names waits within this seat's region to be handed
+    /// ([`Follower::seated`]), or one that names one of these facts: the holds its waiter reads
+    /// the seat by, whose end ends its sight of the seat. No other entry wakes it, so that a wait
+    /// on a seat costs nothing for what is done at another.
+    Seat(Seat, Vec<Id>),
 }
 
 impl On {
     /// Returns whether an entry that names the facts `named` wakes it.
     fn names(&self, named: &[&Id]) -> bool {
-        match self {
-            Self::Facts(on) => on.iter().any(|id| named.contains(&id)),
-            Self::Every => true,
-        }
+        let (Self::Facts(on) | Self::Seat(_, on)) = self;
+        on.iter().any(|id| named.contains(&id))
     }
 }
 
@@ -180,6 +182,30 @@ impl Follower {
         let mut state = self.state();
         let woken =
             wake((state.listeners.values_mut()).filter(|listener| listener.on.names(named)));
+        drop(state);
+        woken.into_iter().for_each(Waker::wake);
+    }
+
+    /// Returns each seat a wait held waits on, once, in their order.
+    pub(crate) fn seats(&self) -> Vec<Seat> {
+        let mut seats: Vec<Seat> = (self.state().listeners.values())
+            .filter_map(|listener| match &listener.on {
+                On::Seat(seat, _) => Some(seat.clone()),
+                On::Facts(_) => None,
+            })
+            .collect();
+        seats.sort();
+        seats.dedup();
+        seats
+    }
+
+    /// Wakes the waits on any of `seats`, within whose regions a task now waits.
+    pub(crate) fn seated(&self, seats: &[Seat]) {
+        let mut state = self.state();
+        let woken =
+            wake((state.listeners.values_mut()).filter(
+                |listener| matches!(&listener.on, On::Seat(seat, _) if seats.contains(seat)),
+            ));
         drop(state);
         woken.into_iter().for_each(Waker::wake);
     }

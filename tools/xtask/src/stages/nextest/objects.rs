@@ -37,7 +37,7 @@ const VERSITYGW: Kind = Kind {
     needs: &[CRATE],
     variable: VARIABLE,
     pin: "versitygw",
-    repository: "versity/versitygw",
+    repository: "ghcr.io/versity/versitygw",
 };
 
 /// The port the image's server listens on, inside its container.

@@ -32,8 +32,10 @@ pub const DIGEST: &str = "0bf443bd69913c2c3660d622f8b66954df16c6109a0d58b8739b7d
 /// The Python the kit runs with: the one its `requires-python` asks for at [`COMMIT`], which uv installs.
 pub const PYTHON: &str = "3.15";
 
-/// The image the tool and munus are built in, and run in, held to its digest: the toolchain's pin.
-pub const BUILDER: &str = "docker.io/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
+/// The image the tool and munus are built in, and run in, held to its digest: the toolchain's pin,
+/// from AWS's public mirror of Docker's official images, which serves the same digest with no
+/// account, since Docker Hub throttles anonymous pulls from shared addresses.
+pub const BUILDER: &str = "public.ecr.aws/docker/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
 
 /// The image the kit is installed and run in, held to its digest: uv at the release tools' pin,
 /// with the compiler the kit's `grpcio` builds with.

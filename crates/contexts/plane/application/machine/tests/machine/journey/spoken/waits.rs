@@ -5,6 +5,7 @@
 //! through the wire is held beside the same wait made as the machine's own, on one machine, and
 //! the two answers compared.
 
+mod changed;
 mod seat;
 
 use std::pin::pin;

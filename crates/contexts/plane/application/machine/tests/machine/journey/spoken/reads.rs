@@ -5,7 +5,7 @@
 //! as, the owner's read of its own seat's head among them, and what stops as not built.
 
 mod cards;
-mod changes;
+pub(super) mod changes;
 mod with_messages;
 
 use kernel::acts::Stated;
