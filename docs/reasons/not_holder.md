@@ -2,7 +2,7 @@
 
 The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 

@@ -2,7 +2,7 @@
 
 No session can be kept at the key that the worktree's name gives: the file system holds no file of that name.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

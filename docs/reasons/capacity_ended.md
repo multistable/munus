@@ -2,7 +2,7 @@
 
 The act names a capacity, a hold or a grant, that has ended or is not its author's.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 

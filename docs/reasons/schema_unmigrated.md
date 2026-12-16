@@ -2,7 +2,7 @@
 
 The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

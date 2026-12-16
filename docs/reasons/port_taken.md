@@ -2,7 +2,7 @@
 
 The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

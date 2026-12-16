@@ -2,7 +2,7 @@
 
 A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

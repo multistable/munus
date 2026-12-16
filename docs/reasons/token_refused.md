@@ -2,7 +2,7 @@
 
 The server did not take the call's token as one that an issuer it trusts made for it.
 
-Its code is `unauthenticated`: the caller is not authenticated. A command that gives it ends with exit class 5, unauthenticated.
+Its code is `unauthenticated`: the caller is not authenticated. A command that meets it ends with exit class 5, unauthenticated.
 
 ## Causes
 

@@ -2,7 +2,7 @@
 
 No session is kept at the command's key, so it knows no server or seat to call.
 
-Its code is `not_found`: what the command was asked about does not exist. A command that gives it ends with exit class 3, not found.
+Its code is `not_found`: what the command was asked about does not exist. A command that meets it ends with exit class 3, not found.
 
 ## Causes
 

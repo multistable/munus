@@ -17,6 +17,7 @@ mod derived;
 mod digests;
 mod fixtures;
 mod forms;
+mod pages;
 mod problems;
 mod reads;
 mod registry;
