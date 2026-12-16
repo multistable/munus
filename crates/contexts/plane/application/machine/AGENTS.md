@@ -1,5 +1,5 @@
 <!-- begin generated line -->
-The machine admits an act and makes a read through a store, deciding nothing but `chartered` and `limit_chartered`.
+The machine admits an act and makes a read through a store, deciding nothing but `chartered`.
 <!-- end generated line -->
 The crate `machine`, of the plane's `application`: it imports `kernel`, `store`, `identity`, `wire`, `serde_json`; its tests also the embedded store and the storage suite.
 
