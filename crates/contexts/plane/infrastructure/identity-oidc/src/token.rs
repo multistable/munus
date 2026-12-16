@@ -193,6 +193,12 @@ impl Claims {
 }
 
 impl Claims {
+    /// Returns how many seconds from `now` the token still holds: until its expiry, within
+    /// [`LEEWAY`], at which [`Claims::hold`] refuses it.
+    pub(crate) const fn left(&self, now: u64) -> u64 {
+        self.expires.saturating_add(LEEWAY).saturating_sub(now)
+    }
+
     /// Returns the attributes the claims assert: of a platform's token, its issuer named with the
     /// organisation `org`, the run an agent's asserts, under `run`, once they name `org`; of any
     /// other issuer's, none.

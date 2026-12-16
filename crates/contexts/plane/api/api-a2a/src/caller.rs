@@ -5,6 +5,7 @@
 //! edge takes it for the caller at the first act that needs it, and declares no role.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use wire::Text;
 
@@ -53,7 +54,8 @@ impl Callers {
     }
 }
 
-/// A caller: the principal the seam names, what it asserts of the call, and the seat it acts as.
+/// A caller: the principal the seam names, what it asserts of the call, the seat it acts as, and
+/// how long its credential still holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Caller {
     /// The principal.
@@ -62,4 +64,7 @@ pub(crate) struct Caller {
     pub(crate) asserted: BTreeMap<String, String>,
     /// The seat.
     pub(crate) seat: Text,
+    /// How long the credential the call carries still holds, as the seam says: none where it
+    /// never expires. A call held open ends by then.
+    pub(crate) lasts: Option<Duration>,
 }

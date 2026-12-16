@@ -60,6 +60,9 @@ pub(crate) enum Refused {
     Unserved(Operation),
     /// One of munus's reasons, with what varies of it, where it says any.
     Munus(Reason, Option<String>),
+    /// A call to be held was not, munus's `busy`, for this reason: the held calls take their whole
+    /// share of the connections, or the server drains.
+    Unheld(listen::Unheld),
 }
 
 /// A refusal as both bindings write it: its class, its message and its details, each object with its
@@ -139,9 +142,13 @@ impl Refused {
                 Kind::UnsupportedOperation,
                 format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card, `SendMessage`, `SendStreamingMessage`, `GetTask`, `SubscribeToTask` and `CancelTask`."),
             ),
-            Self::Munus(Reason::Busy, _) => (
+            Self::Unheld(listen::Unheld::Full) => (
                 kind_of(Reason::Busy),
                 "This agent holds as many calls open as it can now. Send again in a second, or ask to be answered at once (`returnImmediately`) and read the task with `GetTask`.".to_owned(),
+            ),
+            Self::Unheld(listen::Unheld::Draining(_)) => (
+                kind_of(Reason::Busy),
+                "This server is stopping, and holds no call open while it does. Send again once it has stopped, after the seconds `Retry-After` gives, or ask to be answered at once (`returnImmediately`) and read the task with `GetTask`.".to_owned(),
             ),
             Self::Munus(reason, _) => (
                 kind_of(*reason),
@@ -161,6 +168,7 @@ impl Refused {
         let munus = match self {
             Self::Munus(reason, said) => Some((reason.name(), said)),
             Self::Untaken(reason, _, _) => Some((reason.name(), &None)),
+            Self::Unheld(_) => Some((Reason::Busy.name(), &None)),
             Self::InvalidParameters(field, why) => {
                 return vec![json!({
                     "@type": "type.googleapis.com/google.rpc.BadRequest",

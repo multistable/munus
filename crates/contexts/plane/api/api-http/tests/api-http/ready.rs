@@ -73,8 +73,9 @@ fn readiness_asks_the_machine_within_its_bound_and_liveness_never_does() {
     assert_eq!(readiness.asked.load(Ordering::SeqCst), 4);
 }
 
-/// A server stopped to drain is not ready at once and serves on for the time its stop gives; then
-/// it accepts no more, lets its waits go, and answers each other call in flight.
+/// A server stopped to drain is not ready at once and serves on for the time its stop gives,
+/// answering at once the waits it holds, as a wait of no length is answered; then it accepts no
+/// more, and answers each other call in flight.
 ///
 /// Scenario: a server over a ready machine that takes 1.2 s over an act and holds every wait. Ana
 /// sends an act, and holds a wait on another connection; once the machine has both, the server is
@@ -84,8 +85,8 @@ fn readiness_asks_the_machine_within_its_bound_and_liveness_never_does() {
 /// Expected behavior:
 /// - `/readyz` comes to be answered `unavailable`, 503, while the read is still answered 200;
 /// - the act, in flight when the server closed, is answered 200, its receipt;
-/// - the wait is let go at the close, before the act is answered, its connection closed with no
-///   answer;
+/// - the wait held is let go at the drain's start, and the call answered 200, what a wait of no
+///   length on the same read answers, `nothing` here;
 /// - the run returns without a failure, and a connection to the server is then refused.
 #[test]
 fn a_server_stopped_to_drain_is_not_ready_and_answers_its_calls_in_flight() {
@@ -117,7 +118,19 @@ fn a_server_stopped_to_drain_is_not_ready_and_answers_its_calls_in_flight() {
     assert!(unready, "`/readyz` was never answered 503");
     assert_eq!((served_on.status, acted.status), (200, 200), "{acted:?}");
     assert!(ran.is_ok(), "{ran:?}");
-    assert_eq!((cut.closed, cut.raw.len()), (true, 0));
-    assert_eq!(let_go, 1, "the wait was held past the close");
+    let answered = String::from_utf8_lossy(&cut.raw).into_owned();
+    assert!(answered.starts_with("HTTP/1.1 200"), "{answered}");
+    assert!(
+        answered.contains(r#"{"waited":"nothing","seen":[]}"#),
+        "{answered}"
+    );
+    assert_eq!(
+        let_go, 1,
+        "the wait held was not let go at the drain's start"
+    );
+    let again = (machine.asked().iter())
+        .filter(|asked| asked.call == "waited" && asked.value.ends_with(" for 0"))
+        .count();
+    assert_eq!(again, 1);
     assert!(TcpStream::connect(address).is_err());
 }

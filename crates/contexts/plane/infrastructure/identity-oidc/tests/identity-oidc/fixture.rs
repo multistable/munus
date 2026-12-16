@@ -388,7 +388,8 @@ impl Adapter {
         self.now.store(START + seconds, Ordering::SeqCst);
     }
 
-    /// Returns what it answers a call that carries `authorization` and states `stated`.
+    /// Returns what it answers a call that carries `authorization` and states `stated`, but for how
+    /// long the token still holds, which [`Adapter::lasting`] answers.
     pub fn presented(
         &self,
         authorization: &[&str],
@@ -401,7 +402,20 @@ impl Adapter {
                 .collect()
         };
         let presented = Presented::new(bytes(authorization), bytes(stated));
-        self.runtime.block_on(self.oidc.identify(&presented))
+        let identified = self.runtime.block_on(self.oidc.identify(&presented));
+        identified.map(|identified| Identified {
+            lasts: None,
+            ..identified
+        })
+    }
+
+    /// Returns how long the token `token`, carried as `Bearer`, still holds by what the adapter
+    /// answers: [`Adapter::presented`] answers the rest, and leaves that out, as it changes with
+    /// the clock.
+    pub fn lasting(&self, token: &str) -> Option<std::time::Duration> {
+        let presented = Presented::new(vec![format!("Bearer {token}").into_bytes()], Vec::new());
+        let identified = self.runtime.block_on(self.oidc.identify(&presented));
+        identified.ok().and_then(|identified| identified.lasts)
     }
 
     /// Returns what it answers a call that carries `token` as `Bearer` and states no principal.
@@ -415,6 +429,7 @@ pub fn principal(principal: &str) -> Identified {
     Identified {
         principal: principal.to_owned(),
         asserted: BTreeMap::new(),
+        lasts: None,
     }
 }
 
@@ -423,5 +438,6 @@ pub fn in_run(principal: &str, run: &str) -> Identified {
     Identified {
         principal: principal.to_owned(),
         asserted: BTreeMap::from([("run".to_owned(), run.to_owned())]),
+        lasts: None,
     }
 }

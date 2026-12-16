@@ -127,7 +127,12 @@ impl<C: Clock> Ledger for Embedded<C> {
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
     let due_by = match &by {
         By::Due(time) => Some(number(time.0)?),
-        By::Facts(_) | By::Entries(_) | By::Party(_) | By::Region(_) | By::Begins(_) => None,
+        By::Facts(_)
+        | By::Entries(_)
+        | By::Party(_)
+        | By::Region(_)
+        | By::Begins(_)
+        | By::PartyBegins { .. } => None,
     };
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
@@ -153,6 +158,18 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
         By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
+        By::PartyBegins { party, start } => rows(
+            &at,
+            // A range of the index on the party and the fact: every id that begins with the start
+            // sorts at or after it and before it followed by the byte 0xFF, which no text in
+            // UTF-8 holds.
+            "SELECT fact.id, fact.written FROM fact_party JOIN fact
+                 ON fact.space = fact_party.space AND fact.id = fact_party.fact
+             WHERE fact_party.space = ?1 AND fact_party.party = ?2
+                 AND fact_party.fact >= ?3 AND fact_party.fact < ?3 || CAST(x'FF' AS TEXT)
+             ORDER BY fact_party.fact",
+            params![kept, keys::party(&party), start],
+        )?,
         By::Begins(start) => rows(
             &at,
             // A range of the key: every id that begins with the start sorts at or after it and

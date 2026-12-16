@@ -2,13 +2,14 @@
 //! A wait: answered what the machine answers, for its `seconds`, 0 among them and none where none
 //! is given, and until what its `until` says; refused past 300; let go when its caller leaves, or at a stop; and held within the
 //! waits' share of the connections, so that an act is still served beside them, and a wait past
-//! the share is refused `busy`.
+//! the share, or during a drain, is refused `busy`.
 
 use std::io::Write as _;
 use std::net::TcpStream;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use munus_api_http::Stop;
 use wire::{Open, Position, Reason, Seen, TaskSeen, Waited};
 
 use crate::routes::{ACT, READ, a_seat, answering};
@@ -262,4 +263,38 @@ fn past_their_share_a_wait_is_refused_busy_and_an_act_is_still_served() {
     assert_eq!(busy.header("retry-after"), Some("1"));
     assert_eq!((act.status, read_of.status, still_held), (200, 200, 6));
     assert_eq!(answered, [200; 6]);
+}
+
+/// A drain holds no wait that comes during it: the wait is refused `busy`, 503, its `Retry-After`
+/// what is left of the drain, before the machine is asked it; a read is still served.
+///
+/// Scenario: a server over a machine that holds every wait, stopped to drain for a second and a
+/// half; once `/readyz` fails, ana sends a wait and a read.
+///
+/// Expected behavior:
+/// - the wait is answered 503 `busy`, with `Retry-After: 2`, what is left of the drain rounded up,
+///   and the machine is asked no wait;
+/// - the read is answered 200;
+/// - the run returns without a failure.
+#[test]
+fn a_wait_that_comes_during_a_drain_is_refused_busy_until_the_drain_is_over() {
+    let mut served = Served::start(answering(a_seat()).waiting(Ok(ended()), Holds::Held), QUICK);
+
+    served.stopping(Stop::Draining(Duration::from_millis(1_500)));
+    let draining = eventually(|| served.call("GET", "/readyz", "").send().status == 503);
+    let busy = served.post("waits", WAIT).send();
+    let read_of = served.post("reads", READ).send();
+    let ran = served.ran();
+
+    assert!(draining, "`/readyz` was never answered 503");
+    let problem = busy.problem();
+    assert_eq!(
+        (busy.status, problem.refusal().reason()),
+        (503, &Open::Known(Reason::Busy))
+    );
+    assert_eq!(busy.header("retry-after"), Some("2"));
+    let waited = (served.machine.asked().iter()).any(|asked| asked.call == "waited");
+    assert!(!waited, "the machine was asked the wait");
+    assert_eq!(read_of.status, 200);
+    assert!(ran.is_ok(), "{ran:?}");
 }

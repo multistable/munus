@@ -276,7 +276,8 @@ impl Speak for Scripted {
         let holding = Holding::new(&self.waits);
         async move {
             let mut holding = holding;
-            if self.holds {
+            // A wait of no length is a read, answered at once, as the machine answers it.
+            if self.holds && seconds != Some(0) {
                 self.waits.answer.notified().await;
             }
             holding.answered = true;
