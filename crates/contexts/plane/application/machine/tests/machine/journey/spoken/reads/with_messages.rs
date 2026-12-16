@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task read with its messages (`Speak::task_with_messages`): the task as a read of it shows it, then the
-//! message that opened it, its answer and its newest messages, each as a read of it shows it, all
-//! at one head; and what that costs the store, which does not grow with the messages; and a pull's
-//! showing of its tasks (`Machine::read_shown`), read side by side the same way, but for the turns
-//! that fetched each task, which the port reads by one task at a time.
+//! A task read with its messages (`Speak::task_with_messages`): the task as a read of it shows it,
+//! then the message that opened it, its answer and its newest messages, each as a read of it at the
+//! task's head shows it, with the name its author gave the conversation; read whole while the space
+//! is written to, a write costing one piece of its messages again; and what that costs the store,
+//! which grows with the pieces alone; and a pull's showing of its tasks (`Machine::read_shown`),
+//! read side by side the same way, but for the turns that fetched each task, which the port reads
+//! by one task at a time.
 
-use kernel::acts::Stated;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use kernel::acts::{Releasing, Stated};
+use kernel::seats::end::Release;
 use kernel::saying::send::Topic;
 use kernel::project::Reader;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
-use munus_machine::{Speak, TaskWithMessages};
+use munus_machine::{Admission, Speak, TaskWithMessages};
 use wire::{MessageSeen, Read, Seen, TaskSeen};
 
 use super::super::signals::{ANA, BO, RULE};
 use super::super::{spoken, who};
+use crate::moving::Point;
 use crate::space::{World, agent, answer, answered, lines, made, principal, send, take};
 
 /// A space where, through the wire, the owner declared `agent` and bo and ana registered; then, as
 /// kernel acts, each task of `tasks` is opened by ana's send to bo, taken by bo, joined by as many
 /// sends about it as its number less two, bo's and ana's in turn, and answered by bo. Every message
-/// says a text of its own, as JSON.
+/// says a text of its own, as JSON, and the send that opens the `n`th names its conversation
+/// `talk-<n>`.
 fn world(place: &str, tasks: &[usize]) -> World {
     let world = World::new(place, lines());
     for (by, line) in [("owner", RULE), ("bo", BO), ("ana", ANA)] {
@@ -41,7 +48,11 @@ fn world(place: &str, tasks: &[usize]) -> World {
     };
     for (n, messages) in tasks.iter().enumerate() {
         let task = format!("task-{}", n + 1);
-        said("ana", send(agent("bo"), "opens"));
+        let Stated::Send(mut opens) = send(agent("bo"), "opens") else {
+            panic!("a send");
+        };
+        opens.context = Some(Name(format!("talk-{}", n + 1)));
+        said("ana", Stated::Send(opens));
         said("bo", take(&task));
         for k in 0..messages.saturating_sub(2) {
             let (by, to) = if k % 2 == 0 {
@@ -112,7 +123,10 @@ fn viewed(world: &World, by: &str, task: &str, newest: usize) -> (TaskSeen, Vec<
 /// Expected behavior:
 /// - each is the task as its own read shows it, its answer named, and the messages as their own
 ///   reads show them, with what each says: the first and the newest two, the answer among them;
-///   the first and the answer alone; all six; and the first and the newest three, for bo.
+///   the first and the answer alone; all six; and the first and the newest three, for bo;
+/// - all six say their texts in the order they were said, the answer last, which the task names;
+/// - the send that opened it is given the name of its conversation, as a read of it gives it, and
+///   the messages that joined it, which name none, none.
 #[test]
 fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
     let world = world("told", &[6]);
@@ -147,6 +161,12 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
         all.task.answer,
         all.messages.last().and_then(|last| last.id.clone())
     );
+    let talks: Vec<Option<String>> = (all.messages.iter())
+        .map(|message| message.context.as_ref().map(|talk| talk.as_str().to_owned()))
+        .collect();
+    let mut expected = vec![None; 6];
+    expected[0] = Some("talk-1".to_owned());
+    assert_eq!(talks, expected);
 }
 
 /// A task its reader may not see, and an id that names nothing, are told as nothing alike.
@@ -202,8 +222,8 @@ fn a_task_of_fifty_messages_is_told_for_the_reads_of_one_of_two() {
 }
 
 /// A pull's tasks are shown with their messages for the reads of one task, and one read more for
-/// each task, of the turns that fetched it: the tasks read side by side at one head, then their
-/// messages, their facts, the entries that made them and what they say each in one read.
+/// each task, of the turns that fetched it: the tasks read side by side at one head, a piece of
+/// at most a hundred, then their messages, their facts, the entries that made them and what they say each in one read.
 ///
 /// Scenario: ana opens six tasks to bo, each answered at once. The tasks a pull shows are read as
 /// bo, first `task-1` alone and then the other five, counting the store's reads and reads of its
@@ -239,4 +259,161 @@ fn a_pull_shows_five_tasks_for_the_reads_of_one_and_their_turns() {
 
     assert_eq!((one.0, one.1, five.0, five.1), (1, true, 5, true));
     assert_eq!((one.2 + 4, one.3), (five.2, five.3));
+}
+
+/// Twelve messages are told in the order they joined their task, though their ids, as text,
+/// sort `message-10` before `message-2`.
+///
+/// Scenario: ana opens `task-1` to bo, bo takes it, bo and ana join it with ten messages in turn,
+/// and bo answers it: twelve messages, each saying a text of its own. Ana reads the task with its
+/// newest hundred.
+///
+/// Expected behavior:
+/// - the twelve say their texts in the order they were said: the opening send, then each that
+///   joined it, the answer last.
+#[test]
+fn twelve_messages_are_told_in_the_order_they_joined() {
+    let world = world("told-twelve", &[12]);
+
+    let all = told(&world, "ana", "task-1", 100).unwrap();
+
+    let said: Vec<String> = (all.messages.iter())
+        .map(|message| serde_json::to_string(&message.text).unwrap())
+        .collect();
+    let expected: Vec<String> = (std::iter::once(1).chain(3..=13))
+        .map(|act| {
+            let by = if act == 1 || act % 2 == 0 { "ana" } else { "bo" };
+            let by = if act == 13 { "bo" } else { by };
+            format!("\"{by} says {act}\"")
+        })
+        .collect();
+    assert_eq!(said, expected);
+}
+
+/// The rows a scripted writer lets pass between its writes in the tests that read while the space
+/// is written to: more than one piece of a hundred messages reads, and fewer than two hundred and
+/// fifty read in one conversation do.
+const ROWS_BETWEEN_WRITES: usize = 400;
+
+/// Arms `world`'s store to let another machine land a send of ana's to bo, a task of its own,
+/// each time its reads give [`ROWS_BETWEEN_WRITES`] rows: a space written to elsewhere at a
+/// steady rate while it is read.
+fn written_elsewhere(world: &World) {
+    let another = world.another();
+    let made = AtomicUsize::new(0);
+    world.machine.store().arm_every(ROWS_BETWEEN_WRITES, move || {
+        let n = made.fetch_add(1, Ordering::SeqCst);
+        let line = crate::space::made(
+            "ana",
+            Some(agent("ana")),
+            &format!("elsewhere-{n}"),
+            send(agent("bo"), &format!("elsewhere {n}")),
+        );
+        let landed = answered(another.admit(&principal("ana"), &line, b"\"elsewhere\""));
+        assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
+    });
+}
+
+/// A task of 250 messages read while the space is written to elsewhere is told whole, and as it is
+/// told once the writes stop: each write makes one piece of its messages again, where in one
+/// conversation every try of the whole would meet one.
+///
+/// Scenario: ana opens `task-1` to bo, bo and ana join it with 247 messages, and bo answers it.
+/// Ana reads it with all its messages while another machine lands a send of ana's to bo each time
+/// the read's store has given 400 rows; then again once the writes stop.
+///
+/// Expected behavior:
+/// - the read under writes is told, with its 250 messages;
+/// - it is what the read once the writes stopped tells;
+/// - the space was written to while it was read.
+#[test]
+fn a_task_of_250_messages_is_told_whole_while_the_space_is_written_to() {
+    let world = world("told-written", &[250]);
+    let head = world.ledger().len();
+    written_elsewhere(&world);
+
+    let during = told(&world, "ana", "task-1", 1000);
+    world.machine.store().disarm_every();
+    let after = told(&world, "ana", "task-1", 1000);
+
+    assert_eq!(during.as_ref().map(|told| told.messages.len()), Some(250));
+    assert_eq!(during, after);
+    assert!(world.ledger().len() > head);
+}
+
+/// A read of a task whose reader stops attending its seat while its messages are read is read whole
+/// again, and tells what a read after that tells: none of its messages are told to a reader the
+/// task is no longer told to.
+///
+/// Scenario: ana opens `task-1` to bo, bo and ana join it with 247 messages, and bo answers it.
+/// While ana reads it with all its messages, once its first piece of messages has been read,
+/// another machine lands ana's release of her registration, `hold-2`; then she reads it again.
+///
+/// Expected behavior:
+/// - the read made across the release is what the read after it is.
+#[test]
+fn a_task_whose_reader_leaves_its_seat_while_it_is_read_is_read_again_whole() {
+    let world = world("told-left", &[250]);
+    let quiet = {
+        let store = world.machine.store();
+        let reads = store.reads();
+        assert!(told(&world, "ana", "task-1", 1000).is_some());
+        store.reads() - reads
+    };
+    let another = world.another();
+    world.machine.store().arm(Point::Read(quiet / 2), move || {
+        let release = Stated::Release(Releasing::Hold(Release {
+            hold: Id("hold-2".to_owned()),
+        }));
+        let made = crate::space::made("ana", Some(agent("ana")), "ana leaves", release);
+        let landed = answered(another.admit(&principal("ana"), &made, b""));
+        assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
+    });
+
+    let across = answered(Speak::task_with_messages(
+        &world.machine,
+        &who("ana"),
+        &read("ana", r#"{"task":"task-1"}"#),
+        1000,
+    ));
+    let after = answered(Speak::task_with_messages(
+        &world.machine,
+        &who("ana"),
+        &read("ana", r#"{"task":"task-1"}"#),
+        1000,
+    ));
+
+    assert_eq!(across, after);
+}
+
+/// The tasks a pull shows, 150 of them, are read whole while the space is written to elsewhere,
+/// each with its message and what it says, as they are read once the writes stop.
+///
+/// Scenario: ana opens 150 tasks to bo, each answered at once. The tasks a pull shows are read as
+/// bo while another machine lands a send of ana's to bo each time the read's store has given 400
+/// rows; then again once the writes stop.
+///
+/// Expected behavior:
+/// - the 150 are read under writes, each with what its message says;
+/// - they are what the read once the writes stopped gives.
+#[test]
+fn a_pull_s_150_tasks_are_read_whole_while_the_space_is_written_to() {
+    let world = world("shown-written", &[2; 150]);
+    let reader = Reader {
+        credential: Credential("bo".to_owned()),
+        seat: agent("bo"),
+        capacity: None,
+    };
+    let ids: Vec<Id> = (1..=150).map(|n| Id(format!("task-{n}"))).collect();
+    written_elsewhere(&world);
+
+    let during = answered(world.machine.read_shown(&principal("bo"), &reader, &ids));
+    world.machine.store().disarm_every();
+    let after = answered(world.machine.read_shown(&principal("bo"), &reader, &ids));
+
+    let read = during.as_ref().map(|shown| {
+        (shown.len(), shown.iter().all(|one| one.told.is_some()))
+    });
+    assert_eq!(read, Ok((150, true)));
+    assert_eq!(during, after);
 }

@@ -48,8 +48,8 @@ pub trait Speak: Send + Sync {
     ) -> impl Future<Output = Result<Seen, Failed>> + Send;
 
     /// Reads the task `read` names, made by the principal named `principal`, with the message that
-    /// opened it, its answer and the newest `newest` of the messages that joined it, all at one
-    /// head, as [`Machine::task_with_messages`] does; none where it shows no such task, for an id that names
+    /// opened it, its answer and the newest `newest` of the messages that joined it, each as a read
+    /// of it at the task's head shows it, as [`Machine::task_with_messages`] does; none where it shows no such task, for an id that names
     /// nothing and a task its reader may not see alike.
     fn task_with_messages(
         &self,

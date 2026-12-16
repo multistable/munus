@@ -4,7 +4,9 @@
 //! heartbeat's time), before the next read of a signal's last value, or before a read after some
 //! reads (a read by an index, of a seat's head, of the holds begun, of a hold's work, of a count,
 //! of the turns or of an entry's content), it runs what is armed (another machine's act on the same store), and
-//! then passes the call through. Every other call passes through as it is; and an anchor two
+//! then passes the call through; or a writer that comes in again before a read each time the reads
+//! since it last came in have given so many rows, as a space written to at a steady rate is
+//! written to more often during a read the more it reads. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
 //! can say how often a fact was read.
@@ -24,7 +26,7 @@ pub use shared::Shared;
 pub use twist::{Fed, Twist};
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
@@ -68,6 +70,10 @@ enum Call {
 /// What runs at the point armed.
 type Writer = Box<dyn FnOnce() + Send>;
 
+/// What runs again and again: after how many rows read each time, the writer, and the rows read
+/// since it last ran.
+type Again = (usize, Arc<dyn Fn() + Send + Sync>, usize);
+
 /// The most pages of the due list one wrapper answers, far past what any test's loop reads.
 pub const PAGES: usize = 256;
 
@@ -77,6 +83,8 @@ pub struct Moving<S> {
     store: S,
     /// The point armed and its writer, and the reads made since.
     armed: Mutex<Option<(Point, Writer, usize)>>,
+    /// The writer that comes in again, after how many rows, and the rows read since it came in.
+    again: Mutex<Option<Again>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
     /// Whether the due list reads from its start whatever item it is asked after.
@@ -113,6 +121,7 @@ impl<S> Moving<S> {
         Self {
             store,
             armed: Mutex::new(None),
+            again: Mutex::new(None),
             facts: Mutex::new(Vec::new()),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
@@ -185,10 +194,24 @@ impl<S> Moving<S> {
             Some((point, Box::new(writer), 0));
     }
 
-    /// Runs the writer where the call is the one its point names.
+    /// Arms `writer` to come in before a read at a head each time the reads since it last came in
+    /// have given `rows` rows of facts or entries, or contents, from now on.
+    pub fn arm_every(&self, rows: usize, writer: impl Fn() + Send + Sync + 'static) {
+        *self.again.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((rows, Arc::new(writer), 0));
+    }
+
+    /// Stops the writer that comes in again.
+    pub fn disarm_every(&self) {
+        *self.again.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Runs the writer where the call is the one its point names, and the writer that comes in
+    /// again where its count of reads is reached.
     fn reach(&self, call: Call) {
         if let Call::Read = call {
             self.reads.fetch_add(1, Ordering::SeqCst);
+            self.write_again();
         }
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
@@ -217,6 +240,34 @@ impl<S> Moving<S> {
     }
 }
 
+impl<S> Moving<S> {
+    /// Runs the writer that comes in again where the rows read since it last came in reach its
+    /// count, and counts them from none again. It writes through a store of its own.
+    fn write_again(&self) {
+        let mut again = self.again.lock().unwrap_or_else(PoisonError::into_inner);
+        let writer = match again.as_mut() {
+            Some((rows, writer, given)) if *given >= *rows => {
+                *given = 0;
+                Some(Arc::clone(writer))
+            }
+            Some(_) | None => None,
+        };
+        drop(again);
+        if let Some(writer) = writer {
+            writer();
+        }
+    }
+
+    /// Counts `rows` rows read towards the writer that comes in again.
+    fn given(&self, rows: usize) {
+        if let Some((_, _, given)) =
+            (self.again.lock().unwrap_or_else(PoisonError::into_inner)).as_mut()
+        {
+            *given += rows;
+        }
+    }
+}
+
 impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.reach(Call::Read);
@@ -227,6 +278,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         let read = self.store.read(space, by);
         async move {
             let mut read = read.await?;
+            self.given(read.rows.len());
             read.rows.retain(|row| !hidden.contains(&row.id));
             self.twist.read(&mut read);
             Ok(read)
@@ -308,6 +360,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         let contents = self.store.contents(space, at);
         async move {
             let mut contents = contents.await?;
+            self.given(contents.contents.len());
             self.twist.contents(&mut contents);
             Ok(contents)
         }
