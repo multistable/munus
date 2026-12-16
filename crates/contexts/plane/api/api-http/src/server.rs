@@ -2,7 +2,8 @@
 //! The server as one value, [`Server`], made of what its host gives it, and its run: its listener
 //! accepts each call within the bounds and the calls are answered until its [`Stop`]
 //! (`listen::run`). Stopped to drain, its readiness fails first, while it serves on for the time the
-//! stop gives; then it lets every wait go, and each other call in flight end.
+//! stop gives, and each wait it holds is answered at once, as it stands; then it lets each other
+//! call in flight end. Stopped at once, it lets every wait go unanswered.
 
 use std::fmt;
 use std::future::Future;

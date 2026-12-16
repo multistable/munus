@@ -30,20 +30,22 @@ fn waiting(running: &Running) -> TcpStream {
     stream
 }
 
-/// A signal stops a server: a wait it holds is let go, it says `server.stopped` with the signal,
-/// and its process ends with `0`.
+/// A signal stops a server: `SIGTERM` answers a wait it holds as it stands, even where its drain
+/// is no time, and `SIGINT` lets it go; it says `server.stopped` with the signal, and its process
+/// ends with `0`.
 ///
 /// Scenario: two servers of the built program in memory, where the owner declared `agent`, ana and
 /// bo registered and ana sent bo `status?`; on each, ana holds a wait of a minute on `task-1`.
 /// Once the wait is held, the first is sent `SIGTERM`, and the second `SIGINT`.
 ///
 /// Expected behavior:
-/// - each wait's connection is closed with no answer, well within its minute;
+/// - well within its minute, the first wait is answered 200, `not_ended`, and the second's
+///   connection is closed with no answer;
 /// - each server's last line is `server.stopped`, why `terminated` for the first and
 ///   `interrupted` for the second;
 /// - each process has ended, with `0`, and wrote nothing to standard error.
 #[test]
-fn a_signal_stops_a_server_letting_its_held_wait_go() {
+fn a_signal_stops_a_server_answering_its_held_wait_or_letting_it_go() {
     let mut stopped = Vec::new();
     for signal in ["TERM", "INT"] {
         let mut running = Running::start(&["--port", "0"]);
@@ -73,13 +75,20 @@ fn a_signal_stops_a_server_letting_its_held_wait_go() {
         ));
     }
 
-    let whys = ["terminated", "interrupted"];
-    for ((held, let_go, answer, last, code, err), why) in stopped.into_iter().zip(whys) {
+    let ends = [
+        ("terminated", Ending::Answered),
+        ("interrupted", Ending::LetGo),
+    ];
+    for ((held, let_go, answer, last, code, err), (why, ending)) in stopped.into_iter().zip(ends) {
+        let answer = String::from_utf8_lossy(&answer).into_owned();
         assert!(held, "the wait was answered before the stop");
-        assert!(
-            let_go && answer.is_empty(),
-            "{:?}",
-            String::from_utf8_lossy(&answer)
+        assert!(let_go, "the wait was held on past the stop");
+        let answered =
+            answer.starts_with("HTTP/1.1 200") && answer.contains(r#""waited":"not_ended""#);
+        assert_eq!(
+            (answered, answer.is_empty()),
+            (ending == Ending::Answered, ending == Ending::LetGo),
+            "{answer}"
         );
         assert_eq!(
             last,
@@ -87,4 +96,13 @@ fn a_signal_stops_a_server_letting_its_held_wait_go() {
         );
         assert_eq!((code, err.as_str()), (Some(0), ""));
     }
+}
+
+/// How a stop ends a wait it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ending {
+    /// It is answered as it stands.
+    Answered,
+    /// It is let go, its connection closed with no answer.
+    LetGo,
 }

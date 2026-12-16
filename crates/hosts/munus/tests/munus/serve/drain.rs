@@ -57,8 +57,8 @@ pub fn eventually(holds: impl Fn() -> bool) -> bool {
 /// Expected behavior:
 /// - `/readyz` is answered 200 before the signal, then comes to be answered 503 after it, while
 ///   `/livez` is still answered 200;
-/// - the move is answered 200, and the wait, in flight at the signal, is answered 200, past its
-///   deadline;
+/// - the move is answered 200, and the wait, in flight at the signal, is answered 200 at it,
+///   `not_ended`, as a wait of no length would be;
 /// - the server's last line is `server.stopped`, why `terminated`, its process ends with `0`, and
 ///   it then takes no connection.
 #[test]
@@ -90,6 +90,7 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
     assert_eq!(lived, "HTTP/1.1 200 OK");
     assert_eq!(after, (200, Some(now + 11)));
     assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+    assert!(answer.contains(r#""waited":"not_ended""#), "{answer}");
     assert_eq!(
         out.lines().last(),
         Some(r#"{"event":"server.stopped","why":"terminated"}"#)
