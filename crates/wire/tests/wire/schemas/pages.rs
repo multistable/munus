@@ -75,8 +75,8 @@ fn cited(text: &str, spec: &str, anchors: &Anchors) -> Result<String, String> {
 ///
 /// What a citation names that the specification has no heading for.
 pub fn page(reason: Reason, anchors: &Anchors) -> Result<String, String> {
-    let spec = "../spec/kernel.md";
-    let link = |text: &str| cited(text, spec, anchors);
+    let spec = format!("../{SPEC}");
+    let link = |text: &str| cited(text, &spec, anchors);
     let code = reason.code();
     let class = code.exit_class();
     let mut page = format!("# {}\n\n{}\n\n", reason.name(), link(reason.message())?);
@@ -154,12 +154,16 @@ pub fn index(anchors: &Anchors) -> Result<String, String> {
             index,
             "| [`{name}`](reasons/{name}.md) | `{}` | {} |",
             reason.code().name(),
-            cell(&cited(reason.message(), "spec/kernel.md", anchors)?),
+            cell(&cited(reason.message(), SPEC, anchors)?),
             name = reason.name(),
         );
     }
     Ok(index)
 }
+
+/// The specification's page, from the index; a reason's page, one folder down, climbs to it. A
+/// link, which the portal resolves, and never a file this code reads.
+const SPEC: &str = "spec/kernel.md";
 
 /// What the index says before its tables.
 const INTRODUCTION: &str = "# Reasons
@@ -186,7 +190,7 @@ mod tests {
     /// The anchors of the specification's sections that the registry cites, as its headings
     /// give them.
     fn anchors() -> Anchors {
-        super::anchors(include_str!("../../../../docs/spec/kernel.md"))
+        super::anchors(include_str!("../../../../../docs/spec/kernel.md"))
     }
 
     /// A reason's page holds each of its registry's texts once, under its heading.

@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use munus_wire::Reason;
 
-#[path = "../tests/wire/pages.rs"]
+#[path = "../tests/wire/schemas/pages.rs"]
 mod pages;
 
 // jscpd:ignore-start: each generator is a program of its own, and `cargo xtask gen` gives every one the same command line, which each reads alike
