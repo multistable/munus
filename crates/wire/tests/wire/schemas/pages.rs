@@ -69,14 +69,14 @@ fn cited(text: &str, spec: &str, anchors: &Anchors) -> Result<String, String> {
 }
 
 /// Returns `reason`'s reference page: what happened, its code and exit class, its causes, what
-/// to do, and the keys of its details, each citation of the specification a link.
+/// to do, and the keys of its details, each citation of the specification a link to `spec`,
+/// the specification's page as the reason's page reaches it.
 ///
 /// # Errors
 ///
 /// What a citation names that the specification has no heading for.
-pub fn page(reason: Reason, anchors: &Anchors) -> Result<String, String> {
-    let spec = format!("../{SPEC}");
-    let link = |text: &str| cited(text, &spec, anchors);
+pub fn page(reason: Reason, anchors: &Anchors, spec: &str) -> Result<String, String> {
+    let link = |text: &str| cited(text, spec, anchors);
     let code = reason.code();
     let class = code.exit_class();
     let mut page = format!("# {}\n\n{}\n\n", reason.name(), link(reason.message())?);
@@ -129,12 +129,13 @@ pub fn page(reason: Reason, anchors: &Anchors) -> Result<String, String> {
 }
 
 /// Returns the index of the reasons' pages: each code with its exit class and meaning, then each
-/// reason by name, with its code and its message, each citation of the specification a link.
+/// reason by name, with its code and its message, each citation of the specification a link to
+/// `spec`, the specification's page as the index reaches it.
 ///
 /// # Errors
 ///
 /// What a citation names that the specification has no heading for.
-pub fn index(anchors: &Anchors) -> Result<String, String> {
+pub fn index(anchors: &Anchors, spec: &str) -> Result<String, String> {
     let mut index = String::from(INTRODUCTION);
     index.push_str("| Code | Exit class | What it means |\n|---|---|---|\n");
     for code in Code::ALL {
@@ -154,16 +155,12 @@ pub fn index(anchors: &Anchors) -> Result<String, String> {
             index,
             "| [`{name}`](reasons/{name}.md) | `{}` | {} |",
             reason.code().name(),
-            cell(&cited(reason.message(), SPEC, anchors)?),
+            cell(&cited(reason.message(), spec, anchors)?),
             name = reason.name(),
         );
     }
     Ok(index)
 }
-
-/// The specification's page, from the index; a reason's page, one folder down, climbs to it. A
-/// link, which the portal resolves, and never a file this code reads.
-const SPEC: &str = "spec/kernel.md";
 
 /// What the index says before its tables.
 const INTRODUCTION: &str = "# Reasons
@@ -209,7 +206,7 @@ mod tests {
     #[test]
     fn a_page_holds_each_text_of_its_reason_under_its_heading() {
         let reason = Reason::InvalidValue;
-        let page = super::page(reason, &anchors()).unwrap();
+        let page = super::page(reason, &anchors(), "kernel.md").unwrap();
         assert!(page.starts_with(&format!("# invalid_value\n\n{}\n", reason.message())));
         assert!(page.contains(
             "Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage."
@@ -221,18 +218,18 @@ mod tests {
         }
         assert!(page.contains("](../reasons.md)"));
         assert!(
-            super::page(Reason::Pair, &anchors())
+            super::page(Reason::Pair, &anchors(), "kernel.md")
                 .unwrap()
                 .contains("carries no details.")
         );
-        let full = super::page(Reason::Full, &anchors()).unwrap();
+        let full = super::page(Reason::Full, &anchors(), "kernel.md").unwrap();
         for (key, meaning) in Reason::Full.also() {
             assert!(full.contains(&format!("| `{key}` | {meaning} |")), "{key}");
         }
         assert!(full.contains("declares no key, and carries these in its `details`:"));
         assert!(!full.contains("carries no details"));
         assert!(
-            !super::page(Reason::Pair, &anchors())
+            !super::page(Reason::Pair, &anchors(), "kernel.md")
                 .unwrap()
                 .contains("also carries")
         );
@@ -247,7 +244,7 @@ mod tests {
     /// - each code's name stands in a row of its own.
     #[test]
     fn the_index_links_one_page_for_each_reason() {
-        let index = super::index(&anchors()).unwrap();
+        let index = super::index(&anchors(), "kernel.md").unwrap();
         let linked: Vec<&str> = index
             .split("](reasons/")
             .skip(1)
@@ -318,8 +315,11 @@ mod tests {
     fn every_citation_of_the_registry_names_a_heading() {
         let anchors = anchors();
         for reason in Reason::ALL {
-            assert!(super::page(*reason, &anchors).is_ok(), "{reason:?}");
+            assert!(
+                super::page(*reason, &anchors, "kernel.md").is_ok(),
+                "{reason:?}"
+            );
         }
-        assert!(super::index(&anchors).is_ok());
+        assert!(super::index(&anchors, "kernel.md").is_ok());
     }
 }

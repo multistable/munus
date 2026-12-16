@@ -78,10 +78,13 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
     for reason in Reason::ALL {
         wanted.insert(
             folder.join(format!("{}.md", reason.name())),
-            pages::page(*reason, &anchors)?,
+            pages::page(*reason, &anchors, "../spec/kernel.md")?,
         );
     }
-    wanted.insert(docs.join("reasons.md"), pages::index(&anchors)?);
+    wanted.insert(
+        docs.join("reasons.md"),
+        pages::index(&anchors, "spec/kernel.md")?,
+    );
     let mut stray = Vec::new();
     match std::fs::read_dir(&folder) {
         Ok(entries) => {
