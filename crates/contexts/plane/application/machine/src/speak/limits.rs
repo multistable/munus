@@ -21,7 +21,7 @@ use wire::{Act, LineValue, Open, Text};
 
 use super::charter::{Change, digits, halted, paired, text};
 use super::{Acted, made};
-use crate::converse::UNASSERTED;
+use crate::converse::{Halt, UNASSERTED};
 use crate::machine::{CHARTER, Failed, Machine};
 
 /// A line as a charter's settings set it: its name in §6.7 and its value, as they write it.
@@ -64,6 +64,9 @@ pub struct LineChanged {
     /// The id the `rule` was made under.
     pub id: Text,
 }
+
+/// How many times a read of the lines is made again where the head moved under it.
+const MOVES: u32 = 8;
 
 /// The words of a line that a landed `rule` did not make stand.
 const UNMADE: &str = "the line does not stand as the charter says once its `rule` was answered";
@@ -143,13 +146,25 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Reads the owner's bound of each line the space holds one for, by the line's name, and
-    /// the revision of the head it read them at.
+    /// the revision of the head it read them at; read again where another writer moved the head
+    /// between its reads, as a second server starting on the store does, up to [`MOVES`] times.
     async fn lines(&self) -> Result<(BTreeMap<String, Bound>, u64), Failed> {
-        let now = self.store.time().await.map_err(Failed::Store)?;
-        let mut asking =
-            (self.asking(&self.setting.owner, &UNASSERTED, now).await).map_err(halted)?;
+        let mut moved = 0;
+        loop {
+            match self.lines_at_one_head().await {
+                Err(Halt::Moved) if moved < MOVES => moved += 1,
+                Err(halt) => return Err(halted(halt)),
+                Ok(lines) => return Ok(lines),
+            }
+        }
+    }
+
+    /// Reads the owner's lines as [`Machine::lines`] does, at one head, halting where it moved.
+    async fn lines_at_one_head(&self) -> Result<(BTreeMap<String, Bound>, u64), Halt> {
+        let now = (self.store.time().await).map_err(|error| Halt::Failed(Failed::Store(error)))?;
+        let mut asking = self.asking(&self.setting.owner, &UNASSERTED, now).await?;
         let scope = Scope::Space(self.setting.space.clone());
-        let clauses = (self.clauses(&mut asking, &scope).await).map_err(halted)?;
+        let clauses = self.clauses(&mut asking, &scope).await?;
         let revision = asking.pinned.map_or(0, |(_, head)| head.revision.0);
         let lines = (clauses.into_iter())
             .filter(|clause| clause.layer == Layer::Charter)
