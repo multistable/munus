@@ -28,6 +28,9 @@ pub struct Scripted {
     waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
     /// The tasks each wait on which is held, never answered.
     holds: Vec<String>,
+    /// What each read of a task with its messages is answered, in turn, by the task it names, before
+    /// what it shows: once they are spent, it reads what it shows.
+    reads: Mutex<BTreeMap<String, VecDeque<TaskWithMessages>>>,
     /// What each read of a task as it changes is answered, in turn, by the task it names; once
     /// they are spent, it is held, never answered.
     changes: Mutex<BTreeMap<String, VecDeque<Option<TaskWithMessages>>>>,
@@ -71,6 +74,16 @@ impl Scripted {
     /// The same machine, holding each wait on the task `task` and never answering it.
     pub fn holding(mut self, task: &str) -> Self {
         self.holds.push(task.to_owned());
+        self
+    }
+
+    /// The same machine, answering each read of the task `task` with its messages with each of
+    /// `answers` in turn, then as it shows the task.
+    pub fn reading(self, task: &str, answers: Vec<TaskWithMessages>) -> Self {
+        self.reads
+            .lock()
+            .unwrap()
+            .insert(task.to_owned(), answers.into());
         self
     }
 
@@ -171,7 +184,14 @@ impl Speak for Scripted {
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
         let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
+        let task = serde_json::to_value(&read.of).unwrap()["task"]
+            .as_str()
+            .map(str::to_owned);
+        let scripted = task.and_then(|task| self.reads.lock().unwrap().get_mut(&task)?.pop_front());
         ready(asked.and_then(|()| {
+            if scripted.is_some() {
+                return Ok(scripted);
+            }
             let MadeAs::Seat(seat) = &read.made_as else {
                 return never();
             };

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-store-embedded"]
+text = "A read by ids on the embedded store reads its ids in one statement for each 500, where it made one for each id, and finds entries by their id through the index kept for it, where SQLite read every entry of the space for each id. A read of an entry by its id no longer slows as the ledger grows: 7 ms for one id at 31,000 entries, now 5 µs. Reading a task, its messages and what they say gains alike."

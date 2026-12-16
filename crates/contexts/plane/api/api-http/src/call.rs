@@ -81,7 +81,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
     type Body = String;
 
     /// Returns the answer to `request`; [`Cut`] where its body does not come whole within its time,
-    /// its caller leaves, or it is a wait that the server's close let go.
+    /// or its caller leaves.
     async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
         let answered = match self.admitted(&head).await {
@@ -112,15 +112,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         asserted: &asserted,
                         query: head.uri.query(),
                     };
-                    if call == Call::Wait {
-                        // A wait is let go, unanswered, once the server closes.
-                        match raced(pin!(self.phases.closed()), self.called(called, &bytes)).await {
-                            Raced::Done(waited) => waited,
-                            Raced::Stopped(()) => return Err(Cut),
-                        }
-                    } else {
-                        self.called(called, &bytes).await
-                    }
+                    self.called(called, &bytes).await
                 }
                 Err(refused) => Err(refused),
             },
@@ -260,10 +252,17 @@ impl<M: Speak> Serving<M> {
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
-                let Some(_held) = self.waits.take() else {
-                    return Err(Refused::Busy);
+                let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
+                let held = self.machine.waited_until(principal, &read, waiting);
+                let waited = match raced(pin!(self.phases.draining()), held).await {
+                    Raced::Done(waited) => waited,
+                    // A drain stops holding: the wait is answered as one of no length would be,
+                    // what is seen now, `not_ended` where nothing came.
+                    Raced::Stopped(()) => {
+                        let now = (Some(0), waiting.1);
+                        self.machine.waited_until(principal, &read, now).await
+                    }
                 };
-                let waited = self.machine.waited_until(principal, &read, waiting).await;
                 written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
             }
         }

@@ -147,10 +147,11 @@ pub(crate) fn refused(refused: &Refused) -> Response<String> {
     answer
 }
 
-/// Tells the caller of `answer`, where it refuses a held call for want of a place among the held
-/// (`Refused::Munus` of `busy`), to try again after `listen::PAUSE` seconds, by `Retry-After`.
+/// Tells the caller of `answer`, where it refuses a call to be held a place among the held
+/// ([`Refused::Unheld`]), when to try again, by `Retry-After`: after a second where the share is
+/// full, and once the drain is over where the server drains.
 pub(crate) fn paused(answer: &mut Response<String>, refused: &Refused) {
-    if let Refused::Munus(wire::Reason::Busy, _) = refused {
-        with(answer, RETRY_AFTER, listen::PAUSE);
+    if let Refused::Unheld(unheld) = refused {
+        with(answer, RETRY_AFTER, &unheld.pause().to_string());
     }
 }

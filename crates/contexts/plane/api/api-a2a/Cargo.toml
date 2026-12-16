@@ -35,7 +35,9 @@ hyper = { version = "1.12.0", default-features = false }
 listen.workspace = true
 machine.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
-tokio = { version = "1.54.1", default-features = false, features = ["net"] }
+# A call held open, a stream or a held send, ends when its caller's credential does, at a
+# sleep of how long the seam says it lasts.
+tokio = { version = "1.54.1", default-features = false, features = ["net", "time"] }
 wire.workspace = true
 
 [dev-dependencies]

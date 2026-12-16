@@ -106,6 +106,7 @@ impl Identity for Development {
                 .map(|principal| Identified {
                     principal: principal.to_owned(),
                     asserted: BTreeMap::new(),
+                    lasts: None,
                 })
                 .map_err(Unidentified::Unstated)
         } else {
@@ -163,6 +164,7 @@ mod tests {
         let ana = Ok(Identified {
             principal: "ana".to_owned(),
             asserted: BTreeMap::new(),
+            lasts: None,
         });
 
         for value in [
