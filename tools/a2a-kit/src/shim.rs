@@ -30,6 +30,10 @@ pub const SUFFIX: &str = "~shim";
 /// the run's repeats window, `1s`, the least an owner's line takes.
 pub const PACE: Duration = Duration::from_millis(1_100);
 
+/// The longest munus may be silent within one call's answer: past it the call is cut, and the
+/// kit's case fails, where it would wait for ever.
+pub const CALL: Duration = Duration::from_mins(1);
+
 /// The most bytes of a request's or an answer's head the shim reads.
 const HEAD: usize = 64 * 1024;
 
@@ -79,12 +83,21 @@ impl Shim {
             self.paced(&start, &request.body);
             let renamed = self.renamed(&request.body);
             let mut upstream = TcpStream::connect(self.to)?;
+            // A call that waits on what never comes fails in a minute, and says which it was.
+            upstream.set_read_timeout(Some(CALL))?;
             upstream.write_all(&request.forwarded(&self.token, renamed.as_deref()))?;
             let mut answered = BufReader::new(upstream);
-            let Some(head) = read_head(&mut answered)? else {
+            let Some(head) = read_head(&mut answered).inspect_err(|_| late(&start))? else {
                 return Ok(());
             };
-            let open = answer(&head, &mut answered, &mut stream)?;
+            let open = answer(&head, &mut answered, &mut stream).inspect_err(|error| {
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) {
+                    late(&start);
+                }
+            })?;
             if !open || request.closes() {
                 return Ok(());
             }
@@ -306,6 +319,19 @@ fn credential(head: &[u8]) -> Option<String> {
         .iter()
         .find(|name| header(&text, name).is_some())
         .map(|name| (*name).to_owned())
+}
+
+/// Says a call, of the request line `start`, passed its deadline, [`CALL`], and was cut.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OUT-001: the word of a call the shim cuts, which the run's log keeps"
+)]
+fn late(start: &str) {
+    let _ = writeln!(
+        std::io::stderr(),
+        "a2a-kit: `{start}` had no answer from munus for {} s, and was cut",
+        CALL.as_secs()
+    );
 }
 
 /// Says the run stops, as the kit sent a credential of its own, and ends the process.
