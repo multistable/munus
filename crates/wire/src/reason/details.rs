@@ -126,6 +126,24 @@ const CHARTER_REFUSED: &[(&str, &str)] = &[
     ),
 ];
 
+/// The keys of `limit_chartered`.
+const LIMIT_CHARTERED: &[(&str, &str)] = &[(
+    "line",
+    "The line of §6.7 the act sets, which the server's `charter.limits` sets.",
+)];
+
+/// The keys of `limit_refused`.
+const LIMIT_REFUSED: &[(&str, &str)] = &[
+    (
+        "line",
+        "The line of `charter.limits` that could not be made to stand as the charter says.",
+    ),
+    (
+        "cause",
+        "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that nothing enforces yet.",
+    ),
+];
+
 /// The keys of a reason's details, read from the reason.
 impl Reason {
     /// Returns the code a refusal for this reason carries, which sets its exit class.
@@ -178,6 +196,7 @@ impl Reason {
             | Self::DatabaseRefused
             | Self::AnchorUnmatched
             | Self::CharterRefused
+            | Self::LimitRefused
             | Self::CredentialUnusable => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
@@ -210,6 +229,7 @@ impl Reason {
             | Self::Undeclared
             | Self::NoPower
             | Self::Chartered
+            | Self::LimitChartered
             | Self::Superseded
             | Self::Rate
             | Self::Burst
@@ -311,7 +331,9 @@ impl Reason {
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
             Self::Chartered => CHARTERED,
+            Self::LimitChartered => LIMIT_CHARTERED,
             Self::CharterRefused => CHARTER_REFUSED,
+            Self::LimitRefused => LIMIT_REFUSED,
             Self::OverBudget => &[(
                 "left",
                 "What is left of the nearest budget above the send, on the meter its sum would pass, as a whole number.",

@@ -1,14 +1,24 @@
 [
   {
     "act": "rule",
-    "form": "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
+    "form": "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them",
     "valid": [
       "{\"id\":\"r1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}",
       "{\"id\":\"r2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"eligible\",\"any\"],[\"scope\",\"key\"]]}",
       "{\"id\":\"r5\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"review\",[\"eligible\",\"any\"],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}",
-      "{\"id\":\"r8\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[\"pf:runner-1\"]],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}"
+      "{\"id\":\"r8\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"runner\",[\"eligible\",[\"pf:runner-1\"]],[\"lease\",\"none\"],[\"match\",\"prefix\"],[\"scope\",\"key\"]]}",
+      "{\"id\":\"l1\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[[\"limit\",[[\"limit for a pair\",\"200/24h\"],[\"rate\",\"120/1h\"]]]]}",
+      "{\"id\":\"l2\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[[\"limit\",[[\"hops\",\"6\"],[\"repeats\",\"12h\"],[\"share\",\"1/3\"]]]]}"
     ],
     "invalid": [
+      {
+        "example": "{\"id\":\"l4\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[[\"limit\",[[\"rate\",120]]]]}",
+        "because": "A line's value is a text, as `\"120/1h\"`, never a number."
+      },
+      {
+        "example": "{\"id\":\"l6\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"limit\",[[\"rate\",\"120/1h\"]]]]}",
+        "because": "A limit states the pair `limit` alone, and no role."
+      },
       {
         "example": "{\"id\":\"r3\",\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\",[\"scope\",\"key\"],[\"eligible\",\"any\"]]}",
         "because": "Its pairs come in the order of their names, `eligible` before `scope`."

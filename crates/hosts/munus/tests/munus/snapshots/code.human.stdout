@@ -41,6 +41,8 @@ next:
     Describe a reason of this code
   munus describe reason chartered
     Describe a reason of this code
+  munus describe reason limit_chartered
+    Describe a reason of this code
   munus describe reason superseded
     Describe a reason of this code
   munus describe reason rate

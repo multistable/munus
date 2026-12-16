@@ -23,6 +23,7 @@ mod charter;
 mod file;
 mod issuers;
 mod kind;
+mod limits;
 mod once;
 mod postgres;
 pub mod schema;
@@ -305,11 +306,11 @@ impl Settings {
         issuers.iter().filter_map(Issuer::read).collect()
     }
 
-    /// Returns the roles that `charter.roles` declares, in the order of their names; none where it
-    /// names none.
+    /// Returns the roles that `charter.roles` declares, in the order of their names, and the lines
+    /// `charter.limits` sets; none where they name none.
     #[must_use]
     pub fn charter(&self) -> Charter {
-        Charter::read(self.value("charter.roles"))
+        Charter::read(self.value("charter.roles")).limiting(self.value("charter.limits"))
     }
 
     /// Returns how many seconds a server stopped by `SIGTERM` serves on: `listen.drain`, `0`
@@ -450,8 +451,7 @@ fn layer(
     if let Some(variable) = (layers.variables)(setting.variable) {
         let text = variable.to_string_lossy();
         let read = setting.kind.text(&text).ok_or_else(|| {
-            let takes = setting.kind.takes();
-            let change = format!("Set `{}` to {takes}, or unset it.", setting.variable);
+            let change = setting.kind.unset(setting.variable, &text);
             refused(setting.path, Source::Environment, &change)
         })?;
         chosen = (Some(read), Source::Environment);
@@ -463,7 +463,7 @@ fn layer(
     };
     if let Some(given) = given {
         let read = setting.kind.value(&given).ok_or_else(|| {
-            let change = format!("Give it {}.", setting.kind.takes());
+            let change = setting.kind.wants(Some(&given));
             refused(setting.path, Source::Flag, &change)
         })?;
         chosen = (Some(read), Source::Flag);

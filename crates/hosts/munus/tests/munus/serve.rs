@@ -26,7 +26,7 @@ mod refused;
 mod regions;
 mod restarted;
 pub(crate) mod running;
-mod started;
+pub mod started;
 mod stopped;
 mod unread;
 mod waited;

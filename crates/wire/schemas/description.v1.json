@@ -1054,6 +1054,25 @@
           "if": {
             "properties": {
               "reason": {
+                "const": "limit_chartered"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
                 "const": "settings_refused"
               }
             },
@@ -1245,6 +1264,25 @@
             "properties": {
               "reason": {
                 "const": "charter_refused"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "limit_refused"
               }
             },
             "required": [
@@ -2316,6 +2354,11 @@
         },
         {
           "type": "string",
+          "const": "limit_chartered",
+          "description": "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it."
+        },
+        {
+          "type": "string",
           "const": "settings_refused",
           "description": "The start's settings hold a value that its mode does not serve, or that no setting takes."
         },
@@ -2368,6 +2411,11 @@
           "type": "string",
           "const": "charter_refused",
           "description": "A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start."
+        },
+        {
+          "type": "string",
+          "const": "limit_refused",
+          "description": "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."
         },
         {
           "type": "string",
@@ -3702,6 +3750,30 @@
           "if": {
             "properties": {
               "name": {
+                "const": "limit_chartered"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "refused"
+              },
+              "details": {
+                "required": [
+                  "line"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
                 "const": "settings_refused"
               }
             },
@@ -3961,6 +4033,31 @@
               "details": {
                 "required": [
                   "role",
+                  "cause"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "limit_refused"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "line",
                   "cause"
                 ]
               }

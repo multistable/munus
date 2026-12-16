@@ -17,7 +17,7 @@ pub(super) const UNDECLARED_MESSAGE: &str =
     "The act names a role, or a seat of one, that the space does not declare.";
 
 /// The usual causes of `undeclared`.
-pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limits name a role that is not declared. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
+pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
 
 /// What to do about `undeclared`.
 pub(super) const UNDECLARED_FIX: &str = "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.";
@@ -37,6 +37,16 @@ pub(super) const CHARTERED: &str = "The server applies the roles of its settings
 
 /// What to do about `chartered`.
 pub(super) const CHARTERED_FIX: &str = "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.";
+
+/// What `limit_chartered` says.
+pub(super) const LIMIT_CHARTERED_MESSAGE: &str =
+    "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.";
+
+/// The usual causes of `limit_chartered`.
+pub(super) const LIMIT_CHARTERED: &str = "The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.";
+
+/// What to do about `limit_chartered`.
+pub(super) const LIMIT_CHARTERED_FIX: &str = "Give the act up, and tell the person who runs munus the value the line needs: they change it in `charter.limits` of the server's settings and start the server again, which applies it before it listens.";
 
 /// The message of `superseded`.
 pub(super) const SUPERSEDED_MESSAGE: &str =

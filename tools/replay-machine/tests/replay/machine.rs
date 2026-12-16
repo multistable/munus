@@ -161,7 +161,7 @@ impl Driver for MachineDriver {
                 | Admission::Retried { verdict }
                 | Admission::Refused { verdict, .. },
             ) => *verdict,
-            Ok(Admission::Chartered { role }) => {
+            Ok(Admission::Chartered { role } | Admission::LimitChartered { line: role }) => {
                 return Err(Fault(format!(
                     "{}: refused `chartered` by a machine made with no charter, at `{}`",
                     words(input),

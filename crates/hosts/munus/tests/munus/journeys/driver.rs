@@ -253,7 +253,9 @@ impl Driver for InProcess {
                 }
             }
             Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
-            Ok(Admission::Chartered { role }) => chartered(&role),
+            Ok(Admission::Chartered { role } | Admission::LimitChartered { line: role }) => {
+                chartered(&role)
+            }
             Err(answer) => answer,
         }
     }
@@ -446,7 +448,9 @@ fn unit(admitted: Result<Admission, Answer<Sent>>) -> Answer<()> {
     match admitted {
         Ok(Admission::Landed { .. } | Admission::Retried { .. }) => Answer::Done(()),
         Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
-        Ok(Admission::Chartered { role }) => chartered(&role),
+        Ok(Admission::Chartered { role } | Admission::LimitChartered { line: role }) => {
+            chartered(&role)
+        }
         Err(answer) => match answer {
             Answer::Done(_) => Answer::Failed("an act answered twice".to_owned()),
             Answer::Refused(refusal) => Answer::Refused(refusal),
@@ -461,7 +465,7 @@ fn unit(admitted: Result<Admission, Answer<Sent>>) -> Answer<()> {
 /// no charter, never refuses: a fault.
 fn chartered<T>(role: &kernel::shape::ledger::Name) -> Answer<T> {
     Answer::Failed(format!(
-        "the driver's machine declares no charter, yet refused a `rule` of `{}`",
+        "the driver's machine declares no charter, yet refused a `rule` of `{}`, as its charter's",
         role.0
     ))
 }

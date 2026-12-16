@@ -16,6 +16,8 @@ use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, Rol
 
 mod follower;
 mod space;
+
+pub(crate) use space::bound;
 #[cfg(test)]
 mod tests;
 
@@ -46,6 +48,9 @@ pub struct Machine<S, A> {
     /// The roles its host's settings declare, its charter, each of whose `rule` it refuses
     /// `chartered`, but its host's own ([`Machine::chartering`]).
     pub(crate) charter: Vec<Name>,
+    /// The lines of §6.7 its host's settings set, each of whose `rule` it refuses
+    /// `limit_chartered`, but its host's own ([`Machine::limiting`]).
+    pub(crate) limits: Vec<Name>,
 }
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
@@ -66,6 +71,7 @@ impl<S, A> Machine<S, A> {
             stalled: std::sync::Mutex::new(None),
             door: Ringer(None),
             charter: Vec::new(),
+            limits: Vec::new(),
         }
     }
 
@@ -78,6 +84,16 @@ impl<S, A> Machine<S, A> {
     #[must_use]
     pub fn chartering(mut self, roles: Vec<Name>) -> Self {
         self.charter = roles;
+        self
+    }
+
+    /// Returns the same machine, which refuses `limit_chartered` each `rule` that sets one of
+    /// `lines`, the lines of §6.7 its host's settings set, that the plane would admit, where and as
+    /// [`Machine::chartering`] refuses a role's: a `rule` under an id that begins `charter:` is
+    /// not refused.
+    #[must_use]
+    pub fn limiting(mut self, lines: Vec<Name>) -> Self {
+        self.limits = lines;
         self
     }
 
@@ -193,6 +209,12 @@ pub enum Admission {
     Chartered {
         /// The role.
         role: Name,
+    },
+    /// The act was a `rule` that sets a line of §6.7 its host's settings set, which the plane
+    /// would have admitted ([`Machine::limiting`]): nothing was written or counted.
+    LimitChartered {
+        /// The first line it sets that the settings set, in the act's order.
+        line: Name,
     },
     /// The kernel refused the act. It was counted; what fell due on its way, where anything did,
     /// was committed alone.

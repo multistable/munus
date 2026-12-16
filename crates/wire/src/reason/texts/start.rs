@@ -55,6 +55,12 @@ pub(super) const CHARTER_REFUSED_MESSAGE: &str = "A role that the start's `chart
 pub(super) const CHARTER_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the role, by the code `cause` names; the role stands with a field that no `rule` takes back, since a rule leaves each field it does not state as it stands: a role whose seats are its keys, `scope = \"key\"`, keeps that scope whatever a charter's `scope = \"none\"` says, as in a store where a runtime's first take declared the role before the charter named it; or the server could not make the `rule`, which `cause` says: a form it does not build yet, another act under the `rule`'s id, or the store, which a start again may pass.";
 /// What `charter_refused` asks.
 pub(super) const CHARTER_REFUSED_FIX: &str = "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.";
+/// What `limit_refused` says.
+pub(super) const LIMIT_REFUSED_MESSAGE: &str = "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.";
+/// The usual causes of `limit_refused`.
+pub(super) const LIMIT_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.";
+/// What `limit_refused` asks.
+pub(super) const LIMIT_REFUSED_FIX: &str = "Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.";
 /// What `anchor_unmatched` says.
 pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.";
 /// The usual causes of `anchor_unmatched`.
