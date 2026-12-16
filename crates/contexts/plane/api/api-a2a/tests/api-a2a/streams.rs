@@ -15,6 +15,7 @@ use crate::edge::{BO, Edge, development};
 use crate::sends::{GUEST, acts, sending};
 use crate::tasks::{machine, message};
 
+mod ends;
 mod opened;
 mod streamed;
 
