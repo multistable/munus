@@ -211,6 +211,7 @@ const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::VolumeFull,
             Reason::NoSession,
             Reason::NotRunning,
+            Reason::NothingToWaitOn,
             Reason::Unsure,
             Reason::TokenUnreadable,
             Reason::KeyUnusable,
