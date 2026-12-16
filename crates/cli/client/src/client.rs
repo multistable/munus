@@ -11,7 +11,7 @@
 //! withheld before it is sent, since the server would refuse it and might be
 //! read as a reset.
 
-use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use hyper::StatusCode;
@@ -24,7 +24,9 @@ use wire::{
 
 use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
-use crate::retries::{self, Retries};
+use crate::retries::{self, Retries, Told};
+
+mod timing;
 use crate::retry::Retry;
 use crate::server::{Server, route};
 use crate::verdict::{Ended, Landed};
@@ -45,12 +47,27 @@ use crate::verdict::{Ended, Landed};
 /// let seen = client.read(&Text::new("dev")?, &Read::new(made_as, Thing::Task(Text::new("t1")?)))?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Client {
     stated: Stated,
     principal: Option<Text>,
     seat: Option<AgentSeat>,
     retries: Retries,
+    told: Option<Arc<Told>>,
+}
+
+impl std::fmt::Debug for Client {
+    /// Writes the client as its fields say, and whether it tells anyone it tries again.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Client")
+            .field("stated", &self.stated)
+            .field("principal", &self.principal)
+            .field("seat", &self.seat)
+            .field("retries", &self.retries)
+            .field("told", &self.told.is_some())
+            .finish()
+    }
 }
 
 impl Client {
@@ -124,6 +141,7 @@ impl Client {
             principal: principal.cloned(),
             seat: None,
             retries: Retries::DEFAULT,
+            told: None,
         })
     }
 
@@ -148,88 +166,6 @@ impl Client {
             seat: Some(seat),
             ..self
         }
-    }
-
-    /// Returns the client making at most `attempts` attempts of a call, 1 turning retries off; by default, as many as its deadline allows.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::net::SocketAddr;
-    /// use std::num::NonZeroU32;
-    /// use munus_client::Client;
-    /// use wire::Text;
-    ///
-    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
-    /// let once = Client::new(server, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    #[must_use]
-    pub const fn attempts(mut self, attempts: NonZeroU32) -> Self {
-        self.retries.attempts = attempts;
-        self
-    }
-
-    /// Returns the client pausing at most `first` after a call's first attempt, twice as long after each next, and never more than `most`; by default 100 ms and 2 s.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::net::SocketAddr;
-    /// use std::time::Duration;
-    /// use munus_client::Client;
-    /// use wire::Text;
-    ///
-    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
-    /// let quick = Client::new(server, "dev_0123", &Text::new("ana")?)?
-    ///     .backoff(Duration::from_millis(1), Duration::from_millis(4));
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    #[must_use]
-    pub const fn backoff(mut self, first: Duration, most: Duration) -> Self {
-        self.retries.first = first;
-        self.retries.most = most;
-        self
-    }
-
-    /// Returns the client cutting a call `deadline` after its first attempt, and a wait its seconds later still; by default 30 s.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::net::SocketAddr;
-    /// use std::time::Duration;
-    /// use munus_client::Client;
-    /// use wire::Text;
-    ///
-    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
-    /// let brief = Client::new(server, "dev_0123", &Text::new("ana")?)?.deadline(Duration::from_secs(5));
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    #[must_use]
-    pub const fn deadline(mut self, deadline: Duration) -> Self {
-        self.retries.deadline = deadline;
-        self
-    }
-
-    /// Returns the client waiting `time` for an attempt's whole answer, and a wait's the seconds it asks for longer; by default 10 s.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use std::net::SocketAddr;
-    /// use std::time::Duration;
-    /// use munus_client::Client;
-    /// use wire::Text;
-    ///
-    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
-    /// let brisk = Client::new(server, "dev_0123", &Text::new("ana")?)?.answer_within(Duration::from_secs(1));
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    #[must_use]
-    pub const fn answer_within(mut self, time: Duration) -> Self {
-        self.retries.answer = time;
-        self
     }
 
     /// Returns what an act or a read is made as: what its caller states, else the session's own seat, and nothing where neither is given, never the owner unasked.
@@ -483,7 +419,8 @@ impl Client {
                 attempt::answered(status, &answer)
             }
         };
-        runtime.block_on(retries::tried(&self.retries, held, landed, attempt))
+        let told = self.told.as_deref();
+        runtime.block_on(retries::tried(&self.retries, held, landed, (attempt, told)))
     }
 }
 

@@ -164,7 +164,7 @@ fn no_answer_fails_each_route_for_its_reason_and_an_act_hands_back_its_retry() {
     assert_eq!(
         reasons,
         [
-            failed(Transport::Unreached),
+            failed(Transport::Refused),
             failed(Transport::Dropped),
             failed(Transport::Late),
         ]
