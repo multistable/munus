@@ -9,6 +9,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
 mod many;
+mod starts;
 
 use many::many_at_once;
 
@@ -201,7 +202,8 @@ where
 /// moves a fact onto a party it did not name: the first no longer finds what left it, and finds
 /// what came to it. A read by a party and the start of an id finds, of what the party's read
 /// finds, those whose ids begin with it, in the order of their ids: `f` finds all of one's, `f3`
-/// the one, `f2x` and `g` none, and the empty start all; and none of another party's.
+/// the one, `f2x` and `g` none, the empty start all, another party's none; and the edges
+/// `starts::edges` holds.
 ///
 /// # Errors
 ///
@@ -253,6 +255,7 @@ where
             found(&store, &s, starting(&one, "f2x"), &[]).await?;
             found(&store, &s, starting(&one, "g"), &[]).await?;
             found(&store, &s, starting(&three, "f"), &[]).await?;
+            starts::edges(&store, (&s, era, &p), &one).await?;
             Ok(Ran::Held)
         }
         .await,
