@@ -154,7 +154,7 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("The task waited on."),
+        "task": text("The task waited on, by its id, as a send's receipt names it in `opened`; or a message, by its id, whose tasks are waited on."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question it asks the session, answered `asked`.", "enum": ["ended", "asked"], "default": "ended" }
     });
@@ -176,7 +176,7 @@ fn wait() -> Result<Command, Error> {
             (Reason::InvalidUsage, "munus wait task-1 task-2"),
             (Reason::UnknownOption, "munus wait task-1 --text ready"),
         ],
-        &[Reason::Busy],
+        &[Reason::Busy, Reason::NothingToWaitOn],
         (task_word, run_wait),
     )
 }
@@ -257,8 +257,11 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran("read", args, came, next)
 }
 
-/// Runs `wait`: the wait; then, where an answer ended the task it saw, the read of that message, a
-/// call of its own as `munus read message` makes it.
+/// Runs `wait`: the wait on the task its id names, or, where the session sees no task of that id,
+/// on the message of that id, whose tasks it then waits on; then, where an answer ended the task it
+/// saw, the read of that message, a call of its own as `munus read message` makes it. An id that
+/// names neither is refused `nothing_to_wait_on`, never answered as a wait on nothing, since a
+/// send's own id, which names its act, is the one most often given.
 fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let came = answered(world, &args, |world, session, args, call| {
@@ -266,20 +269,35 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
         let until = Until::named(&arg(args, "until")).unwrap_or_default();
-        let of = naming("task", &arg(args, "task"));
-        valued(
-            world
-                .plane()
-                .wait(call, &made(session, &of)?, (seconds, until)),
-        )
+        let id = arg(args, "task");
+        let on = |thing: &str| {
+            let of = naming(thing, &id);
+            valued(
+                world
+                    .plane()
+                    .wait(call, &made(session, &of)?, (seconds, until)),
+            )
+        };
+        let waited = on("task")?;
+        if nothing(&waited) { on("message") } else { Ok(waited) }
     });
     let (came, next) = match came {
+        Ok(waited) if nothing(&waited) => {
+            let id = Text::new(&crate::bound::cut(&arg(&args, "task")))?;
+            let refused = Stopped::Refused(Box::new(Refusal::nothing_to_wait_on(&id)));
+            (Err(refused), Vec::new())
+        }
         Ok(waited) => said::beside(waited, |answer| {
             answered(world, &naming("message", answer), seen)
         })?,
         Err(stopped) => (Err(stopped), Vec::new()),
     };
     ran("wait", args, came, next)
+}
+
+/// Says whether `waited`, what a wait answered, is that its waiter sees nothing of what it named.
+fn nothing(waited: &Value) -> bool {
+    waited.get("waited").and_then(Value::as_str) == Some("nothing")
 }
 
 /// Returns the arguments of a read of the `thing` at `id`.

@@ -1010,6 +1010,36 @@
       "if": {
         "properties": {
           "reason": {
+            "const": "nothing_to_wait_on"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "not_found"
+          },
+          "details": {
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
             "const": "unsure"
           }
         },
@@ -2847,6 +2877,11 @@
           "type": "string",
           "const": "not_running",
           "description": "No server answers at the address that the session names."
+        },
+        {
+          "type": "string",
+          "const": "nothing_to_wait_on",
+          "description": "The id that the wait names names no task and no message that the session sees."
         },
         {
           "type": "string",

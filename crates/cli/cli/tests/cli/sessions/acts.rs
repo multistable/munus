@@ -159,6 +159,35 @@ fn send_wake_asks_for_a_wake_and_a_send_without_it_asks_none() -> Result<(), Fai
     Ok(())
 }
 
+/// A send offers the wait on the task it opened, by the task's id, which a wait takes, and never by
+/// the receipt's own id, which is the act's.
+///
+/// Scenario: in a place, `munus send agent/opens --text status`, whose receipt names the task
+/// `task-1` beside a hold; then `munus send agent/bo --text status`, whose receipt names no task.
+///
+/// Expected behavior:
+/// - the first's one next action is `munus wait task-1`, which names no id of the receipt's own;
+/// - the second offers none.
+#[test]
+fn a_send_offers_the_wait_on_the_task_it_opened() -> Result<(), Failed> {
+    let place = Place::new("opens")?;
+    let tree = place.tree(&[])?;
+
+    let opened = answered(&tree, &["send", "agent/opens", "--text", "status"])?;
+    let none = answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+
+    let commands = |line: &Value| -> Vec<Value> {
+        (line["next_actions"].as_array().cloned().unwrap_or_default().iter())
+            .map(|next| next["command"].clone())
+            .collect()
+    };
+    assert_eq!(commands(&opened), [json!("munus wait task-1")], "{opened}");
+    let id = opened["result"]["id"].as_str().ok_or("a receipt's id")?;
+    assert!(!opened["next_actions"].to_string().contains(id), "{opened}");
+    assert_eq!(commands(&none), Vec::<Value>::new(), "{none}");
+    Ok(())
+}
+
 /// The same line, run again after its answer was lost, sends the kept retry again under its id,
 /// and lands; the retry is then gone.
 ///

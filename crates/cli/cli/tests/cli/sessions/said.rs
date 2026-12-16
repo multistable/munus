@@ -103,6 +103,52 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
     Ok(())
 }
 
+/// A wait on an id that names no task waits on the message of that id, and one that names neither
+/// is refused with what to wait on instead, never answered as a wait on nothing.
+///
+/// Scenario: the client's scripted server, which answers a wait on a task of the id as nothing,
+/// then one on the message of that id as ended by the answer `message-2`, then reads it; `munus
+/// wait message-1`. Then a server that answers both waits as nothing; `munus wait` with a send's
+/// own id, `0123456789abcdef0123456789abcdef`.
+///
+/// Expected behavior:
+/// - the first prints the ending and the answer, having asked the server to wait on the task
+///   `message-1`, then on the message `message-1`, then read `message-2`;
+/// - the second is refused `nothing_to_wait_on`, of the code `not_found`, its `id` the one given,
+///   its fix naming the receipt's `opened` and `munus wait <task>`, after a wait on each kind.
+#[test]
+fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), Failed> {
+    let nothing = json!({ "waited": "nothing", "seen": [] });
+    let server = Scripted::start(vec![
+        says(&nothing),
+        says(&ended(&answered_task())),
+        says(&json!({ "message": message() })),
+    ]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+    let line = answered(&tree, &["wait", "message-1"])?;
+
+    let printed = json!({ "waited": "ended", "seen": [answered_task()], "answer": message() });
+    assert_eq!(line["result"], printed, "{line}");
+    let asked: Vec<Value> = (heard(&server)?.into_iter()).map(|(_, body)| body["of"].clone()).collect();
+    assert_eq!(
+        asked,
+        [json!({ "task": "message-1" }), json!({ "message": "message-1" }), json!({ "message": "message-2" })]
+    );
+
+    let id = "0123456789abcdef0123456789abcdef";
+    let server = Scripted::start(vec![says(&nothing), says(&nothing)]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+    let refused = answered(&tree, &["wait", id])?;
+
+    assert_eq!(refused["error"]["reason"], "nothing_to_wait_on", "{refused}");
+    assert_eq!(refused["error"]["code"], "not_found", "{refused}");
+    assert_eq!(refused["error"]["details"]["id"], id, "{refused}");
+    let fix = refused["fix"].as_str().unwrap_or_default();
+    assert!(fix.contains("`opened`") && fix.contains("`munus wait <task>`"), "{fix}");
+    assert_eq!(heard(&server)?.len(), 2, "{refused}");
+    Ok(())
+}
+
 /// A wait until asked is sent with `until=asked` and prints that its task asks, with no second read.
 ///
 /// Scenario: the client's scripted server, which answers a wait on `task-1` that it asks, the task
