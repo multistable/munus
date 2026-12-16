@@ -52,7 +52,12 @@ pub struct Scripted {
 impl Scripted {
     /// Starts a server that answers its requests with `script`'s steps in order, the last for every request past the script's end.
     pub fn start(script: Vec<Step>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        Self::start_at("127.0.0.1:0".parse().unwrap(), script)
+    }
+
+    /// Starts a server that answers as [`Scripted::start`]'s, listening on `address`.
+    pub fn start_at(address: SocketAddr, script: Vec<Step>) -> Self {
+        let listener = TcpListener::bind(address).unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, heard) = channel();
         let (release, released) = channel();

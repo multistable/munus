@@ -7,12 +7,11 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use client::{Class, Client, Failure, Retry, Server, Transport};
+use client::{Class, Failure, Retry, Server, Transport};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
 use super::migrating::Migrating;
@@ -86,7 +85,7 @@ impl Unanswered {
                 refused(problem.refusal())
             }
             (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(Transport::Unreached), true) => Self::Unreached,
+            (Class::Transport(Transport::Unreached | Transport::Refused), true) => Self::Unreached,
             (
                 Class::Refused(_)
                 | Class::Transport(_)
@@ -117,7 +116,7 @@ impl Unanswered {
         match failure.class() {
             Class::Refused(problem) => refused(problem.refusal()),
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
-            Class::Transport(Transport::Unreached) => Self::Unreached,
+            Class::Transport(Transport::Unreached | Transport::Refused) => Self::Unreached,
             Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
                 Self::Unsure
             }
@@ -167,75 +166,6 @@ pub trait Plane: Send + Sync {
     /// [`Unanswered`], [`Unanswered::of_call`]'s.
     fn wait(&self, call: &Call<'_>, read: &Read, until: (u16, Until))
     -> Result<Waited, Unanswered>;
-}
-
-/// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
-/// many as [`SystemPlane::trying`] gives.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemPlane {
-    /// The attempts each call makes, where they are not the client's default.
-    attempts: Option<NonZeroU32>,
-}
-
-impl SystemPlane {
-    /// Returns the client of munus, making `attempts` attempts of each call.
-    #[must_use]
-    pub const fn trying(attempts: NonZeroU32) -> Self {
-        Self {
-            attempts: Some(attempts),
-        }
-    }
-
-    /// Returns the client that makes `call`: one that states its principal, or, where the call
-    /// states none, one whose token, an issuer's, names it.
-    fn client(self, call: &Call<'_>) -> Result<Client, Unanswered> {
-        let made = match call.principal {
-            Some(principal) => Client::new(call.server.clone(), call.token, principal),
-            None => Client::issued(call.server.clone(), call.token),
-        };
-        let client = made.map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
-        Ok(match self.attempts {
-            Some(attempts) => client.attempts(attempts),
-            None => client,
-        })
-    }
-}
-
-impl Plane for SystemPlane {
-    fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
-        (self.client(call)?)
-            .act(call.space, act)
-            .map_err(|failure| Unanswered::of(&failure))
-    }
-
-    fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered> {
-        (self.client(call)?)
-            .again(retry)
-            .map_err(|failure| Unanswered::of(&failure))
-    }
-
-    fn signal(&self, call: &Call<'_>, signal: &Signal) -> Result<Signalled, Unanswered> {
-        (self.client(call)?)
-            .signal(call.space, signal)
-            .map_err(|failure| Unanswered::of_call(&failure))
-    }
-
-    fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
-        (self.client(call)?)
-            .read(call.space, read)
-            .map_err(|failure| Unanswered::of_call(&failure))
-    }
-
-    fn wait(
-        &self,
-        call: &Call<'_>,
-        read: &Read,
-        (seconds, until): (u16, Until),
-    ) -> Result<Waited, Unanswered> {
-        (self.client(call)?)
-            .wait_until(call.space, read, seconds, until)
-            .map_err(|failure| Unanswered::of_call(&failure))
-    }
 }
 
 /// The variables of the environment, read by their name.
@@ -339,18 +269,6 @@ impl World {
     #[must_use]
     pub fn server(&self) -> Option<&'static dyn Migrating> {
         self.0.server.get().copied()
-    }
-
-    /// Returns the process's own world: its environment, its working directory, the system's
-    /// random bytes and the client of munus.
-    #[must_use]
-    pub fn system() -> Self {
-        Self::new(
-            |name| std::env::var_os(name),
-            std::env::current_dir().ok(),
-            SystemRandom,
-            SystemPlane::default(),
-        )
     }
 
     /// Returns a world with no variable, no working directory and no server: what a tree is made

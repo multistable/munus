@@ -80,5 +80,6 @@ mod waits;
 
 pub use client::Client;
 pub use failure::{Class, Failure, Transport, Unsendable, Withheld};
+pub use retries::Told;
 pub use retry::Retry;
 pub use server::{Server, Uncallable};
