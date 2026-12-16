@@ -11,10 +11,12 @@ The crate `api-a2a`, of the plane's `api`: it imports `machine`, `wire` and `lis
 - **What its caller is not shown is answered as what does not exist,** the same bytes, and no answer repeats the id it was asked: another's task, a task at another agent, and a task whose message is no longer shown. Held by `tests/api-a2a/hidden.rs`.
 - **Each of munus's positions, endings and reasons has a row, and a test over every one fails where one is added** (`src/task.rs`, `src/refused/kind.rs`): the wire's enums are open, so no `match` here could ask for it. What has no row is answered as a fault, never as a guess. Held by the tests of both files.
 - **A card says what the runtime said, and for the rest what the address gives** (`src/card.rs`), so that an address nobody described has the card of one nobody holds, and no card says who is there. Its tag is its bytes'. Held by `tests/api-a2a/cards.rs`.
-- **A value that A2A's types would change is never sent through them** (`src/parts.rs`): they keep one content of a part that has two and drop a field they do not know, each in silence; such a value goes as data, whole. Every value the edge writes, and each JSON example of A2A's specification, vendored with its protobuf file in `tests/a2a-v1.0.1`, is held to a whole trip through them by `tests/api-a2a/types.rs`, an example the crate does not carry by its mend beside it, and each key to a field the protobuf declares; a new version of `a2a-lf` is taken by it.
+- **A value that A2A's types would change is never sent through them, nor taken from a client** (`src/parts.rs`): they keep one content of a part that has two and drop a field they do not know, each in silence; such a value goes as data, whole, and a part a client sends that they would change is refused. Every value the edge writes, and each JSON example of A2A's specification, vendored with its protobuf file in `tests/a2a-v1.0.1`, is held to a whole trip through them by `tests/api-a2a/types.rs`, an example the crate does not carry by its mend beside it, and each key to a field the protobuf declares; a new version of `a2a-lf` is taken by it.
+- **A message is munus's `send` under the message's own id, held until its task ends or asks** (`src/task/send.rs`), so that a retry is one act and finds one task; a send on a task may only join it, and a cancel's id is the caller's and the task's (`src/task/cancel.rs`). Held by `tests/api-a2a/sends.rs` and `cancels.rs`.
+- **A caller's seat is taken only where the plane refuses an act `not_holder` and the seat shows nothing** (`src/task/seat.rs`), under an id of the principal, the seat and that act, since a take of a seat its principal attends fences its runtime; the edge declares no role, and a caller refused one is told what declares it. Held by `tests/api-a2a/sends.rs` and the host's `a2a/sends.rs`.
 - **A principal with no seat is refused with no word of a setting,** and its host is told who it was (`Server::telling`), so that a stranger learns nothing of the settings and the operator learns which line to write. Held by `tests/api-a2a/callers.rs`.
 - **The bounds are `BOUNDS`** (`src/server.rs`), which says why each is what it is: 64 connections, beside the 128 of the HTTP API in one process.
-- **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine are the host's, in `crates/hosts/munus/tests/munus/a2a.rs`, and A2A's official client reads the built program in `sdk/python/tests/test_a2a.py`.
+- **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine are the host's, in `crates/hosts/munus/tests/munus/a2a.rs` and `a2a/`, and A2A's official client reads, asks, answers and cancels through the built program in `sdk/python/tests/test_a2a.py`.
 
 ## Language
 
@@ -35,7 +37,7 @@ Never says: response, for an answer; skill, for what an address is let do.
 ## Commands
 
 ```sh
-cargo nextest run -p munus-api-a2a   # cards, callers, tasks, both bindings, what is hidden, A2A's types
+cargo nextest run -p munus-api-a2a   # cards, callers, sends, cancels, tasks, bindings, what is hidden
 cargo nextest run -p munus a2a       # the edge over the real machine, in the program
 cargo test --doc -p munus-api-a2a    # every public item's example
 ```
