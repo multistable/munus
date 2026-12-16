@@ -6,6 +6,7 @@ use crate::shape::envelope::{End, Envelope, Label};
 use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Party;
 use crate::shape::seats::Seat;
+pub use crate::shape::task::Position;
 use crate::shape::task::{Custody, History, Task};
 
 /// Returns the task a fact is, where it is one.
@@ -21,26 +22,6 @@ pub const fn of(fact: &Fact) -> Option<&Task> {
         | Fact::Set(_)
         | Fact::Clause(_) => None,
     }
-}
-
-/// A task's position, a view (§4.5): its own position, or one of the two that are read off
-/// other facts in place of `waiting`, `taken` or `working`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Position {
-    /// It waits at a cap of its address.
-    Gated,
-    /// The plane has it.
-    Waiting,
-    /// A holder has it in hand, and nothing is owed yet.
-    Taken,
-    /// A holder has it, and the seat has taken it on.
-    Working,
-    /// A question on it is open.
-    InputRequired,
-    /// The plane took it back at one of its two lines.
-    SetAside,
-    /// It has ended.
-    Closed,
 }
 
 /// Returns the position a task reads as (§4.5): `set aside` in place of `waiting` while the plane

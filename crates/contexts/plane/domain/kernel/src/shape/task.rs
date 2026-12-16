@@ -164,6 +164,26 @@ pub struct History {
     pub wakes: Vec<Arrival>,
 }
 
+/// A task's position, a view (§4.5): its own position, or one of the two that are read off
+/// other facts in place of `waiting`, `taken` or `working`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Position {
+    /// It waits at a cap of its address.
+    Gated,
+    /// The plane has it.
+    Waiting,
+    /// A holder has it in hand, and nothing is owed yet.
+    Taken,
+    /// A holder has it, and the seat has taken it on.
+    Working,
+    /// A question on it is open.
+    InputRequired,
+    /// The plane took it back at one of its two lines.
+    SetAside,
+    /// It has ended.
+    Closed,
+}
+
 /// What arrived on a task and owed its address a wake, and what the plane decided of the wake
 /// (§4.3; §8.4, rule 7): the send that opened the task, or a message that joined it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
