@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus send", "munus-wire", "call.v1", "munus-client"]
+text = "A message that joins a task owes a wake as a send does (§4.3; §8.4, rule 7): where it asks for one, or where the card at the seat it is sent to says each arrival wakes it, decided as it is admitted by the card and the guard on wakes there, and said on its receipt. The sender's message owes it at the task's seat, the holder's at the sender's. Until now such a message stopped as not built. A task keeps a wake for each arrival that owed one, each named by what arrived, the task or the message, each called at the door of its own seat and ended by an `ok` that names it; a call's `wake` names the message where a message owed it, and its `address` is the seat the message was sent to. A seat's `wakes` lists each by that name. An answer owes no wake, as before. A store this version writes is spelling 6: a store written by an earlier release is read, its one wake the first of the list; an earlier release does not read what this one writes."

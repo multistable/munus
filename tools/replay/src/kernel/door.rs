@@ -190,7 +190,7 @@ pub fn waking(step: &Map<String, Value>) -> Result<Option<Woke>, String> {
     beyond(step, &["do"], &["door", "wake", "answer"])?;
     let woke = Woke {
         door: Id(text(step, "door")?),
-        task: Id(text(step, "wake")?),
+        of: Id(text(step, "wake")?),
     };
     Ok((step.get("answer").and_then(Value::as_str) == Some("ok")).then_some(woke))
 }

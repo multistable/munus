@@ -84,7 +84,7 @@ pub enum Thing {
     Set(Id),
     /// A registration's door, with its hands, by the registration (§8.4).
     Door(Id),
-    /// The tasks at a seat to which a wake is owed (§8.4, rule 7).
+    /// The wakes owed at a seat (§8.4, rule 7).
     Wakes(Seat),
 }
 
@@ -145,7 +145,8 @@ pub enum Seen {
         /// Its hands.
         hands: crate::shape::hand::Hands,
     },
-    /// The tasks at a seat to which a wake is owed, by their ids, in the order owed (§8.4).
+    /// The wakes owed at a seat, each by what arrived and owed it, a task or a message that joined
+    /// one, in the order owed (§8.4).
     Wakes(Vec<Id>),
 }
 

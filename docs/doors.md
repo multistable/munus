@@ -87,9 +87,9 @@ A wake is called only at the door of the registration that serves its address wh
 
 A held wake is called once what held it has passed, but a wake called before it was held ends with its fold, held or not. In the server, a registration of a role matched by prefix cannot end yet, so under such a role a wake held at its first call stays held past its fold: for good where it is held as a pool's, and, where the serving registration's card says it may not be woken or it gave none, until the registration that serves the address has a card that says it may.
 
-A send owes a wake where it asks for one, or where a card at its address says arrivals wake it. munus does not build a wake owed by a message that joins a task, at an address of a selection, by a send of several copies, or at a pool where a card says it may be woken, and such a send is refused as not built. So:
+A send owes a wake where it asks for one, or where a card at its address says arrivals wake it. A message that joins a task owes one the same way, at the seat it is sent to, under the card there: the task's seat for a message from its sender, the sender's for one from its holder. Its wake is decided as it is admitted, as a send's is, and its receipt says what was decided; the task keeps it beside its send's, each named by what arrived, the task or the message, and each called and ended on its own. An `answer` owes no wake, whatever the sender's card says: munus decides a wake for a send alone, as the reference model does, though the specification calls an answer a joined message that also discharges (§4.3), and says that a card that declares arrivals wake it is woken by each. munus does not build a wake owed at an address of a selection, by a send of several copies, or at a pool where a card says it may be woken, and such a send is refused as not built. So:
 
-- once a card by prefix says arrivals wake it, a message that joins a task at a key it covers, or a send to a selection that holds one, is refused, though it asks for no wake;
+- once a card by prefix says arrivals wake it, a send to a selection that holds a key it covers is refused, though it asks for no wake;
 - at an address that two or more principals serve, by a registration of exactly the seat or by a prefix, a send that owes a wake is refused where a card among theirs says it may be woken.
 
 For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
@@ -98,8 +98,8 @@ For each call of a granted wake, munus sends a `POST` to the door's URL, the sam
 {"wake": "t1", "address": "review/c7", "attempt": "1", "counts_until": "1800000030"}
 ```
 
-- `wake` names the wake by the task it is owed to. A call made again names it again.
-- `address` is the seat the task waits at.
+- `wake` names the wake by what arrived and owed it: the task a send opened, or the message that joined a task, which `munus read message` reads with the task it is `about`. A call made again names it again.
+- `address` is the seat it came to: the task's, or, for a message from the task's holder, its sender's.
 - `attempt` counts the wake's calls, from 1.
 - `counts_until` is the time by which an answer counts, in the store's seconds.
 

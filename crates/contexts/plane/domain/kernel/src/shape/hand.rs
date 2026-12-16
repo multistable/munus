@@ -12,15 +12,16 @@ use crate::shape::ledger::{Bookmark, Id, Time};
 use crate::shape::seats::{Door, Seat};
 
 /// A wake's call at a door (§8.4, rule 7): recorded, then made, as a hand is. It names the wake,
-/// by the task it is owed to, the address, the attempt and the time by which an answer counts,
+/// by what arrived and owed it, the address, the attempt and the time by which an answer counts,
 /// and carries nothing that was said.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Call {
     /// The call's id: its entry's.
     pub id: Id,
-    /// The task the wake is owed to, which names the wake.
-    pub task: Id,
-    /// The address it wakes: the task's seat.
+    /// What arrived and owed the wake, which names it: the task a send opened, or the message that
+    /// joined one.
+    pub of: Id,
+    /// The address it wakes: the seat what owed it came to.
     pub key: Seat,
     /// The door it is made at.
     pub door: Door,

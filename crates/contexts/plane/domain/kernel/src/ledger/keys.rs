@@ -50,7 +50,8 @@ pub struct With<'a> {
 ///   once, never while it sleeps, so that the courier reads it only once room may have come for
 ///   it (§6.7; §8.2, step 7; `rules::room`); and what it counts in, by [`guards::counts`]; and,
 ///   while it waits at its seat and is not set aside, found within that seat, where a door opened
-///   over it finds it (§8.4), as one gated there is, where a step that frees a place finds it;
+///   over it finds it (§8.4), as one gated there is, where a step that frees a place finds it; and,
+///   whatever its position, within each seat a wake owed to it is owed at (§8.4, rule 7);
 /// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
 ///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
@@ -127,14 +128,16 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
 /// Returns when `task` falls due by its own clock, as its keys say (§8.2): at its deadline, at the
 /// time its reply is owed by, at its key's next attempt at a door while it waits and is not set
 /// aside, while it is in hand, when its hand at a door is left unfetched, and, while a wake is owed
-/// to it, at the wake's next call and, once called, at its fold's end (§8.4, rule 7); once it is
-/// closed, only at what is owed of its wake.
+/// to it, at the soonest of each such wake's next call and, once called, its fold's end (§8.4, rule
+/// 7); once it is closed, only at what is owed of its wakes.
 #[must_use]
 pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
     let envelope = task::envelope(task);
     let history = task::history(task);
     let reply = history.pause.reply.map(|open| open.by);
-    let wake = woken(history.wake.as_ref());
+    let wake = (history.wakes.iter())
+        .filter_map(|arrival| woken(&arrival.wake))
+        .min();
     match task {
         Task::Gated(gated) => [task::deadline(envelope), gated.history.hands.next, wake]
             .into_iter()
@@ -189,23 +192,10 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
 /// (§8.4, rule 7): at its next call, where a door serves its address, and, once it was called, at
 /// its fold's end, after which it is owed no more; at [`door::AWAITED`], which a door's opening
 /// brings forward, where it waits for a door and was never called; none where none is owed.
-fn woken(wake: Option<&Wake>) -> Option<crate::shape::ledger::Time> {
+fn woken(wake: &Wake) -> Option<crate::shape::ledger::Time> {
     let (ends, owed) = match wake {
-        Some(Wake::Granted(Granted {
-            at: _,
-            ends,
-            owed: Some(owed),
-        })) => (*ends, owed),
-        Some(
-            Wake::Granted(Granted {
-                at: _,
-                ends: _,
-                owed: None,
-            })
-            | Wake::Folded
-            | Wake::Deferred(_),
-        )
-        | None => return None,
+        Wake::Granted(Granted { at: _, ends, owed }) => (*ends, owed),
+        Wake::Ended | Wake::Folded | Wake::Deferred(_) => return None,
     };
     let awaited = (owed.next.is_none() && owed.calls == 0).then_some(door::AWAITED);
     [owed.next, (owed.calls > 0).then_some(ends), awaited]
@@ -215,19 +205,23 @@ fn woken(wake: Option<&Wake>) -> Option<crate::shape::ledger::Time> {
 }
 
 /// The keys of a task whose message is `message`: found within its seat's region while it waits
-/// there, not set aside, or is gated at a cap of it, and, whatever its position, while a wake is
-/// owed to it, so that a read of a region finds each wake owed at the seats it covers (§8.4, rule
-/// 7).
+/// there, not set aside, or is gated at a cap of it, and, whatever its position, within the seat
+/// each wake owed to it is owed at, so that a read of a region finds each wake owed at the seats it
+/// covers (§8.4, rule 7): a holder's message to its sender owes one at the sender's seat.
 fn owed(task: &Task, message: Option<&Message>) -> Keys {
     let envelope = task::envelope(task);
     let due = due(task);
-    let within = match task {
+    let mut within = match task {
         Task::Waiting(waiting) if waiting.aside.is_none() => vec![Region::Seat(waiting.to.clone())],
         Task::Gated(gated) => vec![Region::Seat(gated.to.clone())],
-        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
-            door::owes(task).map_or_else(Vec::new, |_| vec![Region::Seat(task::to(task).clone())])
-        }
+        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => Vec::new(),
     };
+    for (_, _, owed) in door::owes(task) {
+        let region = Region::Seat(owed.to.clone());
+        if !within.contains(&region) {
+            within.push(region);
+        }
+    }
     Keys {
         parties: parties(envelope),
         regions: Vec::new(),
