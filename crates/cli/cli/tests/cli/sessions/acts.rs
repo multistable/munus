@@ -512,3 +512,46 @@ fn each_act_leaf_answers_what_only_its_world_gives() -> Result<(), Failed> {
     assert_eq!(place.plane.given(), Vec::<String>::new());
     Ok(())
 }
+
+/// A start reaches the space its line names, else `MUNUS_SPACE`, else the profile's `space`,
+/// else the server's default, as the profile's other keys are read; and a profile's `space` it
+/// cannot take refuses the start, naming the key.
+///
+/// Scenario: in a place whose profile file says `space = "kit"`, `munus register --data data` with
+/// nothing more, then with `MUNUS_SPACE=eng`, then with that and `--space ops`; then with no
+/// profile; then with a profile whose `space` is empty.
+///
+/// Expected behavior:
+/// - the starts reach `kit`, `eng`, `ops` and `dev`, each as its result says;
+/// - the last is refused `invalid_setting`, saying what `space` takes, before any act.
+#[test]
+fn a_start_reaches_the_space_its_line_its_variable_or_its_profile_names() -> Result<(), Failed> {
+    let place = Place::new("space")?;
+    let profile = place.root().join("profile.toml");
+    std::fs::write(&profile, "space = \"kit\"\n")?;
+    let named = profile.to_string_lossy().into_owned();
+    let start = ["register", "--data", "data"];
+    let reached = |variables: &[(&str, Option<&str>)], more: &[&str]| -> Result<Value, Failed> {
+        let line = answered(&place.tree(variables)?, &[&start[..], more].concat())?;
+        Ok(line["result"]["register"]["space"].clone())
+    };
+    let with_profile = [("MUNUS_PROFILE", Some(named.as_str()))];
+    let with_variable = [("MUNUS_PROFILE", Some(named.as_str())), ("MUNUS_SPACE", Some("eng"))];
+
+    let spaces = [
+        reached(&with_profile, &[])?,
+        reached(&with_variable, &[])?,
+        reached(&with_variable, &["--space", "ops"])?,
+        reached(&[], &[])?,
+    ];
+    std::fs::write(&profile, "space = \"\"\n")?;
+    let given_before = given(&place)?.len();
+    let refused = answered(&place.tree(&with_profile)?, &start)?;
+
+    assert_eq!(spaces, [json!("kit"), json!("eng"), json!("ops"), json!("dev")]);
+    assert_eq!(refused["error"]["reason"], "invalid_setting", "{refused}");
+    let expected = refused["error"]["details"]["expected"].as_str().unwrap_or_default();
+    assert_eq!(expected, "a text of 1 to 128 characters", "{refused}");
+    assert_eq!(given(&place)?.len(), given_before, "{refused}");
+    Ok(())
+}

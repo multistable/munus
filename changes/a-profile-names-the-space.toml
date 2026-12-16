@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-cli"]
+text = "A profile may name `space`, the space a session's start reaches, so that `register` and `rule` at a server whose space is not `dev` need no `--space` on every line. It is read as the profile's other keys are: `--space` first, then `MUNUS_SPACE`, then the profile, then `dev`; `munus config show` gives it with where it came from, and a value it cannot take refuses every line `invalid_setting`, as before for an unknown key."
