@@ -26,7 +26,7 @@ pub(crate) fn named(
         Map::new()
     } else {
         match serde_json::from_slice(body) {
-            Ok(Value::Object(request)) => request,
+            Ok(Value::Object(request)) => crate::operation::json_names(request)?,
             Ok(_) => {
                 return Err(Refused::InvalidRequest(
                     "a request of HTTP+JSON is an object",

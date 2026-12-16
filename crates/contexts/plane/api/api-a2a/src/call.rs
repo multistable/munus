@@ -96,12 +96,15 @@ impl<M: Speak + 'static> Answers for Serving<M> {
         Ok(match admitted {
             Admitted::Card(agent) => self.card(&head, &agent).await,
             Admitted::JsonRpc(agent, caller) => match jsonrpc::read(&bytes) {
-                Ok(request) => {
-                    let operation =
-                        Operation::called(&request.method).ok_or(Refused::NoMethod(request.method));
-                    let came = self.operated(&head, (&agent, &caller), operation, &request.params);
-                    jsonrpc::answered(&request.id, came.await)
-                }
+                Ok(request) => match crate::operation::json_names(request.params) {
+                    Ok(params) => {
+                        let operation = Operation::called(&request.method)
+                            .ok_or(Refused::NoMethod(request.method));
+                        let came = self.operated(&head, (&agent, &caller), operation, &params);
+                        jsonrpc::answered(&request.id, came.await)
+                    }
+                    Err(refused) => jsonrpc::answered(&request.id, Err(refused)),
+                },
                 Err((id, refused)) => jsonrpc::answered(&id, Err(refused)),
             },
             Admitted::Rest(agent, caller, operation, id) => {

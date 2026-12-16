@@ -199,3 +199,59 @@ fn no_extended_card_is_an_unsupported_operation() {
         "UNSUPPORTED_OPERATION"
     );
 }
+
+/// A field named by the proto's own name is read as its JSON name in a body, as a `ProtoJSON` parser
+/// reads it (ADR-001), and never in a query, which §11 holds to camelCase; one field named both
+/// ways in one object is refused.
+///
+/// Scenario: `GetTask` of `task-1` over JSON-RPC with `history_length` 0, and with `historyLength`
+/// 0; then over HTTP+JSON with the query `history_length=0`; then over JSON-RPC with both names.
+///
+/// Expected behavior:
+/// - the two JSON-RPC answers are the same task, with no history;
+/// - the query's `history_length` is no parameter of §11, and the task comes with its history;
+/// - the last is refused -32602, naming `historyLength`.
+#[test]
+fn the_proto_s_names_are_read_in_a_body_and_not_in_a_query() {
+    let edge = edge();
+    let snake = edge
+        .rpc(
+            BO,
+            "GetTask",
+            &json!({ "id": "task-1", "history_length": 0 }),
+        )
+        .send();
+    let camel = edge
+        .rpc(
+            BO,
+            "GetTask",
+            &json!({ "id": "task-1", "historyLength": 0 }),
+        )
+        .send();
+    let query = edge
+        .call("GET", &format!("{BO}/tasks/task-1?history_length=0"))
+        .send();
+    let twice = edge
+        .rpc(
+            BO,
+            "GetTask",
+            &json!({ "id": "task-1", "history_length": 0, "historyLength": 0 }),
+        )
+        .send();
+
+    assert_eq!(snake.json()["result"], camel.json()["result"]);
+    assert!(snake.json()["result"].get("history").is_none(), "{snake:?}");
+    assert!(
+        query.json()["history"]
+            .as_array()
+            .is_some_and(|history| !history.is_empty()),
+        "{query:?}"
+    );
+    let error = error(&twice, 200);
+    assert_eq!(error["code"], -32602);
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("historyLength"))
+    );
+}
