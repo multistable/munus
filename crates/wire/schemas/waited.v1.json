@@ -3,7 +3,7 @@
   "properties": {
     "waited": {
       "$ref": "#/$defs/OpenWaitedName",
-      "description": "The answer: `ended`, `asked`, `waiting`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
+      "description": "The answer: `ended`, `asked`, `waiting`, `changed`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
     },
     "seen": {
       "type": "array",
@@ -66,6 +66,11 @@
           "type": "string",
           "const": "waiting",
           "description": "A task waits at the seat it names."
+        },
+        {
+          "type": "string",
+          "const": "changed",
+          "description": "The task it names changed past what the wait names."
         },
         {
           "type": "string",

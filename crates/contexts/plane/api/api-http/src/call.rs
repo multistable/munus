@@ -256,29 +256,58 @@ impl<M: Speak> Serving<M> {
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
+                if let Some(past) = wait::changed(called.query).map_err(Refused::Malformed)? {
+                    return self.changed(principal, &read, past, called.lasts).await;
+                }
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
                 if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
                     return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
                 }
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
-                let awaited = match raced(pin!(self.phases.unheld(called.lasts)), held).await {
-                    Raced::Done(awaited) => awaited,
-                    // A drain's start or the token's end stops the hold: the wait is answered as
-                    // one of no length would be, what is seen now, `not_ended` where nothing came.
-                    Raced::Stopped(()) => {
-                        let now = (Some(0), waiting.1);
-                        self.machine.waited_until(principal, &read, now).await
-                    }
-                };
-                match awaited.map_err(|f| self.failed(f))? {
-                    Awaited::Answered(waited) => written(serde_json::to_string(&waited)),
-                    Awaited::Refused(refusal) => Err(Refused::Plane {
-                        refusal,
-                        rule: None,
-                    }),
-                }
+                let now = || (self.machine).waited_until(principal, &read, (Some(0), waiting.1));
+                self.hold(called.lasts, held, now).await
             }
+        }
+    }
+
+    /// Answers a wait for a change of the task `read` names, past `past`: held in the waits' share
+    /// as any wait, and answered at a drain's start or its token's end as one of no length would
+    /// be, what is seen now.
+    async fn changed(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (joined, position, seconds): (usize, wire::Position, Option<u64>),
+        lasts: Option<Duration>,
+    ) -> Result<String, Refused> {
+        let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
+        let held = self
+            .machine
+            .changed_since(principal, read, (joined, position, seconds));
+        let now = || (self.machine).changed_since(principal, read, (joined, position, Some(0)));
+        self.hold(lasts, held, now).await
+    }
+
+    /// Holds a wait, `held`, until it is answered, or until a drain's start or its token's end
+    /// stops the hold: then it is answered as one of no length would be, what `now` makes: what is seen now,
+    /// `not_ended` where nothing came.
+    async fn hold<F: Future<Output = Result<Awaited, Failed>>>(
+        &self,
+        lasts: Option<Duration>,
+        held: impl Future<Output = Result<Awaited, Failed>>,
+        now: impl FnOnce() -> F,
+    ) -> Result<String, Refused> {
+        let awaited = match raced(pin!(self.phases.unheld(lasts)), held).await {
+            Raced::Done(awaited) => awaited,
+            Raced::Stopped(()) => now().await,
+        };
+        match awaited.map_err(|f| self.failed(f))? {
+            Awaited::Answered(waited) => written(serde_json::to_string(&waited)),
+            Awaited::Refused(refusal) => Err(Refused::Plane {
+                refusal,
+                rule: None,
+            }),
         }
     }
 

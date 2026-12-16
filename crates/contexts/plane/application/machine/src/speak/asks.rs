@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until};
+use wire::{Act, CardSeen, Natural, NothingSeen, Position, Read, Seen, Signal, Text, Until};
 
 use super::{Acted, Awaited, Heard, TaskWithMessages};
 use crate::machine::{Failed, Machine};
@@ -78,6 +78,22 @@ pub trait Speak: Send + Sync {
         waiting: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Awaited, Failed>> + Send;
 
+    /// Waits, as its holder, on the task `read` names until it changes past `past`: the messages
+    /// that had joined it and the position its waiter saw, with the wait's seconds, as
+    /// [`Machine::changed_since`] does. An adapter's test that answers no such wait leaves it not
+    /// built.
+    fn changed_since(
+        &self,
+        principal: &Text,
+        read: &Read,
+        past: (usize, Position, Option<u64>),
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
+        let _ = (principal, read, past);
+        std::future::ready(Err(Failed::NotBuilt(
+            "a wait for a task's change".to_owned(),
+        )))
+    }
+
     /// Reads the card of the address `seat`, as [`Machine::carded`] does: for whoever the adapter
     /// lets in, since a caller that only asks what an address is for may act as no seat.
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send;
@@ -143,6 +159,15 @@ where
         waiting: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
         Self::waited_until(self, principal, read, waiting)
+    }
+
+    fn changed_since(
+        &self,
+        principal: &Text,
+        read: &Read,
+        past: (usize, Position, Option<u64>),
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
+        Self::changed_since(self, principal, read, past)
     }
 
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {

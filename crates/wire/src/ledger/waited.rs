@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::{Open, Seen, Unknown, expect};
 
-/// What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `not_ended` or `nothing`, with what the waiter sees.
+/// What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, the task it names changed where it waits for that, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `changed`, `not_ended` or `nothing`, with what the waiter sees.
 ///
 /// A wait names a task, a message or a set, and is held until it has
 /// ended, or, waiting [`Until::Asked`], until it has ended or asks its
@@ -53,6 +53,10 @@ pub enum Waited {
     /// A task waits for a holder at the seat it names, the waiter's own: the seat as the waiter
     /// sees it, its `waiting` those tasks, read at one head.
     Waiting(Vec<Seen>),
+    /// A task its waiter holds changed past what the wait names, where it waits for that: a message
+    /// joined it past those its waiter has, or it reads in another position than the one its
+    /// waiter saw, and it has not ended: the task as its waiter sees it.
+    Changed(Vec<Seen>),
     /// Its deadline passed first: what the waiter sees of it as it stands. Its caller waits again.
     NotEnded(Vec<Seen>),
     /// The waiter sees nothing of it: no fact has the id, or the waiter may see none; one answer for both.
@@ -62,7 +66,7 @@ pub enum Waited {
 }
 
 impl Waited {
-    /// Returns the answer's name, as `waited` spells it: `ended`, `asked`, `waiting`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
+    /// Returns the answer's name, as `waited` spells it: `ended`, `asked`, `waiting`, `changed`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
     ///
     /// # Examples
     ///
@@ -75,6 +79,7 @@ impl Waited {
             Self::Ended(_) => "ended",
             Self::Asked(_) => "asked",
             Self::Waiting(_) => "waiting",
+            Self::Changed(_) => "changed",
             Self::NotEnded(_) => "not_ended",
             Self::Nothing => "nothing",
             Self::Unknown(name, _) => name.as_str(),
@@ -94,6 +99,7 @@ impl Waited {
             Self::Ended(seen)
             | Self::Asked(seen)
             | Self::Waiting(seen)
+            | Self::Changed(seen)
             | Self::NotEnded(seen)
             | Self::Unknown(_, seen) => seen,
             Self::Nothing => &[],
@@ -154,6 +160,8 @@ enum WaitedName {
     Asked,
     /// A task waits at the seat it names.
     Waiting,
+    /// The task it names changed past what the wait names.
+    Changed,
     /// Its deadline passed first.
     NotEnded,
     /// The waiter sees nothing of it.
@@ -173,7 +181,7 @@ crate::open::read_open!(WaitedName);
     )
 )]
 struct WaitedLine {
-    /// The answer: `ended`, `asked`, `waiting`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
+    /// The answer: `ended`, `asked`, `waiting`, `changed`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
     waited: Open<WaitedName>,
     /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; the seat; nothing, for `nothing`.
     #[serde(deserialize_with = "expect::list")]
@@ -190,6 +198,7 @@ impl TryFrom<WaitedLine> for Waited {
             Open::Known(WaitedName::Ended) => Ok(Self::Ended(line.seen)),
             Open::Known(WaitedName::Asked) => Ok(Self::Asked(line.seen)),
             Open::Known(WaitedName::Waiting) => Ok(Self::Waiting(line.seen)),
+            Open::Known(WaitedName::Changed) => Ok(Self::Changed(line.seen)),
             Open::Known(WaitedName::NotEnded) => Ok(Self::NotEnded(line.seen)),
             Open::Known(WaitedName::Nothing) if line.seen.is_empty() => Ok(Self::Nothing),
             Open::Known(WaitedName::Nothing) => {

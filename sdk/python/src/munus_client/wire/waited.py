@@ -23,7 +23,7 @@ Waited = TypedDict(
 OpenWaitedName: TypeAlias = Union["WaitedName", str]
 
 # The name of a wait's answer, as `waited` spells it.
-WaitedName: TypeAlias = Literal["ended", "asked", "waiting", "not_ended", "nothing"]
+WaitedName: TypeAlias = Literal["ended", "asked", "waiting", "changed", "not_ended", "nothing"]
 
 # What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
 # `hold`, `card` or `nothing`.
