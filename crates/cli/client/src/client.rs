@@ -362,35 +362,6 @@ impl Client {
         self.wait_until(space, read, seconds, Until::Ended)
     }
 
-    /// Waits as [`Client::wait`] does, until what `read` names has ended or, where `until` is
-    /// [`Until::Asked`], asks its waiter a question, which it answers `asked`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Client::wait`].
-    pub fn wait_until(
-        &self,
-        space: &Text,
-        read: &Read,
-        seconds: u16,
-        until: Until,
-    ) -> Result<Waited, Failure> {
-        if seconds > Self::LONGEST_WAIT {
-            return Err(Failure::of(Class::Withheld(Withheld::TooLong)));
-        }
-        let waits = route(space, "waits");
-        let asked = if until == Until::Asked {
-            "&until=asked"
-        } else {
-            ""
-        };
-        self.sent(
-            |left| format!("{waits}?seconds={}{asked}", left.as_secs()),
-            read,
-            Duration::from_secs(u64::from(seconds)),
-        )
-    }
-
     /// Returns the time a server's held clock holds once moved as `advance` says, which it answers only once the courier's loop has passed at that time: a move to a time not after the one it holds moves nothing, and answers that one.
     ///
     /// A server holds a clock only in development, started with `--clock
@@ -440,7 +411,7 @@ impl Client {
     }
 
     /// Returns the answer to `shape`, written as JSON and sent to the path that `path` gives for what is left of `held`, for which the server holds it.
-    fn sent<T: DeserializeOwned>(
+    pub(crate) fn sent<T: DeserializeOwned>(
         &self,
         path: impl Fn(Duration) -> String,
         shape: &impl serde::Serialize,

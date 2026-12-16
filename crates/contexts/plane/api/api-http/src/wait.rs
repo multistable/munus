@@ -6,7 +6,7 @@
 //! on a seat takes `seconds` alone: `until` means nothing there, and is refused, so that its caller
 //! hears of the mistake.
 
-use wire::Until;
+use wire::{Position, Until};
 
 /// The longest a wait is held, in seconds: a longer one is refused as malformed.
 pub(crate) const LONGEST: u64 = 300;
@@ -71,6 +71,70 @@ pub(crate) fn parameters(query: Option<&str>) -> Result<(Option<u64>, Until), St
         format!("`{SECONDS}` is a whole number of seconds from 0 to {LONGEST}, not `{value}`")
     })
 }
+
+/// What a wait for a change names: `until=changed`, with `joined`, how many messages had joined
+/// the task when its waiter last read it, and `position`, the position it read then; `seconds` as
+/// any wait's.
+const CHANGED: &str = "changed";
+
+/// Returns what a wait for a change that `query` gives waits past: how many messages joined, the
+/// position seen, and its length, none where it gives no `seconds`; none where `query` names no
+/// `until=changed`, a wait [`parameters`] reads.
+///
+/// # Errors
+///
+/// What the reader says of such a query that names another parameter, names one twice, lacks
+/// `joined` or `position`, or gives one that is no count or no position.
+pub(crate) fn changed(
+    query: Option<&str>,
+) -> Result<Option<(usize, Position, Option<u64>)>, String> {
+    let Some(query) = query else {
+        return Ok(None);
+    };
+    let pairs: Vec<(&str, &str)> = (query.split('&'))
+        .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
+        .collect();
+    if !pairs.contains(&(UNTIL, CHANGED)) {
+        return Ok(None);
+    }
+    let (mut seconds, mut joined, mut position) = (None, None, None);
+    for (name, value) in pairs {
+        let given = match name {
+            SECONDS => &mut seconds,
+            JOINED => &mut joined,
+            POSITION => &mut position,
+            UNTIL => continue,
+            _ => {
+                return Err(format!(
+                    "a wait `until=changed` takes `{SECONDS}`, `{JOINED}` and `{POSITION}`, and no other"
+                ));
+            }
+        };
+        if given.replace(value).is_some() {
+            return Err(format!("the parameter `{name}` is given twice"));
+        }
+    }
+    let joined = (joined.and_then(|value| value.parse::<usize>().ok())).ok_or_else(|| {
+        format!("a wait `until=changed` names `{JOINED}`, how many messages had joined the task when it was last read, a whole number")
+    })?;
+    let position = (position.and_then(|value| {
+        Position::ALL
+            .iter()
+            .copied()
+            .find(|known| serde_json::to_value(known).is_ok_and(|word| word == value))
+    }))
+    .ok_or_else(|| {
+        format!("a wait `until=changed` names `{POSITION}`, the position the task was last read in")
+    })?;
+    let (length, _) = parameters(seconds.map(|value| format!("{SECONDS}={value}")).as_deref())?;
+    Ok(Some((joined, position, length)))
+}
+
+/// The parameter of how many messages had joined the task its waiter last read.
+const JOINED: &str = "joined";
+
+/// The parameter of the position its waiter last read it in.
+const POSITION: &str = "position";
 
 #[cfg(test)]
 mod tests {
