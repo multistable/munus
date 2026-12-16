@@ -83,7 +83,7 @@ fn started() -> Vec<String> {
         format!(
             "docker run --detach --rm --name {NAME} --publish 127.0.0.1::7070 --env \
              ROOT_ACCESS_KEY --env ROOT_SECRET_KEY --env VGW_BACKEND=posix --env \
-             VGW_BACKEND_ARG=/data --tmpfs /data versity/versitygw:v1.11.0@sha256:def"
+             VGW_BACKEND_ARG=/data --tmpfs /data ghcr.io/versity/versitygw:v1.11.0@sha256:def"
         ),
         format!("docker port {NAME} 7070/tcp"),
         format!("docker exec {NAME} mkdir -p /data/munus"),
@@ -131,7 +131,7 @@ fn a_change_to_the_anchor_as_an_object_runs_its_tests_on_a_throwaway_versitygw_t
     assert!(
         run.err.iter().any(|line| line.contains(
             "The tests of `munus-anchor-object` ran on a throwaway versitygw of \
-             `versity/versitygw:v1.11.0@sha256:def`, which the stage started and then removed."
+             `ghcr.io/versity/versitygw:v1.11.0@sha256:def`, which the stage started and then removed."
         )),
         "{:?}",
         run.err
