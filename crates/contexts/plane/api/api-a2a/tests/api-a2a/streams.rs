@@ -408,3 +408,79 @@ fn a_stream_takes_a_held_place_and_is_refused_before_it_opens() {
     );
     let _texts: Vec<Text> = Vec::new();
 }
+
+/// A stream's bytes, read raw, are server-sent events: on JSON-RPC each `data:` line one answer to
+/// the call, under its own id, and on HTTP+JSON each one event, of one key; and the stream ends its
+/// body once it has ended.
+///
+/// Scenario: `task-1` subscribed to while it waits, over JSON-RPC under the id `req-7`, and over
+/// HTTP+JSON, on edges whose reads of it as it changes give bo's question and the guest's reply in
+/// one read, then nothing, as to a reader no longer shown it.
+///
+/// Expected behavior:
+/// - each answer is 200, of `text/event-stream`, its body chunked, every frame a `data:` line;
+/// - on JSON-RPC, each line is an object of exactly `jsonrpc` `2.0`, `id` `req-7` and `result`;
+/// - on HTTP+JSON, each line is an object of exactly one of `task`, `statusUpdate`,
+///   `artifactUpdate` and `message`;
+/// - each holds three events, and its body ends with its last chunk.
+#[test]
+fn a_stream_s_raw_bytes_are_events_of_the_call_s_binding_and_end() {
+    let edge = |answers: Vec<Option<TaskWithMessages>>| {
+        Edge::start(
+            machine(&json!({}), &[]).changing("task-1", answers),
+            development(),
+        )
+    };
+    let (rpc_edge, rest_edge) = (
+        edge(vec![Some(asked_then(Steps::Replied, 0)), None]),
+        edge(vec![Some(asked_then(Steps::Replied, 0)), None]),
+    );
+    let call = json!({
+        "jsonrpc": "2.0", "id": "req-7", "method": "SubscribeToTask", "params": { "id": "task-1" }
+    });
+    let rpc_call = (rpc_edge.call("POST", BO))
+        .with("content-type", "application/json")
+        .carrying(&call.to_string());
+    let rest_call = rest_edge.call("POST", &format!("{BO}/tasks/task-1:subscribe"));
+
+    let mut rpc = Streamed::of(rpc_call.held());
+    rpc.ended();
+    let mut rest = Streamed::of(rest_call.held());
+    rest.ended();
+
+    for (streamed, keys) in [
+        (&rpc, vec![vec!["id", "jsonrpc", "result"]]),
+        (
+            &rest,
+            ["artifactUpdate", "message", "statusUpdate", "task"]
+                .map(|key| vec![key])
+                .into(),
+        ),
+    ] {
+        let head = streamed.head().to_lowercase();
+        assert!(head.starts_with("http/1.1 200"), "{head}");
+        assert!(head.contains("content-type: text/event-stream"), "{head}");
+        assert!(head.contains("transfer-encoding: chunked"), "{head}");
+        let frames = streamed.frames();
+        assert_eq!(frames.len(), 3, "{frames:?}");
+        for frame in &frames {
+            let data: Value = serde_json::from_str(frame.strip_prefix("data: ").unwrap()).unwrap();
+            let mut named: Vec<&str> = data
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            named.sort_unstable();
+            assert!(keys.contains(&named), "{frame}");
+        }
+        assert!(streamed.finished());
+    }
+    for frame in rpc.frames() {
+        let data: Value = serde_json::from_str(frame.strip_prefix("data: ").unwrap()).unwrap();
+        assert_eq!(
+            (&data["jsonrpc"], &data["id"]),
+            (&json!("2.0"), &json!("req-7"))
+        );
+    }
+}
