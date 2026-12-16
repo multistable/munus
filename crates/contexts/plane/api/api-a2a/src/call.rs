@@ -12,7 +12,7 @@ use hyper::body::Incoming;
 use hyper::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
-use listen::{Answers, Bounds, Came, Cut};
+use listen::{Answers, Bounds, Came, Cut, Held};
 use machine::{Failed, Identity, Presented, Speak};
 use serde_json::{Map, Value};
 use wire::{Reason, Text};
@@ -46,6 +46,10 @@ pub(crate) struct Serving<M> {
     pub(crate) facing: Facing,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
+    /// The share of the connections that calls held open take, a place for each: a send held until
+    /// its task ends or asks, and A2A's streams to come, each of which will carry its place for as
+    /// long as it runs.
+    pub(crate) held: Held,
     /// What the host is told through, where it gave any.
     pub(crate) told: Option<Telling>,
 }

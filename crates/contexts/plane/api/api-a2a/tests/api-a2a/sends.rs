@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A message sent over A2A: the act it is, by what it names; held until its task ends or asks; its
-//! parts, their media types and its references, kept as they came; the caller's seat, taken where it
-//! attends none; and what is refused, and how.
+//! parts, their media types, its references, its metadata and its extensions, kept as they came;
+//! and what is refused, and how. The caller's seat is `seats`'s, the share of held calls `held`'s.
 
-use std::sync::Arc;
-
-use machine::{Acted, Development};
+use machine::Acted;
 use serde_json::{Value, json};
 use wire::{Refusal, Waited};
 
-use crate::edge::{Answer, BO, Edge, TOKEN, development};
+use crate::edge::{Answer, BO, Edge, development};
 use crate::scripted::{Scripted, receipt, refused};
 use crate::tasks::machine;
 
 /// The seat of the caller, who states nobody.
-const GUEST: &str = "a2a/guest";
+pub const GUEST: &str = "a2a/guest";
 
 /// A message the guest sends, `m1`, with `more` beside its fields.
-fn sending(parts: &Value, more: &Value) -> Value {
+pub fn sending(parts: &Value, more: &Value) -> Value {
     let mut message = json!({ "messageId": "m1", "role": "ROLE_USER", "parts": parts });
     message
         .as_object_mut()
@@ -27,13 +25,13 @@ fn sending(parts: &Value, more: &Value) -> Value {
 }
 
 /// The message `what is 2+2?`, one part of text, with `more` beside its fields.
-fn asking(more: &Value) -> Value {
+pub fn asking(more: &Value) -> Value {
     sending(&json!([{ "text": "what is 2+2?" }]), more)
 }
 
 /// A machine that shows the guest `task-1`, asking a question of it, and answers the send `m1`
 /// opening it, and each wait on it, ended or asked, after the waits `held` that are not.
-fn asked(held: usize) -> Scripted {
+pub fn asked(held: usize) -> Scripted {
     let mut waits = vec![Waited::NotEnded(Vec::new()); held];
     waits.push(Waited::Asked(Vec::new()));
     machine(
@@ -48,7 +46,7 @@ fn asked(held: usize) -> Scripted {
 }
 
 /// Each act the machine was asked, as the wire writes it.
-fn acts(edge: &Edge) -> Vec<Value> {
+pub fn acts(edge: &Edge) -> Vec<Value> {
     (edge.machine.asked().into_iter())
         .filter_map(|(_, asked)| serde_json::from_str::<Value>(&asked).ok())
         .filter(|asked| asked.get("act").is_some())
@@ -56,7 +54,7 @@ fn acts(edge: &Edge) -> Vec<Value> {
 }
 
 /// Each wait the machine was asked.
-fn waits(edge: &Edge) -> Vec<String> {
+pub fn waits(edge: &Edge) -> Vec<String> {
     (edge.machine.asked().into_iter())
         .map(|(_, asked)| asked)
         .filter(|asked| asked.starts_with("wait "))
@@ -64,7 +62,7 @@ fn waits(edge: &Edge) -> Vec<String> {
 }
 
 /// The error of `answer`, over JSON-RPC: its code, and the field or the name its details give.
-fn error(answer: &Answer) -> (i64, Value) {
+pub fn error(answer: &Answer) -> (i64, Value) {
     let error = &answer.json()["error"];
     let detail = &error["data"][0];
     let named = (detail.get("fieldViolations")).map_or_else(
@@ -438,143 +436,65 @@ fn a_send_not_in_its_form_is_refused_before_anything_is_sent() {
     assert_eq!(acts(&edge), Vec::<Value>::new());
 }
 
-/// A caller that attends no seat has its seat taken at its first act, once, and the act made again;
-/// a seat that shows anything is never taken; and one request sent to two edges takes under one id.
+/// A message's own metadata and the extensions it names are kept beside its parts, a plain text's
+/// among them, and a task's history gives them back as they came, over both bindings.
 ///
-/// Scenario: a machine that refuses the send `m1` `not_holder` once, then lands it, and shows the
-/// guest nothing of its seat; the guest sends `m1` to two edges over that one machine. Then a
-/// machine that shows the guest its seat and refuses `m1` `not_holder` each time.
-///
-/// Expected behavior:
-/// - each edge reads the seat, takes `a2a/guest` as that seat, and sends `m1` again: the acts are
-///   the send, the take and the send, twice, and both takes are under one id, `take:` and 64
-///   hexadecimal digits;
-/// - the guest's sends are answered the task;
-/// - over the second machine, the send is refused 403's class, `NOT_HOLDER`, and nothing is taken.
-#[test]
-fn a_caller_s_seat_is_taken_once_where_it_attends_none() {
-    let not_holder = refused(Refusal::not_holder());
-    let landed = receipt("m1", &[("message", "m1"), ("task", "task-1")]);
-    let machine = Arc::new(
-        asked(0)
-            .acting(
-                "m1",
-                vec![
-                    not_holder.clone(),
-                    landed,
-                    not_holder.clone(),
-                    receipt("m1", &[("message", "m1"), ("task", "task-1")]),
-                ],
-            )
-            .acting("take", vec![receipt("take", &[("hold", "hold-1")])]),
-    );
-    let identity =
-        || Arc::new(Development::new(TOKEN).unstated("guest")) as Arc<dyn machine::Identity>;
-    let edges = [0, 1].map(|_| Edge::over(Arc::clone(&machine), development(), identity()));
-    let seated = asked(0)
-        .showing(
-            GUEST,
-            &json!({ "seat": GUEST }).to_string(),
-            r#"{"seat":{"unattended":"0","gated":"0","waiting":[]}}"#,
-        )
-        .acting("m1", vec![not_holder]);
-    let attended = Edge::start(seated, development());
-
-    let answers = edges
-        .each_ref()
-        .map(|edge| edge.rpc(BO, "SendMessage", &asking(&json!({}))).send());
-    let kept = error(&attended.rpc(BO, "SendMessage", &asking(&json!({}))).send());
-
-    let words: Vec<Value> = acts(&edges[0])
-        .iter()
-        .map(|act| act["act"].clone())
-        .collect();
-    assert_eq!(
-        words,
-        ["send", "take", "send", "send", "take", "send"].map(|word| json!(word))
-    );
-    let takes: Vec<Value> = (acts(&edges[0]).into_iter())
-        .filter(|act| act["act"] == "take")
-        .collect();
-    assert_eq!(takes[0], takes[1]);
-    let id = takes[0]["id"].as_str().unwrap();
-    let digits = id.strip_prefix("take:").unwrap();
-    assert!(
-        digits.len() == 64 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
-        "{id}"
-    );
-    assert_eq!(
-        (takes[0]["as"].clone(), takes[0]["declared"].clone()),
-        (json!({ "seat": GUEST }), json!([GUEST]))
-    );
-    for answer in answers {
-        assert_eq!(answer.json()["result"]["task"]["id"], "task-1");
-    }
-    assert_eq!(kept, (-32603, json!("NOT_HOLDER")));
-    assert!(acts(&attended).iter().all(|act| act["act"] == "send"));
-}
-
-/// A caller whose seat's role is not declared, or does not admit it, is refused with what declares
-/// it: in development, `charter.roles` or the line of `munus rule`; in production, `charter.roles`
-/// alone; and its host is told.
-///
-/// Scenario: a machine that refuses the send `not_holder` and the take `undeclared`, and another
-/// that refuses the take `not_eligible`, each in development; then the first in production's words.
+/// Scenario: the guest sends `what is 2+2?` with metadata and an extension, over JSON-RPC, then
+/// over HTTP+JSON; then a task whose message was kept so is read with `GetTask`, over each.
 ///
 /// Expected behavior:
-/// - each is refused as one the caller may not do, `UNDECLARED`, `NOT_ELIGIBLE`, `UNDECLARED`;
-/// - development's messages name `charter.roles` and `munus rule a2a --data <dir> --eligible any
-///   --scope key`; production's names `charter.roles` and no `munus rule`;
-/// - the host is told who could not take which seat, and why.
+/// - each send's content is its parts, with the metadata and the extension beside them;
+/// - each history gives the message its parts, its metadata and its extensions as they were sent.
 #[test]
-fn a_caller_whose_role_is_not_declared_is_told_what_declares_it() {
-    let untaken = |why: Refusal| {
-        asked(0)
-            .acting("m1", vec![refused(Refusal::not_holder())])
-            .acting("take", vec![refused(why)])
-    };
-    let mut production = development();
-    production.declares = munus_api_a2a::Declares::Charter;
-    let edges = [
-        Edge::start(untaken(Refusal::undeclared(&[])), development()),
-        Edge::start(untaken(Refusal::not_eligible()), development()),
-        Edge::start(untaken(Refusal::undeclared(&[])), production),
-    ];
-
-    let answers = edges
-        .each_ref()
-        .map(|edge| edge.rpc(BO, "SendMessage", &asking(&json!({}))).send());
-
-    let reasons = answers.each_ref().map(|answer| error(answer).1);
-    assert_eq!(
-        reasons,
-        [
-            json!("UNDECLARED"),
-            json!("NOT_ELIGIBLE"),
-            json!("UNDECLARED")
-        ]
-    );
-    let messages = answers.each_ref().map(|answer| {
-        answer.json()["error"]["message"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+fn a_message_s_metadata_and_extensions_are_kept_beside_its_parts() {
+    let beside = json!({ "metadata": { "trace": "t-1", "tries": 2 }, "extensions": ["https://ext.example/v1"] });
+    let kept = json!({
+        "parts": [{ "text": "what is 2+2?" }],
+        "metadata": { "trace": "t-1", "tries": 2 },
+        "extensions": ["https://ext.example/v1"]
     });
-    let rule = "`munus rule a2a --data <dir> --eligible any --scope key`";
-    assert!(
-        messages[0].contains("`charter.roles`") && messages[0].contains(rule),
-        "{}",
-        messages[0]
+    let rpc = Edge::start(asked(0), development());
+    let http = Edge::start(asked(0), development());
+    let opening = json!({ "message": {
+        "author": GUEST, "text": kept, "id": "m1", "act": "act-m1",
+        "principal": "guest", "thread": "m1", "at": "100"
+    }});
+    let read = Edge::start(
+        machine(&json!({}), &[]).showing(GUEST, r#"{"message":"m1"}"#, &opening.to_string()),
+        development(),
     );
-    assert!(
-        messages[1].contains("`eligible`") && messages[1].contains(rule),
-        "{}",
-        messages[1]
+
+    rpc.rpc(BO, "SendMessage", &asking(&beside)).send();
+    (http.call("POST", &format!("{BO}/message:send")))
+        .carrying(&asking(&beside).to_string())
+        .send();
+    let over_rpc = read
+        .rpc(BO, "GetTask", &json!({ "id": "task-1" }))
+        .send()
+        .json()["result"]["history"][0]
+        .clone();
+    let over_http = read
+        .call("GET", &format!("{BO}/tasks/task-1"))
+        .send()
+        .json()["history"][0]
+        .clone();
+
+    assert_eq!(
+        [&rpc, &http].map(|edge| acts(edge)[0]["content"].clone()),
+        [kept.clone(), kept]
     );
-    assert!(
-        messages[2].contains("`charter.roles`") && !messages[2].contains("munus rule"),
-        "{}",
-        messages[2]
-    );
-    assert_eq!(edges[0].told(), ["untaken guest a2a/guest undeclared"]);
+    for given in [over_rpc, over_http] {
+        assert_eq!(
+            (
+                given["parts"].clone(),
+                given["metadata"].clone(),
+                given["extensions"].clone()
+            ),
+            (
+                json!([{ "text": "what is 2+2?" }]),
+                beside["metadata"].clone(),
+                beside["extensions"].clone()
+            )
+        );
+    }
 }

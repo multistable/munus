@@ -8,6 +8,7 @@
 //! makes a schema of its own, which the store never makes.
 
 mod asked;
+mod burst;
 mod charter;
 mod gate;
 mod journey;

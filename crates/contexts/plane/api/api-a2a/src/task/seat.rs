@@ -17,12 +17,15 @@ use crate::refused::Refused;
 
 impl<M: Speak> Serving<M> {
     /// Returns what the machine answers `act`, made by `caller`. Where the plane refuses it
-    /// `not_holder` and a read of the caller's seat, as that seat, shows nothing, the seat is taken
-    /// once and `act` made again, as the registry's fix for `not_holder` says. A seat that shows
+    /// `not_holder`, the caller's seat is read, as that seat, and `act` made once more: as it is,
+    /// where the seat shows anything, since its principal now attends it, by whichever take; else
+    /// once the seat is taken, as the registry's fix for `not_holder` says. So of a new caller's
+    /// first acts in flight together, each is made, whichever took the seat. A seat that shows
     /// anything is never taken: a take of a seat its principal attends is a new start, which fences
     /// the runtime it replaces (§3.3). The take's id is made of the principal, the seat and `act`'s
     /// id, so that one request retried, by any process, takes once, and a seat whose registration
-    /// ended is taken again by the next request.
+    /// ended is taken again by the next request. What the act made once more comes to is the
+    /// answer, a refusal among them.
     ///
     /// # Errors
     ///
@@ -31,10 +34,11 @@ impl<M: Speak> Serving<M> {
     /// no answer.
     pub(crate) async fn acted(&self, caller: &Caller, act: &Act) -> Result<Acted, Refused> {
         let acted = self.once(caller, act).await?;
-        if reason(&acted) != Some(Reason::NotHolder)
-            || (self.shown(caller, Thing::Seat(caller.seat.clone())).await?).is_some()
-        {
+        if reason(&acted) != Some(Reason::NotHolder) {
             return Ok(acted);
+        }
+        if (self.shown(caller, Thing::Seat(caller.seat.clone())).await?).is_some() {
+            return self.once(caller, act).await;
         }
         let take = taking(caller, &act.id)?;
         if let Acted::Refused { refusal, .. } = self.once(caller, &take).await? {

@@ -18,7 +18,7 @@ use machine::wait::CEILING;
 use machine::{Acted, Speak};
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Content, FactKind, MadeAs, Open, Read, Receipt, Seen, Text, Thing};
-use wire::{Until, Waited};
+use wire::{Reason, Until, Waited};
 
 use super::seat::refused;
 use super::{context, counted};
@@ -61,7 +61,8 @@ impl<M: Speak> Serving<M> {
     ///
     /// [`Refused::InvalidParameters`] where what it names is not in its form, the field named;
     /// [`Refused::ContentType`] for a part of a media type the agent's card does not name;
-    /// [`Refused::Unserved`] for a push notification asked for; [`Refused::TaskNotFound`] for a
+    /// [`Refused::Unserved`] for a push notification asked for; `busy` for a send to be held where the
+    /// share of held calls has no place, before anything is sent; [`Refused::TaskNotFound`] for a
     /// task the caller is not shown at this agent; [`Refused::Ended`] for one that has ended; what
     /// [`Serving::acted`] is refused for; and what the machine took to no answer.
     pub(crate) async fn sent(
@@ -81,6 +82,11 @@ impl<M: Speak> Serving<M> {
         let (content, media) = content(message)?;
         self.readable(agent, &media).await?;
         let about = self.about(agent, caller, message).await?;
+        let holding = if answering.at_once {
+            None
+        } else {
+            Some(self.held.take().ok_or(Refused::Munus(Reason::Busy, None))?)
+        };
         let receipt = match self
             .acted(caller, &sending(agent, caller, (id, content), &about))
             .await?
@@ -92,9 +98,10 @@ impl<M: Speak> Serving<M> {
             About::Task(task) => task,
             About::Nothing | About::Message(_) | About::Named(_) => opened(&receipt)?,
         };
-        if !answering.at_once {
-            self.held(caller, &task).await?;
+        if holding.is_some() {
+            self.holding(caller, &task).await?;
         }
+        drop(holding);
         let mut asked = Map::from_iter([("id".to_owned(), json!(task.as_str()))]);
         if let Some(history) = answering.history {
             asked.insert("historyLength".to_owned(), history);
@@ -173,7 +180,7 @@ impl<M: Speak> Serving<M> {
     /// Holds until the task `task` has ended, or asks `caller` a question, in waits of the
     /// machine's longest, one after another: munus sets no limit of its own on how long a send is
     /// held, and a client that leaves lets it go.
-    async fn held(&self, caller: &Caller, task: &Text) -> Result<(), Refused> {
+    async fn holding(&self, caller: &Caller, task: &Text) -> Result<(), Refused> {
         let read = Read::new(MadeAs::Seat(caller.seat.clone()), Thing::Task(task.clone()));
         loop {
             let waiting = (Some(CEILING.0), Until::Asked);
@@ -290,5 +297,5 @@ fn invalid(field: &'static str, why: &str) -> Refused {
 
 /// Returns the refusal of a fault of the edge's own.
 fn fault() -> Refused {
-    Refused::Munus(wire::Reason::InternalError, None)
+    Refused::Munus(Reason::InternalError, None)
 }

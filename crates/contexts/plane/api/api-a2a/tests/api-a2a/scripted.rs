@@ -4,7 +4,7 @@
 //! it was asked and by whom.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::future::{Future, ready};
+use std::future::{Future, pending, ready};
 use std::sync::Mutex;
 
 use machine::{Acted, Failed, Heard, Speak};
@@ -25,6 +25,8 @@ pub struct Scripted {
     acts: Mutex<BTreeMap<String, VecDeque<Acted>>>,
     /// What each wait is answered, in turn, by the task it names.
     waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
+    /// The tasks each wait on which is held, never answered.
+    holds: Vec<String>,
     /// Each call it was asked: the principal, then the read or the address.
     asked: Mutex<Vec<(String, String)>>,
 }
@@ -51,6 +53,12 @@ impl Scripted {
             .lock()
             .unwrap()
             .insert(key.to_owned(), answers.into());
+        self
+    }
+
+    /// The same machine, holding each wait on the task `task` and never answering it.
+    pub fn holding(mut self, task: &str) -> Self {
+        self.holds.push(task.to_owned());
         self
     }
 
@@ -149,11 +157,18 @@ impl Speak for Scripted {
         let task = serde_json::to_value(&read.of).unwrap()["task"]
             .as_str()
             .map(str::to_owned);
-        ready(asked.and_then(|()| {
+        let held = task.as_ref().is_some_and(|task| self.holds.contains(task));
+        let answer = asked.and_then(|()| {
             let mut waits = self.waits.lock().unwrap();
             let answers = task.and_then(|task| waits.get_mut(&task));
             answers.and_then(next).map_or_else(never, Ok)
-        }))
+        });
+        async move {
+            if held {
+                pending::<()>().await;
+            }
+            answer
+        }
     }
 
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {

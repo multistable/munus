@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use wire::{Read, Signal};
 
-mod sends;
+pub mod sends;
 
 use crate::serve::drain::eventually;
 use crate::serve::held::moved;

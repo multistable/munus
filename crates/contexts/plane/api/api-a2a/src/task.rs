@@ -364,6 +364,8 @@ impl Writing<'_> {
             message_id: said.act.as_ref().unwrap_or(id).as_str().to_owned(),
             parts: says.parts,
             reference_task_ids: says.references,
+            metadata: says.metadata,
+            extensions: says.extensions,
             ..self.of(role)
         }
     }
@@ -405,8 +407,7 @@ impl Writing<'_> {
 
 /// Returns the conversation a task is in, as A2A's `contextId` names it, which `opening`, the
 /// message that opened it, says: the context its sender named, a client's own name for it; else
-/// its thread, the first message of the conversation, which a send about that message opens a new
-/// task in.
+/// its thread, the conversation's first message, about which a send opens a task in it.
 pub(crate) fn context(opening: &MessageSeen) -> Option<Text> {
     opening.context.clone().or_else(|| opening.thread.clone())
 }

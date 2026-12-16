@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a message says, as A2A's parts (A2A 1.0, §4.1.6), both ways. munus carries any value of
 //! JSON and interprets none, so each kind of value has one form here: a text is one part of text;
-//! an object of the key `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, where
-//! it names tasks, is those parts and those tasks; and any other value is one part of data. What a
-//! client sends is kept in the same forms ([`content`]): one part of text alone, as its text; any
-//! other, as its parts, and its references beside them.
+//! an object of the key `parts`, a list of A2A's own parts, and beside it, where the message gave
+//! them, `referenceTaskIds`, `metadata` and `extensions`, is those parts and those three; and any
+//! other value is one part of data. What a client sends is kept in the same forms ([`content`]):
+//! one part of text alone, with nothing beside it, as its text; any other, as its parts and what
+//! was beside them.
+
+use std::collections::HashMap;
 
 use a2a::Part;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use wire::Content;
 
 use crate::refused::Refused;
@@ -17,6 +20,12 @@ const PARTS: &str = "parts";
 
 /// The key of a content's references, the tasks its message refers to (§4.1.4).
 const REFERENCES: &str = "referenceTaskIds";
+
+/// The key of a message's own metadata (§4.1.4).
+const METADATA: &str = "metadata";
+
+/// The key of the extensions a message names (§4.1.4).
+const EXTENSIONS: &str = "extensions";
 
 /// The keys of a part's content, of which a part holds one (§4.1.6).
 const CONTENTS: [&str; 4] = ["text", "raw", "url", "data"];
@@ -28,6 +37,10 @@ pub(crate) struct Said {
     pub(crate) parts: Vec<Part>,
     /// The tasks it refers to, where it names any.
     pub(crate) references: Option<Vec<String>>,
+    /// Its own metadata, where it gave any.
+    pub(crate) metadata: Option<HashMap<String, Value>>,
+    /// The extensions it names, where it named any.
+    pub(crate) extensions: Option<Vec<String>>,
 }
 
 /// Returns the parts of `content`, what a message says; one of an empty text where it says nothing,
@@ -53,22 +66,35 @@ impl Said {
         Self {
             parts,
             references: None,
+            metadata: None,
+            extensions: None,
         }
     }
 }
 
 /// Returns what `value` says, where it is A2A's own: an object of `parts`, a list of one or more,
-/// each of which A2A's types read and write back as the same value, and beside it, where it names
-/// any, `referenceTaskIds`, a list of texts. A part they would change, such as one of two contents,
-/// of which they keep one, is no part here: the whole value is then given as data, and nothing said
-/// is lost.
+/// each of which A2A's types read and write back as the same value, and beside it, each where it is
+/// given, `referenceTaskIds` and `extensions`, lists of texts, and `metadata`, an object. A part
+/// they would change, such as one of two contents, of which they keep one, is no part here: the
+/// whole value is then given as data, and nothing said is lost.
 fn own(value: &Value) -> Option<Said> {
     let object = value.as_object()?;
-    let references = match object.get(REFERENCES) {
-        None => None,
-        Some(listed) => Some(texts(listed)?),
+    let listed = |key: &str| match object.get(key) {
+        None => Some(None),
+        Some(listed) => texts(listed).map(Some),
     };
-    if object.len() != 1 + usize::from(references.is_some()) {
+    let (references, extensions) = (listed(REFERENCES)?, listed(EXTENSIONS)?);
+    let metadata = match object.get(METADATA) {
+        None => None,
+        Some(Value::Object(metadata)) => Some(metadata.clone().into_iter().collect()),
+        Some(_) => return None,
+    };
+    let beside = [
+        references.is_some(),
+        metadata.is_some(),
+        extensions.is_some(),
+    ];
+    if object.len() != 1 + beside.into_iter().filter(|given| *given).count() {
         return None;
     }
     let listed = (object.get(PARTS)?.as_array()).filter(|listed| !listed.is_empty())?;
@@ -78,7 +104,12 @@ fn own(value: &Value) -> Option<Said> {
             (serde_json::to_value(&part).ok()? == *value).then_some(part)
         })
         .collect::<Option<Vec<Part>>>()?;
-    Some(Said { parts, references })
+    Some(Said {
+        parts,
+        references,
+        metadata,
+        extensions,
+    })
 }
 
 /// Returns the texts `listed` is, where it is a list of texts.
@@ -142,28 +173,60 @@ pub(crate) fn content(message: &Map<String, Value>) -> Result<(Content, Vec<Stri
             media.push(named.to_owned());
         }
     }
-    let references = match message.get(REFERENCES) {
-        None | Some(Value::Null) => None,
-        Some(listed) => Some(texts(listed).ok_or_else(|| {
-            invalid(
-                "message.referenceTaskIds",
-                "it is a list of tasks' ids, each a text",
-            )
-        })?),
-    };
-    let text = match (listed.as_slice(), &references) {
-        ([only], None) => only
-            .as_object()
+    let mut beside = beside(message)?;
+    let text = match listed.as_slice() {
+        [only] if beside.is_empty() => (only.as_object())
             .filter(|only| only.len() == 1)
             .and_then(|only| only.get("text")),
         _ => None,
     };
-    let value = match (text, references) {
-        (Some(text), _) => text.clone(),
-        (None, None) => json!({ PARTS: listed }),
-        (None, Some(references)) => json!({ PARTS: listed, REFERENCES: references }),
-    };
+    let value = text.cloned().unwrap_or_else(|| {
+        beside.insert(PARTS.to_owned(), Value::Array(listed.clone()));
+        Value::Object(beside)
+    });
     Ok((Content::new(value), media))
+}
+
+/// Returns what `message` gives beside its parts that munus keeps, by key: its references, the
+/// extensions it names, and its own metadata, each where it gives it.
+///
+/// # Errors
+///
+/// [`Refused::InvalidParameters`] where its references or its extensions are no list of texts, or
+/// its metadata no object.
+fn beside(message: &Map<String, Value>) -> Result<Map<String, Value>, Refused> {
+    let invalid =
+        |field: &'static str, why: &str| Refused::InvalidParameters(field, why.to_owned());
+    let mut beside = Map::new();
+    let lists = [
+        (
+            REFERENCES,
+            "message.referenceTaskIds",
+            "it is a list of tasks' ids, each a text",
+        ),
+        (
+            EXTENSIONS,
+            "message.extensions",
+            "it is a list of extensions' URIs, each a text",
+        ),
+    ];
+    for (key, field, why) in lists {
+        match message.get(key) {
+            None | Some(Value::Null) => {}
+            Some(listed) if texts(listed).is_some() => {
+                beside.insert(key.to_owned(), listed.clone());
+            }
+            Some(_) => return Err(invalid(field, why)),
+        }
+    }
+    match message.get(METADATA) {
+        None | Some(Value::Null) => {}
+        Some(metadata @ Value::Object(_)) => {
+            beside.insert(METADATA.to_owned(), metadata.clone());
+        }
+        Some(_) => return Err(invalid("message.metadata", "it is an object")),
+    }
+    Ok(beside)
 }
 
 /// Returns whether `raw` is base64 in RFC 4648's own alphabet (§4), padded with `=` to a whole
