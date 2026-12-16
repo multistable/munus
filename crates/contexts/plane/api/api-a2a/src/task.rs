@@ -15,7 +15,7 @@ use a2a::{Artifact, Message, Role, Task, TaskState, TaskStatus};
 use chrono::{DateTime, Utc};
 use machine::Speak;
 use serde_json::{Map, Value};
-use wire::{Detail, Ending, MadeAs, MessageSeen, Natural, Open, Position, Read, Reason, Seen};
+use wire::{MadeAs, MessageSeen, Natural, Read, Reason, Seen};
 use wire::{TaskSeen, Text, Thing};
 
 use crate::address::Agent;
@@ -27,114 +27,15 @@ use crate::refused::Refused;
 mod cancel;
 mod seat;
 mod send;
+mod state;
+
+use state::{Says, standing};
 
 /// How many messages of its history a task carries where the call names no number.
 const HISTORY: usize = 50;
 
 /// What the status of a task that expired says.
 const EXPIRED: &str = "The task's deadline passed before it was answered.";
-
-/// What the message of a task's status is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Says {
-    /// None.
-    Nothing,
-    /// The last message that joined the task and that its sender did not say, where there is one:
-    /// the question it waits on, or the holder's last word.
-    TheHolderSLast,
-    /// That its deadline passed.
-    Expired,
-}
-
-/// The state of an open task at each position, and what its status says.
-///
-/// Taking a task lays no duty on its holder (§4.4), so one taken is submitted and not yet working;
-/// and one the plane set aside waits again to be taken.
-const OPEN: [(Position, TaskState, Says); 6] = [
-    (Position::Gated, TaskState::Submitted, Says::Nothing),
-    (Position::Waiting, TaskState::Submitted, Says::Nothing),
-    (Position::Taken, TaskState::Submitted, Says::Nothing),
-    (Position::SetAside, TaskState::Submitted, Says::Nothing),
-    (Position::Working, TaskState::Working, Says::Nothing),
-    (
-        Position::InputRequired,
-        TaskState::InputRequired,
-        Says::TheHolderSLast,
-    ),
-];
-
-/// The state of a task that ended, by how it did and its detail, and what its status says. A task
-/// ends in no other way: what else [`Detail`] names ends a set.
-const ENDED: [(Ending, Option<Detail>, TaskState, Says); 9] = [
-    (
-        Ending::Completed,
-        Some(Detail::Answer),
-        TaskState::Completed,
-        Says::Nothing,
-    ),
-    (
-        Ending::Completed,
-        Some(Detail::Report),
-        TaskState::Completed,
-        Says::Nothing,
-    ),
-    (
-        Ending::Completed,
-        Some(Detail::Attention),
-        TaskState::Completed,
-        Says::Nothing,
-    ),
-    (
-        Ending::Refused,
-        Some(Detail::Declined),
-        TaskState::Rejected,
-        Says::TheHolderSLast,
-    ),
-    (
-        Ending::Refused,
-        Some(Detail::Failed),
-        TaskState::Failed,
-        Says::TheHolderSLast,
-    ),
-    (
-        Ending::Refused,
-        Some(Detail::Gone),
-        TaskState::Failed,
-        Says::TheHolderSLast,
-    ),
-    (Ending::Canceled, None, TaskState::Canceled, Says::Nothing),
-    (
-        Ending::Canceled,
-        Some(Detail::AtTheClose),
-        TaskState::Canceled,
-        Says::Nothing,
-    ),
-    (Ending::Expired, None, TaskState::Failed, Says::Expired),
-];
-
-/// Returns the state `task` is in, and what its status says; none where it stands as this version
-/// of munus names no word for.
-fn standing(task: &TaskSeen) -> Option<(TaskState, Says)> {
-    let Open::Known(position) = &task.position else {
-        return None;
-    };
-    if *position != Position::Closed {
-        return (OPEN.iter())
-            .find(|(at, _, _)| at == position)
-            .map(|(_, state, says)| (state.clone(), *says));
-    }
-    let Some(Open::Known(ending)) = &task.ending else {
-        return None;
-    };
-    let detail = match &task.detail {
-        Some(Open::Known(detail)) => Some(detail),
-        Some(Open::Unknown(_)) => return None,
-        None => None,
-    };
-    (ENDED.iter())
-        .find(|(by, of, _, _)| by == ending && of.as_ref() == detail)
-        .map(|(_, _, state, says)| (state.clone(), *says))
-}
 
 /// What a call to read a task names (A2A 1.0, §3.1.3).
 struct Asked {
@@ -456,40 +357,8 @@ fn time(at: Option<Natural>) -> Option<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use wire::{Detail, Ending, Position};
 
-    use super::{Asked, ENDED, HISTORY, OPEN};
-
-    /// Every position of an open task and every ending has a row, so that one added to either fails
-    /// here until it is given A2A's state.
-    ///
-    /// Scenario: every position but `closed`, and every ending, of those the wire holds.
-    ///
-    /// Expected behavior:
-    /// - each position is in the table of open tasks once, and nothing else is;
-    /// - each ending is in the table of ended tasks.
-    #[test]
-    fn every_position_and_every_ending_has_a_row() {
-        let open: Vec<&Position> = OPEN.iter().map(|(position, _, _)| position).collect();
-        let without: Vec<&Position> = (Position::ALL.iter())
-            .filter(|position| open.iter().filter(|one| *one == position).count() != 1)
-            .collect();
-        let unended: Vec<&Ending> = (Ending::ALL.iter())
-            .filter(|ending| !ENDED.iter().any(|(by, _, _, _)| by == *ending))
-            .collect();
-
-        assert_eq!(without, [&Position::Closed]);
-        assert_eq!(open.len(), Position::ALL.len() - 1);
-        assert_eq!(unended, Vec::<&Ending>::new());
-        let refused: Vec<_> = (ENDED.iter())
-            .filter(|(by, _, _, _)| *by == Ending::Refused)
-            .map(|(_, detail, _, _)| *detail)
-            .collect();
-        assert_eq!(
-            refused,
-            [Detail::Declined, Detail::Failed, Detail::Gone].map(Some)
-        );
-    }
+    use super::{Asked, HISTORY};
 
     /// The length of a history is read as JSON made of protobuf writes a number of 32 bits, a text of digits
     /// among its forms, and any other is refused, naming it.
