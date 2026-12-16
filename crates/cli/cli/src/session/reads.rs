@@ -3,7 +3,8 @@
 //! `card`, the signal that says what the session's address is for (`reads/card.rs`); `read`, of a
 //! task, a message, the session's seat or its head, or an address's card, made as the session's
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
-//! has ended or its seconds have passed, then a read of the answer that ended it (`reads/said.rs`).
+//! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
+//! then a read of the answer that ended it (`reads/said.rs`).
 //! Each is the same answer when run again, so its literal retry is the line.
 
 mod card;
@@ -154,13 +155,13 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("The task waited on."),
+        "task": text("The task waited on; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question it asks the session, answered `asked`.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),
-        "Waits until a task has ended, or asks where `--until asked` says, or its seconds have passed: 60 by default, 300 at most; one an answer ended comes with what it says.",
+        "Waits until a task ends, or asks with `--until asked`, or one waits at the session's `seat`, or its seconds pass, 60 by default; an answer comes with what it says.",
         "munus wait <task> [--seconds <seconds>] [--until <until>]",
         (properties, &["task"]),
         (said::schema()?, WAITS),
@@ -168,6 +169,7 @@ fn wait() -> Result<Command, Error> {
             "munus wait task-1",
             "munus wait task-1 --seconds 0",
             "munus wait task-1 --until asked",
+            "munus wait seat --seconds 300",
         ],
         &[
             (Reason::Unavailable, "munus wait task-lost"),
@@ -266,7 +268,10 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
         let until = Until::named(&arg(args, "until")).unwrap_or_default();
-        let of = naming("task", &arg(args, "task"));
+        let of = match arg(args, "task").as_str() {
+            "seat" => Map::from_iter([("thing".to_owned(), Value::from("seat"))]),
+            task => naming("task", task),
+        };
         valued(
             world
                 .plane()
