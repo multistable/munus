@@ -154,13 +154,13 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("The task waited on, by its id, as a send's receipt names it in `opened`; or a message, by its id, whose tasks are waited on."),
+        "task": text("The task waited on, by its id, as a send's receipt names it in `opened`; or a message that opened tasks, by its id, whose tasks are waited on."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question it asks the session, answered `asked`.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),
-        "Waits until a task has ended, or asks where `--until asked` says, or its seconds have passed: 60 by default, 300 at most; one an answer ended comes with what it says.",
+        "Waits until a task, or each a message opened, has ended, or asks with `--until asked`, or 60 seconds pass, 300 at most; one task an answer ended prints that answer.",
         "munus wait <task> [--seconds <seconds>] [--until <until>]",
         (properties, &["task"]),
         (said::schema()?, WAITS),
@@ -280,7 +280,15 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
         };
         let waited = on("task")?;
         if nothing(&waited) {
-            on("message")
+            // A message that opened no task the session sees, such as an answer, has nothing to
+            // wait on: it is refused as an id that names nothing.
+            let waited = on("message")?;
+            let none = (waited.get("seen").and_then(Value::as_array)).is_some_and(Vec::is_empty);
+            Ok(if none {
+                json!({ "waited": "nothing", "seen": [] })
+            } else {
+                waited
+            })
         } else {
             Ok(waited)
         }

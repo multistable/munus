@@ -1461,7 +1461,7 @@ result:
             -
               type: string
               const: nothing_to_wait_on
-              description: The id that the wait names names no task and no message that the session sees.
+              description: The id that the wait names names no task that the session sees, and no message it sees that opened one.
             -
               type: string
               const: unsure

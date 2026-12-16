@@ -44,8 +44,8 @@ impl Refusal {
         Self::new(Reason::NotRunning, &[server])
     }
 
-    /// Returns the refusal of a wait on an id that names no task and no message that the session
-    /// sees, that id.
+    /// Returns the refusal of a wait on an id that names no task that the session sees, and no
+    /// message it sees that opened one, that id.
     ///
     /// # Examples
     ///

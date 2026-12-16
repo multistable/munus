@@ -290,8 +290,8 @@ REASONS: dict[str, Reason] = {
     "nothing_to_wait_on": Reason(
         "nothing_to_wait_on",
         "not_found",
-        "The id that the wait names names no task and no message that the session sees.",
-        "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. A message is waited on by its id. Where the id is right, the session may not see it.",
+        "The id that the wait names names no task that the session sees, and no message it sees that opened one.",
+        "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.",
         ("id",),
     ),
     "unsure": Reason(
@@ -948,7 +948,7 @@ class NotRunning(Refused):
 
 
 class NothingToWaitOn(Refused):
-    """`nothing_to_wait_on`: The id that the wait names names no task and no message that the session sees."""
+    """`nothing_to_wait_on`: The id that the wait names names no task that the session sees, and no message it sees that opened one."""
 
     reason = "nothing_to_wait_on"
 
