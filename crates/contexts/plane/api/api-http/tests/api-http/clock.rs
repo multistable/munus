@@ -77,7 +77,7 @@ fn without_a_held_clock_the_clock_s_route_is_no_route() {
 /// Expected behavior:
 /// - the clock holds 160 at once, and has nudged once;
 /// - no answer comes on the reports at 100 or 159;
-/// - on the report at 160 the move is answered 200, `{"now":"160"}`.
+/// - on the report at 160 the move is answered 200, `{"now":"160","held":"0"}`.
 #[test]
 fn a_move_is_answered_once_a_pass_at_its_time_is_reported_never_on_an_earlier_one() {
     let (clock, nudges) = held_at(100);
@@ -103,7 +103,7 @@ fn a_move_is_answered_once_a_pass_at_its_time_is_reported_never_on_an_earlier_on
     assert_eq!((after_earlier, after_159), (None, None));
     assert_eq!(
         (answer.status, answer.body.as_str()),
-        (200, r#"{"now":"160"}"#)
+        (200, r#"{"now":"160","held":"0"}"#)
     );
     assert!(moving.join().unwrap().is_ok());
 }
@@ -115,7 +115,7 @@ fn a_move_is_answered_once_a_pass_at_its_time_is_reported_never_on_an_earlier_on
 /// to 40.
 ///
 /// Expected behavior:
-/// - each is answered 200, `{"now":"100"}`;
+/// - each is answered 200, `{"now":"100","held":"0"}`;
 /// - the clock still holds 100, and has never nudged.
 #[test]
 fn a_move_to_the_time_held_or_behind_it_moves_nothing_and_is_answered_that_time() {
@@ -128,7 +128,7 @@ fn a_move_to_the_time_held_or_behind_it_moves_nothing_and_is_answered_that_time(
     for answer in &answers {
         assert_eq!(
             (answer.status, answer.body.as_str()),
-            (200, r#"{"now":"100"}"#),
+            (200, r#"{"now":"100","held":"0"}"#),
             "{answer:?}"
         );
     }
@@ -143,7 +143,7 @@ fn a_move_to_the_time_held_or_behind_it_moves_nothing_and_is_answered_that_time(
 /// is a JSON number.
 ///
 /// Expected behavior:
-/// - the first is answered 200, `{"now":"200"}`;
+/// - the first is answered 200, `{"now":"200","held":"0"}`;
 /// - the second 401, the third 405 with `Allow: POST`, the fourth 400 `malformed`;
 /// - the machine is asked nothing.
 #[test]
@@ -160,7 +160,7 @@ fn the_clock_s_route_asks_the_token_and_no_principal() {
 
     assert_eq!(
         (unstated.status, unstated.body.as_str()),
-        (200, r#"{"now":"200"}"#)
+        (200, r#"{"now":"200","held":"0"}"#)
     );
     assert_eq!((bare.status, got.status), (401, 405));
     assert_eq!(got.header("allow"), Some("POST"));
@@ -182,7 +182,7 @@ fn the_clock_s_route_asks_the_token_and_no_principal() {
 /// - each of the first four is answered 400 `malformed`, its `said` naming the time and the
 ///   furthest one;
 /// - after them the clock still holds 100, and has never nudged;
-/// - the last is answered 200, `{"now":"253402300799"}`.
+/// - the last is answered 200, `{"now":"253402300799","held":"0"}`.
 #[test]
 fn a_move_past_the_year_9999_is_refused_before_it_moves_anything() {
     let (clock, nudges) = held_at(100);
@@ -219,7 +219,7 @@ fn a_move_past_the_year_9999_is_refused_before_it_moves_anything() {
     assert_eq!(held, (100, 0));
     assert_eq!(
         (furthest.status, furthest.body.as_str()),
-        (200, r#"{"now":"253402300799"}"#)
+        (200, r#"{"now":"253402300799","held":"0"}"#)
     );
 }
 
@@ -234,7 +234,7 @@ fn a_move_past_the_year_9999_is_refused_before_it_moves_anything() {
 /// Expected behavior:
 /// - the first is answered 503 `unavailable`, within three seconds;
 /// - the clock holds 160 after it;
-/// - the second is answered 200, `{"now":"160"}`.
+/// - the second is answered 200, `{"now":"160","held":"0"}`.
 #[test]
 fn a_move_no_pass_answers_within_the_bound_is_answered_unavailable_and_leaves_the_clock_moved() {
     let (clock, _nudges) = held_at(100);
@@ -255,6 +255,6 @@ fn a_move_no_pass_answers_within_the_bound_is_answered_unavailable_and_leaves_th
     assert_eq!(held, 160);
     assert_eq!(
         (again.status, again.body.as_str()),
-        (200, r#"{"now":"160"}"#)
+        (200, r#"{"now":"160","held":"0"}"#)
     );
 }
