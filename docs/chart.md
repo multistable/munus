@@ -57,7 +57,7 @@ A rollback across a migration cannot start. `munus migrate` never moves a store 
 
 ## A stop
 
-`SIGTERM` makes the server fail `/readyz` for `listen.drain` seconds while it serves on, then accept no more calls, let every held wait go at once with no answer, which a client reads as unsure and asks again, and give each other call in flight ten seconds to end. The pod's grace is `listen.drain` and 20 seconds: the drain, the ten, and ten more. No `preStop` hook waits: the drain is the server's own. The deployment is replaced by `Recreate`, so the old server stops before the next starts on the volume.
+`SIGTERM` makes the server fail `/readyz` for `listen.drain` seconds while it serves on, answering at the signal every call it holds as it then stands: a wait what is seen, `not_ended` where nothing came, and a held A2A send its task; then it accepts no more calls, and gives each other call in flight ten seconds to end. The pod's grace is `listen.drain` and 20 seconds: the drain, the ten, and ten more. No `preStop` hook waits: the drain is the server's own. The deployment is replaced by `Recreate`, so the old server stops before the next starts on the volume.
 
 The probes:
 
