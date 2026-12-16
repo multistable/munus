@@ -83,7 +83,8 @@ use settings::{Layers, MODES, Mode, Reading, Settings};
 pub(crate) const PATH: &str = "serve";
 
 /// The reasons of a start that does not come to listen, for what its port, its data directory, the
-/// directory's volume or its store holds, or a role of its charter that could not stand, each given
+/// directory's volume or its store holds, or a role or a line of its charter that could not stand,
+/// each given
 /// with a note of what the start met: the leaf lists them all.
 ///
 /// # Examples
@@ -91,7 +92,7 @@ pub(crate) const PATH: &str = "serve";
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 9] = [
+pub const UNSTARTED: [Reason; 10] = [
     Reason::PortTaken,
     Reason::DataUnusable,
     Reason::VolumeFull,
@@ -101,15 +102,17 @@ pub const UNSTARTED: [Reason; 9] = [
     Reason::DatabaseRefused,
     Reason::AnchorUnmatched,
     Reason::CharterRefused,
+    Reason::LimitRefused,
 ];
 
 /// The reasons of [`UNSTARTED`] that the leaf names unprovoked and states no line for, since no
 /// line the command tree runs can be made to give them: `port_taken`, `store_unopened`, the
-/// refusals of a store on Postgres and `charter_refused` come of a start the program serves, and
+/// refusals of a store on Postgres, `charter_refused` and `limit_refused` come of a start the
+/// program serves, and
 /// `cli::run` serves nothing; `volume_full` comes of a full volume or quota, which no line can
 /// make. The program's tests give the first, the second, the store's and the charter's, and the
 /// tests of the file system's seam `volume_full`; `data_unusable` has a line of its own.
-const UNPROVOKED: [Reason; 8] = [
+const UNPROVOKED: [Reason; 9] = [
     Reason::PortTaken,
     Reason::VolumeFull,
     Reason::StoreUnopened,
@@ -118,6 +121,7 @@ const UNPROVOKED: [Reason; 8] = [
     Reason::DatabaseRefused,
     Reason::AnchorUnmatched,
     Reason::CharterRefused,
+    Reason::LimitRefused,
 ];
 
 /// The longest that a start's run takes, in seconds: it reads its line and keeps a token. What it
