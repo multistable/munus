@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A message sent over A2A (A2A 1.0, §3.1.1), by either binding: munus's `send`, made as the
 //! caller's seat to the agent at the URL, under the message's own id, so that a retry is the one act
-//! and finds the one task; held until its task ends or asks the caller a question, or the caller's
-//! credential stops holding, unless the client asks to be answered at once; and answered with the
-//! task, as `GetTask` writes it. A `Message` is
+//! and finds the one task; held until its task ends or asks the caller a question, or the server
+//! stops holding it, at its drain's start or when the caller's credential stops holding, unless the
+//! client asks to be answered at once; and answered with the task, as `GetTask` writes it. A `Message` is
 //! never the answer: every send is a task's.
 //!
 //! What the message names says what the send is about:
@@ -15,6 +15,7 @@
 //! - `contextId` alone, naming anything else: nothing, in a conversation of the client's own name,
 //!   which every answer of its task gives back.
 
+use std::future::pending;
 use std::pin::pin;
 
 use listen::{Holding, Raced, raced};
@@ -89,8 +90,8 @@ pub(super) struct Posted {
 impl<M: Speak> Serving<M> {
     /// Returns the answer to the message that `named` sends to `agent`, made by `caller`: the task
     /// it opened or joined, as `GetTask` writes it, once that task has ended or asks the caller a
-    /// question, or once the caller's credential stops holding, or at once where the client asks
-    /// so.
+    /// question, or once the server stops holding it, at its drain's start or when the caller's
+    /// credential stops holding, or at once where the client asks so.
     ///
     /// # Errors
     ///
@@ -109,14 +110,19 @@ impl<M: Speak> Serving<M> {
             Sent::Task(task) => task,
         };
         if posted.holding.is_some() {
-            let held = self.holding(caller, &task);
-            match caller.lasts {
-                Some(lasts) => {
-                    if let Raced::Done(held) = raced(pin!(tokio::time::sleep(lasts)), held).await {
-                        held?;
-                    }
+            // The server stops holding at its drain's start, or once the caller's token stops
+            // holding, and answers the task as it stands.
+            let expired = async {
+                match caller.lasts {
+                    Some(lasts) => tokio::time::sleep(lasts).await,
+                    None => pending().await,
                 }
-                None => held.await?,
+            };
+            let stop = async {
+                raced(pin!(self.phases.draining()), expired).await;
+            };
+            if let Raced::Done(held) = raced(pin!(stop), self.holding(caller, &task)).await {
+                held?;
             }
         }
         drop(posted.holding);
@@ -161,7 +167,7 @@ impl<M: Speak> Serving<M> {
         let holding = if answering.at_once && holds == Holds::UnlessAtOnce {
             None
         } else {
-            Some(self.held.take().ok_or(Refused::Munus(Reason::Busy, None))?)
+            Some(self.held.take(&self.phases).map_err(Refused::Unheld)?)
         };
         let receipt = match self
             .acted(caller, &sending(agent, caller, (id, content), &about))

@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use wire::{Read, Signal};
 
+mod drains;
 pub mod sends;
 pub mod streams;
 

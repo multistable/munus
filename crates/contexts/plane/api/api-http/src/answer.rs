@@ -4,7 +4,8 @@
 //! RFC 9457's form, whose status is its line's. A refused call that lacked the token, or whose
 //! token the identity seam did not take, is answered with `www-authenticate: Bearer`; one of a method its route
 //! does not take names the method it takes in `Allow`; and a wait refused `busy` is told a pause in
-//! `Retry-After`.
+//! `Retry-After`: a second where the waits' share is full, and what is left of the drain where the
+//! server drains.
 
 use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER, WWW_AUTHENTICATE};
 use hyper::{Response, StatusCode};
@@ -75,12 +76,16 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         | Refused::UnknownSpace(_)
         | Refused::NotBuilt(_)
         | Refused::Unavailable
-        | Refused::Busy
+        | Refused::Busy(_)
         | Refused::Fault
         | Refused::Plane { .. } => None,
     };
     let unauthenticated = refused.status() == StatusCode::UNAUTHORIZED;
-    let busy = refused == Refused::Busy;
+    let paused = if let Refused::Busy(unheld) = &refused {
+        Some(unheld.pause())
+    } else {
+        None
+    };
     let (refusal, rule) = refused.refusal();
     let written = Problem::new(refusal, status.as_u16(), rule)
         .ok()
@@ -97,8 +102,8 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
     if unauthenticated {
         headers.insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
     }
-    if busy {
-        headers.insert(RETRY_AFTER, HeaderValue::from_static(listen::PAUSE));
+    if let Some(seconds) = paused {
+        headers.insert(RETRY_AFTER, HeaderValue::from(seconds));
     }
     answer
 }

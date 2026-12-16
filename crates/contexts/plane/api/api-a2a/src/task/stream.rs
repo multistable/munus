@@ -152,7 +152,7 @@ impl<M: Speak + 'static> Serving<M> {
             }
             Operation::SubscribeToTask => {
                 let id = named_task(named)?;
-                let holding = self.held.take().ok_or(Refused::Munus(Reason::Busy, None))?;
+                let holding = self.held.take(&self.phases).map_err(Refused::Unheld)?;
                 (id, HISTORY, holding)
             }
             Operation::GetTask

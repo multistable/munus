@@ -34,7 +34,9 @@
 //! call answered before its body is read has its body read off first, to twice the bound, so that
 //! its caller reads the answer and not a reset. Waits hold at most `Bounds::waits` of the
 //! connections, so that the rest stay for the calls answered at once; a wait past that share is
-//! refused `busy`, 503, with `Retry-After`.
+//! refused `busy`, 503, with `Retry-After`. A wait held when the server begins its drain is answered
+//! then, as it stands, and one that comes during the drain is refused `busy`, its `Retry-After` what
+//! is left of the drain; every other call is served on, to the close.
 //!
 //! Every answer of 400 to 599 carries the wire's `Problem`, whose status is its line's: a plane's
 //! refusal is 409, `not_built` 501, `unavailable` and `busy` 503, the one status of the code
