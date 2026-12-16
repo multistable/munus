@@ -159,13 +159,11 @@ impl<M: Speak> Serving<M> {
         caller: &Caller,
         task: &Text,
     ) -> Result<Text, Refused> {
-        let Some(Seen::Task(seen)) = self.shown(caller, Thing::Task(task.clone())).await? else {
-            return Err(Refused::TaskNotFound);
-        };
-        if seen.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
-            return Err(Refused::TaskNotFound);
-        }
-        let opening = seen.message.ok_or_else(fault)?;
+        let opening = self
+            .at(agent, caller, task)
+            .await?
+            .message
+            .ok_or_else(fault)?;
         let Some(Seen::Message(said)) = self.shown(caller, Thing::Message(opening)).await? else {
             return Err(Refused::TaskNotFound);
         };

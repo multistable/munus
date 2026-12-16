@@ -6,8 +6,9 @@
 
 use machine::{Acted, Speak};
 use serde_json::{Map, Value, json};
-use wire::{Act, ActName, MadeAs, Seen, Text, Thing};
+use wire::{Act, ActName, MadeAs};
 
+use super::named_task;
 use super::seat::{digested, refused};
 use crate::address::Agent;
 use crate::call::Serving;
@@ -30,17 +31,8 @@ impl<M: Speak> Serving<M> {
         caller: &Caller,
         named: &Map<String, Value>,
     ) -> Result<Value, Refused> {
-        let task = (named.get("id").and_then(Value::as_str))
-            .and_then(|id| Text::new(id).ok())
-            .ok_or_else(|| {
-                Refused::InvalidParameters("id", "it is the task's id, a text".to_owned())
-            })?;
-        let Some(Seen::Task(seen)) = self.shown(caller, Thing::Task(task.clone())).await? else {
-            return Err(Refused::TaskNotFound);
-        };
-        if seen.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
-            return Err(Refused::TaskNotFound);
-        }
+        let task = named_task(named)?;
+        self.at(agent, caller, &task).await?;
         let id = digested("cancel", &[caller.principal.as_str(), task.as_str()])?;
         let mut cancel = Act::new(id, ActName::Cancel, MadeAs::Seat(caller.seat.clone()));
         cancel.declared = vec![json!(["task", task.as_str()])];

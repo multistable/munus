@@ -144,11 +144,7 @@ struct Asked {
 impl Asked {
     /// Returns what `named`, the parameters of either binding, asks for.
     fn read(named: &Map<String, Value>) -> Result<Self, Refused> {
-        let id = (named.get("id").and_then(Value::as_str))
-            .and_then(|id| Text::new(id).ok())
-            .ok_or_else(|| {
-                Refused::InvalidParameters("id", "it is the task's id, a text".to_owned())
-            })?;
+        let id = named_task(named)?;
         let history = match named.get("historyLength") {
             None | Some(Value::Null) => HISTORY,
             Some(length) => counted(length).ok_or_else(|| {
@@ -158,6 +154,17 @@ impl Asked {
         };
         Ok(Self { id, history })
     }
+}
+
+/// Returns the task that `named`, the parameters of either binding, names by its `id`.
+///
+/// # Errors
+///
+/// [`Refused::InvalidParameters`] where it names none, or names it by no text.
+fn named_task(named: &Map<String, Value>) -> Result<Text, Refused> {
+    (named.get("id").and_then(Value::as_str))
+        .and_then(|id| Text::new(id).ok())
+        .ok_or_else(|| Refused::InvalidParameters("id", "it is the task's id, a text".to_owned()))
 }
 
 /// Returns the number of 32 bits from 0 that `value` writes, as a number or, as JSON made of protobuf allows and
@@ -194,13 +201,7 @@ impl<M: Speak> Serving<M> {
         named: &Map<String, Value>,
     ) -> Result<Value, Refused> {
         let asked = Asked::read(named)?;
-        let Some(Seen::Task(task)) = self.shown(caller, Thing::Task(asked.id.clone())).await?
-        else {
-            return Err(Refused::TaskNotFound);
-        };
-        if task.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
-            return Err(Refused::TaskNotFound);
-        }
+        let task = self.at(agent, caller, &asked.id).await?;
         let fault = || Refused::Munus(Reason::InternalError, None);
         let (state, says) = standing(&task).ok_or_else(fault)?;
         let opening = task.message.clone().ok_or_else(fault)?;
@@ -236,6 +237,22 @@ impl<M: Speak> Serving<M> {
             metadata: None,
         };
         serde_json::to_value(written).map_err(|_| fault())
+    }
+
+    /// Returns the task `id` as `caller` is shown it at `agent`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::TaskNotFound`] where the caller is shown no task of that id, or one at another
+    /// agent, alike; and what the machine took to no answer.
+    async fn at(&self, agent: &Agent, caller: &Caller, id: &Text) -> Result<TaskSeen, Refused> {
+        let Some(Seen::Task(task)) = self.shown(caller, Thing::Task(id.clone())).await? else {
+            return Err(Refused::TaskNotFound);
+        };
+        if task.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
+            return Err(Refused::TaskNotFound);
+        }
+        Ok(task)
     }
 
     /// Returns the message of the status of the task `writing` is of, as `says` says, and when it
