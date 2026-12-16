@@ -310,3 +310,199 @@ fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
         [300]
     );
 }
+
+/// Refused connections in a row end a call at the time its caller states, from the first of them,
+/// and tell once that it tries again; with no time stated, only the deadline ends it.
+///
+/// Scenario: an address where nothing listens; a client that ends refusals after 300 ms, within a
+/// deadline of 5 s, telling a count, reads the task `t1`; then a client that states no such time,
+/// within a deadline of 400 ms, reads it.
+///
+/// Expected behavior:
+/// - the first fails `refused` within 2 s, not at its deadline, and told once, of 300 ms;
+/// - the second fails at its deadline, refused or late as the cut finds it, having tried again
+///   until then.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test measures how long a real refused connection is tried again"
+)]
+fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let telling = std::sync::Arc::clone(&told);
+    let soon = client(crate::scripted::nobody())
+        .deadline(Duration::from_secs(5))
+        .refused_within(Duration::from_millis(300))
+        .telling(std::sync::Arc::new(move |within| {
+            telling.lock().unwrap().push(within);
+        }));
+    let late = client(crate::scripted::nobody()).deadline(Duration::from_millis(400));
+
+    let begun = std::time::Instant::now();
+    let failure = soon.read(&space(), &read()).unwrap_err();
+    let took = begun.elapsed();
+    let begun = std::time::Instant::now();
+    let failed_late = late.read(&space(), &read()).unwrap_err();
+    let took_late = begun.elapsed();
+
+    assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(*told.lock().unwrap(), [Duration::from_millis(300)]);
+    // At its deadline the call is cut, between attempts or inside one.
+    assert!(
+        matches!(
+            failed_late.class(),
+            Class::Transport(Transport::Refused | Transport::Late)
+        ),
+        "{failed_late:?}"
+    );
+    assert!(took_late >= Duration::from_millis(400), "{took_late:?}");
+}
+
+/// A server that listens again inside the stated time is reached, as one started again is.
+///
+/// Scenario: an address where nothing listens for 500 ms, then a scripted server there that
+/// answers a read with nothing seen; a client that ends refusals after 5 s reads the task `t1`.
+///
+/// Expected behavior:
+/// - the read is answered, nothing seen, and the server heard it.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the gap before a server listens again is real time, as a restart's is"
+)]
+fn a_server_listening_again_inside_the_time_is_reached() {
+    let address = crate::scripted::nobody();
+    let starting = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        Scripted::start_at(
+            address,
+            vec![Step::Answer(200, r#"{"nothing":{}}"#.to_owned())],
+        )
+    });
+    let client = client(address).refused_within(Duration::from_secs(5));
+
+    let seen = client.read(&space(), &read());
+
+    let server = starting.join().unwrap();
+    assert_eq!(
+        seen.unwrap(),
+        wire::Seen::Nothing(wire::NothingSeen::default())
+    );
+    assert!(server.heard().line.contains("/reads"));
+}
+
+/// What a server says to each call before it answers: `busy`, or nothing, the connection closed.
+#[derive(Clone, Copy, Debug)]
+enum Before {
+    /// `busy`, as a problem.
+    Busy,
+    /// Nothing: the connection is closed.
+    Dropped,
+}
+
+/// What a server on `address` says to each call until `after` has passed since it started, as
+/// `before` says; then that nothing is seen. Each connection is one request.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server's answers change after a span of real time, as a drain's do"
+)]
+fn changing(address: std::net::SocketAddr, after: Duration, before: Before) {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind(address).unwrap();
+    let begun = std::time::Instant::now();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut heard = Vec::new();
+            let mut chunk = [0_u8; 4096];
+            while !heard.windows(4).any(|end| end == b"\r\n\r\n") {
+                let read = stream.read(&mut chunk).unwrap_or(0);
+                if read == 0 {
+                    break;
+                }
+                heard.extend_from_slice(&chunk[..read]);
+            }
+            let (status, body) = if begun.elapsed() >= after {
+                (200, r#"{"nothing":{}}"#.to_owned())
+            } else if matches!(before, Before::Busy) {
+                let busy = wire::Problem::new(wire::Refusal::busy(), 503, None).unwrap();
+                (503, serde_json::to_string(&busy).unwrap())
+            } else {
+                continue;
+            };
+            let kind = if status == 200 {
+                "application/json"
+            } else {
+                "application/problem+json"
+            };
+            let _written = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+}
+
+/// A call whose caller states a short time for refused connections keeps its whole deadline for
+/// a server that answers `busy`, and for one that drops the connection, as a drain does.
+///
+/// Scenario: a server that answers every call `busy` for 800 ms, then answers; then one that
+/// closes each connection unanswered for 800 ms, then answers; each read by a client that ends
+/// refused connections after 300 ms, within a deadline of 5 s.
+///
+/// Expected behavior:
+/// - each read is answered, nothing seen: neither a `busy` nor a dropped connection is ended at
+///   the short time.
+#[test]
+fn a_short_time_for_refusals_leaves_busy_and_dropped_calls_their_deadline() {
+    for before in [Before::Busy, Before::Dropped] {
+        let address = crate::scripted::nobody();
+        changing(address, Duration::from_millis(800), before);
+        let client = client(address)
+            .backoff(Duration::from_millis(20), Duration::from_millis(40))
+            .deadline(Duration::from_secs(5))
+            .refused_within(Duration::from_millis(300));
+
+        let seen = client.read(&space(), &read());
+
+        assert_eq!(
+            seen.unwrap(),
+            wire::Seen::Nothing(wire::NothingSeen::default()),
+            "{before:?}"
+        );
+    }
+}
+
+/// A call that meets only refused connections ends at the time its caller states, not a pause
+/// later: no pause outlasts that time, and no attempt starts after it.
+///
+/// Scenario: an address where nothing listens; a client whose pauses are drawn under 60 s, that
+/// ends refused connections after 300 ms, within a deadline of 120 s, reads the task `t1`.
+///
+/// Expected behavior:
+/// - it fails `refused` at 300 ms or after, and under 1 s: a pause not clipped is drawn anywhere
+///   under 60 s, so it would end past a second all but once in a hundred, while a clipped one ends
+///   at the window, and a second leaves a shared machine's slowness room.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test measures when a real refused connection's call ends"
+)]
+fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
+    let client = client(crate::scripted::nobody())
+        .backoff(Duration::from_secs(60), Duration::from_secs(60))
+        .deadline(Duration::from_secs(120))
+        .refused_within(Duration::from_millis(300));
+
+    let begun = std::time::Instant::now();
+    let failure = client.read(&space(), &read()).unwrap_err();
+    let took = begun.elapsed();
+
+    assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
+    assert!(
+        took >= Duration::from_millis(300) && took < Duration::from_secs(1),
+        "{took:?}"
+    );
+}

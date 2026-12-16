@@ -262,6 +262,22 @@ type Out = (Box<dyn Write + Send>, Colour);
 /// What a note of a start of `front` that cannot front its agent says before what it met.
 const UNFRONTED: &str = "`munus front` did not start";
 
+/// Returns what writes the note that a command tries again after the server's address refused
+/// its connection: once a command, on standard error, as `note: <sentence>`, so that neither a
+/// person nor an agent watches silence; the one output on standard output is unchanged.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OUT-001: this is the one writer, here of the one note that a command tries again"
+)]
+fn trying() -> Arc<crate::command::Noting> {
+    let told = std::sync::atomic::AtomicBool::new(false);
+    Arc::new(move |sentence: &str| {
+        if !told.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            let _ = writeln!(std::io::stderr(), "note: {sentence}");
+        }
+    })
+}
+
 /// What a note of a fault of the program says before the fault's own text.
 const FAULTED: &str = "`munus` stopped on a fault of its own";
 
@@ -348,7 +364,8 @@ pub fn main(
     let (mut stdout, mut stderr) = (stdout, stderr);
     let [stdout_colour, stderr_colour] = colours;
     let mut streams = Streams::new((&mut stdout, stdout_colour), (&mut stderr, stderr_colour));
-    let tree = tree_in(World::system().serving(server as &'static dyn Migrating));
+    let tree =
+        tree_in(World::system_noting(Some(trying())).serving(server as &'static dyn Migrating));
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
         tree.as_ref().map_err(Clone::clone),
