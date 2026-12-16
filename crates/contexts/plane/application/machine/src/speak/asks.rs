@@ -8,7 +8,7 @@ use std::future::Future;
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
-use super::{Acted, Heard, TaskWithMessages, TasksSent};
+use super::{Acted, Heard, Naming, TaskWithMessages, TasksSent};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -81,12 +81,13 @@ pub trait Speak: Send + Sync {
 
     /// Reads the tasks the seat `read` is made as sent to the seat `read` names, made by the
     /// principal named `principal`, each as a read of it at one head shows it, with the name of the
-    /// conversation its opening is in and when the question it waits on was asked, as
-    /// [`Machine::tasks_sent`] does.
+    /// conversation its opening is in, where `naming` asks for it, and when the question it waits
+    /// on was asked, as [`Machine::tasks_sent`] does.
     fn tasks_sent(
         &self,
         principal: &Text,
         read: &Read,
+        naming: Naming,
     ) -> impl Future<Output = Result<TasksSent, Failed>> + Send;
 
     /// Waits as `read` says, made by the principal named `principal`, for `waiting`'s seconds or
@@ -171,8 +172,9 @@ where
         &self,
         principal: &Text,
         read: &Read,
+        naming: Naming,
     ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
-        Self::tasks_sent(self, principal, read)
+        Self::tasks_sent(self, principal, read, naming)
     }
 
     fn waited_until(

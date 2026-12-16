@@ -3,7 +3,7 @@
 //! read names, and no other, each as a read of it shows it, with the name of its conversation and
 //! when the question it waits on was asked; and what it is made as.
 
-use munus_machine::{Acted, Failed, Speak, TasksSent};
+use munus_machine::{Acted, Failed, Naming, Speak, TasksSent};
 use serde_json::json;
 use wire::{Read, Seen, Text};
 
@@ -51,7 +51,12 @@ fn read(by: &str, thing: &serde_json::Value) -> Read {
 /// The tasks `by` sent to `agent/<to>`, as the machine reads them.
 fn sent(world: &World, by: &str, to: &str) -> Result<TasksSent, Failed> {
     let of = json!({"seat": format!("agent/{to}")});
-    answered(Speak::tasks_sent(&world.machine, &who(by), &read(by, &of)))
+    answered(Speak::tasks_sent(
+        &world.machine,
+        &who(by),
+        &read(by, &of),
+        Naming::Conversations,
+    ))
 }
 
 /// When each of `sent`'s tasks was opened, in its order.
@@ -193,11 +198,17 @@ fn the_tasks_sent_are_read_as_a_seat_of_a_seat() {
     let owner: Read =
         serde_json::from_value(json!({"as": "owner", "of": {"seat": "agent/bo"}})).unwrap();
 
-    let as_owner = answered(Speak::tasks_sent(&world.machine, &who("owner"), &owner));
+    let as_owner = answered(Speak::tasks_sent(
+        &world.machine,
+        &who("owner"),
+        &owner,
+        Naming::Conversations,
+    ));
     let of_task = answered(Speak::tasks_sent(
         &world.machine,
         &who("ana"),
         &read("ana", &json!({"task": "task-1"})),
+        Naming::Conversations,
     ));
 
     assert!(matches!(as_owner, Err(Failed::NotBuilt(_))), "{as_owner:?}");
@@ -263,5 +274,70 @@ fn several_tasks_with_their_messages_read_as_one_each() {
         assert_eq!(several, one_each, "{newest}");
         assert!(several[..3].iter().all(Option::is_some), "{newest}");
         assert_eq!((&several[3], &several[4]), (&None, &None), "{newest}");
+    }
+}
+
+/// The tasks sent are those a read of each task by id shows its reader among the tasks it sent to
+/// that seat, and none else: the read keeps a task by its sender and receiver and asks the kernel
+/// of the reader once, which holds only while the kernel shows a seat every task it sent. A rule the
+/// kernel gains that hides a sender's own task fails this test, before a list shows one.
+///
+/// Scenario: ana sends bo three tasks and dee one; cy sends bo two; bo sends ana one; bo takes one
+/// of ana's and dee takes hers. Then ana, cy and bo each read the tasks they sent to bo, and to dee;
+/// and `eve`, a principal that holds no seat, reads as ana.
+///
+/// Expected behavior:
+/// - for each reader and receiver, the ids read are exactly those of the space's tasks that a read
+///   of each by id, as that reader, shows sent by its seat to that receiver;
+/// - eve's read finds none, as her read of each by id shows her none.
+#[test]
+fn the_tasks_sent_are_those_a_read_of_each_shows() {
+    let world = world("sent-agrees");
+    let sends = [
+        ("ana", "bo"),
+        ("ana", "bo"),
+        ("ana", "dee"),
+        ("cy", "bo"),
+        ("bo", "ana"),
+        ("ana", "bo"),
+        ("cy", "bo"),
+    ];
+    for (n, (by, to)) in sends.into_iter().enumerate() {
+        let line = says(by, to, &format!("s{n}"), &json!([]), &format!("hello {n}"));
+        lands(&world, by, &line);
+    }
+    let take = |by: &str, task: &str| {
+        format!(
+            r#"{{"id":"t-{task}","act":"take","as":{{"seat":"agent/{by}"}},"declared":[["task","{task}"]]}}"#
+        )
+    };
+    lands(&world, "bo", &take("bo", "task-1"));
+    lands(&world, "dee", &take("dee", "task-3"));
+    let tasks: Vec<String> = (1..=sends.len()).map(|n| format!("task-{n}")).collect();
+
+    for (by, seat) in [("ana", "ana"), ("cy", "cy"), ("bo", "bo"), ("eve", "ana")] {
+        for to in ["bo", "dee"] {
+            let of = json!({"seat": format!("agent/{to}")});
+            let sent_read = answered(Speak::tasks_sent(
+                &world.machine,
+                &who(by),
+                &read(seat, &of),
+                Naming::Nothing,
+            ));
+            let listed: Vec<String> = (sent_read.unwrap().tasks.iter())
+                .map(|sent| sent.id.as_str().to_owned())
+                .collect();
+            let shown: Vec<String> = (tasks.iter())
+                .filter(|task| {
+                    let one = read(seat, &json!({"task": task}));
+                    let seen = answered(Speak::viewed(&world.machine, &who(by), &one));
+                    matches!(seen, Ok(Seen::Task(seen))
+                        if seen.from.as_ref().map(Text::as_str) == Some(&format!("agent/{seat}"))
+                            && seen.to.as_ref().map(Text::as_str) == Some(&format!("agent/{to}")))
+                })
+                .cloned()
+                .collect();
+            assert_eq!(listed, shown, "{by} as {seat} to {to}");
+        }
     }
 }

@@ -16,6 +16,7 @@ The crate `api-a2a`, of the plane's `api`: it imports `machine`, `wire` and `lis
 - **A caller's seat is taken only where the plane refuses an act `not_holder` and the seat shows nothing** (`src/task/seat.rs`), under an id of the principal, the seat and that act, since a take of a seat its principal attends fences its runtime; where it shows something, another act of the caller having taken it, the act is made again as it is, so that a new caller's acts in flight together each land; the edge declares no role, and a caller refused one is told what declares it. Held by `tests/api-a2a/sends.rs` and the host's `a2a/sends.rs`.
 - **A stream tells a task's status as `GetTask` writes it after each step that changed it, in order, once** (`src/task/stream.rs`): from what the task noted it read as and the revision of each message, never from the kernel's words, so every stream of a task tells the same. It ends at a terminal status, when its caller is no longer shown the task, at a drain's start, and when its caller's credential stops holding, as a held send stops holding then (`Caller::lasts`). Held by `tests/api-a2a/streams.rs` and the host's `a2a/streams.rs`.
 - **A call held open takes a place in `listen`'s share of held calls, as the HTTP API's waits do, and one that finds none, or comes during a drain, is refused `busy` before anything is made** (`Serving::held`, `src/task/send.rs`): a send to be held now, and A2A's streams, each carrying its owned place for as long as it runs. So held calls never keep a card, a read or a cancel from its answer, and a drain is not asked again and again for what it answered at its start. Held by `tests/api-a2a/sends.rs` and `held.rs`.
+- **A list is the caller's own** (`src/task/list.rs`): read as its seat, in `GetTask`'s order and words, its token a digest that finds a damaged or another's token and guards nothing, since each page is read with the caller's rights. Held by `tests/api-a2a/lists.rs`.
 - **A principal with no seat is refused with no word of a setting,** and its host is told who it was (`Server::telling`), so that a stranger learns nothing of the settings and the operator learns which line to write. Held by `tests/api-a2a/callers.rs`.
 - **The bounds are `BOUNDS`** (`src/server.rs`), which says why each is what it is: 64 connections, beside the 128 of the HTTP API in one process.
 - **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine are the host's, in `crates/hosts/munus/tests/munus/a2a.rs` and `a2a/`, and A2A's official client reads, asks, answers and cancels through the built program in `sdk/python/tests/test_a2a.py`.
@@ -39,7 +40,7 @@ Never says: response, for an answer; skill, for what an address is let do.
 ## Commands
 
 ```sh
-cargo nextest run -p munus-api-a2a   # cards, callers, sends, cancels, tasks, bindings, what is hidden
+cargo nextest run -p munus-api-a2a   # cards, callers, sends, cancels, tasks, lists, bindings, what is hidden
 cargo nextest run -p munus a2a       # the edge over the real machine, in the program
 cargo test --doc -p munus-api-a2a    # every public item's example
 ```

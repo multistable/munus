@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, pending, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Failed, Heard, SentTask, Speak, TaskWithMessages, TasksSent};
+use machine::{Acted, Failed, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
 use wire::{MessageSeen, Natural, Open, Position, Until, Waited};
@@ -295,8 +295,13 @@ impl Speak for Scripted {
         &self,
         principal: &Text,
         read: &Read,
+        naming: Naming,
     ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
-        let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
+        let line = serde_json::to_string(read).unwrap();
+        let asked = self.ask(
+            principal.as_str(),
+            format!("{line} named {}", naming == Naming::Conversations),
+        );
         ready(asked.and_then(|()| {
             let (MadeAs::Seat(seat), Thing::Seat(to)) = (&read.made_as, &read.of) else {
                 return never();
@@ -324,8 +329,9 @@ impl Speak for Scripted {
                 })
                 .map(|(id, task)| {
                     let opening = task.message.as_ref().and_then(message);
-                    let context =
-                        opening.and_then(|said| said.context.clone().or(said.thread.clone()));
+                    let context = opening
+                        .filter(|_| naming == Naming::Conversations)
+                        .and_then(|said| said.context.clone().or(said.thread.clone()));
                     let asking = task.position == Open::Known(Position::InputRequired);
                     let asked_at = (task.joined_messages.iter().rev())
                         .filter(|_| asking)

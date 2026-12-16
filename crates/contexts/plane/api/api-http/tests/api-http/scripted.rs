@@ -261,6 +261,7 @@ impl Speak for Scripted {
         &self,
         principal: &Text,
         read: &Read,
+        _: machine::Naming,
     ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
         let value = serde_json::to_string(read).unwrap();
         self.ask("tasks_sent", principal, &BTreeMap::new(), value);

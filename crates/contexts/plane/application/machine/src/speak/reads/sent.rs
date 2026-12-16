@@ -6,13 +6,22 @@
 //! Of the facts that name the reading seat, it reads the tasks alone, by the start of their ids
 //! (`By::PartyBegins`), and none of its messages, holds or anything else a busy seat holds by the
 //! thousand; a task names its sender among its parties, so every task the seat sent is among them.
-//! It keeps those whose sender is the reading seat and whose receiver is the seat the read names,
-//! and passes each through the kernel's projection as a read of it by id would, from the bytes
-//! already read: a task its reader is not shown is left out, as a read of it answers none. Then
-//! the opening messages of all of them, and the newest messages of each that waits on a question,
-//! are read side by side through the projection, and the entries that made the openings in one more
-//! read, for the names of their conversations, which a reader is given only where it is shown the
-//! message at the grade of content. What any message says is not read.
+//! It keeps those whose sender is the reading seat and whose receiver is the seat the read names.
+//!
+//! None is passed through the kernel's projection one by one: the projection decides whether a
+//! reader reads as its seat once, for the reader (its principal, its chain to the seat, what it
+//! attends), and decides a task by whether its envelope names that seat among its parties, which a
+//! task always names its sender (`kernel::project`, `stakeholder`). So the reader's check is asked
+//! once, of the first task, and where it fails nothing is read as sent; the rest are kept by the
+//! check of their sender alone. A test holds the two to agree, task by task, so that a rule the
+//! kernel gains that hides a sender's own task fails it. The projection of each task asks too which
+//! turns fetched it, one read of the store each, which a list of ten thousand tasks cannot pay; a
+//! read of the page's tasks with their messages asks it of those alone.
+//!
+//! Where it is asked to, it reads the opening messages of all of them in one read of the store and
+//! the entries that made them in one more, for the names of their conversations; and the newest
+//! messages of each that waits on a question, one of each in a read, for when it was asked. What
+//! any message says is not read.
 //!
 //! So its cost grows with the tasks that name the reading seat, and never with the space; it is
 //! made as a seat, since the scope's owner is shown no message.
@@ -26,10 +35,12 @@ use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, By, Ledger};
-use wire::{Natural, Seen, TaskSeen, Text, Thing};
+use wire::{Natural, TaskSeen, Text, Thing};
 
-use super::{Reading, named, reading, seen};
-use crate::converse::{AGAIN, Asking, Ended, Halt, UNASSERTED, overtaken};
+use super::task::task_seen;
+use super::{Reading, named, reading};
+use crate::answer::as_message;
+use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::project::context;
 use crate::speak::message::text;
@@ -47,6 +58,16 @@ pub struct TasksSent {
     pub tasks: Vec<SentTask>,
 }
 
+/// Whether a read of the tasks sent names the conversation each is in, which costs a read of every
+/// task's opening message and of the entry that made it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Naming {
+    /// It names each task's conversation.
+    Conversations,
+    /// It names none.
+    Nothing,
+}
+
 /// One task a seat sent to another, with what its reader is given of its opening message and of
 /// the question it waits on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,9 +77,10 @@ pub struct SentTask {
     /// The task, as a read of it shows it; with no answer named, which a read of the task with its
     /// messages names.
     pub task: TaskSeen,
-    /// The name of the conversation its opening message is in: the one its sender gave, where its
-    /// reader is shown that message at the grade of content and it gave one, else the message's
-    /// thread; none where its reader is shown that message at the grade of existence alone.
+    /// The name of the conversation its opening message is in, where the read asked for it: the
+    /// one its sender gave, where its reader is shown that message at the grade of content and it
+    /// gave one, else the message's thread; none where it was not asked for, and where its reader
+    /// is shown that message at the grade of existence alone.
     pub context: Option<Text>,
     /// Where the task waits on a question, when the question was asked: the time of the last
     /// message that joined it that its sender did not say, as a read of it shows it; none for
@@ -70,8 +92,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Reads the tasks that the seat `read` is made as sent to the seat `read` names, made by the
     /// principal named `principal`, at the space's head when it is read: each as a read of it shows
     /// it, a task its reader is not shown left out, with the name of the conversation its opening
-    /// message is in and when the question it waits on was asked, as [`SentTask`] says. It writes
-    /// nothing, and reads nothing any message says.
+    /// message is in, where `naming` asks for it, and when the question it waits on was asked, as
+    /// [`SentTask`] says. It writes nothing, and reads nothing any message says.
     ///
     /// # Errors
     ///
@@ -83,6 +105,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         principal: &Text,
         read: &wire::Read,
+        naming: Naming,
     ) -> Result<TasksSent, Failed> {
         let Thing::Seat(_) = &read.of else {
             return Err(Failed::NotBuilt(
@@ -102,7 +125,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         };
         for _ in 0..AGAIN {
-            match self.sent_at_one_head(&acting, &read, &to).await {
+            match self.sent_at_one_head(&acting, &read, (&to, naming)).await {
                 Ok(sent) => return Ok(sent),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -116,42 +139,30 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         read: &Read,
-        to: &Seat,
+        (to, naming): (&Seat, Naming),
     ) -> Result<TasksSent, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
-        let reads = self.sent_by(&mut asking, read, to).await?;
-        let (found, _) = self.read_each(&reads, &mut asking).await?;
-        let mut views = Vec::with_capacity(found.len());
-        let mut shown = Vec::with_capacity(found.len());
-        for found in found {
-            match found {
-                Ok((view @ Shown::Task { .. }, _)) => {
-                    if let Shown::Task { task: found, .. } = &view {
-                        shown.push(found.clone());
-                    }
-                    views.push(view);
-                }
-                Ok(_) => {}
-                Err(stop) if project::unseen(&stop) => {}
-                Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
-            }
+        let mut sent = self.sent_by(&mut asking, read, to).await?;
+        if !self
+            .reads_as_its_seat(&mut asking, read, sent.first())
+            .await?
+        {
+            sent.clear();
         }
-        let openings: Vec<Id> = shown
-            .iter()
-            .map(|found| task::message(found).clone())
-            .collect();
-        let contexts = self.contexts(&mut asking, read, &openings).await?;
-        let asked = self.asked(&mut asking, read, &shown).await?;
-        let mut tasks = Vec::with_capacity(shown.len());
-        let each = views.iter().zip(&shown).zip(contexts).zip(asked);
-        for (((view, found), context), asked_at) in each {
-            let Some(Seen::Task(seen_task)) = seen(view, None)? else {
-                continue;
-            };
+        let contexts = if naming == Naming::Conversations {
+            self.contexts(&mut asking, &sent).await?
+        } else {
+            vec![None; sent.len()]
+        };
+        let asked = self.asked(&mut asking, &sent).await?;
+        let mut tasks = Vec::with_capacity(sent.len());
+        for ((found, context), asked_at) in sent.iter().zip(contexts).zip(asked) {
+            let mut seen = task_seen(found, task::position(found))?;
+            seen.unattended = task::unattended(found);
             tasks.push(SentTask {
                 id: text(&task::id(found).0)?,
-                task: seen_task,
+                task: seen,
                 context,
                 asked_at,
             });
@@ -165,22 +176,48 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         })
     }
 
-    /// The reads, as `read`'s reader, of each task its seat sent to `to`: of the facts that name the
-    /// seat, the tasks by the start of their ids, each whose sender is the seat and whose receiver
-    /// is `to`, kept in the conversation so that its projection reads it from what was read.
+    /// Returns whether `read`'s reader reads as its seat, as the kernel's projection decides it for
+    /// the reader once: its principal, its chain to the seat and what it attends. It asks it of the
+    /// first task the seat sent, of which the seat is a party, so that the kernel's check of the
+    /// task is passed and only the reader's is asked; none sent, nothing is asked.
+    async fn reads_as_its_seat(
+        &self,
+        asking: &mut Asking<'_>,
+        read: &Read,
+        first: Option<&Task>,
+    ) -> Result<bool, Halt> {
+        let Some(first) = first else {
+            return Ok(false);
+        };
+        let one = Read {
+            of: Named::Task(task::id(first).clone()),
+            ..read.clone()
+        };
+        let (found, _) = self.read_each(std::slice::from_ref(&one), asking).await?;
+        match found.into_iter().next() {
+            Some(Ok((Shown::Task { .. }, _))) => Ok(true),
+            Some(Ok(_)) | None => Ok(false),
+            Some(Err(stop)) if project::unseen(&stop) => Ok(false),
+            Some(Err(stop)) => Err(Halt::Failed(Failed::NotBuilt(stop))),
+        }
+    }
+
+    /// Each task the seat of `read` sent to `to`: of the facts that name the seat, the tasks by the
+    /// start of their ids, each whose sender is the seat and whose receiver is `to`, in the order of
+    /// their ids, kept in the conversation as read.
     async fn sent_by(
         &self,
         asking: &mut Asking<'_>,
         read: &Read,
         to: &Seat,
-    ) -> Result<Vec<Read>, Halt> {
+    ) -> Result<Vec<Task>, Halt> {
         let sender = Party::Seat(read.reader.seat.clone());
         let by = By::PartyBegins {
             party: sender.clone(),
             start: TASKS.to_owned(),
         };
         let rows = self.rows(asking, by).await?;
-        let mut reads = Vec::new();
+        let mut sent = Vec::new();
         for row in rows {
             let fact = match crate::spell::door::read_row(&row.written) {
                 Ok(crate::spell::door::Row::Fact(fact)) => *fact,
@@ -195,26 +232,31 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             if task::sender(task::envelope(found)) != Some(&sender) || task::to(found) != to {
                 continue;
             }
-            reads.push(Read {
-                of: Named::Task(task::id(found).clone()),
-                ..read.clone()
-            });
+            sent.push(found.clone());
             asking.rows.insert(row.id, Some(row.written));
         }
-        Ok(reads)
+        Ok(sent)
     }
 
-    /// The name of the conversation each message of `openings` is in, as `read`'s reader is given
-    /// it, in that order: as [`SentTask::context`] says.
+    /// The name of the conversation each of `sent`'s opening messages is in, as [`SentTask::context`]
+    /// says, in that order: the messages in one read of the store and the entries that made them in
+    /// one more, none projected, since a seat that sent a task is a party of its opening message,
+    /// which a send shows its parties at the grade of content.
     async fn contexts(
         &self,
         asking: &mut Asking<'_>,
-        read: &Read,
-        openings: &[Id],
+        sent: &[Task],
     ) -> Result<Vec<Option<Text>>, Halt> {
-        let messages = self.messages(asking, read, openings).await?;
+        let openings: Vec<Id> = sent
+            .iter()
+            .map(|found| task::message(found).clone())
+            .collect();
+        self.kept_rows(asking, &openings).await?;
+        let mut messages = Vec::with_capacity(openings.len());
+        for id in &openings {
+            messages.push(self.fact(asking, id).await?.and_then(as_message));
+        }
         let acts: Vec<Id> = (messages.iter().flatten())
-            .filter(|message| project::grade(message) == Grade::Content)
             .map(|message| message.envelope.source.act.clone())
             .collect();
         self.recorded_under(asking, &acts).await?;
@@ -224,48 +266,45 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 contexts.push(None);
                 continue;
             };
-            let named = if project::grade(&message) == Grade::Content {
-                (self.own_entry(asking, &message).await?).and_then(|entry| context(&entry))
-            } else {
-                None
-            };
-            let name = match named {
-                Some(name) => name.0,
-                None if project::grade(&message) == Grade::Existence => {
+            let named = match project::grade(&message) {
+                Grade::Content => {
+                    (self.own_entry(asking, &message).await?).and_then(|entry| context(&entry))
+                }
+                Grade::Envelope => None,
+                Grade::Existence => {
                     contexts.push(None);
                     continue;
                 }
-                None => message.thread.0.clone(),
             };
+            let name = named.map_or_else(|| message.thread.0.clone(), |name| name.0);
             contexts.push(Some(text(&name)?));
         }
         Ok(contexts)
     }
 
-    /// When the question each task of `shown` that waits on one was asked, as `read`'s reader is
-    /// shown it, in that order: as [`SentTask::asked_at`] says. Its messages are read from the
-    /// newest, one of each task in each read, until each is found.
+    /// When the question each task of `sent` that waits on one was asked, in that order: as
+    /// [`SentTask::asked_at`] says. Its messages are read from the newest, one of each task in each
+    /// read of the store, until each is found; a task that asks is a party of its question.
     async fn asked(
         &self,
         asking: &mut Asking<'_>,
-        read: &Read,
-        shown: &[Task],
+        sent: &[Task],
     ) -> Result<Vec<Option<Natural>>, Halt> {
-        let mut asked: Vec<Option<Natural>> = vec![None; shown.len()];
+        let mut asked: Vec<Option<Natural>> = vec![None; sent.len()];
         let mut walking: Vec<(&mut Option<Natural>, &Task, &[Id])> = (asked.iter_mut())
-            .zip(shown)
+            .zip(sent)
             .filter(|(_, found)| task::position(found) == Stands::InputRequired)
             .map(|(slot, found)| (slot, found, task::history(found).joined.as_slice()))
+            .filter(|(_, _, left)| !left.is_empty())
             .collect();
         while !walking.is_empty() {
             let ids: Vec<Id> = (walking.iter())
                 .filter_map(|(_, _, left)| left.last().cloned())
                 .collect();
-            let messages = self.messages(asking, read, &ids).await?;
+            self.kept_rows(asking, &ids).await?;
             let mut next = Vec::new();
-            let pending = walking.into_iter().filter(|(_, _, left)| !left.is_empty());
-            for ((slot, found, left), message) in pending.zip(messages) {
-                let Some(message) = message else {
+            for ((slot, found, left), id) in walking.into_iter().zip(ids) {
+                let Some(message) = self.fact(asking, &id).await?.and_then(as_message) else {
                     continue;
                 };
                 if said_by(&message, task::sender(task::envelope(found))) {
@@ -280,41 +319,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             walking = next;
         }
         Ok(asked)
-    }
-
-    /// The messages of `ids`, each as a read of it by `read`'s reader shows it, side by side, in
-    /// that order; none for one it is not shown, or shown only that it exists.
-    async fn messages(
-        &self,
-        asking: &mut Asking<'_>,
-        read: &Read,
-        ids: &[Id],
-    ) -> Result<Vec<Option<Message>>, Halt> {
-        let reads: Vec<Read> = (ids.iter())
-            .map(|id| Read {
-                of: Named::Message(id.clone()),
-                ..read.clone()
-            })
-            .collect();
-        let (ended, _) = self.rounds_each::<project::Project>(&reads, asking).await?;
-        let mut messages = Vec::with_capacity(ended.len());
-        for end in ended {
-            match end {
-                Ended::Gave(Shown::Message(message))
-                    if project::grade(&message) != Grade::Existence =>
-                {
-                    messages.push(Some(message));
-                }
-                Ended::Gave(_) => messages.push(None),
-                Ended::Stopped(stop, _) if project::unseen(&stop) => {
-                    messages.push(None);
-                }
-                Ended::Stopped(stop, _) => {
-                    return Err(Halt::Failed(Failed::NotBuilt(stop)));
-                }
-            }
-        }
-        Ok(messages)
     }
 }
 

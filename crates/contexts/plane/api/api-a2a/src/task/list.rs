@@ -17,7 +17,7 @@ use std::cmp::Reverse;
 
 use a2a::{ListTasksResponse, TaskState};
 use chrono::{DateTime, Utc};
-use machine::{SentTask, Speak};
+use machine::{Naming, SentTask, Speak};
 use serde_json::{Map, Value};
 use wire::{MadeAs, Natural, Read, Text, Thing};
 
@@ -166,7 +166,15 @@ impl<M: Speak> Serving<M> {
         let fault = || Refused::Munus(wire::Reason::InternalError, None);
         let to = Text::new(&agent.seat()).map_err(|_| fault())?;
         let read = Read::new(MadeAs::Seat(caller.seat.clone()), Thing::Seat(to));
-        let sent = (self.machine.tasks_sent(&caller.principal, &read).await)
+        let naming = if asked.context.is_some() {
+            Naming::Conversations
+        } else {
+            Naming::Nothing
+        };
+        let sent = (self
+            .machine
+            .tasks_sent(&caller.principal, &read, naming)
+            .await)
             .map_err(|failed| self.failed(&failed))?;
         let mut kept = kept(&asked, &sent.tasks);
         kept.sort_by_key(|(at, id)| Reverse((*at, id.as_str().as_bytes().to_vec())));

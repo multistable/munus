@@ -467,8 +467,8 @@ fn a_listed_task_is_written_as_get_task_writes_it() {
 ///
 /// Scenario: three tasks in `trip` and two in no conversation; the guest lists by `trip`.
 ///
-/// Expected behavior: the machine is asked twice: the tasks the guest sent to bo, then the page's
-/// three tasks with their messages.
+/// Expected behavior: the machine is asked twice: the tasks the guest sent to bo, with the names of
+/// their conversations, then the page's three tasks with their messages.
 #[test]
 fn a_context_filter_reads_the_candidates_openings_in_one_batch() {
     let tasks = [
@@ -490,7 +490,7 @@ fn a_context_filter_reads_the_candidates_openings_in_one_batch() {
     assert_eq!(
         asked,
         [
-            r#"{"as":{"seat":"a2a/guest"},"of":{"seat":"agent/bo"}}"#,
+            r#"{"as":{"seat":"a2a/guest"},"of":{"seat":"agent/bo"}} named true"#,
             r#"page ["task-3","task-2","task-1"]"#,
         ]
     );
