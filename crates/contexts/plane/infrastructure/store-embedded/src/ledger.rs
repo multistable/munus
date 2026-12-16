@@ -136,9 +136,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
     let head = head(&at, space)?.at;
     let kept = keys::space(space);
     let rows = match by {
-        By::Facts(ids) => {
-            each(&at, FACTS_BY_ID, kept, &ids)?
-        }
+        By::Facts(ids) => each(&at, FACTS_BY_ID, kept, &ids)?,
         By::Entries(ids) => {
             let mut found = placed(&at, ENTRIES_BY_ID, kept, &ids)?;
             found.sort_by_key(|(revision, _)| *revision);
@@ -146,18 +144,22 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
         }
         By::Party(party) => rows(
             &at,
+            // Ordered by the index's own column, so that the rows come in its order and are
+            // never sorted again.
             "SELECT fact.id, fact.written FROM fact_party JOIN fact
                  ON fact.space = fact_party.space AND fact.id = fact_party.fact
-             WHERE fact_party.space = ?1 AND fact_party.party = ?2 ORDER BY fact.id",
+             WHERE fact_party.space = ?1 AND fact_party.party = ?2 ORDER BY fact_party.fact",
             params![kept, keys::party(&party)],
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
         By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
         By::Begins(start) => rows(
             &at,
+            // A range of the key: every id that begins with the start sorts at or after it and
+            // before it followed by the byte 0xFF, which no text in UTF-8 holds.
             "SELECT id, written FROM fact
-             WHERE space = ?1 AND substr(CAST(id AS BLOB), 1, length(CAST(?2 AS BLOB))) = CAST(?2 AS BLOB)
-             ORDER BY CAST(id AS BLOB)",
+             WHERE space = ?1 AND id >= ?2 AND id < ?2 || CAST(x'FF' AS TEXT)
+             ORDER BY id",
             params![kept, start],
         )?,
     };
@@ -369,11 +371,10 @@ fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<
 const FACTS_BY_ID: &str = "SELECT id, written, 0 FROM fact WHERE space = ? AND id IN ({ids})";
 
 /// The entries under some ids, of whichever author, with their revisions, `{ids}` their places:
-/// by the index `entry_id`, named, since SQLite, with no statistics, chose the table's own key on
-/// `space` alone, and so read every entry of the space for each read by id: a read that slowed as
-/// the ledger grew, 7 ms for one id at 31,000 entries against 5 µs by the index.
-const ENTRIES_BY_ID: &str = "SELECT id, written, revision FROM entry INDEXED BY entry_id
-    WHERE space = ? AND id IN ({ids})";
+/// by the index `entry_id`, which the planner's statistics price below the table's key on the
+/// space alone (`priced`).
+const ENTRIES_BY_ID: &str =
+    "SELECT id, written, revision FROM entry WHERE space = ? AND id IN ({ids})";
 
 /// How many ids one statement of a read by ids names at most: far below the parameters SQLite
 /// lets a statement bind (32,766 since 3.32), so that a read of any number of ids is a few
@@ -393,7 +394,7 @@ fn each(at: &Transaction<'_>, query: &str, kept: &str, ids: &[Id]) -> Result<Vec
 
 /// Returns the rows that `query`, of the space `kept` and a list of ids written `{ids}`, finds for
 /// `ids`, each id once, each with the number its third column gives: one statement for each
-/// [`IDS_IN_ONE`] of them, where one prepared statement for each id read the store once for each.
+/// [`IDS_IN_ONE`] of them, prepared once for every whole chunk and once for the last.
 fn placed(
     at: &Transaction<'_>,
     query: &str,

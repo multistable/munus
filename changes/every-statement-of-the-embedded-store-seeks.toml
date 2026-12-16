@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-store-embedded", "munus-store-postgres"]
+text = "The embedded store writes fixed statistics for SQLite's planner when it makes a store and when it opens one made before, so every statement finds its rows by a key or an index rather than reading a whole space: deleting what a fact counts in, a group's sum and a read by party now seek. A read by the start of an id is a range of the key on both stores."
