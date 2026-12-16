@@ -22,6 +22,10 @@ use super::store::stored;
 use super::{Identity, PATH, Serve};
 use crate::Error;
 
+mod charter;
+
+pub use charter::{Applied, Change};
+
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
 const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
@@ -246,55 +250,6 @@ impl Ready {
         start.identity().written(value);
         if !start.charter().is_empty() {
             value.insert("charter".to_owned(), json!(start.charter().digest()));
-        }
-    }
-}
-
-/// A role of the start's charter that its `rule` made stand, as `charter.applied` says it: the
-/// role, whether it was declared or amended, and the id of its `rule`, which carries the charter's
-/// digest and the revision the start read.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::{Applied, Change, Event};
-///
-/// let id = format!("charter:{}:agent:4", "0".repeat(64));
-/// let applied = Applied { role: "agent".to_owned(), change: Change::Amended, id };
-/// assert_eq!(Event::CharterApplied(applied).value()["change"], "amended");
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Applied {
-    /// The role.
-    pub role: String,
-    /// Whether the store lacked it or held it otherwise.
-    pub change: Change,
-    /// The id of its `rule`.
-    pub id: String,
-}
-
-/// What a start's `rule` did to a role of its charter.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Change::Declared.name(), "declared");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// The store held no role of its name, and the `rule` declared it.
-    Declared,
-    /// The store held it otherwise than the charter says, and the `rule` amended it.
-    Amended,
-}
-
-impl Change {
-    /// Returns the change's name, as `charter.applied` says it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Declared => "declared",
-            Self::Amended => "amended",
         }
     }
 }
