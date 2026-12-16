@@ -137,18 +137,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         said: &[Said],
         rules: &[Act],
     ) -> Result<Charted, Failed> {
-        let digits = (digest.strip_prefix("sha256:"))
-            .filter(|digits| {
-                digits.len() == 64 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
-            })
-            .ok_or_else(|| Failed::Fault(format!("a charter's digest `{digest}`")))?;
-        if said.len() != rules.len() {
-            return Err(Failed::Fault(format!(
-                "a charter of {} roles and {} rules",
-                said.len(),
-                rules.len()
-            )));
-        }
+        let digits = digits(digest)?;
+        paired(said.len(), rules.len(), "roles")?;
         let Some(first) = said.first() else {
             return Ok(Charted::Stood {
                 changed: Vec::new(),
@@ -311,15 +301,34 @@ pub fn failure(failed: &Failed) -> String {
     }
 }
 
+/// Returns a fault where a charter of `said` roles or lines, as `what` names them, comes with
+/// another number of `rules`.
+pub(super) fn paired(said: usize, rules: usize, what: &str) -> Result<(), Failed> {
+    if said == rules {
+        Ok(())
+    } else {
+        Err(Failed::Fault(format!(
+            "a charter of {said} {what} and {rules} rules"
+        )))
+    }
+}
+
+/// Returns the 64 digits of `digest`, a charter's, `sha256:` and 64 hexadecimal digits.
+pub(super) fn digits(digest: &str) -> Result<&str, Failed> {
+    (digest.strip_prefix("sha256:"))
+        .filter(|digits| digits.len() == 64 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(|| Failed::Fault(format!("a charter's digest `{digest}`")))
+}
+
 /// Returns `words` as a text of the wire, which a role's name, a code and the module's words
 /// always are.
-fn text(words: &str) -> Result<Text, Failed> {
+pub(super) fn text(words: &str) -> Result<Text, Failed> {
     Text::new(words).map_err(|error| Failed::Fault(format!("`{words}`: {error}")))
 }
 
 /// Returns what a read of the roles that halted fails with: one whose head moved is overtaken,
 /// which its first read, which pins the head, never is.
-fn halted(halt: Halt) -> Failed {
+pub(super) fn halted(halt: Halt) -> Failed {
     match halt {
         Halt::Moved => overtaken(),
         Halt::Failed(failed) => failed,

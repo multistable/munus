@@ -7,6 +7,7 @@
 
 mod charter;
 mod chartered;
+mod limits;
 
 use std::collections::BTreeMap;
 
