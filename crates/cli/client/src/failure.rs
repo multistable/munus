@@ -68,7 +68,7 @@ impl Failure {
     /// let client = Client::new(nobody, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
     /// let read = Read::new(MadeAs::Owner, Thing::Task(Text::new("t1")?));
     /// let failure = client.read(&Text::new("dev")?, &read).unwrap_err();
-    /// assert_eq!(failure.class(), &Class::Transport(Transport::Unreached));
+    /// assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]

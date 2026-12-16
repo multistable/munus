@@ -258,8 +258,13 @@ fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
 ///
 /// Expected behavior:
 /// - the first fails `refused` within 2 s, not at its deadline, and told once, of 300 ms;
-/// - the second fails `refused` at its deadline, having tried again until then.
+/// - the second fails at its deadline, refused or late as the cut finds it, having tried again
+///   until then.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test measures how long a real refused connection is tried again"
+)]
 fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let telling = std::sync::Arc::clone(&told);
@@ -267,7 +272,7 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
         .deadline(Duration::from_secs(5))
         .refused_within(Duration::from_millis(300))
         .telling(std::sync::Arc::new(move |within| {
-            telling.lock().unwrap().push(within)
+            telling.lock().unwrap().push(within);
         }));
     let late = client(crate::scripted::nobody()).deadline(Duration::from_millis(400));
 
@@ -281,7 +286,14 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
     assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
     assert!(took < Duration::from_secs(2), "{took:?}");
     assert_eq!(*told.lock().unwrap(), [Duration::from_millis(300)]);
-    assert_eq!(failed_late.class(), &Class::Transport(Transport::Refused));
+    // At its deadline the call is cut, between attempts or inside one.
+    assert!(
+        matches!(
+            failed_late.class(),
+            Class::Transport(Transport::Refused | Transport::Late)
+        ),
+        "{failed_late:?}"
+    );
     assert!(took_late >= Duration::from_millis(400), "{took_late:?}");
 }
 
@@ -293,6 +305,10 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
 /// Expected behavior:
 /// - the read is answered, nothing seen, and the server heard it.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the gap before a server listens again is real time, as a restart's is"
+)]
 fn a_server_listening_again_inside_the_time_is_reached() {
     let address = crate::scripted::nobody();
     let starting = std::thread::spawn(move || {

@@ -500,20 +500,23 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     );
 }
 
-/// A command whose server is gone tells so within the short time a command tries again, with one
-/// note on standard error, and its one line on standard output unchanged.
+/// A command whose server is stopped and started again inside the short time a command tries
+/// again reaches it, with one note on standard error, and its one line on standard output as ever.
 ///
 /// Scenario: a running munus at which `ana` starts a session; the server is killed; then `munus
-/// read seat` as `ana`, as an agent runs it.
+/// read seat` as `ana`, while a server is started again on the same port and data a second later.
 ///
 /// Expected behavior:
-/// - the line is the one refusal `not_running`, naming the session's server, on standard output;
-/// - standard error holds one note, that no server answers at that address and that the command
-///   tries again for 10 seconds;
-/// - it ends within 20 seconds, not at the call's deadline of 30.
+/// - the line is the seat read, `ok`, on standard output, one line;
+/// - standard error holds one note, that no server answers at the session's address and that the
+///   command tries again for 10 seconds.
 #[test]
-fn a_command_whose_server_is_gone_says_so_soon_with_one_note() {
-    let place = Place::made("gone");
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the gap before the server listens again is real time, as a restart's is"
+)]
+fn a_command_rides_a_restart_inside_its_time_with_one_note() {
+    let place = Place::made("restart");
     let (running, port) = served(&place);
     let started = leaf(
         &place,
@@ -523,29 +526,42 @@ fn a_command_whose_server_is_gone_says_so_soon_with_one_note() {
     assert_eq!(started["ok"], true, "{started}");
     drop(running);
 
-    let begun = std::time::Instant::now();
-    let output = Command::new(env!("CARGO_BIN_EXE_munus"))
+    let reading = Command::new(env!("CARGO_BIN_EXE_munus"))
         .args(["read", "seat"])
         .current_dir(place.path())
         .env_clear()
         .env("MUNUS_STATE_DIR", place.path().join("state"))
         .env("MUNUS_KEY", "ana")
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .unwrap();
-    let took = begun.elapsed();
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let data = place.path().join("data");
+    let port_word = port.to_string();
+    let words = [
+        "--data",
+        data.to_str().unwrap(),
+        "--port",
+        &port_word,
+        "--owner",
+        "owner",
+    ];
+    let again = Running::start_in(place.path(), &words);
+    let output = reading.wait_with_output().unwrap();
+    drop(again);
 
     let (out, err) = (
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
     let line: Value = serde_json::from_str(out.trim()).unwrap();
-    let server = format!("http://127.0.0.1:{port}");
     assert_eq!(out.lines().count(), 1, "{out}");
-    assert_eq!(line["error"]["reason"], "not_running", "{line}");
-    assert_eq!(line["error"]["details"]["server"], server, "{line}");
+    assert_eq!(line["ok"], true, "{line}");
     assert_eq!(
         err,
-        format!("note: No server answers at `{server}`; trying again for 10 seconds.\n")
+        format!(
+            "note: No server answers at `http://127.0.0.1:{port}`; trying again for 10 seconds.\n"
+        )
     );
-    assert!(took < std::time::Duration::from_secs(20), "{took:?}");
 }

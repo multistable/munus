@@ -85,9 +85,12 @@ pub(crate) async fn exchange(
     let dropped = |_| Class::Transport(Transport::Dropped);
     let stream = TcpStream::connect(server.authority())
         .await
-        .map_err(|error| match error.kind() {
-            ErrorKind::ConnectionRefused => Class::Transport(Transport::Refused),
-            _ => Class::Transport(Transport::Unreached),
+        .map_err(|error| {
+            if error.kind() == ErrorKind::ConnectionRefused {
+                Class::Transport(Transport::Refused)
+            } else {
+                Class::Transport(Transport::Unreached)
+            }
         })?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
         .await
