@@ -9,8 +9,10 @@
 //! the others. The tests of this module hold that the list is whole, that no two members share
 //! a name, that each member's description in the schema is its message, and that each
 //! constructor gives the details its reason declares.
+//! Its reference pages, `docs/reasons/`, are written from it ([`Reason::page`]).
 
 mod details;
+mod page;
 mod texts;
 
 use schemars::JsonSchema;

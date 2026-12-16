@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["docs/reasons.md", "docs/reasons/", "munus-wire", "problem.v1"]
+text = "Each reason a refusal names has its page, `docs/reasons/<reason>.md`, which a problem's `type` links to: what happened, its causes, what to do, the keys of its details, its code and the exit class a command ends with, written from the registry that `munus describe <reason>` reads, with their index at `docs/reasons.md`."

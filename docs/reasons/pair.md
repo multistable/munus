@@ -1,0 +1,22 @@
+# pair
+
+A message would pass the limit on exchanges between two parties.
+
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+
+## Causes
+
+The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.
+
+## What to do
+
+Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe pair` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

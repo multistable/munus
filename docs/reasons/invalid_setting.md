@@ -1,0 +1,28 @@
+# invalid_setting
+
+A setting's value is not one that the setting takes.
+
+Its code is `usage`: the command was called in a form it does not take. A command that gives it ends with exit class 2, usage.
+
+## Causes
+
+The variable or the settings file gives a value that is misspelt, or that belongs to another version of `munus`.
+
+## What to do
+
+Set the setting to one of the values that `expected` gives, or unset it.
+
+## Details
+
+A refusal for this reason carries these keys in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `setting` | The setting, as it is named, such as `MUNUS_OUTPUT`. |
+| `value` | The value, as it was set. |
+| `expected` | The values that the setting takes. |
+
+## See also
+
+- `munus describe invalid_setting` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.
