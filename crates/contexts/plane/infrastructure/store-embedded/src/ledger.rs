@@ -352,19 +352,10 @@ fn counted(
 /// Returns each fact of the space one of whose regions overlaps `region`, once, in the order of
 /// the ids.
 fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<Vec<Row>, Error> {
-    let ids = cover::overlapping(connection, space, region)?;
-    let mut fact = connection.prepare(cover::FACT).map_err(fault)?;
-    ids.iter()
-        .map(|id| {
-            fact.query_row(params![space, id], |row| {
-                Ok(Row {
-                    id: Id(row.get(0)?),
-                    written: row.get(1)?,
-                })
-            })
-            .map_err(fault)
-        })
-        .collect()
+    let ids: Vec<Id> = (cover::overlapping(connection, space, region)?.into_iter())
+        .map(Id)
+        .collect();
+    each(connection, FACTS_BY_ID, space, &ids)
 }
 
 /// The facts under some ids, `{ids}` their places: by the table's key.
@@ -383,7 +374,7 @@ const IDS_IN_ONE: usize = 500;
 
 /// Returns the rows that `query`, of the space `kept` and a list of ids, finds for `ids`, each id
 /// once, in the order of the ids' bytes.
-fn each(at: &Transaction<'_>, query: &str, kept: &str, ids: &[Id]) -> Result<Vec<Row>, Error> {
+fn each(at: &Connection, query: &str, kept: &str, ids: &[Id]) -> Result<Vec<Row>, Error> {
     let mut found: Vec<Row> = placed(at, query, kept, ids)?
         .into_iter()
         .map(|(_, row)| row)
@@ -395,12 +386,7 @@ fn each(at: &Transaction<'_>, query: &str, kept: &str, ids: &[Id]) -> Result<Vec
 /// Returns the rows that `query`, of the space `kept` and a list of ids written `{ids}`, finds for
 /// `ids`, each id once, each with the number its third column gives: one statement for each
 /// [`IDS_IN_ONE`] of them, prepared once for every whole chunk and once for the last.
-fn placed(
-    at: &Transaction<'_>,
-    query: &str,
-    kept: &str,
-    ids: &[Id],
-) -> Result<Vec<(i64, Row)>, Error> {
+fn placed(at: &Connection, query: &str, kept: &str, ids: &[Id]) -> Result<Vec<(i64, Row)>, Error> {
     let ids: Vec<&str> = (ids.iter().map(|id| id.0.as_str()))
         .collect::<BTreeSet<_>>()
         .into_iter()

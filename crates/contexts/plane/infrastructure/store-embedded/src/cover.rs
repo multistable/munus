@@ -28,8 +28,6 @@ use crate::fault::fault;
 
 pub(crate) use store::kept::cover::{Cover, fork, number_of};
 
-/// A fact found, by its id.
-pub(crate) const FACT: &str = "SELECT id, written FROM fact WHERE space = ?1 AND id = ?2";
 /// The facts that cover every seat of a role.
 pub(crate) const EVERY: &str = "SELECT fact FROM cover_every WHERE space = ?1 AND role = ?2";
 /// The facts that cover a seat at a point.
