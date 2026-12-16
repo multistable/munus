@@ -19,14 +19,17 @@
 //! it (`reads/task.rs`). A message its reader is shown nothing of, or only that it exists, is left
 //! out, as a read of it answers none.
 
+use std::collections::BTreeMap;
+
 use kernel::project::{self, Read, Seen as Shown, Thing as Named};
 use kernel::saying::{ending, task};
 use kernel::shape::ledger::Id;
 use kernel::shape::parties::Principal;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
-use wire::{MessageSeen, Natural, Seen, TaskSeen, Text};
+use wire::{MessageSeen, Natural, Position, Seen, TaskSeen, Text};
 
+use super::task::position_seen;
 use super::{Reading, named, reading, seen};
 use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
@@ -46,6 +49,22 @@ pub struct TaskWithMessages {
     /// The revision of the space's head the task was read at, so that what is read of it after
     /// starts from there: what changed it later is in the entries past this revision.
     pub at: Natural,
+    /// What the task read as after each step that changed that, oldest first: the revision of the
+    /// step and its position then, the last its position now (§4.5). A task kept before tasks
+    /// noted them has none until its next step.
+    pub positions: Vec<(Natural, Position)>,
+    /// The revision each of `messages` was said at, by its id: that of the entry that made it.
+    pub said_at: BTreeMap<Text, Natural>,
+}
+
+/// Which of the messages that joined a task a read with its messages reads, beside the one that
+/// opened it and its answer.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Pick {
+    /// The newest so many.
+    Newest(usize),
+    /// Each after the first so many.
+    After(usize),
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -68,6 +87,25 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &wire::Read,
         newest: usize,
     ) -> Result<Option<TaskWithMessages>, Failed> {
+        Ok(self
+            .task_with(principal, read, Pick::Newest(newest))
+            .await?
+            .map(|(found, _)| found))
+    }
+
+    /// Reads the task that `read` names as [`Machine::task_with_messages`] does, with the messages
+    /// `pick` says, and the facts an entry names where it changes the task: the task, and the hold
+    /// it is taken under, whose end gives it back (§3.3, rule 5).
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::task_with_messages`].
+    pub(crate) async fn task_with(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+        pick: Pick,
+    ) -> Result<Option<(TaskWithMessages, Vec<Id>)>, Failed> {
         let of = named(&self.setting.space, &read.of)?;
         if !matches!(of, Named::Task(_)) {
             return Err(Failed::NotBuilt(
@@ -82,18 +120,24 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         };
         for _ in 0..AGAIN {
-            let Some(found) = self
-                .task_in_one_conversation(&acting, &read, newest)
-                .await?
-            else {
+            let Some(found) = self.task_in_one_conversation(&acting, &read, pick).await? else {
                 return Ok(None);
             };
-            if let Some(messages) = self.messages_in_pieces(&acting, &found).await? {
-                return Ok(Some(TaskWithMessages {
+            if let Some(said) = self.messages_in_pieces(&acting, &found).await? {
+                let mut said_at = BTreeMap::new();
+                let mut messages = Vec::with_capacity(said.len());
+                for (message, at) in said {
+                    said_at.extend(message.id.clone().map(|id| (id, at)));
+                    messages.push(message);
+                }
+                let with = TaskWithMessages {
                     task: found.task,
                     messages,
                     at: found.at,
-                }));
+                    positions: found.positions,
+                    said_at,
+                };
+                return Ok(Some((with, found.listen)));
             }
         }
         Err(overtaken())
@@ -105,10 +149,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         read: &Read,
-        newest: usize,
+        pick: Pick,
     ) -> Result<Option<Found>, Failed> {
         for _ in 0..AGAIN {
-            match self.task_at_one_head(acting, read, newest).await {
+            match self.task_at_one_head(acting, read, pick).await {
                 Ok(found) => return Ok(found),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -123,7 +167,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         read: &Read,
-        newest: usize,
+        pick: Pick,
     ) -> Result<Option<Found>, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
@@ -148,7 +192,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Some(self.answer_in(&mut asking, found, among).await?)
         };
         seen.answer = answer.as_ref().map(|id| text(&id.0)).transpose()?;
-        let reads = (picked(found, answer.as_ref(), newest).into_iter())
+        let reads = (picked(found, answer.as_ref(), pick).into_iter())
             .map(|id| Read {
                 of: Named::Message(id),
                 ..read.clone()
@@ -157,9 +201,17 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let (_, head) = asking
             .pinned
             .ok_or_else(|| Halt::fault("a read of a task pinned no head".to_owned()))?;
+        let positions = (task::history(found).positions.iter())
+            .map(|noted| (Natural::from(noted.at.0), position_seen(noted.position)))
+            .collect();
+        let listen = std::iter::once(task::id(found).clone())
+            .chain(task::custody(found).map(|custody| custody.source.clone()))
+            .collect();
         Ok(Some(Found {
             task: seen,
             at: Natural::from(head.revision.0),
+            positions,
+            listen,
             reads,
             readers,
         }))
@@ -173,7 +225,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         found: &Found,
-    ) -> Result<Option<Vec<MessageSeen>>, Failed> {
+    ) -> Result<Option<Vec<(MessageSeen, Natural)>>, Failed> {
         let mut messages = Vec::with_capacity(found.reads.len());
         for piece in found.reads.chunks(PIECE) {
             let mut read = None;
@@ -202,23 +254,39 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         piece: &[Read],
         readers: &Readers,
-    ) -> Result<Option<Vec<MessageSeen>>, Halt> {
+    ) -> Result<Option<Vec<(MessageSeen, Natural)>>, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
         let (said, found) = self.read_each(piece, &mut asking).await?;
         if !found.as_before(readers) {
             return Ok(None);
         }
-        let mut messages = Vec::with_capacity(piece.len());
+        let mut shown = Vec::with_capacity(piece.len());
         for said in said {
             match said {
                 Ok((Shown::Message(message), told)) => {
-                    messages.extend(message_seen(&message, told.as_ref())?);
+                    if let Some(seen) = message_seen(&message, told.as_ref())? {
+                        shown.push((message, seen));
+                    }
                 }
                 Ok(_) => {}
                 Err(stop) if project::unseen(&stop) => {}
                 Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
             }
+        }
+        let acts: Vec<Id> = (shown.iter())
+            .map(|(message, _)| message.envelope.source.act.clone())
+            .collect();
+        self.recorded_under(&mut asking, &acts).await?;
+        let mut messages = Vec::with_capacity(shown.len());
+        for (message, seen) in shown {
+            let Some(entry) = self.own_entry(&mut asking, &message).await? else {
+                return Err(Halt::fault(format!(
+                    "the message `{}` names no entry of an act under its source",
+                    message.id.0
+                )));
+            };
+            messages.push((seen, Natural::from(entry.revision.0)));
         }
         Ok(Some(messages))
     }
@@ -230,6 +298,10 @@ struct Found {
     task: TaskSeen,
     /// The revision of the head it was read at.
     at: Natural,
+    /// What it read as after each step that changed that.
+    positions: Vec<(Natural, Position)>,
+    /// The facts an entry names where it changes the task: the task, and its custody's hold.
+    listen: Vec<Id>,
     /// The reads of the messages to read of it, in their order.
     reads: Vec<Read>,
     /// Who its reader was found to be.
@@ -237,11 +309,14 @@ struct Found {
 }
 
 /// Returns the ids of the messages of `found` a read with its messages reads, in the order they
-/// came: the one that opened it, then each of the newest `newest` that joined it, and `answer`,
-/// where it ended it, wherever it joined.
-fn picked(found: &Task, answer: Option<&Id>, newest: usize) -> Vec<Id> {
+/// came: the one that opened it, then each that joined it that `pick` says, and `answer`, where it
+/// ended it, wherever it joined.
+fn picked(found: &Task, answer: Option<&Id>, pick: Pick) -> Vec<Id> {
     let joined = &task::history(found).joined;
-    let from = joined.len().saturating_sub(newest);
+    let from = match pick {
+        Pick::Newest(newest) => joined.len().saturating_sub(newest),
+        Pick::After(placed) => placed,
+    };
     std::iter::once(task::message(found).clone())
         .chain(
             (joined.iter().enumerate())

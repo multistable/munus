@@ -83,10 +83,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// Returns what is seen of `task` at `position`, with how it ended where it has, not unattended,
-/// and with no answer: the messages that joined it say which is, and are read apart.
-pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Failed> {
-    let mut seen = TaskSeen::new(match position {
+/// Returns a task's position as the wire names it.
+pub(super) const fn position_seen(position: Stands) -> Position {
+    match position {
         Stands::Gated => Position::Gated,
         Stands::Waiting => Position::Waiting,
         Stands::Taken => Position::Taken,
@@ -94,7 +93,13 @@ pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Faile
         Stands::InputRequired => Position::InputRequired,
         Stands::SetAside => Position::SetAside,
         Stands::Closed => Position::Closed,
-    });
+    }
+}
+
+/// Returns what is seen of `task` at `position`, with how it ended where it has, not unattended,
+/// and with no answer: the messages that joined it say which is, and are read apart.
+pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Failed> {
+    let mut seen = TaskSeen::new(position_seen(position));
     let envelope = task::envelope(task);
     seen.message = Some(text(&task::message(task).0)?);
     seen.joined_messages = (task::history(task).joined.iter())
