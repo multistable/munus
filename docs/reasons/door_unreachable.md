@@ -1,0 +1,27 @@
+# door_unreachable
+
+The door names a URL at which the plane never rings a bell.
+
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+
+## Causes
+
+The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.
+
+## What to do
+
+Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.
+
+## Details
+
+A refusal for this reason carries these keys in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `url` | The URL the door names, as it came. |
+| `why` | Why no bell is ever rung there, in the server's words. |
+
+## See also
+
+- `munus describe door_unreachable` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

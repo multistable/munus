@@ -143,7 +143,7 @@ The server makes each line stand as the space's owner at every start, before it 
 
 ## Ask the program
 
-`munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Every command answers in JSON on standard output, and in prose with `--human`.
+`munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Each reason a refusal names also has [its page](reasons.md). Every command answers in JSON on standard output, and in prose with `--human`.
 
 ## Not in this release
 
