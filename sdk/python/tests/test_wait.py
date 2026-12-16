@@ -2,7 +2,8 @@
 """The sender's wait, against a server on the system's clock: held until the task ends, past the
 client's own timeout, and answered `ended`, with what the answer says; answered at once,
 `not_ended`, for no seconds; `asked` once its task asks, where it waits for that too; and `nothing`
-for what its waiter cannot see."""
+for what its waiter cannot see. A runtime's wait on its own seat, answered `waiting` once a task
+waits there, and refused `not_holder` to another."""
 
 from __future__ import annotations
 
@@ -232,3 +233,35 @@ def test_a_wait_until_asked_answers_asked_once_its_task_asks_and_ended_once_it_e
     assert 1.0 <= took < 10
     assert at_the_end["waited"] == "not_ended"
     assert (ended["waited"], ended["answer"]["text"]) == ("ended", "done")
+
+
+
+def test_a_wait_on_a_seat_answers_waiting_once_a_task_waits_there(server, seats):
+    """A runtime's wait on its own seat is held until a task waits there for a holder.
+
+    Scenario: bo waits on his own seat for up to ten seconds; a second after, ana sends him a task.
+    Then ana waits on bo's seat as bo's.
+
+    Expected behavior:
+    - bo's wait answers `waiting` after ana's send and well before its ten seconds, seeing his seat
+      with that task waiting;
+    - ana's wait is refused `not_holder`.
+    """
+    ana, from_, to = seats
+    bo = server.client(to.removeprefix("agent/"))
+    opened: list[str] = []
+    sending = threading.Timer(1.0, lambda: opened.append(server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]))
+
+    started = time.monotonic()
+    sending.start()
+    try:
+        waited = bo.wait_seat(to, seconds=10)
+    finally:
+        sending.join()
+    took = time.monotonic() - started
+
+    assert (waited["waited"], waited["seen"][0]["seat"]["waiting"]) == ("waiting", opened)
+    assert 1.0 <= took < 10
+    with pytest.raises(Refused) as refused:
+        server.client(ana).wait_seat(to, seconds=0)
+    assert refused.value.reason == "not_holder"

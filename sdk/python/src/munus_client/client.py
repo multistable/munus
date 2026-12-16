@@ -477,7 +477,8 @@ class Client:
     ) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
-        `not_ended` or `nothing`, with what the waiter sees. Where `until` is `asked`, it waits
+        `not_ended` or `nothing`, with what the waiter sees. Where `of` is the waiter's own seat,
+        it waits until a task waits there for a holder, and answers that `waiting` (`wait_seat`). Where `until` is `asked`, it waits
         until `of` has ended or asks the waiter a question, a task `input_required`, or for a
         message each task it opened ended or asking and one asking, and answers that `asked`. And,
         where it sees one task and an
@@ -511,6 +512,14 @@ class Client:
         `asked`, or `seconds` have passed; where an answer ended it, `answer` is that message, its
         `text` what it says (`wait`)."""
         return self.wait(as_, {"task": task}, seconds=seconds, until=until)
+
+    def wait_seat(self, seat: str, *, seconds: int | None = None) -> WaitedWithAnswer:
+        """Waits, made as `seat`, on that seat until a task waits there for a holder, or `seconds`
+        have passed, the server's 60 where none are given: answers `waiting`, or `not_ended`, with
+        the seat as it then stands, its `waiting` the tasks a runtime takes before it pulls new
+        work. A waiter that does not attend the seat is refused `not_holder`, as an act made as it
+        is (`wait`)."""
+        return self.wait(seat, {"seat": seat}, seconds=seconds)
 
     # Turns.
 

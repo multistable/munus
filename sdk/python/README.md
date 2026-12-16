@@ -13,4 +13,6 @@ waited = client.wait_task("agent/alice", "task-1")
 waited["answer"]["text"]
 ```
 
+A runtime that opens no door waits on its own seat until a task waits there for a holder, `client.wait_seat("agent/bob", seconds=300)`, answered `waiting` with the seat and its `waiting` tasks, or `not_ended` where none came, and waits again.
+
 Its version is the program's, as PyPI spells it: the client of munus 1.2.0-beta.1 is `munus-client` 1.2.0b1.
