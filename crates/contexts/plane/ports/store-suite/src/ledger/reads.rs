@@ -199,7 +199,9 @@ where
 /// Three facts name two parties, one of them both; a read by each party finds its facts once,
 /// and a third party finds none. A second step moves the fact that named both to name one, and
 /// moves a fact onto a party it did not name: the first no longer finds what left it, and finds
-/// what came to it.
+/// what came to it. A read by a party and the start of an id finds, of what the party's read
+/// finds, those whose ids begin with it, in the order of their ids: `f` finds all of one's, `f3`
+/// the one, `f2x` and `g` none, and the empty start all; and none of another party's.
 ///
 /// # Errors
 ///
@@ -240,6 +242,17 @@ where
             )
             .await?;
             found(&store, &s, by(&three), &[]).await?;
+            let starting = |party: &Party, start: &str| By::PartyBegins {
+                party: party.clone(),
+                start: start.to_owned(),
+            };
+            let ones = [("f1", b"f1".as_slice()), ("f3", b"f3 moved")];
+            found(&store, &s, starting(&one, "f"), &ones).await?;
+            found(&store, &s, starting(&one, ""), &ones).await?;
+            found(&store, &s, starting(&one, "f3"), &[("f3", b"f3 moved")]).await?;
+            found(&store, &s, starting(&one, "f2x"), &[]).await?;
+            found(&store, &s, starting(&one, "g"), &[]).await?;
+            found(&store, &s, starting(&three, "f"), &[]).await?;
             Ok(Ran::Held)
         }
         .await,

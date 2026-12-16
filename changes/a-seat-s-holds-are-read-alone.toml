@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-store", "munus-store-embedded", "munus-store-postgres", "munus-machine"]
+text = "The store's port reads by a party and the start of an id (`By::PartyBegins`), in both stores, held by the store suite; an act reads its seat's holds through it, and no longer every fact that names the seat, so a seat's tasks and messages cost its acts nothing."
