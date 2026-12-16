@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
 use tokio::sync::Notify;
-use wire::{Act, CardSeen, Read, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, Read, Seen, Signal, Text, Until, Waited};
 
 use crate::served::SPACE;
 
@@ -236,6 +236,23 @@ impl Speak for Scripted {
         self.ask("task_with_messages", principal, &BTreeMap::new(), value);
         ready(Err(Failed::NotBuilt(
             "the API reads no task with its messages".to_owned(),
+        )))
+    }
+
+    fn task_changes(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (placed, after, seconds): (usize, Natural, u64),
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        let value = format!(
+            "{} after {placed} and {} for {seconds}",
+            serde_json::to_string(read).unwrap(),
+            after.get()
+        );
+        self.ask("task_changes", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the API reads no task as it changes".to_owned(),
         )))
     }
 

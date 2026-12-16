@@ -6,8 +6,9 @@
 mod asked;
 
 use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter, Time};
-use munus_kernel::shape::task::{Ending, Task};
+use munus_kernel::shape::task::{Ending, Position, Task};
 use munus_kernel::shape::turn::Item;
 
 use super::{end, ends, leased, registration};
@@ -199,7 +200,9 @@ fn a_pass_names_every_read_it_can_at_once() {
 /// 13; in another, at 11 and then at 13 (§8.2, steps 1 and 4).
 ///
 /// Expected behavior:
-/// - `task-1` is closed `expired` in both, and the same in both.
+/// - `task-1` is closed `expired` in both, and the same in both but for what it read as after each
+///   step: waiting, then taken in both; then closed, in the one pass; and waiting again, then
+///   closed, in the two.
 #[test]
 fn a_task_a_hold_s_end_returns_expires_from_where_the_end_left_it() {
     let mut once = leased(10, None, &["ana", "bo"]);
@@ -218,10 +221,22 @@ fn a_task_a_hold_s_end_returns_expires_from_where_the_end_left_it() {
     twice.now = Time(13);
     twice.react().expect("a pass built");
 
-    assert!(
-        matches!(once.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Expired)
-    );
-    assert_eq!(once.task(&one()), twice.task(&one()));
+    let mut once = once.task(&one()).cloned().expect("the task");
+    let mut twice = twice.task(&one()).cloned().expect("the task");
+    let noted = |found: &mut Task| {
+        let notes = core::mem::take(&mut task::parts_mut(found).1.positions);
+        notes
+            .into_iter()
+            .map(|noted| noted.position)
+            .collect::<Vec<_>>()
+    };
+    let (noted_once, noted_twice) = (noted(&mut once), noted(&mut twice));
+
+    assert!(matches!(&once, Task::Closed(closed) if closed.ending == Ending::Expired));
+    assert_eq!(once, twice);
+    let (waiting, taken, closed) = (Position::Waiting, Position::Taken, Position::Closed);
+    assert_eq!(noted_once, [waiting, taken, closed]);
+    assert_eq!(noted_twice, [waiting, taken, waiting, closed]);
 }
 
 /// Copies one send opened end in the order its entry names them, whatever the order of their

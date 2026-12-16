@@ -63,6 +63,17 @@ fields!(task::History {
     hands,
     said,
     wakes,
+    positions,
+});
+fields!(task::Noted { at, position });
+cases!(task::Position {
+    Gated,
+    Waiting,
+    Taken,
+    Working,
+    InputRequired,
+    SetAside,
+    Closed
 });
 fields!(task::Arrival { of, wake });
 cases!(task::Wake { Granted(first), Ended, Folded, Deferred(first) });

@@ -19,6 +19,7 @@
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does.
 
+mod changes;
 mod task;
 mod with_messages;
 

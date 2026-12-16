@@ -162,6 +162,44 @@ pub struct History {
     /// send's, and each joined message's, where it owed one (§6.7; §8.4, rule 7): what a receipt
     /// on each says again.
     pub wakes: Vec<Arrival>,
+    /// What it read as after each step that changed that, in order (§4.5): so the last is what it
+    /// reads as. None for a task kept before it kept them, until a step names it. No rule reads
+    /// them.
+    pub positions: Vec<Noted>,
+}
+
+/// A task's position, a view (§4.5): its own position, or one of the two that are read off
+/// other facts in place of `waiting`, `taken` or `working`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Position {
+    /// It waits at a cap of its address.
+    Gated,
+    /// The plane has it.
+    Waiting,
+    /// A holder has it in hand, and nothing is owed yet.
+    Taken,
+    /// A holder has it, and the seat has taken it on.
+    Working,
+    /// A question on it is open.
+    InputRequired,
+    /// The plane took it back at one of its two lines.
+    SetAside,
+    /// It has ended.
+    Closed,
+}
+
+/// What a task read as after a step that changed that (§4.5): its position, at the revision of the
+/// step's act, or of its last entry where the step is the plane's alone. A read sees a step whole,
+/// so any revision of it tells a read alike; the act's is the one a message the act makes is said
+/// at. So a message and the change its step made share one revision: an answer's step ends with the
+/// plane's `end`, and noted there the answer and the close would stand apart, as a state between
+/// them that no read ever saw, still open with the answer as its last word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Noted {
+    /// The revision of the step's act, or of its last entry.
+    pub at: Revision,
+    /// What the task read as after the step.
+    pub position: Position,
 }
 
 /// What arrived on a task and owed its address a wake, and what the plane decided of the wake

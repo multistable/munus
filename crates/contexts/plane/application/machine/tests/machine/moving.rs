@@ -3,7 +3,8 @@
 //! sum, before the next keep over what was read (a pull's turn, a cursor's position or a
 //! heartbeat's time), before the next read of a signal's last value, or before a read after some
 //! reads (a read by an index, of a seat's head, of the holds begun, of a hold's work, of a count,
-//! of the turns or of an entry's content), it runs what is armed (another machine's act on the same store), and
+//! of the turns or of an entry's content), or before a read of its time after some reads of it, it
+//! runs what is armed (another machine's act on the same store), and
 //! then passes the call through; or a writer that comes in again before a read each time the reads
 //! since it last came in have given so many rows, as a space written to at a steady rate is
 //! written to more often during a read the more it reads. Every other call passes through as it is; and an anchor two
@@ -51,10 +52,13 @@ pub enum Point {
     Keep,
     /// Before the next read of a signal's last value.
     Signal,
+    /// Before the read of its time that follows this many reads of it.
+    Time(usize),
 }
 
-/// A call the wrapper is reached by: a read, a sum or a commit.
-#[derive(Clone, Copy, Debug)]
+/// A call the wrapper is reached by: a read, a sum, a commit, a keep, or a read of a signal's last
+/// value or of its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Call {
     /// A read made at a head.
     Read,
@@ -66,6 +70,8 @@ enum Call {
     Keep,
     /// A read of a signal's last value.
     Signal,
+    /// A read of its time.
+    Time,
 }
 
 /// What runs at the point armed.
@@ -199,25 +205,21 @@ impl<S> Moving<S> {
             self.write_again();
         }
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
-        let due = match (armed.as_mut(), call) {
-            (Some((Point::Commit, _, _)), Call::Commit)
-            | (Some((Point::Sum, _, _)), Call::Sum)
-            | (Some((Point::Keep, _, _)), Call::Keep)
-            | (Some((Point::Signal, _, _)), Call::Signal) => true,
-            (Some((Point::Read(after), _, made)), Call::Read) => {
-                *made += 1;
-                *made > *after
-            }
-            (Some((Point::Commit, _, _)), Call::Read | Call::Sum | Call::Keep | Call::Signal)
-            | (
-                Some((Point::Read(_), _, _)),
-                Call::Commit | Call::Sum | Call::Keep | Call::Signal,
-            )
-            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit | Call::Keep | Call::Signal)
-            | (Some((Point::Keep, _, _)), Call::Read | Call::Sum | Call::Commit | Call::Signal)
-            | (Some((Point::Signal, _, _)), Call::Read | Call::Sum | Call::Commit | Call::Keep)
-            | (None, _) => false,
-        };
+        let due = armed.as_mut().is_some_and(|(point, _, made)| {
+            let (at, after) = match *point {
+                Point::Commit => (Call::Commit, None),
+                Point::Sum => (Call::Sum, None),
+                Point::Keep => (Call::Keep, None),
+                Point::Signal => (Call::Signal, None),
+                Point::Read(after) => (Call::Read, Some(after)),
+                Point::Time(after) => (Call::Time, Some(after)),
+            };
+            at == call
+                && after.is_none_or(|after| {
+                    *made += 1;
+                    *made > after
+                })
+        });
         if due && let Some((_, writer, _)) = armed.take() {
             drop(armed);
             writer();
@@ -325,6 +327,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.times.fetch_add(1, Ordering::SeqCst);
+        self.reach(Call::Time);
         let failing = taken(&self.feeding.failing);
         let time = self.store.time();
         async move {

@@ -58,14 +58,14 @@ const WALKS: u64 = 120;
 const STEPS: usize = 40;
 
 /// The agents of a walk; the first two also hold `review/space`.
-const AGENTS: [&str; 3] = ["ana", "bo", "cy"];
+pub const AGENTS: [&str; 3] = ["ana", "bo", "cy"];
 
 /// Makes one act drawn from `seeded` in `world`: a send, with a budget or none, to an agent's
 /// seat or to `review/space`; a take of a task; a report on it or a completion; an answer; a
 /// refusal, with a reason of a class or of none; a cancel; an amendment of its deadline; a cost;
 /// a turn pulled, shown and attended; or a message about a task to its sender, its address or an
 /// agent, with a time to reply by or none. Who makes it, and on which task, are drawn too.
-fn step(world: &mut World, seeded: &mut Seeded) {
+pub fn step(world: &mut World, seeded: &mut Seeded) {
     let who = *seeded.pick(&AGENTS).unwrap_or(&"ana");
     let me = seat("agent", who);
     let ids: Vec<Id> = world

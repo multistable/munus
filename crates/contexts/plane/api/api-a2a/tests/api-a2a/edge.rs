@@ -138,6 +138,13 @@ impl Edge {
         }
     }
 
+    /// Stops it to drain for `given`, as a signal to drain would.
+    pub fn drain(&mut self, given: Duration) {
+        if let Some(stop) = self.stop.take() {
+            let _sent = stop.send(Stop::Draining(given));
+        }
+    }
+
     /// What its host was told so far.
     pub fn told(&self) -> Vec<String> {
         self.told.lock().unwrap().clone()

@@ -41,7 +41,7 @@ pub const fn share(connections: usize) -> usize {
 /// drop(first);
 /// assert!(held.take().is_some());
 /// ```
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Held(Arc<Semaphore>);
 
 /// A place taken in a share of held calls, given back when it is dropped. It is owned, so that a

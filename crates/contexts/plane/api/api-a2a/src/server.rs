@@ -120,6 +120,7 @@ impl<M: Speak + 'static> Server<M> {
                 facing,
                 bounds: BOUNDS,
                 held: Held::new(listen::share(BOUNDS.connections)),
+                phases: Phases::new(),
                 told: None,
             },
         }
@@ -130,7 +131,7 @@ impl<M: Speak + 'static> Server<M> {
     /// the host writes what no answer says where its operator reads it.
     #[must_use]
     pub fn telling(mut self, tell: impl Fn(Told<'_>) + Send + Sync + 'static) -> Self {
-        self.serving.told = Some(Box::new(tell));
+        self.serving.told = Some(Arc::new(tell));
         self
     }
 
@@ -155,8 +156,9 @@ impl<M: Speak + 'static> Server<M> {
         if self.serving.facing.hosts == Hosts::Loopback && at.ip() != Ipv4Addr::LOCALHOST {
             return Err(Unserved::NotLoopback(at));
         }
+        let phases = self.serving.phases.clone();
         let answers = Arc::new(self.serving);
-        listen::run(self.listener, answers, self.bounds, Phases::new(), stop).await;
+        listen::run(self.listener, answers, self.bounds, phases, stop).await;
         Ok(())
     }
 }

@@ -7,16 +7,18 @@
 //! read side by side the same way, but for the turns that fetched each task, which the port reads
 //! by one task at a time.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kernel::acts::{Releasing, Stated};
 use kernel::project::Reader;
 use kernel::saying::send::Topic;
 use kernel::seats::end::Release;
-use kernel::shape::ledger::{Id, Name};
-use kernel::shape::parties::Credential;
+use kernel::shape::act::Act;
+use kernel::shape::ledger::{Entry, Id, Name};
+use kernel::shape::parties::{Author, Credential};
 use munus_machine::{Admission, Speak, TaskWithMessages};
-use wire::{MessageSeen, Read, Seen, TaskSeen};
+use wire::{MessageSeen, Natural, Position, Read, Seen, TaskSeen, Text};
 
 use super::super::signals::{ANA, BO, RULE};
 use super::super::{spoken, who};
@@ -112,6 +114,49 @@ fn viewed(world: &World, by: &str, task: &str, newest: usize) -> (TaskSeen, Vec<
     (seen_task, messages)
 }
 
+/// The revision each of `messages` was said at, by its id: that of the entry of `ledger` its act
+/// made, by its author.
+fn said_at(ledger: &[Entry], messages: &[MessageSeen]) -> BTreeMap<Text, Natural> {
+    (messages.iter())
+        .filter_map(|message| {
+            let made = (ledger.iter()).find(|entry| {
+                let by = match &entry.author {
+                    Author::Principal { principal, .. } => Some(principal.0.0.as_str()),
+                    Author::Owner(_) | Author::Plane(_) => None,
+                };
+                Some(entry.id.0.as_str()) == message.act.as_ref().map(Text::as_str)
+                    && by == message.principal.as_ref().map(Text::as_str)
+            })?;
+            Some((message.id.clone()?, Natural::from(made.revision.0)))
+        })
+        .collect()
+}
+
+/// The positions a task noted, and the revisions it noted them at, in order.
+fn course(positions: &[(Natural, Position)]) -> (Vec<Position>, Vec<u64>) {
+    (positions.iter())
+        .map(|(at, position)| (*position, at.get()))
+        .unzip()
+}
+
+/// Holds that `earlier` and `later`, two reads of one task with its messages, each tell it, and tell
+/// the same task and the same messages, the later read at a head no earlier than the first's.
+fn alike(earlier: Option<&TaskWithMessages>, later: Option<&TaskWithMessages>) {
+    let (Some(earlier), Some(later)) = (earlier, later) else {
+        panic!("a read told nothing: {earlier:?} {later:?}");
+    };
+    assert_eq!(
+        (&earlier.task, &earlier.messages),
+        (&later.task, &later.messages)
+    );
+    assert!(
+        earlier.at.get() <= later.at.get(),
+        "{:?} {:?}",
+        earlier.at,
+        later.at
+    );
+}
+
 /// A task read with its messages is what the read of the task and the read of each of them show,
 /// the message that opened it first, its answer always, and of those that joined it the newest
 /// asked for.
@@ -126,7 +171,10 @@ fn viewed(world: &World, by: &str, task: &str, newest: usize) -> (TaskSeen, Vec<
 ///   the first and the answer alone; all six; and the first and the newest three, for bo;
 /// - all six say their texts in the order they were said, the answer last, which the task names;
 /// - the send that opened it is given the name of its conversation, as a read of it gives it, and
-///   the messages that joined it, which name none, none.
+///   the messages that joined it, which name none, none;
+/// - each read is at the ledger's last revision, says each message's revision, that of the entry
+///   its act made, and what the task read as after each step that changed that: waiting, taken,
+///   working and closed, the last at the answer, before the plane's `end` that follows it.
 #[test]
 fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
     let world = world("told", &[6]);
@@ -138,9 +186,30 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
         )
     });
 
+    let ledger = world.ledger();
+    let at = Natural::from(ledger.last().map_or(0, |entry| entry.revision.0));
+    let mut noted = Vec::new();
     for (told, (task, messages)) in each {
-        assert_eq!(told, Some(TaskWithMessages { task, messages }));
+        let Some(told) = told else {
+            panic!("the task is told");
+        };
+        let said_at = said_at(&ledger, &messages);
+        assert_eq!(said_at.len(), messages.len());
+        noted.push(told.positions.clone());
+        let at = at.clone();
+        let read = (task, messages, at, said_at);
+        assert_eq!((told.task, told.messages, told.at, told.said_at), read);
     }
+    let (positions, revisions) = course(&noted[0]);
+    assert!(noted.iter().all(|each| *each == noted[0]));
+    let (waiting, taken, working) = (Position::Waiting, Position::Taken, Position::Working);
+    assert_eq!(positions, [waiting, taken, working, Position::Closed]);
+    assert!(revisions.windows(2).all(|pair| pair[0] < pair[1]));
+    let answered = (ledger.iter().rev())
+        .find(|entry| matches!(entry.act, Act::Answer))
+        .map(|entry| entry.revision.0);
+    assert_eq!(revisions.last(), answered.as_ref());
+    assert!(answered < Some(at.get()));
     let all = told(&world, "ana", "task-1", 100).unwrap();
     let said: Vec<String> = (all.messages.iter())
         .map(|message| serde_json::to_string(&message.text).unwrap())
@@ -365,7 +434,7 @@ fn written_elsewhere(world: &World) {
 ///
 /// Expected behavior:
 /// - the read under writes is told, with its 250 messages;
-/// - it is what the read once the writes stopped tells;
+/// - it is what the read once the writes stopped tells, but for the head each was read at;
 /// - the space was written to while it was read.
 #[test]
 fn a_task_of_250_messages_is_told_whole_while_the_space_is_written_to() {
@@ -378,7 +447,7 @@ fn a_task_of_250_messages_is_told_whole_while_the_space_is_written_to() {
     let after = told(&world, "ana", "task-1", 1000);
 
     assert_eq!(during.as_ref().map(|told| told.messages.len()), Some(250));
-    assert_eq!(during, after);
+    alike(during.as_ref(), after.as_ref());
     assert!(world.ledger().len() > head);
 }
 

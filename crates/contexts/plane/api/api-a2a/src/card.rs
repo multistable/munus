@@ -43,7 +43,7 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
             .map(|binding| AgentInterface::new(url.as_str(), binding))
             .into(),
         capabilities: AgentCapabilities {
-            streaming: Some(false),
+            streaming: Some(true),
             push_notifications: Some(false),
             extensions: None,
             extended_agent_card: Some(false),

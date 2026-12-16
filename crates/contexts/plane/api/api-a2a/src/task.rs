@@ -15,7 +15,7 @@ use a2a::{Artifact, Message, Role, Task, TaskState, TaskStatus};
 use chrono::{DateTime, Utc};
 use machine::Speak;
 use serde_json::{Map, Value};
-use wire::{MadeAs, MessageSeen, Natural, Read, Reason, Seen};
+use wire::{MadeAs, MessageSeen, Natural, Open, Position, Read, Reason, Seen};
 use wire::{TaskSeen, Text, Thing};
 
 use crate::address::Agent;
@@ -28,6 +28,7 @@ mod cancel;
 mod seat;
 mod send;
 mod state;
+mod stream;
 
 use state::{Says, standing};
 
@@ -90,6 +91,22 @@ fn counted(value: &Value) -> Option<usize> {
 /// The messages of one task that were read, by their ids.
 type Told = BTreeMap<Text, MessageSeen>;
 
+/// A task as `GetTask` writes it, with where it stood when it was read.
+struct Written {
+    /// The task, as A2A writes it.
+    task: Value,
+    /// Its status, as the task carries it.
+    status: Value,
+    /// The revision of the head it was read at.
+    at: Natural,
+    /// How many messages had joined it.
+    placed: usize,
+    /// Its position.
+    position: Open<Position>,
+    /// The conversation it is in.
+    context: Text,
+}
+
 impl<M: Speak> Serving<M> {
     /// Returns the task that `named` names, as `caller` is shown it at `agent`.
     ///
@@ -105,11 +122,24 @@ impl<M: Speak> Serving<M> {
         named: &Map<String, Value>,
     ) -> Result<Value, Refused> {
         let asked = Asked::read(named)?;
-        let read = Read::new(
-            MadeAs::Seat(caller.seat.clone()),
-            Thing::Task(asked.id.clone()),
-        );
-        let newest = asked.history.saturating_add(1);
+        let written = self.written(agent, caller, (&asked.id, asked.history));
+        Ok(written.await?.task)
+    }
+
+    /// Returns the task `id` as `caller` is shown it at `agent`, as `GetTask` writes it with the
+    /// newest `history` messages, with where it stood when it was read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Serving::task`].
+    async fn written(
+        &self,
+        agent: &Agent,
+        caller: &Caller,
+        (id, history): (&Text, usize),
+    ) -> Result<Written, Refused> {
+        let read = Read::new(MadeAs::Seat(caller.seat.clone()), Thing::Task(id.clone()));
+        let newest = history.saturating_add(1);
         let whole = match self
             .machine
             .task_with_messages(&caller.principal, &read, newest)
@@ -124,7 +154,6 @@ impl<M: Speak> Serving<M> {
             return Err(Refused::TaskNotFound);
         }
         let fault = || Refused::Munus(Reason::InternalError, None);
-        let (state, says) = standing(&task).ok_or_else(fault)?;
         let opening = task.message.clone().ok_or_else(fault)?;
         let mut told: Told = (whole.messages.into_iter())
             .filter_map(|said| Some((said.id.clone()?, said)))
@@ -132,17 +161,12 @@ impl<M: Speak> Serving<M> {
         let context = context(self.told(caller, &mut told, &opening).await?).ok_or_else(fault)?;
         let writing = Writing {
             task: &task,
-            id: &asked.id,
+            id,
             context: &context,
         };
-        let (message, asked_at) = self.status(caller, &mut told, &writing, says).await?;
-        let status = TaskStatus {
-            timestamp: time(writing.since(&state, asked_at)),
-            state,
-            message,
-        };
+        let status = self.status_of(caller, &mut told, &writing).await?;
         let history = self
-            .history(caller, &mut told, &writing, (&opening, asked.history))
+            .history(caller, &mut told, &writing, (&opening, history))
             .await?;
         let artifacts = match &task.answer {
             Some(answer) => {
@@ -152,14 +176,41 @@ impl<M: Speak> Serving<M> {
             None => None,
         };
         let written = Task {
-            id: asked.id.as_str().to_owned(),
+            id: id.as_str().to_owned(),
             context_id: context.as_str().to_owned(),
             status,
             artifacts,
             history,
             metadata: None,
         };
-        serde_json::to_value(written).map_err(|_| fault())
+        let mut written = serde_json::to_value(written).map_err(|_| fault())?;
+        kept_in_order(&mut written, &told);
+        Ok(Written {
+            status: written.get("status").cloned().ok_or_else(fault)?,
+            task: written,
+            at: whole.at,
+            placed: task.joined_messages.len(),
+            position: task.position,
+            context,
+        })
+    }
+
+    /// Returns the status of the task `writing` is of, as `GetTask` writes it: its state, what it
+    /// says, and since when; a fault where it stands as no state this version names.
+    async fn status_of(
+        &self,
+        caller: &Caller,
+        told: &mut Told,
+        writing: &Writing<'_>,
+    ) -> Result<TaskStatus, Refused> {
+        let (state, says) =
+            standing(writing.task).ok_or(Refused::Munus(Reason::InternalError, None))?;
+        let (message, asked_at) = self.status(caller, told, writing, says).await?;
+        Ok(TaskStatus {
+            timestamp: time(writing.since(&state, asked_at)),
+            state,
+            message,
+        })
     }
 
     /// Returns the task `id` as `caller` is shown it at `agent`.
@@ -333,6 +384,42 @@ impl Writing<'_> {
 /// its thread, the conversation's first message, about which a send opens a task in it.
 pub(crate) fn context(opening: &MessageSeen) -> Option<Text> {
     opening.context.clone().or_else(|| opening.thread.clone())
+}
+
+/// Puts on `written`, a task as A2A's types wrote it, the parts and the metadata of each message of
+/// it, and of its artifact, as the messages `told` were kept, in the order their senders gave
+/// (`parts::in_order`): a message by the id its sender gave it, the artifact by its answer's.
+pub(crate) fn kept_in_order(written: &mut Value, told: &Told) {
+    let stored: BTreeMap<&str, &Map<String, Value>> = (told.iter())
+        .filter_map(|(id, said)| {
+            let kept = crate::parts::stored(said.text.as_ref())?;
+            let named = [Some(id.as_str()), said.act.as_ref().map(Text::as_str)];
+            Some(named.into_iter().flatten().map(move |named| (named, kept)))
+        })
+        .flatten()
+        .collect();
+    let put = |message: &mut Value| {
+        let named = message.get("messageId").and_then(Value::as_str);
+        if let Some(kept) = named.and_then(|named| stored.get(named)) {
+            crate::parts::in_order(message, kept);
+        }
+    };
+    let history = written.get_mut("history").and_then(Value::as_array_mut);
+    history.into_iter().flatten().for_each(put);
+    let status = written
+        .get_mut("status")
+        .and_then(|status| status.get_mut("message"));
+    status.into_iter().for_each(put);
+    let artifacts = written.get_mut("artifacts").and_then(Value::as_array_mut);
+    for artifact in artifacts.into_iter().flatten() {
+        let named = artifact.get("artifactId").and_then(Value::as_str);
+        if let Some(kept) = named.and_then(|named| stored.get(named)) {
+            let parts = kept.get("parts").cloned();
+            if let (Some(parts), Some(slot)) = (parts, artifact.get_mut("parts")) {
+                *slot = parts;
+            }
+        }
+    }
 }
 
 /// Returns the artifact that the answer `id`, which says `said`, is (A2A 1.0, §4.1.7).

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, CardSeen, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
 use super::{Acted, Heard, TaskWithMessages};
 use crate::machine::{Failed, Machine};
@@ -56,6 +56,16 @@ pub trait Speak: Send + Sync {
         principal: &Text,
         read: &Read,
         newest: usize,
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
+
+    /// Reads the task `read` names, made by the principal named `principal`, with the messages that
+    /// joined it after the first `placed`, once it has changed past the revision `after`, or when
+    /// `seconds` have passed, as [`Machine::task_changes`] does; none where it shows no such task.
+    fn task_changes(
+        &self,
+        principal: &Text,
+        read: &Read,
+        changes: (usize, Natural, u64),
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
 
     /// Waits as `read` says, made by the principal named `principal`, for `waiting`'s seconds or
@@ -115,6 +125,15 @@ where
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
         Self::task_with_messages(self, principal, read, newest)
+    }
+
+    fn task_changes(
+        &self,
+        principal: &Text,
+        read: &Read,
+        changes: (usize, Natural, u64),
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        Self::task_changes(self, principal, read, changes)
     }
 
     fn waited_until(

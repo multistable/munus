@@ -40,6 +40,19 @@ impl Operation {
         (methods::DELETE_PUSH_CONFIG, Self::PushNotifications),
     ];
 
+    /// Returns whether its answer is a stream of events (§3.1.2, §3.1.6).
+    pub(crate) const fn streams(self) -> bool {
+        match self {
+            Self::SendStreamingMessage | Self::SubscribeToTask => true,
+            Self::GetTask
+            | Self::SendMessage
+            | Self::ListTasks
+            | Self::CancelTask
+            | Self::GetExtendedAgentCard
+            | Self::PushNotifications => false,
+        }
+    }
+
     /// Returns the operation JSON-RPC calls `method`; none where it calls none so.
     pub(crate) fn called(method: &str) -> Option<Self> {
         (Self::METHODS.iter())
