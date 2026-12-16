@@ -164,5 +164,5 @@ curl https://agents.example/a2a/<space>/agent/desk/.well-known/agent-card.json
 - Listing tasks, and streams: each is answered `UnsupportedOperationError`.
 - A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
 - Push notifications, which are answered `PushNotificationNotSupportedError`; read the task again instead.
-- The extended card, answered `ExtendedAgentCardNotConfiguredError`; extensions; and the gRPC binding.
+- The extended card, extensions, and the gRPC binding.
 - Calls out: munus calls no A2A agent of another server.

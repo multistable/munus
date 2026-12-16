@@ -105,9 +105,8 @@ fn both_bindings_give_one_result() {
 /// subscription by both its methods, the extended card, and the four on push notifications.
 ///
 /// Expected behavior:
-/// - each of the first four is `UNSUPPORTED_OPERATION`, the extended card
-///   `EXTENDED_AGENT_CARD_NOT_CONFIGURED`, as the card declares none (A2A 1.0, §5.4), and each of
-///   the four `PUSH_NOTIFICATION_NOT_SUPPORTED`, 400 over HTTP+JSON and in a 200 over JSON-RPC;
+/// - each of the first four is `UNSUPPORTED_OPERATION`, and each of the four
+///   `PUSH_NOTIFICATION_NOT_SUPPORTED`, 400 over HTTP+JSON and in a 200 over JSON-RPC;
 /// - the machine is asked nothing.
 #[test]
 fn what_is_not_served_says_so_on_both_bindings() {
@@ -153,39 +152,18 @@ fn what_is_not_served_says_so_on_both_bindings() {
         )
     });
 
-    let (unsupported, extended, push) = (
-        "UNSUPPORTED_OPERATION",
-        "EXTENDED_AGENT_CARD_NOT_CONFIGURED",
-        "PUSH_NOTIFICATION_NOT_SUPPORTED",
+    let (unsupported, push) = (
+        json!("UNSUPPORTED_OPERATION"),
+        json!("PUSH_NOTIFICATION_NOT_SUPPORTED"),
     );
-    let due = |status: u16, reasons: &[&str]| -> Vec<(u16, Value)> {
-        (reasons.iter())
-            .map(|reason| (status, json!(reason)))
+    let due = |status: u16, first: usize, all: usize| -> Vec<(u16, Value)> {
+        (0..all)
+            .map(|at| if at < first { &unsupported } else { &push })
+            .map(|reason| (status, reason.clone()))
             .collect()
     };
-    let rest_due = [
-        unsupported,
-        unsupported,
-        unsupported,
-        unsupported,
-        extended,
-        push,
-        push,
-        push,
-        push,
-    ];
-    let rpc_due = [
-        unsupported,
-        unsupported,
-        unsupported,
-        extended,
-        push,
-        push,
-        push,
-        push,
-    ];
-    assert_eq!(rest.to_vec(), due(400, &rest_due));
-    assert_eq!(rpc.to_vec(), due(200, &rpc_due));
+    assert_eq!(rest.to_vec(), due(400, 5, 9));
+    assert_eq!(rpc.to_vec(), due(200, 4, 8));
     assert_eq!(edge.machine.asked(), []);
 }
 

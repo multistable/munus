@@ -127,10 +127,6 @@ impl Refused {
                 "This task has ended, and takes no more messages. Send without `taskId` to start another.".to_owned(),
             ),
             Self::Untaken(reason, role, declares) => (Kind::Denied, untaken(*reason, role, *declares)),
-            Self::Unserved(Operation::GetExtendedAgentCard) => (
-                Kind::ExtendedAgentCardNotConfigured,
-                "This agent has no extended card, as its card says. Read its card instead.".to_owned(),
-            ),
             Self::Unserved(Operation::PushNotifications) => (
                 Kind::PushNotificationNotSupported,
                 "This agent sends no push notifications, as its card says. Read the task again instead.".to_owned(),

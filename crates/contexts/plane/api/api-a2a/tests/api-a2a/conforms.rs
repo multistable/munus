@@ -166,3 +166,36 @@ fn a_slash_after_the_url_is_the_url_and_either_media_type_is_taken() {
     );
     assert_eq!(read.json()["id"], "task-1");
 }
+
+/// An agent whose card declares no extended card answers `GetExtendedAgentCard`
+/// `UnsupportedOperationError` on both bindings, as A2A 1.0's §3.3.4 says it MUST ("If
+/// `AgentCard.capabilities.extendedAgentCard` is `false` or not present, attempts to call the Get
+/// Extended Agent Card operation MUST return `UnsupportedOperationError`"); never
+/// `ExtendedAgentCardNotConfiguredError`, which is for an agent that declares one.
+///
+/// Scenario: bo's card, read; then `GetExtendedAgentCard` over JSON-RPC, and `GET
+/// <agent>/extendedAgentCard` over HTTP+JSON.
+///
+/// Expected behavior:
+/// - the card's `capabilities.extendedAgentCard` is `false`;
+/// - JSON-RPC answers -32004, its `ErrorInfo` `UNSUPPORTED_OPERATION`;
+/// - HTTP+JSON answers 400, its `ErrorInfo` `UNSUPPORTED_OPERATION`.
+#[test]
+fn no_extended_card_is_an_unsupported_operation() {
+    let edge = edge();
+    let card = edge
+        .call("GET", &format!("{BO}/.well-known/agent-card.json"))
+        .send();
+    let rpc = edge.rpc(BO, "GetExtendedAgentCard", &json!({})).send();
+    let rest = edge.call("GET", &format!("{BO}/extendedAgentCard")).send();
+
+    assert_eq!(card.json()["capabilities"]["extendedAgentCard"], false);
+    let error = error(&rpc, 200);
+    assert_eq!(error["code"], -32004);
+    assert_eq!(error["data"][0]["reason"], "UNSUPPORTED_OPERATION");
+    assert_eq!(rest.status(), 400);
+    assert_eq!(
+        rest.json()["error"]["details"][0]["reason"],
+        "UNSUPPORTED_OPERATION"
+    );
+}
