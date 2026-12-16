@@ -1,16 +1,16 @@
 # not_holder
 
-The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
+The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's.
+The registration at the seat was never taken, was released, or ran out, by its term or its lease. The act was made as `owner` by another principal, or by the owner where only a seat may make it, as a `send`. The hold was released or ran out before the act. The task the act would take is at neither the seat nor one it holds. Or the seat, the hold or the task was mistyped, and names another's.
 
 ## What to do
 
-Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.
+Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if the act was made as `owner`, give it up.
 
 ## Details
 

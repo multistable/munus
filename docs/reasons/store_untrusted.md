@@ -1,6 +1,6 @@
 # store_untrusted
 
-The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.
+The start cannot trust the store's server as the store's address asks.
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 

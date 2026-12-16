@@ -10,7 +10,7 @@ An act carries a whole file, a long log or a large result as its content, or the
 
 ## What to do
 
-Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead.
+Send a body of at most `bound` bytes; put a long content where its reader can fetch it, and send its address instead.
 
 ## Details
 

@@ -10,7 +10,7 @@
 pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
 
 /// What to do about `not_eligible`.
-pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the space's owner names everyone, an implicit declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.";
+pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus. The space's owner runs `munus rule <role> --data <data> --eligible any --scope key`, or gives `--eligible` for each principal to admit, including the one whose start declared the role.";
 
 /// The message of `undeclared`.
 pub(super) const UNDECLARED_MESSAGE: &str =
@@ -40,7 +40,7 @@ pub(super) const CHARTERED_FIX: &str = "Give the act up, and tell the person who
 
 /// What `limit_chartered` says.
 pub(super) const LIMIT_CHARTERED_MESSAGE: &str =
-    "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.";
+    "The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it.";
 
 /// The usual causes of `limit_chartered`.
 pub(super) const LIMIT_CHARTERED: &str = "The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.";
@@ -50,10 +50,10 @@ pub(super) const LIMIT_CHARTERED_FIX: &str = "Give the act up, and tell the pers
 
 /// The message of `superseded`.
 pub(super) const SUPERSEDED_MESSAGE: &str =
-    "The take presents an incarnation of its registration that a new start has replaced.";
+    "A newer start of the same registration has replaced the runtime that made the take.";
 
 /// The usual causes of `superseded`.
-pub(super) const SUPERSEDED: &str = "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).";
+pub(super) const SUPERSEDED: &str = "The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.";
 
 /// What to do about `superseded`: the replaced runtime stops for good, and nothing in it leads it
 /// back under the live incarnation.

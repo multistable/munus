@@ -68,7 +68,7 @@ pub enum Reason {
     TurnEnded,
     /// A message would repeat one from the same seat to the same address that is still unattended.
     Repeat,
-    /// The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.
+    /// The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.
     NotHolder,
     /// The principal does not have the task in custody as the seat the act is made as.
     NotCustodian,
@@ -114,13 +114,13 @@ pub enum Reason {
     NoSession,
     /// No server answers at the address that the session names.
     NotRunning,
-    /// The id that the wait names names no task that the session sees, and no message it sees that opened one.
+    /// The wait's id names no task that the session sees, and no message it sees that opened one.
     NothingToWaitOn,
     /// The act's answer was lost, so the act may or may not have landed.
     Unsure,
     /// The token at the path that the session names is missing, or this user cannot read it.
     TokenUnreadable,
-    /// No session can be kept at the key that the worktree's name gives: the file system holds no file of that name.
+    /// No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be.
     KeyUnusable,
     /// What the act is on has ended.
     Closed,
@@ -132,7 +132,7 @@ pub enum Reason {
     NoPower,
     /// The role is declared by the server's settings, `charter.roles`, which alone change it.
     Chartered,
-    /// The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.
+    /// The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it.
     LimitChartered,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
@@ -142,13 +142,13 @@ pub enum Reason {
     TokenRefused,
     /// The keys of the token's issuer could not be read, so the server could not check the call's token.
     KeysUnavailable,
-    /// The take presents an incarnation of its registration that a new start has replaced.
+    /// A newer start of the same registration has replaced the runtime that made the take.
     Superseded,
-    /// The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.
+    /// The start cannot trust the store's server as the store's address asks.
     StoreUntrusted,
-    /// The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.
+    /// The store's schema holds no store yet, or one older than this `munus` reads.
     SchemaUnmigrated,
-    /// Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.
+    /// Another migration holds the schema's lock, so this one changed nothing.
     SchemaLocked,
     /// The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
     DatabaseRefused,
@@ -156,13 +156,13 @@ pub enum Reason {
     AnchorUnmatched,
     /// A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.
     CharterRefused,
-    /// A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
+    /// A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
     LimitRefused,
     /// A message would pass the rate, the limit on what one principal says within an hour.
     Rate,
     /// A message would pass the burst, the limit on what one principal says within a minute.
     Burst,
-    /// The send would open a task deeper in a chain of sends than the line on hops allows.
+    /// The send would open a task deeper in a chain of sends than the guard on hops allows.
     Hops,
     /// The send would pass the cap of gated tasks at an address it names.
     Cap,

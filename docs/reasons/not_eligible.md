@@ -10,7 +10,7 @@ The role's eligibility leaves the principal out. The first start in an empty cha
 
 ## What to do
 
-Give the act up, and tell the person who runs munus; the space's owner names everyone, an implicit declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.
+Give the act up, and tell the person who runs munus. The space's owner runs `munus rule <role> --data <data> --eligible any --scope key`, or gives `--eligible` for each principal to admit, including the one whose start declared the role.
 
 ## Details
 
