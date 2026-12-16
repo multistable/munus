@@ -239,6 +239,24 @@ impl Speak for Scripted {
         )))
     }
 
+    fn tasks_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        ids: &[Text],
+        newest: usize,
+    ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
+        let value = format!(
+            "{} {} newest {newest}",
+            serde_json::to_string(read).unwrap(),
+            ids.len()
+        );
+        self.ask("tasks_with_messages", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the HTTP API reads no tasks with their messages".to_owned(),
+        )))
+    }
+
     fn tasks_sent(
         &self,
         principal: &Text,

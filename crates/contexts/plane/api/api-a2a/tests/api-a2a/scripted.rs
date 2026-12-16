@@ -120,6 +120,60 @@ impl Scripted {
         self.asked.lock().unwrap().clone()
     }
 
+    /// What a read of the task `read` names with its newest `newest` messages is answered: what was
+    /// scripted for it, in turn, then what it shows.
+    fn with_messages(
+        &self,
+        read: &Read,
+        newest: usize,
+    ) -> Result<Option<TaskWithMessages>, Failed> {
+        let task = serde_json::to_value(&read.of).unwrap()["task"]
+            .as_str()
+            .map(str::to_owned);
+        let scripted = task.and_then(|task| self.reads.lock().unwrap().get_mut(&task)?.pop_front());
+        {
+            if scripted.is_some() {
+                return Ok(scripted);
+            }
+            let MadeAs::Seat(seat) = &read.made_as else {
+                return never();
+            };
+            let shown = |thing: &Thing| {
+                let thing = serde_json::to_string(thing).unwrap();
+                self.shown.get(&format!("{} {thing}", seat.as_str()))
+            };
+            let Some(Seen::Task(task)) = shown(&read.of) else {
+                return Ok(None);
+            };
+            let joined = &task.joined_messages;
+            let from = joined.len().saturating_sub(newest);
+            let named = (joined.iter().enumerate())
+                .filter(|(n, id)| *n >= from || Some(*id) == task.answer.as_ref())
+                .map(|(_, id)| id);
+            let messages: Vec<MessageSeen> = (task.message.iter().chain(named))
+                .filter_map(|id| match shown(&Thing::Message(id.clone())) {
+                    Some(Seen::Message(message)) => Some(message.clone()),
+                    Some(_) | None => None,
+                })
+                .collect();
+            let at = Natural::from(self.head);
+            let said_at = (messages.iter())
+                .filter_map(|message| message.id.clone())
+                .map(|id| (id, at.clone()))
+                .collect();
+            Ok(Some(TaskWithMessages {
+                positions: match &task.position {
+                    Open::Known(position) => vec![(at.clone(), *position)],
+                    Open::Unknown(_) => Vec::new(),
+                },
+                task: task.clone(),
+                messages,
+                at,
+                said_at,
+            }))
+        }
+    }
+
     /// Keeps that `principal` asked it `what`, and fails where it does.
     fn ask(&self, principal: &str, what: String) -> Result<(), Failed> {
         let mut asked = self.asked.lock().unwrap();
@@ -184,51 +238,7 @@ impl Speak for Scripted {
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
         let asked = self.ask(principal.as_str(), serde_json::to_string(read).unwrap());
-        let task = serde_json::to_value(&read.of).unwrap()["task"]
-            .as_str()
-            .map(str::to_owned);
-        let scripted = task.and_then(|task| self.reads.lock().unwrap().get_mut(&task)?.pop_front());
-        ready(asked.and_then(|()| {
-            if scripted.is_some() {
-                return Ok(scripted);
-            }
-            let MadeAs::Seat(seat) = &read.made_as else {
-                return never();
-            };
-            let shown = |thing: &Thing| {
-                let thing = serde_json::to_string(thing).unwrap();
-                self.shown.get(&format!("{} {thing}", seat.as_str()))
-            };
-            let Some(Seen::Task(task)) = shown(&read.of) else {
-                return Ok(None);
-            };
-            let joined = &task.joined_messages;
-            let from = joined.len().saturating_sub(newest);
-            let named = (joined.iter().enumerate())
-                .filter(|(n, id)| *n >= from || Some(*id) == task.answer.as_ref())
-                .map(|(_, id)| id);
-            let messages: Vec<MessageSeen> = (task.message.iter().chain(named))
-                .filter_map(|id| match shown(&Thing::Message(id.clone())) {
-                    Some(Seen::Message(message)) => Some(message.clone()),
-                    Some(_) | None => None,
-                })
-                .collect();
-            let at = Natural::from(self.head);
-            let said_at = (messages.iter())
-                .filter_map(|message| message.id.clone())
-                .map(|id| (id, at.clone()))
-                .collect();
-            Ok(Some(TaskWithMessages {
-                positions: match &task.position {
-                    Open::Known(position) => vec![(at.clone(), *position)],
-                    Open::Unknown(_) => Vec::new(),
-                },
-                task: task.clone(),
-                messages,
-                at,
-                said_at,
-            }))
-        }))
+        ready(asked.and_then(|()| self.with_messages(read, newest)))
     }
 
     fn task_changes(
@@ -260,6 +270,25 @@ impl Speak for Scripted {
                 Err(failed) => Err(failed),
             }
         }
+    }
+
+    fn tasks_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        ids: &[Text],
+        newest: usize,
+    ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
+        let page = format!("page {}", serde_json::to_string(ids).unwrap());
+        let asked = self.ask(principal.as_str(), page);
+        ready(asked.and_then(|()| {
+            (ids.iter())
+                .map(|id| {
+                    let one = Read::new(read.made_as.clone(), Thing::Task(id.clone()));
+                    self.with_messages(&one, newest)
+                })
+                .collect()
+        }))
     }
 
     fn tasks_sent(

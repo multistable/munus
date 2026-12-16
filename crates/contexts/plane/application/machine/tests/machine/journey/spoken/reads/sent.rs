@@ -57,7 +57,7 @@ fn sent(world: &World, by: &str, to: &str) -> Result<TasksSent, Failed> {
 /// When each of `sent`'s tasks was opened, in its order.
 fn opened_at(sent: &TasksSent) -> Vec<u64> {
     (sent.tasks.iter())
-        .map(|sent| sent.task.opened_at.as_ref().map_or(0, |at| at.get()))
+        .map(|sent| sent.task.opened_at.as_ref().map_or(0, wire::Natural::get))
         .collect()
 }
 
@@ -159,7 +159,7 @@ fn the_tasks_read_carry_their_context_and_question_time() {
     let named: Vec<(Option<&str>, Option<u64>)> = (read.tasks.iter())
         .map(|sent| {
             let context = sent.context.as_ref().map(Text::as_str);
-            (context, sent.asked_at.as_ref().map(|at| at.get()))
+            (context, sent.asked_at.as_ref().map(wire::Natural::get))
         })
         .collect();
 
@@ -197,4 +197,66 @@ fn the_tasks_sent_are_read_as_a_seat_of_a_seat() {
 
     assert!(matches!(as_owner, Err(Failed::NotBuilt(_))), "{as_owner:?}");
     assert!(matches!(of_task, Err(Failed::NotBuilt(_))), "{of_task:?}");
+}
+
+/// Several tasks are read with their messages as one read of each would read it, side by side.
+///
+/// Scenario: ana sends bo three tasks and cy sends bo one; bo takes and answers ana's first, asks
+/// her about her second, which she replies to twice; ana reads her three, cy's and an id that
+/// names nothing with their newest message, then with their newest ten.
+///
+/// Expected behavior:
+/// - each of her three is what a read of it alone with its messages gives, at both lengths;
+/// - cy's task and the id that names nothing read as none, in their places.
+#[test]
+fn several_tasks_with_their_messages_read_as_one_each() {
+    let world = world("sent-several");
+    for (n, by) in ["ana", "ana", "ana", "cy"].into_iter().enumerate() {
+        let line = says(by, "bo", &format!("s{n}"), &json!([]), &format!("task {n}"));
+        lands(&world, by, &line);
+    }
+    let take = |task: &str, id: &str| {
+        format!(
+            r#"{{"id":"{id}","act":"take","as":{{"seat":"agent/bo"}},"declared":[["task","{task}"]]}}"#
+        )
+    };
+    lands(&world, "bo", &take("task-1", "b1"));
+    let answer = r#"{"id":"b2","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"done"}"#;
+    lands(&world, "bo", answer);
+    lands(&world, "bo", &take("task-2", "b3"));
+    let about = json!([["about", ["task", "task-2"]]]);
+    lands(&world, "bo", &says("bo", "ana", "b4", &about, "which?"));
+    lands(&world, "ana", &says("ana", "bo", "a5", &about, "this"));
+    lands(&world, "ana", &says("ana", "bo", "a6", &about, "and that"));
+    let ids: Vec<Text> = ["task-1", "task-2", "task-3", "task-4", "task-99"]
+        .map(|id| Text::new(id).unwrap())
+        .into();
+    let as_ana = read("ana", &json!({"seat": "agent/bo"}));
+
+    for newest in [1, 10] {
+        let several = answered(Speak::tasks_with_messages(
+            &world.machine,
+            &who("ana"),
+            &as_ana,
+            &ids,
+            newest,
+        ))
+        .unwrap();
+        let one_each: Vec<_> = (ids.iter())
+            .map(|id| {
+                let one = read("ana", &json!({"task": id.as_str()}));
+                answered(Speak::task_with_messages(
+                    &world.machine,
+                    &who("ana"),
+                    &one,
+                    newest,
+                ))
+                .unwrap()
+            })
+            .collect();
+
+        assert_eq!(several, one_each, "{newest}");
+        assert!(several[..3].iter().all(Option::is_some), "{newest}");
+        assert_eq!((&several[3], &several[4]), (&None, &None), "{newest}");
+    }
 }
