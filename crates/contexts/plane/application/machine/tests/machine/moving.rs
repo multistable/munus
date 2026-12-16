@@ -90,6 +90,8 @@ pub struct Moving<S> {
     again: Mutex<Option<again::Again>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
+    /// The reads of every fact that names a party, its whole party.
+    parties: AtomicUsize,
     /// Whether the due list reads from its start whatever item it is asked after.
     from_the_start: AtomicBool,
     /// The pages of the due list asked for.
@@ -126,6 +128,7 @@ impl<S> Moving<S> {
             armed: Mutex::new(None),
             again: Mutex::new(None),
             facts: Mutex::new(Vec::new()),
+            parties: AtomicUsize::new(0),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
@@ -181,6 +184,11 @@ impl<S> Moving<S> {
     }
 
     /// Returns the id of each fact read by its id since the last call, in the order read, and
+    /// Returns how many reads asked for every fact that names a party, its whole party.
+    pub fn whole_parties_read(&self) -> usize {
+        self.parties.load(Ordering::SeqCst)
+    }
+
     /// forgets them.
     pub fn facts_read(&self) -> Vec<Id> {
         std::mem::take(&mut *self.facts.lock().unwrap_or_else(PoisonError::into_inner))
@@ -232,6 +240,9 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         self.reach(Call::Read);
         if let By::Facts(ids) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
+        }
+        if let By::Party(_) = &by {
+            self.parties.fetch_add(1, Ordering::SeqCst);
         }
         let hidden = self.twist.hidden(&by);
         let read = self.store.read(space, by);
