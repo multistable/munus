@@ -32,11 +32,12 @@ impl Standing {
     /// on wakes a send that owes one meets (§8.4, rule 7): hops 4; repeats a window of a day; the
     /// rate 30 an hour and the burst 10 a minute; the limit for a pair 20 in a day; the caps 20
     /// unattended and 100 gated; and a principal's share of each, one half; 12 wakes at an address
-    /// in a day, a fold of 15 minutes, and a principal's share of one half of the 12. A line whose
-    /// default the wire gives none, `selections`, stands nowhere.
+    /// in a day, a fold of 15 minutes, and a principal's share of one half of the 12. The line on a
+    /// selection's size stands nowhere: the machine reads no send to a selection, so none meets it.
     #[must_use]
     pub fn defaults() -> Vec<Self> {
         (wire::LINE_DEFAULTS.iter())
+            .filter(|(line, _)| *line != "selections")
             .filter_map(|(line, default)| {
                 let bound = wire::LineValue::read((*default)?).and_then(bound)?;
                 Some(Self {

@@ -82,8 +82,10 @@ doors:
 # value the store holds. With none, each line stands at its default. The
 # schema holds each value to its line's form, each number at most nine
 # digits; a share whose part is more than its whole (`3/2`) passes it, and
-# the server refuses it at its start: run `munus config check --config
-# <the rendered munus.toml>` before an upgrade that changes a share.
+# the server refuses it at its start. Nothing in the chart runs the
+# server's check: whoever upgrades the release renders it (`helm template`),
+# writes the ConfigMap's `munus.toml` to a file and runs `munus config check
+# --config munus.toml`, with the release's image, before the upgrade.
 charter:
   roles: []
   limits: {}

@@ -191,7 +191,7 @@
           }
         },
         "limits": {
-          "description": "The lines of §6.7 the owner sets through the settings, `charter.limits`: each line an owner sets to a value of its own form, applied at every start as the roles are. Each pattern is the wire's for the line's form; a share whose part is more than its whole, which no pattern says, is refused by the server's check, `munus config check`, run on the rendered settings before the old server is stopped.",
+          "description": "The lines of §6.7 the owner sets through the settings, `charter.limits`: each line an owner sets to a value of its own form, applied at every start as the roles are. Each pattern is the wire's for the line's form; a share whose part is more than its whole, which no pattern says, is refused only by the server's check: nothing in the chart runs it, so whoever upgrades the release runs it before the upgrade, on the settings the chart renders: `helm template` the release with its values, write the ConfigMap's `munus.toml` to a file, and run `munus config check --config munus.toml` with the release's image.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
