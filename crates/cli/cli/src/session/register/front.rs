@@ -59,6 +59,13 @@ pub trait Front: Sync {
     fn front(&self, start: &Fronting, log: Arc<dyn Logs>) -> Result<Why, Error>;
 }
 
+/// How long a call of the front tries again while munus's address refuses it: half a second, for a
+/// listener being started again, and no more. A one-shot command tries for ten seconds, since its
+/// person has nothing else to watch; the front has its own loop, which says once that munus is out
+/// of reach and tries again with a pause that grows to thirty seconds, so each call hands back soon
+/// and the loop paces the rest.
+const REFUSED_WITHIN: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// A start of `front`, checked: the agent's card, where its session is kept, its files and its
 /// bounds. It holds no credential: munus's is got for each client it makes, the agent's read from
 /// its file at each call.
@@ -93,11 +100,15 @@ impl Fronting {
     ///
     /// The refusal the session's credential or file meets: `no_session`, `token_unreadable`,
     /// `no_credential`, `credential_unusable`; `internal_error` for a fault of the program.
+    ///
+    /// The client ends a call [`REFUSED_WITHIN`] after its first refused connection.
     pub fn munus(&self) -> Result<(client::Client, Text), Box<Refusal>> {
-        session::seated(&self.world, &self.key).map_err(|stopped| match stopped {
-            Stopped::Refused(refusal) => refusal,
-            Stopped::Fault(_) => Box::new(Refusal::internal_error()),
-        })
+        let (client, space) =
+            session::seated(&self.world, &self.key).map_err(|stopped| match stopped {
+                Stopped::Refused(refusal) => refusal,
+                Stopped::Fault(_) => Box::new(Refusal::internal_error()),
+            })?;
+        Ok((client.refused_within(REFUSED_WITHIN), space))
     }
 }
 

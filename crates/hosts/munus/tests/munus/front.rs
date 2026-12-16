@@ -487,19 +487,19 @@ fn at_its_bound_the_front_leaves_the_next_task_waiting_at_munus() {
     assert!(taken, "{}", front.written());
 }
 
-/// A munus that goes away and comes back is lived through: the front keeps its state, says once
-/// that munus is out of reach, tries again with backoff, and picks up its waits where it left
-/// them.
+/// A munus that goes away for longer than one call tries is lived through: the front keeps its
+/// state, says once that munus is out of reach, tries again with a pause that has a ceiling, and
+/// picks up its waits, on its seat and on the open question's task, where it left them.
 ///
 /// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
-/// again on its port and data 300 ms later; ana replies to the question, then sends `bonjour`.
+/// again on its port and data two seconds later, four times as long as a call of the front tries a
+/// refused connection; then ana replies to the question, and sends `bonjour`.
 ///
 /// Expected behavior:
 /// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
-/// - the front said munus was out of reach once at most (today the client's own retries cover a
-///   second's absence), and is still running.
+/// - the front said munus was out of reach exactly once, and is still running.
 #[test]
-fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
+fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
     let mut place = Place::made("away");
     let agent = Agent::start(Ids::Forgotten);
     let mut front = place.front(&agent, &[]);
@@ -509,7 +509,7 @@ fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
         place.task("ana", &asked)["position"] == "input_required"
     });
 
-    place.restarted(Duration::from_millis(300));
+    place.restarted(Duration::from_secs(2));
     place.send(
         "ana",
         "w2",
@@ -524,7 +524,7 @@ fn a_munus_that_goes_away_and_comes_back_is_lived_through() {
     assert!(question, "{written}");
     assert_eq!(replied, Some(json!("done: ask warm")), "{written}");
     assert_eq!(answered, Some(json!("done: bonjour")), "{written}");
-    assert!(written.matches("out of reach").count() <= 1, "{written}");
+    assert_eq!(written.matches("out of reach").count(), 1, "{written}");
     assert!(front.child.try_wait().unwrap().is_none(), "{written}");
 }
 
