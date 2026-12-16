@@ -45,6 +45,9 @@ use crate::keys::{self, number};
 use crate::{Clock, Embedded};
 use crate::{courier, cover, turns};
 
+#[cfg(test)]
+mod tests;
+
 #[expect(
     clippy::unused_async_trait_impl,
     reason = "the statements run at the first poll and not at the call, so each body is async with nothing to await"
@@ -134,12 +137,10 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
     let kept = keys::space(space);
     let rows = match by {
         By::Facts(ids) => {
-            let query = "SELECT id, written, 0 FROM fact WHERE space = ?1 AND id = ?2";
-            each(&at, query, kept, &ids)?
+            each(&at, FACTS_BY_ID, kept, &ids)?
         }
         By::Entries(ids) => {
-            let query = "SELECT id, written, revision FROM entry WHERE space = ?1 AND id = ?2";
-            let mut found = placed(&at, query, kept, &ids)?;
+            let mut found = placed(&at, ENTRIES_BY_ID, kept, &ids)?;
             found.sort_by_key(|(revision, _)| *revision);
             found.into_iter().map(|(_, row)| row).collect()
         }
@@ -364,28 +365,52 @@ fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<
         .collect()
 }
 
-/// Returns the rows that `query`, of the space `kept` and one id, finds for each of `ids`, each id
+/// The facts under some ids, `{ids}` their places: by the table's key.
+const FACTS_BY_ID: &str = "SELECT id, written, 0 FROM fact WHERE space = ? AND id IN ({ids})";
+
+/// The entries under some ids, of whichever author, with their revisions, `{ids}` their places:
+/// by the index `entry_id`, named, since SQLite, with no statistics, chose the table's own key on
+/// `space` alone, and so read every entry of the space for each read by id: a read that slowed as
+/// the ledger grew, 7 ms for one id at 31,000 entries against 5 µs by the index.
+const ENTRIES_BY_ID: &str = "SELECT id, written, revision FROM entry INDEXED BY entry_id
+    WHERE space = ? AND id IN ({ids})";
+
+/// How many ids one statement of a read by ids names at most: far below the parameters SQLite
+/// lets a statement bind (32,766 since 3.32), so that a read of any number of ids is a few
+/// statements and never one SQLite refuses.
+const IDS_IN_ONE: usize = 500;
+
+/// Returns the rows that `query`, of the space `kept` and a list of ids, finds for `ids`, each id
 /// once, in the order of the ids' bytes.
 fn each(at: &Transaction<'_>, query: &str, kept: &str, ids: &[Id]) -> Result<Vec<Row>, Error> {
-    Ok(placed(at, query, kept, ids)?
+    let mut found: Vec<Row> = placed(at, query, kept, ids)?
         .into_iter()
         .map(|(_, row)| row)
-        .collect())
+        .collect();
+    found.sort_by(|one, other| one.id.0.as_bytes().cmp(other.id.0.as_bytes()));
+    Ok(found)
 }
 
-/// Returns the rows that `query`, of the space `kept` and one id, finds for each of `ids`, each id
-/// once, in the order of the ids' bytes, each with the number its third column gives.
+/// Returns the rows that `query`, of the space `kept` and a list of ids written `{ids}`, finds for
+/// `ids`, each id once, each with the number its third column gives: one statement for each
+/// [`IDS_IN_ONE`] of them, where one prepared statement for each id read the store once for each.
 fn placed(
     at: &Transaction<'_>,
     query: &str,
     kept: &str,
     ids: &[Id],
 ) -> Result<Vec<(i64, Row)>, Error> {
-    let mut statement = at.prepare(query).map_err(fault)?;
+    let ids: Vec<&str> = (ids.iter().map(|id| id.0.as_str()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let mut found = Vec::new();
-    for id in ids.iter().collect::<BTreeSet<_>>() {
+    for some in ids.chunks(IDS_IN_ONE) {
+        let named = vec!["?"; some.len()].join(", ");
+        let mut statement = at.prepare(&query.replace("{ids}", &named)).map_err(fault)?;
+        let values = std::iter::once(&kept).chain(some.iter());
         let rows = statement
-            .query_map(params![kept, id.0], |row| {
+            .query_map(rusqlite::params_from_iter(values), |row| {
                 let place = row.get::<_, i64>(2)?;
                 let id = Id(row.get(0)?);
                 Ok((

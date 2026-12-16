@@ -8,6 +8,10 @@ use kernel::shape::parties::Party;
 use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
+mod many;
+
+use many::many_at_once;
+
 use super::Clause;
 use crate::calls::{commit, found, found_at, opened, read, which};
 use crate::fixture::{EMPTY, at, author, entry, fact, id, seat, space, step};
@@ -33,7 +37,9 @@ fn naming(name: &str, written: &[u8], parties: Vec<Party>) -> Fact {
 /// finds `e`, `f` at its last state and `g`, each once, in the order of their ids; a read of the
 /// entries under `x`, `m` and `x` again finds the three, each once, in the order of their
 /// revisions; neither finds anything of the other space; and a read that names no id finds
-/// nothing, at the head as it is.
+/// nothing, at the head as it is. A read that names more ids than one statement of a database
+/// binds, 70,000, the five among them in reverse and each twice, finds the same, in the same
+/// orders: an adapter may read ids in as many statements as it needs, and answers one read.
 ///
 /// # Errors
 ///
@@ -112,6 +118,7 @@ where
             )?;
             found_at(&store, &s, By::Facts(Vec::new()), &[], at(1, 3)).await?;
             found_at(&store, &s, By::Entries(Vec::new()), &[], at(1, 3)).await?;
+            many_at_once(&store, &s, (&due(&three), &due(&x_and_m))).await?;
             Ok(Ran::Held)
         }
         .await,
