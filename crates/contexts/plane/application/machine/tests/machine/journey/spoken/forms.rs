@@ -323,13 +323,14 @@ fn each_form_of_an_act_on_a_task_or_a_hold_is_read_as_the_kernel_states_it() {
 /// a `send` that states no content; one that states a pair it does not read, `copies`; one whose
 /// pairs are out of the order of their names; a `take` whose value comes after its pair; a `send`
 /// to a seat not written `<role>/<key>`; one whose deadline is not a whole number in a string; a
-/// `rule` whose scope is not `key`; an act that names a capacity; and one that states the
-/// generation it read.
+/// `rule` whose scope is not `key`; the owner's limit that sets `limit for a pair` at a count,
+/// where its line takes a count in a window, and one that sets `turns`, which nothing enforces
+/// yet; an act that names a capacity; and one that states the generation it read.
 ///
 /// Expected behavior:
 /// - each stops as not built, saying what the machine reads: the acts it reads, by word, or the
-///   form of the act it reads, or that it reads no act that names a capacity or states a
-///   generation;
+///   form of the act it reads, the form a line's value takes, or that the line is one nothing
+///   enforces yet, or that it reads no act that names a capacity or states a generation;
 /// - the ledger holds the two entries that landed before them, and nothing else.
 #[test]
 fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_words() {
@@ -339,7 +340,7 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
     let send_form = "the machine reads a `send` that states the seat it is to, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content, each value before the pairs and the pairs in the order of their names; it reads no other form";
     let read_acts =
         "`rule`, `take`, `send`, `answer`, `attend`, `cancel`, `release`, `report`, `refuse`";
-    let stops: [(&str, String); 11] = [
+    let stops: [(&str, String); 13] = [
         (r#"{"id":"u1","act":"a_later_act","as":{"seat":"agent/bo"},"declared":[]}"#, "the act `a_later_act` is no act of the wire's version the machine reads".to_owned()),
         (r#"{"id":"u2","act":"witness","as":{"seat":"agent/bo"},"declared":["cost"]}"#, format!("the machine reads no `witness` from the wire; it reads {read_acts}")),
         (r#"{"id":"u3","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana"]}"#, send_form.to_owned()),
@@ -348,7 +349,9 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
         (r#"{"id":"u6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","t1"],"agent/bo"]}"#, "the machine reads a `take` that states the seat it takes, then `incarnation`, the live one a replica presents, where it states one; or the pair `task` alone, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned()),
         (r#"{"id":"u7","act":"send","as":{"seat":"agent/bo"},"declared":["ana"],"content":"hi"}"#, "a seat is written `<role>/<key>`, which `ana` is not".to_owned()),
         (r#"{"id":"u8","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["deadline","90s"]],"content":"hi"}"#, send_form.to_owned()),
-        (r#"{"id":"u9","act":"rule","as":"owner","declared":["agent",["scope","region"]]}"#, "the machine reads a `rule` that states the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned()),
+        (r#"{"id":"u9","act":"rule","as":"owner","declared":["agent",["scope","region"]]}"#, "the machine reads a `rule` that states the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned()),
+        (r#"{"id":"v3","act":"rule","as":"owner","declared":[["limit",[["limit for a pair","200"]]]]}"#, "`limit for a pair` takes a count in a window, as `20/24h`, which `200` is not".to_owned()),
+        (r#"{"id":"v4","act":"rule","as":"owner","declared":[["limit",[["turns","2h"]]]]}"#, "`turns` is a line that nothing enforces yet: one by the clock, or the spend on wakes".to_owned()),
         (r#"{"id":"v1","act":"send","as":{"seat":"agent/bo"},"capacity":{"seat":"lock/r"},"declared":["agent/ana"],"content":"hi"}"#, "the machine reads no act from the wire that names a capacity".to_owned()),
         (r#"{"id":"v2","act":"cancel","as":{"seat":"agent/bo"},"generation":"3","declared":[["task","t1"]]}"#, "the machine reads no act from the wire that states the generation it read".to_owned()),
     ];

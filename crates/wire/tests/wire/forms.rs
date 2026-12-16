@@ -170,3 +170,31 @@ fn each_act_that_names_a_task_alone_has_an_example_that_names_a_hold_in_its_plac
     }
     assert_eq!(of_a_task, ["take", "answer", "cancel", "report", "refuse"]);
 }
+
+/// The act's published schema names each line of §6.7 that an owner sets, the wire's one list,
+/// and no line that nothing enforces yet.
+///
+/// Scenario: the description of an act's `declared` in `ACT_SCHEMA`, and `LINES` and
+/// `UNENFORCED_LINES`.
+///
+/// Expected behavior:
+/// - the description lists, in backticks, each line of `LINES`, in its order, as `or` ends the
+///   list;
+/// - it names no line of `UNENFORCED_LINES`.
+#[test]
+fn the_act_s_schema_names_the_lines_an_owner_sets_and_none_else() {
+    let schema: Value = serde_json::from_str(munus_wire::ACT_SCHEMA).unwrap();
+    let described = schema["properties"]["declared"]["description"]
+        .as_str()
+        .unwrap();
+    let names: Vec<String> = munus_wire::LINES
+        .iter()
+        .map(|(line, _)| format!("`{line}`"))
+        .collect();
+    let (last, before) = names.split_last().unwrap();
+    let listed = format!("{} or {last}", before.join(", "));
+    assert!(described.contains(&listed), "{described}");
+    for line in munus_wire::UNENFORCED_LINES {
+        assert!(!described.contains(&format!("`{line}`")), "{line}");
+    }
+}
