@@ -9,7 +9,7 @@ use crate::edge::{Answer, BO, Edge, development};
 use crate::tasks::machine;
 
 /// An edge where the guest is shown `task-1` at bo, with two messages.
-fn edge() -> Edge {
+pub fn edge() -> Edge {
     let joined = [("m2", "agent/bo", 120, "in which base?")];
     Edge::start(
         machine(&json!({ "position": "input_required" }), &joined),

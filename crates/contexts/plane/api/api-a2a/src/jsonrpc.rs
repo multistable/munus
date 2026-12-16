@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The binding of JSON-RPC 2.0 (A2A 1.0, §9): a request read from its body, and its answer, always
 //! of the status 200 once the request was read, its error in its body: a client of A2A reads none
-//! from another status.
+//! from another status. Every answer at an agent's JSON-RPC URL is `application/json`, and every
+//! error a JSON-RPC error of `code`, `message` and `data` alone (§9.1, §9.5), a refusal before the
+//! request was read among them, which keeps the status HTTP gives it.
 
 use hyper::{Response, StatusCode};
 use serde_json::{Map, Value, json};
 
-use crate::answer::{JSON, paused, written};
-use crate::refused::Refused;
+use hyper::header::WWW_AUTHENTICATE;
+
+use crate::answer::{JSON, paused, with, written};
+use crate::refused::{Kind, Refused};
 
 /// The version of JSON-RPC.
 pub(crate) const VERSION: &str = "2.0";
@@ -66,6 +70,26 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Request, (Value, Refused)> {
         Some(_) => return Err(no_request(id, "its `params` are an object")),
     };
     Ok(Request { id, method, params })
+}
+
+/// Returns the answer that refuses a call to an agent's JSON-RPC URL before its request was read:
+/// the status HTTP gives it, as a call is refused before its body is read, and a body that is a
+/// JSON-RPC error with no id, since none was read, its object `code`, `message` and `data` alone
+/// (A2A 1.0, §9.5), as `application/json` (§9.1).
+pub(crate) fn refused(refused: &Refused) -> Response<String> {
+    let error = refused.error();
+    let (code, http, _, _) = error.kind.written();
+    let body = json!({ "jsonrpc": VERSION, "id": Value::Null, "error": {
+        "code": code,
+        "message": error.message,
+        "data": error.details
+    }});
+    let mut answer = written(http, JSON, body.to_string());
+    if error.kind == Kind::Unauthenticated {
+        with(&mut answer, WWW_AUTHENTICATE, "Bearer");
+    }
+    paused(&mut answer, refused);
+    answer
 }
 
 /// Returns the answer to the request `id` that carries `came`: its result, or its error.
