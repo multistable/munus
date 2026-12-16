@@ -44,7 +44,7 @@ pub const BOUNDS: Bounds = Bounds {
 /// use std::sync::Arc;
 ///
 /// use machine::Development;
-/// use munus_api_a2a::{Callers, Cards, Facing, Hosts, Others, Server};
+/// use munus_api_a2a::{Callers, Cards, Declares, Facing, Hosts, Others, Server};
 /// use wire::Text;
 ///
 /// let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -56,6 +56,7 @@ pub const BOUNDS: Bounds = Bounds {
 ///     cards: Cards::Anyone,
 ///     root: None,
 ///     issuers: Vec::new(),
+///     declares: Declares::CharterOrRule,
 /// };
 /// let identity = Arc::new(Development::new("dev_0123").unstated("guest"));
 /// Server::new(listener, machine, identity, facing).run(std::future::pending()).await?;
