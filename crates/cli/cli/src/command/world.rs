@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{Class, Client, Failure, Retry, Server, Transport};
-use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Waited};
+use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
 use super::migrating::Migrating;
 use super::random::{Random, SystemRandom};
@@ -165,7 +165,8 @@ pub trait Plane: Send + Sync {
     /// # Errors
     ///
     /// [`Unanswered`], [`Unanswered::of_call`]'s.
-    fn wait(&self, call: &Call<'_>, read: &Read, seconds: u16) -> Result<Waited, Unanswered>;
+    fn wait(&self, call: &Call<'_>, read: &Read, until: (u16, Until))
+    -> Result<Waited, Unanswered>;
 }
 
 /// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
@@ -225,9 +226,14 @@ impl Plane for SystemPlane {
             .map_err(|failure| Unanswered::of_call(&failure))
     }
 
-    fn wait(&self, call: &Call<'_>, read: &Read, seconds: u16) -> Result<Waited, Unanswered> {
+    fn wait(
+        &self,
+        call: &Call<'_>,
+        read: &Read,
+        (seconds, until): (u16, Until),
+    ) -> Result<Waited, Unanswered> {
         (self.client(call)?)
-            .wait(call.space, read, seconds)
+            .wait_until(call.space, read, seconds, until)
             .map_err(|failure| Unanswered::of_call(&failure))
     }
 }
@@ -433,7 +439,7 @@ impl Plane for NoServer {
         Err(Unanswered::Unreached)
     }
 
-    fn wait(&self, _: &Call<'_>, _: &Read, _: u16) -> Result<Waited, Unanswered> {
+    fn wait(&self, _: &Call<'_>, _: &Read, _: (u16, Until)) -> Result<Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
 }

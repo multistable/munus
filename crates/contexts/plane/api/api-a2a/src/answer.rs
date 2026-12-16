@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The HTTP answers of the edge, each a status, a media type and a body written once.
 
-use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, WWW_AUTHENTICATE};
+use hyper::header::{ALLOW, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER, WWW_AUTHENTICATE};
 use hyper::{Response, StatusCode};
 use serde_json::json;
 
@@ -48,5 +48,14 @@ pub(crate) fn refused(refused: &Refused) -> Response<String> {
     if let Refused::WrongMethod(taken) = refused {
         with(&mut answer, ALLOW, taken);
     }
+    paused(&mut answer, refused);
     answer
+}
+
+/// Tells the caller of `answer`, where it refuses a held call for want of a place among the held
+/// (`Refused::Munus` of `busy`), to try again after `listen::PAUSE` seconds, by `Retry-After`.
+pub(crate) fn paused(answer: &mut Response<String>, refused: &Refused) {
+    if let Refused::Munus(wire::Reason::Busy, _) = refused {
+        with(answer, RETRY_AFTER, listen::PAUSE);
+    }
 }

@@ -3,7 +3,7 @@
 //! its host ([`Told`]).
 
 use machine::Failed;
-use wire::Text;
+use wire::{Reason, Text};
 
 use crate::caller::Callers;
 
@@ -24,6 +24,17 @@ pub struct Facing {
     pub root: Option<Text>,
     /// The issuers of the tokens a call may carry, which a card names; none where none is named.
     pub issuers: Vec<Issuer>,
+    /// What declares the role a caller acts under, as a caller refused for want of one is told.
+    pub declares: Declares,
+}
+
+/// What declares the role a caller acts under: the edge declares none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Declares {
+    /// The settings' `charter.roles` alone, as in production.
+    Charter,
+    /// The settings' `charter.roles`, or the owner's `munus rule` of the role, as in development.
+    CharterOrRule,
 }
 
 /// The hosts a call may name.
@@ -61,4 +72,7 @@ pub enum Told<'a> {
     Failed(&'a Failed),
     /// The call's principal, this one, has no seat to act as.
     Unseated(&'a Text),
+    /// The call's principal, the first, could not take its seat, the second, for the reason given:
+    /// its role is not declared, or does not admit it.
+    Untaken(&'a Text, &'a Text, Reason),
 }

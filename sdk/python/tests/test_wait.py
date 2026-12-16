@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The sender's wait, against a server on the system's clock: held until the task ends, past the
 client's own timeout, and answered `ended`, with what the answer says; answered at once,
-`not_ended`, for no seconds; and `nothing` for what its waiter cannot see."""
+`not_ended`, for no seconds; `asked` once its task asks, where it waits for that too; and `nothing`
+for what its waiter cannot see."""
 
 from __future__ import annotations
 
@@ -191,3 +192,43 @@ def test_a_wait_on_what_its_waiter_cannot_see_answers_nothing(server, seats):
     waited = server.client(ana).wait_task(from_, "task-0", seconds=0)
 
     assert (waited["waited"], waited["seen"]) == ("nothing", [])
+
+
+def test_a_wait_until_asked_answers_asked_once_its_task_asks_and_ended_once_it_ends(server, seats):
+    """A wait until asked is held until its task asks its sender a question, or ends.
+
+    Scenario: ana sends bo a task, and bo takes it; ana waits on it until asked for up to ten
+    seconds; a second after, bo asks her a question, a message about the task with a time to reply
+    by. Then she waits until asked on a task bo answered.
+
+    Expected behavior:
+    - the first wait answers `asked`, after bo's question and well before its ten seconds, seeing
+      the task `input_required`, with no `answer`;
+    - a wait until the end on the same task, for no seconds, answers `not_ended`;
+    - the wait until asked on the answered task answers `ended`, with what the answer says.
+    """
+    ana, from_, to = seats
+    asker = server.client(ana)
+    task, answered = [asker.send(from_, to, f"{n}?")["opened"][0]["fact"] for n in range(2)]
+    bo = server.client(to.removeprefix("agent/"))
+    for taken in (task, answered):
+        bo.take(to, taken)
+    bo.answer(to, answered, "done")
+    due = int(asker.read_task(from_, task)["task"]["opened_at"]) + 3600
+    asking = threading.Timer(1.0, lambda: bo.send(to, from_, "which?", about=task, reply_by=due))
+
+    started = time.monotonic()
+    asking.start()
+    try:
+        waited = asker.wait_task(from_, task, seconds=10, until="asked")
+    finally:
+        asking.join()
+    took = time.monotonic() - started
+    at_the_end = asker.wait_task(from_, task, seconds=0)
+    ended = asker.wait_task(from_, answered, seconds=0, until="asked")
+
+    assert (waited["waited"], waited["seen"][0]["task"]["position"]) == ("asked", "input_required")
+    assert "answer" not in waited
+    assert 1.0 <= took < 10
+    assert at_the_end["waited"] == "not_ended"
+    assert (ended["waited"], ended["answer"]["text"]) == ("ended", "done")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A wait: answered what the machine answers, for its `seconds`, 0 among them and none where none
-//! is given; refused past 300; let go when its caller leaves, or at a stop; and held within the
+//! is given, and until what its `until` says; refused past 300; let go when its caller leaves, or at a stop; and held within the
 //! waits' share of the connections, so that an act is still served beside them, and a wait past
 //! the share is refused `busy`.
 
@@ -94,6 +94,54 @@ fn a_wait_past_300_seconds_or_of_no_length_is_refused_malformed() {
         assert!(said.contains("`seconds`"), "{said}");
     }
     assert_eq!(served.machine.asked(), []);
+}
+
+/// A wait is held until what its `until` says, the end where it gives none, and one whose `until`
+/// is neither `ended` nor `asked` is refused `malformed`.
+///
+/// Scenario: a server over a machine that answers a wait at once, `t1` asking. Ana waits on `t1`
+/// with `until=asked`, `seconds=30&until=asked`, `until=ended`; then with `until=soon` and
+/// `until` twice.
+///
+/// Expected behavior:
+/// - the first three are answered 200, `{"waited":"asked",…}`;
+/// - the machine was asked them until asked for none, until asked for 30, and for none;
+/// - the last two are answered 400 `malformed`, whose `said` names `until`, and not asked.
+#[test]
+fn a_wait_is_held_until_what_its_until_says_and_refused_for_another() {
+    let asked = Waited::Asked(vec![Seen::Task(TaskSeen::new(Position::InputRequired))]);
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(asked.clone()), Holds::AtOnce),
+        QUICK,
+    );
+    let call =
+        |query: &str| (served.call("POST", &format!("/v1/spaces/dev/waits?{query}"), WAIT)).send();
+
+    let held = ["until=asked", "seconds=30&until=asked", "until=ended"].map(call);
+    let refused = ["until=soon", "until=asked&until=ended"].map(call);
+
+    let expected = serde_json::to_string(&asked).unwrap();
+    for answer in &held {
+        assert_eq!(
+            (answer.status, &answer.body),
+            (200, &expected),
+            "{answer:?}"
+        );
+    }
+    let lengths: Vec<String> = (served.machine.asked().iter())
+        .map(|asked| asked.value.rsplit(" for ").next().unwrap().to_owned())
+        .collect();
+    assert_eq!(lengths, ["none until asked", "30 until asked", "none"]);
+    for answer in &refused {
+        let problem = answer.problem();
+        assert_eq!(
+            (answer.status, problem.refusal().reason()),
+            (400, &Open::Known(Reason::Malformed)),
+            "{answer:?}"
+        );
+        let said = problem.refusal().details()["said"].as_str().unwrap();
+        assert!(said.contains("`until`"), "{said}");
+    }
 }
 
 /// A caller that leaves lets its wait go: the machine's wait is dropped, unanswered.

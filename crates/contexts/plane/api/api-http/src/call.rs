@@ -8,7 +8,7 @@
 //! whatever its path. A call answered before
 //! its body is read, health or a refusal, has its body read off first (`listen::read_off`).
 //!
-//! A wait is held for its `seconds` (`wait::seconds`) while it holds one of the waits' share of the
+//! A wait is held for its `seconds` (`wait::parameters`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
 //! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
 //! holds no clock it is no route.
@@ -21,9 +21,8 @@ use std::time::Duration;
 use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
-use listen::{Answers, Came, Cut, Phase, Phases, Raced, raced};
+use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
 use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
-use tokio::sync::Semaphore;
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
@@ -48,8 +47,8 @@ pub(crate) struct Serving<M> {
     pub(crate) clock: Clock,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
-    /// The waits' share of the connections, a permit for each wait held.
-    pub(crate) waits: Semaphore,
+    /// The waits' share of the connections, a place for each wait held.
+    pub(crate) waits: Held,
     /// What the host is told of each call the machine took to no answer, where it gave one.
     pub(crate) told: Option<Told>,
     /// Where the server is in its run, which readiness and the waits read.
@@ -260,11 +259,11 @@ impl<M: Speak> Serving<M> {
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
-                let seconds = wait::seconds(called.query).map_err(Refused::Malformed)?;
-                let Ok(_share) = self.waits.try_acquire() else {
+                let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
+                let Some(_held) = self.waits.take() else {
                     return Err(Refused::Busy);
                 };
-                let waited = self.machine.waited(principal, &read, seconds).await;
+                let waited = self.machine.waited_until(principal, &read, waiting).await;
                 written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
             }
         }

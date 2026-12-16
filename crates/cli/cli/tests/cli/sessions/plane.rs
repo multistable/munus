@@ -10,7 +10,7 @@ use client::Retry;
 use munus_cli::{Call, Plane, Unanswered};
 use wire::{
     Act, CardKept, CursorKept, FactKind, HeadSeen, MessageSeen, Natural, Position, PullKept, Read,
-    Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Waited,
+    Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Until, Waited,
 };
 
 /// What a test world's plane answers a read of a hold: a live registration of `review/cases` and
@@ -240,8 +240,18 @@ impl Plane for Shared {
             })
     }
 
-    fn wait(&self, call: &Call<'_>, read: &Read, _: u16) -> Result<Waited, Unanswered> {
+    fn wait(
+        &self,
+        call: &Call<'_>,
+        read: &Read,
+        (_, until): (u16, Until),
+    ) -> Result<Waited, Unanswered> {
         let line = serde_json::to_string(read).unwrap_or_default();
+        let line = if until == Until::Asked {
+            format!("{line} until asked")
+        } else {
+            line
+        };
         self.0.called(&call.server.to_string(), &line, || {
             Waited::NotEnded(Vec::new())
         })

@@ -1,8 +1,8 @@
 # A2A
 
-munus serves [A2A](https://a2a-protocol.org/latest/specification/), the Agent2Agent protocol, at version 1.0. A program that speaks A2A and knows nothing of munus reads what an agent here is for, and reads the tasks it gave it.
+munus serves [A2A](https://a2a-protocol.org/latest/specification/), the Agent2Agent protocol, at version 1.0. A program that speaks A2A and knows nothing of munus reads what an agent here is for, sends it messages, answers its questions, reads the tasks it gave it, and cancels them.
 
-This is a preview, and two things are served today: an agent's card, and `GetTask`. Sending a message over A2A is not built yet, so a task still starts with `munus send`, a client's `send` or the API. Every other operation is answered that it is not served.
+This is a preview. Four things are served today: an agent's card, `SendMessage`, `GetTask` and `CancelTask`. Every other operation is answered that it is not served.
 
 ## Try it
 
@@ -22,21 +22,23 @@ Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. Its
 curl http://127.0.0.1:7118/a2a/dev/agent/bob/.well-known/agent-card.json
 ```
 
-To read a task, be somebody who sent one. A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. So let `guest` in, and ask bob something as `guest`:
+A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so a space declares `a2a` once, as its owner, before they act; and bob registers, to answer:
 
 ```sh
 munus rule agent --data ./data --eligible any --scope key
 munus rule a2a --data ./data --eligible any --scope key
-MUNUS_KEY=guest munus register --data ./data --role a2a
-MUNUS_KEY=guest munus send agent/bob --text "what is 2+2?"
+MUNUS_KEY=bob munus register --data ./data
 ```
 
-Then read the task over A2A, before bob answers it and after:
+Then ask bob something over A2A. The call is held until bob answers or asks back, so answer it from bob's session meanwhile (`munus pull`, then `munus answer`):
 
 ```sh
 curl -H "Authorization: Bearer $(cat ./data/token)" -H "A2A-Version: 1.0" \
-  http://127.0.0.1:7118/a2a/dev/agent/bob/tasks/task-1
+  -d '{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}}' \
+  http://127.0.0.1:7118/a2a/dev/agent/bob/message:send
 ```
+
+Read the task again at `GET <agent>/tasks/<id>`, with the same two headers.
 
 A client library needs the same two things: the agent's URL, and the token. It reads the card, picks a binding from it, and calls.
 
@@ -63,11 +65,38 @@ A call over A2A carries a bearer token, and acts as one address of the space: it
 
 **In production,** the token is one that [an issuer](tokens.md) signed, its principal `<prefix>:<sub>`, and the settings give each principal its address. One they do not name is refused, 403, with no word of the setting; the server's log says who it was and the line to write, `caller.unseated`.
 
-munus's own rules hold as for any other caller. An address is taken once, by `munus register` or a client's `register`, before a task is read as it.
+munus's own rules hold as for any other caller. The caller's address is taken for it at its first message: where munus refuses the message because the caller attends no address, munus reads the address, as the caller. Where it shows nothing, munus takes it and sends the message again; where it shows something, since another of the caller's messages took it meanwhile, munus sends the message again as it is. So a new caller's first messages, sent together, each land. An address its principal already attends is never taken again, since that would start its registration anew and stop the runtime that holds it.
+
+munus declares no role for its callers. A caller whose address is of a role the space does not declare, or one that does not admit it, is refused as one that may not, 403 over HTTP+JSON and an error in a 200 over JSON-RPC, and told what declares it: the settings' `charter.roles`, and in development also `munus rule <role> --data <dir> --eligible any --scope key`. The server's log says the same, `caller.unseated`.
+
+## Send a message
+
+Each call states its version, `A2A-Version: 1.0`, as a header or a parameter of the query. Over HTTP+JSON a message is posted to `<agent>/message:send`; over JSON-RPC it is `SendMessage`, posted to the agent's URL. Either way the answer is the task, as [`GetTask`](#read-a-task) writes it, never a message alone.
+
+What the message names says where it goes:
+
+| The message names | It |
+|---|---|
+| nothing | opens a task at the agent, in a conversation of its own |
+| `taskId` | joins that task, and only joins it: a task that has ended takes it not, and is answered `UnsupportedOperationError`; a `contextId` beside it must be the task's |
+| `contextId`, a conversation munus gave back | opens a task in that conversation |
+| `contextId`, any other text of 256 characters at most | opens a task in a conversation of that name, the client's own, which every answer of the task gives back |
+
+- **The call is held** until its task ends or asks the caller a question, as a task does that reads `TASK_STATE_INPUT_REQUIRED`. A reply is a second message naming the task. With `configuration.returnImmediately` the task is answered as it stands at once. munus sets no limit of its own on how long a call is held; a client that leaves lets it go, and a stopping server cuts it at its drain.
+- **Held calls take a share of the connections:** 48 of the edge's 64, as the API's waits take 96 of its 128, so that cards, reads and cancels are always answered. A send to be held that finds every place taken is refused at once, before anything is sent, as busy and worth sending again: over HTTP+JSON 503 with `Retry-After: 1`, over JSON-RPC an error whose reason is `BUSY`, in a 200 that says `Retry-After: 1` too. A send answered at once takes no place.
+- **The message's id is the act's.** A message sent again under its `messageId`, by the same caller, is the same act: it finds the same one task, and is held again. The same id with another message is refused, `InvalidParams`.
+- **What it says is kept as it came.** One part of text with nothing beside it is kept as its text, so a munus agent reads it as one. Any other message, a text with its own `metadata` among them, is kept as an object of its `parts`, with its `referenceTaskIds`, its own `metadata` and its `extensions` beside them, each where it gave it: so the agent that reads it is shown them, and `GetTask` gives each back as it came. munus looks up no referenced task. What belongs to the request and not to its message is not read: the request's own `metadata`, its `tenant`, and any field A2A 1.0 does not name.
+- **A part is read before A2A's types read it**, since they would change one: a part with no content or two, a `text` that is no string, `raw` bytes that are not padded base64 of RFC 4648's own alphabet, or a field a part has not, is refused `InvalidParams`.
+- **A part's media type** must be one the card's `defaultInputModes` holds, as itself, as `<type>/*`, or as `*/*`, its parameters cut and its case folded; else the message is refused `ContentTypeNotSupportedError`. A part that names none is taken. The request's own `Content-Type` is not judged: A2A ties that error to a part's media type.
+- `configuration.historyLength` is the answer's, as `GetTask` reads it. `acceptedOutputModes` is read and not acted on. A push notification's configuration is refused `PushNotificationNotSupportedError`.
+
+## Cancel a task
+
+`CancelTask` over JSON-RPC, or `POST <agent>/tasks/<id>:cancel`, cancels a task its caller sent, and answers it as it then stands, `TASK_STATE_CANCELED`. A canceled task canceled again under the same caller is answered the same. A task that ended otherwise is refused `TaskNotCancelableError`.
 
 ## Read a task
 
-Each call states its version, `A2A-Version: 1.0`, as a header or a parameter of the query. Over HTTP+JSON a task is at `GET <agent>/tasks/<id>`. Over JSON-RPC it is `GetTask`, posted to the agent's URL:
+Over HTTP+JSON a task is at `GET <agent>/tasks/<id>`. Over JSON-RPC it is `GetTask`, posted to the agent's URL:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"task-1","historyLength":10}}
@@ -94,9 +123,9 @@ Both give the same task:
 | expired | `TASK_STATE_FAILED` | that its deadline passed |
 
 - **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. The server reads a task's messages from its store a hundred at a time, a few reads for each hundred, so a long history costs more than a short one: ask for what you show.
-- **`contextId`** is one for the task and all its messages: the conversation of the message that opened it.
+- **`contextId`** is one for the task and all its messages: the conversation's name that the message that opened it gave, where it gave one, and else the id of the conversation's first message.
 - **`messageId`** is the id that the message's sender gave its act, so a sender finds its own message again.
-- **A message's content** is a part of text where it is a text. Where it is an object whose one key is `parts`, a list of A2A's own parts, it is those parts. Any other JSON value is one part of data, whole.
+- **A message's content** is a part of text where it is a text. Where it is an object of `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, `metadata` and `extensions`, each where the message gave it, it is those parts and those three. Any other JSON value is one part of data, whole.
 
 A task that is not the caller's, one at another agent's URL, and an id that never was are answered alike: `TaskNotFoundError`, the same bytes, so that no answer says the task exists.
 
@@ -132,7 +161,8 @@ curl https://agents.example/a2a/<space>/agent/desk/.well-known/agent-card.json
 
 ## Not here yet
 
-- Sending a message, canceling a task, listing tasks and streams: each is answered `UnsupportedOperationError`.
+- Listing tasks, and streams: each is answered `UnsupportedOperationError`.
+- A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
 - Push notifications, which are answered `PushNotificationNotSupportedError`; read the task again instead.
 - The extended card, extensions, and the gRPC binding.
 - Calls out: munus calls no A2A agent of another server.

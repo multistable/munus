@@ -8,7 +8,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::task::Poll;
 
-use api_a2a::{Callers, Cards, Facing, Hosts, Issuer, Others, Server, Told};
+use api_a2a::{Callers, Cards, Declares, Facing, Hosts, Issuer, Others, Server, Told};
 use cli::serve::settings::Mode;
 use cli::serve::{A2a, Event, Failed as Said, Failure, Identity, Serve};
 use cli::{Error, Unstarted};
@@ -16,7 +16,7 @@ use listen::Stop;
 use machine::{Development, Speak};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-use wire::Text;
+use wire::{Reason, Text};
 
 use super::loops;
 use super::repeats::Repeats;
@@ -51,11 +51,16 @@ pub fn edge<M: Speak + 'static>(
     };
     let (telling, space) = (Arc::clone(repeats), start.space().to_owned());
     let facing = facing(start, a2a, port)?;
+    let declares = facing.declares;
     Ok(
         Server::new(listener, machine, identity, facing).telling(move |told| match told {
             Told::Failed(failed) => loops::told(&telling, &space, Event::CallFailed, failed),
             Told::Unseated(principal) => {
                 telling.told(Event::CallerUnseated, unseated(&space, principal));
+            }
+            Told::Untaken(principal, seat, reason) => {
+                let said = untaken(&space, (principal, seat), reason, declares);
+                telling.told(Event::CallerUnseated, said);
             }
         }),
     )
@@ -68,9 +73,13 @@ fn facing(start: &Serve, a2a: &A2a, port: u16) -> Result<Facing, Error> {
     let named = (a2a.callers.iter())
         .map(|(principal, seat)| Ok((Text::new(principal)?, Text::new(seat)?)))
         .collect::<Result<_, wire::Error>>()?;
-    let (hosts, others) = match start.mode() {
-        Mode::Development => (Hosts::Loopback, Others::Under(Text::new(CALLERS)?)),
-        Mode::Production => (Hosts::Any, Others::Nobody),
+    let (hosts, others, declares) = match start.mode() {
+        Mode::Development => (
+            Hosts::Loopback,
+            Others::Under(Text::new(CALLERS)?),
+            Declares::CharterOrRule,
+        ),
+        Mode::Production => (Hosts::Any, Others::Nobody, Declares::Charter),
     };
     let issuers = match start.identity() {
         Identity::Development(_) => Vec::new(),
@@ -93,6 +102,7 @@ fn facing(start: &Serve, a2a: &A2a, port: u16) -> Result<Facing, Error> {
         },
         root: a2a.root.as_deref().map(Text::new).transpose()?,
         issuers,
+        declares,
     })
 }
 
@@ -105,6 +115,37 @@ fn unseated(space: &str, principal: &Text) -> Said {
         kind: Failure::Refused,
         note: format!(
             "`{principal}` called an agent over A2A and has no address to act as: to let it in, name it in `a2a.callers`, `\"{principal}\" = \"<role>/<key>\"`"
+        ),
+        repeated: 0,
+    }
+}
+
+/// Returns what `caller.unseated` says of `principal`, who called in `space` and could not take
+/// `seat` for `reason`, its role undeclared or not admitting it: who it was, the seat, and what
+/// declares the role, as `declares` says: `charter.roles`, and in development also `munus rule`.
+fn untaken(
+    space: &str,
+    (principal, seat): (&Text, &Text),
+    reason: Reason,
+    declares: Declares,
+) -> Said {
+    let role = seat.as_str().split('/').next().unwrap_or_default();
+    let refused = if reason == Reason::NotEligible {
+        format!("the role `{role}` does not admit it: admit it in the role's `eligible`")
+    } else {
+        format!("the space does not declare the role `{role}`: declare it")
+    };
+    let or = match declares {
+        Declares::CharterOrRule => {
+            format!(", or with `munus rule {role} --data <dir> --eligible any --scope key`")
+        }
+        Declares::Charter => String::new(),
+    };
+    Said {
+        space: space.to_owned(),
+        kind: Failure::Refused,
+        note: format!(
+            "`{principal}` called an agent over A2A as `{seat}`, and {refused} in `charter.roles`{or}"
         ),
         repeated: 0,
     }

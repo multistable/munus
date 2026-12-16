@@ -11,10 +11,14 @@ use wire::Reason;
 pub(crate) enum Kind {
     /// `TaskNotFoundError`.
     TaskNotFound,
+    /// `TaskNotCancelableError`.
+    TaskNotCancelable,
     /// `PushNotificationNotSupportedError`.
     PushNotificationNotSupported,
     /// `UnsupportedOperationError`.
     UnsupportedOperation,
+    /// `ContentTypeNotSupportedError`.
+    ContentTypeNotSupported,
     /// `VersionNotSupportedError`.
     VersionNotSupported,
     /// What was sent is no JSON.
@@ -60,6 +64,7 @@ impl Kind {
         use a2a::error_code as code;
         match self {
             Self::TaskNotFound => (code::TASK_NOT_FOUND, Some("TASK_NOT_FOUND")),
+            Self::TaskNotCancelable => (code::TASK_NOT_CANCELABLE, Some("TASK_NOT_CANCELABLE")),
             Self::PushNotificationNotSupported => (
                 code::PUSH_NOTIFICATION_NOT_SUPPORTED,
                 Some("PUSH_NOTIFICATION_NOT_SUPPORTED"),
@@ -67,6 +72,10 @@ impl Kind {
             Self::UnsupportedOperation => {
                 (code::UNSUPPORTED_OPERATION, Some("UNSUPPORTED_OPERATION"))
             }
+            Self::ContentTypeNotSupported => (
+                code::CONTENT_TYPE_NOT_SUPPORTED,
+                Some("CONTENT_TYPE_NOT_SUPPORTED"),
+            ),
             Self::VersionNotSupported => {
                 (code::VERSION_NOT_SUPPORTED, Some("VERSION_NOT_SUPPORTED"))
             }
@@ -89,12 +98,14 @@ impl Kind {
     const fn http(self) -> (StatusCode, &'static str) {
         match self {
             Self::TaskNotFound | Self::MethodNotFound => (StatusCode::NOT_FOUND, "NOT_FOUND"),
-            Self::PushNotificationNotSupported
+            Self::TaskNotCancelable
+            | Self::PushNotificationNotSupported
             | Self::UnsupportedOperation
             | Self::VersionNotSupported => (StatusCode::BAD_REQUEST, "FAILED_PRECONDITION"),
-            Self::Unparsed | Self::InvalidRequest | Self::InvalidParameters => {
-                (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT")
-            }
+            Self::Unparsed
+            | Self::InvalidRequest
+            | Self::InvalidParameters
+            | Self::ContentTypeNotSupported => (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT"),
             Self::Limited => (StatusCode::TOO_MANY_REQUESTS, "RESOURCE_EXHAUSTED"),
             Self::Denied => (StatusCode::FORBIDDEN, "PERMISSION_DENIED"),
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
@@ -282,7 +293,7 @@ mod tests {
     /// Each class of A2A's own errors is written with the code and the status its specification
     /// gives it.
     ///
-    /// Scenario: the four of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
+    /// Scenario: the six of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
     /// names A2A's own types give their codes.
     ///
     /// Expected behavior:
@@ -292,6 +303,7 @@ mod tests {
     fn each_of_a2a_s_errors_is_written_as_its_specification_says() {
         let due = [
             (Kind::TaskNotFound, -32001, 404, "NOT_FOUND"),
+            (Kind::TaskNotCancelable, -32002, 400, "FAILED_PRECONDITION"),
             (
                 Kind::PushNotificationNotSupported,
                 -32003,
@@ -309,6 +321,12 @@ mod tests {
                 -32009,
                 400,
                 "FAILED_PRECONDITION",
+            ),
+            (
+                Kind::ContentTypeNotSupported,
+                -32005,
+                400,
+                "INVALID_ARGUMENT",
             ),
         ];
         for (kind, code, http, status) in due {

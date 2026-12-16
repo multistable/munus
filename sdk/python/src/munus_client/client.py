@@ -455,15 +455,26 @@ class Client:
         whatever `as_` is."""
         return self.read(as_, {"card": seat})
 
-    def wait(self, as_: str, of: dict[str, str], *, seconds: int | None = None) -> WaitedWithAnswer:
+    def wait(
+        self,
+        as_: str,
+        of: dict[str, str],
+        *,
+        seconds: int | None = None,
+        until: Literal["ended", "asked"] = "ended",
+    ) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
-        `not_ended` or `nothing`, with what the waiter sees; and, where it sees one task and an
+        `not_ended` or `nothing`, with what the waiter sees. Where `until` is `asked`, it waits
+        until `of` has ended or asks the waiter a question, a task `input_required`, or for a
+        message each task it opened ended or asking and one asking, and answers that `asked`. And,
+        where it sees one task and an
         answer ended it, `answer`, that message, by a second read. Where that read comes to no
         answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
         ended is answered at once. Where it fails for good, refused or of no shape, the ending is
         answered without `answer`, and `read_message` of the task's `answer` raises why."""
-        route = "waits" if seconds is None else f"waits?seconds={seconds}"
+        given = ([] if seconds is None else [f"seconds={seconds}"]) + ([] if until == "ended" else [f"until={until}"])
+        route = f"waits?{'&'.join(given)}" if given else "waits"
         hold = WAIT if seconds is None else seconds
         waited: WaitedWithAnswer = self._call(route, {"as": made_as(as_), "of": of}, hold=hold)
         answers = [seen["task"].get("answer") for seen in waited["seen"] if "task" in seen]
@@ -476,10 +487,18 @@ class Client:
                 waited["answer"] = said["message"]
         return waited
 
-    def wait_task(self, as_: str, task: str, *, seconds: int | None = None) -> WaitedWithAnswer:
-        """Waits, made as `as_`, until the task `task` has ended or `seconds` have passed; where an
-        answer ended it, `answer` is that message, its `text` what it says (`wait`)."""
-        return self.wait(as_, {"task": task}, seconds=seconds)
+    def wait_task(
+        self,
+        as_: str,
+        task: str,
+        *,
+        seconds: int | None = None,
+        until: Literal["ended", "asked"] = "ended",
+    ) -> WaitedWithAnswer:
+        """Waits, made as `as_`, until the task `task` has ended, or asks where `until` is
+        `asked`, or `seconds` have passed; where an answer ended it, `answer` is that message, its
+        `text` what it says (`wait`)."""
+        return self.wait(as_, {"task": task}, seconds=seconds, until=until)
 
     # Turns.
 

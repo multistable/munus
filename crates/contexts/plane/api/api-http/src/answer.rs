@@ -18,11 +18,6 @@ pub(crate) const MODE: &str = "munus-mode";
 /// The media type of a call's shape.
 const JSON: &str = "application/json";
 
-/// The pause a wait refused `busy` is told to take before it waits again, in seconds, as
-/// `Retry-After` gives it: a wait holds its connection for up to five minutes, and one of them
-/// ends at least as often as a second.
-const PAUSE: &str = "1";
-
 /// The mode a server runs in, which every answer states in its `munus-mode` header.
 ///
 /// # Examples
@@ -103,7 +98,7 @@ pub(crate) fn refused(mode: Mode, refused: Refused) -> Response<String> {
         headers.insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
     }
     if busy {
-        headers.insert(RETRY_AFTER, HeaderValue::from_static(PAUSE));
+        headers.insert(RETRY_AFTER, HeaderValue::from_static(listen::PAUSE));
     }
     answer
 }

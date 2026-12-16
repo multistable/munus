@@ -1,53 +1,73 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A wait's length, as its route's one parameter gives it: `seconds`, a whole number from 0 to
-//! 300, in the store's seconds; where it gives none, the machine's own, 60. 0 is a length like any
-//! other, answered at once, and never taken as none.
+//! A wait's length and what it waits for, as its route's two parameters give them: `seconds`, a
+//! whole number from 0 to 300, in the store's seconds, where it gives none the machine's own, 60;
+//! 0 is a length like any other, answered at once, and never taken as none. And `until`, `ended`,
+//! where it gives none, or `asked`: until what it names ends or asks its waiter a question.
+
+use wire::Until;
 
 /// The longest a wait is held, in seconds: a longer one is refused as malformed.
 pub(crate) const LONGEST: u64 = 300;
 
-/// The route's one parameter.
+/// The route's parameter of a length.
 const SECONDS: &str = "seconds";
 
-/// Returns the length of a wait that `query`, its route's query, gives: none where it gives no
-/// `seconds`.
+/// The route's parameter of what it waits for.
+const UNTIL: &str = "until";
+
+/// Returns the length of a wait that `query`, its route's query, gives, none where it gives no
+/// `seconds`; and what it waits for, the end where it gives no `until`.
 ///
 /// # Errors
 ///
-/// What the reader says of a query that names another parameter, names `seconds` twice, or gives
-/// it no whole number from 0 to 300.
-pub(crate) fn seconds(query: Option<&str>) -> Result<Option<u64>, String> {
+/// What the reader says of a query that names another parameter, names one twice, gives `seconds`
+/// no whole number from 0 to 300, or `until` neither `ended` nor `asked`.
+pub(crate) fn parameters(query: Option<&str>) -> Result<(Option<u64>, Until), String> {
     let Some(query) = query.filter(|query| !query.is_empty()) else {
-        return Ok(None);
+        return Ok((None, Until::Ended));
     };
-    let mut given = None;
+    let (mut seconds, mut until) = (None, None);
     for pair in query.split('&') {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if name != SECONDS {
-            return Err(format!(
-                "the route of waits takes one parameter, `{SECONDS}`, and no other"
-            ));
+        let given = match name {
+            SECONDS => &mut seconds,
+            UNTIL => &mut until,
+            _ => {
+                return Err(format!(
+                    "the route of waits takes two parameters, `{SECONDS}` and `{UNTIL}`, and no other"
+                ));
+            }
+        };
+        if given.replace(value).is_some() {
+            return Err(format!("the parameter `{name}` is given twice"));
         }
-        if given.is_some() {
-            return Err(format!("the parameter `{SECONDS}` is given twice"));
-        }
-        given = Some(value);
     }
-    let Some(value) = given else {
-        return Ok(None);
+    let until = match until {
+        None => Until::Ended,
+        Some(value) => Until::named(value)
+            .ok_or_else(|| format!("`{UNTIL}` is `ended` or `asked`, not `{value}`"))?,
+    };
+    let Some(value) = seconds else {
+        return Ok((None, until));
     };
     let length = (value.bytes().all(|byte| byte.is_ascii_digit()) && !value.is_empty())
         .then(|| value.parse::<u64>().ok())
         .flatten()
         .filter(|length| *length <= LONGEST);
-    length.map(Some).ok_or_else(|| {
+    length.map(|length| (Some(length), until)).ok_or_else(|| {
         format!("`{SECONDS}` is a whole number of seconds from 0 to {LONGEST}, not `{value}`")
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::seconds;
+    use super::parameters;
+    use wire::Until;
+
+    /// The length a query gives, as the route reads it.
+    fn seconds(query: Option<&str>) -> Result<Option<u64>, String> {
+        parameters(query).map(|(seconds, _)| seconds)
+    }
 
     /// A wait's length is its `seconds`, 0 among them, or none where the query gives none.
     ///
@@ -87,6 +107,46 @@ mod tests {
         for said in refused {
             assert!(
                 said.as_ref().is_err_and(|said| said.contains("`seconds`")),
+                "{said:?}"
+            );
+        }
+    }
+
+    /// What a wait waits for is its `until`, `ended` where the query gives none, beside its length.
+    ///
+    /// Scenario: queries: none; `until=ended`; `until=asked`; `seconds=30&until=asked`;
+    /// `until=asked&seconds=30`; `until=` with no value; `until=soon`; `until` twice.
+    ///
+    /// Expected behavior:
+    /// - none, `ended` and `asked` give the end, the end and `asked`, each with no length;
+    /// - both orders give 30 seconds until asked;
+    /// - every other is refused, naming `until`.
+    #[test]
+    fn a_wait_waits_for_its_until_the_end_where_none_is_given() {
+        let given = [
+            None,
+            Some("until=ended"),
+            Some("until=asked"),
+            Some("seconds=30&until=asked"),
+            Some("until=asked&seconds=30"),
+        ]
+        .map(parameters);
+        let refused = ["until=", "until=soon", "until=asked&until=ended"]
+            .map(|query| parameters(Some(query)));
+
+        assert_eq!(
+            given,
+            [
+                Ok((None, Until::Ended)),
+                Ok((None, Until::Ended)),
+                Ok((None, Until::Asked)),
+                Ok((Some(30), Until::Asked)),
+                Ok((Some(30), Until::Asked)),
+            ]
+        );
+        for said in refused {
+            assert!(
+                said.as_ref().is_err_and(|said| said.contains("`until`")),
                 "{said:?}"
             );
         }

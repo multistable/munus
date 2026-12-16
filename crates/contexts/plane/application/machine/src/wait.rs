@@ -45,6 +45,15 @@ pub const DEFAULT: Time = Time(60);
 /// The longest a wait is held, in the store's seconds: a longer one is held this long.
 pub const CEILING: Time = Time(300);
 
+/// What a wait waits for: what it names to end, or to end or ask (§1.3, §4.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Until {
+    /// Until it has ended.
+    Ended,
+    /// Until it has ended, or a task of it reads input-required: a question on it is open.
+    Asked,
+}
+
 /// What a wait answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Waited {
@@ -52,6 +61,9 @@ pub enum Waited {
     /// itself; for a message, each task it opened that the waiter sees, in the order its send
     /// opened them.
     Ended(Vec<Seen>),
+    /// A wait until asked: what it names has not ended and asks, a task, or for a message
+    /// every task it opened has ended or asks and one asks; what the waiter sees, as `Ended` says.
+    Asked(Vec<Seen>),
     /// Its deadline passed first: what the waiter sees of it as it stands, as `Ended` says. Its
     /// caller waits again.
     NotEnded(Vec<Seen>),
@@ -63,7 +75,7 @@ pub enum Waited {
 /// Who a wait reads as, with what it names: a seat, through the kernel's `Project`, or the
 /// scope's owner, through its `OwnerProject` (§8.3).
 #[derive(Clone, Debug)]
-enum Waiter {
+pub(crate) enum Waiter {
     /// A read as a seat.
     Seat(Read),
     /// A read as the scope's owner.
@@ -101,6 +113,8 @@ enum Look {
     Nothing,
     /// It has ended.
     Ended(Vec<Seen>),
+    /// It asks, waited until it ends or asks.
+    Asked(Vec<Seen>),
     /// It has not ended, and the facts whose entries may end it.
     Open(Vec<Seen>, Vec<Id>),
 }
@@ -124,7 +138,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &Read,
         length: Option<Time>,
     ) -> Result<Waited, Failed> {
-        self.wait_by(acting, &Waiter::Seat(read.clone()), length)
+        self.wait_by(acting, &Waiter::Seat(read.clone()), (length, Until::Ended))
             .await
     }
 
@@ -140,33 +154,36 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &OwnerRead,
         length: Option<Time>,
     ) -> Result<Waited, Failed> {
-        self.wait_by(acting, &Waiter::Owner(read.clone()), length)
+        self.wait_by(acting, &Waiter::Owner(read.clone()), (length, Until::Ended))
             .await
     }
 
-    /// Holds the wait `read` makes, as `acting`, as [`Machine::wait`] says.
-    async fn wait_by(
+    /// Holds the wait `read` makes, as `acting`, as [`Machine::wait`] says, until what it names
+    /// has ended or, where `until` says, asks.
+    pub(crate) async fn wait_by(
         &self,
         acting: &Principal,
         read: &Waiter,
-        length: Option<Time>,
+        (length, until): (Option<Time>, Until),
     ) -> Result<Waited, Failed> {
         let length = length.unwrap_or(DEFAULT).min(CEILING);
-        let (on, began) = match self.look(acting, read).await? {
+        let (on, began) = match self.look(acting, read, until).await? {
             (Look::Open(seen, _), _) if length.0 == 0 => return Ok(Waited::NotEnded(seen)),
             (Look::Open(_, on), now) => (on, now),
             (Look::Ended(seen), _) => return Ok(Waited::Ended(seen)),
+            (Look::Asked(seen), _) => return Ok(Waited::Asked(seen)),
             (Look::Nothing, _) => return Ok(Waited::Nothing),
         };
         let deadline = Time(began.0.saturating_add(length.0).saturating_add(1));
         let mut listening = self.follower.listen(on, deadline);
         loop {
-            match self.look(acting, read).await? {
+            match self.look(acting, read, until).await? {
                 (Look::Open(seen, _), now) if now >= deadline => {
                     return Ok(Waited::NotEnded(seen));
                 }
                 (Look::Open(..), _) => {}
                 (Look::Ended(seen), _) => return Ok(Waited::Ended(seen)),
+                (Look::Asked(seen), _) => return Ok(Waited::Asked(seen)),
                 (Look::Nothing, _) => return Ok(Waited::Nothing),
             }
             (&mut listening).await;
@@ -174,10 +191,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Looks at what `read` names once, at one head read at the store's time, and says that time.
-    async fn look(&self, acting: &Principal, read: &Waiter) -> Result<(Look, Time), Failed> {
+    async fn look(
+        &self,
+        acting: &Principal,
+        read: &Waiter,
+        until: Until,
+    ) -> Result<(Look, Time), Failed> {
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
-            match self.looked(acting, read, now).await {
+            match self.looked(acting, read, now, until).await {
                 Ok(look) => return Ok((look, now)),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -187,7 +209,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// What one look at `now` sees of what `read` names.
-    async fn looked(&self, acting: &Principal, read: &Waiter, now: Time) -> Result<Look, Halt> {
+    async fn looked(
+        &self,
+        acting: &Principal,
+        read: &Waiter,
+        now: Time,
+        until: Until,
+    ) -> Result<Look, Halt> {
         if let Thing::Hold(_)
         | Thing::Seat(_)
         | Thing::Head(_)
@@ -204,14 +232,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         Ok(match (read.of(), seen) {
             (Thing::Task(id), seen @ Seen::Task { .. }) | (Thing::Set(id), seen @ Seen::Set(_)) => {
-                if ended(&seen) {
-                    Look::Ended(vec![seen])
-                } else {
-                    Look::Open(vec![seen], vec![id.clone()])
+                match stands(&seen, until) {
+                    Stands::Ended => Look::Ended(vec![seen]),
+                    Stands::Asked => Look::Asked(vec![seen]),
+                    Stands::Open => Look::Open(vec![seen], vec![id.clone()]),
                 }
             }
             (Thing::Message(id), Seen::Message(_)) => {
-                self.copies_seen(acting, read, (id, at), now).await?
+                self.copies_seen(acting, read, (id, at), (now, until))
+                    .await?
             }
             (_, other) => return Err(unlike(read.of(), &other)),
         })
@@ -257,18 +286,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Waiter,
         (id, at): (&Id, Bookmark),
-        now: Time,
+        (now, until): (Time, Until),
     ) -> Result<Look, Halt> {
         let copies = self.opened(acting, id, at, now).await?;
         let mut seen = Vec::new();
-        let mut open = Vec::new();
+        let (mut open, mut asked) = (Vec::new(), false);
         for copy in copies {
             let of = read.on(Thing::Task(copy.clone()));
             match self.seen(acting, &of, now).await? {
                 Some((_, other)) if other != at => return Err(Halt::Moved),
                 Some((found @ Seen::Task { .. }, _)) => {
-                    if !ended(&found) {
-                        open.push(copy);
+                    match stands(&found, until) {
+                        Stands::Ended => {}
+                        Stands::Asked => asked = true,
+                        Stands::Open => open.push(copy),
                     }
                     seen.push(found);
                 }
@@ -276,10 +307,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 None => {}
             }
         }
-        Ok(if open.is_empty() {
-            Look::Ended(seen)
-        } else {
-            Look::Open(seen, open)
+        Ok(match (open.is_empty(), asked) {
+            (true, false) => Look::Ended(seen),
+            (true, true) => Look::Asked(seen),
+            (false, _) => Look::Open(seen, open),
         })
     }
 
@@ -301,6 +332,34 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok((known.get::<kind::Copies>(id).into_iter().flatten())
             .map(|copy| task::id(copy).clone())
             .collect())
+    }
+}
+
+/// Where what a wait names stands, for the wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stands {
+    /// It has ended.
+    Ended,
+    /// It asks, and the wait is until it asks.
+    Asked,
+    /// Neither.
+    Open,
+}
+
+/// Returns where what the projection showed stands for a wait `until`: ended, a task or a set
+/// closed; asked, a task input-required where the wait is until it asks; and else open.
+fn stands(seen: &Seen, until: Until) -> Stands {
+    let asks = matches!(
+        seen,
+        Seen::Task {
+            position: Position::InputRequired,
+            ..
+        }
+    );
+    match (ended(seen), asks, until) {
+        (true, _, _) => Stands::Ended,
+        (false, true, Until::Asked) => Stands::Asked,
+        (false, false, Until::Asked | Until::Ended) | (false, true, Until::Ended) => Stands::Open,
     }
 }
 

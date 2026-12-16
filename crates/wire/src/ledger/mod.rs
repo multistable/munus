@@ -49,5 +49,5 @@ pub use signal::{
 pub use signalled::{CardKept, CursorKept, DoorKept, MessageSeen, PullKept, Shown, Signalled};
 pub use sums::{ActName, ActOutcome, FactKind, WakeDecision};
 pub use views::{Detail, Ending, Item, Position};
-pub use waited::Waited;
 pub use waited::clock::{Advance, Advanced};
+pub use waited::{Until, Waited};

@@ -3,7 +3,7 @@
   "properties": {
     "waited": {
       "$ref": "#/$defs/OpenWaitedName",
-      "description": "The answer: `ended`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
+      "description": "The answer: `ended`, `asked`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
     },
     "seen": {
       "type": "array",
@@ -17,7 +17,7 @@
     "waited",
     "seen"
   ],
-  "description": "What a wait answers, once what it names has ended or its deadline has passed (§1.3): `ended`, `not_ended` or `nothing`, with what the waiter sees.",
+  "description": "What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.",
   "if": {
     "properties": {
       "waited": {
@@ -56,6 +56,11 @@
           "type": "string",
           "const": "ended",
           "description": "What it names has ended."
+        },
+        {
+          "type": "string",
+          "const": "asked",
+          "description": "What it names asks a question."
         },
         {
           "type": "string",

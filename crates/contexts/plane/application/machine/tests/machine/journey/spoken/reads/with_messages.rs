@@ -299,6 +299,35 @@ fn twelve_messages_are_told_in_the_order_they_joined() {
     assert_eq!(said, expected);
 }
 
+/// A task's messages past its first hundred are told in the order they joined it, each piece of a
+/// hundred after the one before it and in its own order: as the reads of each message, one at a
+/// time in the task's order, give them.
+///
+/// Scenario: ana opens `task-1` to bo, bo and ana join it with 247 messages in turn, and bo answers
+/// it: 250 messages, three pieces, each message saying a text of its own. Ana reads it with all its
+/// messages; then reads the task and each of its messages, one read each.
+///
+/// Expected behavior:
+/// - the 250 told are those the reads one at a time give, in the same order: the opening send, each
+///   that joined it in turn, and the answer last;
+/// - the first says the opening send's text, the hundred-and-first the 100th joined message's, and
+///   the last the answer's.
+#[test]
+fn messages_past_the_first_hundred_are_told_in_the_order_they_joined() {
+    let world = world("told-in-order", &[250]);
+
+    let all = told(&world, "ana", "task-1", 1000).unwrap();
+    let (_, one_at_a_time) = viewed(&world, "ana", "task-1", 1000);
+
+    assert_eq!(all.messages.len(), 250);
+    assert_eq!(all.messages, one_at_a_time);
+    let said = |n: usize| serde_json::to_string(&all.messages[n].text).unwrap();
+    assert_eq!(
+        [said(0), said(100), said(249)],
+        [r#""ana says 1""#, r#""ana says 102""#, r#""bo says 251""#].map(str::to_owned)
+    );
+}
+
 /// The rows a scripted writer lets pass between its writes in the tests that read while the space
 /// is written to: more than one piece of a hundred messages reads, and fewer than two hundred and
 /// fifty read in one conversation do.

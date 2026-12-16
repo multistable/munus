@@ -75,6 +75,9 @@ pub fn told(polled: Poll<Result<Waited, Failed>>) -> Told {
         Poll::Pending => Told::Held,
         Poll::Ready(Ok(Waited::Ended(seen))) => Told::Ended(tasks(seen)),
         Poll::Ready(Ok(Waited::NotEnded(seen))) => Told::NotEnded(tasks(seen)),
+        Poll::Ready(Ok(Waited::Asked(seen))) => {
+            panic!("a wait until the end answered that it asks: {seen:?}")
+        }
         Poll::Ready(Ok(Waited::Nothing)) => Told::Nothing,
         Poll::Ready(Err(failed)) => Told::Failed(failed),
     }

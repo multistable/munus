@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use munus_kernel::acts::Canceling;
+use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::doors::open::Open;
 use munus_kernel::doors::woke::Woken;
 use munus_kernel::ledger::keys::{self, With};
@@ -26,7 +26,7 @@ use munus_kernel::shape::task::{Owed, Task, Wake};
 use crate::saying::acts::one;
 use crate::saying::world::World;
 use crate::send::wakes::{asking, first_wake, registration, woken};
-use crate::talk::seat;
+use crate::talk::{made, seat};
 
 mod joined;
 
@@ -185,6 +185,54 @@ fn a_wake_answered_ok_is_not_called_again() {
     assert_eq!(first_wake(&world), Some(Wake::Ended));
     assert_eq!(after, [None]);
     assert_eq!(again, Replied::default());
+}
+
+/// A send retried after its wake has ended is answered as it was the first time: its receipt
+/// whole, its wake granted, and nothing changes.
+///
+/// Scenario: ana asks bo for a wake at 0 under `s1`, under a fold of 900 seconds, and bo's door
+/// waits 30 seconds; the courier calls it at 0, and bo's door answers `ok` at 10, which ends it; at
+/// 20 ana sends `s1` again (§8.1, step 2; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - the first receipt says the wake granted, and the wake `task-1` keeps is ended after the `ok`;
+/// - the retry's receipt is the first's, whole, its wake granted, and the state is as it was.
+#[test]
+fn a_send_retried_after_its_wake_ended_is_answered_as_the_first_time() {
+    let mut world = woken(Waking::WhenAsked, 12, 900);
+    let door = registration(&world, "bo");
+    world.doors.push(door.clone());
+    let sent = made(
+        "ana",
+        Some(seat("agent", "ana")),
+        "s1",
+        Stated::Send(asking()),
+    );
+    let receipt = |world: &mut World| match world.decided(&sent) {
+        Ok(Ok(verdict)) => verdict.receipt,
+        other => panic!("s1 came to {other:?}"),
+    };
+
+    let first = receipt(&mut world);
+    calls(&mut world, &[0]);
+    world.now = Time(10);
+    answered(&mut world, &Woke { door, of: one() });
+    let ended = first_wake(&world);
+    let before = world.state.clone();
+    world.now = Time(20);
+    let again = receipt(&mut world);
+
+    assert_eq!(
+        first.as_ref().and_then(|receipt| receipt.wake),
+        Some(Decision::Granted)
+    );
+    assert_eq!(ended, Some(Wake::Ended));
+    assert_eq!(again, first);
+    assert_eq!(
+        again.and_then(|receipt| receipt.wake),
+        Some(Decision::Granted)
+    );
+    assert_eq!(world.state, before);
 }
 
 /// A wake owed at an address no door serves waits for one: the pass calls nothing, and keeps it

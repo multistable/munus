@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, CardSeen, NothingSeen, Read, Seen, Signal, Text, Waited};
+use wire::{Act, CardSeen, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
 use super::{Acted, Heard, TaskWithMessages};
 use crate::machine::{Failed, Machine};
@@ -57,13 +57,15 @@ pub trait Speak: Send + Sync {
         read: &Read,
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
-    /// Waits as `read` says, made by the principal named `principal`, for `seconds` or the
-    /// default where none is given, as [`Machine::waited`] does.
-    fn waited(
+
+    /// Waits as `read` says, made by the principal named `principal`, for `waiting`'s seconds or
+    /// the default where none is given, until what it names ends or, as its [`Until`] says, asks,
+    /// as [`Machine::waited_until`] does.
+    fn waited_until(
         &self,
         principal: &Text,
         read: &Read,
-        seconds: Option<u64>,
+        waiting: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Waited, Failed>> + Send;
 
     /// Reads the card of the address `seat`, as [`Machine::carded`] does: for whoever the adapter
@@ -115,13 +117,13 @@ where
         Self::task_with_messages(self, principal, read, newest)
     }
 
-    fn waited(
+    fn waited_until(
         &self,
         principal: &Text,
         read: &Read,
-        seconds: Option<u64>,
+        waiting: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
-        Self::waited(self, principal, read, seconds)
+        Self::waited_until(self, principal, read, waiting)
     }
 
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {
