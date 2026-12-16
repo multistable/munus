@@ -159,8 +159,10 @@ fn columns(store: &Connection, table: &str, line: &str) -> usize {
 
 /// Returns how a plan line reads a table whole: by a scan; by a skip-scan, which SQLite writes
 /// `ANY(<column>)` for, a seek past every value of a leading column the statement does not bind,
-/// as a read by start that leaves out its space is planned; or by the space alone, where the key or
-/// index names more than the space. None where it seeks, and for a table of [`ONE_ROW`].
+/// as a read by start that leaves out its space is planned; by an automatic index, which SQLite
+/// writes `USING AUTOMATIC … INDEX` for and builds by reading the table whole for the one
+/// statement; or by the space alone, where the key or index names more than the space. None where
+/// it seeks, and for a table of [`ONE_ROW`].
 fn whole(store: &Connection, line: &str, tables: &BTreeSet<String>) -> Option<String> {
     let mut words = line.split_whitespace();
     let (how, table) = (words.next()?, words.next()?);
@@ -169,6 +171,9 @@ fn whole(store: &Connection, line: &str, tables: &BTreeSet<String>) -> Option<St
     }
     match how {
         _ if line.contains("ANY(") => Some(format!("{table} by a skip-scan: {line}")),
+        _ if line.contains(" AUTOMATIC ") => Some(format!(
+            "{table} by an automatic index, which a scan builds: {line}"
+        )),
         "SCAN" => Some(format!("{table} read whole: {line}")),
         "SEARCH" if line.ends_with("(space=?)") && columns(store, table, line) > 1 => {
             Some(format!("{table} by its space alone: {line}"))
@@ -187,7 +192,7 @@ fn whole(store: &Connection, line: &str, tables: &BTreeSet<String>) -> Option<St
 /// Expected behavior:
 /// - the suite held, so that the statements are those of every call of the port;
 /// - no statement but an export's read and those [`WHOLE`] lists reaches a table but one of
-///   [`ONE_ROW`] by a scan, a skip-scan, or the space alone where its key or index names more;
+///   [`ONE_ROW`] by a scan, a skip-scan, an automatic index, or the space alone where its key or index names more;
 /// - every statement but those [`UNPLANNED`] lists is planned;
 /// - each failure names the statement, the table and how it is reached.
 #[test]
@@ -260,4 +265,57 @@ fn every_statement_the_store_runs_seeks() {
     }
     assert!(planned > 50, "only {planned} statements were planned");
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// A plan that builds an automatic index is a table read whole, as a skip-scan is.
+///
+/// Scenario: on the store of five spaces with the store's statistics, a statement no store
+/// writes, which joins what a space counts to its amounts by their time, a column no index holds,
+/// planned by SQLite; and the read by start with its space left out.
+///
+/// Expected behavior:
+/// - SQLite plans the join with `USING AUTOMATIC … INDEX` on `appended`, which the test names a
+///   table read whole, by an automatic index;
+/// - and the read without its space by a skip-scan of `fact`.
+#[test]
+fn an_automatic_index_and_a_skip_scan_are_tables_read_whole() {
+    let store = filled();
+    let tables: BTreeSet<String> = ["appended", "counted", "fact"]
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    let planned = |text: &str| -> Vec<String> {
+        let mut explained = store
+            .prepare(&format!("EXPLAIN QUERY PLAN {text}"))
+            .unwrap();
+        let unbound = vec![rusqlite::types::Null; explained.parameter_count()];
+        (explained.query_map(rusqlite::params_from_iter(unbound), |row| row.get(3)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let judged = |text: &str, table: &str| -> Vec<String> {
+        (planned(text).iter())
+            .filter(|line| line.split_whitespace().nth(1) == Some(table))
+            .filter_map(|line| whole(&store, line, &tables))
+            .collect()
+    };
+
+    let automatic = judged(
+        "SELECT 1 FROM counted JOIN appended ON appended.time = counted.since
+         WHERE counted.space = ?1",
+        "appended",
+    );
+    let skipped = judged(
+        "SELECT id FROM fact WHERE id >= ?1 AND id < ?1 || CAST(x'FF' AS TEXT)",
+        "fact",
+    );
+
+    assert_eq!(automatic.len(), 1, "{automatic:?}");
+    assert!(
+        automatic[0].contains("by an automatic index"),
+        "{automatic:?}"
+    );
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(skipped[0].contains("by a skip-scan"), "{skipped:?}");
 }
