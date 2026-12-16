@@ -9,7 +9,7 @@ The crate `egress`, of the row `utils`: it imports nothing of the workspace. Onl
 - **A host is resolved once for each call, and the connection is made to the address that was checked,** so that a name whose answer changes between the check and the connection (DNS rebinding) reaches nothing it was not allowed. Held by `tests/egress/answers.rs`.
 - **A redirect is the call's answer, and its `Location` is never followed.** Held by `tests/egress/answers.rs`.
 - **Every call is capped: the time to connect, the whole call by the time it is given, the size of the answer's body, and the calls at once,** so that no address registered can hold the server's time, memory or connections. Held by `tests/egress/caps.rs`.
-- **Only `http` is called; `https` waits for the signer that comes before production,** and a URL that names a user or a password is refused. Held by `tests/egress/refusals.rs`.
+- **Only `http` is called, unless a caller secures the egress (`Egress::secured`): then `https` too, its server's certificate checked against the egress's `Trust`, and `http` only to a range its policy names,** so that a public address is never called in plain by a secured caller; a URL that names a user or a password is refused. The doors' egress is never secured. Held by `tests/egress/refusals.rs` and `tests/egress/secured.rs`.
 
 ## Commands
 

@@ -1406,7 +1406,11 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ipnet",
+ "rcgen",
+ "rustls",
+ "rustls-platform-verifier",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

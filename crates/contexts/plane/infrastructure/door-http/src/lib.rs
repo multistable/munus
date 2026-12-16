@@ -144,10 +144,14 @@ fn unrung(unanswered: Unanswered) -> Unrung {
         Unanswered::Forbidden(address) => Unrung::Refused(format!(
             "the door's address {address} is not public, and the policy does not allow it"
         )),
+        // A door's egress is never secured, so it calls `http` alone and makes no handshake.
+        Unanswered::Unencrypted(address) => Unrung::Refused(format!(
+            "the door's address {address} is called in `http` alone"
+        )),
         Unanswered::Unresolved | Unanswered::Unreached => Unrung::Unreached,
         Unanswered::TimedOut => Unrung::TimedOut,
         Unanswered::TooLarge => Unrung::TooLarge,
-        Unanswered::Broken => Unrung::Broken,
+        Unanswered::Broken | Unanswered::Untrusted => Unrung::Broken,
         Unanswered::Header(_) => {
             Unrung::Credential("the token is not a value that a header carries".to_owned())
         }

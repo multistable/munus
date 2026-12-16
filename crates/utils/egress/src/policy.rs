@@ -97,6 +97,14 @@ impl Policy {
         })
     }
 
+    /// Whether `address` is in a range the policy names: one the host allowed beside the public
+    /// addresses, which a secured egress may call over `http`.
+    #[must_use]
+    pub fn names(&self, address: IpAddr) -> bool {
+        let address = unwrapped(address);
+        self.allows(address) && self.allowed.iter().any(|range| range.contains(&address))
+    }
+
     /// Whether a call may reach `address`.
     #[must_use]
     pub fn allows(&self, address: IpAddr) -> bool {

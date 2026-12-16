@@ -28,4 +28,16 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"
 ipnet = { version = "2.12.2", default-features = false, features = ["std"] }
 # The resolver, the connection, the caps on time, and the cap on calls at once.
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }
+# `https`, for an egress a caller secured: rustls, through aws-lc-rs, the provider the workspace
+# already builds, with TLS 1.2 beside 1.3; its stream for Tokio; and the platform's roots, which
+# the lock already holds through reqwest.
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+tokio-rustls = { version = "0.26.6", default-features = false }
+rustls-platform-verifier = { version = "0.7.1", default-features = false }
 
+
+[dev-dependencies]
+# A CA and the certificates it signs, made by each test run, which a test's own TLS server on
+# 127.0.0.1 presents; pinned exactly, with the provider the workspace already builds and PEM.
+# No program ships it.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
