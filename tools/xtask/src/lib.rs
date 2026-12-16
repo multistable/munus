@@ -199,6 +199,13 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             let landed = args::land::run(&asked, &context, system);
             land(&landed, asked.format, out, err)
         }
+        Command::A2aKit { write } => {
+            let (lines, outcome) = args::a2a_kit::run(&context, system, write);
+            match print(&lines, out) {
+                Exit::Clean => finish(&outcome, Format::Text, out, err),
+                exit => exit,
+            }
+        }
     }
 }
 

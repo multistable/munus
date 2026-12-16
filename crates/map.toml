@@ -120,6 +120,9 @@ tests_of = ["plane.application", "plane.api", "search"]
 [tool.xtask]
 may_import = []
 
+[tool.a2a-kit]
+may_import = ["client", "wire"]
+
 [tool.replay]
 may_import = ["kernel", "cel", "wire"]
 

@@ -15,6 +15,7 @@
 //! [`land`], and what answers an agent's session, `cargo xtask hook`, is
 //! [`hook`].
 
+pub mod a2a_kit;
 pub mod commands;
 pub mod explain;
 pub mod hook;
@@ -90,6 +91,12 @@ pub enum Command {
     Land(land::Asked),
     /// Answer an agent's session at one of its moments.
     Hook(hook::Asked),
+    /// Run A2A's conformance kit against the workspace's munus, and hold its result to
+    /// `docs/a2a-kit.toml`, or with `--write` write it there.
+    A2aKit {
+        /// Whether to write the result's file rather than hold the run to it.
+        write: bool,
+    },
 }
 
 /// Reads the arguments that follow `cargo xtask`.
