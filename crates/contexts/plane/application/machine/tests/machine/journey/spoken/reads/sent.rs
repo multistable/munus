@@ -69,7 +69,7 @@ fn opened_at(sent: &TasksSent) -> Vec<u64> {
 /// two; at 7 bo sends ana one. Ana reads the tasks she sent to bo, and cy his.
 ///
 /// Expected behavior:
-/// - ana's are her three, opened at 1, 2 and 3, in the order of their ids, each equal to what her
+/// - ana's are her three, by their ids, opened at 1, 2 and 3, in the order of their ids, each equal to what her
 ///   read of it by id shows, but for its answer, which a read of it with its messages names;
 /// - cy's are his two; and the revision they were read at is the head's.
 #[test]
@@ -102,6 +102,11 @@ fn a_seat_s_tasks_to_one_receiver_are_read_in_one_call() {
     let anas = sent(&world, "ana", "bo").unwrap();
     let cys = sent(&world, "cy", "bo").unwrap();
 
+    let named: Vec<&str> = anas.tasks.iter().map(|sent| sent.id.as_str()).collect();
+    assert_eq!(
+        named,
+        opened[..3].iter().map(String::as_str).collect::<Vec<_>>()
+    );
     assert_eq!(opened_at(&anas), [1, 2, 3]);
     assert_eq!(opened_at(&cys), [5, 6]);
     let by_id: Vec<_> = (opened.iter().take(3))

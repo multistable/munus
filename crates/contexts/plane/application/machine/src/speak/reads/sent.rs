@@ -51,6 +51,8 @@ pub struct TasksSent {
 /// the question it waits on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SentTask {
+    /// Its id.
+    pub id: Text,
     /// The task, as a read of it shows it; with no answer named, which a read of the task with its
     /// messages names.
     pub task: TaskSeen,
@@ -142,11 +144,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let contexts = self.contexts(&mut asking, read, &openings).await?;
         let asked = self.asked(&mut asking, read, &shown).await?;
         let mut tasks = Vec::with_capacity(shown.len());
-        for ((view, context), asked_at) in views.iter().zip(contexts).zip(asked) {
+        let each = views.iter().zip(&shown).zip(contexts).zip(asked);
+        for (((view, found), context), asked_at) in each {
             let Some(Seen::Task(seen_task)) = seen(view, None)? else {
                 continue;
             };
             tasks.push(SentTask {
+                id: text(&task::id(found).0)?,
                 task: seen_task,
                 context,
                 asked_at,
