@@ -37,6 +37,7 @@ use kernel::shape::{
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Conversed, Halt, UNASSERTED, overtaken};
+use crate::machine::follower::On;
 use crate::machine::{Failed, Machine};
 
 /// A wait's length where its caller states none, in the store's seconds.
@@ -175,7 +176,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             (Look::Nothing, _) => return Ok(Waited::Nothing),
         };
         let deadline = Time(began.0.saturating_add(length.0).saturating_add(1));
-        let mut listening = self.follower.listen(on, deadline);
+        let mut listening = self.follower.listen(On::Facts(on), deadline);
         loop {
             match self.look(acting, read, until).await? {
                 (Look::Open(seen, _), now) if now >= deadline => {

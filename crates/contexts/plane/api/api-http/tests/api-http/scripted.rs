@@ -10,9 +10,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
+use machine::{Acted, Awaited, Failed, Heard, Speak, TaskWithMessages};
 use tokio::sync::Notify;
-use wire::{Act, CardSeen, Natural, Read, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, Read, Refusal, Seen, Signal, Text, Until, Waited};
 
 use crate::served::SPACE;
 
@@ -92,7 +92,7 @@ pub struct Scripted {
     /// What a read is answered.
     pub viewed: Result<Seen, Failed>,
     /// What a wait is answered: at once, or once [`Waits::answer`] is notified, where it holds.
-    pub waited: Result<Waited, Failed>,
+    pub waited: Result<Awaited, Failed>,
     /// Whether a wait is held until [`Waits::answer`] is notified, or answered at once.
     pub holds: bool,
     /// The waits it holds.
@@ -126,7 +126,7 @@ impl Scripted {
             acted,
             heard,
             viewed,
-            waited: Ok(Waited::Nothing),
+            waited: Ok(Awaited::Answered(Waited::Nothing)),
             holds: false,
             waits: Waits::default(),
             acting: Duration::ZERO,
@@ -143,8 +143,17 @@ impl Scripted {
     /// The same machine, answering a wait `waited`, at once or, where it `holds`, once notified.
     pub fn waiting(self, waited: Result<Waited, Failed>, holds: Holds) -> Self {
         Self {
-            waited,
+            waited: waited.map(Awaited::Answered),
             holds: holds == Holds::Held,
+            ..self
+        }
+    }
+
+    /// The same machine, refusing every wait `refusal`, at once.
+    pub fn refusing_waits(self, refusal: Refusal) -> Self {
+        Self {
+            waited: Ok(Awaited::Refused(Box::new(refusal))),
+            holds: false,
             ..self
         }
     }
@@ -261,7 +270,7 @@ impl Speak for Scripted {
         principal: &Text,
         read: &Read,
         (seconds, until): (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
         let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
         let until = if until == Until::Asked {
             " until asked"

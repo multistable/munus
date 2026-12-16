@@ -14,7 +14,7 @@ use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
-mod follower;
+pub(crate) mod follower;
 mod space;
 
 pub(crate) use space::bound;

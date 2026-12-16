@@ -22,7 +22,7 @@ use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
-use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
+use machine::{Acted, Awaited, Failed, Heard, Identity, Speak, Unidentified};
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
@@ -259,8 +259,8 @@ impl<M: Speak> Serving<M> {
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
-                let waited = match raced(pin!(self.phases.unheld(called.lasts)), held).await {
-                    Raced::Done(waited) => waited,
+                let awaited = match raced(pin!(self.phases.unheld(called.lasts)), held).await {
+                    Raced::Done(awaited) => awaited,
                     // A drain's start or the token's end stops the hold: the wait is answered as
                     // one of no length would be, what is seen now, `not_ended` where nothing came.
                     Raced::Stopped(()) => {
@@ -268,7 +268,13 @@ impl<M: Speak> Serving<M> {
                         self.machine.waited_until(principal, &read, now).await
                     }
                 };
-                written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
+                match awaited.map_err(|f| self.failed(f))? {
+                    Awaited::Answered(waited) => written(serde_json::to_string(&waited)),
+                    Awaited::Refused(refusal) => Err(Refused::Plane {
+                        refusal,
+                        rule: None,
+                    }),
+                }
             }
         }
     }

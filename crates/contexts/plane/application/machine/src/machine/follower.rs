@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A space's one follower in this process: the waits it holds, each on the facts whose entries
-//! wake it and until its deadline, and the last entry it read through, in memory alone. A wait is
+//! wake it, or on every entry, and until its deadline, and the last entry it read through, in memory alone. A wait is
 //! held while its [`Listening`] stands, and let go when it is dropped, so that a call its caller
 //! gave up leaves nothing behind.
 //!
@@ -39,11 +39,31 @@ struct Following {
     waker: Option<Waker>,
 }
 
+/// What wakes a wait the follower holds, beside its deadline.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum On {
+    /// An entry that names one of these facts.
+    Facts(Vec<Id>),
+    /// Every entry: what is waited on is named by no fact an entry names, as a seat that a step
+    /// serves is not (the store keeps a seat's head beside the step).
+    Every,
+}
+
+impl On {
+    /// Returns whether an entry that names the facts `named` wakes it.
+    fn names(&self, named: &[&Id]) -> bool {
+        match self {
+            Self::Facts(on) => on.iter().any(|id| named.contains(&id)),
+            Self::Every => true,
+        }
+    }
+}
+
 /// One wait held.
 #[derive(Debug)]
 struct Listener {
-    /// The facts an entry wakes it by naming.
-    on: Vec<Id>,
+    /// What wakes it.
+    on: On,
     /// Its deadline, by the store's time.
     deadline: Time,
     /// Whether it was woken since it last looked.
@@ -69,7 +89,7 @@ impl Follower {
 
     /// Holds a wait on the facts `on` until `deadline`, until what it returns is dropped; and
     /// wakes the follower where it waits for a later time.
-    pub(crate) fn listen(&self, on: Vec<Id>, deadline: Time) -> Listening<'_> {
+    pub(crate) fn listen(&self, on: On, deadline: Time) -> Listening<'_> {
         let mut state = self.state();
         let number = state.next;
         state.next = number.saturating_add(1);
@@ -158,10 +178,8 @@ impl Follower {
     /// Wakes the waits on any of the facts `named`, which one entry names.
     pub(crate) fn named(&self, named: &[&Id]) {
         let mut state = self.state();
-        let woken = wake(
-            (state.listeners.values_mut())
-                .filter(|listener| listener.on.iter().any(|id| named.contains(&id))),
-        );
+        let woken =
+            wake((state.listeners.values_mut()).filter(|listener| listener.on.names(named)));
         drop(state);
         woken.into_iter().for_each(Waker::wake);
     }

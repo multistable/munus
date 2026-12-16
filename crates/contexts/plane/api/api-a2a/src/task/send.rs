@@ -19,7 +19,7 @@ use std::pin::pin;
 
 use listen::{Holding, Raced, raced};
 use machine::wait::CEILING;
-use machine::{Acted, Speak};
+use machine::{Acted, Awaited, Speak};
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, ActOutcome, Content, FactKind, MadeAs, Open, Read, Receipt, Seen};
 use wire::{Reason, Until, Waited};
@@ -268,9 +268,10 @@ impl<M: Speak> Serving<M> {
                 .waited_until(&caller.principal, &read, waiting)
                 .await;
             match waited.map_err(|failed| self.failed(&failed))? {
-                Waited::NotEnded(_) => {}
-                Waited::Nothing => return Err(Refused::TaskNotFound),
-                Waited::Ended(_) | Waited::Asked(_) | _ => return Ok(()),
+                Awaited::Answered(Waited::NotEnded(_)) => {}
+                Awaited::Answered(Waited::Nothing) => return Err(Refused::TaskNotFound),
+                Awaited::Refused(_) => return Err(Refused::Munus(Reason::InternalError, None)),
+                Awaited::Answered(Waited::Ended(_) | Waited::Asked(_) | _) => return Ok(()),
             }
         }
     }

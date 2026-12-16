@@ -13,7 +13,7 @@ use kernel::acts::{Assigned, Stated};
 use kernel::shape::act::Act;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::machine::Reaction;
-use munus_machine::{Admission, Heard};
+use munus_machine::{Admission, Awaited, Heard};
 use wire::Refusal;
 
 use super::super::moved::{acting, field, lands, position};
@@ -88,12 +88,15 @@ fn owner_s_head(world: &World) -> String {
 fn owner_waits(world: &World) -> String {
     let read: wire::Read =
         serde_json::from_str(r#"{"as":"owner","of":{"task":"task-1"}}"#).unwrap();
-    let waited = answered(
+    let awaited = answered(
         world
             .machine
             .waited(&super::super::who("owner"), &read, Some(0)),
     );
-    serde_json::to_string(&waited.unwrap()).unwrap()
+    let Ok(Awaited::Answered(waited)) = awaited else {
+        panic!("the owner's wait came to no answer: {awaited:?}");
+    };
+    serde_json::to_string(&waited).unwrap()
 }
 
 /// The owner's redrive of `task-1`, an `assign` of it, made through the machine as the kernel's

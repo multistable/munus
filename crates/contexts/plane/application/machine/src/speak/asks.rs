@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until};
 
-use super::{Acted, Heard, TaskWithMessages};
+use super::{Acted, Awaited, Heard, TaskWithMessages};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -76,7 +76,7 @@ pub trait Speak: Send + Sync {
         principal: &Text,
         read: &Read,
         waiting: (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send;
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send;
 
     /// Reads the card of the address `seat`, as [`Machine::carded`] does: for whoever the adapter
     /// lets in, since a caller that only asks what an address is for may act as no seat.
@@ -141,7 +141,7 @@ where
         principal: &Text,
         read: &Read,
         waiting: (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
         Self::waited_until(self, principal, read, waiting)
     }
 

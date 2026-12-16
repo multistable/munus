@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use munus_api_http::Stop;
-use wire::{Open, Position, Reason, Seen, TaskSeen, Waited};
+use wire::{Open, Position, Reason, Refusal, Seen, TaskSeen, Waited};
 
 use crate::routes::{ACT, READ, a_seat, answering};
 use crate::scripted::Holds;
@@ -263,6 +263,28 @@ fn past_their_share_a_wait_is_refused_busy_and_an_act_is_still_served() {
     assert_eq!(busy.header("retry-after"), Some("1"));
     assert_eq!((act.status, read_of.status, still_held), (200, 200, 6));
     assert_eq!(answered, [200; 6]);
+}
+
+/// A wait the plane refuses is answered its refusal, 409, as an act it refuses is: a wait on a
+/// seat its waiter does not attend, `not_holder`.
+///
+/// Scenario: a server over a machine that refuses every wait `not_holder`; ana waits on `t1`.
+///
+/// Expected behavior:
+/// - the wait is answered 409 `not_holder`.
+#[test]
+fn a_wait_the_plane_refuses_is_answered_its_refusal() {
+    let served = Served::start(
+        answering(a_seat()).refusing_waits(Refusal::not_holder()),
+        QUICK,
+    );
+
+    let refused = served.post("waits", WAIT).send();
+
+    assert_eq!(
+        (refused.status, refused.problem().refusal().reason()),
+        (409, &Open::Known(Reason::NotHolder))
+    );
 }
 
 /// A drain holds no wait that comes during it: the wait is refused `busy`, 503, its `Retry-After`

@@ -16,6 +16,7 @@ use store::{Anchor, Beside, Ledger};
 use wire::{Natural, Text};
 
 use super::with_messages::{Pick, TaskWithMessages};
+use crate::machine::follower::On;
 use crate::machine::{Failed, Machine};
 use crate::wait::CEILING;
 
@@ -47,7 +48,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let length = seconds.min(CEILING.0);
         let deadline =
             kernel::shape::ledger::Time(began.0.saturating_add(length).saturating_add(1));
-        let mut listening = self.follower.listen(on, deadline);
+        let mut listening = self.follower.listen(On::Facts(on), deadline);
         loop {
             let Some((found, _)) = self.task_with(principal, read, pick).await? else {
                 return Ok(None);
