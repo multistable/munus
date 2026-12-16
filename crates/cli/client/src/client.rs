@@ -12,6 +12,7 @@
 //! read as a reset.
 
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use hyper::StatusCode;
@@ -24,7 +25,7 @@ use wire::{
 
 use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
-use crate::retries::{self, Retries};
+use crate::retries::{self, Retries, Told};
 use crate::retry::Retry;
 use crate::server::{Server, route};
 use crate::verdict::{Ended, Landed};
@@ -45,12 +46,27 @@ use crate::verdict::{Ended, Landed};
 /// let seen = client.read(&Text::new("dev")?, &Read::new(made_as, Thing::Task(Text::new("t1")?)))?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Client {
     stated: Stated,
     principal: Option<Text>,
     seat: Option<AgentSeat>,
     retries: Retries,
+    told: Option<Arc<Told>>,
+}
+
+impl std::fmt::Debug for Client {
+    /// Writes the client as its fields say, and whether it tells anyone it tries again.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Client")
+            .field("stated", &self.stated)
+            .field("principal", &self.principal)
+            .field("seat", &self.seat)
+            .field("retries", &self.retries)
+            .field("told", &self.told.is_some())
+            .finish()
+    }
 }
 
 impl Client {
@@ -124,6 +140,7 @@ impl Client {
             principal: principal.cloned(),
             seat: None,
             retries: Retries::DEFAULT,
+            told: None,
         })
     }
 
@@ -209,6 +226,51 @@ impl Client {
     #[must_use]
     pub const fn deadline(mut self, deadline: Duration) -> Self {
         self.retries.deadline = deadline;
+        self
+    }
+
+    /// Returns the client ending a call once refused connections in a row have gone on for
+    /// `time` from the first of them, where its deadline has not ended it first; by default only
+    /// the deadline does, so that a caller that runs for long rides through a server's restart. A
+    /// command a person or an agent waits on states a short time, so that a server that is gone is
+    /// told soon.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::time::Duration;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let told_soon = Client::new(server, "dev_0123", &Text::new("ana")?)?.refused_within(Duration::from_secs(10));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn refused_within(mut self, time: Duration) -> Self {
+        self.retries.refused = time;
+        self
+    }
+
+    /// Returns the client telling `told`, once a call, the first time it tries again after a
+    /// refused connection, how long it goes on trying; by default it tells nobody.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::sync::Arc;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let telling = Client::new(server, "dev_0123", &Text::new("ana")?)?.telling(Arc::new(|_| {}));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn telling(mut self, told: Arc<Told>) -> Self {
+        self.told = Some(told);
         self
     }
 
@@ -483,7 +545,8 @@ impl Client {
                 attempt::answered(status, &answer)
             }
         };
-        runtime.block_on(retries::tried(&self.retries, held, landed, attempt))
+        let told = self.told.as_deref();
+        runtime.block_on(retries::tried(&self.retries, held, landed, (attempt, told)))
     }
 }
 

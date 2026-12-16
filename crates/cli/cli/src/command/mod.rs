@@ -13,7 +13,7 @@ mod world;
 pub use migrating::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use random::{Random, SystemRandom, act_id};
 pub(crate) use random::{digits, drawn, nonce};
-pub use world::{Call, Plane, SystemPlane, Unanswered, World};
+pub use world::{Call, Noting, Plane, SystemPlane, Unanswered, World};
 
 /// The reasons that every leaf lists and that no line of a leaf's own
 /// provokes: a fault of the program, the time limit, and a setting the

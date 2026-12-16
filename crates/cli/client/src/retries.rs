@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a call is tried again: on no answer, or on a refusal whose code says the same call may succeed later, after a pause that doubles, drawn at random under it, until its attempts or its deadline run out.
+//! How a call is tried again: a refused connection for as long as the caller lets refusals in a
+//! row go on, and on no answer, or on a refusal whose code says the same call may succeed later, after a pause that doubles, drawn at random under it, until its attempts or its deadline run out.
 //!
 //! Every attempt sends the same bytes, so an act is tried again under its id,
 //! and the server answers a retry as the act was recorded. A refusal of any
@@ -34,6 +35,9 @@ pub(crate) struct Retries {
     pub(crate) deadline: Duration,
     /// How long an attempt waits for its whole answer, beyond what it holds.
     pub(crate) answer: Duration,
+    /// How long refused connections in a row are tried again, from the first of them, before the
+    /// call ends; within the deadline, which bounds it too.
+    pub(crate) refused: Duration,
 }
 
 impl Retries {
@@ -44,6 +48,7 @@ impl Retries {
         most: Duration::from_secs(2),
         deadline: Duration::from_secs(30),
         answer: Duration::from_secs(10),
+        refused: Duration::MAX,
     };
 }
 
@@ -52,12 +57,13 @@ impl Retries {
 /// `held` is how long the call holds the server, which every time is given
 /// beyond its own: the deadline the whole of it, and each attempt what is left
 /// of it, which `attempt` is called with. `landed` is what was known of an act
-/// before the call.
+/// before the call. `told` is told once, the first time the call is tried again after a refused
+/// connection, how long it goes on trying.
 pub(crate) async fn tried<T, F, A>(
     retries: &Retries,
     held: Duration,
     mut landed: Landed,
-    mut attempt: F,
+    (mut attempt, told): (F, Option<&Told>),
 ) -> Result<T, Ended>
 where
     F: FnMut(Duration) -> A,
@@ -67,6 +73,8 @@ where
     let calls = async {
         let mut made = 0_u32;
         let mut begun: Option<Instant> = None;
+        let mut refusing: Option<Instant> = None;
+        let mut telling = told;
         loop {
             standing = None;
             let now = Instant::now();
@@ -82,6 +90,17 @@ where
             made = made.saturating_add(1);
             if !worth_again(&failed) || made >= retries.attempts.get() {
                 return Err(failed);
+            }
+            if failed == Class::Transport(Transport::Refused) {
+                let since = *refusing.get_or_insert(now);
+                if Instant::now().duration_since(since) >= retries.refused {
+                    return Err(failed);
+                }
+                if let Some(tell) = telling.take() {
+                    tell(retries.refused.min(retries.deadline.saturating_add(held)));
+                }
+            } else {
+                refusing = None;
             }
             let wait = pause(retries, made, draw());
             standing = Some(failed);
@@ -99,6 +118,10 @@ where
         class,
     })
 }
+
+/// What a call tells, once, as it starts to try again after a refused connection: how long it goes
+/// on trying.
+pub type Told = dyn Fn(Duration) + Send + Sync;
 
 /// Returns what is left of `held` once `elapsed` has passed, in whole seconds, and never more than is left.
 fn left(held: Duration, elapsed: Duration) -> Duration {
@@ -201,15 +224,22 @@ mod tests {
         for (before, first, landed) in cases {
             let made = Cell::new(0);
 
-            let ended: Result<(), Ended> =
-                runtime.block_on(tried(&at_once, Duration::ZERO, before, |_| {
-                    made.set(made.get() + 1);
-                    std::future::ready(Err(if made.get() == 1 {
-                        Class::Transport(first)
-                    } else {
-                        refused.clone()
-                    }))
-                }));
+            let ended: Result<(), Ended> = runtime.block_on(tried(
+                &at_once,
+                Duration::ZERO,
+                before,
+                (
+                    |_| {
+                        made.set(made.get() + 1);
+                        std::future::ready(Err(if made.get() == 1 {
+                            Class::Transport(first)
+                        } else {
+                            refused.clone()
+                        }))
+                    },
+                    None,
+                ),
+            ));
 
             assert_eq!(
                 ended,

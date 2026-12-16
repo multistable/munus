@@ -499,3 +499,53 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
         "{declarer}"
     );
 }
+
+/// A command whose server is gone tells so within the short time a command tries again, with one
+/// note on standard error, and its one line on standard output unchanged.
+///
+/// Scenario: a running munus at which `ana` starts a session; the server is killed; then `munus
+/// read seat` as `ana`, as an agent runs it.
+///
+/// Expected behavior:
+/// - the line is the one refusal `not_running`, naming the session's server, on standard output;
+/// - standard error holds one note, that no server answers at that address and that the command
+///   tries again for 10 seconds;
+/// - it ends within 20 seconds, not at the call's deadline of 30.
+#[test]
+fn a_command_whose_server_is_gone_says_so_soon_with_one_note() {
+    let place = Place::made("gone");
+    let (running, port) = served(&place);
+    let started = leaf(
+        &place,
+        "ana",
+        &["register", "--data", "data", "--port", &port.to_string()],
+    );
+    assert_eq!(started["ok"], true, "{started}");
+    drop(running);
+
+    let begun = std::time::Instant::now();
+    let output = Command::new(env!("CARGO_BIN_EXE_munus"))
+        .args(["read", "seat"])
+        .current_dir(place.path())
+        .env_clear()
+        .env("MUNUS_STATE_DIR", place.path().join("state"))
+        .env("MUNUS_KEY", "ana")
+        .output()
+        .unwrap();
+    let took = begun.elapsed();
+
+    let (out, err) = (
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let line: Value = serde_json::from_str(out.trim()).unwrap();
+    let server = format!("http://127.0.0.1:{port}");
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert_eq!(line["error"]["reason"], "not_running", "{line}");
+    assert_eq!(line["error"]["details"]["server"], server, "{line}");
+    assert_eq!(
+        err,
+        format!("note: No server answers at `{server}`; trying again for 10 seconds.\n")
+    );
+    assert!(took < std::time::Duration::from_secs(20), "{took:?}");
+}

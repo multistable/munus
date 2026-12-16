@@ -248,3 +248,68 @@ fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
         [300]
     );
 }
+
+/// Refused connections in a row end a call at the time its caller states, from the first of them,
+/// and tell once that it tries again; with no time stated, only the deadline ends it.
+///
+/// Scenario: an address where nothing listens; a client that ends refusals after 300 ms, within a
+/// deadline of 5 s, telling a count, reads the task `t1`; then a client that states no such time,
+/// within a deadline of 400 ms, reads it.
+///
+/// Expected behavior:
+/// - the first fails `refused` within 2 s, not at its deadline, and told once, of 300 ms;
+/// - the second fails `refused` at its deadline, having tried again until then.
+#[test]
+fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let telling = std::sync::Arc::clone(&told);
+    let soon = client(crate::scripted::nobody())
+        .deadline(Duration::from_secs(5))
+        .refused_within(Duration::from_millis(300))
+        .telling(std::sync::Arc::new(move |within| {
+            telling.lock().unwrap().push(within)
+        }));
+    let late = client(crate::scripted::nobody()).deadline(Duration::from_millis(400));
+
+    let begun = std::time::Instant::now();
+    let failure = soon.read(&space(), &read()).unwrap_err();
+    let took = begun.elapsed();
+    let begun = std::time::Instant::now();
+    let failed_late = late.read(&space(), &read()).unwrap_err();
+    let took_late = begun.elapsed();
+
+    assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(*told.lock().unwrap(), [Duration::from_millis(300)]);
+    assert_eq!(failed_late.class(), &Class::Transport(Transport::Refused));
+    assert!(took_late >= Duration::from_millis(400), "{took_late:?}");
+}
+
+/// A server that listens again inside the stated time is reached, as one started again is.
+///
+/// Scenario: an address where nothing listens for 500 ms, then a scripted server there that
+/// answers a read with nothing seen; a client that ends refusals after 5 s reads the task `t1`.
+///
+/// Expected behavior:
+/// - the read is answered, nothing seen, and the server heard it.
+#[test]
+fn a_server_listening_again_inside_the_time_is_reached() {
+    let address = crate::scripted::nobody();
+    let starting = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        Scripted::start_at(
+            address,
+            vec![Step::Answer(200, r#"{"nothing":{}}"#.to_owned())],
+        )
+    });
+    let client = client(address).refused_within(Duration::from_secs(5));
+
+    let seen = client.read(&space(), &read());
+
+    let server = starting.join().unwrap();
+    assert_eq!(
+        seen.unwrap(),
+        wire::Seen::Nothing(wire::NothingSeen::default())
+    );
+    assert!(server.heard().line.contains("/reads"));
+}

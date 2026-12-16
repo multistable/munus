@@ -10,7 +10,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use client::{Class, Client, Failure, Retry, Server, Transport};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
@@ -86,7 +86,7 @@ impl Unanswered {
                 refused(problem.refusal())
             }
             (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(Transport::Unreached), true) => Self::Unreached,
+            (Class::Transport(Transport::Unreached | Transport::Refused), true) => Self::Unreached,
             (
                 Class::Refused(_)
                 | Class::Transport(_)
@@ -117,7 +117,7 @@ impl Unanswered {
         match failure.class() {
             Class::Refused(problem) => refused(problem.refusal()),
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
-            Class::Transport(Transport::Unreached) => Self::Unreached,
+            Class::Transport(Transport::Unreached | Transport::Refused) => Self::Unreached,
             Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
                 Self::Unsure
             }
@@ -169,12 +169,36 @@ pub trait Plane: Send + Sync {
     -> Result<Waited, Unanswered>;
 }
 
+/// How long a command tries again while the server's address refuses the connection, from the
+/// first refusal: long enough for a server that is being started again to listen, short enough
+/// that nobody watches silence before `not_running`. A command states it; the client's default,
+/// which only the call's deadline bounds, is for a caller that runs for long.
+pub const REFUSED_WITHIN: Duration = Duration::from_secs(10);
+
+/// What is told a note of, once a command: the note's sentence.
+pub type Noting = dyn Fn(&str) + Send + Sync;
+
 /// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
-/// many as [`SystemPlane::trying`] gives.
-#[derive(Clone, Copy, Debug, Default)]
+/// many as [`SystemPlane::trying`] gives; which ends a call [`REFUSED_WITHIN`] after the server's
+/// address first refused it; and which tells a note where [`SystemPlane::noting`] gives one, as
+/// it starts to try again after a refused connection.
+#[derive(Clone, Default)]
 pub struct SystemPlane {
     /// The attempts each call makes, where they are not the client's default.
     attempts: Option<NonZeroU32>,
+    /// What a note is told, where anything is.
+    noting: Option<Arc<Noting>>,
+}
+
+impl fmt::Debug for SystemPlane {
+    /// Writes the attempts, and whether a note is told.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SystemPlane")
+            .field("attempts", &self.attempts)
+            .field("noting", &self.noting.is_some())
+            .finish()
+    }
 }
 
 impl SystemPlane {
@@ -183,17 +207,40 @@ impl SystemPlane {
     pub const fn trying(attempts: NonZeroU32) -> Self {
         Self {
             attempts: Some(attempts),
+            noting: None,
         }
+    }
+
+    /// Returns the client that tells `noting` the note that it tries again, the first time a call
+    /// meets a refused connection.
+    #[must_use]
+    pub fn noting(mut self, noting: Arc<Noting>) -> Self {
+        self.noting = Some(noting);
+        self
     }
 
     /// Returns the client that makes `call`: one that states its principal, or, where the call
     /// states none, one whose token, an issuer's, names it.
-    fn client(self, call: &Call<'_>) -> Result<Client, Unanswered> {
+    fn client(&self, call: &Call<'_>) -> Result<Client, Unanswered> {
         let made = match call.principal {
             Some(principal) => Client::new(call.server.clone(), call.token, principal),
             None => Client::issued(call.server.clone(), call.token),
         };
-        let client = made.map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?;
+        let client = made
+            .map_err(|unsendable| Unanswered::Fault(unsendable.to_string()))?
+            .refused_within(REFUSED_WITHIN);
+        let client = match &self.noting {
+            Some(noting) => {
+                let (noting, server) = (Arc::clone(noting), call.server.to_string());
+                client.telling(Arc::new(move |within: Duration| {
+                    noting(&format!(
+                        "No server answers at `{server}`; trying again for {} seconds.",
+                        within.as_secs()
+                    ));
+                }))
+            }
+            None => client,
+        };
         Ok(match self.attempts {
             Some(attempts) => client.attempts(attempts),
             None => client,
@@ -345,11 +392,23 @@ impl World {
     /// random bytes and the client of munus.
     #[must_use]
     pub fn system() -> Self {
+        Self::system_noting(None)
+    }
+
+    /// Returns the world [`World::system`] returns, whose plane tells `noting`, where given, the
+    /// note that a call tries again after a refused connection.
+    #[must_use]
+    pub fn system_noting(noting: Option<Arc<Noting>>) -> Self {
+        let plane = SystemPlane::default();
+        let plane = match noting {
+            Some(noting) => plane.noting(noting),
+            None => plane,
+        };
         Self::new(
             |name| std::env::var_os(name),
             std::env::current_dir().ok(),
             SystemRandom,
-            SystemPlane::default(),
+            plane,
         )
     }
 
