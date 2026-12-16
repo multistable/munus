@@ -93,7 +93,9 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     let report = std::fs::read(Path::new(folder).join(REPORT))
         .map_err(|error| format!("the kit wrote no report: {error}"))?;
     let report = serde_json::from_slice(&report).map_err(|error| error.to_string())?;
-    let result = result::read(&report)?;
+    // The `not yet` list is the committed file's own, by exact id; a run never adds to it.
+    let committed_text = std::fs::read_to_string(file).unwrap_or_default();
+    let result = result::read(&report, &result::not_yet(&committed_text)?)?;
     let printed = writeln!(
         out,
         "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",
@@ -103,13 +105,18 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     .and_then(|()| write!(out, "{}", result::table(&result)))
     .and_then(|()| writeln!(out, "result: {}", result::counted(&result)));
     printed.map_err(|error| error.to_string())?;
-    let written = result::written(&result, HEADER);
+    let written = result::written(&result, HEADER)?;
     if write == Writing::File {
         std::fs::write(file, &written).map_err(|error| error.to_string())?;
-    } else if std::fs::read_to_string(file).unwrap_or_default() != written {
-        return Err(format!(
-            "the run's result is not `{file}`: run `cargo xtask a2a-kit --write`, and judge the diff"
-        ));
+    } else {
+        let unheld = result::unheld(&result, &result::committed(&committed_text)?);
+        if !unheld.is_empty() {
+            return Err(format!(
+                "{} not in `{file}`: {}; run `cargo xtask a2a-kit --write`, and judge the diff",
+                unheld.len(),
+                unheld.join("; ")
+            ));
+        }
     }
     let failed = result::failures(&result);
     if failed.is_empty() {

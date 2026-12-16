@@ -10,6 +10,8 @@ dependencies = [
  "munus-client",
  "munus-wire",
  "serde_json",
+ "toml",
+ "toml_writer",
 ]
 
 [[package]]

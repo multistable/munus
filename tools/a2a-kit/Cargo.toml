@@ -18,4 +18,8 @@ client.workspace = true
 # The kit's archive is held to its pinned digest, as the wire digests its own.
 hmac-sha256 = { version = "1.1.15", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+# The result's file is read as TOML, strictly, with no serde derive.
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+# The result's file is written by TOML's own writer, each key and text escaped as TOML escapes them.
+toml_writer = { version = "1.2.0", default-features = false, features = ["std"] }
 wire.workspace = true
