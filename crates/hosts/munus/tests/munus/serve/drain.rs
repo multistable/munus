@@ -63,14 +63,7 @@ pub fn eventually(holds: impl Fn() -> bool) -> bool {
 ///   it then takes no connection.
 #[test]
 fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let words = ["--port", "0", "--clock", "held"];
-    let mut running = Running::start_with(&folder, &words, &[("MUNUS_LISTEN_DRAIN", "1")]);
-    running.client("owner").act(&dev(), &act(RULE)).unwrap();
-    for who in ["ana", "bo"] {
-        running.client(who).act(&dev(), &registration(who)).unwrap();
-    }
-    running.client("ana").act(&dev(), &act(SEND)).unwrap();
+    let mut running = sent(&["--port", "0", "--clock", "held"], "1");
     let address = running.address();
     let before = status(&running, "/readyz");
     let now = moved(&running, 0).1.unwrap();
@@ -97,6 +90,19 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
     );
     assert_eq!(ended.and_then(|status| status.code()), Some(0));
     assert!(TcpStream::connect(address).is_err());
+}
+
+/// Starts the built program in memory with `words`, its `listen.drain` `drain` seconds, where the
+/// owner declared `agent`, ana and bo registered and ana sent bo `status?`, which opened `task-1`.
+fn sent(words: &[&str], drain: &str) -> Running {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let running = Running::start_with(&folder, words, &[("MUNUS_LISTEN_DRAIN", drain)]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    for who in ["ana", "bo"] {
+        running.client(who).act(&dev(), &registration(who)).unwrap();
+    }
+    running.client("ana").act(&dev(), &act(SEND)).unwrap();
+    running
 }
 
 /// Returns a connection on which ana holds a wait of ten seconds on `task-1`, its call sent whole.
