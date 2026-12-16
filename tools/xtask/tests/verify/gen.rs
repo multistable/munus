@@ -329,7 +329,8 @@ fn a_base_that_git_cannot_read_is_git_s_failure_naming_what_was_not_held() {
 ///   `--check`;
 /// - no generator ran with `--base`;
 /// - the note of `gen` says that it ran with 0 findings and 0 failed tools,
-///   that it ran `munus-wire`, `munus-cli`, `replay`, `xtask hubs` and
+///   that it ran `munus-wire schemas`, `munus-wire reasons`, `munus-cli`,
+///   `replay`, `xtask hubs` and
 ///   `xtask copies` with `--check`, and that, the changed set being unknown, no
 ///   generated file was held against a base.
 #[test]
@@ -343,7 +344,7 @@ fn outside_a_git_repository_each_generator_is_checked_and_none_is_held_against_a
     assert!(!fake.ran(BASE));
     assert_eq!(
         note(&run.err).map(|line| line.split_once(" s, ").map(|(_, rest)| rest.to_owned())),
-        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire`, `munus-cli`, `replay`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
+        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire schemas`, `munus-wire reasons`, `munus-cli`, `replay`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
     );
 }
 
@@ -508,7 +509,7 @@ fn gen_writes_and_names_each_file_it_wrote() {
     let run = run(&args, &fake);
 
     assert_eq!((run.exit, run.out.clone()), (Exit::Clean, Vec::new()));
-    assert!(run.err.iter().any(|line| line.starts_with("note: `munus-wire` ran in ")
+    assert!(run.err.iter().any(|line| line.starts_with("note: `munus-wire schemas` ran in ")
         && line.ends_with(
             "with 0 finding(s) and 0 failed tool(s). It wrote `crates/wire/schemas/description.v1.json`."
         )));
@@ -521,10 +522,10 @@ fn gen_writes_and_names_each_file_it_wrote() {
 ///
 /// Expected behavior:
 /// - `gen` exits 0 and prints no finding;
-/// - the note of each generator, `munus-wire`, `munus-cli`, `replay`,
-///   `xtask hubs` and `xtask copies`, says that it wrote nothing, since every
+/// - the note of each generator, `munus-wire schemas`, `munus-wire reasons`,
+///   `munus-cli`, `replay`, `xtask hubs` and `xtask copies`, says that it wrote nothing, since every
 ///   file it generates was already what it writes;
-/// - a note says that `gen` ran 5 generators.
+/// - a note says that `gen` ran 6 generators.
 #[test]
 fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     let (fake, args, _) = recorded(include_str!("cases/gen/gen-fresh.txt"));
@@ -533,7 +534,8 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
 
     assert_eq!((run.exit, run.out.clone()), (Exit::Clean, Vec::new()));
     for generator in [
-        "munus-wire",
+        "munus-wire schemas",
+        "munus-wire reasons",
         "munus-cli",
         "replay",
         "xtask hubs",
@@ -553,7 +555,7 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     assert!(
         run.err
             .iter()
-            .any(|line| line.starts_with("note: `gen` ran 5 generator(s) in "))
+            .any(|line| line.starts_with("note: `gen` ran 6 generator(s) in "))
     );
 }
 
@@ -690,7 +692,7 @@ fn gen_refuses_a_change_an_older_client_could_not_read_and_writes_nothing() {
     assert!(
         run.err
             .iter()
-            .any(|line| line.starts_with("note: `munus-wire` ")
+            .any(|line| line.starts_with("note: `munus-wire schemas` ")
                 && line.ends_with("with 2 finding(s) and 0 failed tool(s). It wrote nothing."))
     );
     assert!(
@@ -724,7 +726,7 @@ fn gen_check_finds_a_stale_file_and_names_the_command_that_mends_it() {
     assert_eq!(
         run.out,
         [
-            "[gen] crates/wire/schemas/description.v1.json:1: The file is not what the generator `munus-wire` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes."
+            "[gen] crates/wire/schemas/description.v1.json:1: The file is not what the generator `munus-wire schemas` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes."
         ]
     );
     assert!(fake.ran(CHECK));

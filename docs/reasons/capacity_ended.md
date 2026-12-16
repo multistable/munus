@@ -1,0 +1,22 @@
+# capacity_ended
+
+The act names a capacity, a hold or a grant, that has ended or is not its author's.
+
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+
+## Causes
+
+The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.
+
+## What to do
+
+Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe capacity_ended` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

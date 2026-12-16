@@ -185,7 +185,7 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the stale registry is the whole finding
-    ///   ``[gen] crates/wire/registry.v1.json:1: The file is not what the generator `munus-wire` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.``;
+    ///   ``[gen] crates/wire/registry.v1.json:1: The file is not what the generator `munus-wire schemas` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.``;
     /// - the break against the sources is an `OUT-003` finding at line 1 that
     ///   says the sources now give a file that breaks a client written against
     ///   the committed one, and how, and whose fix opens with
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(
             shown(&stale, Against::Sources).as_deref(),
             Some(
-                "[gen] crates/wire/registry.v1.json:1: The file is not what the generator `munus-wire` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes."
+                "[gen] crates/wire/registry.v1.json:1: The file is not what the generator `munus-wire schemas` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes."
             )
         );
         let sources = shown(&broken, Against::Sources).unwrap_or_default();

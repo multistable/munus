@@ -16,6 +16,7 @@ A member outside the Rust workspace.
 - `tokens.md`: the token a platform mints for the plane under `oidc`: its issuer's settings, the claims, a person's, an operator's and a run's, and the roles checked at mint.
 - `profile.md`: the command line's profile: where it is, the server, the credential's command and the form, their order, how a credential is got and never shown, the refusals, and which leaves reach a served munus.
 - `doors.md`: a door over HTTP: opening one, a bell and its headers, the reply, and which addresses a bell reaches; munus's transport until the specification settles one.
+- `reasons.md` and `reasons/`: every refusal's reason, a page each at `reasons/<reason>.md` with its code, exit class, causes, fix and details, and their index, written by `cargo xtask gen` from the wire's registry of reasons; edit the registry, never a page.
 - `settings.md`: a server's settings, written by `cargo xtask gen` from the settings' table; edit the table, never the page.
 - `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.

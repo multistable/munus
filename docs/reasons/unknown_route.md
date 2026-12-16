@@ -1,0 +1,26 @@
+# unknown_route
+
+No route of the API has this path.
+
+Its code is `not_found`: what the command was asked about does not exist. A command that gives it ends with exit class 3, not found.
+
+## Causes
+
+A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.
+
+## What to do
+
+Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`.
+
+## Details
+
+A refusal for this reason carries these keys in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `path` | The path of the call, as it came. |
+
+## See also
+
+- `munus describe unknown_route` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

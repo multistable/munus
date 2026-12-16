@@ -1,0 +1,22 @@
+# line_past_copies
+
+The send's line asks for more tasks than the send opens.
+
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+
+## Causes
+
+A send of several states the line `k_of_n` with k past the number of its copies or addresses (§4.7).
+
+## What to do
+
+Make the send again with a line no greater than its number of copies or addresses.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe line_past_copies` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.
