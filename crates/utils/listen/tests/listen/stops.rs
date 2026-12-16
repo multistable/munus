@@ -71,6 +71,34 @@ fn a_drain_serves_on_then_lets_calls_end() {
     assert!(listening.ran());
 }
 
+/// A listener stopped to drain ends serving at once, so that a call held open can end first, and
+/// closes after the drain.
+///
+/// Scenario: a listener that holds one call, stopped to drain for half a second; its end of serving
+/// is waited for, then its close, and the held call is let go.
+///
+/// Expected behavior:
+/// - the wait for its end of serving ends while it drains, its phase `Draining`;
+/// - it then closes, its phase `Closing`, and the held call is answered whole.
+#[test]
+fn a_drain_ends_serving_at_once_and_closes_after() {
+    let mut listening = Listening::start(QUICK);
+    let mut held = listening.opened(&bytes("/held", b""));
+    listening.holds();
+
+    listening.stop(Stop::Draining(Duration::from_millis(500)));
+    waited(listening.phases.draining());
+    let ended_serving = listening.phases.now();
+    waited(listening.phases.closed());
+    let closed = listening.phases.now();
+    listening.let_go();
+
+    assert_eq!(ended_serving, Phase::Draining);
+    assert_eq!(closed, Phase::Closing);
+    assert_eq!(read(&mut held), "200 let go");
+    assert!(listening.ran());
+}
+
 /// A call that does not end within the bound on a drain's time is dropped, so that a stop ends.
 ///
 /// Scenario: a listener whose bound on a drain's time is a tenth of a second, holding a call that is

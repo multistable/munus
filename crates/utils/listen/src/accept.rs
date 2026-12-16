@@ -88,6 +88,13 @@ impl Phases {
         drop(phase.wait_for(|phase| *phase == Phase::Closing).await);
     }
 
+    /// Returns once the listener no longer serves: at the start of a drain, or at a stop at once,
+    /// so that a call held open can end before the calls in flight are let end.
+    pub async fn draining(&self) {
+        let mut phase = self.0.subscribe();
+        drop(phase.wait_for(|phase| *phase != Phase::Serving).await);
+    }
+
     /// Tells that the listener is at `phase`.
     fn tell(&self, phase: Phase) {
         self.0.send_replace(phase);
