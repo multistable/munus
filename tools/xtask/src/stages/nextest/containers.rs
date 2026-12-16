@@ -36,7 +36,7 @@ pub struct Kind {
     pub variable: &'static str,
     /// The image's key in [`IMAGES`]: its value is a tag and its digest.
     pub pin: &'static str,
-    /// The image's repository, before its tag.
+    /// The image's repository, with the registry it is pulled from, before its tag.
     pub repository: &'static str,
 }
 
