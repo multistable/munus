@@ -44,7 +44,7 @@ pub(crate) fn route(method: &Method, path: &str) -> Result<Route, Refused> {
     if rest == CARD {
         return taking(method, &[Method::GET], Route::Card(agent));
     }
-    if rest.is_empty() {
+    if rest.is_empty() || rest == [""] {
         return taking(method, &[Method::POST], Route::JsonRpc(agent));
     }
     let (operation, task, methods) =

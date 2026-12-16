@@ -12,6 +12,7 @@ mod callers;
 mod cancels;
 #[cfg(test)]
 mod cards;
+mod conforms;
 #[cfg(test)]
 mod edge;
 #[cfg(test)]

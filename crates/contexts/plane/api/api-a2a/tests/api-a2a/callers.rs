@@ -117,7 +117,9 @@ fn a_space_not_served_is_told_only_to_a_caller_let_in() {
 /// card and a task, named by the host `evil.example`.
 ///
 /// Expected behavior:
-/// - each of the first is answered 401, the same bytes, with `www-authenticate: Bearer`;
+/// - each of the first is answered 401, with `www-authenticate: Bearer`, the same bytes but at the
+///   agent's JSON-RPC URL, where the same bytes are a JSON-RPC error with no id, as
+///   `application/json`;
 /// - the one that states two principals is answered 400, saying so;
 /// - each of the last is answered 421;
 /// - the machine is asked nothing.
@@ -151,12 +153,25 @@ fn a_call_with_no_credential_learns_nothing() {
             .send()
     });
 
-    for answer in &refused {
-        assert_eq!(answer, &refused[0]);
+    for (at, answer) in refused.iter().enumerate() {
+        let alike = if (2..4).contains(&at) {
+            &refused[2]
+        } else {
+            &refused[0]
+        };
+        assert_eq!(answer, alike);
     }
+    for answer in [&refused[0], &refused[2]] {
+        assert_eq!(
+            (answer.status(), answer.header("www-authenticate")),
+            (401, Some("Bearer"))
+        );
+    }
+    let rpc = refused[2].json();
+    assert_eq!(refused[2].header("content-type"), Some("application/json"));
     assert_eq!(
-        (refused[0].status(), refused[0].header("www-authenticate")),
-        (401, Some("Bearer"))
+        (&rpc["jsonrpc"], &rpc["id"]),
+        (&serde_json::json!("2.0"), &serde_json::Value::Null)
     );
     assert_eq!(twice.status(), 400);
     assert!(twice.body().contains("twice"), "{twice:?}");

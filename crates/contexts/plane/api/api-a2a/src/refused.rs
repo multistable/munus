@@ -133,7 +133,7 @@ impl Refused {
             ),
             Self::Unserved(operation) => (
                 Kind::UnsupportedOperation,
-                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card and `GetTask`."),
+                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card, `SendMessage`, `GetTask` and `CancelTask`."),
             ),
             Self::Munus(reason, _) => (
                 kind_of(*reason),
