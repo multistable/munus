@@ -184,7 +184,7 @@ pub(crate) async fn planned(
 
 /// Returns the server's plan of a statement of the store, run, written for the schema given, with
 /// its values, in YAML: each node with the rows it gave.
-async fn ran(
+pub(crate) async fn ran(
     client: &Client,
     schema: &str,
     template: &str,

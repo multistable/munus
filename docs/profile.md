@@ -10,12 +10,14 @@ A person or an agent reaches a served munus, one whose identity is an issuer's (
 
 ```toml
 server = "http://127.0.0.1:7117"
+space = "dev"
 credential = ["<program>", "<argument>", "..."]
 credential_wait = 30
 output = "human"
 ```
 
 - `server` is the URL of the served munus, `http://<host>:<port>`, as `munus config show` gives it back. The client speaks HTTP alone: an `https://` URL is not taken.
+- `space` is the space a session's start reaches at that server, `dev` by default, as the server's own `space` setting names it. A session keeps it, so only `register` and `rule` read it.
 - `credential` is a command that prints a credential for the server on its standard output, the program first, then its arguments; for example a platform's own command line, as `<platform> auth token --audience munus`. Never the credential itself: a refusal of this key names it and says the kind of its value, never the value.
 - `credential_wait` is the most seconds that command runs, a whole number from 1 to 600, 30 by default.
 - `output` is `json`, the default, or `human`, the readable form.
@@ -27,6 +29,7 @@ Each is optional, and no other key is taken. A key the profile does not have, a 
 | Value | Its flag | Its variable | The profile's key | Its default |
 |---|---|---|---|---|
 | the server | `--server` (`register`, `rule`) | `MUNUS_SERVER` | `server` | none |
+| the space | `--space` (`register`, `rule`) | `MUNUS_SPACE` | `space` | `dev` |
 | the credential | none: a secret is never an argument | `MUNUS_TOKEN` | `credential` | none |
 | the credential command's time | none | none | `credential_wait` | 30 seconds |
 | the form | `--human` | `MUNUS_OUTPUT` | `output` | `json` |

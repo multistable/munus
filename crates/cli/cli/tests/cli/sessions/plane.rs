@@ -151,6 +151,10 @@ impl Answering {
         let hold = Text::new(&format!("hold-{number}"))
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
         receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
+        if on.contains("opens") {
+            let task = Text::new("task-1").map_err(|said| Unanswered::Fault(said.to_string()))?;
+            receipt.opened.push(wire::Fact::new(FactKind::Task, task));
+        }
         Ok(receipt)
     }
 }

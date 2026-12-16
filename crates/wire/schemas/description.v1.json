@@ -902,6 +902,25 @@
           "if": {
             "properties": {
               "reason": {
+                "const": "nothing_to_wait_on"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
                 "const": "unsure"
               }
             },
@@ -2333,6 +2352,11 @@
         },
         {
           "type": "string",
+          "const": "nothing_to_wait_on",
+          "description": "The id that the wait names names no task that the session sees, and no message it sees that opened one."
+        },
+        {
+          "type": "string",
           "const": "unsure",
           "description": "The act's answer was lost, so the act may or may not have landed."
         },
@@ -3581,6 +3605,30 @@
               "details": {
                 "required": [
                   "server"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "nothing_to_wait_on"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              },
+              "details": {
+                "required": [
+                  "id"
                 ]
               }
             }

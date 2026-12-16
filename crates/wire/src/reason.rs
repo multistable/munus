@@ -113,6 +113,8 @@ pub enum Reason {
     NoSession,
     /// No server answers at the address that the session names.
     NotRunning,
+    /// The id that the wait names names no task that the session sees, and no message it sees that opened one.
+    NothingToWaitOn,
     /// The act's answer was lost, so the act may or may not have landed.
     Unsure,
     /// The token at the path that the session names is missing, or this user cannot read it.
@@ -287,6 +289,7 @@ impl Reason {
         Self::VolumeFull,
         Self::NoSession,
         Self::NotRunning,
+        Self::NothingToWaitOn,
         Self::Unsure,
         Self::TokenUnreadable,
         Self::KeyUnusable,
@@ -402,6 +405,7 @@ impl Reason {
             Self::VolumeFull => "volume_full",
             Self::NoSession => "no_session",
             Self::NotRunning => "not_running",
+            Self::NothingToWaitOn => "nothing_to_wait_on",
             Self::Unsure => "unsure",
             Self::TokenUnreadable => "token_unreadable",
             Self::KeyUnusable => "key_unusable",

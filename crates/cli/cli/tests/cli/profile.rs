@@ -69,15 +69,15 @@ fn read_as_the_program(
 /// variable over it, or the default; and never a credential.
 ///
 /// Scenario: in a folder of its own, named by `XDG_CONFIG_HOME`, a profile naming the server
-/// `http://127.0.0.1:7117`, the credential command `signer token --audience munus`, a wait of 5
+/// `http://127.0.0.1:7117`, the space `kit`, the credential command `signer token --audience munus`, a wait of 5
 /// seconds for it and the form `human`; `munus config show` with that variable alone; then with
-/// `MUNUS_SERVER`, `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside it;
+/// `MUNUS_SERVER`, `MUNUS_SPACE=eng`, `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside it;
 /// then with no variable at all.
 ///
 /// Expected behavior:
-/// - with the file alone, its path, read, from the default place; the server, `signer`, 5 and
+/// - with the file alone, its path, read, from the default place; the server, `kit`, `signer`, 5 and
 ///   `human`, each from `file`;
-/// - with the variables, the server `http://127.0.0.1:9`, `MUNUS_TOKEN` and `json`, each from
+/// - with the variables, the server `http://127.0.0.1:9`, `eng`, `MUNUS_TOKEN` and `json`, each from
 ///   `environment`, the wait still the file's, and the line holds nothing of what `MUNUS_TOKEN`
 ///   holds;
 /// - with no variable, no file and no value but the wait, 30, and the form `json`, each from
@@ -87,7 +87,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
     let folder = fresh("profile-layers")?;
     profile(
         &folder,
-        "server = \"http://127.0.0.1:7117\"\ncredential = [\"signer\", \"token\", \"--audience\", \"munus\"]\ncredential_wait = 5\noutput = \"human\"\n",
+        "server = \"http://127.0.0.1:7117\"\nspace = \"kit\"\ncredential = [\"signer\", \"token\", \"--audience\", \"munus\"]\ncredential_wait = 5\noutput = \"human\"\n",
     )?;
     let home = folder.to_string_lossy().into_owned();
     let planted = format!("planted-{}", std::process::id());
@@ -103,6 +103,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
             &[
                 ("XDG_CONFIG_HOME", &home),
                 ("MUNUS_SERVER", "http://127.0.0.1:9"),
+                ("MUNUS_SPACE", "eng"),
                 ("MUNUS_OUTPUT", "json"),
                 ("MUNUS_TOKEN", &planted),
             ],
@@ -116,6 +117,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
         json!({
             "file": { "value": file.to_string_lossy(), "source": "default", "read": true },
             "server": { "value": "http://127.0.0.1:7117", "source": "file" },
+            "space": { "value": "kit", "source": "file" },
             "credential": { "value": "signer", "source": "file" },
             "credential_wait": { "value": 5, "source": "file" },
             "output": { "value": "human", "source": "file" }
@@ -127,6 +129,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
         json!({
             "file": { "value": file.to_string_lossy(), "source": "default", "read": true },
             "server": { "value": "http://127.0.0.1:9", "source": "environment" },
+            "space": { "value": "eng", "source": "environment" },
             "credential": { "value": "MUNUS_TOKEN", "source": "environment" },
             "credential_wait": { "value": 5, "source": "file" },
             "output": { "value": "json", "source": "environment" }
@@ -139,6 +142,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
         json!({
             "file": { "value": null, "source": "default", "read": false },
             "server": { "value": null, "source": "default" },
+            "space": { "value": null, "source": "default" },
             "credential": { "value": null, "source": "default" },
             "credential_wait": { "value": 30, "source": "default" },
             "output": { "value": "json", "source": "default" }

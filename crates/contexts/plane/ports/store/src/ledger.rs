@@ -17,14 +17,16 @@
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Signal, Space, Time, Window,
 };
-use kernel::shape::parties::{Author, Party};
+use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat, Worked};
 use kernel::shape::turn::Served;
 
 use crate::{Era, Error};
 
+mod by;
 mod turns;
 
+pub use by::By;
 pub use turns::{Turn, TurnBy, Turns};
 
 // The keys a fact is found by are the kernel's to decide (`kernel::ledger::keys`); the port keeps
@@ -238,30 +240,6 @@ pub trait Ledger {
     /// not answer, in which case the step may or may not have landed; [`Error::NotBuilt`] when
     /// the store has not built the call. Nothing is written on any error but the last two.
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send;
-}
-
-/// Names one of the indexes, with its key: a read is by its key.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum By {
-    /// By id: the facts under any of these ids (§1.2), each once, in the order of their ids, by
-    /// the bytes of each, however often an id is named; an id that names no fact finds none.
-    Facts(Vec<Id>),
-    /// By id: the entries recorded under any of these ids, of whichever author (§9, clause 3),
-    /// each once, in the order of their revisions, however often an id is named.
-    Entries(Vec<Id>),
-    /// By party: the facts whose envelope names the party, under any label (§1.2): members,
-    /// and what a holder holds.
-    Party(Party),
-    /// By overlap of regions: the facts whose regions overlap this one (§3.1), the holders of
-    /// a seat, and those found within a region that overlaps it, the tasks waiting under a door
-    /// (§8.4).
-    Region(Region),
-    /// By due time: the facts of the space whose due time has come by this time (§8.2).
-    Due(Time),
-    /// By the start of an id: the facts of the space whose id begins with this text, in the order
-    /// of their ids, by the bytes of each: the roles a charter declares, whose facts' ids share
-    /// a start (§3.2).
-    Begins(String),
 }
 
 /// Holds what one read found, with the era and the head it was read at.

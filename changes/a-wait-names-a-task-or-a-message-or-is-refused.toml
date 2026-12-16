@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-cli", "munus-wire", "output.v1", "description.v1", "registry.v1"]
+text = "`munus wait <id>` given an id that names no task, such as the `id` of a send's receipt, which is the act's, answered `{\"waited\":\"nothing\",\"seen\":[]}` at once, as if there were nothing to wait for. It now waits on the message of that id where it names no task, until each task the message opened has ended, and refuses an id that names neither `nothing_to_wait_on`, a new reason under the code `not_found` whose fix names the receipt's `opened`. `munus send` offers `munus wait <task>` for each task its receipt says it opened, so that the answer is one step from the send."
