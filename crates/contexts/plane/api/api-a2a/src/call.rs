@@ -71,18 +71,26 @@ impl<M: Speak + 'static> Answers for Serving<M> {
     /// or its caller leaves.
     async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
         let (head, body) = request.into_parts();
+        let rpc = matches!(route(&head.method, head.uri.path()), Ok(Route::JsonRpc(_)));
+        let refusing = |refused: &Refused| {
+            if rpc {
+                jsonrpc::refused(refused)
+            } else {
+                answer::refused(refused)
+            }
+        };
         let admitted = match self.admitted(&head).await {
             Ok(admitted) => admitted,
             Err(refused) => {
                 listen::read_off(&head, body, &self.bounds).await?;
-                return Ok(answer::refused(&refused));
+                return Ok(refusing(&refused));
             }
         };
         let bytes = match listen::whole(&head, body, &self.bounds).await? {
             Came::Whole(bytes) => bytes,
             Came::Over => {
                 let bound = Some(format!("{} bytes", self.bounds.body));
-                return Ok(answer::refused(&Refused::Munus(Reason::TooLarge, bound)));
+                return Ok(refusing(&Refused::Munus(Reason::TooLarge, bound)));
             }
         };
         Ok(match admitted {

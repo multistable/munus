@@ -21,6 +21,8 @@ pub(crate) enum Kind {
     ContentTypeNotSupported,
     /// `VersionNotSupportedError`.
     VersionNotSupported,
+    /// `ExtendedAgentCardNotConfiguredError`.
+    ExtendedAgentCardNotConfigured,
     /// What was sent is no JSON.
     Unparsed,
     /// It is no JSON-RPC request.
@@ -79,6 +81,10 @@ impl Kind {
             Self::VersionNotSupported => {
                 (code::VERSION_NOT_SUPPORTED, Some("VERSION_NOT_SUPPORTED"))
             }
+            Self::ExtendedAgentCardNotConfigured => (
+                code::EXTENDED_CARD_NOT_CONFIGURED,
+                Some("EXTENDED_AGENT_CARD_NOT_CONFIGURED"),
+            ),
             Self::Unparsed => (code::PARSE_ERROR, None),
             Self::InvalidRequest => (code::INVALID_REQUEST, None),
             Self::MethodNotFound => (code::METHOD_NOT_FOUND, None),
@@ -101,7 +107,10 @@ impl Kind {
             Self::TaskNotCancelable
             | Self::PushNotificationNotSupported
             | Self::UnsupportedOperation
-            | Self::VersionNotSupported => (StatusCode::BAD_REQUEST, "FAILED_PRECONDITION"),
+            | Self::VersionNotSupported
+            | Self::ExtendedAgentCardNotConfigured => {
+                (StatusCode::BAD_REQUEST, "FAILED_PRECONDITION")
+            }
             Self::Unparsed
             | Self::InvalidRequest
             | Self::InvalidParameters
