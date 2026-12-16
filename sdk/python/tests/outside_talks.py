@@ -3,7 +3,7 @@
 and nothing of munus. `test_a2a.py` runs it in a process of its own, which imports no module of this
 project.
 
-Over each binding in turn it asks the agent a sum and is held until the agent asks back; answers
+Over each binding in turn, and with no stream, it asks the agent a sum and is held until the agent asks back; answers
 the question on the task, and is held until the task is answered; sends the first message again,
 under its own id; opens a second task in the same conversation, answered at once, and cancels it;
 and tries to cancel the first. It prints what it was given as one line of JSON."""
@@ -28,7 +28,7 @@ async def talk(url: str, token: str) -> dict[str, object]:
     headers = {"Authorization": f"Bearer {token}"}
     for n, binding in enumerate(("JSONRPC", "HTTP+JSON")):
         async with httpx.AsyncClient(headers=headers, timeout=60) as http:
-            config = ClientConfig(httpx_client=http, supported_protocol_bindings=[binding])
+            config = ClientConfig(httpx_client=http, supported_protocol_bindings=[binding], streaming=False)
             client = ClientFactory(config).create(card)
 
             async def send(message: Message, *, at_once: bool = False) -> dict[str, object]:
