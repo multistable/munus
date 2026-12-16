@@ -279,7 +279,11 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             )
         };
         let waited = on("task")?;
-        if nothing(&waited) { on("message") } else { Ok(waited) }
+        if nothing(&waited) {
+            on("message")
+        } else {
+            Ok(waited)
+        }
     });
     let (came, next) = match came {
         Ok(waited) if nothing(&waited) => {

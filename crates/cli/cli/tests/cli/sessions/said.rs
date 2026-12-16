@@ -129,10 +129,16 @@ fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), F
 
     let printed = json!({ "waited": "ended", "seen": [answered_task()], "answer": message() });
     assert_eq!(line["result"], printed, "{line}");
-    let asked: Vec<Value> = (heard(&server)?.into_iter()).map(|(_, body)| body["of"].clone()).collect();
+    let asked: Vec<Value> = (heard(&server)?.into_iter())
+        .map(|(_, body)| body["of"].clone())
+        .collect();
     assert_eq!(
         asked,
-        [json!({ "task": "message-1" }), json!({ "message": "message-1" }), json!({ "message": "message-2" })]
+        [
+            json!({ "task": "message-1" }),
+            json!({ "message": "message-1" }),
+            json!({ "message": "message-2" })
+        ]
     );
 
     let id = "0123456789abcdef0123456789abcdef";
@@ -140,11 +146,17 @@ fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), F
     let (_place, tree) = at(&server, (&[], &[], false))?;
     let refused = answered(&tree, &["wait", id])?;
 
-    assert_eq!(refused["error"]["reason"], "nothing_to_wait_on", "{refused}");
+    assert_eq!(
+        refused["error"]["reason"], "nothing_to_wait_on",
+        "{refused}"
+    );
     assert_eq!(refused["error"]["code"], "not_found", "{refused}");
     assert_eq!(refused["error"]["details"]["id"], id, "{refused}");
     let fix = refused["fix"].as_str().unwrap_or_default();
-    assert!(fix.contains("`opened`") && fix.contains("`munus wait <task>`"), "{fix}");
+    assert!(
+        fix.contains("`opened`") && fix.contains("`munus wait <task>`"),
+        "{fix}"
+    );
     assert_eq!(heard(&server)?.len(), 2, "{refused}");
     Ok(())
 }

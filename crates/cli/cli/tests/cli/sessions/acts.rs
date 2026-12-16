@@ -177,9 +177,13 @@ fn a_send_offers_the_wait_on_the_task_it_opened() -> Result<(), Failed> {
     let none = answered(&tree, &["send", "agent/bo", "--text", "status"])?;
 
     let commands = |line: &Value| -> Vec<Value> {
-        (line["next_actions"].as_array().cloned().unwrap_or_default().iter())
-            .map(|next| next["command"].clone())
-            .collect()
+        (line["next_actions"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter())
+        .map(|next| next["command"].clone())
+        .collect()
     };
     assert_eq!(commands(&opened), [json!("munus wait task-1")], "{opened}");
     let id = opened["result"]["id"].as_str().ok_or("a receipt's id")?;
@@ -536,7 +540,10 @@ fn a_start_reaches_the_space_its_line_its_variable_or_its_profile_names() -> Res
         Ok(line["result"]["register"]["space"].clone())
     };
     let with_profile = [("MUNUS_PROFILE", Some(named.as_str()))];
-    let with_variable = [("MUNUS_PROFILE", Some(named.as_str())), ("MUNUS_SPACE", Some("eng"))];
+    let with_variable = [
+        ("MUNUS_PROFILE", Some(named.as_str())),
+        ("MUNUS_SPACE", Some("eng")),
+    ];
 
     let spaces = [
         reached(&with_profile, &[])?,
@@ -548,9 +555,14 @@ fn a_start_reaches_the_space_its_line_its_variable_or_its_profile_names() -> Res
     let given_before = given(&place)?.len();
     let refused = answered(&place.tree(&with_profile)?, &start)?;
 
-    assert_eq!(spaces, [json!("kit"), json!("eng"), json!("ops"), json!("dev")]);
+    assert_eq!(
+        spaces,
+        [json!("kit"), json!("eng"), json!("ops"), json!("dev")]
+    );
     assert_eq!(refused["error"]["reason"], "invalid_setting", "{refused}");
-    let expected = refused["error"]["details"]["expected"].as_str().unwrap_or_default();
+    let expected = refused["error"]["details"]["expected"]
+        .as_str()
+        .unwrap_or_default();
     assert_eq!(expected, "a text of 1 to 128 characters", "{refused}");
     assert_eq!(given(&place)?.len(), given_before, "{refused}");
     Ok(())

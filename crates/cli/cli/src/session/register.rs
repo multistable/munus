@@ -222,7 +222,9 @@ fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
         return Ok(space.to_owned());
     }
     let profile = Profile::read(&|name| world.variable(name)).map_err(act::unread)?;
-    Ok(profile.space().map_or_else(|| SPACE.to_owned(), |(space, _)| space.clone()))
+    Ok(profile
+        .space()
+        .map_or_else(|| SPACE.to_owned(), |(space, _)| space.clone()))
 }
 
 /// Returns the option `name` of `args` as text, or `default` where it is not given.
