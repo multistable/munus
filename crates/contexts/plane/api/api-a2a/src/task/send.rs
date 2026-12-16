@@ -167,7 +167,7 @@ impl<M: Speak> Serving<M> {
         let holding = if answering.at_once && holds == Holds::UnlessAtOnce {
             None
         } else {
-            Some(self.held.take().ok_or(Refused::Munus(Reason::Busy, None))?)
+            Some(self.held.take(&self.phases).map_err(Refused::Unheld)?)
         };
         let receipt = match self
             .acted(caller, &sending(agent, caller, (id, content), &about))

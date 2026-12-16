@@ -252,9 +252,7 @@ impl<M: Speak> Serving<M> {
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
-                let Some(_held) = self.waits.take() else {
-                    return Err(Refused::Busy);
-                };
+                let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
                 let waited = match raced(pin!(self.phases.draining()), held).await {
                     Raced::Done(waited) => waited,

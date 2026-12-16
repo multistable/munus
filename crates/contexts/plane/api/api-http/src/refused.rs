@@ -44,8 +44,9 @@ pub(crate) enum Refused {
     NotBuilt(String),
     /// The store did not answer, or a commit's answer was lost.
     Unavailable,
-    /// The waits hold their whole share of the connections, so this wait was not held.
-    Busy,
+    /// The wait was not held, for this reason: the waits hold their whole share of the connections,
+    /// or the server drains.
+    Busy(listen::Unheld),
     /// A fault, whose words the answer does not carry.
     Fault,
     /// The plane refused the act or the signal, by the guard `rule` where one did.
@@ -68,7 +69,7 @@ impl Refused {
             Self::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Malformed(_) => StatusCode::BAD_REQUEST,
             Self::NotBuilt(_) => StatusCode::NOT_IMPLEMENTED,
-            Self::Unavailable | Self::Busy | Self::Keys(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::Busy(_) | Self::Keys(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Fault => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Plane { .. } => StatusCode::CONFLICT,
         }
@@ -89,7 +90,7 @@ impl Refused {
             Self::UnknownSpace(space) => echoed(&space, ECHO, Refusal::unknown_space),
             Self::NotBuilt(stop) => echoed(&stop, SAID, Refusal::not_built),
             Self::Unavailable => Refusal::unavailable(),
-            Self::Busy => Refusal::busy(),
+            Self::Busy(_) => Refusal::busy(),
             Self::Fault => Refusal::internal_error(),
             Self::Plane { refusal, rule } => return (*refusal, rule),
         };

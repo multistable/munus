@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Calls held open, and their share of the edge's connections: a send held until its task ends or
-//! asks takes a place, and one that finds none is refused busy, before anything is sent.
+//! asks takes a place, and one that finds none is refused busy, before anything is sent; a drain
+//! answers what it holds at its start, and holds nothing after.
+
+use std::io::Read as _;
+use std::time::Duration;
 
 use munus_api_a2a::Bounds;
 use serde_json::{Value, json};
 
-use crate::edge::{BO, Edge, development};
+use crate::edge::{Answer, BO, Edge, development};
 use crate::scripted::{Scripted, receipt};
 use crate::sends::{acts, error, sending, waits};
 use crate::tasks::machine;
@@ -86,6 +90,75 @@ fn held_sends_take_a_share_of_the_connections_and_leave_the_rest_answered() {
     );
     let ids: Vec<Value> = acts(&edge).iter().map(|act| act["id"].clone()).collect();
     assert_eq!(ids, ["m1", "m2", "m3", "m6"].map(|id| json!(id)));
+}
+
+/// A drain answers the send it holds at its start, its task as it stands; from then on it holds no
+/// new call, and refuses one busy, worth trying again once the drain is over, before anything is
+/// sent; a send answered at once is still answered.
+///
+/// Scenario: an edge over a machine that opens `task-1` for every send and never answers a wait on
+/// it; the guest sends `m1`, held, and once it is held the edge drains for two seconds. Then the
+/// guest sends `m2` over JSON-RPC and `m3` over HTTP+JSON, each to be held, and `m4`, asking to be
+/// answered at once.
+///
+/// Expected behavior:
+/// - `m1` is answered within a second of the drain's start, 200, its task `task-1`;
+/// - `m2` is refused in a 200, its error `BUSY`, and `m3` 503, its error `BUSY`, each with
+///   `Retry-After: 2`, what is left of the drain rounded up, the message saying that the server is
+///   stopping;
+/// - `m4` is answered the task;
+/// - the acts made are `m1` and `m4`: neither refused send was made.
+#[test]
+fn a_drain_answers_the_send_it_holds_and_holds_no_new_one() {
+    let mut edge = Edge::start(opening(), development());
+    let mut held = edge.rpc(BO, "SendMessage", &numbered(1)).held();
+    held_until(&edge, 1);
+    held.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+
+    edge.drain(Duration::from_secs(2));
+    let mut first = String::new();
+    let in_time = held.read_to_string(&mut first).is_ok();
+    let rpc = edge.rpc(BO, "SendMessage", &numbered(2)).send();
+    let http = (edge.call("POST", &format!("{BO}/message:send")))
+        .carrying(&numbered(3).to_string())
+        .send();
+    let mut quick = numbered(4);
+    quick["configuration"] = json!({ "returnImmediately": true });
+    let at_once = edge.rpc(BO, "SendMessage", &quick).send();
+
+    assert!(
+        in_time,
+        "the send held was not answered within a second of the drain's start"
+    );
+    let first = Answer(first);
+    assert_eq!(
+        (first.status(), &first.json()["result"]["task"]["id"]),
+        (200, &json!("task-1")),
+        "{}",
+        first.body()
+    );
+    assert_eq!(error(&rpc), (-32603, json!("BUSY")), "{}", rpc.body());
+    let reason = http.json()["error"]["details"][0]["reason"].clone();
+    assert_eq!(
+        (http.status(), reason),
+        (503, json!("BUSY")),
+        "{}",
+        http.body()
+    );
+    let said = rpc.json()["error"]["message"].as_str().unwrap().to_owned();
+    assert!(said.starts_with("This server is stopping"), "{said}");
+    assert_eq!(
+        (rpc.header("retry-after"), http.header("retry-after")),
+        (Some("2"), Some("2"))
+    );
+    assert_eq!(
+        at_once.json()["result"]["task"]["id"],
+        "task-1",
+        "{}",
+        at_once.body()
+    );
+    let ids: Vec<Value> = acts(&edge).iter().map(|act| act["id"].clone()).collect();
+    assert_eq!(ids, ["m1", "m4"].map(|id| json!(id)));
 }
 
 /// A machine that opens `task-1` for every send and never answers a wait on it.

@@ -20,6 +20,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 use super::body::Cut;
 use super::bounds::Bounds;
@@ -66,38 +67,62 @@ pub enum Phase {
 /// The phase of one listener, told by its run and read by what answers its calls: each copy is of
 /// the same one.
 #[derive(Clone, Debug)]
-pub struct Phases(watch::Sender<Phase>);
+pub struct Phases(watch::Sender<Told>);
+
+/// A listener's phase as its run told it, with when its drain ends, where it was stopped to drain.
+#[derive(Clone, Copy, Debug)]
+struct Told {
+    /// The phase.
+    phase: Phase,
+    /// When its drain ends, by tokio's clock.
+    ends: Option<Instant>,
+}
 
 impl Phases {
     /// Returns the phase of a listener that serves.
     #[must_use]
     pub fn new() -> Self {
-        Self(watch::Sender::new(Phase::Serving))
+        Self(watch::Sender::new(Told {
+            phase: Phase::Serving,
+            ends: None,
+        }))
     }
 
     /// Returns where the listener is in its run.
     #[must_use]
     pub fn now(&self) -> Phase {
-        *self.0.borrow()
+        self.0.borrow().phase
+    }
+
+    /// Returns what is left of the listener's drain, once it no longer serves: none while it
+    /// serves, and nothing once its drain is over, or where it was stopped at once.
+    #[must_use]
+    pub(crate) fn left(&self) -> Option<Duration> {
+        let told = *self.0.borrow();
+        (told.phase != Phase::Serving).then(|| {
+            (told.ends).map_or(Duration::ZERO, |ends| {
+                ends.saturating_duration_since(Instant::now())
+            })
+        })
     }
 
     /// Returns once the listener accepts no more, however it was stopped: after a drain, while the
     /// calls in flight end; at a stop at once, once every connection is dropped.
     pub async fn closed(&self) {
-        let mut phase = self.0.subscribe();
-        drop(phase.wait_for(|phase| *phase == Phase::Closing).await);
+        let mut told = self.0.subscribe();
+        drop(told.wait_for(|told| told.phase == Phase::Closing).await);
     }
 
     /// Returns once the listener no longer serves: at the start of a drain, or at a stop at once,
     /// so that a call held open can end before the calls in flight are let end.
     pub async fn draining(&self) {
-        let mut phase = self.0.subscribe();
-        drop(phase.wait_for(|phase| *phase != Phase::Serving).await);
+        let mut told = self.0.subscribe();
+        drop(told.wait_for(|told| told.phase != Phase::Serving).await);
     }
 
-    /// Tells that the listener is at `phase`.
-    fn tell(&self, phase: Phase) {
-        self.0.send_replace(phase);
+    /// Tells that the listener is at `phase`, its drain ending at `ends` where it drains.
+    fn tell(&self, phase: Phase, ends: Option<Instant>) {
+        self.0.send_replace(Told { phase, ends });
     }
 }
 
@@ -146,11 +171,12 @@ pub async fn run<A: Answers>(
         connections: JoinSet::new(),
     };
     if let Stop::Draining(serving_on) = accepting.until(&answers, stop).await {
-        phases.tell(Phase::Draining);
-        accepting
-            .until(&answers, tokio::time::sleep(serving_on))
-            .await;
-        phases.tell(Phase::Closing);
+        let ends = Instant::now().checked_add(serving_on);
+        phases.tell(Phase::Draining, ends);
+        let served_on =
+            ends.map_or_else(|| tokio::time::sleep(serving_on), tokio::time::sleep_until);
+        accepting.until(&answers, served_on).await;
+        phases.tell(Phase::Closing, ends);
         let Accepting {
             listener,
             mut connections,
@@ -170,7 +196,7 @@ pub async fn run<A: Answers>(
     connections.shutdown().await;
     drop(listener);
     // Told once no call is left to hear it: what waits for it here is a task of the user's own.
-    phases.tell(Phase::Closing);
+    phases.tell(Phase::Closing, None);
 }
 
 /// What a running listener accepts connections with: the listener, its bounds, its connections'
