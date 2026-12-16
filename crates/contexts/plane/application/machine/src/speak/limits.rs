@@ -9,11 +9,17 @@
 //! bound, or at another, gets its `rule`; one it holds so is kept, and nothing is written. Each
 //! `rule` is made under the id `charter:<digest>:limit:<line>:<revision>`, the `limit:` keeping a
 //! line's id apart from a role's of the same name, and read again, as a role's is, once every
-//! `rule` is answered. A line the space holds an owner's bound for that the settings leave out is
-//! kept as it stands and named, at its bound, so that the start's log says it.
+//! `rule` is answered. Each line is read by itself, one read made again where the head moved, so
+//! that writers going on elsewhere never stop a start that could make its lines stand; what keeps
+//! a named line from standing, the store's failure among it, refuses the start.
+//!
+//! A line the space holds an owner's bound for that the settings leave out is kept as it stands
+//! and named, at its bound, so that the start's log says it. That read tells the log alone, so it
+//! never refuses a start: where it cannot be made, the answer says why, and names no line.
 
 use std::collections::BTreeMap;
 
+use kernel::shape::ledger::Name;
 use kernel::shape::rules::{Bound, Clause, Layer, Reads, Scope};
 use serde_json::Value;
 use store::{Anchor, Beside, Ledger};
@@ -21,8 +27,10 @@ use wire::{Act, LineValue, Open, Text};
 
 use super::charter::{Change, digits, halted, paired, text};
 use super::{Acted, made};
-use crate::converse::{Halt, UNASSERTED};
+use crate::answer::as_clause;
+use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
 use crate::machine::{CHARTER, Failed, Machine};
+use crate::spell;
 
 /// A line as a charter's settings set it: its name in §6.7 and its value, as they write it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,8 +49,9 @@ pub enum Limited {
         /// Each line that a `rule` of the start set, in the charter's order.
         changed: Vec<LineChanged>,
         /// Each line the space holds an owner's bound for that the charter leaves out, at that
-        /// bound, in §6.7's order: kept as it stands.
-        extra: Vec<Line>,
+        /// bound, in §6.7's order: kept as it stands; or why they could not be read, which
+        /// refuses nothing, since they only tell the log.
+        extra: Extra,
     },
     /// A line could not be made to stand as the charter says.
     Refused {
@@ -52,6 +61,17 @@ pub enum Limited {
         /// nearest names where it gives them, or the words the machine stopped with.
         cause: Text,
     },
+}
+
+/// The owner's lines a space holds that its charter leaves out, as a start reads them for its
+/// log alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Extra {
+    /// Each line, at its bound, in §6.7's order.
+    Named(Vec<Line>),
+    /// They could not be read, as the words say; none is named, since a list read in part would
+    /// be wrong.
+    Unread(Text),
 }
 
 /// A line of the charter that a `rule` of the start made stand.
@@ -65,26 +85,22 @@ pub struct LineChanged {
     pub id: Text,
 }
 
-/// How many times a read of the lines is made again where the head moved under it.
-const MOVES: u32 = 8;
-
 /// The words of a line that a landed `rule` did not make stand.
 const UNMADE: &str = "the line does not stand as the charter says once its `rule` was answered";
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Makes each line that `said` sets stand in the space it serves, as the space's owner, each
     /// by its `rule` among `rules`, the one at its place, as the wire carries it; `digest` is the
-    /// charter's. It reads the owner's lines the space holds, makes each `rule` whose line it
-    /// lacks or holds at another bound under the id this module names, reads them again, and
-    /// answers what came of it: each line it set, and each owner's line the charter leaves out;
-    /// or the first line that could not be made to stand, and why, where none was written but
-    /// those before it. A failure of a read of the lines is the first line's. A charter that sets
-    /// no line writes nothing, and names each owner's line the space holds.
+    /// charter's. It reads each line the charter sets, makes each `rule` whose line the space
+    /// lacks or holds at another bound under the id this module names, reads each again, and
+    /// answers what came of it: each line it set, and each owner's line the charter leaves out,
+    /// or why those could not be read; or the first line that could not be made to stand, and
+    /// why, where none was written but those before it, a failure of its read among it. A charter
+    /// that sets no line writes nothing, and refuses nothing.
     ///
     /// # Errors
     ///
-    /// A fault, where `digest` is not a charter's, or `rules` are not as many as `said`; and what
-    /// a read of the lines fails with, where the charter sets none.
+    /// A fault, where `digest` is not a charter's, or `rules` are not as many as `said`.
     pub async fn limited(
         &self,
         digest: &str,
@@ -93,30 +109,24 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<Limited, Failed> {
         let digits = digits(digest)?;
         paired(said.len(), rules.len(), "lines")?;
-        // jscpd:ignore-start: a charter's lines are made to stand as its roles are, in their words
-        let Some(first) = said.first() else {
-            let (held, _) = self.lines().await?;
-            return stood(&held, said, Vec::new());
-        };
         let owner = text(&self.setting.owner.0.0)?;
-        let (held, revision) = match self.lines().await {
-            Ok(lines) => lines,
-            Err(failed) => return refused(&first.name, &failed),
-        };
-        // jscpd:ignore-end
         let mut steps = Vec::with_capacity(rules.len());
         for (line, act) in said.iter().zip(rules) {
             if let Err(failed) = made(&self.setting.space, &owner, act) {
                 return refused(&line.name, &failed);
             }
-            match held.get(line.name.as_str()) {
-                Some(bound) if Some(bound) == bound_of(line).as_ref() => {}
-                Some(_) => steps.push((line, Change::Amended, act)),
-                None => steps.push((line, Change::Declared, act)),
+            let (held, revision) = match self.line_held(line.name.as_str()).await {
+                Ok(held) => held,
+                Err(failed) => return refused(&line.name, &failed),
+            };
+            match held {
+                Some(bound) if Some(&bound) == bound_of(line).as_ref() => {}
+                Some(_) => steps.push((line, Change::Amended, act, revision)),
+                None => steps.push((line, Change::Declared, act, revision)),
             }
         }
         let mut changed = Vec::with_capacity(steps.len());
-        for (line, change, act) in steps {
+        for (line, change, act, revision) in steps {
             let id = text(&format!(
                 "{CHARTER}{digits}:limit:{}:{revision}",
                 line.name.as_str()
@@ -139,38 +149,75 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(failed) => return refused(&line.name, &failed),
             }
         }
-        match self.lines().await {
-            Ok((held, _)) => stood(&held, said, changed),
-            Err(failed) => refused(&first.name, &failed),
+        for line in said {
+            match self.line_held(line.name.as_str()).await {
+                Ok((held, _)) if held.is_some() && held == bound_of(line) => {}
+                Ok(_) => return refused_for(&line.name, UNMADE),
+                Err(failed) => return refused(&line.name, &failed),
+            }
         }
+        let extra = match self.lines().await {
+            Ok(held) => Extra::Named(extras(&held, said)?),
+            Err(failed) => Extra::Unread(text(&super::charter::failure(&failed))?),
+        };
+        Ok(Limited::Stood { changed, extra })
     }
 
-    /// Reads the owner's bound of each line the space holds one for, by the line's name, and
-    /// the revision of the head it read them at; read again where another writer moved the head
-    /// between its reads, as a second server starting on the store does, up to [`MOVES`] times.
-    async fn lines(&self) -> Result<(BTreeMap<String, Bound>, u64), Failed> {
-        let mut moved = 0;
-        loop {
+    /// Reads the owner's bound of the line `name` the space holds, where it holds one, and the
+    /// revision of the head it read it at: one read, made again where the head moved under it,
+    /// as many times as a call is ([`AGAIN`]).
+    async fn line_held(&self, name: &str) -> Result<(Option<Bound>, u64), Failed> {
+        for _ in 0..AGAIN {
+            match self.line_held_at_one_head(name).await {
+                Err(Halt::Moved) => {}
+                Err(halt) => return Err(halted(halt)),
+                Ok(held) => return Ok(held),
+            }
+        }
+        Err(overtaken())
+    }
+
+    /// Reads the owner's bound of the line `name` as [`Machine::line_held`] does, halting where the
+    /// head moved.
+    async fn line_held_at_one_head(&self, name: &str) -> Result<(Option<Bound>, u64), Halt> {
+        let now = (self.store.time().await).map_err(|error| Halt::Failed(Failed::Store(error)))?;
+        let mut asking = self.asking(&self.setting.owner, &UNASSERTED, now).await?;
+        let scope = Scope::Space(self.setting.space.clone());
+        let id = spell::clause(&scope, &Name(name.to_owned()))
+            .map_err(|refused| Halt::fault(refused.0.to_owned()))?;
+        let clause = self.fact(&mut asking, &id).await?.and_then(as_clause);
+        let revision = asking.pinned.map_or(0, |(_, head)| head.revision.0);
+        let held = clause
+            .filter(|clause| clause.layer == Layer::Charter)
+            .and_then(owned)
+            .map(|(_, bound)| bound);
+        Ok((held, revision))
+    }
+
+    /// Reads the owner's bound of each line the space holds one for, by the line's name, for the
+    /// log alone: at one head, made again where the head moved under it, as many times as a call
+    /// is ([`AGAIN`]).
+    async fn lines(&self) -> Result<BTreeMap<String, Bound>, Failed> {
+        for _ in 0..AGAIN {
             match self.lines_at_one_head().await {
-                Err(Halt::Moved) if moved < MOVES => moved += 1,
+                Err(Halt::Moved) => {}
                 Err(halt) => return Err(halted(halt)),
                 Ok(lines) => return Ok(lines),
             }
         }
+        Err(overtaken())
     }
 
     /// Reads the owner's lines as [`Machine::lines`] does, at one head, halting where it moved.
-    async fn lines_at_one_head(&self) -> Result<(BTreeMap<String, Bound>, u64), Halt> {
+    async fn lines_at_one_head(&self) -> Result<BTreeMap<String, Bound>, Halt> {
         let now = (self.store.time().await).map_err(|error| Halt::Failed(Failed::Store(error)))?;
         let mut asking = self.asking(&self.setting.owner, &UNASSERTED, now).await?;
         let scope = Scope::Space(self.setting.space.clone());
         let clauses = self.clauses(&mut asking, &scope).await?;
-        let revision = asking.pinned.map_or(0, |(_, head)| head.revision.0);
-        let lines = (clauses.into_iter())
+        Ok((clauses.into_iter())
             .filter(|clause| clause.layer == Layer::Charter)
             .filter_map(owned)
-            .collect();
-        Ok((lines, revision))
+            .collect())
     }
 }
 
@@ -187,23 +234,10 @@ fn bound_of(line: &Line) -> Option<Bound> {
     LineValue::read(line.value.as_str()).and_then(crate::machine::bound)
 }
 
-/// Returns what came of a charter whose `rule`s were each answered, `changed` saying which set a
-/// line, once the space holds the owner's bounds `held`: each line `said` sets must stand at its
-/// bound, and the owner's lines it leaves out are its extras, in §6.7's order.
-fn stood(
-    held: &BTreeMap<String, Bound>,
-    said: &[Line],
-    changed: Vec<LineChanged>,
-) -> Result<Limited, Failed> {
-    for line in said {
-        let stands =
-            bound_of(line).is_some_and(|bound| held.get(line.name.as_str()) == Some(&bound));
-        if !stands {
-            return refused_for(&line.name, UNMADE);
-        }
-    }
+/// Returns the owner's lines `held` that `said` leaves out, each at its bound, in §6.7's order.
+fn extras(held: &BTreeMap<String, Bound>, said: &[Line]) -> Result<Vec<Line>, Failed> {
     let named = |name: &str| said.iter().any(|line| line.name.as_str() == name);
-    let extra = (kernel::rules::guards::names())
+    (kernel::rules::guards::names())
         .filter(|name| !named(name))
         .filter_map(|name| held.get(name).map(|bound| (name, bound)))
         .map(|(name, bound)| {
@@ -212,8 +246,7 @@ fn stood(
                 value: text(&written(bound))?,
             })
         })
-        .collect::<Result<_, Failed>>()?;
-    Ok(Limited::Stood { changed, extra })
+        .collect()
 }
 
 /// Returns `bound` written in its form, a length and a window in the largest unit that writes it

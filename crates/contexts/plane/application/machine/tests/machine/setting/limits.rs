@@ -13,7 +13,7 @@ use kernel::rules::guards::{self, Guard};
 use kernel::shape::ledger::Time;
 use kernel::shape::machine::Values;
 use kernel::shape::rules::{Bound, Line as KernelLine};
-use munus_machine::speak::{Change, Limited, Line, LineChanged};
+use munus_machine::speak::{Change, Extra, Limited, Line, LineChanged};
 use munus_machine::{Admission, Failed, Standing};
 use wire::{Act, Text};
 
@@ -346,7 +346,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
                 changed("limit for a pair", "200/24h", Change::Declared, "a", 0),
                 changed("rate", "120/1h", Change::Declared, "a", 0),
             ],
-            extra: Vec::new(),
+            extra: Extra::Named(Vec::new()),
         }
     );
     assert_eq!(
@@ -355,7 +355,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
             2,
             Limited::Stood {
                 changed: Vec::new(),
-                extra: Vec::new()
+                extra: Extra::Named(Vec::new())
             }
         )
     );
@@ -371,7 +371,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
                 "b",
                 2
             )],
-            extra: vec![kept.clone()],
+            extra: Extra::Named(vec![kept.clone()]),
         }
     );
     assert!(matches!(hand, Ok(Admission::Landed { .. })), "{hand:?}");
@@ -379,7 +379,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
         c,
         Limited::Stood {
             changed: vec![changed("burst", "30/1m", Change::Amended, "c", 4)],
-            extra: vec![kept],
+            extra: Extra::Named(vec![kept]),
         }
     );
 }
@@ -483,4 +483,74 @@ fn the_wire_s_lines_and_the_kernel_s_guards_agree_both_ways() {
         guards::names().count(),
         wire::LINES.len() + wire::UNENFORCED_LINES.len()
     );
+}
+
+/// Arms `world`'s store to let another machine land an owner's limit before every read, so that
+/// the head moves under each conversation of more than one read: writers going on elsewhere.
+fn moved_before_every_read(world: &World) {
+    let another = world.another();
+    let made = std::sync::atomic::AtomicU32::new(0);
+    world.machine.store().arm_every(0, move || {
+        let n = made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let line = made_line(&format!("elsewhere-{n}"), n % 50 + 1);
+        let landed = answered(another.admit(&principal("owner"), &line, b"\"elsewhere\""));
+        assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
+    });
+}
+
+/// The owner's limit setting `hops` to `count`, under the id `id`.
+fn made_line(id: &str, count: u32) -> kernel::acts::Made {
+    crate::space::made("owner", None, id, limit(&[("hops", Bound::Count(count))]))
+}
+
+/// A start whose head moves before every read still makes its lines stand, and goes on where it
+/// cannot read the lines it leaves out, saying why and naming none; where the store does not
+/// answer, a line it sets refuses it, and the start that sets none goes on.
+///
+/// Scenario: the charter `b` setting the rate to `120/1h`, applied once; then the space's store
+/// lets another machine land an owner's limit on `hops` before every read, so that no act could
+/// land and no read of more than one fact stands; the charter `a` setting no line; then `b`
+/// again; then, the writer stopped and the store's time failing for its next many calls, the
+/// charter `c` setting the burst to `20/1m`, and the charter `d` setting no line.
+///
+/// Expected behavior:
+/// - `b` first declares the rate;
+/// - `a` stands, changing nothing, and its extras are unread, the store's words of a head that
+///   kept moving;
+/// - `b` again stands, its line read by itself, changing nothing, and its extras are unread;
+/// - `c` is refused at `burst`, the store's failure;
+/// - `d` stands, changing nothing, its extras unread.
+#[test]
+fn a_moving_head_never_refuses_a_start_and_a_store_away_refuses_a_line() {
+    let world = World::new("limits-moving", Standing::defaults());
+    let set = limited(&world, "b", &[line("rate", "120/1h")]);
+    moved_before_every_read(&world);
+
+    let a = limited(&world, "a", &[]);
+    let b = limited(&world, "b", &[line("rate", "120/1h")]);
+    world.machine.store().disarm_every();
+    world.machine.store().fail_times(100_000);
+    let c = limited(&world, "c", &[line("burst", "20/1m")]);
+    let d = limited(&world, "d", &[]);
+
+    let unread = |limited: &Limited| match limited {
+        Limited::Stood {
+            extra: Extra::Unread(cause),
+            ..
+        } => cause.as_str().starts_with("the store failed"),
+        Limited::Stood { .. } | Limited::Refused { .. } => false,
+    };
+    assert!(unread(&a), "{a:?}");
+    assert!(matches!(&a, Limited::Stood { changed, .. } if changed.is_empty()));
+    assert!(
+        matches!(&set, Limited::Stood { changed, .. } if changed.len() == 1),
+        "{set:?}"
+    );
+    assert!(unread(&b), "{b:?}");
+    assert!(matches!(&b, Limited::Stood { changed, .. } if changed.is_empty()));
+    assert!(
+        matches!(&c, Limited::Refused { line, cause } if line.as_str() == "burst" && cause.as_str().starts_with("the store failed")),
+        "{c:?}"
+    );
+    assert!(unread(&d), "{d:?}");
 }

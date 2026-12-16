@@ -69,6 +69,10 @@ pub enum Event {
     /// it stands, by its name and value: `charter.extra`, with the key `limit` in place of
     /// `role`.
     LimitExtra(Limit),
+    /// The lines of §6.7 the store holds that the start's charter leaves out could not be read,
+    /// for the words given, so none is named; the start went on, since they only tell the log:
+    /// `charter.unread`.
+    LimitsUnread(String),
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
     CourierFailed(Failed),
@@ -96,12 +100,16 @@ pub enum Event {
     Stopped(Why),
 }
 
+/// What `charter.unread` tells a person: what was not said, and how to read it later.
+pub const UNREAD: &str = "the lines of `charter.limits` the store holds and these settings leave out could not be read as the server started, so none is named; the server serves as it is, and a later start names each, as `charter.extra`";
+
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 12] = [
+    pub const NAMES: [&'static str; 13] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
+        "charter.unread",
         "courier.failed",
         "courier.held",
         "follower.failed",
@@ -120,6 +128,7 @@ impl Event {
             Self::Ready(_) => "server.ready",
             Self::CharterApplied(_) | Self::LimitApplied(_) => "charter.applied",
             Self::CharterExtra(_) | Self::LimitExtra(_) => "charter.extra",
+            Self::LimitsUnread(_) => "charter.unread",
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
@@ -156,6 +165,10 @@ impl Event {
             Self::LimitExtra(limit) => {
                 value.insert("limit".to_owned(), json!(limit.line));
                 value.insert("value".to_owned(), json!(limit.value));
+            }
+            Self::LimitsUnread(cause) => {
+                value.insert("cause".to_owned(), json!(cause));
+                value.insert("note".to_owned(), json!(UNREAD));
             }
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
@@ -379,7 +392,8 @@ mod tests {
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
     /// start of a line with no option and a token that the test gives, a role of the charter
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
-    /// which share the two names of a role's, a courier's failure, what
+    /// which share the two names of a role's, lines of the charter the store's could not be read
+    /// for, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, lines the log
     /// dropped, and a stop.
@@ -387,7 +401,7 @@ mod tests {
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
+    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
     ///   `call.failed`, `caller.unseated`, `log.dropped` and `server.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
@@ -413,6 +427,7 @@ mod tests {
                 line: "hops".to_owned(),
                 value: "6".to_owned(),
             }),
+            Event::LimitsUnread("the store failed: unavailable".to_owned()),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
@@ -436,6 +451,7 @@ mod tests {
                 "server.ready",
                 "charter.applied",
                 "charter.extra",
+                "charter.unread",
                 "courier.failed",
                 "courier.held",
                 "follower.failed",

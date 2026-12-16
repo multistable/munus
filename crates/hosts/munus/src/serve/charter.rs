@@ -13,7 +13,7 @@ use cli::serve::settings::{Charter, Eligible};
 use cli::serve::{Applied, Change, Event, Limit, LimitApplied};
 use cli::{Error, Uncharted, Unlimited};
 use machine::Machine;
-use machine::speak::{self, Admits, Charted, Limited, Line, Said};
+use machine::speak::{self, Admits, Charted, Extra, Limited, Line, Said};
 use store::Anchor;
 use tokio::runtime::Runtime;
 use wire::Text;
@@ -77,7 +77,9 @@ fn roles<S: Kept, A: Anchor + Send + Sync + 'static>(
 }
 
 /// Makes each line of §6.7 that `charter` sets stand, after its roles, as [`applied`] says, and
-/// names each line the store holds that it leaves out, every line held where it sets none.
+/// names each line the store holds that it leaves out, every line held where it sets none; where
+/// those cannot be read, it says so in a line of its own, and the start goes on: a line it sets
+/// that cannot stand alone refuses the start, naming that line.
 // jscpd:ignore-start: a charter's lines are made to stand as its roles are, in their words
 fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
@@ -85,7 +87,7 @@ fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
     charter: &Charter,
 ) -> Result<Vec<Event>, Error> {
     // jscpd:ignore-end
-    let first = (charter.limits().first()).map_or("charter.limits", |(line, _)| line.as_str());
+    let first = charter.limits().first().map(|(line, _)| line.as_str());
     let rules = charter.limit_rules()?;
     let said = (charter.limits().iter())
         .map(|(line, value)| {
@@ -104,7 +106,10 @@ fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
         })
     };
     match came {
-        Err(failed) => Err(unlimited(first, speak::failure(&failed))),
+        Err(failed) => match first {
+            Some(first) => Err(unlimited(first, speak::failure(&failed))),
+            None => Ok(vec![Event::LimitsUnread(speak::failure(&failed))]),
+        },
         Ok(Limited::Refused { line, cause }) => {
             Err(unlimited(line.as_str(), cause.as_str().to_owned()))
         }
@@ -116,7 +121,13 @@ fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
                     id: changed.id.as_str().to_owned(),
                 })
             })
-            .chain(extra.iter().map(|line| Event::LimitExtra(limit(line))))
+            .chain(match extra {
+                Extra::Named(lines) => lines
+                    .iter()
+                    .map(|line| Event::LimitExtra(limit(line)))
+                    .collect(),
+                Extra::Unread(cause) => vec![Event::LimitsUnread(cause.as_str().to_owned())],
+            })
             .collect()),
     }
 }
