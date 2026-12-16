@@ -416,11 +416,13 @@ fn a_short_time_for_refusals_leaves_busy_and_dropped_calls_their_deadline() {
 /// A call that meets only refused connections ends at the time its caller states, not a pause
 /// later: no pause outlasts that time, and no attempt starts after it.
 ///
-/// Scenario: an address where nothing listens; a client whose pauses grow from 1 s to 2 s, that
-/// ends refused connections after 300 ms, within a deadline of 30 s, reads the task `t1`.
+/// Scenario: an address where nothing listens; a client whose pauses are drawn under 60 s, that
+/// ends refused connections after 300 ms, within a deadline of 120 s, reads the task `t1`.
 ///
 /// Expected behavior:
-/// - it fails `refused`, 300 ms after its first attempt, within 150 ms more.
+/// - it fails `refused` at 300 ms or after, and under 1 s: a pause not clipped is drawn anywhere
+///   under 60 s, so it would end past a second all but once in a hundred, while a clipped one ends
+///   at the window, and a second leaves a shared machine's slowness room.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -428,8 +430,8 @@ fn a_short_time_for_refusals_leaves_busy_and_dropped_calls_their_deadline() {
 )]
 fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
     let client = client(crate::scripted::nobody())
-        .backoff(Duration::from_secs(1), Duration::from_secs(2))
-        .deadline(Duration::from_secs(30))
+        .backoff(Duration::from_secs(60), Duration::from_secs(60))
+        .deadline(Duration::from_secs(120))
         .refused_within(Duration::from_millis(300));
 
     let begun = std::time::Instant::now();
@@ -438,7 +440,7 @@ fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
 
     assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
     assert!(
-        took >= Duration::from_millis(300) && took < Duration::from_millis(450),
+        took >= Duration::from_millis(300) && took < Duration::from_secs(1),
         "{took:?}"
     );
 }
