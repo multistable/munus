@@ -10,7 +10,9 @@
 //! time it gives, which is at most [`EVERY`] after it began to wait, or a wait's deadline if that
 //! comes first, a wait held while it waits among them; then it reads the space's feed on from the
 //! last entry it read through ([`store::Followers::feed`]) until a page is empty, and wakes only
-//! the waits on a fact that an entry names among its effects, and those whose deadline has come.
+//! the waits on a fact that an entry names among its effects, those on a seat within whose region
+//! a task the entry names now waits (one read of the facts it names, while any wait on a seat is
+//! held), and those whose deadline has come.
 //! So a lost nudge, or a step another process landed, is found by the next read at the interval,
 //! an ending is late by at most one interval, and a deadline by no more than the seam's wake.
 //!
@@ -155,6 +157,12 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                     spell::read_entry(&one.written).map_err(|unread| Failed::Fault(unread.0))?;
                 let named: Vec<&Id> = entry.effects.iter().map(|effect| &effect.fact).collect();
                 self.follower.named(&named);
+                let seats = self.follower.seats();
+                if !seats.is_empty() {
+                    let named = named.into_iter().cloned().collect();
+                    self.follower
+                        .seated(&self.seats_waited_at(named, &seats).await?);
+                }
                 through = one.at;
                 self.follower.read_through(through);
             }

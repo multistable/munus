@@ -16,8 +16,12 @@ use crate::{Open, Seen, Unknown, expect};
 ///
 /// A wait names a task, a message or a set, and is held until it has
 /// ended, or, waiting [`Until::Asked`], until it has ended or asks its
-/// waiter a question; or the seat its waiter is, and is held until a task
-/// waits there for a holder. What is seen is the task itself, or the seat; for a message, each task it
+/// waiter a question; or, waiting until it changes, a task its waiter
+/// holds, and is held until a message joins it past those its waiter has,
+/// it moves from the position its waiter saw, or it ends, answered
+/// `changed`, or `ended` where it ended; or the seat its waiter is, and is
+/// held until a task waits there for a holder. What is seen is the task
+/// itself, or the seat; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
 /// message has no ending of its own (§4.1, §4.7). What is seen of a set is
 /// a later version's: [`Seen`] has no word for it here. On the wire it is

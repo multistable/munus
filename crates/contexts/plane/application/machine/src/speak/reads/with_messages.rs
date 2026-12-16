@@ -205,10 +205,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let positions = (task::history(found).positions.iter())
             .map(|noted| (Natural::from(noted.at.0), position_seen(noted.position)))
             .collect();
-        let reading = (readers.chains.values().flatten()).flat_map(|chain| {
-            std::iter::once(chain.registration.id.clone())
-                .chain(chain.binding.as_ref().map(|binding| binding.id.clone()))
-        });
+        let reading = readers.holds();
         let listen = std::iter::once(task::id(found).clone())
             .chain(task::custody(found).map(|custody| custody.source.clone()))
             .chain(reading)

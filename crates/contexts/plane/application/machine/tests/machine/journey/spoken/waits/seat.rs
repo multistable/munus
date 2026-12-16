@@ -3,15 +3,51 @@
 //! holder, and `not_ended` once its length passes, each with the seat as it then stands; and
 //! refused `not_holder` to a waiter that does not attend it, as an act made as that seat is.
 
-use std::pin::pin;
-use std::task::Poll;
+use std::pin::{Pin, pin};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
 
+use kernel::acts::{Releasing, Stated};
+use kernel::seats::end::Release;
+use kernel::shape::ledger::Id;
 use munus_machine::{Awaited, Failed, follow};
 use wire::{Open, Read};
 
 use crate::journey::wait::{act, follows, poll, sent};
 use crate::showing::landed;
 use crate::space::{agent, send, take};
+
+/// What counts each time it is woken.
+#[derive(Default)]
+struct Wakes(AtomicUsize);
+
+impl Wake for Wakes {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl Wakes {
+    /// How often it was woken.
+    fn count(&self) -> usize {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// Polls `future` once with `wakes` as its waker, so that each time what holds it wakes it is
+/// counted.
+fn poll_counted<F: Future>(future: Pin<&mut F>, wakes: &Arc<Wakes>) -> Poll<F::Output> {
+    let counting = Waker::from(Arc::clone(wakes));
+    future.poll(&mut Context::from_waker(&counting))
+}
+
+/// A `release` of the hold `hold`.
+fn release(hold: &str) -> Stated {
+    Stated::Release(Releasing::Hold(Release {
+        hold: Id(hold.to_owned()),
+    }))
+}
 
 /// A read made as `made_as` of the seat `of`, as the wire writes it.
 fn of_the_seat(made_as: &str, of: &str) -> Read {
@@ -160,4 +196,93 @@ fn a_wait_on_a_seat_its_waiter_does_not_attend_is_refused_not_holder() {
 
     let refused = Some("refused not_holder".to_owned());
     assert_eq!((as_bo, as_herself), (refused.clone(), refused));
+}
+
+/// A wait on a seat is woken by an act that brings a task to wait at that seat, and by no act at
+/// another seat, so that a wait costs nothing for what is done elsewhere in the space.
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`, and bo has taken `task-1`; the follower runs;
+/// bo waits on his own seat, with no length stated, polled with a waker that counts; bo sends
+/// `hello` to `agent/ana`, opening `task-2` there, and the follower is polled; then ana sends
+/// `again?` to bo, opening `task-3`, and the follower is polled.
+///
+/// Expected behavior:
+/// - after the send to ana's seat the wait has been woken no time, and is still held;
+/// - after the send to bo's it has been woken once, and is answered `waiting` with `task-3`.
+#[test]
+fn a_wait_on_a_seat_is_woken_by_what_comes_to_wait_there_and_by_no_act_at_another() {
+    let (_world, machine, bells) = sent("seat woken alone", None);
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let bo = super::super::who("bo");
+    let read = of_the_seat("agent/bo", "agent/bo");
+    let mut wait = pin!(machine.waited(&bo, &read, None));
+    let wakes = Arc::new(Wakes::default());
+
+    let begun = came(poll_counted(wait.as_mut(), &wakes));
+    let hello = send(agent("ana"), "hello");
+    landed(act(&machine, "bo", Some(agent("bo")), "hello", hello));
+    follows(follower.as_mut());
+    let elsewhere = wakes.count();
+    let still = came(poll_counted(wait.as_mut(), &wakes));
+    let again = send(agent("bo"), "again?");
+    landed(act(&machine, "ana", Some(agent("ana")), "again?", again));
+    follows(follower.as_mut());
+    let here = wakes.count();
+    let after = came(poll_counted(wait.as_mut(), &wakes));
+
+    assert_eq!((begun, elsewhere, still), (None, 0, None));
+    assert_eq!(here, 1);
+    let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"2","gated":"0","waiting":["task-3"]}}]}"#;
+    assert_eq!(after.as_deref(), Some(waiting));
+}
+
+/// A wait on a seat is woken when its waiter's hold of the seat ends, and refused `not_holder`
+/// then, as a wait begun after it is, not left to run its length.
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`, and bo has taken `task-1`; the follower runs;
+/// bo waits on his own seat, with no length stated, polled with a waker that counts; bo releases
+/// his registration, `hold-1`, and the follower is polled; the clock stays at 0.
+///
+/// Expected behavior:
+/// - the wait is held after it begins;
+/// - after the release it has been woken, and is refused `not_holder`.
+#[test]
+fn a_wait_on_a_seat_whose_waiter_leaves_it_is_refused_not_holder_when_it_leaves() {
+    let (_world, machine, bells) = sent("seat left", None);
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "take",
+        take("task-1"),
+    ));
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let bo = super::super::who("bo");
+    let read = of_the_seat("agent/bo", "agent/bo");
+    let mut wait = pin!(machine.waited(&bo, &read, None));
+    let wakes = Arc::new(Wakes::default());
+
+    let begun = came(poll_counted(wait.as_mut(), &wakes));
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "leave",
+        release("hold-1"),
+    ));
+    follows(follower.as_mut());
+    let woken = wakes.count();
+    let after = came(poll_counted(wait.as_mut(), &wakes));
+
+    assert_eq!((begun, woken), (None, 1));
+    assert_eq!(after.as_deref(), Some("refused not_holder"));
 }

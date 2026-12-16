@@ -76,7 +76,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let (acting, reading, seat) = seated(&self.setting.space, principal, read, of)?;
         if let Some(seat) = seat {
-            return Ok((self.seat_now(&acting, &reading, &seat).await?).map(Seen::Seat));
+            let now = self.seat_now(&acting, &reading, &seat, Order::Head).await?;
+            return Ok(now.map(Seen::Seat));
         }
         match self.sight(&acting, &reading).await {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
@@ -133,37 +134,40 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(each)
     }
 
-    /// Returns the ids of the open tasks that the plane has at `seat`, whose head `head` reads,
-    /// waiting for a holder: each task served to the head, once, at its first place, that waits
-    /// under the seat's region to be handed, not set aside, and whose position its reader reads as
-    /// `waiting` (§4.5, §4.6, §8.4). A task its reader may not see is left out, as a read of it
-    /// answers nothing. Only the tasks found within the seat's region are read one by one, so the
-    /// list costs by what waits at the seat and not by what it was ever served; the head gives
-    /// their order.
+    /// Returns the ids of the open tasks waiting for a holder at `seat`, which `reading` reads:
+    /// each waiting under the seat's region to be handed, not set aside, whose position its reader
+    /// reads as `waiting` (§4.5, §4.6, §8.4), one not shown left out; so it costs by what waits
+    /// there, not by what was ever served. Named in `order`: the head's costs a read of the head.
     async fn waiting(
         &self,
         acting: &Principal,
-        (head, seat): (&Reading, &Seat),
+        (reading, seat): (&Reading, &Seat),
+        order: Order,
     ) -> Result<Vec<Text>, Failed> {
-        let served = match self.sight(acting, head).await {
-            Ok((Shown::Head(served), _)) => served,
-            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
-            Ok(_) => return Ok(Vec::new()),
-            Err(failed) => return Err(failed),
-        };
-        let under = self.waiting_under(seat).await?;
-        let mut waiting: Vec<Text> = Vec::new();
-        for task in (served.iter())
-            .filter(|served| served.word == Word::Task && under.contains(&served.fact))
-        {
-            let id = Text::new(&task.fact.0).map_err(|error| {
-                Failed::Fault(format!("a task's id `{}`: {error}", task.fact.0))
-            })?;
-            if waiting.contains(&id) {
-                continue;
+        let mut under = self.waiting_under(seat).await?;
+        if order == Order::Head {
+            let head = reading.of(Named::Head(seat.clone()));
+            let served = match self.sight(acting, &head).await {
+                Ok((Shown::Head(served), _)) => served,
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
+                Ok(_) => return Ok(Vec::new()),
+                Err(failed) => return Err(failed),
+            };
+            let mut first = Vec::with_capacity(under.len());
+            for given in served.iter().filter(|given| given.word == Word::Task) {
+                if under.contains(&given.fact) && !first.contains(&given.fact) {
+                    first.push(given.fact.clone());
+                }
             }
+            under = first;
+        } else {
+            under.sort();
+            under.dedup();
+        }
+        let mut waiting: Vec<Text> = Vec::with_capacity(under.len());
+        for task in under {
             let position = match self
-                .sight(acting, &head.of(Named::Task(task.fact.clone())))
+                .sight(acting, &reading.of(Named::Task(task.clone())))
                 .await
             {
                 Ok((Shown::Task { position, .. }, _)) => Some(position),
@@ -172,7 +176,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(failed) => return Err(failed),
             };
             if position == Some(Stands::Waiting) {
-                waiting.push(id);
+                waiting.push(Text::new(&task.0).map_err(|error| {
+                    Failed::Fault(format!("a task's id `{}`: {error}", task.0))
+                })?);
             }
         }
         Ok(waiting)
@@ -246,6 +252,15 @@ pub enum Awaited {
     /// The plane refused it: a wait on a seat its waiter does not attend, refused `not_holder` as
     /// an act made as that seat is.
     Refused(Box<Refusal>),
+}
+
+/// The order a seat's `waiting` names its tasks in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    /// The order the seat's head was served them in, as a read of the seat names them.
+    Head,
+    /// The order of their ids, as a wait on the seat names them, which reads no head.
+    Ids,
 }
 
 /// How a read the wire carries is made: as a seat its reader attends, or as the scope's owner.
