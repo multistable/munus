@@ -27,7 +27,7 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # written by `a2a-kit write` from the kit's report, never by hand. `cargo xtask
 # a2a-kit` fails where a run comes to another file, or to a word `fail`.
 #
-# The run's shim, between the kit and munus on the run's own network, changes three things,
+# The run's shim, between the kit and munus on their container's loopback, changes three things,
 # each a departure of the run and not of munus:
 # 1. it adds the development token, which the kit never sends;
 # 2. it gives each message an id of its own that keeps the kit's prefix, since

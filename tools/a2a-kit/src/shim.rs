@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The shim of the design's §3.9: it stands between the kit and munus, in munus's container on the
-//! run's own network, which reaches nothing else, one request to a connection, and changes two things, each written in the result's file:
+//! The loopback shim of the design's §3.9: it stands between the kit and munus on the loopback
+//! of munus's container, which the kit's container shares, serving each connection in turn, and changes two things, each written in the result's file:
 //!
 //! - it adds the development token, as `authorization: Bearer`, which the kit never sends;
 //! - it gives each message the kit sends a `messageId` of its own, the kit's with `~shim<n>` after

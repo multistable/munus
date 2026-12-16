@@ -2,8 +2,9 @@
 //! One run of the kit, in containers alone: the tool and munus built for Linux in one; the kit
 //! fetched at its pinned commit and held to its digest; its dependencies installed by its lock's
 //! hashes in another, which mounts only the kit's unpacked archive and its own cache; munus, the
-//! agent and the shim in a third; and the kit run in a fourth, which mounts the archive and its
-//! cache, the cache unwritable, on a network of the run's own that reaches munus and nothing else.
+//! agent and the shim in a third, on an internal network of the run's own; and the kit run in a
+//! fourth, which mounts the archive and its cache, the cache unwritable, and shares the third's
+//! network, so that it reaches munus on that container's loopback and nothing else.
 //! With no container runtime the run is refused: the kit never runs on this machine itself.
 
 use std::fmt::Write as _;
@@ -38,10 +39,7 @@ pub const BUILDER: &str = "docker.io/library/rust:1.100.0-slim-bookworm@sha256:b
 /// with the compiler the kit's `grpcio` builds with.
 pub const KIT: &str = "ghcr.io/astral-sh/uv:0.13.6-trixie@sha256:f09daa206efebee043d8e39ce5d71af377600e596fd22d504f7542a0886edc65";
 
-/// The name munus answers to on the run's network.
-const SUT: &str = "munus";
-
-/// The port the shim listens on in munus's container.
+/// The port the shim listens on, on the loopback of munus's container, which the kit's shares.
 pub const PORT: u16 = 8080;
 
 /// The refusal where no container runtime answers.
@@ -97,18 +95,18 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
         .stdout(Stdio::null()))?;
     let judged = ran(Command::new("docker")
         .args(["run", "--detach", "--name", &server, "--user", &user])
-        .args(["--network", &network, "--network-alias", SUT])
+        .args(["--network", &network])
         .args(["--volume", &mount(&folder.join("linux/debug"), "/run/a2a-kit", ":ro")])
         .args([BUILDER, "/run/a2a-kit/a2a-kit", "serve", "/run/a2a-kit/munus"])
         .stdout(Stdio::null()))
     .and_then(|()| {
-        let url = format!("http://{SUT}:{PORT}");
+        let url = format!("http://127.0.0.1:{PORT}");
         let script = format!(
             "i=0; until curl -fsS -o /dev/null {url}/.well-known/agent-card.json; do i=$((i+1)); [ $i -ge 240 ] && exit 3; sleep 0.5; done; exec /kit/.venv/bin/python run_tck.py --sut-host {url} --transport jsonrpc,http_json"
         );
         // The kit's own exit tells only that a case failed; the report, read next, says which.
         kit(":ro")
-            .args(["--network", &network, KIT, "sh", "-c", &script])
+            .args(["--network", &format!("container:{server}"), KIT, "sh", "-c", &script])
             .status()
             .map(drop)
             .map_err(|error| format!("the kit's container did not start: {error}"))
@@ -226,21 +224,21 @@ fn fetch(into: &Path) -> Result<(), String> {
 }
 
 /// Serves, in munus's container, a munus that `munus` starts with the run's settings, the agent
-/// beside it, and the shim before it on [`PORT`] of the run's network, until the container is
-/// stopped.
+/// beside it, and the shim before it on [`PORT`] of the container's loopback, until the container
+/// is stopped.
 ///
 /// # Errors
 ///
 /// The words of what could not start, or of the agent's end.
 pub fn serve(munus: &Path) -> Result<(), String> {
-    let shim_listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], PORT)))
+    let shim_listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT)))
         .map_err(|error| error.to_string())?;
     let a2a_port = free()?;
     let mut server = Command::new(munus)
         .args(["serve", "--port", "0", "--data", "/tmp/munus"])
         .env("MUNUS_CHARTER_ROLES", ROLES)
         .env("MUNUS_CHARTER_LIMITS", LIMITS)
-        .env("MUNUS_A2A_PUBLIC_URL", format!("http://{SUT}:{PORT}"))
+        .env("MUNUS_A2A_PUBLIC_URL", format!("http://127.0.0.1:{PORT}"))
         .env("MUNUS_A2A_PORT", a2a_port.to_string())
         .env("MUNUS_A2A_ROOT", crate::agent::SEAT)
         .env("MUNUS_A2A_PUBLIC_CARDS", "true")
