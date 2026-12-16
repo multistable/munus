@@ -33,7 +33,8 @@ const PATIENT: Duration = Duration::from_secs(20);
 struct Spawned(Child);
 
 impl Spawned {
-    /// Starts `munus serve` followed by `words`, with no variable, in the folder of the test's own
+    /// Starts `munus serve` followed by `words`, with no variable but A2A's port, `0`, one the
+    /// system chooses, which no other program can take first, in the folder of the test's own
     /// builds, its standard output `out` and its standard error a pipe.
     fn start(words: &[&str], out: impl Into<Stdio>) -> Self {
         let child = Command::new(env!("CARGO_BIN_EXE_munus"))
@@ -41,11 +42,25 @@ impl Spawned {
             .args(words)
             .current_dir(PathBuf::from(env!("CARGO_TARGET_TMPDIR")))
             .env_clear()
+            .env("MUNUS_A2A_PORT", "0")
             .stdout(out)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
         Self(child)
+    }
+
+    /// Returns whether it has ended saying that another program listens at the port its start
+    /// names, as a start refused for that port says on its standard error, which this reads.
+    fn taken(&mut self) -> bool {
+        if self.0.try_wait().ok().flatten().is_none() {
+            return false;
+        }
+        let mut err = String::new();
+        if let Some(mut stream) = self.0.stderr.take() {
+            let _read = stream.read_to_string(&mut err);
+        }
+        err.contains("another program listens at the port")
     }
 
     /// Sends it `SIGTERM`, as `kill -TERM` does, and returns whether the signal was sent.
@@ -125,27 +140,13 @@ fn sent(who: &str, number: u32) -> Act {
     ))
 }
 
-/// Returns a port of the loopback address that the system gave as free, the one after it free too:
-/// a server started in development at a port listens for A2A at the next.
-fn paired() -> u16 {
-    loop {
-        let first = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = first.local_addr().unwrap().port();
-        let next = port
-            .checked_add(1)
-            .map(|next| TcpListener::bind(("127.0.0.1", next)));
-        if next.is_some_and(|next| next.is_ok()) {
-            return port;
-        }
-    }
-}
-
 /// A server whose standard output is full before it starts still serves once `server.ready` has
 /// waited its second to be written, and a signal still ends it.
 ///
 /// Scenario: the built program on a directory of the test's own that keeps a token, at a port
-/// the system chose for a listener the test then closed, the port after it, A2A's, free too; its standard output a socket that the
-/// test fills before the program starts, and never reads. Through the client, which tries again
+/// the system chose for a listener the test then closed, and A2A at one the system chooses; its
+/// standard output a socket that the test fills before the program starts, and never reads. Where
+/// the program says another took that port meanwhile, the test begins again at another. Through the client, which tries again
 /// until the server answers, the owner declares `agent`; then the server is sent `SIGTERM`. Each
 /// wait is [`PATIENT`]: a server whose ready line never stops waiting neither answers nor ends,
 /// however long it is waited for.
@@ -156,19 +157,29 @@ fn paired() -> u16 {
 #[test]
 fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends_it() {
     let data = kept_folder_named("munus-full-before").join("kept");
-    let port = paired();
-    let (reader, out) = UnixStream::pair().unwrap();
-    filled(&out);
-    let words = [
-        "--data",
-        data.to_str().unwrap(),
-        "--port",
-        &port.to_string(),
-    ];
-    let mut server = Spawned::start(&words, OwnedFd::from(out));
+    let (landed, mut server, reader) = loop {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let (reader, out) = UnixStream::pair().unwrap();
+        filled(&out);
+        let words = [
+            "--data",
+            data.to_str().unwrap(),
+            "--port",
+            &port.to_string(),
+        ];
+        let mut server = Spawned::start(&words, OwnedFd::from(out));
 
-    let owner = client(&format!("http://127.0.0.1:{port}"), KEPT, "owner");
-    let landed = owner.act(&dev(), &act(RULE));
+        let owner = client(&format!("http://127.0.0.1:{port}"), KEPT, "owner");
+        let landed = owner.act(&dev(), &act(RULE));
+        if landed.is_err() && server.taken() {
+            continue;
+        }
+        break (landed, server, reader);
+    };
     let sent = server.terminated();
     let (status, err) = server.ended(PATIENT);
     drop(reader);
