@@ -101,12 +101,11 @@ fn both_bindings_give_one_result() {
 /// What the edge does not serve says so, by A2A's own error, on both bindings, and asks the machine
 /// nothing.
 ///
-/// Scenario: each other operation of A2A over both bindings: a send, a streaming send, a list, a
-/// cancel, a subscription by both its methods, the extended card, and the four on push
-/// notifications.
+/// Scenario: each other operation of A2A over both bindings: a streaming send, a list, a cancel, a
+/// subscription by both its methods, the extended card, and the four on push notifications.
 ///
 /// Expected behavior:
-/// - each of the first six is `UNSUPPORTED_OPERATION`, and each of the four
+/// - each of the first five is `UNSUPPORTED_OPERATION`, and each of the four
 ///   `PUSH_NOTIFICATION_NOT_SUPPORTED`, 400 over HTTP+JSON and in a 200 over JSON-RPC;
 /// - the machine is asked nothing.
 #[test]
@@ -114,7 +113,6 @@ fn what_is_not_served_says_so_on_both_bindings() {
     let edge = edge();
     let configs = "/tasks/task-1/pushNotificationConfigs";
     let rest = [
-        ("POST", "/message:send".to_owned()),
         ("POST", "/message:stream".to_owned()),
         ("GET", "/tasks".to_owned()),
         ("POST", "/tasks/task-1:cancel".to_owned()),
@@ -127,7 +125,6 @@ fn what_is_not_served_says_so_on_both_bindings() {
         ("DELETE", format!("{configs}/c1")),
     ];
     let rpc = [
-        "SendMessage",
         "SendStreamingMessage",
         "ListTasks",
         "CancelTask",
@@ -167,8 +164,8 @@ fn what_is_not_served_says_so_on_both_bindings() {
             .map(|reason| (status, reason.clone()))
             .collect()
     };
-    assert_eq!(rest.to_vec(), due(400, 7, 11));
-    assert_eq!(rpc.to_vec(), due(200, 6, 10));
+    assert_eq!(rest.to_vec(), due(400, 6, 10));
+    assert_eq!(rpc.to_vec(), due(200, 5, 9));
     assert_eq!(edge.machine.asked(), []);
 }
 

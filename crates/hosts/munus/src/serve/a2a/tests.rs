@@ -8,16 +8,16 @@ use std::future::{Future, pending};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use api_a2a::{Cards, Hosts, Issuer, Others};
+use api_a2a::{Cards, Declares, Hosts, Issuer, Others};
 use cli::serve::settings::{Layers, Settings};
 use cli::serve::{A2a, Serve, Token};
 use cli::{Error, Unstarted};
 use listen::Stop;
 use serde_json::Map;
 use tokio::sync::watch;
-use wire::Text;
+use wire::{Reason, Text};
 
-use super::{both, facing, stopping, unseated};
+use super::{both, facing, stopping, unseated, untaken};
 
 /// How long a test waits for two runs to end.
 const ENDED: Duration = Duration::from_secs(3);
@@ -223,5 +223,41 @@ fn a_caller_with_no_address_is_told_with_the_setting_to_write() {
             "dev",
             "`app:agent:7` called an agent over A2A and has no address to act as: to let it in, name it in `a2a.callers`, `\"app:agent:7\" = \"<role>/<key>\"`"
         )
+    );
+}
+
+/// The log says who could not take its seat, which seat, and what declares its role: the settings'
+/// charter, and in development the line of `munus rule` too.
+///
+/// Scenario: `guest`, refused its seat `a2a/guest` in the space `dev` because the role is not
+/// declared, as development tells it; and `app:agent:7`, refused `client/7` because the role does
+/// not admit it, as production tells it.
+///
+/// Expected behavior:
+/// - the first note names the principal, the seat, `charter.roles` and the line of `munus rule`;
+/// - the second names `eligible` and `charter.roles`, and no `munus rule`.
+#[test]
+fn a_caller_that_could_not_take_its_seat_is_told_with_what_declares_its_role() {
+    let text = |text: &str| Text::new(text).unwrap();
+    let development = untaken(
+        "dev",
+        (&text("guest"), &text("a2a/guest")),
+        Reason::Undeclared,
+        Declares::CharterOrRule,
+    );
+    let production = untaken(
+        "dev",
+        (&text("app:agent:7"), &text("client/7")),
+        Reason::NotEligible,
+        Declares::Charter,
+    );
+
+    assert_eq!(
+        development.note,
+        "`guest` called an agent over A2A as `a2a/guest`, and the space does not declare the role `a2a`: declare it in `charter.roles`, or with `munus rule a2a --data <dir> --eligible any --scope key`"
+    );
+    assert_eq!(
+        production.note,
+        "`app:agent:7` called an agent over A2A as `client/7`, and the role `client` does not admit it: admit it in the role's `eligible` in `charter.roles`"
     );
 }

@@ -93,8 +93,11 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 Err((id, refused)) => jsonrpc::answered(&id, Err(refused)),
             },
             Admitted::Rest(agent, caller, operation, id) => {
-                let named = rest::named(id, head.uri.query());
-                let came = self.operated(&head, (&agent, &caller), Ok(operation), &named);
+                let (operation, named) = match rest::named(id, head.uri.query(), &bytes) {
+                    Ok(named) => (Ok(operation), named),
+                    Err(refused) => (Err(refused), Map::new()),
+                };
+                let came = self.operated(&head, (&agent, &caller), operation, &named);
                 rest::answered(came.await)
             }
         })
@@ -136,7 +139,11 @@ impl<M: Speak> Serving<M> {
             self.tell(Told::Unseated(&principal));
             return Err(Refused::Unseated);
         };
-        let caller = Caller { principal, seat };
+        let caller = Caller {
+            principal,
+            asserted: identified.asserted,
+            seat,
+        };
         Ok(match route {
             Route::Rest(_, operation, id) => Admitted::Rest(agent, caller, operation, id),
             Route::Root | Route::Card(_) | Route::JsonRpc(_) => Admitted::JsonRpc(agent, caller),
@@ -185,8 +192,8 @@ impl<M: Speak> Serving<M> {
         version::spoken(head)?;
         match operation? {
             Operation::GetTask => self.task(agent, caller, named).await,
-            unserved @ (Operation::SendMessage
-            | Operation::SendStreamingMessage
+            Operation::SendMessage => self.sent(agent, caller, named).await,
+            unserved @ (Operation::SendStreamingMessage
             | Operation::ListTasks
             | Operation::CancelTask
             | Operation::SubscribeToTask
@@ -208,7 +215,7 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Tells the host `told`.
-    fn tell(&self, told: Told<'_>) {
+    pub(crate) fn tell(&self, told: Told<'_>) {
         if let Some(tell) = &self.told {
             tell(told);
         }

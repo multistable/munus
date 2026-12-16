@@ -15,6 +15,8 @@ pub(crate) enum Kind {
     PushNotificationNotSupported,
     /// `UnsupportedOperationError`.
     UnsupportedOperation,
+    /// `ContentTypeNotSupportedError`.
+    ContentTypeNotSupported,
     /// `VersionNotSupportedError`.
     VersionNotSupported,
     /// What was sent is no JSON.
@@ -67,6 +69,10 @@ impl Kind {
             Self::UnsupportedOperation => {
                 (code::UNSUPPORTED_OPERATION, Some("UNSUPPORTED_OPERATION"))
             }
+            Self::ContentTypeNotSupported => (
+                code::CONTENT_TYPE_NOT_SUPPORTED,
+                Some("CONTENT_TYPE_NOT_SUPPORTED"),
+            ),
             Self::VersionNotSupported => {
                 (code::VERSION_NOT_SUPPORTED, Some("VERSION_NOT_SUPPORTED"))
             }
@@ -92,9 +98,10 @@ impl Kind {
             Self::PushNotificationNotSupported
             | Self::UnsupportedOperation
             | Self::VersionNotSupported => (StatusCode::BAD_REQUEST, "FAILED_PRECONDITION"),
-            Self::Unparsed | Self::InvalidRequest | Self::InvalidParameters => {
-                (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT")
-            }
+            Self::Unparsed
+            | Self::InvalidRequest
+            | Self::InvalidParameters
+            | Self::ContentTypeNotSupported => (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT"),
             Self::Limited => (StatusCode::TOO_MANY_REQUESTS, "RESOURCE_EXHAUSTED"),
             Self::Denied => (StatusCode::FORBIDDEN, "PERMISSION_DENIED"),
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
@@ -282,7 +289,7 @@ mod tests {
     /// Each class of A2A's own errors is written with the code and the status its specification
     /// gives it.
     ///
-    /// Scenario: the four of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
+    /// Scenario: the five of A2A's errors the edge gives, against the table of A2A 1.0, §5.4; and the
     /// names A2A's own types give their codes.
     ///
     /// Expected behavior:
@@ -309,6 +316,12 @@ mod tests {
                 -32009,
                 400,
                 "FAILED_PRECONDITION",
+            ),
+            (
+                Kind::ContentTypeNotSupported,
+                -32005,
+                400,
+                "INVALID_ARGUMENT",
             ),
         ];
         for (kind, code, http, status) in due {

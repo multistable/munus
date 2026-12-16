@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A scripted machine: it shows each thing a test gave it to the one seat the test gave it for, and
-//! nothing to anyone else, and keeps what it was asked and by whom.
+//! nothing to anyone else; answers each act and each wait as the test gave, in turn; and keeps what
+//! it was asked and by whom.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, ready};
 use std::sync::Mutex;
 
 use machine::{Acted, Failed, Heard, Speak};
-use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
+use serde_json::json;
+use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text};
+use wire::{Until, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -18,6 +21,10 @@ pub struct Scripted {
     cards: BTreeMap<String, CardSeen>,
     /// What it fails every call with, where it does.
     failed: Option<Failed>,
+    /// What each act is answered, in turn, by its id, or by its word where no id was given one.
+    acts: Mutex<BTreeMap<String, VecDeque<Acted>>>,
+    /// What each wait is answered, in turn, by the task it names.
+    waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
     /// Each call it was asked: the principal, then the read or the address.
     asked: Mutex<Vec<(String, String)>>,
 }
@@ -34,6 +41,26 @@ impl Scripted {
     pub fn carding(mut self, seat: &str, card: &str) -> Self {
         let card = serde_json::from_str(card).unwrap();
         self.cards.insert(seat.to_owned(), card);
+        self
+    }
+
+    /// The same machine, answering the act `key` names, by its id or its word, with each of
+    /// `answers` in turn, the last again once they are spent.
+    pub fn acting(self, key: &str, answers: Vec<Acted>) -> Self {
+        self.acts
+            .lock()
+            .unwrap()
+            .insert(key.to_owned(), answers.into());
+        self
+    }
+
+    /// The same machine, answering each wait on the task `task` with each of `answers` in turn, the
+    /// last again once they are spent.
+    pub fn waiting(self, task: &str, answers: Vec<Waited>) -> Self {
+        self.waits
+            .lock()
+            .unwrap()
+            .insert(task.to_owned(), answers.into());
         self
     }
 
@@ -72,11 +99,19 @@ impl Speak for Scripted {
 
     fn act(
         &self,
-        _: &Text,
+        principal: &Text,
         _: &BTreeMap<String, String>,
-        _: &Act,
+        act: &Act,
     ) -> impl Future<Output = Result<Acted, Failed>> + Send {
-        ready(never())
+        let asked = self.ask(principal.as_str(), serde_json::to_string(act).unwrap());
+        let word = serde_json::to_value(&act.act).unwrap();
+        let key = [act.id.as_str(), word.as_str().unwrap_or_default()];
+        ready(asked.and_then(|()| {
+            let mut acts = self.acts.lock().unwrap();
+            let named = key.into_iter().find(|key| acts.contains_key(*key));
+            let answers = named.and_then(|key| acts.get_mut(key));
+            answers.and_then(next).map_or_else(never, Ok)
+        }))
     }
 
     fn heard(&self, _: &Text, _: &Signal) -> impl Future<Output = Result<Heard, Failed>> + Send {
@@ -101,11 +136,24 @@ impl Speak for Scripted {
 
     fn waited_until(
         &self,
-        _: &Text,
-        _: &Read,
-        _: (Option<u64>, Until),
+        principal: &Text,
+        read: &Read,
+        (seconds, until): (Option<u64>, Until),
     ) -> impl Future<Output = Result<Waited, Failed>> + Send {
-        ready(never())
+        let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
+        let line = serde_json::to_string(read).unwrap();
+        let asked = self.ask(
+            principal.as_str(),
+            format!("wait {line} for {length} until {}", until.as_str()),
+        );
+        let task = serde_json::to_value(&read.of).unwrap()["task"]
+            .as_str()
+            .map(str::to_owned);
+        ready(asked.and_then(|()| {
+            let mut waits = self.waits.lock().unwrap();
+            let answers = task.and_then(|task| waits.get_mut(&task));
+            answers.and_then(next).map_or_else(never, Ok)
+        }))
     }
 
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {
@@ -115,5 +163,32 @@ impl Speak for Scripted {
 
     fn ready(&self) -> impl Future<Output = Result<(), Failed>> + Send {
         ready(Ok(()))
+    }
+}
+
+/// Returns the next of `answers`, keeping the last once it is the only one left.
+fn next<T: Clone>(answers: &mut VecDeque<T>) -> Option<T> {
+    if answers.len() > 1 {
+        answers.pop_front()
+    } else {
+        answers.front().cloned()
+    }
+}
+
+/// Returns the receipt of the act `id`, which opened each of `opened`, a kind and an id.
+pub fn receipt(id: &str, opened: &[(&str, &str)]) -> Acted {
+    let opened: Vec<_> = (opened.iter())
+        .map(|(kind, fact)| json!({ "kind": kind, "fact": fact }))
+        .collect();
+    let digest = format!("sha256:{}", "0".repeat(64));
+    let receipt = json!({ "id": id, "digest": digest, "outcome": "admitted", "opened": opened });
+    Acted::Receipt(serde_json::from_value::<Receipt>(receipt).unwrap())
+}
+
+/// Returns the plane's refusal `refusal`, by no guard.
+pub fn refused(refusal: Refusal) -> Acted {
+    Acted::Refused {
+        refusal,
+        rule: None,
     }
 }

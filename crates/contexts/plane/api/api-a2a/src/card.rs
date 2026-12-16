@@ -48,7 +48,7 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
             extensions: None,
             extended_agent_card: Some(false),
         },
-        default_input_modes: listed(&purpose.accepts, &ACCEPTS),
+        default_input_modes: accepts(&purpose.accepts),
         default_output_modes: listed(&purpose.gives, &GIVES),
         skills: if purpose.skills.is_empty() {
             vec![message()]
@@ -62,6 +62,11 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
         security_requirements: Some(vec![HashMap::from([(BEARER.to_owned(), Vec::new())])]),
         signatures: None,
     }
+}
+
+/// Returns the media types an agent reads, whose card's purpose `said` names them, or names none.
+pub(crate) fn accepts(said: &[Text]) -> Vec<String> {
+    listed(said, &ACCEPTS)
 }
 
 /// Returns the texts `said`, or those of `else_` where it says none: A2A asks for one at least.

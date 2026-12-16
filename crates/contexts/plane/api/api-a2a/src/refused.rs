@@ -9,8 +9,9 @@
 
 use machine::{Failed, Unidentified};
 use serde_json::{Value, json};
-use wire::Reason;
+use wire::{Reason, Text};
 
+use crate::facing::Declares;
 use crate::operation::Operation;
 
 mod kind;
@@ -48,6 +49,13 @@ pub(crate) enum Refused {
     InvalidParameters(&'static str, String),
     /// The caller is shown no task of that id at this agent.
     TaskNotFound,
+    /// A part names a media type, this one, that the agent's card does not say it reads.
+    ContentType(String),
+    /// The operation, this one, names a task that has ended.
+    Ended(Operation),
+    /// The caller could not take its seat for this reason, `undeclared` or `not_eligible`, of its
+    /// role, this one, which what is named here declares.
+    Untaken(Reason, Text, Declares),
     /// The edge does not serve the operation.
     Unserved(Operation),
     /// One of munus's reasons, with what varies of it, where it says any.
@@ -106,6 +114,15 @@ impl Refused {
                 Kind::TaskNotFound,
                 "No task of that id is yours at this agent. Read the id from the answer that gave it, at the same agent's URL.".to_owned(),
             ),
+            Self::ContentType(media) => (
+                Kind::ContentTypeNotSupported,
+                format!("This agent does not read `{}`, by its card. Send parts of a media type its card's `defaultInputModes` names, or none.", cut(media)),
+            ),
+            Self::Ended(_) => (
+                Kind::UnsupportedOperation,
+                "This task has ended, and takes no more messages. Send without `taskId` to start another.".to_owned(),
+            ),
+            Self::Untaken(reason, role, declares) => (Kind::Denied, untaken(*reason, role, *declares)),
             Self::Unserved(Operation::PushNotifications) => (
                 Kind::PushNotificationNotSupported,
                 "This agent sends no push notifications, as its card says. Read the task again instead.".to_owned(),
@@ -131,6 +148,7 @@ impl Refused {
         let (_, _, _, named) = kind.written();
         let munus = match self {
             Self::Munus(reason, said) => Some((reason.name(), said)),
+            Self::Untaken(reason, _, _) => Some((reason.name(), &None)),
             Self::InvalidParameters(field, why) => {
                 return vec![json!({
                     "@type": "type.googleapis.com/google.rpc.BadRequest",
@@ -145,6 +163,8 @@ impl Refused {
             | Self::Unparsed(_)
             | Self::InvalidRequest(_)
             | Self::TaskNotFound
+            | Self::ContentType(_)
+            | Self::Ended(_)
             | Self::Unserved(_) => None,
         };
         let mut metadata = serde_json::Map::new();
@@ -196,6 +216,34 @@ impl From<&Failed> for Refused {
             Failed::Fault(_) => Self::Munus(Reason::InternalError, None),
         }
     }
+}
+
+/// Returns what a caller is told that could not take a seat of `role` for `reason`, and what
+/// declares the role, as `declares` says.
+fn untaken(reason: Reason, role: &Text, declares: Declares) -> String {
+    let role = role.as_str();
+    let (happened, eligible) = if reason == Reason::NotEligible {
+        (
+            format!("The role `{role}`, which this caller acts under, does not admit it."),
+            "admit it in the role's `eligible`",
+        )
+    } else {
+        (
+            format!(
+                "The role `{role}`, which this caller acts under, is not declared in this space."
+            ),
+            "declare it",
+        )
+    };
+    let or = match declares {
+        Declares::Charter => String::new(),
+        Declares::CharterOrRule => {
+            format!(", or with `munus rule {role} --data <dir> --eligible any --scope key`")
+        }
+    };
+    format!(
+        "{happened} Ask whoever runs this server to {eligible}, in its settings' `charter.roles`{or}."
+    )
 }
 
 /// Returns `said`, or its first [`SAID`] characters and the mark of a cut where it is longer.

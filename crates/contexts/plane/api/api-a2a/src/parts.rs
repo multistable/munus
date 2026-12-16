@@ -1,41 +1,200 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a message says, as A2A's parts (A2A 1.0, §4.1.6). munus carries any value of JSON and
-//! interprets none, so each kind of value has one form here: a text is one part of text; an object
-//! of the one key `parts`, a list of A2A's own parts, is those parts; and any other value is one
-//! part of data.
+//! What a message says, as A2A's parts (A2A 1.0, §4.1.6), both ways. munus carries any value of
+//! JSON and interprets none, so each kind of value has one form here: a text is one part of text;
+//! an object of the key `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, where
+//! it names tasks, is those parts and those tasks; and any other value is one part of data. What a
+//! client sends is kept in the same forms ([`content`]): one part of text alone, as its text; any
+//! other, as its parts, and its references beside them.
 
 use a2a::Part;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use wire::Content;
 
-/// The one key of a content that is A2A's own parts.
+use crate::refused::Refused;
+
+/// The key of a content's parts, as A2A's own.
 const PARTS: &str = "parts";
+
+/// The key of a content's references, the tasks its message refers to (§4.1.4).
+const REFERENCES: &str = "referenceTaskIds";
+
+/// The keys of a part's content, of which a part holds one (§4.1.6).
+const CONTENTS: [&str; 4] = ["text", "raw", "url", "data"];
+
+/// What a message says, as A2A writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Said {
+    /// Its parts, one at least.
+    pub(crate) parts: Vec<Part>,
+    /// The tasks it refers to, where it names any.
+    pub(crate) references: Option<Vec<String>>,
+}
 
 /// Returns the parts of `content`, what a message says; one of an empty text where it says nothing,
 /// since A2A's messages and artifacts hold one part at least.
 pub(crate) fn parts(content: Option<&Content>) -> Vec<Part> {
-    let Some(value) = content.map(Content::value) else {
-        return vec![Part::text("")];
-    };
-    if let Value::String(text) = value {
-        return vec![Part::text(text.as_str())];
-    }
-    own(value).unwrap_or_else(|| vec![Part::data(value.clone())])
+    said(content).parts
 }
 
-/// Returns the parts that `value` is, where it is A2A's own: an object of `parts` alone, a list of
-/// one or more, each of which A2A's types read and write back as the same value. A part they would
-/// change, such as one of two contents, of which they keep one, is no part here: the whole value is
-/// then given as data, and nothing said is lost.
-fn own(value: &Value) -> Option<Vec<Part>> {
-    let object = value.as_object().filter(|object| object.len() == 1)?;
+/// Returns what `content` says, as A2A writes a message: its parts, and the tasks it refers to.
+pub(crate) fn said(content: Option<&Content>) -> Said {
+    let Some(value) = content.map(Content::value) else {
+        return Said::of(vec![Part::text("")]);
+    };
+    if let Value::String(text) = value {
+        return Said::of(vec![Part::text(text.as_str())]);
+    }
+    own(value).unwrap_or_else(|| Said::of(vec![Part::data(value.clone())]))
+}
+
+impl Said {
+    /// Returns what says `parts` and refers to nothing.
+    fn of(parts: Vec<Part>) -> Self {
+        Self {
+            parts,
+            references: None,
+        }
+    }
+}
+
+/// Returns what `value` says, where it is A2A's own: an object of `parts`, a list of one or more,
+/// each of which A2A's types read and write back as the same value, and beside it, where it names
+/// any, `referenceTaskIds`, a list of texts. A part they would change, such as one of two contents,
+/// of which they keep one, is no part here: the whole value is then given as data, and nothing said
+/// is lost.
+fn own(value: &Value) -> Option<Said> {
+    let object = value.as_object()?;
+    let references = match object.get(REFERENCES) {
+        None => None,
+        Some(listed) => Some(texts(listed)?),
+    };
+    if object.len() != 1 + usize::from(references.is_some()) {
+        return None;
+    }
     let listed = (object.get(PARTS)?.as_array()).filter(|listed| !listed.is_empty())?;
-    (listed.iter())
+    let parts = (listed.iter())
         .map(|value| {
             let part: Part = serde_json::from_value(value.clone()).ok()?;
             (serde_json::to_value(&part).ok()? == *value).then_some(part)
         })
+        .collect::<Option<Vec<Part>>>()?;
+    Some(Said { parts, references })
+}
+
+/// Returns the texts `listed` is, where it is a list of texts.
+fn texts(listed: &Value) -> Option<Vec<String>> {
+    (listed.as_array()?.iter())
+        .map(|text| text.as_str().map(str::to_owned))
         .collect()
+}
+
+/// Returns what `message`, a message a client sent, says, as munus keeps it, and each media type
+/// its parts name, in their order: its one part of text, where that is all it holds, as its text;
+/// else an object of its parts and, where it names any, its references, which [`said`] gives back
+/// as they came. A part is read before A2A's types read it, since they keep one content of a part
+/// that has two and drop the other in silence, and read bytes that are no base64 of RFC 4648's
+/// own alphabet, padded, as other bytes.
+///
+/// # Errors
+///
+/// [`Refused::InvalidParameters`] where it holds no part, a part holds no content or two, a text
+/// that is no string, bytes that are no padded base64, or anything A2A's types would write back
+/// otherwise, or its references are no list of texts.
+pub(crate) fn content(message: &Map<String, Value>) -> Result<(Content, Vec<String>), Refused> {
+    let invalid =
+        |field: &'static str, why: &str| Refused::InvalidParameters(field, why.to_owned());
+    let listed = (message.get(PARTS).and_then(Value::as_array))
+        .filter(|listed| !listed.is_empty())
+        .ok_or_else(|| invalid("message.parts", "it is a list of one part or more"))?;
+    let mut media = Vec::new();
+    for part in listed {
+        let object = part
+            .as_object()
+            .ok_or_else(|| invalid("message.parts", "each part is an object"))?;
+        let held: Vec<&str> = CONTENTS
+            .into_iter()
+            .filter(|key| object.contains_key(*key))
+            .collect();
+        if held.len() != 1 {
+            let why = "a part holds one of `text`, `raw`, `url` and `data`, and no other";
+            return Err(invalid("message.parts", why));
+        }
+        if object.get("text").is_some_and(|text| !text.is_string()) {
+            return Err(invalid("message.parts", "a part's `text` is a string"));
+        }
+        if object
+            .get("raw")
+            .is_some_and(|raw| !raw.as_str().is_some_and(padded))
+        {
+            let why = "a part's `raw` is base64 in RFC 4648's own alphabet, padded with `=`";
+            return Err(invalid("message.parts", why));
+        }
+        let read: Option<Part> = serde_json::from_value(part.clone()).ok();
+        if read
+            .and_then(|read| serde_json::to_value(read).ok())
+            .as_ref()
+            != Some(part)
+        {
+            let why = "A2A's types would read a part otherwise: give each of its fields as A2A 1.0 names it, and no other";
+            return Err(invalid("message.parts", why));
+        }
+        if let Some(named) = object.get("mediaType").and_then(Value::as_str) {
+            media.push(named.to_owned());
+        }
+    }
+    let references = match message.get(REFERENCES) {
+        None | Some(Value::Null) => None,
+        Some(listed) => Some(texts(listed).ok_or_else(|| {
+            invalid(
+                "message.referenceTaskIds",
+                "it is a list of tasks' ids, each a text",
+            )
+        })?),
+    };
+    let text = match (listed.as_slice(), &references) {
+        ([only], None) => only
+            .as_object()
+            .filter(|only| only.len() == 1)
+            .and_then(|only| only.get("text")),
+        _ => None,
+    };
+    let value = match (text, references) {
+        (Some(text), _) => text.clone(),
+        (None, None) => json!({ PARTS: listed }),
+        (None, Some(references)) => json!({ PARTS: listed, REFERENCES: references }),
+    };
+    Ok((Content::new(value), media))
+}
+
+/// Returns whether `raw` is base64 in RFC 4648's own alphabet (§4), padded with `=` to a whole
+/// number of four characters.
+fn padded(raw: &str) -> bool {
+    let body = raw.trim_end_matches('=');
+    raw.len().is_multiple_of(4)
+        && raw.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/')
+}
+
+/// Returns whether `media`, a part's media type, is one of `accepts`, an agent's card's: as it is,
+/// as its type with any subtype, `<type>/*`, or as any, `*/*`, its parameters cut and its case
+/// folded on both sides, as A2A's conformance kit matches one.
+pub(crate) fn accepted(media: &str, accepts: &[String]) -> bool {
+    let bare = |media: &str| {
+        media
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+    };
+    let media = bare(media);
+    let kind = media.split('/').next().unwrap_or_default();
+    let matching = [media.clone(), format!("{kind}/*"), "*/*".to_owned()];
+    accepts
+        .iter()
+        .any(|accepted| matching.contains(&bare(accepted)))
 }
 
 #[cfg(test)]

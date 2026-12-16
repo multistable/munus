@@ -3,7 +3,7 @@
 //! of each message of it that the answer carries, one read each. The first read fixes which
 //! messages there are, and a message never changes once it is said, so what is read later says what
 //! it said then; where one is no longer shown, the caller may no longer look, and is answered as a
-//! read made now would be.
+//! read made now would be. A message sent over A2A, which opens a task or joins one, is `send`'s.
 
 use std::collections::BTreeMap;
 
@@ -19,6 +19,9 @@ use crate::call::Serving;
 use crate::caller::Caller;
 use crate::parts::parts;
 use crate::refused::Refused;
+
+mod seat;
+mod send;
 
 /// How many messages of its history a task carries where the call names no number.
 const HISTORY: usize = 50;
@@ -200,8 +203,7 @@ impl<M: Speak> Serving<M> {
         let (state, says) = standing(&task).ok_or_else(fault)?;
         let opening = task.message.clone().ok_or_else(fault)?;
         let mut told = Told::new();
-        let context =
-            (self.told(caller, &mut told, &opening).await?.thread.clone()).ok_or_else(fault)?;
+        let context = context(self.told(caller, &mut told, &opening).await?).ok_or_else(fault)?;
         let writing = Writing {
             task: &task,
             id: &asked.id,
@@ -302,7 +304,11 @@ impl<M: Speak> Serving<M> {
 
     /// Returns what the machine shows `caller` of `thing`, read as the seat it acts as; none where it
     /// shows nothing.
-    async fn shown(&self, caller: &Caller, thing: Thing) -> Result<Option<Seen>, Refused> {
+    pub(crate) async fn shown(
+        &self,
+        caller: &Caller,
+        thing: Thing,
+    ) -> Result<Option<Seen>, Refused> {
         let read = Read::new(MadeAs::Seat(caller.seat.clone()), thing);
         match self.machine.viewed(&caller.principal, &read).await {
             Ok(Seen::Nothing(_)) => Ok(None),
@@ -318,9 +324,9 @@ struct Writing<'a> {
     task: &'a TaskSeen,
     /// Its id.
     id: &'a Text,
-    /// The conversation it is in: the thread of the message that opened it. A message that joined
-    /// it is in a thread of its own, the task's, and is written with this one all the same, since a
-    /// client of A2A knows one for the whole task.
+    /// The conversation it is in, as [`context`] gives it of the message that opened it. A message
+    /// that joined it is in a thread of its own, the task's, and is written with this one all the
+    /// same, since a client of A2A knows one for the whole task.
     context: &'a Text,
 }
 
@@ -334,9 +340,11 @@ impl Writing<'_> {
         } else {
             Role::Agent
         };
+        let says = crate::parts::said(said.text.as_ref());
         Message {
             message_id: said.act.as_ref().unwrap_or(id).as_str().to_owned(),
-            parts: parts(said.text.as_ref()),
+            parts: says.parts,
+            reference_task_ids: says.references,
             ..self.of(role)
         }
     }
@@ -374,6 +382,14 @@ impl Writing<'_> {
             .or(taken_on.flatten())
             .or_else(|| self.task.opened_at.clone())
     }
+}
+
+/// Returns the conversation a task is in, as A2A's `contextId` names it, which `opening`, the
+/// message that opened it, says: the context its sender named, a client's own name for it; else
+/// its thread, the first message of the conversation, which a send about that message opens a new
+/// task in.
+pub(crate) fn context(opening: &MessageSeen) -> Option<Text> {
+    opening.context.clone().or_else(|| opening.thread.clone())
 }
 
 /// Returns the artifact that the answer `id`, which says `said`, is (A2A 1.0, §4.1.7).
