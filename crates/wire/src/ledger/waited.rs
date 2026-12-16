@@ -12,11 +12,12 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::{Open, Seen, Unknown, expect};
 
-/// What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.
+/// What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `not_ended` or `nothing`, with what the waiter sees.
 ///
 /// A wait names a task, a message or a set, and is held until it has
 /// ended, or, waiting [`Until::Asked`], until it has ended or asks its
-/// waiter a question. What is seen is the task itself; for a message, each task it
+/// waiter a question; or the seat its waiter is, and is held until a task
+/// waits there for a holder. What is seen is the task itself, or the seat; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
 /// message has no ending of its own (§4.1, §4.7). What is seen of a set is
 /// a later version's: [`Seen`] has no word for it here. On the wire it is
@@ -37,6 +38,8 @@ use crate::{Open, Seen, Unknown, expect};
 /// assert_eq!(line, r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}"#);
 /// assert_eq!(serde_json::from_str::<Waited>(&line)?, waited);
 /// assert_eq!(serde_json::to_string(&Waited::Nothing)?, r#"{"waited":"nothing","seen":[]}"#);
+/// let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"1","gated":"0","waiting":["task-1"]}}]}"#;
+/// assert_eq!(serde_json::from_str::<Waited>(waiting)?.name(), "waiting");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +50,9 @@ pub enum Waited {
     /// What it names asks a question and has not ended, where the wait was until it ends or asks:
     /// what the waiter sees of it, read at one head.
     Asked(Vec<Seen>),
+    /// A task waits for a holder at the seat it names, the waiter's own: the seat as the waiter
+    /// sees it, its `waiting` those tasks, read at one head.
+    Waiting(Vec<Seen>),
     /// Its deadline passed first: what the waiter sees of it as it stands. Its caller waits again.
     NotEnded(Vec<Seen>),
     /// The waiter sees nothing of it: no fact has the id, or the waiter may see none; one answer for both.
@@ -56,7 +62,7 @@ pub enum Waited {
 }
 
 impl Waited {
-    /// Returns the answer's name, as `waited` spells it: `ended`, `asked`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
+    /// Returns the answer's name, as `waited` spells it: `ended`, `asked`, `waiting`, `not_ended`, `nothing`, or the name of one this version does not know, as it came.
     ///
     /// # Examples
     ///
@@ -68,6 +74,7 @@ impl Waited {
         match self {
             Self::Ended(_) => "ended",
             Self::Asked(_) => "asked",
+            Self::Waiting(_) => "waiting",
             Self::NotEnded(_) => "not_ended",
             Self::Nothing => "nothing",
             Self::Unknown(name, _) => name.as_str(),
@@ -86,6 +93,7 @@ impl Waited {
         match self {
             Self::Ended(seen)
             | Self::Asked(seen)
+            | Self::Waiting(seen)
             | Self::NotEnded(seen)
             | Self::Unknown(_, seen) => seen,
             Self::Nothing => &[],
@@ -144,6 +152,8 @@ enum WaitedName {
     Ended,
     /// What it names asks a question.
     Asked,
+    /// A task waits at the seat it names.
+    Waiting,
     /// Its deadline passed first.
     NotEnded,
     /// The waiter sees nothing of it.
@@ -156,16 +166,16 @@ crate::open::read_open!(WaitedName);
 #[derive(Deserialize, JsonSchema)]
 #[schemars(
     rename = "Waited",
-    description = "What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.",
+    description = "What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `not_ended` or `nothing`, with what the waiter sees.",
     extend(
         "if" = { "properties": { "waited": { "const": "nothing" } }, "required": ["waited"] },
         "then" = { "properties": { "seen": { "maxItems": 0 } } }
     )
 )]
 struct WaitedLine {
-    /// The answer: `ended`, `asked`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
+    /// The answer: `ended`, `asked`, `waiting`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
     waited: Open<WaitedName>,
-    /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`.
+    /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; the seat; nothing, for `nothing`.
     #[serde(deserialize_with = "expect::list")]
     seen: Vec<Seen>,
 }
@@ -179,6 +189,7 @@ impl TryFrom<WaitedLine> for Waited {
         match line.waited {
             Open::Known(WaitedName::Ended) => Ok(Self::Ended(line.seen)),
             Open::Known(WaitedName::Asked) => Ok(Self::Asked(line.seen)),
+            Open::Known(WaitedName::Waiting) => Ok(Self::Waiting(line.seen)),
             Open::Known(WaitedName::NotEnded) => Ok(Self::NotEnded(line.seen)),
             Open::Known(WaitedName::Nothing) if line.seen.is_empty() => Ok(Self::Nothing),
             Open::Known(WaitedName::Nothing) => {

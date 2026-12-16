@@ -3,21 +3,21 @@
   "properties": {
     "waited": {
       "$ref": "#/$defs/OpenWaitedName",
-      "description": "The answer: `ended`, `asked`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
+      "description": "The answer: `ended`, `asked`, `waiting`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
     },
     "seen": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Seen"
       },
-      "description": "What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`."
+      "description": "What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; the seat; nothing, for `nothing`."
     }
   },
   "required": [
     "waited",
     "seen"
   ],
-  "description": "What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.",
+  "description": "What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `not_ended` or `nothing`, with what the waiter sees.",
   "if": {
     "properties": {
       "waited": {
@@ -61,6 +61,11 @@
           "type": "string",
           "const": "asked",
           "description": "What it names asks a question."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "A task waits at the seat it names."
         },
         {
           "type": "string",
