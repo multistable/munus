@@ -73,8 +73,16 @@ doors:
 # listens, the server makes each stand by the owner's `rule`, and it refuses
 # any other `rule` of them; a role left out stays as it stands. A change
 # changes the settings' checksum, so the pod starts again and applies it.
+#
+# `limits` are the lines of §6.7 the owner sets, as the setting
+# `charter.limits` reads them: a line's name to its value in the line's form,
+# `"limit for a pair": "200/24h"`, `rate: "120/1h"`, `hops: 6`, `fold: "5m"`
+# or `share: "1/3"` (the settings' page lists each line, its form and its
+# default). They are applied as the roles are; a line left out keeps the
+# value the store holds. With none, each line stands at its default.
 charter:
   roles: []
+  limits: {}
 
 store:
   # `directory`, the embedded store on a volume of the pod's own; or

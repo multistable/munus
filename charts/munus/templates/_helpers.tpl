@@ -130,6 +130,13 @@ lease = {{ .lease | toJson }}
 scope = {{ .scope | toJson }}
 eligible = {{ .eligible | toJson }}
 {{- end }}
+{{- with .Values.charter.limits }}
+
+[charter.limits]
+{{- range $line, $value := . }}
+{{ $line | toJson }} = {{ $value | toJson }}
+{{- end }}
+{{- end }}
 {{ end -}}
 
 {{- /* What the server's pod and the migration's both mount: the settings,

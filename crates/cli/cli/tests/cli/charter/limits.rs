@@ -3,7 +3,8 @@
 //! alike: a table of lines an owner sets, each in its form, passes; a name that is no such line,
 //! with the nearest names, a line nothing enforces yet and a value in another form are refused,
 //! naming the setting and where its value came from; a charter of roles alone keeps its digest,
-//! whether it names no limit or an empty table of them.
+//! whether it names no limit or an empty table of them; and the chart's schema names the wire's
+//! one list of the lines an owner sets.
 
 use munus_cli::serve::settings::Charter;
 use serde_json::{Value, json};
@@ -186,4 +187,48 @@ fn a_charter_of_roles_alone_keeps_its_digest() {
     }
     let limited = Charter::read(Some(&pinned[0].0)).limiting(Some(&json!({ "rate": "120/1h" })));
     assert_ne!(limited.digest(), pinned[0].1);
+}
+
+/// The chart's schema names the lines an owner sets, the wire's one list, each once, and the
+/// pattern of their values, as the settings' own schema does.
+///
+/// Scenario: `charts/munus/values.schema.json`'s `charter.limits` and the settings' schema's.
+///
+/// Expected behavior:
+/// - the chart's properties are the names of `LINES`, in its order, and it takes no other;
+/// - the settings' properties are the same names;
+/// - each value's pattern in the chart is the wire's.
+#[test]
+fn the_chart_s_schema_names_the_lines_an_owner_sets() {
+    let read = |path: std::path::PathBuf| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let chart = read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../charts/munus/values.schema.json"),
+    );
+    let settings =
+        read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas/settings.v1.json"));
+    let lines: Vec<&str> = wire::LINES.iter().map(|(line, _)| *line).collect();
+    let names = |limits: &Value| -> Vec<String> {
+        limits["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    };
+
+    let charted = &chart["properties"]["charter"]["properties"]["limits"];
+    let set = &settings["properties"]["charter"]["properties"]["limits"];
+    assert_eq!(names(charted), lines);
+    assert_eq!(charted["additionalProperties"], false);
+    assert_eq!(names(set), lines);
+    for line in &lines {
+        let value = &charted["properties"][line];
+        let pattern = value["pattern"]
+            .as_str()
+            .or_else(|| value["anyOf"][0]["pattern"].as_str());
+        assert_eq!(pattern, Some(wire::LINE_VALUE_PATTERN), "{line}");
+    }
 }

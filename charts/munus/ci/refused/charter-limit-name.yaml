@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A line the owner does not set: `open tasks` is set by its parts' names.
+charter:
+  limits:
+    "open tasks": "40"
