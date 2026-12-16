@@ -321,8 +321,7 @@ fn changed(name: &str, value: &str, change: Change, digit: &str, revision: u64) 
 /// - `a` declares both lines, read at revision 0, and names no extra;
 /// - `a` again changes nothing and writes no entry;
 /// - `b` amends the limit for a pair at the revision it read, and names the rate, `120/1h`, kept;
-/// - `c` amends the burst, the hand's, and names the rate kept;
-/// - a send then reads the charter's lines: the space holds them.
+/// - `c` amends the burst, the hand's, and names the rate kept.
 #[test]
 fn a_start_s_limits_stand_are_kept_changed_and_named() {
     let mut world = World::new("limits-start", Standing::defaults());

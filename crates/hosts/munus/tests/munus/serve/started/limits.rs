@@ -75,14 +75,17 @@ fn refused(answered: Result<Receipt, Failure>) -> (u16, Open<Reason>, Value) {
 /// Scenario: a start on a data directory where nothing is, with the limit for a pair, the rate
 /// and the burst at 100; the owner declares `agent`; ana and bo register; ana sends bo 21
 /// messages, each its own; the owner makes a `rule` that sets the rate; the server is stopped by
-/// `SIGTERM` and started again on the directory with the same lines but the burst.
+/// `SIGTERM` and started again on the directory with the same lines but the burst; stopped so
+/// again, and started on the directory with no limit at all.
 ///
 /// Expected behavior:
 /// - the first start's next lines are `charter.applied` of `burst`, `limit for a pair` and
 ///   `rate`, each `declared` at its value, under `charter:<digits>:limit:<line>:0`;
 /// - each of the 21 messages lands: the default limit for a pair, 20, would refuse the 21st;
 /// - the owner's `rule` is refused 409 `limit_chartered`, naming `rate`;
-/// - the restart's one line after its ready line is `charter.extra` of `burst` at `100/1m`.
+/// - the restart's one line after its ready line is `charter.extra` of `burst` at `100/1m`;
+/// - the start with no limit names each line the space holds, in §6.7's order, as
+///   `charter.extra` at its value, a window written in its largest whole unit.
 #[test]
 fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
     let data = missing("munus-limits-applied");
@@ -107,9 +110,14 @@ fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
     ));
     let stopped = first.signalled("TERM");
 
-    let second = started("0", Some(&data), UNBURST);
+    let mut second = started("0", Some(&data), UNBURST);
     second.ready().unwrap();
     let restarted = told(&second, 1);
+    second.signalled("TERM");
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let third = Running::start_in(&folder, &["--port", "0", "--data", data.to_str().unwrap()]);
+    third.ready().unwrap();
+    let unset = told(&third, 3);
 
     assert_eq!(
         applied,
@@ -134,6 +142,15 @@ fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
     assert_eq!(
         restarted,
         [json!({ "event": "charter.extra", "limit": "burst", "value": "100/1m" })]
+    );
+    let extra = |limit: &str, value: &str| json!({ "event": "charter.extra", "limit": limit, "value": value });
+    assert_eq!(
+        unset,
+        [
+            extra("rate", "100/1h"),
+            extra("burst", "100/1m"),
+            extra("limit for a pair", "100/1d"),
+        ]
     );
 }
 
@@ -182,4 +199,66 @@ fn limits_alone_leave_the_first_take_to_declare_its_role() {
     let ana = running.client("ana").act(&dev(), &registration("ana"));
 
     assert!(ana.is_ok(), "{ana:?}");
+}
+
+/// The largest values every store keeps: a length and a window of `999999999d`.
+pub const LARGEST: &str = r#"{"repeats":"999999999d","limit for a pair":"1/999999999d"}"#;
+
+/// Returns what two sends after a start come to, through `running`: the owner declares `agent`,
+/// ana and bo register, and ana sends bo two messages, each its own.
+pub fn two_sends(running: &Running) -> Vec<Result<Receipt, Failure>> {
+    let owner = running.client("owner");
+    assert!(owner.act(&dev(), &act(RULE)).is_ok());
+    for who in ["ana", "bo"] {
+        assert!(running.client(who).act(&dev(), &registration(who)).is_ok());
+    }
+    let ana = running.client("ana");
+    (1..=2)
+        .map(|k| {
+            let line = format!(
+                r#"{{"id":"s{k}","act":"send","as":{{"seat":"agent/ana"}},"declared":["agent/bo"],"content":"message {k}"}}"#
+            );
+            ana.act(&dev(), &act(&line))
+        })
+        .collect()
+}
+
+/// At the largest length and window every store keeps, a start stands and its space computes
+/// with them; one past it is refused at the start, in the check's words, and nothing is kept.
+///
+/// Scenario: a start on a data directory where nothing is, the repeats guard's window and the
+/// limit for a pair's at `999999999d`, the limit for a pair at 1; the owner declares `agent`, ana
+/// and bo register, and ana sends bo two messages; then a start on another directory with the
+/// repeats guard's window at `1000000000d`.
+///
+/// Expected behavior:
+/// - the first message lands, and the second is refused 409 `pair`: the window is read, with the
+///   clock's time, at the send;
+/// - the second start prints the refusal `settings_refused` of `charter.limits`, its change
+///   giving `repeats` a length, and exits 1.
+#[test]
+fn the_largest_length_is_kept_and_computed_and_the_next_refused() {
+    let data = missing("munus-limits-largest");
+    let running = started("0", Some(&data), LARGEST);
+    running.ready().unwrap();
+    let sent = two_sends(&running);
+    let past = missing("munus-limits-past");
+    let mut refused_start = started("0", Some(&past), r#"{"repeats":"1000000000d"}"#);
+    let status = refused_start.ended();
+    let printed = refused_start.out_once(|_| false);
+
+    assert!(sent[0].is_ok(), "{:?}", sent[0]);
+    let pair = refused(sent[1].clone());
+    assert_eq!((pair.0, pair.1), (409, Open::Known(Reason::Pair)));
+    let line: Value = serde_json::from_str(&printed).unwrap();
+    let details = &line["error"]["details"];
+    assert_eq!(
+        (&line["error"]["reason"], &details["setting"]),
+        (&json!("settings_refused"), &json!("charter.limits"))
+    );
+    assert_eq!(
+        details["change"],
+        "Give `repeats` of `charter.limits` a length, as `24h`."
+    );
+    assert_eq!(status.and_then(|status| status.code()), Some(1));
 }
