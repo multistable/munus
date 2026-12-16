@@ -20,10 +20,12 @@
 //! It ends after the task's terminal status, with the answer as an artifact before it, and the task
 //! whole again, as `GetTask` writes it (§11.7); where its caller is no longer shown the task, as a
 //! read would then be refused; and, with no terminal event, as soon as its listener stops serving,
-//! at the start of a drain, so that the client subscribes again elsewhere.
+//! at the start of a drain, so that the client subscribes again elsewhere, and when its caller's
+//! credential stops holding, so that it subscribes again with a new one.
 
 use std::collections::VecDeque;
-use std::pin::pin;
+use std::future::pending;
+use std::pin::{Pin, pin};
 
 use a2a::TaskArtifactUpdateEvent;
 use hyper::Response;
@@ -31,6 +33,7 @@ use hyper::http::request::Parts;
 use listen::{Holding, Raced, raced};
 use machine::{Speak, TaskWithMessages};
 use serde_json::{Map, Value, json};
+use tokio::time::Sleep;
 use wire::{MadeAs, Natural, Open, Position, Read, Reason, TaskSeen, Text, Thing};
 
 use super::send::{Holds, Posted, Sent};
@@ -74,6 +77,8 @@ struct Streaming<M> {
     binding: Binding,
     /// Its place among the held calls, given back when it ends.
     _holding: Holding,
+    /// When its caller's credential stops holding, where it does: it ends then.
+    credential: Option<Pin<Box<Sleep>>>,
     /// How many messages of its history the task carries when it is written whole.
     history: usize,
     /// The revision it last read the task at.
@@ -177,6 +182,9 @@ impl<M: Speak + 'static> Serving<M> {
             // The call's own, which its answer sets.
             binding: Binding::Rest,
             _holding: holding,
+            credential: caller
+                .lasts
+                .map(|lasts| Box::pin(tokio::time::sleep(lasts))),
             history,
             at: written.at,
             placed: written.placed,
@@ -209,7 +217,8 @@ impl<M: Speak + 'static> Streaming<M> {
     }
 
     /// Reads the task once it changes past where it stands, and queues what that says; or ends, at
-    /// a drain, where its caller is no longer shown the task, or where the read fails.
+    /// a drain, when its caller's credential stops holding, where its caller is no longer shown the
+    /// task, or where the read fails.
     async fn round(&mut self) {
         let serving = self.serving.clone();
         let read = Read::new(
@@ -220,7 +229,20 @@ impl<M: Speak + 'static> Streaming<M> {
         let next = serving
             .machine
             .task_changes(&self.caller.principal, &read, past);
-        match raced(pin!(serving.phases.draining()), next).await {
+        let came = {
+            let credential = &mut self.credential;
+            let stop = async {
+                let expired = async {
+                    match credential.as_mut() {
+                        Some(sleep) => sleep.as_mut().await,
+                        None => pending().await,
+                    }
+                };
+                raced(pin!(serving.phases.draining()), expired).await;
+            };
+            raced(pin!(stop), next).await
+        };
+        match came {
             Raced::Stopped(()) | Raced::Done(Ok(None)) => self.ended = true,
             Raced::Done(Err(failed)) => {
                 serving.failed(&failed);

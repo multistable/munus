@@ -220,6 +220,7 @@ impl<M: Speak> Serving<M> {
             principal,
             asserted: identified.asserted,
             seat,
+            lasts: identified.lasts,
         };
         Ok(match route {
             Route::Rest(_, operation, id) => Admitted::Rest(agent, caller, operation, id),

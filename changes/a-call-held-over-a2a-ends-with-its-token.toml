@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["a2a"]
+text = "A call held open over A2A, a stream or a held send, no longer outlives its caller's token: once the token expires, a stream ends with no event more and a held send is answered the task as it stands, as a new call would then be refused."
