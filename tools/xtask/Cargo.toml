@@ -81,7 +81,10 @@ helm = "sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983"
 # a throwaway container that the stage `nextest` starts: PostgreSQL 16.15, at
 # the store's floor. `versitygw` is the object store the tests of the anchor as
 # an object run on, a server of S3's protocol that honours its conditional
-# writes, another throwaway container of the same stage.
+# writes, another throwaway container of the same stage. Neither comes from
+# Docker Hub, which throttles the runners' anonymous pulls: `postgres` from
+# AWS's public mirror of Docker's official images, `versitygw` from its
+# publisher's registry on GitHub, each by the same digest (the stage's `Kind`).
 [package.metadata.images]
 postgres = "16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
 versitygw = "v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5"
