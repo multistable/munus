@@ -8,7 +8,8 @@
 //! variable, then the line, where a flag gives it (`--server`, `--human`). The file is
 //! `MUNUS_PROFILE` where it is set, else `profile.toml` under `$XDG_CONFIG_HOME/munus`, else
 //! under `~/.config/munus`; a file at neither is no profile. It is read strictly: a TOML table of
-//! `server`, the URL `http://<host>:<port>`; `credential`, the command that prints a credential
+//! `server`, the URL `http://<host>:<port>`; `space`, the space a session's start reaches, as
+//! `MUNUS_SPACE` and `--space` name it too; `credential`, the command that prints a credential
 //! for the server, as a list of words, run with no shell; `credential_wait`, the most seconds that
 //! command runs; and `output`, `json` or `human`. A key of another name, a value of another kind, a
 //! variable's value not understood, or a file that is no TOML is refused `invalid_setting`, at
@@ -27,7 +28,7 @@ use client::Server;
 use toml::de::{DeTable, DeValue};
 use wire::{Refusal, Text};
 
-use crate::bound::cut;
+use crate::bound::{ARGUMENT, cut};
 use form::{Form, OUTPUT};
 
 pub(crate) mod credential;
@@ -39,6 +40,10 @@ pub const PROFILE: &str = "MUNUS_PROFILE";
 /// The variable that names the server a session reaches by its URL.
 pub const SERVER: &str = "MUNUS_SERVER";
 
+/// The variable that names the space a session's start reaches, as a server's start reads it for
+/// the space it serves.
+pub const SPACE: &str = "MUNUS_SPACE";
+
 /// The variable that holds a served munus's credential itself, which nothing prints.
 pub const TOKEN: &str = "MUNUS_TOKEN";
 
@@ -49,7 +54,7 @@ const LONGEST: u64 = 1 << 16;
 const URL: &str = "a URL `http://<host>:<port>`";
 
 /// The keys of the file, in the order the page gives them.
-const KEYS: [&str; 4] = ["server", "credential", "credential_wait", "output"];
+const KEYS: [&str; 5] = ["server", "space", "credential", "credential_wait", "output"];
 
 /// The most seconds the credential command runs where the profile does not say: long enough for a
 /// platform's command line to mint a credential, short enough that a command that hangs is soon
@@ -144,6 +149,8 @@ pub struct Profile {
     file: Option<(PathBuf, Origin, Read)>,
     /// The server, from `MUNUS_SERVER` or the file.
     server: Option<(Server, Origin)>,
+    /// The space a session's start reaches, from `MUNUS_SPACE` or the file.
+    space: Option<(String, Origin)>,
     /// Where the credential comes from, from `MUNUS_TOKEN` or the file.
     source: Option<(Source, Origin)>,
     /// The most seconds the credential command runs, from the file; none for [`WAIT`].
@@ -179,10 +186,14 @@ impl Profile {
         let server = text(SERVER)
             .map(|value| Ok((served(SERVER, &value)?, Origin::Environment)))
             .transpose()?;
+        let space = text(SPACE)
+            .map(|value| Ok((spaced(SPACE, &value)?, Origin::Environment)))
+            .transpose()?;
         let source = text(TOKEN).map(|_| (Source::Variable, Origin::Environment));
         let mut profile = Self {
             file: None,
             server,
+            space,
             source,
             wait: None,
             output,
@@ -198,6 +209,7 @@ impl Profile {
         profile.server = profile
             .server
             .or(file.server.map(|one| (one, Origin::File)));
+        profile.space = (profile.space).or(file.space.map(|one| (one, Origin::File)));
         profile.source =
             (profile.source).or(file.command.map(|one| (Source::Command(one), Origin::File)));
         profile.wait = file.wait;
@@ -218,6 +230,13 @@ impl Profile {
     #[must_use]
     pub const fn server(&self) -> Option<&(Server, Origin)> {
         self.server.as_ref()
+    }
+
+    /// Returns the space a session's start reaches, with where it came from; none for the
+    /// default, the space a server serves where it is told none.
+    #[must_use]
+    pub const fn space(&self) -> Option<&(String, Origin)> {
+        self.space.as_ref()
     }
 
     /// Returns where the credential comes from, with where that was said.
@@ -254,6 +273,29 @@ pub fn served(setting: &str, value: &str) -> Result<Server, Unread> {
     })
 }
 
+/// Returns the space that `value`, the setting `setting`'s, names: a text of 1 to
+/// [`ARGUMENT`] characters, as a server's `space` takes.
+///
+/// # Errors
+///
+/// [`Unread`] where it is longer.
+fn spaced(setting: &str, value: &str) -> Result<String, Unread> {
+    let count = value.chars().count();
+    if (1..=ARGUMENT).contains(&count) {
+        return Ok(value.to_owned());
+    }
+    Err(Unread {
+        setting: setting.to_owned(),
+        value: shown(value),
+        expected: named(),
+    })
+}
+
+/// Returns what `space` takes, as a refusal says it.
+fn named() -> String {
+    format!("a text of 1 to {ARGUMENT} characters")
+}
+
 /// Returns a text as a refusal shows it, an empty one in words, since a refusal's value is never
 /// empty.
 fn shown(text: &str) -> String {
@@ -284,6 +326,8 @@ fn located(variable: &dyn Fn(&str) -> Option<OsString>) -> Option<(PathBuf, Orig
 struct Filed {
     /// Its `server`.
     server: Option<Server>,
+    /// Its `space`.
+    space: Option<String>,
     /// Its `credential` command.
     command: Option<Vec<String>>,
     /// Its `credential_wait`.
@@ -340,6 +384,12 @@ fn filed(path: &Path, origin: Origin) -> Result<Option<Filed>, Unread> {
                 };
                 let server = served(&format!("{shown}: {key}"), url)?;
                 file.server = Some(server);
+            }
+            "space" => {
+                let Some(named) = texted(value.get_ref()) else {
+                    return Err(unread(as_set(), &named()));
+                };
+                file.space = Some(spaced(&format!("{shown}: {key}"), named)?);
             }
             "credential" => {
                 let words = command(value.get_ref()).ok_or_else(|| {

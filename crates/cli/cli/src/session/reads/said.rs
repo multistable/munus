@@ -29,15 +29,17 @@ pub(super) fn schema() -> Result<Map<String, Value>, Error> {
         ANSWER.to_owned(),
         json!({
             "$ref": "#/$defs/MessageSeen",
-            "description": "The message that answered the task, read once the wait ended, its `text` what the answer says; left out where the task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `munus read message` of the task's `answer` then says."
+            "description": "The message that answered the task, read once the wait ended, its `text` what the answer says; left out where the wait saw several tasks, a message's, whose endings `seen` gives each; where the task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `munus read message` of the task's `answer` then says."
         }),
     );
     schema.insert("properties".to_owned(), Value::from(properties));
     Ok(schema)
 }
 
-/// Returns what `wait` prints of `waited`, what the wait answered, and what may follow it. Where an
-/// answer ended the task it saw, `read` reads that message, by its id, and what it says is printed
+/// Returns what `wait` prints of `waited`, what the wait answered, and what may follow it. Where it
+/// saw several tasks, those a message opened, it prints each one's ending as `seen` has it and no
+/// answer, since one answer printed for several would mislead. Where an answer ended the one task
+/// it saw, `read` reads that message, by its id, and what it says is printed
 /// beside the ending. Where it does not come:
 ///
 /// - the waiter is not shown that message: the ending alone;
@@ -53,7 +55,15 @@ pub(super) fn beside(
     waited: Value,
     read: impl FnOnce(&str) -> Result<Value, Stopped>,
 ) -> Result<(Result<Value, Stopped>, Vec<NextAction>), Error> {
-    let Some(answer) = waited.pointer("/seen/0/task/answer").cloned() else {
+    let one = waited
+        .pointer("/seen")
+        .and_then(Value::as_array)
+        .is_some_and(|seen| seen.len() == 1);
+    let Some(answer) = waited
+        .pointer("/seen/0/task/answer")
+        .filter(|_| one)
+        .cloned()
+    else {
         return Ok((Ok(waited), Vec::new()));
     };
     let whole = match read(answer.as_str().unwrap_or_default()) {

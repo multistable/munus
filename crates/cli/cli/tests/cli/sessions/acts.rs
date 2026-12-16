@@ -159,6 +159,39 @@ fn send_wake_asks_for_a_wake_and_a_send_without_it_asks_none() -> Result<(), Fai
     Ok(())
 }
 
+/// A send offers the wait on the task it opened, by the task's id, which a wait takes, and never by
+/// the receipt's own id, which is the act's.
+///
+/// Scenario: in a place, `munus send agent/opens --text status`, whose receipt names the task
+/// `task-1` beside a hold; then `munus send agent/bo --text status`, whose receipt names no task.
+///
+/// Expected behavior:
+/// - the first's one next action is `munus wait task-1`, which names no id of the receipt's own;
+/// - the second offers none.
+#[test]
+fn a_send_offers_the_wait_on_the_task_it_opened() -> Result<(), Failed> {
+    let place = Place::new("opens")?;
+    let tree = place.tree(&[])?;
+
+    let opened = answered(&tree, &["send", "agent/opens", "--text", "status"])?;
+    let none = answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+
+    let commands = |line: &Value| -> Vec<Value> {
+        (line["next_actions"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter())
+        .map(|next| next["command"].clone())
+        .collect()
+    };
+    assert_eq!(commands(&opened), [json!("munus wait task-1")], "{opened}");
+    let id = opened["result"]["id"].as_str().ok_or("a receipt's id")?;
+    assert!(!opened["next_actions"].to_string().contains(id), "{opened}");
+    assert_eq!(commands(&none), Vec::<Value>::new(), "{none}");
+    Ok(())
+}
+
 /// The same line, run again after its answer was lost, sends the kept retry again under its id,
 /// and lands; the retry is then gone.
 ///
@@ -481,5 +514,56 @@ fn each_act_leaf_answers_what_only_its_world_gives() -> Result<(), Failed> {
         );
     }
     assert_eq!(place.plane.given(), Vec::<String>::new());
+    Ok(())
+}
+
+/// A start reaches the space its line names, else `MUNUS_SPACE`, else the profile's `space`,
+/// else the server's default, as the profile's other keys are read; and a profile's `space` it
+/// cannot take refuses the start, naming the key.
+///
+/// Scenario: in a place whose profile file says `space = "kit"`, `munus register --data data` with
+/// nothing more, then with `MUNUS_SPACE=eng`, then with that and `--space ops`; then with no
+/// profile; then with a profile whose `space` is empty.
+///
+/// Expected behavior:
+/// - the starts reach `kit`, `eng`, `ops` and `dev`, each as its result says;
+/// - the last is refused `invalid_setting`, saying what `space` takes, before any act.
+#[test]
+fn a_start_reaches_the_space_its_line_its_variable_or_its_profile_names() -> Result<(), Failed> {
+    let place = Place::new("space")?;
+    let profile = place.root().join("profile.toml");
+    std::fs::write(&profile, "space = \"kit\"\n")?;
+    let named = profile.to_string_lossy().into_owned();
+    let start = ["register", "--data", "data"];
+    let reached = |variables: &[(&str, Option<&str>)], more: &[&str]| -> Result<Value, Failed> {
+        let line = answered(&place.tree(variables)?, &[&start[..], more].concat())?;
+        Ok(line["result"]["register"]["space"].clone())
+    };
+    let with_profile = [("MUNUS_PROFILE", Some(named.as_str()))];
+    let with_variable = [
+        ("MUNUS_PROFILE", Some(named.as_str())),
+        ("MUNUS_SPACE", Some("eng")),
+    ];
+
+    let spaces = [
+        reached(&with_profile, &[])?,
+        reached(&with_variable, &[])?,
+        reached(&with_variable, &["--space", "ops"])?,
+        reached(&[], &[])?,
+    ];
+    std::fs::write(&profile, "space = \"\"\n")?;
+    let given_before = given(&place)?.len();
+    let refused = answered(&place.tree(&with_profile)?, &start)?;
+
+    assert_eq!(
+        spaces,
+        [json!("kit"), json!("eng"), json!("ops"), json!("dev")]
+    );
+    assert_eq!(refused["error"]["reason"], "invalid_setting", "{refused}");
+    let expected = refused["error"]["details"]["expected"]
+        .as_str()
+        .unwrap_or_default();
+    assert_eq!(expected, "a text of 1 to 128 characters", "{refused}");
+    assert_eq!(given(&place)?.len(), given_before, "{refused}");
     Ok(())
 }

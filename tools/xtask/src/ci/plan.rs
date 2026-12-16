@@ -10,6 +10,7 @@
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
 //! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and `cargo xtask land` starts it once it has merged a change to what is walked |
 //! | `kept` | on a pull request, whatever it changes: it holds that every test the base's runners run, the change's run ([`super::kept`]) |
+//! | `a2a-kit` | on a pull request or a push to `main` that changes the A2A edge, the machine, the kernel, the stores, the server's host, the command line's serve settings, the client, the wire or the tool `a2a-kit` and its result: it runs A2A's conformance kit, a third party's program, in containers alone, and holds its result to `docs/a2a-kit.toml` |
 //!
 //! A run started by hand (`workflow_dispatch`) is planned as the schedule's,
 //! with the walk beside them, when its ref is `main`, and refused on any
@@ -64,6 +65,23 @@ const DEPENDENCIES: [&str; 4] = [
     "site/pnpm-lock.yaml",
 ];
 
+/// What the conformance kit's result rests on, from the root: a change under any of them makes the
+/// job `a2a-kit` due.
+const KIT: [&str; 12] = [
+    "crates/contexts/plane/api/",
+    "crates/contexts/plane/application/machine/",
+    "crates/contexts/plane/domain/kernel/",
+    "crates/contexts/plane/ports/store/",
+    "crates/contexts/plane/infrastructure/store-embedded/",
+    "crates/contexts/plane/infrastructure/store-postgres/",
+    "crates/hosts/munus/",
+    "crates/cli/cli/src/serve/",
+    "crates/cli/client/",
+    "crates/wire/",
+    "tools/a2a-kit/",
+    "docs/a2a-kit.toml",
+];
+
 /// What decides and runs the plan: a change under any of them owes
 /// everything, since it may change what is owed.
 const PLANNERS: [&str; 3] = [".github/", "tools/xtask/src/ci/", "tools/xtask/tests/ci/"];
@@ -87,6 +105,9 @@ pub fn due(
             due.push("verify");
             if everything(change) || dependencies(change) {
                 due.push("advisories");
+            }
+            if everything(change) || kit(change) {
+                due.push("a2a-kit");
             }
             if event == "pull_request" {
                 due.push("kept");
@@ -153,6 +174,16 @@ fn everything(change: &Change) -> bool {
     }
 }
 
+/// Returns whether the change touches what the conformance kit's result rests on.
+fn kit(change: &Change) -> bool {
+    match change {
+        Change::Unknown(_) => true,
+        Change::Known { paths, .. } => {
+            (paths.iter()).any(|changed| KIT.iter().any(|kit| changed.path.starts_with(kit)))
+        }
+    }
+}
+
 /// Returns whether the change touches a dependency.
 fn dependencies(change: &Change) -> bool {
     match change {
@@ -191,12 +222,13 @@ mod tests {
     /// the lockfile.
     ///
     /// Expected behavior:
-    /// - each is due `plan`, `verify` and `kept`, and not `advisories`.
+    /// - each is due `plan`, `verify` and `kept`, and not `advisories`; the wire's change is due
+    ///   `a2a-kit` too, since the conformance kit's result rests on it.
     #[test]
     fn a_pull_request_that_touches_no_dependency_is_not_due_the_advisories() {
         assert_eq!(
             due("pull_request", None, &change(&["crates/wire/src/lib.rs"])),
-            Ok(vec!["plan", "verify", "kept"])
+            Ok(vec!["plan", "verify", "a2a-kit", "kept"])
         );
         assert_eq!(
             due("pull_request", None, &change(&["docs/Cargo.lock.md"])),
@@ -216,7 +248,7 @@ mod tests {
     #[test]
     fn a_manifest_the_lockfile_or_the_policy_makes_the_advisories_due() {
         for path in [
-            "crates/wire/Cargo.toml",
+            "crates/cli/cli/Cargo.toml",
             "Cargo.lock",
             "deny.toml",
             "Cargo.toml",
@@ -227,6 +259,47 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    /// A change to what the conformance kit's result rests on makes the job `a2a-kit` due, and a
+    /// change elsewhere does not.
+    ///
+    /// Scenario: pull requests that each change one file: of the A2A edge, of the machine, of the
+    /// kernel, of the stores, of the server's host, of the command line's serve settings, of the
+    /// client, of the tool `a2a-kit`, the result's file; and one of the command line elsewhere.
+    ///
+    /// Expected behavior:
+    /// - each of the first ones is due `plan`, `verify`, `a2a-kit` and `kept`;
+    /// - the command line's is due `plan`, `verify` and `kept` alone.
+    #[test]
+    fn a_change_to_what_the_kit_judges_makes_it_due() {
+        for path in [
+            "crates/contexts/plane/api/api-a2a/src/call.rs",
+            "crates/contexts/plane/application/machine/src/speak.rs",
+            "crates/contexts/plane/domain/kernel/src/lib.rs",
+            "crates/contexts/plane/ports/store/src/lib.rs",
+            "crates/contexts/plane/infrastructure/store-embedded/src/lib.rs",
+            "crates/contexts/plane/infrastructure/store-postgres/src/lib.rs",
+            "crates/hosts/munus/src/main.rs",
+            "crates/cli/cli/src/serve/settings/table.rs",
+            "crates/cli/client/src/lib.rs",
+            "tools/a2a-kit/src/shim.rs",
+            "docs/a2a-kit.toml",
+        ] {
+            assert_eq!(
+                due("pull_request", None, &change(&[path])),
+                Ok(vec!["plan", "verify", "a2a-kit", "kept"]),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            due(
+                "pull_request",
+                None,
+                &change(&["crates/cli/cli/src/lib.rs"])
+            ),
+            Ok(vec!["plan", "verify", "kept"])
+        );
     }
 
     /// A change to the site's manifest or lockfile makes the advisories due,
@@ -262,14 +335,14 @@ mod tests {
     /// plans: the workflow, an action, the plan's code and the tests of `ci`.
     ///
     /// Expected behavior:
-    /// - the push is due `plan`, `verify` and `advisories`;
-    /// - each pull request is due `plan`, `verify`, `advisories` and `kept`.
+    /// - the push is due `plan`, `verify`, `advisories` and `a2a-kit`;
+    /// - each pull request is due `plan`, `verify`, `advisories`, `a2a-kit` and `kept`.
     #[test]
     fn an_unread_an_empty_or_a_planner_s_change_owes_everything() {
-        let everything = Ok(vec!["plan", "verify", "advisories", "kept"]);
+        let everything = Ok(vec!["plan", "verify", "advisories", "a2a-kit", "kept"]);
         assert_eq!(
             due("push", None, &Change::Unknown("no git".to_owned())),
-            Ok(vec!["plan", "verify", "advisories"])
+            Ok(vec!["plan", "verify", "advisories", "a2a-kit"])
         );
         assert_eq!(due("pull_request", None, &change(&[])), everything);
         for path in [

@@ -565,6 +565,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # A2A's conformance kit, a third party's program, against the change's own
+  # munus (`docs/a2a-kit.toml`): on a change to what can change an answer. The
+  # command is the laptop's: munus is built in a container, and the kit is
+  # installed and run in containers that mount only its unpacked archive, its
+  # own cache and its report's folder, the run's on munus's container's
+  # loopback, the one network that container has. The job reads nothing of the repository's but its
+  # checkout, holds no secret and no token it could use, and keeps no artefact;
+  # its one cache is its own, the Python and the packages the kit's install
+  # writes, named by the file that pins the kit and the images, which no other
+  # job reads and which the kit's run mounts unwritable.
+  a2a-kit:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'a2a-kit') }}
+    runs-on: ubuntu-24.04
+    # munus and the tool built in a container, the kit's environment (grpcio
+    # built from its source the first time), and the kit's run.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Restore the kit's own cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/xtask/a2a-kit/cache
+          key: a2a-kit-${{ runner.os }}-${{ hashFiles('tools/a2a-kit/src/run.rs') }}
+
+      - name: Run the kit in containers, and hold its result to docs/a2a-kit.toml
+        run: cargo xtask a2a-kit
+
   # Every test that the base's runners run is one that the change's run, by
   # the runners' own lists, so that a test left out with no source changed
   # is found (`tools/xtask/src/ci/kept.rs`): on a pull request alone. The
@@ -707,7 +743,7 @@ jobs:
   # from the run's own list of jobs: green only when every job the run was due
   # succeeded, and no job that ran failed.
   ci-ok:
-    needs: [plan, verify, advisories, rules, walk, kept]
+    needs: [plan, verify, advisories, rules, walk, kept, a2a-kit]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     # Two requests to the API and one judgement.

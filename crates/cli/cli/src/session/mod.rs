@@ -118,8 +118,23 @@ pub(crate) fn receipted(
     args: serde_json::Map<String, serde_json::Value>,
     came: Result<wire::Receipt, Stopped>,
 ) -> Ran {
+    receipted_then(path, args, came, |_| Ok(Vec::new()))
+}
+
+/// Returns what the leaf at `path` ran to with `args`, as [`receipted`] does, with what `then`
+/// makes of its receipt as what may follow it.
+pub(crate) fn receipted_then(
+    path: &str,
+    args: serde_json::Map<String, serde_json::Value>,
+    came: Result<wire::Receipt, Stopped>,
+    then: impl FnOnce(&wire::Receipt) -> Result<Vec<NextAction>, Error>,
+) -> Ran {
+    let next = match &came {
+        Ok(receipt) => then(receipt)?,
+        Err(_) => Vec::new(),
+    };
     let came = came.and_then(|receipt| {
         serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
     });
-    ran(path, args, came, Vec::new())
+    ran(path, args, came, next)
 }

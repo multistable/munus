@@ -164,7 +164,7 @@ pub(super) fn reaching() -> Map<String, Value> {
             "default": PORT
         },
         "space": {
-            "description": "The space the server serves.",
+            "description": "The space the server serves: by default `MUNUS_SPACE`, else the profile's `space`, else `dev`.",
             "type": "string",
             "minLength": 1,
             "maxLength": ARGUMENT,
@@ -211,6 +211,22 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, next)
 }
 
+/// Returns the space that a start reaches: the line's `--space`, else `MUNUS_SPACE`, else the
+/// profile's `space`, else the space a server serves where it is told none.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
+fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
+    if let Some(space) = args.get("space").and_then(Value::as_str) {
+        return Ok(space.to_owned());
+    }
+    let profile = Profile::read(&|name| world.variable(name)).map_err(act::unread)?;
+    Ok(profile
+        .space()
+        .map_or_else(|| SPACE.to_owned(), |(space, _)| space.clone()))
+}
+
 /// Returns the option `name` of `args` as text, or `default` where it is not given.
 pub(super) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
     args.get(name).and_then(Value::as_str).unwrap_or(default)
@@ -251,7 +267,7 @@ impl Reached {
         usage: &str,
     ) -> Result<Self, Stopped> {
         let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
-        let space = option(args, "space", SPACE).to_owned();
+        let space = spaced(world, args)?;
         let named = args.get("server").and_then(Value::as_str);
         let Some(data) = args.get("data").and_then(Value::as_str) else {
             if args.contains_key("port") && named.is_some() {
