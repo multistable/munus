@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["a2a", "api"]
-text = "A call the server holds is answered at a drain's start, as it then stands, and is no longer dropped unanswered: a held A2A send with its task, as at its caller's token's end, and a wait of `/v1` with what is seen, `not_ended` where nothing came."
+text = "A call the server holds is answered at a drain's start, as it then stands, and is no longer dropped unanswered: a held A2A send with its task, as at its caller's token's end, and a wait of `/v1` with what is seen, `not_ended` where nothing came. From then on the server holds no new call: a wait, a held send or a stream that comes during the drain is refused `busy`, with a `Retry-After` of what is left of the drain, before anything is recorded."
