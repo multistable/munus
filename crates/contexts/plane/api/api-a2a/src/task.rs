@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use a2a::{Message, Task, TaskStatus};
-use machine::Speak;
+use machine::{Speak, TaskWithMessages};
 use serde_json::{Map, Value};
 use wire::{MadeAs, MessageSeen, Natural, Open, Position, Read, Reason, Seen};
 use wire::{TaskSeen, Text, Thing};
@@ -23,6 +23,7 @@ use crate::caller::Caller;
 use crate::refused::Refused;
 
 mod cancel;
+mod list;
 mod seat;
 mod send;
 mod state;
@@ -150,6 +151,22 @@ impl<M: Speak> Serving<M> {
             Ok(None) => return Err(Refused::TaskNotFound),
             Err(failed) => return Err(self.failed(&failed)),
         };
+        self.write(agent, caller, (id, history), whole).await
+    }
+
+    /// Returns `whole`, the task `id` read with its messages, as `GetTask` writes it for `caller` at
+    /// `agent` with the newest `history` messages, with where it stood when it was read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Serving::task`].
+    async fn write(
+        &self,
+        agent: &Agent,
+        caller: &Caller,
+        (id, history): (&Text, usize),
+        whole: TaskWithMessages,
+    ) -> Result<Written, Refused> {
         let task = whole.task;
         if task.to.as_ref().map(Text::as_str) != Some(agent.seat().as_str()) {
             return Err(Refused::TaskNotFound);

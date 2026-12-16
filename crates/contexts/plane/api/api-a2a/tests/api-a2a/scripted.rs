@@ -311,15 +311,18 @@ impl Speak for Scripted {
             };
             let tasks = (self.shown.iter())
                 .filter(|(key, _)| key.starts_with(&mine))
-                .filter_map(|(_, seen)| {
-                    if let Seen::Task(task) = seen {
-                        Some(task)
+                .filter_map(|(key, seen)| {
+                    let thing: Thing = serde_json::from_str(key.get(mine.len()..)?).ok()?;
+                    if let (Thing::Task(id), Seen::Task(task)) = (thing, seen) {
+                        Some((id, task))
                     } else {
                         None
                     }
                 })
-                .filter(|task| task.from.as_ref() == Some(seat) && task.to.as_ref() == Some(to))
-                .map(|task| {
+                .filter(|(_, task)| {
+                    task.from.as_ref() == Some(seat) && task.to.as_ref() == Some(to)
+                })
+                .map(|(id, task)| {
                     let opening = task.message.as_ref().and_then(message);
                     let context =
                         opening.and_then(|said| said.context.clone().or(said.thread.clone()));
@@ -330,6 +333,7 @@ impl Speak for Scripted {
                         .find(|said| Some(&said.author) != task.from.as_ref())
                         .and_then(|said| said.at.clone());
                     SentTask {
+                        id,
                         task: task.clone(),
                         context,
                         asked_at,
