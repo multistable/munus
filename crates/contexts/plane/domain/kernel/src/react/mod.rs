@@ -196,10 +196,10 @@ fn same(one: &Fact, other: &Fact) -> bool {
 ///
 /// The fault of a fact that falls due at no time, where it is owed no wake ([`no_time`]).
 fn owing(found: &Task) -> Result<Task, Stop> {
-    match door::owes(found) {
-        Some(_) => Ok(found.clone()),
-        None => Err(no_time()),
+    if door::owes(found).next().is_some() {
+        return Ok(found.clone());
     }
+    Err(no_time())
 }
 
 /// The fault of a fact answered as due that falls due at no time: a closed task owed no wake, an

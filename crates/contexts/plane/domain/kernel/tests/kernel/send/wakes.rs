@@ -5,10 +5,11 @@
 //! receipt says; a gated send's decided at its pass; and what is not built of it. In `serving`,
 //! whose card it reads: the registration's that serves the address, a prefix's included.
 
+mod joined;
 mod serving;
 
 use munus_kernel::acts::Stated;
-use munus_kernel::saying::send::{Addressed, Send, Topic};
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
@@ -26,6 +27,13 @@ use crate::talk::{lined, name, scope, seat};
 /// bo's agent's seat, the address of every send here.
 fn bo() -> Seat {
     seat("agent", "bo")
+}
+
+/// The wake `task-1`'s send owed, as `world` keeps it, the first of its arrivals; none where the
+/// send owed none.
+pub fn first_wake(world: &World) -> Option<Wake> {
+    let found = world.task(&one()).expect("task-1");
+    (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone())
 }
 
 /// The id of `who`'s registration of its own agent's seat in `world`.
@@ -116,14 +124,18 @@ fn a_send_that_asks_is_granted_one_wake_which_its_task_keeps() {
     let decided = told(&mut world, "ana", asking(), 100);
 
     assert_eq!(decided, Some(Decision::Granted));
-    let kept = world.task(&one()).map(|found| task::history(found).wake);
+    let kept = first_wake(&world);
     assert_eq!(
         kept,
-        Some(Some(Wake::Granted(Granted {
+        Some(Wake::Granted(Granted {
             at: Time(100),
             ends: Time(1000),
-            owed: Some(Owed::default()),
-        })))
+            owed: Owed {
+                to: bo(),
+                calls: 0,
+                next: None,
+            },
+        }))
     );
 }
 
@@ -145,10 +157,7 @@ fn a_quiet_send_owes_no_wake_unless_the_card_says_arrivals_wake_its_address() {
     let arrived = told(&mut arrivals, "ana", quiet(), 0);
 
     assert_eq!(silent, None);
-    assert_eq!(
-        asked.task(&one()).map(|found| task::history(found).wake),
-        Some(None)
-    );
+    assert_eq!(first_wake(&asked), None);
     assert_eq!(arrived, Some(Decision::Granted));
 }
 
@@ -178,10 +187,7 @@ fn a_card_that_may_not_be_woken_defers_the_wake_by_the_card() {
 
     let deferred = Some(Decision::Deferred(Deferral::Card));
     assert_eq!((refused, carded), (deferred, deferred));
-    assert_eq!(
-        none.task(&one()).map(|found| task::history(found).wake),
-        Some(Some(Wake::Deferred(Deferral::Card)))
-    );
+    assert_eq!(first_wake(&none), Some(Wake::Deferred(Deferral::Card)));
     assert_eq!(after, Some(Decision::Granted));
 }
 
@@ -272,9 +278,8 @@ fn a_gated_send_s_wake_is_decided_at_its_pass() {
 /// address of a selection.
 ///
 /// Scenario: where bo's card says arrivals wake bo, ana's send to `review/space`, a seat of two
-/// places, asking for a wake in two copies; a quiet send to bo, then one asking for a wake about
-/// the task it opened, which joins it; and a quiet send to a selection of bo and cy (§4.3, §4.7;
-/// §8.4, rule 7).
+/// places, asking for a wake in two copies; a quiet send to bo; and a quiet send to a selection of
+/// bo and cy (§4.7; §8.4, rule 7).
 ///
 /// Expected behavior:
 /// - each stops as not built, in the words of what is not built.
@@ -293,15 +298,6 @@ fn a_wake_that_admission_has_not_built_stops_the_send() {
     );
     let silent = by(&mut world, "ana", Stated::Send(quiet()));
     assert!(matches!(silent, Ok(Ok(_))), "{silent:?}");
-    let about = by(
-        &mut world,
-        "ana",
-        Stated::Send(Send {
-            about: Some(Topic::Fact(one())),
-            content: Digest("about it".to_owned()),
-            ..asking()
-        }),
-    );
     let selection = by(
         &mut world,
         "ana",
@@ -316,10 +312,6 @@ fn a_wake_that_admission_has_not_built_stops_the_send() {
     assert_eq!(
         copies.map(|_| ()),
         stopped("a wake owed by a send of several copies (§4.7; §8.4, rule 7)")
-    );
-    assert_eq!(
-        about.map(|_| ()),
-        stopped("a wake owed by a message that joins a task (§4.3; §8.4, rule 7)")
     );
     assert_eq!(
         selection.map(|_| ()),

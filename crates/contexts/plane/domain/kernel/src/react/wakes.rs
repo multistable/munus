@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Step 11 of a pass (§8.2): the wakes that are owed, and the folds that have ended (§8.4, rule 7).
 //!
-//! Each task the pass meets or moves to which a wake is owed, whatever its position, is read as the
-//! steps before left it, in the order of their grants: a wake falls due by its own clock, and a
-//! task closed since its grant falls due for its wake alone. Where its wake was called and its
+//! Each wake owed to a task the pass meets or moves, whatever the task's position, is read on the
+//! task as the steps before, and each wake before it, left it, in the order of their grants: a wake
+//! falls due by its own clock, and a task closed since its grant falls due for its wakes alone. A
+//! task owes one for each arrival that owed it one, its send's and each joined message's, each
+//! named by what arrived and called at the seat it came to. Where its wake was called and its
 //! fold, counted from the grant, has ended, it is owed no more, and nothing is recorded: a wake is
 //! called at least once, however late the pass. Else, where its next call has come, or it waits
 //! for a door and a door now serves its address, the plane's `wake` is recorded on it, stating its
 //! address and the call's number, before the call is made, as a hand is (rule 1); and it is called
 //! again once the door's wait has run out and the schedule's wait after it (rule 9), until a door
 //! answers `ok`. Where no door serves its address, it waits for one: a door opened over its address
-//! brings it due at once (`doors::open`). It is called only at the door of the registration that
+//! brings it due at once (`doors::open`). A wake that stops as not built holds its task, and the
+//! task's other wakes wait with it. It is called only at the door of the registration that
 //! serves its address at the call (`acting::serving`), and only where that registration's own card
 //! says what runs there may be woken; never at another's. One at an address that the registrations
 //! of several principals serve, a pool's, one whose serving registration's card says it may not be
@@ -22,7 +25,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::admit::entry::repeated;
+use crate::admit::entry::named;
 use crate::parties::acting;
 use crate::react::doors::{PUSH, Rung};
 use crate::saying::task;
@@ -30,7 +33,7 @@ use crate::seats::door::{self, wakeable};
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Call, Carries};
-use crate::shape::ledger::{Fact, Time};
+use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::seats::{Door, Hold, Holder, Seat};
 use crate::shape::task::{Granted, Owed, Task, Wake};
@@ -49,55 +52,55 @@ const UNWAKEABLE: &str = "a wake called at a door whose registration's card says
 const ELSEWHERE: &str = "a wake called at an address whose serving registration opens no door, \
                          where another registration that covers it opens one (§3.1; §8.4, rule 7)";
 
-/// Names the reads step 11 rests on at `now`: for each of the due facts `due` to which a wake is
-/// owed that may be called, the holders of its address, and the door and the card of each
-/// registration among them.
+/// Names the reads step 11 rests on at `now`: for each wake owed to one of the due facts `due` that
+/// may be called, the holders of its address, and the door and the card of each registration among
+/// them.
 pub fn reads(due: &[Fact], now: Time, round: &mut Round<'_>) {
     for found in due.iter().filter_map(task::of) {
-        match standing(found, now) {
-            Some(Standing::Call(_)) => {}
-            Some(Standing::Ended(_)) | None => continue,
-        }
-        let Some(holders) = round.read::<kind::Holders>(task::to(found).clone()) else {
-            continue;
-        };
-        for hold in holders {
-            if let Hold::Live(live) = hold
-                && let Holder::Principal(_) = live.holder
-            {
-                round.read::<kind::Door>(live.id.clone());
-                round.read::<kind::Card>(live.id.clone());
+        for (_, granted, owed) in door::owes(found) {
+            match standing(granted, owed, now) {
+                Some(Standing::Call) => {}
+                Some(Standing::Ended) | None => continue,
+            }
+            let Some(holders) = round.read::<kind::Holders>(owed.to.clone()) else {
+                continue;
+            };
+            for hold in holders {
+                if let Hold::Live(live) = hold
+                    && let Holder::Principal(_) = live.holder
+                {
+                    round.read::<kind::Door>(live.id.clone());
+                    round.read::<kind::Card>(live.id.clone());
+                }
             }
         }
     }
 }
 
-/// Where a wake owed to a task stands at a pass.
+/// Where a wake owed stands at a pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Standing {
     /// Its fold ended after it was called: it is owed no more.
-    Ended(Granted),
-    /// It may be called: its next call has come, or it waits for a door; with what is owed.
-    Call(Owed),
+    Ended,
+    /// It may be called: its next call has come, or it waits for a door.
+    Call,
 }
 
-/// Returns where the wake owed to `found` stands at `now`, whatever the task's position, where one
-/// is owed and either its fold has ended after a call or it may be called; none otherwise.
-fn standing(found: &Task, now: Time) -> Option<Standing> {
-    let granted = door::owes(found)?;
-    let owed = granted.owed?;
+/// Returns where a wake owed, `granted` and `owed` of it, stands at `now`, whatever its task's
+/// position, where either its fold has ended after a call or it may be called; none otherwise.
+fn standing(granted: &Granted, owed: &Owed, now: Time) -> Option<Standing> {
     if owed.calls > 0 && now >= granted.ends {
-        return Some(Standing::Ended(granted));
+        return Some(Standing::Ended);
     }
     owed.next
         .is_none_or(|next| next <= now)
-        .then_some(Standing::Call(owed))
+        .then_some(Standing::Call)
 }
 
-/// Returns `rung` with step 11 recorded after what it holds: for each task the pass meets or
-/// moves, those it moved, `placed`, `slept`, the tasks gated at a cap it met due and did not
-/// start, and `closed`, the closed tasks it met due, each read as the steps before left it, in the
-/// order of their grants, to which a wake is owed, its fold ended, or its call recorded and its
+/// Returns `rung` with step 11 recorded after what it holds: for each wake owed to a task the pass
+/// meets or moves, those it moved, `placed`, `slept`, the tasks gated at a cap it met due and did
+/// not start, and `closed`, the closed tasks it met due, in the order of their grants, each on its
+/// task as the steps and the wakes before it left it, its fold ended, or its call recorded and its
 /// next set, as the module says.
 ///
 /// # Errors
@@ -114,32 +117,45 @@ pub fn called(
         .chain(slept.iter().cloned())
         .chain(closed.iter().cloned())
         .collect();
-    let mut owed: Vec<(Task, Standing)> = Vec::new();
+    let mut tasks: Vec<Task> = Vec::new();
+    let mut owed: Vec<(Time, Id, Id, Standing)> = Vec::new();
     for found in &met {
         let found = rung.task(task::id(found)).unwrap_or(found).clone();
-        if owed
-            .iter()
-            .any(|(was, _)| task::id(was) == task::id(&found))
-        {
+        if tasks.iter().any(|was| task::id(was) == task::id(&found)) {
             continue;
         }
-        if let Some(standing) = standing(&found, now) {
-            owed.push((found, standing));
-        }
-    }
-    owed.sort_by_key(|(found, _)| granted(found));
-    for (mut found, standing) in owed {
-        match standing {
-            Standing::Ended(mut ended) => {
-                ended.owed = None;
-                task::parts_mut(&mut found).1.wake = Some(Wake::Granted(ended));
+        for (of, granted, owing) in door::owes(&found) {
+            if let Some(standing) = standing(granted, owing, now) {
+                owed.push((granted.at, task::id(&found).clone(), of.clone(), standing));
             }
-            Standing::Call(owed) => match door(task::to(&found), round) {
-                Ok(Some(at)) => found = call(&mut rung, found, owed, &at),
-                Ok(None) if owed.next.is_none() => continue,
-                Ok(None) => set(&mut found, None, owed.calls),
+        }
+        tasks.push(found);
+    }
+    owed.sort_by_key(|(at, _, _, _)| *at);
+    let mut held: Vec<Id> = Vec::new();
+    for (_, id, of, standing) in owed {
+        let was = rung
+            .task(&id)
+            .or_else(|| tasks.iter().find(|was| task::id(was) == &id));
+        let (Some(mut found), false) = (was.cloned(), held.contains(&id)) else {
+            continue;
+        };
+        let Some(owing) = owing(&found, &of) else {
+            continue;
+        };
+        match standing {
+            Standing::Ended => {
+                if let Some(wake) = wake(&mut found, &of) {
+                    *wake = Wake::Ended;
+                }
+            }
+            Standing::Call => match door(&owing.to, round) {
+                Ok(Some(at)) => call(&mut rung, &mut found, (&of, &owing), &at),
+                Ok(None) if owing.next.is_none() => continue,
+                Ok(None) => set(&mut found, &of, None, owing.calls),
                 Err(Stop::NotBuilt(NotBuilt(words))) => {
-                    rung.hold(task::id(&found), words);
+                    rung.hold(&id, words);
+                    held.push(id);
                     continue;
                 }
                 Err(stop) => return Err(stop),
@@ -148,6 +164,20 @@ pub fn called(
         rung.moved(found);
     }
     Ok(rung)
+}
+
+/// Returns what is owed of the wake `of` names on `found`, where it is owed.
+fn owing(found: &Task, of: &Id) -> Option<Owed> {
+    (door::owes(found))
+        .find(|(named, _, _)| *named == of)
+        .map(|(_, _, owed)| owed.clone())
+}
+
+/// Returns what was decided of the wake `of` names on `found`, where it names one.
+fn wake<'a>(found: &'a mut Task, of: &Id) -> Option<&'a mut Wake> {
+    (task::parts_mut(found).1.wakes.iter_mut())
+        .find(|arrival| &arrival.of == of)
+        .map(|arrival| &mut arrival.wake)
 }
 
 /// Returns the door a wake owed at `to` is called at, where one is open: the door of the
@@ -190,46 +220,36 @@ fn door(to: &Seat, round: &mut Round<'_>) -> Result<Option<Door>, Stop> {
     Ok(None)
 }
 
-/// Returns when the wake owed to `found` was granted, which orders the calls of a pass.
-fn granted(found: &Task) -> Option<Time> {
-    match task::history(found).wake {
-        Some(Wake::Granted(granted)) => Some(granted.at),
-        Some(Wake::Folded | Wake::Deferred(_)) | None => None,
-    }
-}
-
-/// Returns `found` with its wake called at `at`, the door that serves its address: the plane's
-/// `wake` on it, stating its address and the call's number, recorded in `rung`, and the call put
-/// there to be made, an answer counting until the door's wait runs out; the call counted, and the
-/// next set after the door's wait and the schedule's (rules 7 and 9).
-fn call(rung: &mut Rung, mut found: Task, owed: Owed, at: &Door) -> Task {
+/// Puts on `found` the wake `of` names, `owed` of it, called at `at`, the door that serves its
+/// address: the plane's `wake` on the task, stating the address and the call's number, its id
+/// derived from what names the wake, recorded in `rung`, and the call put there to be made, an
+/// answer counting until the door's wait runs out; the call counted, and the next set after the
+/// door's wait and the schedule's (rules 7 and 9).
+fn call(rung: &mut Rung, found: &mut Task, (of, owed): (&Id, &Owed), at: &Door) {
     let calls = owed.calls.saturating_add(1);
     let declared = Declared {
-        said: vec![
-            Said::Seat(task::to(&found).clone()),
-            Said::Number(i64::from(calls)),
-        ],
+        said: vec![Said::Seat(owed.to.clone()), Said::Number(i64::from(calls))],
         ..Declared::default()
     };
-    let task = task::id(&found).clone();
+    let task = task::id(found).clone();
     let (_, id) =
-        rung.record(|place, now| repeated(Reaction::Wake, declared, (place, now), &[&task], calls));
+        rung.record(|place, now| named(Reaction::Wake, declared, (place, now), (&task, of), calls));
     let now = rung.now();
     rung.call(Call {
         id,
-        task,
-        key: task::to(&found).clone(),
+        of: of.clone(),
+        key: owed.to.clone(),
         door: at.clone(),
         attempt: calls,
         counts_until: Time(now.0.saturating_add(at.wait.0)),
     });
-    set(&mut found, Some(door::recalled(at, calls, now)), calls);
-    found
+    set(found, of, Some(door::recalled(at, calls, now)), calls);
 }
 
-/// Puts the wake owed to `found` at `calls` calls, its next at `next`.
-fn set(found: &mut Task, next: Option<Time>, calls: u32) {
-    if let Some(Wake::Granted(granted)) = task::parts_mut(found).1.wake.as_mut() {
-        granted.owed = Some(Owed { calls, next });
+/// Puts the wake `of` names on `found` at `calls` calls, its next at `next`.
+fn set(found: &mut Task, of: &Id, next: Option<Time>, calls: u32) {
+    if let Some(Wake::Granted(granted)) = wake(found, of) {
+        granted.owed.calls = calls;
+        granted.owed.next = next;
     }
 }

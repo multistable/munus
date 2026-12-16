@@ -44,11 +44,11 @@ fn spelling_two_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
         assert_eq!(task::history(found).said, None);
-        assert_eq!(task::history(found).wake, None);
+        assert_eq!(task::history(found).wakes, []);
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.said = task::history(then).said.clone();
-        task::parts_mut(&mut given).1.wake = task::history(then).wake;
+        task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
         assert_eq!(&given, then);
     }

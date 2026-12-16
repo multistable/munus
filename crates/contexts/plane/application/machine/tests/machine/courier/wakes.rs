@@ -7,6 +7,7 @@
 //! lines on wakes, which a space served under none meets once served again. In `serving`, the
 //! registration a wake is decided and called by.
 
+mod joined;
 mod serving;
 
 use std::time::Duration;
@@ -295,7 +296,7 @@ fn a_wake_s_call_names_its_wake_and_the_door_s_ok_ends_it() {
     let came = answered(world.machine.call(&door, &call)).unwrap();
 
     assert_eq!(
-        (&call.task, &call.key, call.attempt, call.counts_until),
+        (&call.of, &call.key, call.attempt, call.counts_until),
         (&task, &agent("bo"), 1, Time(30))
     );
     let body = format!(

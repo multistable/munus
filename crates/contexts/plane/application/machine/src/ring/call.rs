@@ -59,7 +59,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let woke = Woke {
             door: call.door.registration.clone(),
-            task: call.task.clone(),
+            of: call.of.clone(),
         };
         Ok(Called::Woke(Box::new(self.woke(&woke).await?)))
     }
@@ -75,7 +75,7 @@ fn spelled(call: &Call) -> Result<String, Failed> {
         Text::new(value).map_err(|error| Failed::Fault(format!("a call's text `{value}`: {error}")))
     };
     let spelled = wire::Call::new(
-        text(&call.task.0)?,
+        text(&call.of.0)?,
         text(&format!("{}/{}", call.key.role.0, call.key.point.0))?,
         Natural::from(u64::from(call.attempt)),
         Natural::from(call.counts_until.0),

@@ -9,6 +9,7 @@ use kernel::shape::task::{Pause, Reply, Task};
 use munus_machine::spell;
 
 use super::cards::{SAYS, cards};
+use super::fifth::before_six;
 use super::values::tasks;
 
 /// The pause of every task of the round trip: a question open, and three that went unanswered.
@@ -45,8 +46,9 @@ pub fn before_five(then: &Task) -> Pause {
 /// them.
 ///
 /// Expected behavior:
-/// - each of the eight tasks reads back with its wake as it was, none of its questions unanswered
-///   and its open one asked at 0, and is the task of the round trip once given its pause;
+/// - each of the eight tasks reads back with its send's wake as it was, none of its questions
+///   unanswered and its open one asked at 0, and is the task of the round trip once given its
+///   pause and its other wakes;
 /// - each other line is the line of spelling 5 for the same value, its number aside, and reads.
 #[test]
 fn spelling_four_s_pinned_bytes_read_as_what_they_were_written_from() {
@@ -69,10 +71,11 @@ fn spelling_four_s_pinned_bytes_read_as_what_they_were_written_from() {
 
     assert_eq!(read.len(), written.len());
     for (found, then) in read.iter().zip(&written) {
-        assert_eq!(task::history(found).wake, task::history(then).wake);
+        assert_eq!(task::history(found).wakes, before_six(then));
         assert_eq!(task::history(found).pause, before_five(then));
         let mut given = found.clone();
         task::parts_mut(&mut given).1.pause = task::history(then).pause;
+        task::parts_mut(&mut given).1.wakes = task::history(then).wakes.clone();
         assert_eq!(&given, then);
     }
     for (line, now) in &others {

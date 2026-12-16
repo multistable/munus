@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Spelling 4, read: what a store written before spelling 5 holds. Its values are spelling 5's but
-//! for two fields gained since: a task's pause keeps how many of its questions went unanswered, and
+//! Spelling 4, read: what a store written before spelling 5 holds, as spelling 5 holds it, which
+//! [`super::fifth`] reads on. Its values are spelling 5's but for two fields gained since: a task's pause keeps how many of its questions went unanswered, and
 //! an open question the revision it was asked at. No question of a task of spelling 4 had gone
 //! unanswered, since no pass recorded one before spelling 5; and one open there is read as asked at
 //! the first place of the order, before every question asked since. Nothing writes spelling 4.
@@ -23,7 +23,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
         }
     }
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::fifth::FIFTH);
     }
     object
 }

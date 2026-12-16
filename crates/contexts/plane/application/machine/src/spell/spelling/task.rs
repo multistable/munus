@@ -62,11 +62,12 @@ fields!(task::History {
     set,
     hands,
     said,
-    wake,
+    wakes,
 });
-cases!(task::Wake { Granted(first), Folded, Deferred(first) });
+fields!(task::Arrival { of, wake });
+cases!(task::Wake { Granted(first), Ended, Folded, Deferred(first) });
 fields!(task::Granted { at, ends, owed });
-fields!(task::Owed { calls, next });
+fields!(task::Owed { to, calls, next });
 cases!(task::Deferral { Guard, Share, Card });
 fields!(task::Handing {
     counts,

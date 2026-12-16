@@ -249,7 +249,7 @@ fn a_wake_s_call_refused_before_it_left_is_told_as_wake_refused() {
 
     let call = Call {
         id: Id("c1".to_owned()),
-        task: Id("t1".to_owned()),
+        of: Id("t1".to_owned()),
         key: key(),
         door: door(),
         attempt: 1,
