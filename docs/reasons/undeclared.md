@@ -1,0 +1,22 @@
+# undeclared
+
+The act names a role, or a seat of one, that the space does not declare.
+
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+
+## Causes
+
+A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.
+
+## What to do
+
+Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe undeclared` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

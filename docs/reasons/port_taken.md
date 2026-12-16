@@ -1,0 +1,22 @@
+# port_taken
+
+The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
+
+Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+
+## Causes
+
+Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given, or at the port after it, where development serves A2A.
+
+## What to do
+
+Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe port_taken` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.
