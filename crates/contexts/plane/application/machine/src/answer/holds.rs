@@ -18,6 +18,10 @@ use super::as_hold;
 use crate::converse::{Asking, Halt};
 use crate::machine::{Failed, Machine};
 
+/// The start of every hold's id: the plane makes a hold's id of its kind's word, `hold`, and its
+/// number (`answer::made`).
+const HELD: &str = "hold-";
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers the chain of holds a principal acts under as a seat, where it names no capacity:
     /// its live registration of the seat, and no binding (§2). A capacity named, or two
@@ -86,7 +90,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers every live hold a seat holds: its bindings (§2).
+    /// Answers every live hold a seat holds: its bindings (§2). Of the facts that name the seat, it
+    /// reads the holds alone, by the start of their ids, and none of the seat's tasks and messages,
+    /// which a busy seat holds by the thousand.
     pub(super) async fn held(
         &self,
         asking: &mut Asking<'_>,
@@ -95,7 +101,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<(), Halt> {
         let holder = Holder::Seat(seat.clone());
         let holds = self
-            .holds(asking, By::Party(Party::Seat(seat.clone())))
+            .holds(
+                asking,
+                By::PartyBegins {
+                    party: Party::Seat(seat.clone()),
+                    start: HELD.to_owned(),
+                },
+            )
             .await?;
         let held = (holds.into_iter())
             .filter(|hold| live(hold.clone()).is_some_and(|live| live.holder == holder))
