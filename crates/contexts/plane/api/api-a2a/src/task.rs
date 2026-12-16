@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A task as A2A writes one (A2A 1.0, §4.1.1): what the machine shows the caller of the task with
-//! the messages the answer carries, in one read at one head (`Speak::task_with_messages`): the one that opened
-//! it, its answer, and the newest of those that joined it, one more than the history asks for, so
+//! the messages the answer carries, in one call (`Speak::task_with_messages`), each message as a
+//! read of it at the task's head shows it: the one that opened it, its answer, and the newest of those that joined it, one more than the history asks for, so
 //! that the answer never takes a place of it. The status of a task that waits on its sender, or was
 //! refused, says the holder's last word, which is nearly always among them; one older is read
 //! alone, as is any message the machine left out. A message never changes once it is said, so what
