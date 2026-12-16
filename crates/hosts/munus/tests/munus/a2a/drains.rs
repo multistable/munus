@@ -180,10 +180,10 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
     );
     let again = [&mut again_m1, &mut again_m2].map(|call| answered(call, Duration::from_secs(3)));
 
-    let [Some((s1, a1)), Some((s2, a2)), Some((s3, waited))] = calls else {
+    let [Some((s1, a1)), Some((s2, a2)), Some((s3, waited))] = calls.clone() else {
         panic!("a call held at the signal was not answered within the drain's time: {calls:?}");
     };
-    assert_eq!((s1, s2, s3), (200, 200, 200));
+    assert_eq!((s1, s2, s3), (200, 200, 200), "{calls:?}");
     let submitted = json!("TASK_STATE_SUBMITTED");
     let (first_m1, first_m2) = (task_of(&a1), task_of(&a2));
     assert_eq!((&first_m1.1, &first_m2.1), (&submitted, &submitted));
