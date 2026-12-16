@@ -1,16 +1,16 @@
 # busy
 
-The server holds as many waits as it takes, so it did not hold this one.
+The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one.
 
 Its code is `transient`: the command could not finish, and the same call may succeed later. A command that gives it ends with exit class 7, transient.
 
 ## Causes
 
-Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass; the server keeps the rest of its connections for acts, signals and reads.
+Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass, and the server keeps the rest of its connections for acts, signals and reads; or the server is stopping: it answered the waits it held when its drain began, and holds no new one until it has stopped.
 
 ## What to do
 
-Wait again after a pause; the answer's `Retry-After` gives one in seconds.
+Wait again after the seconds the answer's `Retry-After` gives: one where the server is full, and what is left of its drain where it is stopping, so that the server that serves next holds the wait.
 
 ## Details
 
