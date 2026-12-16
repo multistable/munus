@@ -130,7 +130,7 @@ REASONS: dict[str, Reason] = {
         "not_holder",
         "refused",
         "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.",
-        "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if the act was made as `owner`, give it up.",
+        "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
         (),
     ),
     "not_custodian": Reason(
@@ -326,7 +326,7 @@ REASONS: dict[str, Reason] = {
         "not_eligible",
         "refused",
         "The role does not admit the principal that would take its seat.",
-        "Give the act up, and tell the person who runs munus. The space's owner runs `munus rule <role> --data <data> --eligible any --scope key`, or gives `--eligible` for each principal to admit, including the one whose start declared the role.",
+        "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
         (),
     ),
     "undeclared": Reason(
@@ -375,7 +375,7 @@ REASONS: dict[str, Reason] = {
         "token_refused",
         "unauthenticated",
         "The server did not take the call's token as one that an issuer it trusts made for it.",
-        "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, with its run where the caller is an agent. Send it as `authorization: Bearer <token>`, with no other principal. Where `check` is `key`, wait a minute first.",
+        "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, naming an agent's run. Send it as `authorization: Bearer <token>`, stating no other principal. Where `check` is `key`, wait a minute first.",
         ("check",),
     ),
     "keys_unavailable": Reason(

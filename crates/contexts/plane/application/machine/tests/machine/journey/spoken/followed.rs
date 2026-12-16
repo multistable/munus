@@ -41,7 +41,7 @@ use crate::space::{
 fn the_fix_of_not_holder_is_these_words() {
     assert_eq!(
         Refusal::not_holder().fix(),
-        "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if the act was made as `owner`, give it up."
+        "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
     );
     assert_eq!(
         Reason::NotHolder.causes(),

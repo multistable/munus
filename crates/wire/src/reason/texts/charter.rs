@@ -10,7 +10,7 @@
 pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
 
 /// What to do about `not_eligible`.
-pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus. The space's owner runs `munus rule <role> --data <data> --eligible any --scope key`, or gives `--eligible` for each principal to admit, including the one whose start declared the role.";
+pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.";
 
 /// The message of `undeclared`.
 pub(super) const UNDECLARED_MESSAGE: &str =
@@ -39,8 +39,7 @@ pub(super) const CHARTERED: &str = "The server applies the roles of its settings
 pub(super) const CHARTERED_FIX: &str = "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.";
 
 /// What `limit_chartered` says.
-pub(super) const LIMIT_CHARTERED_MESSAGE: &str =
-    "The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it.";
+pub(super) const LIMIT_CHARTERED_MESSAGE: &str = "The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it.";
 
 /// The usual causes of `limit_chartered`.
 pub(super) const LIMIT_CHARTERED: &str = "The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.";
@@ -77,7 +76,7 @@ mod tests {
     ///   a start, and a line with no `--data` is refused `missing_option`;
     /// - `not_eligible`'s quotes the whole line that names everyone the role admits and the
     ///   principal, `munus rule <role> --data <data> --eligible <admitted> --eligible <principal>
-    ///   --scope key`, an implicit declarer named among them, and states `any` only after it, with
+    ///   --scope key`, the role's declarer named among them, and states `any` only after it, with
     ///   `--scope key`, without which a start is still refused, never quoting `--eligible any`;
     /// - each names `charter.roles` before its line, where a server's settings declare roles and a
     ///   `rule` of one is refused `chartered`;
@@ -113,7 +112,7 @@ mod tests {
             matches!((named, opened), (Some(named), Some(opened)) if named < opened),
             "{fix}"
         );
-        assert!(fix.contains("an implicit declarer included"), "{fix}");
+        assert!(fix.contains("the role's declarer included"), "{fix}");
         assert!(!fix.contains("--eligible any"), "{fix}");
         for reason in [Reason::NotEligible, Reason::Undeclared] {
             let fix = reason.fix();

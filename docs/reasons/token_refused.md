@@ -10,7 +10,7 @@ The detail `check` names the check that failed. `form`: the call carries no `Bea
 
 ## What to do
 
-Get a new token from an issuer the server trusts, for the audience and organisation its settings name, with its run where the caller is an agent. Send it as `authorization: Bearer <token>`, with no other principal. Where `check` is `key`, wait a minute first.
+Get a new token from an issuer the server trusts, for the audience and organisation its settings name, naming an agent's run. Send it as `authorization: Bearer <token>`, stating no other principal. Where `check` is `key`, wait a minute first.
 
 ## Details
 

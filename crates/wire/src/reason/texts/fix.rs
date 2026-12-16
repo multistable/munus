@@ -53,7 +53,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
         }
         Reason::NotHolder => {
-            "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if the act was made as `owner`, give it up."
+            "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
         Reason::Unauthenticated => {
             "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."

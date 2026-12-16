@@ -19,19 +19,22 @@ pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a d
 /// The usual causes of `volume_full`.
 pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
 /// What `store_untrusted` says.
-pub(super) const STORE_UNTRUSTED_MESSAGE: &str = "The start cannot trust the store's server as the store's address asks.";
+pub(super) const STORE_UNTRUSTED_MESSAGE: &str =
+    "The start cannot trust the store's server as the store's address asks.";
 /// The usual causes of `store_untrusted`.
 pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
 /// What `store_untrusted` asks.
 pub(super) const STORE_UNTRUSTED_FIX: &str = "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.";
 /// What `schema_unmigrated` says.
-pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str = "The store's schema holds no store yet, or one older than this `munus` reads.";
+pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str =
+    "The store's schema holds no store yet, or one older than this `munus` reads.";
 /// The usual causes of `schema_unmigrated`.
 pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does. A server never migrates its store; `munus migrate` does.";
 /// What `schema_unmigrated` asks.
 pub(super) const SCHEMA_UNMIGRATED_FIX: &str = "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.";
 /// What `schema_locked` says.
-pub(super) const SCHEMA_LOCKED_MESSAGE: &str = "Another migration holds the schema's lock, so this one changed nothing.";
+pub(super) const SCHEMA_LOCKED_MESSAGE: &str =
+    "Another migration holds the schema's lock, so this one changed nothing.";
 /// The usual causes of `schema_locked`.
 pub(super) const SCHEMA_LOCKED: &str = "Two runs of `munus migrate` on the same schema overlap, as when two releases' jobs start at once, or one starts while another still moves a large store; or a migration was killed while a statement of it was in flight, and its lock is let go only once that statement ends, when the server ends its session.";
 /// What `schema_locked` asks.

@@ -11,8 +11,7 @@ pub(super) const FOREIGN_HOST: &str = "The call named no host, or came through a
 /// The usual causes of `unknown_route`.
 pub(super) const UNKNOWN_ROUTE: &str = "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.";
 /// The usual causes of `wrong_method`.
-pub(super) const WRONG_METHOD: &str =
-    "The call used a method that the route does not take, such as a `GET` of a route that takes `POST`.";
+pub(super) const WRONG_METHOD: &str = "The call used a method that the route does not take, such as a `GET` of a route that takes `POST`.";
 /// The usual causes of `too_large`.
 pub(super) const TOO_LARGE: &str = "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.";
 /// The usual causes of `malformed`.
@@ -39,7 +38,7 @@ pub(super) const TOKEN_REFUSED_MESSAGE: &str =
 /// The usual causes of `token_refused`.
 pub(super) const TOKEN_REFUSED: &str = "The detail `check` names the check that failed. `form`: the call carries no `Bearer` token, or one that is not a JWS. `algorithm`: its header names an algorithm other than RS256 or ES256, or its `kid` names a key of the other kind. `claims`: it lacks `iss`, `sub`, `aud`, `exp` or `iat`; an `org`, `principal_kind` or `run` is not text or is empty; or a platform's token names no `principal_kind` of `user`, `operator` or `agent`, or one other than its `sub` is written under. `issuer`: its `iss` names no issuer of the server's settings. `key`: its `kid` names no key that the issuer publishes, or one first published within the last minute, since the server reads an issuer's keys at most once a minute. `signature`: its signature is not that key's. `audience`: its `aud` is not the audience the settings require of that issuer. `expired`, `early` and `issued`: it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds. `org`: a platform's `org` is not the organisation the settings require of that issuer. `run`: an agent's token asserts no `run`, or a person's or an operator's asserts one. `principal`: the call states another principal in `munus-principal` than its token's.";
 /// What to do about `token_refused`.
-pub(super) const TOKEN_REFUSED_FIX: &str = "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, with its run where the caller is an agent. Send it as `authorization: Bearer <token>`, with no other principal. Where `check` is `key`, wait a minute first.";
+pub(super) const TOKEN_REFUSED_FIX: &str = "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, naming an agent's run. Send it as `authorization: Bearer <token>`, stating no other principal. Where `check` is `key`, wait a minute first.";
 /// What `keys_unavailable` says.
 pub(super) const KEYS_UNAVAILABLE_MESSAGE: &str = "The keys of the token's issuer could not be read, so the server could not check the call's token.";
 /// The usual causes of `keys_unavailable`.
