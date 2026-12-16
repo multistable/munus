@@ -2,7 +2,7 @@
 
 munus serves [A2A](https://a2a-protocol.org/latest/specification/), the Agent2Agent protocol, at version 1.0. A program that speaks A2A and knows nothing of munus reads what an agent here is for, sends it messages, answers its questions, reads the tasks it gave it, and cancels them.
 
-This is a preview. Four things are served today: an agent's card, `SendMessage`, `GetTask` and `CancelTask`. Every other operation is answered that it is not served.
+This is a preview. Six things are served today: an agent's card, `SendMessage`, `SendStreamingMessage`, `GetTask`, `SubscribeToTask` and `CancelTask`. Every other operation is answered that it is not served.
 
 ## Try it
 
@@ -91,6 +91,17 @@ What the message names says where it goes:
 - **A part's media type** must be one the card's `defaultInputModes` holds, as itself, as `<type>/*`, or as `*/*`, its parameters cut and its case folded; else the message is refused `ContentTypeNotSupportedError`. A part that names none is taken. The request's own `Content-Type` is not judged: A2A ties that error to a part's media type.
 - `configuration.historyLength` is the answer's, as `GetTask` reads it. `acceptedOutputModes` is read and not acted on. A push notification's configuration is refused `PushNotificationNotSupportedError`.
 
+## Follow a task as a stream
+
+`SendStreamingMessage`, posted to `<agent>/message:stream` over HTTP+JSON, sends a message as `SendMessage` does and answers with a stream of the task it opened or joined. `SubscribeToTask`, `POST` or `GET <agent>/tasks/<id>:subscribe`, follows a task from now. Each is a stream of server-sent events, `text/event-stream`, each event one of A2A's; over JSON-RPC each is an answer to the call, under its id.
+
+- **Its first event is the task**, as `GetTask` writes it. Then, for each step that changed the task, in order, its status as `GetTask` would have written it after that step. A client can rely on this: every status the task showed at the end of a step, in order, once. It is not told each thing that happened inside one step, which munus decides as one: a question and its reply, in two steps, are two events; a take that leaves the task submitted is none.
+- **It ends** after the terminal status, with the answer as an artifact just before it and the task whole just after it; where its caller is no longer shown the task, as a read would then be refused; and, with no terminal event, as soon as a stopping server begins its drain. To follow the task again, subscribe again: a stream's first event is the task whole, which tells where it stands, and its history holds the messages said meanwhile. No event carries a revision: A2A has no field for one.
+- **While nothing changes** it writes a comment every 15 seconds, which a client of server-sent events skips, so that the connection is seen to live.
+- **A stream takes a place** among the held calls, as a held send does, and one that finds none is refused busy before anything is sent. A send the space's owner makes wait for an approval streams the one `Message` that says so, and ends.
+- **A step made through another server** on the same store reaches a stream at that server's next read of the ledger, within ten seconds, as it reaches a held send.
+- A stream of a task its caller is not shown is refused `TaskNotFoundError`, and of one that has ended `UnsupportedOperationError`, each as any call is refused, not as a stream.
+
 ## Cancel a task
 
 `CancelTask` over JSON-RPC, or `POST <agent>/tasks/<id>:cancel`, cancels a task its caller sent, and answers it as it then stands, `TASK_STATE_CANCELED`. A canceled task canceled again under the same caller is answered the same. A task that ended otherwise is refused `TaskNotCancelableError`.
@@ -162,7 +173,7 @@ curl https://agents.example/a2a/<space>/agent/desk/.well-known/agent-card.json
 
 ## Not here yet
 
-- Listing tasks, and streams: each is answered `UnsupportedOperationError`.
+- Listing tasks, answered `UnsupportedOperationError`.
 - A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
 - Push notifications, which are answered `PushNotificationNotSupportedError`; read the task again instead.
 - The extended card, extensions, and the gRPC binding.
