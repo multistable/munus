@@ -49,6 +49,51 @@ pub fn moved_at(address: SocketAddr, token: &str, to: u64, within: Duration) -> 
     (status, now)
 }
 
+/// Waits until the server at `running`'s address, on the held clock, holds `count` waits open, as
+/// its clock's route says (`held`, the places its HTTP API's waits' share has given out), asking
+/// with a move that moves nothing; and fails the test, saying what it waited for, where that has
+/// not come within about [`WITHIN`], looked at every 20 ms. A test sends a signal that races a wait only once this returns.
+pub fn holding(running: &Running, count: u64, what: &str) {
+    let token = running.ready().unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let pause = Duration::from_millis(20);
+    let looks = WITHIN.as_millis() / pause.as_millis();
+    let mut last = None;
+    for _ in 0..looks {
+        last = held_at(running.address(), &token);
+        if last == Some(count) {
+            return;
+        }
+        let (_kept, paused) = channel::<()>();
+        let _paused = paused.recv_timeout(pause);
+    }
+    panic!(
+        "the server did not come to hold {count} wait(s) open within {WITHIN:?}, waiting for \
+         {what}: it last said it held {last:?}"
+    );
+}
+
+/// Returns how many waits the server at `address`, whose token is `token`, says it holds open, by
+/// a move of its held clock to 0, which moves nothing.
+fn held_at(address: SocketAddr, token: &str) -> Option<u64> {
+    let body = r#"{"to":"0"}"#;
+    let mut stream = TcpStream::connect(address).ok()?;
+    let call = format!(
+        "POST /v1/clock HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {token}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        address.port(),
+        body.len()
+    );
+    stream.write_all(call.as_bytes()).ok()?;
+    stream.set_read_timeout(Some(WITHIN)).ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    let (_, body) = answer.split_once("\r\n\r\n")?;
+    let body: serde_json::Value = serde_json::from_str(body).ok()?;
+    body["held"].as_str()?.parse().ok()
+}
+
 /// On the held clock, a move is answered once the courier's loop has passed at its time, and a
 /// wait held past its deadline in the clock's seconds is answered `not_ended` once the clock moves
 /// there.
