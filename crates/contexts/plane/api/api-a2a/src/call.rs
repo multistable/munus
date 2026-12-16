@@ -96,7 +96,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
         Ok(match admitted {
             Admitted::Card(agent) => self.card(&head, &agent).await,
             Admitted::JsonRpc(agent, caller) => match jsonrpc::read(&bytes) {
-                Ok(request) => match crate::operation::json_names(request.params) {
+                Ok(request) => match json_names(request.params) {
                     Ok(params) => {
                         let operation = Operation::called(&request.method)
                             .ok_or(Refused::NoMethod(request.method));
@@ -108,7 +108,8 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 Err((id, refused)) => jsonrpc::answered(&id, Err(refused)),
             },
             Admitted::Rest(agent, caller, operation, id) => {
-                let (operation, named) = match rest::named(id, head.uri.query(), &bytes) {
+                let (operation, named) = match rest::named(id, head.uri.query(), &bytes, json_names)
+                {
                     Ok(named) => (Ok(operation), named),
                     Err(refused) => (Err(refused), Map::new()),
                 };
@@ -234,5 +235,121 @@ impl<M: Speak> Serving<M> {
         if let Some(tell) = &self.told {
             tell(told);
         }
+    }
+}
+
+/// The fields whose value is free JSON, a `google.protobuf.Struct` or `Value`, whose own keys are
+/// the sender's and never renamed: a part's `data`, and every `metadata`.
+const FREE: [&str; 2] = ["data", "metadata"];
+
+/// Returns `named`, an object a request's body holds, with each field named by the proto's own
+/// name read as its JSON name, at every depth: `history_length` as `historyLength`, as a `ProtoJSON`
+/// parser takes both (A2A 1.0, ADR-001), though munus writes the JSON name alone (§5.5). A free
+/// field's value keeps its keys. A field that matches no field of the operation is ignored, as
+/// §5.7 says an implementation SHOULD; renaming changes no field's value.
+///
+/// # Errors
+///
+/// `InvalidParameters` of an object that names one field by both of its names.
+pub(crate) fn json_names(named: Map<String, Value>) -> Result<Map<String, Value>, Refused> {
+    let mut read = Map::new();
+    for (name, value) in named {
+        let json = camel(&name);
+        let value = if FREE.contains(&json.as_str()) {
+            value
+        } else {
+            renamed(value)?
+        };
+        if read.insert(json.clone(), value).is_some() {
+            return Err(Refused::InvalidParameters(
+                "params",
+                format!(
+                    "the field `{json}` is named twice, once by the proto's name and once by its JSON name"
+                ),
+            ));
+        }
+    }
+    Ok(read)
+}
+
+/// Returns `value` with each object in it read as [`json_names`] reads one.
+fn renamed(value: Value) -> Result<Value, Refused> {
+    Ok(match value {
+        Value::Object(object) => Value::Object(json_names(object)?),
+        Value::Array(items) => {
+            Value::Array(items.into_iter().map(renamed).collect::<Result<_, _>>()?)
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value,
+    })
+}
+
+/// Returns the JSON name of the proto's field `name`: each `_` taken out and the letter after it
+/// made upper case, as `history_length` is `historyLength`; a name with no `_` as it is.
+fn camel(name: &str) -> String {
+    let mut json = String::with_capacity(name.len());
+    let mut upper = false;
+    for letter in name.chars() {
+        if letter == '_' && !json.is_empty() {
+            upper = true;
+        } else if upper {
+            json.extend(letter.to_uppercase());
+            upper = false;
+        } else {
+            json.push(letter);
+        }
+    }
+    json
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::json_names;
+    use crate::refused::Refused;
+
+    /// The proto's names are read as JSON names at every depth, a free field's keys kept, and one
+    /// field named both ways refused.
+    ///
+    /// Scenario: a send's params named by the proto, its message's parts and its configuration
+    /// among them, its metadata and a data part holding keys with `_`; then an object that names
+    /// `history_length` and `historyLength`.
+    ///
+    /// Expected behavior:
+    /// - each name of the proto is its JSON name, in the parts' list too;
+    /// - the metadata's and the data part's own keys are as they came;
+    /// - the object named twice is refused, naming `historyLength`.
+    #[test]
+    fn the_proto_s_names_are_read_and_free_keys_are_kept() {
+        let given = json!({
+            "message": {
+                "message_id": "m1",
+                "parts": [{ "media_type": "text/plain", "text": "hi" }, { "data": { "a_b": 1 } }],
+                "metadata": { "c_d": 2 }
+            },
+            "configuration": { "return_immediately": true, "history_length": 0 }
+        });
+        let given = given.as_object().cloned().unwrap_or_default();
+        let twice = json!({ "history_length": 1, "historyLength": 2 });
+        let twice = twice.as_object().cloned().unwrap_or_default();
+
+        let read = json_names(given).map(Value::Object);
+        let refused = json_names(twice);
+
+        assert_eq!(
+            read,
+            Ok(json!({
+                "message": {
+                    "messageId": "m1",
+                    "parts": [{ "mediaType": "text/plain", "text": "hi" }, { "data": { "a_b": 1 } }],
+                    "metadata": { "c_d": 2 }
+                },
+                "configuration": { "returnImmediately": true, "historyLength": 0 }
+            }))
+        );
+        assert!(
+            matches!(&refused, Err(Refused::InvalidParameters(_, why)) if why.contains("`historyLength`")),
+            "{refused:?}"
+        );
     }
 }

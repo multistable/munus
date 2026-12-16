@@ -9,24 +9,30 @@ use serde_json::{Map, Value};
 use crate::answer::{A2A_JSON, refused, written};
 use crate::refused::Refused;
 
+/// How a body's own names are read: `call::json_names`.
+pub(crate) type Reading = fn(Map<String, Value>) -> Result<Map<String, Value>, Refused>;
+
 /// Returns what an operation names, as JSON-RPC would give it: each field of `body`, its request,
 /// where it has one; each parameter of `query`, a text; and `id`, the task its path names, where it
 /// names one, each over what came before it.
 ///
+/// `reading` reads the body's own names, and never the query's.
+///
 /// # Errors
 ///
 /// [`Refused::Unparsed`] where `body` is no JSON, and [`Refused::InvalidRequest`] where it is no
-/// object.
+/// object; and what `reading` refuses.
 pub(crate) fn named(
     id: Option<String>,
     query: Option<&str>,
     body: &[u8],
+    reading: Reading,
 ) -> Result<Map<String, Value>, Refused> {
     let mut named = if body.trim_ascii().is_empty() {
         Map::new()
     } else {
         match serde_json::from_slice(body) {
-            Ok(Value::Object(request)) => crate::operation::json_names(request)?,
+            Ok(Value::Object(request)) => reading(request)?,
             Ok(_) => {
                 return Err(Refused::InvalidRequest(
                     "a request of HTTP+JSON is an object",
