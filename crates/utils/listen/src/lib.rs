@@ -9,10 +9,12 @@ mod accept;
 mod body;
 mod bounds;
 mod head;
+mod held;
 mod race;
 
 pub use accept::{Answers, Phase, Phases, Stop, run};
 pub use body::{Came, Cut, read_off, whole};
 pub use bounds::Bounds;
 pub use head::{decoded, named, names, values};
+pub use held::{Held, Holding, PAUSE, share};
 pub use race::{Raced, raced};

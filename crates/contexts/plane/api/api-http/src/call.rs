@@ -21,9 +21,8 @@ use std::time::Duration;
 use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
-use listen::{Answers, Came, Cut, Phase, Phases, Raced, raced};
+use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
 use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
-use tokio::sync::Semaphore;
 use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
 
 use crate::answer::{self, Mode};
@@ -48,8 +47,8 @@ pub(crate) struct Serving<M> {
     pub(crate) clock: Clock,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
-    /// The waits' share of the connections, a permit for each wait held.
-    pub(crate) waits: Semaphore,
+    /// The waits' share of the connections, a place for each wait held.
+    pub(crate) waits: Held,
     /// What the host is told of each call the machine took to no answer, where it gave one.
     pub(crate) told: Option<Told>,
     /// Where the server is in its run, which readiness and the waits read.
@@ -261,7 +260,7 @@ impl<M: Speak> Serving<M> {
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
-                let Ok(_share) = self.waits.try_acquire() else {
+                let Some(_held) = self.waits.take() else {
                     return Err(Refused::Busy);
                 };
                 let waited = self.machine.waited_until(principal, &read, waiting).await;

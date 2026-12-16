@@ -10,10 +10,9 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
-use listen::{Phases, Stop};
+use listen::{Held, Phases, Stop};
 use machine::{Failed, Identity, Speak};
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
 
 use crate::answer::Mode;
 use crate::bounds::Bounds;
@@ -94,7 +93,7 @@ impl<M: Speak + 'static> Server<M> {
                 mode,
                 clock,
                 bounds: Bounds::STANDARD,
-                waits: Semaphore::new(Bounds::STANDARD.waits),
+                waits: Held::new(Bounds::STANDARD.waits),
                 told: None,
                 phases: Phases::new(),
             },
@@ -115,7 +114,7 @@ impl<M: Speak + 'static> Server<M> {
     #[must_use]
     pub fn bounded(mut self, bounds: Bounds) -> Self {
         self.serving.bounds = bounds;
-        self.serving.waits = Semaphore::new(bounds.waits);
+        self.serving.waits = Held::new(bounds.waits);
         self
     }
 
