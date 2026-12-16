@@ -25,7 +25,7 @@ use kernel::shape::ledger::Id;
 use kernel::shape::parties::Principal;
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
-use wire::{MessageSeen, Seen, TaskSeen, Text};
+use wire::{MessageSeen, Natural, Seen, TaskSeen, Text};
 
 use super::{Reading, named, reading, seen};
 use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
@@ -43,6 +43,9 @@ pub struct TaskWithMessages {
     /// among them where it has one, in the order they joined: each its reader is shown, as it is
     /// shown.
     pub messages: Vec<MessageSeen>,
+    /// The revision of the space's head the task was read at, so that what is read of it after
+    /// starts from there: what changed it later is in the entries past this revision.
+    pub at: Natural,
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -89,6 +92,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(Some(TaskWithMessages {
                     task: found.task,
                     messages,
+                    at: found.at,
                 }));
             }
         }
@@ -150,8 +154,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 ..read.clone()
             })
             .collect();
+        let (_, head) = asking
+            .pinned
+            .ok_or_else(|| Halt::fault("a read of a task pinned no head".to_owned()))?;
         Ok(Some(Found {
             task: seen,
+            at: Natural::from(head.revision.0),
             reads,
             readers,
         }))
@@ -220,6 +228,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 struct Found {
     /// The task, as a read of it shows it, its answer named.
     task: TaskSeen,
+    /// The revision of the head it was read at.
+    at: Natural,
     /// The reads of the messages to read of it, in their order.
     reads: Vec<Read>,
     /// Who its reader was found to be.

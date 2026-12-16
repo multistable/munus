@@ -16,7 +16,7 @@ use kernel::seats::end::Release;
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
 use munus_machine::{Admission, Speak, TaskWithMessages};
-use wire::{MessageSeen, Read, Seen, TaskSeen};
+use wire::{MessageSeen, Natural, Read, Seen, TaskSeen};
 
 use super::super::signals::{ANA, BO, RULE};
 use super::super::{spoken, who};
@@ -112,6 +112,24 @@ fn viewed(world: &World, by: &str, task: &str, newest: usize) -> (TaskSeen, Vec<
     (seen_task, messages)
 }
 
+/// Holds that `earlier` and `later`, two reads of one task with its messages, each tell it, and tell
+/// the same task and the same messages, the later read at a head no earlier than the first's.
+fn alike(earlier: Option<&TaskWithMessages>, later: Option<&TaskWithMessages>) {
+    let (Some(earlier), Some(later)) = (earlier, later) else {
+        panic!("a read told nothing: {earlier:?} {later:?}");
+    };
+    assert_eq!(
+        (&earlier.task, &earlier.messages),
+        (&later.task, &later.messages)
+    );
+    assert!(
+        earlier.at.get() <= later.at.get(),
+        "{:?} {:?}",
+        earlier.at,
+        later.at
+    );
+}
+
 /// A task read with its messages is what the read of the task and the read of each of them show,
 /// the message that opened it first, its answer always, and of those that joined it the newest
 /// asked for.
@@ -138,8 +156,10 @@ fn a_task_told_is_what_the_reads_of_it_and_of_its_messages_show() {
         )
     });
 
+    let at = Natural::from(world.ledger().last().map_or(0, |entry| entry.revision.0));
     for (told, (task, messages)) in each {
-        assert_eq!(told, Some(TaskWithMessages { task, messages }));
+        let at = at.clone();
+        assert_eq!(told, Some(TaskWithMessages { task, messages, at }));
     }
     let all = told(&world, "ana", "task-1", 100).unwrap();
     let said: Vec<String> = (all.messages.iter())
@@ -365,7 +385,7 @@ fn written_elsewhere(world: &World) {
 ///
 /// Expected behavior:
 /// - the read under writes is told, with its 250 messages;
-/// - it is what the read once the writes stopped tells;
+/// - it is what the read once the writes stopped tells, but for the head each was read at;
 /// - the space was written to while it was read.
 #[test]
 fn a_task_of_250_messages_is_told_whole_while_the_space_is_written_to() {
@@ -378,7 +398,7 @@ fn a_task_of_250_messages_is_told_whole_while_the_space_is_written_to() {
     let after = told(&world, "ana", "task-1", 1000);
 
     assert_eq!(during.as_ref().map(|told| told.messages.len()), Some(250));
-    assert_eq!(during, after);
+    alike(during.as_ref(), after.as_ref());
     assert!(world.ledger().len() > head);
 }
 

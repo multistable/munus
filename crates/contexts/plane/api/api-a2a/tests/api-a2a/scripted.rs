@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
-use wire::{Until, Waited};
+use wire::{Natural, Until, Waited};
 
 /// A machine that shows what it is given.
 #[derive(Debug, Default)]
@@ -28,6 +28,8 @@ pub struct Scripted {
     waits: Mutex<BTreeMap<String, VecDeque<Waited>>>,
     /// The tasks each wait on which is held, never answered.
     holds: Vec<String>,
+    /// The revision of the head a task is read at.
+    head: u64,
     /// Each call it was asked: the principal, then the read or the address.
     asked: Mutex<Vec<(String, String)>>,
 }
@@ -181,6 +183,7 @@ impl Speak for Scripted {
             Ok(Some(TaskWithMessages {
                 task: task.clone(),
                 messages,
+                at: Natural::from(self.head),
             }))
         }))
     }
