@@ -44,7 +44,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Make each act under an id of its own, and send a retry exactly as the act was first sent."
         }
         Reason::Pair => {
-            "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair."
+            "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`."
         }
         Reason::TurnEnded => {
             "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
@@ -127,6 +127,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::Undeclared => charter::UNDECLARED_FIX,
         Reason::NoPower => charter::NO_POWER_FIX,
         Reason::Chartered => charter::CHARTERED_FIX,
+        Reason::LimitChartered => charter::LIMIT_CHARTERED_FIX,
         Reason::SettingsRefused => {
             "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from."
         }
@@ -140,6 +141,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
         Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
         Reason::CharterRefused => start::CHARTER_REFUSED_FIX,
+        Reason::LimitRefused => start::LIMIT_REFUSED_FIX,
         Reason::Rate => guards::RATE_FIX,
         Reason::Burst => guards::BURST_FIX,
         Reason::Hops => guards::HOPS_FIX,

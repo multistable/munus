@@ -185,6 +185,13 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
             ),
             rule: None,
         }),
+        Admission::LimitChartered { line } => Ok(Acted::Refused {
+            refusal: Refusal::limit_chartered(
+                &Text::new(&line.0)
+                    .map_err(|error| Failed::Fault(format!("a line `{}`: {error}", line.0)))?,
+            ),
+            rule: None,
+        }),
         Admission::Refused { verdict, .. } => match verdict.act {
             Err(refusal) => refused(&refusal),
             Ok(entry) => Err(Failed::Fault(format!(

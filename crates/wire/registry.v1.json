@@ -140,7 +140,7 @@
       "code": "refused",
       "message": "A message would pass the limit on exchanges between two parties.",
       "causes": "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.",
-      "fix": "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair.",
+      "fix": "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.",
       "details": {}
     },
     {
@@ -409,7 +409,7 @@
       "name": "undeclared",
       "code": "refused",
       "message": "The act names a role, or a seat of one, that the space does not declare.",
-      "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limits name a role that is not declared. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
+      "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
       "fix": "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
       "details": {}
     },
@@ -429,6 +429,16 @@
       "fix": "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.",
       "details": {
         "role": "The role the act names, which the server's `charter.roles` declares."
+      }
+    },
+    {
+      "name": "limit_chartered",
+      "code": "refused",
+      "message": "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.",
+      "causes": "The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.",
+      "fix": "Give the act up, and tell the person who runs munus the value the line needs: they change it in `charter.limits` of the server's settings and start the server again, which applies it before it listens.",
+      "details": {
+        "line": "The line of §6.7 the act sets, which the server's `charter.limits` sets."
       }
     },
     {
@@ -547,11 +557,22 @@
       }
     },
     {
+      "name": "limit_refused",
+      "code": "generic",
+      "message": "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
+      "causes": "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.",
+      "fix": "Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.",
+      "details": {
+        "line": "The line of `charter.limits` that could not be made to stand as the charter says.",
+        "cause": "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that nothing enforces yet."
+      }
+    },
+    {
       "name": "rate",
       "code": "refused",
       "message": "A message would pass the rate, the limit on what one principal says within an hour.",
       "causes": "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.",
-      "fix": "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line.",
+      "fix": "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
       "details": {}
     },
     {
@@ -559,7 +580,7 @@
       "code": "refused",
       "message": "A message would pass the burst, the limit on what one principal says within a minute.",
       "causes": "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.",
-      "fix": "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line.",
+      "fix": "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
       "details": {}
     },
     {
@@ -567,7 +588,7 @@
       "code": "refused",
       "message": "The send would open a task deeper in a chain of sends than the line on hops allows.",
       "causes": "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.",
-      "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line.",
+      "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.",
       "details": {}
     },
     {
@@ -575,7 +596,7 @@
       "code": "refused",
       "message": "The send would pass the cap of gated tasks at an address it names.",
       "causes": "The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses (§6.7).",
-      "fix": "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap.",
+      "fix": "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, in `charter.limits`.",
       "details": {}
     },
     {
@@ -583,7 +604,7 @@
       "code": "refused",
       "message": "The send would pass its principal's share of the cap of gated tasks at an address it names.",
       "causes": "The principal already has as many of the address's gated tasks as its share of the cap of gated tasks allows: each principal has a share of each cap, so one principal's tasks never hold back every other's (§6.7).",
-      "fix": "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share.",
+      "fix": "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share, in `charter.limits`.",
       "details": {}
     },
     {
@@ -591,7 +612,7 @@
       "code": "refused",
       "message": "The selection names more seats than the line on selections allows.",
       "causes": "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).",
-      "fix": "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections.",
+      "fix": "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections, in `charter.limits`.",
       "details": {}
     },
     {

@@ -129,6 +129,8 @@ pub enum Reason {
     NoPower,
     /// The role is declared by the server's settings, `charter.roles`, which alone change it.
     Chartered,
+    /// The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.
+    LimitChartered,
     /// The start's settings hold a value that its mode does not serve, or that no setting takes.
     SettingsRefused,
     /// The door names a URL at which the plane never rings a bell.
@@ -151,6 +153,8 @@ pub enum Reason {
     AnchorUnmatched,
     /// A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start.
     CharterRefused,
+    /// A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
+    LimitRefused,
     /// A message would pass the rate, the limit on what one principal says within an hour.
     Rate,
     /// A message would pass the burst, the limit on what one principal says within a minute.
@@ -289,6 +293,7 @@ impl Reason {
         Self::Undeclared,
         Self::NoPower,
         Self::Chartered,
+        Self::LimitChartered,
         Self::SettingsRefused,
         Self::DoorUnreachable,
         Self::TokenRefused,
@@ -300,6 +305,7 @@ impl Reason {
         Self::DatabaseRefused,
         Self::AnchorUnmatched,
         Self::CharterRefused,
+        Self::LimitRefused,
         Self::Rate,
         Self::Burst,
         Self::Hops,
@@ -401,6 +407,7 @@ impl Reason {
             Self::Undeclared => "undeclared",
             Self::NoPower => "no_power",
             Self::Chartered => "chartered",
+            Self::LimitChartered => "limit_chartered",
             Self::SettingsRefused => "settings_refused",
             Self::DoorUnreachable => "door_unreachable",
             Self::TokenRefused => "token_refused",
@@ -412,6 +419,7 @@ impl Reason {
             Self::DatabaseRefused => "database_refused",
             Self::AnchorUnmatched => "anchor_unmatched",
             Self::CharterRefused => "charter_refused",
+            Self::LimitRefused => "limit_refused",
             Self::Rate => "rate",
             Self::Burst => "burst",
             Self::Hops => "hops",

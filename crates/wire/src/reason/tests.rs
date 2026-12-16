@@ -108,6 +108,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::Undeclared => Refusal::undeclared(&[text("agent")]),
         Reason::NoPower => Refusal::no_power(),
         Reason::Chartered => Refusal::chartered(&text("agent")),
+        Reason::LimitChartered => Refusal::limit_chartered(&text("rate")),
         Reason::SettingsRefused => {
             Refusal::settings_refused(&text("listen.address"), &text("file"), &text("c"))
         }
@@ -123,6 +124,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::DatabaseRefused => Refusal::database_refused(&text("c")),
         Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
         Reason::CharterRefused => Refusal::charter_refused(&text("agent"), &text("c")),
+        Reason::LimitRefused => Refusal::limit_refused(&text("rate"), &text("c")),
         Reason::Rate => Refusal::rate(),
         Reason::Burst => Refusal::burst(),
         Reason::Hops => Refusal::hops(),
@@ -316,6 +318,7 @@ fn each_reason_has_its_one_code() {
             ("undeclared", Code::Refused),
             ("no_power", Code::Refused),
             ("chartered", Code::Refused),
+            ("limit_chartered", Code::Refused),
             ("settings_refused", Code::Generic),
             ("door_unreachable", Code::InvalidInput),
             ("token_refused", Code::Unauthenticated),
@@ -327,6 +330,7 @@ fn each_reason_has_its_one_code() {
             ("database_refused", Code::Generic),
             ("anchor_unmatched", Code::Generic),
             ("charter_refused", Code::Generic),
+            ("limit_refused", Code::Generic),
             ("rate", Code::Refused),
             ("burst", Code::Refused),
             ("hops", Code::Refused),
