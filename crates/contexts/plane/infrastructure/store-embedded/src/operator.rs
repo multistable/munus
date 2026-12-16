@@ -25,7 +25,7 @@
 //! keeps beside an empty ledger with the export's, but keeps the larger of each count of
 //! refusals, writes every record, sets the era and the later of the two times, and commits.
 
-mod rows;
+pub(crate) mod rows;
 #[cfg(test)]
 mod tests;
 
@@ -152,7 +152,7 @@ pub(crate) fn image(
 fn unpriced(mut image: Vec<u8>) -> Result<Vec<u8>, Error> {
     // A database in memory keeps no write-ahead log, so the copy is opened as the rollback
     // journal's, as a restore opens an image (`whole`); the image keeps its own journal bytes.
-    let journal: Vec<u8> = image.get(18..20).map(<[u8]>::to_vec).unwrap_or_default();
+    let journal: Vec<u8> = image.get(18..20).map_or_default(<[u8]>::to_vec);
     for byte in image.get_mut(18..20).into_iter().flatten() {
         *byte = 1;
     }

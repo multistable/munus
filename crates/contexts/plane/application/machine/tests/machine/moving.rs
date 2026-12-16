@@ -183,12 +183,12 @@ impl<S> Moving<S> {
         self.from_the_start.store(true, Ordering::SeqCst);
     }
 
-    /// Returns the id of each fact read by its id since the last call, in the order read, and
     /// Returns how many reads asked for every fact that names a party, its whole party.
     pub fn whole_parties_read(&self) -> usize {
         self.parties.load(Ordering::SeqCst)
     }
 
+    /// Returns the id of each fact read by its id since the last call, in the order read, and
     /// forgets them.
     pub fn facts_read(&self) -> Vec<Id> {
         std::mem::take(&mut *self.facts.lock().unwrap_or_else(PoisonError::into_inner))

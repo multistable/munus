@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every statement the store runs seeks: gathered from SQLite's trace while the storage suite runs
 //! whole in memory, then planned on a store of several spaces and many rows, each table it reaches
-//! by a key or an index that names more than the space. A statement written tomorrow that reads a
-//! table or a space whole fails here, naming each table and how it is reached.
+//! by a key or an index that names more than the space, never by a scan, by the space alone or by
+//! a skip-scan over its leading column. A statement written tomorrow that reads a table or a space
+//! whole fails here, naming each table and how it is reached. What it does not plan it names: the
+//! statements it cannot prepare on its store ([`UNPLANNED`]), and those that read a table whole by
+//! what they are (an export's reads, `operator::rows::drained`, and [`WHOLE`]); a new one of either
+//! fails until it is listed with why.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -13,14 +17,30 @@ use std::thread;
 use kernel::shape::ledger::Time;
 use rusqlite::Connection;
 use store::Error;
+use store::kept::export::Kind;
 use store_suite::Factory;
 
 use crate::kills::drive;
 use crate::memory::Heard;
+use crate::operator::rows::drained;
 use crate::{Clock, Embedded, Memory};
 
 /// The tables of one row, which a statement reads whole by reading it: the era and the clock.
 const ONE_ROW: [&str; 2] = ["era", "clock"];
+
+/// The statements the test cannot prepare on the store it plans on, each by the schema they name
+/// and why: a restore's, and its check's, read the image attached as `incoming`, which that store
+/// does not hold.
+const UNPLANNED: [(&str, &str); 1] = [(
+    "incoming.",
+    "a restore's or its check's, of the image a restore attaches as `incoming`",
+)];
+
+/// The statements, but an export's, that read a table whole by what they are, each with why.
+const WHOLE: [(&str, &str); 1] = [(
+    "SELECT EXISTS (SELECT 1 FROM head)",
+    "an import asks whether the store holds any ledger, and stops at its first head",
+)];
 
 /// A clock that gives the time it is asked at, from 1.
 #[derive(Debug, Default)]
@@ -137,18 +157,18 @@ fn columns(store: &Connection, table: &str, line: &str) -> usize {
     }
 }
 
-/// Returns how a plan line of the statement `text` reads a table whole, or a space of it where its
-/// key or index names more than the space; none where it seeks. A statement with no `WHERE` reads
-/// what it says whole by what it is for, an export or a backup, and a table of [`ONE_ROW`] is read
-/// whole by any.
-fn whole(store: &Connection, text: &str, line: &str, tables: &BTreeSet<String>) -> Option<String> {
+/// Returns how a plan line reads a table whole: by a scan; by a skip-scan, which SQLite writes
+/// `ANY(<column>)` for, a seek past every value of a leading column the statement does not bind,
+/// as a read by start that leaves out its space is planned; or by the space alone, where the key or
+/// index names more than the space. None where it seeks, and for a table of [`ONE_ROW`].
+fn whole(store: &Connection, line: &str, tables: &BTreeSet<String>) -> Option<String> {
     let mut words = line.split_whitespace();
     let (how, table) = (words.next()?, words.next()?);
-    let asks = text.to_uppercase().contains("WHERE");
-    if !tables.contains(table) || ONE_ROW.contains(&table) || !asks {
+    if !tables.contains(table) || ONE_ROW.contains(&table) {
         return None;
     }
     match how {
+        _ if line.contains("ANY(") => Some(format!("{table} by a skip-scan: {line}")),
         "SCAN" => Some(format!("{table} read whole: {line}")),
         "SEARCH" if line.ends_with("(space=?)") && columns(store, table, line) > 1 => {
             Some(format!("{table} by its space alone: {line}"))
@@ -166,9 +186,10 @@ fn whole(store: &Connection, text: &str, line: &str, tables: &BTreeSet<String>) 
 ///
 /// Expected behavior:
 /// - the suite held, so that the statements are those of every call of the port;
-/// - no statement that asks by `WHERE` reaches a table but one of [`ONE_ROW`] by a scan, or by the
-///   space alone where its key or index names more; each failure names the statement, the table
-///   and how it is reached.
+/// - no statement but an export's read and those [`WHOLE`] lists reaches a table but one of
+///   [`ONE_ROW`] by a scan, a skip-scan, or the space alone where its key or index names more;
+/// - every statement but those [`UNPLANNED`] lists is planned;
+/// - each failure names the statement, the table and how it is reached.
 #[test]
 fn every_statement_the_store_runs_seeks() {
     let places = Places::default();
@@ -198,6 +219,10 @@ fn every_statement_the_store_runs_seeks() {
         .unwrap()
         .map(Result::unwrap)
         .collect();
+    let exports: BTreeSet<&str> = (Kind::ALL.iter())
+        .filter_map(|kind| drained(*kind))
+        .map(str::trim)
+        .collect();
     let mut planned = 0;
     let mut found = Vec::new();
     for text in &ran {
@@ -205,9 +230,19 @@ fn every_statement_the_store_runs_seeks() {
         if !["SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "REPLACE"].contains(&verb.as_str()) {
             continue;
         }
+        let exempt =
+            exports.contains(text.as_str()) || WHOLE.iter().any(|(whole, _)| text == whole);
         let Ok(mut explained) = store.prepare(&format!("EXPLAIN QUERY PLAN {text}")) else {
+            if !UNPLANNED.iter().any(|(naming, _)| text.contains(naming)) {
+                found.push(format!(
+                    "{text}\n    cannot be planned, and is not listed in `UNPLANNED`"
+                ));
+            }
             continue;
         };
+        if exempt {
+            continue;
+        }
         planned += 1;
         let unbound = vec![rusqlite::types::Null; explained.parameter_count()];
         let lines: Vec<String> = explained
@@ -218,7 +253,7 @@ fn every_statement_the_store_runs_seeks() {
             .map(Result::unwrap)
             .collect();
         for line in &lines {
-            if let Some(why) = whole(&store, text, line, &tables) {
+            if let Some(why) = whole(&store, line, &tables) {
                 found.push(format!("{text}\n    {why}"));
             }
         }
