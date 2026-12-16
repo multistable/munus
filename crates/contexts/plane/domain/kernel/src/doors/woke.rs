@@ -60,11 +60,11 @@ impl Decider for Woken {
             .wakes
             .iter_mut()
             .find(|arrival| arrival.of == woke.of);
-        let Some(wake) = arrival.map(|arrival| &mut arrival.wake) else {
+        let Some(decided) = arrival.map(|arrival| &mut arrival.wake) else {
             return Ok(Replied::default());
         };
-        match *wake {
-            Wake::Granted(_) => *wake = Wake::Ended,
+        match *decided {
+            Wake::Granted(_) => *decided = Wake::Ended,
             Wake::Ended | Wake::Folded | Wake::Deferred(_) => return Ok(Replied::default()),
         }
         let ok = Declared {
