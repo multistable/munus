@@ -4,6 +4,7 @@
 //! refused naming that check, with nothing of the token kept.
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -209,6 +210,29 @@ fn a_token_out_of_its_time_is_refused_past_the_leeway() {
     assert_eq!(adapter.identify(&early), refused(Check::Early));
     let ahead = platform.changed("operator:7", |claims| claims["iat"] = json!(START + 300));
     assert_eq!(adapter.identify(&ahead), refused(Check::Issued));
+}
+
+/// A token's identity says how long it still holds: to its expiry and the leeway, from the
+/// server's clock, so that a call held open ends when a new one would be refused.
+///
+/// Scenario: the cluster's token, issued at the start for an hour, read at the start, ten minutes
+/// on, and a second before it is refused.
+///
+/// Expected behavior:
+/// - it holds an hour and the leeway, then fifty minutes and the leeway, then one second.
+#[test]
+fn a_token_s_identity_says_how_long_it_still_holds() {
+    let cluster = Fixture::cluster();
+    let adapter = Adapter::over(&[&cluster]);
+    let workload = cluster.token("system:serviceaccount:runtime:registrar");
+
+    let lasting = [0, 600, 3_600 + LEEWAY - 1].map(|at| {
+        adapter.at(at);
+        adapter.lasting(&workload)
+    });
+
+    let seconds = [3_600 + LEEWAY, 3_000 + LEEWAY, 1].map(|left| Some(Duration::from_secs(left)));
+    assert_eq!(lasting, seconds);
 }
 
 /// A token whose claims lack what a token holds, or hold it in another type, is refused `claims`.

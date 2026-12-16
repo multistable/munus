@@ -45,6 +45,7 @@ mod keys;
 mod token;
 
 use std::fmt;
+use std::time::Duration;
 
 use identity::{Check, Identified, Identifying, Identity, Presented, Unidentified};
 
@@ -164,9 +165,8 @@ impl Oidc {
             .map_err(|()| Unidentified::Unavailable(issuer.issuer.clone()))?
             .ok_or(refused(Check::Key))?;
         let claims = (token.verified(&key, issuer.org.as_deref())).map_err(refused)?;
-        claims
-            .hold(&issuer.audience, (self.clock)())
-            .map_err(refused)?;
+        let now = (self.clock)();
+        claims.hold(&issuer.audience, now).map_err(refused)?;
         let asserted = claims.asserted(issuer.org.as_deref()).map_err(refused)?;
         let principal = format!("{}:{}", issuer.prefix, claims.subject);
         if presented.states() && presented.stated() != Ok(principal.as_str()) {
@@ -175,6 +175,7 @@ impl Oidc {
         Ok(Identified {
             principal,
             asserted,
+            lasts: Some(Duration::from_secs(claims.left(now))),
         })
     }
 }

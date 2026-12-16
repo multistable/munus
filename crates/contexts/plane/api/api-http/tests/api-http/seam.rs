@@ -46,6 +46,7 @@ fn named(principal: &str) -> Identified {
     Identified {
         principal: principal.to_owned(),
         asserted: BTreeMap::new(),
+        lasts: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn the_run_the_seam_asserts_reaches_the_act() {
     let identified = Identified {
         principal: "pf:agent:acme/desk/researcher".to_owned(),
         asserted: run.clone(),
+        lasts: None,
     };
     let (served, _) = served(Ok(identified), Mode::Development);
 

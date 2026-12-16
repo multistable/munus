@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 pub use development::Development;
 
@@ -152,6 +153,10 @@ pub struct Identified {
     /// its agent acts in, where it is an agent's; none in development. The guards count a
     /// principal with the value of the attribute its space's charter names (§6.7).
     pub asserted: BTreeMap<String, String>,
+    /// How long the credential the call carries still holds from when the seam identified it:
+    /// until its expiry, within the seam's leeway; none where it never expires, as development's
+    /// token. A call held open past it is answered or ended then, as a new call would be refused.
+    pub lasts: Option<Duration>,
 }
 
 /// Why the seam found no principal for a call.
