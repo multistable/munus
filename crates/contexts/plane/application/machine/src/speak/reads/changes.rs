@@ -6,9 +6,10 @@
 //! It waits as a wait does (`wait.rs`): it reads the task, is held by the space's follower, and
 //! reads it again before it sleeps, so that no change lands unseen between its first read and its
 //! hold; then it reads again only when the follower wakes it. The follower wakes it at an entry
-//! that names the task or the hold the task is taken under, whose end gives the task back (§3.3,
-//! rule 5) without naming it; any other change is read when the length passes. A task changed past
-//! a revision where it noted what it read as after it (§4.5), or where a message joined it past
+//! that names the task; the hold the task is taken under, whose end gives the task back (§3.3,
+//! rule 5) without naming it; or a hold its reader reads as its seat by, whose end ends its sight
+//! of the task (§8.3). Any other change is read when the length passes. A task changed past a
+//! revision where it noted what it read as after it (§4.5), or where a message joined it past
 //! those its reader has.
 
 use store::{Anchor, Beside, Ledger};

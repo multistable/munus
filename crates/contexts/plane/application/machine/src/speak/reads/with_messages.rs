@@ -94,8 +94,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Reads the task that `read` names as [`Machine::task_with_messages`] does, with the messages
-    /// `pick` says, and the facts an entry names where it changes the task: the task, and the hold
-    /// it is taken under, whose end gives it back (§3.3, rule 5).
+    /// `pick` says, and the facts an entry names where it changes the task or its reader's sight of
+    /// it: the task; the hold it is taken under, whose end gives it back (§3.3, rule 5); and the
+    /// holds its reader reads as its seat by, whose end ends its sight of it (§8.3).
     ///
     /// # Errors
     ///
@@ -204,8 +205,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let positions = (task::history(found).positions.iter())
             .map(|noted| (Natural::from(noted.at.0), position_seen(noted.position)))
             .collect();
+        let reading = (readers.chains.values().flatten()).flat_map(|chain| {
+            std::iter::once(chain.registration.id.clone())
+                .chain(chain.binding.as_ref().map(|binding| binding.id.clone()))
+        });
         let listen = std::iter::once(task::id(found).clone())
             .chain(task::custody(found).map(|custody| custody.source.clone()))
+            .chain(reading)
             .collect();
         Ok(Some(Found {
             task: seen,
@@ -300,7 +306,8 @@ struct Found {
     at: Natural,
     /// What it read as after each step that changed that.
     positions: Vec<(Natural, Position)>,
-    /// The facts an entry names where it changes the task: the task, and its custody's hold.
+    /// The facts an entry names where it changes the task or its reader's sight of it: the task, its
+    /// custody's hold, and the holds its reader reads as its seat by.
     listen: Vec<Id>,
     /// The reads of the messages to read of it, in their order.
     reads: Vec<Read>,

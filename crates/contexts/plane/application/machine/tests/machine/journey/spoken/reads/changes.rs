@@ -2,7 +2,8 @@
 //! The machine reads a task as it changes (`Speak::task_changes`): at once where it changed past
 //! the revision its reader read it at, else once an entry names it or the hold it is taken under,
 //! or once its length passes; never missing a change that lands between its first read and its
-//! hold; and as nothing once its reader is no longer shown the task.
+//! hold; and as nothing once its reader is no longer shown the task, at once where it stops
+//! attending its seat.
 
 use std::pin::pin;
 use std::task::Poll;
@@ -320,4 +321,35 @@ fn a_read_as_a_task_changes_is_answered_it_unchanged_once_its_length_passes() {
 
     assert_eq!((begun, at_30), (Answer::Held, Answer::Held));
     assert_eq!(at_31, Some(first));
+}
+
+/// A reader that stops attending the seat it reads as is answered nothing at once, as a read would
+/// then be, though the task does not change.
+///
+/// Scenario: `ana` reads `task-1`, which `bo` took, then reads it as it changes for 60 seconds, the
+/// follower polled after each step; `ana` releases the hold of her own seat (§3.3, §8.3).
+///
+/// Expected behavior:
+/// - it is held after it begins, and answered nothing after the release.
+#[test]
+fn a_reader_that_stops_attending_its_seat_is_answered_nothing_at_once() {
+    let (world, machine, bells, _) = taken("changes unseated");
+    let mut follower = pin!(munus_machine::follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let first = told(&machine, "ana", "task-1");
+    let hold = (world.ledger().iter())
+        .find(|entry| entry.id.0 == "ana")
+        .and_then(|entry| entry.effects.first())
+        .map(|effect| effect.fact.clone())
+        .unwrap();
+    let (ana, of) = (who("ana"), read("ana", "task-1"));
+
+    let mut reading = pin!(machine.task_changes(&ana, &of, (0, first.at, 60)));
+    let begun = answer(poll(reading.as_mut()));
+    let release = Stated::Release(Releasing::Hold(Release { hold }));
+    landed(act(&machine, "ana", Some(agent("ana")), "leave", release));
+    follows(follower.as_mut());
+    let released = answer(poll(reading.as_mut()));
+
+    assert_eq!((begun, released), (Answer::Held, Answer::Nothing));
 }
