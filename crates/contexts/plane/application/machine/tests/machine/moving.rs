@@ -241,9 +241,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         if let By::Facts(ids) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
         }
-        if let By::Party(_) = &by {
-            self.parties.fetch_add(1, Ordering::SeqCst);
-        }
+        (self.parties).fetch_add(usize::from(matches!(by, By::Party(_))), Ordering::SeqCst);
         let hidden = self.twist.hidden(&by);
         let read = self.store.read(space, by);
         async move {
