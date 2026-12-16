@@ -3,7 +3,6 @@
 //! the anchor holds from before its first step (§1.1), and the lines of §6.7 that a send meets,
 //! each standing at its default.
 
-use kernel::rules::guards::Guard;
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Line, Share};
@@ -13,12 +12,6 @@ use crate::machine::{Failed, Machine, Setting, Standing};
 
 /// The generation a space is made at (§1.1).
 const FIRST: Generation = Generation(1);
-
-/// A day, in seconds.
-const DAY: u64 = 86_400;
-
-/// The fold of a space's wakes by default, 15 minutes, in seconds (§6.7, the row `wakes`).
-const FOLD: u64 = 900;
 
 impl Setting {
     /// Returns the setting of the space `space`, owned by `owner`, in which each line of §6.7 that
@@ -34,41 +27,24 @@ impl Setting {
 }
 
 impl Standing {
-    /// Returns each line of §6.7 that a send meets, at the default its table gives, in
-    /// admission's order (`guards::SEND`): hops 4; repeats a window of a day; the rate 30 an hour
-    /// and the burst 10 a minute; the limit for a pair 20 in a day; the caps 20 unattended and 100
-    /// gated; and a principal's share of each, one half. Then the lines on wakes a send that owes
-    /// one meets (§8.4, rule 7), as the table's row `wakes` gives them (`docs/spec/kernel.md`,
-    /// line 517: "12 a day; a fold of 15 minutes", and "Each principal has a share of one half"):
-    /// 12 wakes at an address in a day, a fold of 900 seconds, and a principal's share of one half
-    /// of the 12.
+    /// Returns each line of §6.7 that a send meets, at the default its table gives, as the wire
+    /// writes them (`wire::LINE_DEFAULTS`), in admission's order (`guards::SEND`), then the lines
+    /// on wakes a send that owes one meets (§8.4, rule 7): hops 4; repeats a window of a day; the
+    /// rate 30 an hour and the burst 10 a minute; the limit for a pair 20 in a day; the caps 20
+    /// unattended and 100 gated; and a principal's share of each, one half; 12 wakes at an address
+    /// in a day, a fold of 15 minutes, and a principal's share of one half of the 12. A line whose
+    /// default the wire gives none, `selections`, stands nowhere.
     #[must_use]
     pub fn defaults() -> Vec<Self> {
-        let per = |count, window| Bound::PerWindow {
-            count,
-            window: Time(window),
-        };
-        [
-            (Guard::Hops, Some(Bound::Count(4))),
-            (Guard::Repeats, Some(Bound::Length(Time(DAY)))),
-            (Guard::Rate, Some(per(30, 3_600))),
-            (Guard::Burst, Some(per(10, 60))),
-            (Guard::Pair, Some(per(20, DAY))),
-            (Guard::Unattended, Some(Bound::Count(20))),
-            (Guard::Gated, Some(Bound::Count(100))),
-            (Guard::Share, Share::new(1, 2).map(Bound::Share)),
-            (Guard::Wakes, Some(Bound::Count(12))),
-            (Guard::Fold, Some(Bound::Length(Time(FOLD)))),
-            (Guard::WakesShare, Share::new(1, 2).map(Bound::Share)),
-        ]
-        .into_iter()
-        .filter_map(|(guard, bound)| {
-            bound.map(|bound| Self {
-                guard: Name(guard.name().to_owned()),
-                line: Line { bound },
+        (wire::LINE_DEFAULTS.iter())
+            .filter_map(|(line, default)| {
+                let bound = wire::LineValue::read((*default)?).and_then(bound)?;
+                Some(Self {
+                    guard: Name((*line).to_owned()),
+                    line: Line { bound },
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 }
 
@@ -117,4 +93,17 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
         (self.store.read(&self.setting.space, head).await).map_err(Failed::Store)?;
         Ok(())
     }
+}
+
+/// Returns the kernel's bound of a line's value as the wire reads it.
+pub(crate) fn bound(value: wire::LineValue) -> Option<Bound> {
+    Some(match value {
+        wire::LineValue::Count(count) => Bound::Count(count),
+        wire::LineValue::PerWindow { count, window } => Bound::PerWindow {
+            count,
+            window: Time(window),
+        },
+        wire::LineValue::Length(seconds) => Bound::Length(Time(seconds)),
+        wire::LineValue::Share { parts, of } => Bound::Share(Share::new(parts, of)?),
+    })
 }

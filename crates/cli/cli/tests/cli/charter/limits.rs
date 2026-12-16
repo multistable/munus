@@ -189,17 +189,23 @@ fn a_charter_of_roles_alone_keeps_its_digest() {
     assert_ne!(limited.digest(), pinned[0].1);
 }
 
-/// The chart's schema names the lines an owner sets, the wire's one list, each once, and the
-/// pattern of their values, as the settings' own schema does.
+/// The chart's schema names the lines an owner sets, the wire's one list, each with the pattern
+/// of its own form, as the settings' schema does; and each form's good and bad values meet the
+/// same verdict from the wire and from both schemas, but a share whose part is more than its
+/// whole, which no pattern says, and which the server's check refuses.
 ///
-/// Scenario: `charts/munus/values.schema.json`'s `charter.limits` and the settings' schema's.
+/// Scenario: `charts/munus/values.schema.json`'s `charter.limits` and the settings' schema's; for
+/// each line, values of each form at their edges: the largest number, nine digits, and the first
+/// past it; a length and a window of `0`; a `0` before a digit; a unit no form takes; a share of
+/// its whole, and one past it.
 ///
 /// Expected behavior:
-/// - the chart's properties are the names of `LINES`, in its order, and it takes no other;
-/// - the settings' properties are the same names;
-/// - each value's pattern in the chart is the wire's.
+/// - the chart's properties are the names of `LINES`, in its order, and it takes no other, and
+///   the settings' are the same;
+/// - each value the wire takes in the line's form, each schema takes, and each it refuses, each
+///   schema refuses, but a share past its whole, which both schemas take and the wire refuses.
 #[test]
-fn the_chart_s_schema_names_the_lines_an_owner_sets() {
+fn the_chart_s_schema_holds_each_line_to_its_form_as_the_wire_does() {
     let read = |path: std::path::PathBuf| -> Value {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     };
@@ -218,17 +224,47 @@ fn the_chart_s_schema_names_the_lines_an_owner_sets() {
             .cloned()
             .collect()
     };
+    let values = [
+        "0",
+        "7",
+        "999999999",
+        "1000000000",
+        "07",
+        "1/2",
+        "2/2",
+        "3/2",
+        "0/1",
+        "999999999/999999999",
+        "1/0",
+        "20/24h",
+        "0/1s",
+        "20/0h",
+        "20/999999999d",
+        "20/1000000000d",
+        "1/07h",
+        "24h",
+        "999999999d",
+        "1000000000d",
+        "0s",
+        "15m",
+        "1y",
+        "2 h",
+        "",
+    ];
 
     let charted = &chart["properties"]["charter"]["properties"]["limits"];
     let set = &settings["properties"]["charter"]["properties"]["limits"];
     assert_eq!(names(charted), lines);
     assert_eq!(charted["additionalProperties"], false);
     assert_eq!(names(set), lines);
-    for line in &lines {
-        let value = &charted["properties"][line];
-        let pattern = value["pattern"]
-            .as_str()
-            .or_else(|| value["anyOf"][0]["pattern"].as_str());
-        assert_eq!(pattern, Some(wire::LINE_VALUE_PATTERN), "{line}");
+    for (line, form) in wire::LINES {
+        let chart_line = jsonschema::validator_for(&charted["properties"][line]).unwrap();
+        let set_line = jsonschema::validator_for(&set["properties"][line]).unwrap();
+        for value in values {
+            let wire = wire::LineValue::read(value).is_some_and(|read| read.form() == form);
+            let past_whole = form == wire::LineForm::Share && value == "3/2";
+            let schemas = [&chart_line, &set_line].map(|schema| schema.is_valid(&json!(value)));
+            assert_eq!(schemas, [wire || past_whole; 2], "{line}: {value}");
+        }
     }
 }

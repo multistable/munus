@@ -16,6 +16,8 @@ use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, Rol
 
 mod follower;
 mod space;
+
+pub(crate) use space::bound;
 #[cfg(test)]
 mod tests;
 

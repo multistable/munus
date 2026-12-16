@@ -4,8 +4,8 @@
 
 use kernel::acts::Stated;
 use kernel::acts::rule::{Limited, Rule};
-use kernel::shape::ledger::{Name, Time};
-use kernel::shape::rules::{Bound, Line, Share};
+use kernel::shape::ledger::Name;
+use kernel::shape::rules::Line;
 use serde_json::Value;
 use wire::LineValue;
 
@@ -50,7 +50,7 @@ fn limited_line(name: &str, value: &str) -> Result<Limited, Failed> {
     };
     let bound = (LineValue::read(value))
         .filter(|read| read.form() == form)
-        .and_then(bound);
+        .and_then(crate::machine::bound);
     let Some(bound) = bound else {
         return Err(Failed::NotBuilt(format!(
             "`{name}` takes {}, which `{value}` is not",
@@ -60,18 +60,5 @@ fn limited_line(name: &str, value: &str) -> Result<Limited, Failed> {
     Ok(Limited::Line {
         name: Name(name.to_owned()),
         line: Line { bound },
-    })
-}
-
-/// Returns the kernel's bound of a line's value as the wire reads it.
-pub(crate) fn bound(value: LineValue) -> Option<Bound> {
-    Some(match value {
-        LineValue::Count(count) => Bound::Count(count),
-        LineValue::PerWindow { count, window } => Bound::PerWindow {
-            count,
-            window: Time(window),
-        },
-        LineValue::Length(seconds) => Bound::Length(Time(seconds)),
-        LineValue::Share { parts, of } => Bound::Share(Share::new(parts, of)?),
     })
 }

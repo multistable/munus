@@ -191,22 +191,22 @@
           }
         },
         "limits": {
-          "description": "The lines of §6.7 the owner sets through the settings, `charter.limits`: a line an owner sets to its value in its form, applied at every start as the roles are. Each line's form, and a value's bounds, are checked by the server's check, not this schema.",
+          "description": "The lines of §6.7 the owner sets through the settings, `charter.limits`: each line an owner sets to a value of its own form, applied at every start as the roles are. Each pattern is the wire's for the line's form; a share whose part is more than its whole, which no pattern says, is refused by the server's check, `munus config check`, run on the rendered settings before the old server is stopped.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "hops": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }, { "type": "integer", "minimum": 0, "maximum": 4294967295 }] },
-            "repeats": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "rate": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "burst": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "limit for a pair": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "unattended": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }, { "type": "integer", "minimum": 0, "maximum": 4294967295 }] },
-            "gated": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }, { "type": "integer", "minimum": 0, "maximum": 4294967295 }] },
-            "share": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "selections": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }, { "type": "integer", "minimum": 0, "maximum": 4294967295 }] },
-            "wakes": { "anyOf": [{ "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }, { "type": "integer", "minimum": 0, "maximum": 4294967295 }] },
-            "fold": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" },
-            "wakes share": { "type": "string", "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$" }
+            "hops": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "repeats": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+            "rate": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "burst": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "limit for a pair": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "unattended": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "gated": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "share": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$" },
+            "selections": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "wakes": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "fold": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+            "wakes share": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$" }
           }
         }
       }

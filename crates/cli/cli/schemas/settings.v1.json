@@ -296,47 +296,47 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "pattern": "^(0|[1-9][0-9]{0,8})$",
                   "description": "a count, as `20`"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 4294967295
+                  "maximum": 999999999
                 }
               ]
             },
             "repeats": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^[1-9][0-9]{0,8}[smhd]$",
               "description": "a length, as `24h`"
             },
             "rate": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
               "description": "a count in a window, as `20/24h`"
             },
             "burst": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
               "description": "a count in a window, as `20/24h`"
             },
             "limit for a pair": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
               "description": "a count in a window, as `20/24h`"
             },
             "unattended": {
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "pattern": "^(0|[1-9][0-9]{0,8})$",
                   "description": "a count, as `20`"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 4294967295
+                  "maximum": 999999999
                 }
               ]
             },
@@ -344,32 +344,32 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "pattern": "^(0|[1-9][0-9]{0,8})$",
                   "description": "a count, as `20`"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 4294967295
+                  "maximum": 999999999
                 }
               ]
             },
             "share": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
               "description": "a share, as `1/2`"
             },
             "selections": {
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "pattern": "^(0|[1-9][0-9]{0,8})$",
                   "description": "a count, as `20`"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 4294967295
+                  "maximum": 999999999
                 }
               ]
             },
@@ -377,24 +377,24 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+                  "pattern": "^(0|[1-9][0-9]{0,8})$",
                   "description": "a count, as `20`"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 4294967295
+                  "maximum": 999999999
                 }
               ]
             },
             "fold": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^[1-9][0-9]{0,8}[smhd]$",
               "description": "a length, as `24h`"
             },
             "wakes share": {
               "type": "string",
-              "pattern": "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$",
+              "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
               "description": "a share, as `1/2`"
             }
           },

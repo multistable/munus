@@ -4,9 +4,12 @@
 //! that a server's settings, `charter.limits`, and the chart's values are checked against.
 //!
 //! A value is written as its line's form says: a count, `20`; a count in a window, `30/1h`; a
-//! length, `24h`; or a share, `1/2`. A length, and a window, is a whole number of a unit, `s`,
-//! `m`, `h` or `d`, at least a second. A count fits 32 bits. A share is a part of a whole, the
-//! whole never 0 and the part never more than it.
+//! length, `24h`; or a share, `1/2`. Each number is written in at most nine decimal digits, with
+//! no `0` before another digit, so that every value is one every store keeps and every admission
+//! computes with, its sum with a clock's time included: at most [`LARGEST`]. A length, and a
+//! window, is a number of a unit, `s`, `m`, `h` or `d`, at least one; the longest, `999999999d`,
+//! is 86,399,999,913,600 seconds. A share is a part of a whole, the whole never 0 and the part
+//! never more than it, which a pattern cannot say: [`LineForm::pattern`] holds the rest.
 //!
 //! The lines that no admission reads, those by the clock and the spend on wakes, are named apart
 //! ([`UNENFORCED_LINES`]): §6.7 names them, and nothing enforces another value of them yet.
@@ -43,6 +46,27 @@ impl LineForm {
             Self::Share => "a share, as `1/2`",
         }
     }
+
+    /// Returns the pattern a value of the form is written in, as tight as a pattern says it:
+    /// every value [`LineValue::read`] takes in the form matches it, and every value it matches is
+    /// taken, but a share whose part is more than its whole.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::LineForm;
+    ///
+    /// assert_eq!(LineForm::Length.pattern(), "^[1-9][0-9]{0,8}[smhd]$");
+    /// ```
+    #[must_use]
+    pub const fn pattern(self) -> &'static str {
+        match self {
+            Self::Count => "^(0|[1-9][0-9]{0,8})$",
+            Self::PerWindow => "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
+            Self::Length => "^[1-9][0-9]{0,8}[smhd]$",
+            Self::Share => "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
+        }
+    }
 }
 
 /// Each line of §6.7 that the space's owner may set, by its name, with the form of its value, in
@@ -72,6 +96,32 @@ pub const LINES: [(&str, LineForm); 12] = [
     ("wakes share", LineForm::Share),
 ];
 
+/// The default of each line of [`LINES`], in its order, written in its form, as §6.7's table gives
+/// it: the value a space holds where no owner set another. `selections` has none: no send names a
+/// selection yet, so none stands.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::LINE_DEFAULTS;
+///
+/// assert!(LINE_DEFAULTS.contains(&("limit for a pair", Some("20/24h"))));
+/// ```
+pub const LINE_DEFAULTS: [(&str, Option<&str>); 12] = [
+    ("hops", Some("4")),
+    ("repeats", Some("24h")),
+    ("rate", Some("30/1h")),
+    ("burst", Some("10/1m")),
+    ("limit for a pair", Some("20/24h")),
+    ("unattended", Some("20")),
+    ("gated", Some("100")),
+    ("share", Some("1/2")),
+    ("selections", None),
+    ("wakes", Some("12")),
+    ("fold", Some("15m")),
+    ("wakes share", Some("1/2")),
+];
+
 /// The lines of §6.7 that no admission reads, those by the clock and the spend on wakes, which
 /// no owner sets yet: a value of one is refused, in these words, [`UNENFORCED`].
 pub const UNENFORCED_LINES: [&str; 5] = [
@@ -86,9 +136,8 @@ pub const UNENFORCED_LINES: [&str; 5] = [
 pub const UNENFORCED: &str =
     "a line that nothing enforces yet: one by the clock, or the spend on wakes";
 
-/// The pattern a line's value is written in, whatever its form, for a schema: digits, then a
-/// unit, or a `/` and digits with or without a unit. Its numbers' bounds are [`LineValue::read`]'s.
-pub const LINE_VALUE_PATTERN: &str = "^[0-9]{1,20}([smhd]|/[0-9]{1,20}[smhd]?)?$";
+/// The largest number a value writes: nine decimal digits.
+pub const LARGEST: u64 = 999_999_999;
 
 /// Returns the form of the line §6.7 names `name`, where an owner may set it.
 ///
@@ -179,12 +228,14 @@ impl LineValue {
     }
 }
 
-/// Returns the whole number `text` writes in decimal digits alone, where it fits 64 bits.
+/// Returns the number `text` writes in at most nine decimal digits, with no `0` before another.
 fn number(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+    let digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    let canonical = text == "0" || !text.starts_with('0');
+    if text.is_empty() || text.len() > 9 || !digits || !canonical {
         return None;
     }
-    text.parse().ok()
+    text.parse().ok().filter(|number| *number <= LARGEST)
 }
 
 /// Returns the seconds `text` writes as a whole number and a unit, where they are at least one.
@@ -202,23 +253,28 @@ fn length(text: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LINE_VALUE_PATTERN, LINES, LineForm, LineValue, UNENFORCED_LINES, line_form};
+    use super::{LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED_LINES, line_form};
 
     /// Each form reads its value, and a value of no form is none.
     ///
     /// Scenario: each of the four forms, with every unit; then a value with nothing after its
-    /// `/`, a share of a whole 0 or past it, a length of no time, a unit no form takes, a count
-    /// past 32 bits, a sign and a point.
+    /// `/`, a share of a whole 0 or past it, a length of no time, a unit no form takes, a number
+    /// of ten digits, a number with a `0` before another digit, a sign and a point.
     ///
     /// Expected behavior:
-    /// - each form is read as its value, a window and a length in seconds;
+    /// - each form is read as its value, a window and a length in seconds, the largest number,
+    ///   `999999999`, among them, a length of it in days 86,399,999,913,600 seconds;
     /// - each of the others is none.
     #[test]
     fn each_form_reads_its_value_and_a_value_of_no_form_is_none() {
         assert_eq!(LineValue::read("0"), Some(LineValue::Count(0)));
         assert_eq!(
-            LineValue::read("4294967295"),
-            Some(LineValue::Count(u32::MAX))
+            LineValue::read("999999999"),
+            Some(LineValue::Count(999_999_999))
+        );
+        assert_eq!(
+            LineValue::read("999999999d"),
+            Some(LineValue::Length(86_399_999_913_600))
         );
         for (text, window) in [
             ("2/30s", 30),
@@ -250,7 +306,13 @@ mod tests {
             "0s",
             "2/0h",
             "1y",
-            "4294967296",
+            "1000000000",
+            "1000000000d",
+            "1/1000000000s",
+            "18446744073709551615s",
+            "07",
+            "1/07h",
+            "00/1",
             "-1",
             "+1",
             "1.5",
@@ -269,7 +331,8 @@ mod tests {
     /// Expected behavior:
     /// - no line of [`UNENFORCED_LINES`] has a form;
     /// - each line of [`LINES`] is named once, its form found by its name;
-    /// - the schemas' pattern binds a whole value.
+    /// - each line's default is in its form, in the order of [`LINES`];
+    /// - each form's pattern binds a whole value.
     #[test]
     fn the_lines_an_owner_sets_and_those_nothing_enforces_are_apart() {
         for line in UNENFORCED_LINES {
@@ -282,8 +345,19 @@ mod tests {
             );
             assert_eq!(line_form(line), Some(*form));
         }
-        let pattern = LINE_VALUE_PATTERN;
-        assert!(pattern.starts_with('^') && pattern.ends_with('$'));
+        for ((line, form), (named, default)) in LINES.iter().zip(LINE_DEFAULTS) {
+            assert_eq!(*line, named);
+            let read = default.and_then(LineValue::read).map(LineValue::form);
+            assert!(default.is_none() || read == Some(*form), "{line}");
+        }
+        for form in [
+            LineForm::Count,
+            LineForm::PerWindow,
+            LineForm::Length,
+            LineForm::Share,
+        ] {
+            assert!(form.pattern().starts_with('^') && form.pattern().ends_with('$'));
+        }
         assert_eq!(LineForm::Count.words(), "a count, as `20`");
     }
 }

@@ -46,7 +46,6 @@ use crate::machine::Failed;
 
 mod line;
 
-pub(crate) use line::bound;
 use line::limit;
 
 /// What reads one act's `declared`, and the form it reads, in words.

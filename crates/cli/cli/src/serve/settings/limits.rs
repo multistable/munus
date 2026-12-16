@@ -8,7 +8,7 @@
 
 use serde_json::{Map, Value, json};
 use wire::{
-    LINE_VALUE_PATTERN, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,
+    LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,
 };
 
 use crate::nearest::nearest;
@@ -75,11 +75,14 @@ fn names() -> String {
 
 /// Returns what `charter.limits` takes, as a refusal's change says it.
 pub(super) fn takes() -> String {
-    let lines: Vec<String> = (LINES.iter())
-        .map(|(line, form)| format!("`{line}`, {}", form.words()))
+    let lines: Vec<String> = (LINES.iter().zip(LINE_DEFAULTS))
+        .map(|((line, form), (_, default))| match default {
+            Some(default) => format!("`{line}`, {}, by default `{default}`", form.words()),
+            None => format!("`{line}`, {}, none standing by default", form.words()),
+        })
         .collect();
     format!(
-        "a table from a line of §6.7 to its value: {}; a length and a window are a whole number of `s`, `m`, `h` or `d`",
+        "a table from a line of §6.7 to its value: {}; each number in at most nine digits, with no `0` before another, a length and a window a number of `s`, `m`, `h` or `d`, at least one",
         lines.join("; ")
     )
 }
@@ -88,9 +91,10 @@ pub(super) fn takes() -> String {
 pub(super) fn schema() -> Value {
     let properties: Map<String, Value> = (LINES.iter())
         .map(|(line, form)| {
-            let text = json!({ "type": "string", "pattern": LINE_VALUE_PATTERN, "description": form.words() });
+            let text =
+                json!({ "type": "string", "pattern": form.pattern(), "description": form.words() });
             let value = if *form == LineForm::Count {
-                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": u32::MAX }] })
+                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": LARGEST }] })
             } else {
                 text
             };

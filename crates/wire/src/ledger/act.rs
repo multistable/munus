@@ -13,7 +13,7 @@ use crate::{ActName, Capacity, Content, Error, MadeAs, Natural, Open, Text, expe
 mod limit;
 
 pub use limit::{
-    LINE_VALUE_PATTERN, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,
+    LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,
 };
 
 /// An act, as its author's client sends it (§7, §8.1).

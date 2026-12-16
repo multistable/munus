@@ -79,7 +79,11 @@ doors:
 # `"limit for a pair": "200/24h"`, `rate: "120/1h"`, `hops: 6`, `fold: "5m"`
 # or `share: "1/3"` (the settings' page lists each line, its form and its
 # default). They are applied as the roles are; a line left out keeps the
-# value the store holds. With none, each line stands at its default.
+# value the store holds. With none, each line stands at its default. The
+# schema holds each value to its line's form, each number at most nine
+# digits; a share whose part is more than its whole (`3/2`) passes it, and
+# the server refuses it at its start: run `munus config check --config
+# <the rendered munus.toml>` before an upgrade that changes a share.
 charter:
   roles: []
   limits: {}

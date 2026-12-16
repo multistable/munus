@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A count where a count in a window is due.
+charter:
+  limits:
+    "limit for a pair": "200"
