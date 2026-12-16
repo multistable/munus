@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A send names a parent task and no turn, or states `turn` as `none` and names a parent: a parent is named only in the turn that fetched it (§10).
+A send names a parent task and no turn, or states `turn` as `none` and names a parent: a parent is named only in the turn that fetched it ([§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

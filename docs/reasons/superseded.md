@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.
+The same principal started again at the seat, which began a new incarnation of its registration ([§3.3](../spec/kernel.md#33-six-rules-and-three-sentences)). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.
 
 ## What to do
 

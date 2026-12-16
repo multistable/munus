@@ -3,18 +3,83 @@
 //! `docs/reasons/<reason>.md`, and their index, at `docs/reasons.md`. The example `reasons`
 //! includes this file and writes them. A page says only what the registry holds, so that it and
 //! `describe <reason>` never disagree; it names no address, since a problem's `type` gives the
-//! page's from `Problem::PAGES`.
+//! page's from `Problem::PAGES`. Each citation of the specification, `§6.7`, links to its
+//! heading in `docs/spec/kernel.md`, and one that names no heading is refused.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use munus_wire::{Code, Reason};
 
+/// The anchor of each section of the specification, by its number, as `6.7`.
+pub type Anchors = BTreeMap<String, String>;
+
+/// Returns the anchor of each numbered heading of the specification `spec`, by its number: the
+/// heading's words in lower case, each space a `-`, and every character but a letter, a digit,
+/// `-` and `_` left out, as the portal and the forge both spell it.
+pub fn anchors(spec: &str) -> Anchors {
+    spec.lines()
+        .filter_map(|line| {
+            let heading = line.trim_start_matches('#');
+            (heading.len() < line.len()).then_some(heading.trim())
+        })
+        .filter_map(|heading| {
+            let number = heading.split(' ').next()?.trim_end_matches('.');
+            let numbered = !number.is_empty()
+                && number
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+            numbered.then(|| (number.to_owned(), slug(heading)))
+        })
+        .collect()
+}
+
+/// Returns the anchor of a heading.
+fn slug(heading: &str) -> String {
+    heading
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            c if c.is_alphanumeric() => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Returns `text` with each citation of the specification, `§6.7`, a link to its heading under
+/// `spec`, the specification's path from the page; or what names no heading.
+fn cited(text: &str, spec: &str, anchors: &Anchors) -> Result<String, String> {
+    let mut parts = text.split('§');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let end = part
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(part.len());
+        let (span, tail) = part.split_at_checked(end).unwrap_or((part, ""));
+        let number = span.trim_end_matches('.');
+        let stops = span.strip_prefix(number).unwrap_or_default();
+        let anchor = anchors.get(number).ok_or_else(|| {
+            format!("`§{number}` names no heading of the specification, `docs/spec/kernel.md`")
+        })?;
+        let _ = write!(out, "[§{number}]({spec}#{anchor}){stops}{tail}");
+    }
+    Ok(out)
+}
+
 /// Returns `reason`'s reference page: what happened, its code and exit class, its causes, what
-/// to do, and the keys of its details.
-pub fn page(reason: Reason) -> String {
+/// to do, and the keys of its details, each citation of the specification a link.
+///
+/// # Errors
+///
+/// What a citation names that the specification has no heading for.
+pub fn page(reason: Reason, anchors: &Anchors) -> Result<String, String> {
+    let spec = "../spec/kernel.md";
+    let link = |text: &str| cited(text, spec, anchors);
     let code = reason.code();
     let class = code.exit_class();
-    let mut page = format!("# {}\n\n{}\n\n", reason.name(), reason.message());
+    let mut page = format!("# {}\n\n{}\n\n", reason.name(), link(reason.message())?);
     let meaning = code.meaning();
     let mut letters = meaning.chars();
     let first: String = letters
@@ -30,8 +95,8 @@ pub fn page(reason: Reason) -> String {
         class.number(),
         class.meaning(),
     );
-    let _ = writeln!(page, "## Causes\n\n{}\n", reason.causes());
-    let _ = writeln!(page, "## What to do\n\n{}\n", reason.fix());
+    let _ = writeln!(page, "## Causes\n\n{}\n", link(reason.causes())?);
+    let _ = writeln!(page, "## What to do\n\n{}\n", link(reason.fix())?);
     page.push_str("## Details\n\n");
     if reason.details().is_empty() && reason.also().is_empty() {
         page.push_str("A refusal for this reason carries no details.\n\n");
@@ -39,7 +104,7 @@ pub fn page(reason: Reason) -> String {
         page.push_str("A refusal for this reason carries these keys in its `details`:\n\n");
         page.push_str("| Key | What it holds |\n|---|---|\n");
         for (key, meaning) in reason.details() {
-            let _ = writeln!(page, "| `{key}` | {} |", cell(meaning));
+            let _ = writeln!(page, "| `{key}` | {} |", cell(&link(meaning)?));
         }
         page.push('\n');
     }
@@ -51,7 +116,7 @@ pub fn page(reason: Reason) -> String {
         });
         page.push_str("| Key | What it holds |\n|---|---|\n");
         for (key, meaning) in reason.also() {
-            let _ = writeln!(page, "| `{key}` | {} |", cell(meaning));
+            let _ = writeln!(page, "| `{key}` | {} |", cell(&link(meaning)?));
         }
         page.push('\n');
     }
@@ -60,12 +125,16 @@ pub fn page(reason: Reason) -> String {
         "## See also\n\n- `munus describe {}` gives the same entry, from the program you run.\n- [Every reason](../reasons.md), with each code and exit class.\n",
         reason.name(),
     );
-    page
+    Ok(page)
 }
 
 /// Returns the index of the reasons' pages: each code with its exit class and meaning, then each
-/// reason by name, with its code and its message.
-pub fn index() -> String {
+/// reason by name, with its code and its message, each citation of the specification a link.
+///
+/// # Errors
+///
+/// What a citation names that the specification has no heading for.
+pub fn index(anchors: &Anchors) -> Result<String, String> {
     let mut index = String::from(INTRODUCTION);
     index.push_str("| Code | Exit class | What it means |\n|---|---|---|\n");
     for code in Code::ALL {
@@ -85,11 +154,11 @@ pub fn index() -> String {
             index,
             "| [`{name}`](reasons/{name}.md) | `{}` | {} |",
             reason.code().name(),
-            cell(reason.message()),
+            cell(&cited(reason.message(), "spec/kernel.md", anchors)?),
             name = reason.name(),
         );
     }
-    index
+    Ok(index)
 }
 
 /// What the index says before its tables.
@@ -112,6 +181,14 @@ mod tests {
 
     use munus_wire::{Code, Reason};
 
+    use super::Anchors;
+
+    /// The anchors of the specification's sections that the registry cites, as its headings
+    /// give them.
+    fn anchors() -> Anchors {
+        super::anchors(include_str!("../../../../docs/spec/kernel.md"))
+    }
+
     /// A reason's page holds each of its registry's texts once, under its heading.
     ///
     /// Scenario: the page of `invalid_value`, whose details declare three keys, of `pair`, which
@@ -128,7 +205,7 @@ mod tests {
     #[test]
     fn a_page_holds_each_text_of_its_reason_under_its_heading() {
         let reason = Reason::InvalidValue;
-        let page = super::page(reason);
+        let page = super::page(reason, &anchors()).unwrap();
         assert!(page.starts_with(&format!("# invalid_value\n\n{}\n", reason.message())));
         assert!(page.contains(
             "Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage."
@@ -139,14 +216,22 @@ mod tests {
             assert!(page.contains(&format!("| `{key}` | {meaning} |")), "{key}");
         }
         assert!(page.contains("](../reasons.md)"));
-        assert!(super::page(Reason::Pair).contains("carries no details."));
-        let full = super::page(Reason::Full);
+        assert!(
+            super::page(Reason::Pair, &anchors())
+                .unwrap()
+                .contains("carries no details.")
+        );
+        let full = super::page(Reason::Full, &anchors()).unwrap();
         for (key, meaning) in Reason::Full.also() {
             assert!(full.contains(&format!("| `{key}` | {meaning} |")), "{key}");
         }
         assert!(full.contains("declares no key, and carries these in its `details`:"));
         assert!(!full.contains("carries no details"));
-        assert!(!super::page(Reason::Pair).contains("also carries"));
+        assert!(
+            !super::page(Reason::Pair, &anchors())
+                .unwrap()
+                .contains("also carries")
+        );
     }
 
     /// The index links to one page for each reason, and names each code.
@@ -158,7 +243,7 @@ mod tests {
     /// - each code's name stands in a row of its own.
     #[test]
     fn the_index_links_one_page_for_each_reason() {
-        let index = super::index();
+        let index = super::index(&anchors()).unwrap();
         let linked: Vec<&str> = index
             .split("](reasons/")
             .skip(1)
@@ -184,5 +269,53 @@ mod tests {
     #[test]
     fn a_bar_in_a_text_stays_inside_its_cell() {
         assert_eq!(super::cell("a | b"), "a \\| b");
+    }
+
+    /// A citation of the specification is a link to its heading, and one that names no heading
+    /// is refused.
+    ///
+    /// Scenario: headings numbered `6.7` and `12.`, and texts citing `§6.7`, `§12`, a section
+    /// at the end of a sentence, and `§99`, which no heading has.
+    ///
+    /// Expected behavior:
+    /// - each heading's anchor is its words in lower case, spaces as `-`, with no punctuation;
+    /// - `§6.7` and `§12` become links, and a full stop after a citation stays outside it;
+    /// - `§99` is refused, naming it.
+    #[test]
+    fn a_citation_is_a_link_to_its_heading_and_one_of_no_heading_is_refused() {
+        let anchors = super::anchors("# Title\n### 6.7 The default guards\n## 12. Words\ntext\n");
+        assert_eq!(
+            anchors.get("6.7").map(String::as_str),
+            Some("67-the-default-guards")
+        );
+        assert_eq!(anchors.get("12").map(String::as_str), Some("12-words"));
+        assert_eq!(
+            super::cited("A guard (§6.7), see §12.", "s.md", &anchors),
+            Ok(
+                "A guard ([§6.7](s.md#67-the-default-guards)), see [§12](s.md#12-words)."
+                    .to_owned()
+            )
+        );
+        assert!(
+            super::cited("(§99)", "s.md", &anchors)
+                .unwrap_err()
+                .contains("`§99`")
+        );
+    }
+
+    /// Every citation that the registry's texts make names a heading of the specification.
+    ///
+    /// Scenario: the page of each reason of `Reason::ALL` and the index, written against the
+    /// specification as it stands.
+    ///
+    /// Expected behavior:
+    /// - each is written, and none is refused for a citation.
+    #[test]
+    fn every_citation_of_the_registry_names_a_heading() {
+        let anchors = anchors();
+        for reason in Reason::ALL {
+            assert!(super::page(*reason, &anchors).is_ok(), "{reason:?}");
+        }
+        assert!(super::index(&anchors).is_ok());
     }
 }

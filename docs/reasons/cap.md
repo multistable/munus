@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses (§6.7).
+The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses ([§6.7](../spec/kernel.md#67-the-default-guards)).
 
 ## What to do
 

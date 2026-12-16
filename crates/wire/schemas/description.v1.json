@@ -2761,6 +2761,15 @@
           },
           "description": "The keys that a refusal for the reason also carries beyond those it declares, each with its meaning, which says what the value is and when it is carried; absent where there are none.",
           "default": {}
+        },
+        "page": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "The address of the reason's page, which a problem's `type` gives; `describe` names it, and the registry's file does not.",
+          "default": null
         }
       },
       "required": [

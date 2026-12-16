@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-An `amend` states what the task already holds, or a grant gives what its grantee already holds: an act that would change nothing is refused, and never admitted (§8.1, §10).
+An `amend` states what the task already holds, or a grant gives what its grantee already holds: an act that would change nothing is refused, and never admitted ([§8.1](../spec/kernel.md#81-admit), [§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

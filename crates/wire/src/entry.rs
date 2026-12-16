@@ -42,6 +42,8 @@ pub struct ReasonEntry {
     details: Keys,
     #[serde(skip_serializing_if = "Keys::is_empty")]
     also: Keys,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<Text>,
 }
 
 /// A member of the registry of reasons, as it travels: read here, then checked.
@@ -63,6 +65,9 @@ struct ReasonEntryLine {
     /// The keys that a refusal for the reason also carries beyond those it declares, each with its meaning, which says what the value is and when it is carried; absent where there are none.
     #[serde(default)]
     also: Keys,
+    /// The address of the reason's page, which a problem's `type` gives; `describe` names it, and the registry's file does not.
+    #[serde(default)]
+    page: Option<Text>,
 }
 
 expect::own_object!(
@@ -86,6 +91,7 @@ impl TryFrom<ReasonEntryLine> for ReasonEntry {
             fix: line.fix,
             details: line.details,
             also: line.also,
+            page: line.page,
         })
     }
 }
@@ -112,6 +118,7 @@ impl From<Reason> for ReasonEntry {
                     .map(|(key, meaning)| (Name::registered(key), Text::registered(meaning)))
                     .collect(),
             ),
+            page: None,
         }
     }
 }
@@ -208,6 +215,34 @@ impl ReasonEntry {
     #[must_use]
     pub fn also(&self) -> &[(Name, Text)] {
         &self.also.0
+    }
+
+    /// Returns the entry with the address of its reason's page, which a problem's `type` gives:
+    /// under [`Problem::PAGES`](crate::Problem::PAGES), its name, then `.md`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Problem, Reason, ReasonEntry};
+    ///
+    /// let entry = ReasonEntry::from(Reason::Pair).paged();
+    /// assert_eq!(entry.page(), Some(format!("{}pair.md", Problem::PAGES).as_str()));
+    /// assert_eq!(ReasonEntry::from(Reason::Pair).page(), None);
+    /// ```
+    #[must_use]
+    pub fn paged(mut self) -> Self {
+        let name = match &self.name {
+            Open::Known(reason) => reason.name(),
+            Open::Unknown(text) => text.as_str(),
+        };
+        self.page = Text::new(&format!("{}{name}.md", crate::Problem::PAGES)).ok();
+        self
+    }
+
+    /// Returns the address of the reason's page, where the entry names it.
+    #[must_use]
+    pub fn page(&self) -> Option<&str> {
+        self.page.as_ref().map(Text::as_str)
     }
 }
 

@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-The principal was revoked in the space, so it takes no seat there (§10).
+The principal was revoked in the space, so it takes no seat there ([§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

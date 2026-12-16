@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-No amendment of the task stands offered, or the take is made by another than the task's custodian: only the custodian takes the earlier deadline the task's sender offered (§7).
+No amendment of the task stands offered, or the take is made by another than the task's custodian: only the custodian takes the earlier deadline the task's sender offered ([§7](../spec/kernel.md#7-the-acts)).
 
 ## What to do
 

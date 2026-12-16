@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-The nearest budget above the send on a meter it gives has been passed by the costs recorded against it, and gives nothing more on that meter, an amount of 0 included (§1.5).
+The nearest budget above the send on a meter it gives has been passed by the costs recorded against it, and gives nothing more on that meter, an amount of 0 included ([§1.5](../spec/kernel.md#15-meters)).
 
 ## What to do
 

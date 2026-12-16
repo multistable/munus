@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A `door` or a `card` names its opener's own hold that is a binding, an agent's seat taken as a seat, not a registration of its principal: only a registration has a door (§3.4).
+A `door` or a `card` names its opener's own hold that is a binding, an agent's seat taken as a seat, not a registration of its principal: only a registration has a door ([§3.4](../spec/kernel.md#34-down-to-a-door-and-up-to-a-capacity)).
 
 ## What to do
 

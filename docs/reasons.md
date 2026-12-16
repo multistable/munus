@@ -47,8 +47,8 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`invalid_value`](reasons/invalid_value.md) | `usage` | An option's value is not of the type that the option takes. |
 | [`key_unusable`](reasons/key_unusable.md) | `generic` | No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be. |
 | [`keys_unavailable`](reasons/keys_unavailable.md) | `transient` | The keys of the token's issuer could not be read, so the server could not check the call's token. |
-| [`limit_chartered`](reasons/limit_chartered.md) | `refused` | The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it. |
-| [`limit_refused`](reasons/limit_refused.md) | `generic` | A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start. |
+| [`limit_chartered`](reasons/limit_chartered.md) | `refused` | The guard's line ([§6.7](spec/kernel.md#67-the-default-guards)) is set by the server's settings, `charter.limits`, which alone change it. |
+| [`limit_refused`](reasons/limit_refused.md) | `generic` | A guard's line ([§6.7](spec/kernel.md#67-the-default-guards)) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start. |
 | [`line_below_one`](reasons/line_below_one.md) | `invalid_input` | The send's line asks for fewer than one copy to close its set. |
 | [`line_over_one_copy`](reasons/line_over_one_copy.md) | `invalid_input` | The send states a line over a single task. |
 | [`line_past_copies`](reasons/line_past_copies.md) | `invalid_input` | The send's line asks for more tasks than the send opens. |

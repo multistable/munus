@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-Every place of the seat is held: another principal's registration holds the seat, or a prefix over it, or the seat has as many holds as its role allows. The refusal's `holders` names who holds them, as the role's `listed` lets the taker read (§3.3).
+Every place of the seat is held: another principal's registration holds the seat, or a prefix over it, or the seat has as many holds as its role allows. The refusal's `holders` names who holds them, as the role's `listed` lets the taker read ([§3.3](../spec/kernel.md#33-six-rules-and-three-sentences)).
 
 ## What to do
 

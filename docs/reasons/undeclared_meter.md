@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A cost or a budget names a meter that the space's charter does not declare and the grammar does not build in (§1.5).
+A cost or a budget names a meter that the space's charter does not declare and the grammar does not build in ([§1.5](../spec/kernel.md#15-meters)).
 
 ## What to do
 

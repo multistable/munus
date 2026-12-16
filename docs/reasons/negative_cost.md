@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A `cost` records an amount below 0: a cost only adds to what a task has used (§1.5).
+A `cost` records an amount below 0: a cost only adds to what a task has used ([§1.5](../spec/kernel.md#15-meters)).
 
 ## What to do
 

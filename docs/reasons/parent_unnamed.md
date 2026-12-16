@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A send made in a turn whose pull fetched several tasks names none of them as its parent, so the plane cannot tell which it is for (§10).
+A send made in a turn whose pull fetched several tasks names none of them as its parent, so the plane cannot tell which it is for ([§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

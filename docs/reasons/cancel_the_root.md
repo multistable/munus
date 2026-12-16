@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A `cancel` or an `amend` names one copy of a send of several under a line: a copy is never canceled or amended alone, whether it is open or has closed, and only the set's root is (§4.7).
+A `cancel` or an `amend` names one copy of a send of several under a line: a copy is never canceled or amended alone, whether it is open or has closed, and only the set's root is ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

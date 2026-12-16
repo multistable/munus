@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-An `ask` adds to a set that a send of several copies opened: only an ask has an expected set (§4.7).
+An `ask` adds to a set that a send of several copies opened: only an ask has an expected set ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

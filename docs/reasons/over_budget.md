@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-The sum of the budgets a send gives its tasks on a meter is more than is left of the nearest budget above it on that meter; the refusal's `left` says what is left (§1.5).
+The sum of the budgets a send gives its tasks on a meter is more than is left of the nearest budget above it on that meter; the refusal's `left` says what is left ([§1.5](../spec/kernel.md#15-meters)).
 
 ## What to do
 

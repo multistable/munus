@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A send that opens one task, a selection of one or a single copy, states a line: a line closes a set of several (§4.7).
+A send that opens one task, a selection of one or a single copy, states a line: a line closes a set of several ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

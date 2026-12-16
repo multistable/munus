@@ -6,7 +6,7 @@ Its code is `not_found`: what the command was asked about does not exist. A comm
 
 ## Causes
 
-The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).
+The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read ([§8.3](../spec/kernel.md#83-project)).
 
 ## What to do
 

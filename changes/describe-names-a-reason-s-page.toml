@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client", "docs/reasons/"]
+text = "`munus describe <reason>` names the reason's page under `page`, the address a problem's `type` gives, so that a citation of the specification in its texts, such as `(§6.7)`, has somewhere to be followed; on that page each citation is a link to its section of the specification."

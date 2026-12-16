@@ -6,7 +6,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).
+A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole ([§6.7](../spec/kernel.md#67-the-default-guards)).
 
 ## What to do
 

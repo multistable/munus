@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` (§4.5).
+A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` ([§4.5](../spec/kernel.md#45-endings-positions-and-milestones)).
 
 ## What to do
 

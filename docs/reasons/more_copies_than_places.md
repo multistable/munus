@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A send states copies at one seat past the number of places the seat's role gives it (§4.7).
+A send states copies at one seat past the number of places the seat's role gives it ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 
