@@ -1,0 +1,22 @@
+# reason_class
+
+The refusal of the task states a reason of no class.
+
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+
+## Causes
+
+A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` (§4.5).
+
+## What to do
+
+Make the act again with a reason of the class `declined`, `failed` or `gone`.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe reason_class` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

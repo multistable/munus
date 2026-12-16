@@ -87,6 +87,13 @@ pub const GENERATORS: &[Generator] = &[
         mend: "Undo the change to the types that an older client cannot read, then run `cargo xtask gen`. Where the change alters no value, teach the rule with a case in `crates/wire/tests/wire/breaks.rs`",
     },
     Generator {
+        package: "munus-wire",
+        example: "reasons",
+        watches: &["crates/wire/", "docs/reasons/", "docs/reasons.md"],
+        held: &[],
+        mend: "Run `cargo xtask gen`, which writes each reason's page, `docs/reasons/<reason>.md`, and their index, `docs/reasons.md`, from the registry of reasons, and removes a file of no reason, and commit what it writes",
+    },
+    Generator {
         package: "munus-cli",
         example: "words",
         watches: &["docs/spec/kernel.md", "crates/cli/cli/", "docs/settings.md"],
@@ -298,8 +305,8 @@ mod tests {
     /// Scenario: every entry of `GENERATORS`.
     ///
     /// Expected behavior:
-    /// - their names are, in order, `munus-wire`, `munus-cli`, `replay`,
-    ///   `xtask hubs` and `xtask copies`.
+    /// - their names are, in order, `munus-wire schemas`, `munus-wire reasons`,
+    ///   `munus-cli`, `replay`, `xtask hubs` and `xtask copies`.
     #[test]
     fn a_generator_is_named_by_its_crate_and_by_its_example_where_its_crate_has_two() {
         let names: Vec<String> = GENERATORS.iter().map(Generator::name).collect();
@@ -307,7 +314,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                "munus-wire",
+                "munus-wire schemas",
+                "munus-wire reasons",
                 "munus-cli",
                 "replay",
                 "xtask hubs",

@@ -1,7 +1,7 @@
 === case check-stale: `cargo xtask gen --check` exited 1
 
 === verify
-[gen] crates/wire/schemas/description.v1.json:1: The file is not what the generator `munus-wire` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
+[gen] crates/wire/schemas/description.v1.json:1: The file is not what the generator `munus-wire schemas` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.
 
 === $ cargo metadata --format-version 1 --no-deps
 exit 0

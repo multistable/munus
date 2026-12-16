@@ -1,0 +1,22 @@
+# revoked
+
+The take's principal is revoked in the space.
+
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+
+## Causes
+
+The principal was revoked in the space, so it takes no seat there (§10).
+
+## What to do
+
+Give the take up, and tell the person who runs munus that this principal is revoked in the space.
+
+## Details
+
+A refusal for this reason carries no details.
+
+## See also
+
+- `munus describe revoked` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.

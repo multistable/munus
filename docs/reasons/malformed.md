@@ -1,0 +1,26 @@
+# malformed
+
+The call is not in the form that its route takes.
+
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+
+## Causes
+
+The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.
+
+## What to do
+
+Correct the call where `said` points, then send it again.
+
+## Details
+
+A refusal for this reason carries these keys in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `said` | What the server's reader said of the call. |
+
+## See also
+
+- `munus describe malformed` gives the same entry, from the program you run.
+- [Every reason](../reasons.md), with each code and exit class.
