@@ -133,7 +133,11 @@ impl Refused {
             ),
             Self::Unserved(operation) => (
                 Kind::UnsupportedOperation,
-                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card and `GetTask`."),
+                format!("This server does not serve `{operation:?}` over A2A. It serves an agent's card, `SendMessage`, `GetTask` and `CancelTask`."),
+            ),
+            Self::Munus(Reason::Busy, _) => (
+                kind_of(Reason::Busy),
+                "This agent holds as many calls open as it can now. Send again in a second, or ask to be answered at once (`returnImmediately`) and read the task with `GetTask`.".to_owned(),
             ),
             Self::Munus(reason, _) => (
                 kind_of(*reason),

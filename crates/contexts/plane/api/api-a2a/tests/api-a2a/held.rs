@@ -21,7 +21,8 @@ use crate::tasks::machine;
 ///
 /// Expected behavior:
 /// - `m4` is refused in a 200, its error `BUSY`, and `m5` 503, its error `BUSY`, each with
-///   `Retry-After: 1`;
+///   `Retry-After: 1`, the message saying what the caller did and what to do, and nothing of a
+///   wait;
 /// - the card is answered 200, and `task-1` and `m6` the task;
 /// - the acts made are `m1`, `m2`, `m3` and `m6`: neither refused send was made.
 #[test]
@@ -83,6 +84,9 @@ fn held_sends_take_a_share_of_the_connections_and_leave_the_rest_answered() {
         "{}",
         http.body()
     );
+    let said = rpc.json()["error"]["message"].as_str().unwrap().to_owned();
+    assert!(said.starts_with("This agent holds as many calls open as it can now."), "{said}");
+    assert!(!said.contains("wait"), "{said}");
     assert_eq!(
         (rpc.header("retry-after"), http.header("retry-after")),
         (Some("1"), Some("1"))
