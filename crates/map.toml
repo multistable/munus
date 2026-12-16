@@ -126,3 +126,6 @@ may_import = ["kernel", "cel", "wire"]
 [tool.replay-machine]
 may_import = []
 tests_may_import = ["kernel", "machine", "replay", "store", "store-embedded"]
+
+[tool.a2a-kit]
+may_import = ["client", "wire"]

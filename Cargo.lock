@@ -3,6 +3,16 @@
 version = 4
 
 [[package]]
+name = "a2a-kit"
+version = "0.1.0-alpha.4"
+dependencies = [
+ "hmac-sha256",
+ "munus-client",
+ "munus-wire",
+ "serde_json",
+]
+
+[[package]]
 name = "a2a-lf"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

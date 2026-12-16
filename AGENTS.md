@@ -30,7 +30,7 @@ The root hub: read it first; the hub nearest a changed file adds to it.
 - [`models/`](models/AGENTS.md): the executable model of the kernel, in Python: the oracle that the code is tested against.
 - [`sdk/`](sdk/AGENTS.md): other languages' clients.
 - [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
-- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` and `replay-machine` replay the kit's vectors.
+- [`tools/`](tools/AGENTS.md): the repository's own tools, each named in its `## Map`.
 <!-- end generated map -->
 
 ## Commands
