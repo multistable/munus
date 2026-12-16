@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["docs/a2a.md", "docs/a2a-kit.toml", "tools/a2a-kit", "cargo xtask a2a-kit", ".github/workflows/ci.yml"]
+text = "A2A's own conformance kit runs against munus in CI on every change to the edge, the machine or the wire, `cargo xtask a2a-kit`: the kit at one commit, held to its archive's digest, its dependencies by its lock's hashes, a munus of the change with a scripted agent and a shim on 127.0.0.1, and its result held to `docs/a2a-kit.toml`, each requirement's word on each binding, written from the kit's report by our code. In the same change a request's body names a field in the proto's own form only where the name is lower-case words joined by single `_`: an unknown `x_` beside `x` is ignored, as A2A's §5.7 says, where it was refused as one field named twice."

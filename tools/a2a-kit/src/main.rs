@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Runs A2A's conformance kit against munus.
+//!
+//! Its result is held to `docs/a2a-kit.toml`.
+//!
+//! - `a2a-kit run <repo> <folder> <file>`: runs the kit, in containers alone, against a munus built
+//!   from the workspace at `repo`, in `folder`; prints the result's table, and fails where a word
+//!   is `fail` or one the file does not hold. With no container runtime it refuses.
+//! - `a2a-kit write <repo> <folder> <file>`: the same, and writes the file from the result.
+//! - `a2a-kit serve <munus>`: in munus's container, serves munus, the agent and the shim.
+//! - `a2a-kit read <folder> <file> [--write]`: holds the report a run left in `folder` to the file,
+//!   or writes the file from it, with no run.
+
+mod agent;
+mod result;
+mod run;
+mod shim;
+
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
+
+/// The file's header: what it is, how it is written, and the run's three departures, each of the
+/// shim's.
+const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
+# A2A's conformance kit against munus: each requirement's word on each binding,
+# written by `a2a-kit write` from the kit's report, never by hand. `cargo xtask
+# a2a-kit` fails where a run comes to another file, or to a word `fail`.
+#
+# The run's shim, between the kit and munus on their container's loopback, changes three things,
+# each a departure of the run and not of munus:
+# 1. it adds the development token, which the kit never sends;
+# 2. it gives each message an id of its own that keeps the kit's prefix, since
+#    the kit sends one id with many texts, and takes that suffix out of every
+#    answer, so that the kit reads its own ids back;
+# 3. it holds a message whose text the kit sent to the same agent within the
+#    run's repeats window, `1s`, the least an owner's line takes, until that
+#    window has passed, and changes no byte of it: munus's guard on repeats
+#    (§6.7) refuses the same message while the first is unattended, held by
+#    `setting::the_owner_s_limit_lands_and_the_repeats_guard_counts_over_the_owner_s_window`
+#    (refused within the window, admitted after it).
+";
+
+/// The kit's report, as the run leaves it.
+const REPORT: &str = "kit/reports/compatibility.json";
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OUT-001: the command's one output, and its note on standard error"
+)]
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut out = io::stdout();
+    let came = match words.as_slice() {
+        ["serve", munus] => run::serve(Path::new(munus)),
+        ["run", repo, folder, file] => judged((repo, folder, file), Writing::Hold, &mut out),
+        ["write", repo, folder, file] => judged((repo, folder, file), Writing::File, &mut out),
+        ["read", folder, file] => held(folder, file, Writing::Hold, &mut out),
+        ["read", folder, file, "--write"] => held(folder, file, Writing::File, &mut out),
+        _ => Err("usage: a2a-kit run|write <repo> <folder> <file> | serve <munus> | read <folder> <file> [--write]".to_owned()),
+    };
+    match came {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(words) => {
+            let _ = writeln!(io::stderr(), "a2a-kit: {words}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What a run does with the result's file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writing {
+    /// Holds the result to it.
+    Hold,
+    /// Writes it from the result.
+    File,
+}
+
+/// Runs the kit, then holds or writes its result as `write` says.
+fn judged(
+    (repo, folder, file): (&str, &str, &str),
+    write: Writing,
+    out: &mut dyn io::Write,
+) -> Result<(), String> {
+    run::run(Path::new(repo), Path::new(folder))?;
+    held(folder, file, write, out)
+}
+
+/// Reads the report in `folder`, prints its table, and holds it to `file`, or writes it there.
+fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Result<(), String> {
+    let report = std::fs::read(Path::new(folder).join(REPORT))
+        .map_err(|error| format!("the kit wrote no report: {error}"))?;
+    let report = serde_json::from_slice(&report).map_err(|error| error.to_string())?;
+    // The `not yet` list is the committed file's own, by exact id; a run never adds to it.
+    let committed_text = std::fs::read_to_string(file).unwrap_or_default();
+    let result = result::read(&report, &result::not_yet(&committed_text)?)?;
+    let printed = writeln!(
+        out,
+        "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",
+        run::COMMIT,
+        run::DIGEST
+    )
+    .and_then(|()| write!(out, "{}", result::table(&result)))
+    .and_then(|()| writeln!(out, "result: {}", result::counted(&result)));
+    printed.map_err(|error| error.to_string())?;
+    let written = result::written(&result, HEADER)?;
+    if write == Writing::File {
+        std::fs::write(file, &written).map_err(|error| error.to_string())?;
+    } else {
+        let unheld = result::unheld(&result, &result::committed(&committed_text)?);
+        if !unheld.is_empty() {
+            return Err(format!(
+                "{} not in `{file}`: {}; run `cargo xtask a2a-kit --write`, and judge the diff",
+                unheld.len(),
+                unheld.join("; ")
+            ));
+        }
+    }
+    let failed = result::failures(&result);
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} failed: {}", failed.len(), failed.join("; ")))
+    }
+}
