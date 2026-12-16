@@ -570,7 +570,7 @@ jobs:
   # command is the laptop's: munus is built in a container, and the kit is
   # installed and run in containers that mount only its unpacked archive, its
   # own cache and its report's folder, the run's on munus's container's
-  # loopback, on an internal network that reaches nothing else. The job reads nothing of the repository's but its
+  # loopback, the one network that container has. The job reads nothing of the repository's but its
   # checkout, holds no secret and no token it could use, and keeps no artefact;
   # its one cache is its own, the Python and the packages the kit's install
   # writes, named by the file that pins the kit and the images, which no other
