@@ -1,39 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 """An agent that knows A2A alone, built with A2A's official SDK and nothing of munus: its executor
-answers each message `hello from the SDK: <text>`, through the SDK's own request handler, task store
-and event queue. `test_front.py` runs it in a process of its own, which imports no module of this
-project, behind `munus front`.
-
-The SDK serves HTTP through Starlette, which this project does not install, so a few lines of
-asyncio carry each request to the SDK's handler as its own JSON-RPC dispatcher does: the request's
-params read into the SDK's types, its answer written back from them. It prints its card's URL as
-one line of JSON, then serves until it is stopped."""
+answers each message `hello from the SDK: <text>`, served by the SDK's own server application (its
+agent card and JSON-RPC routes, over Starlette and uvicorn, `a2a-sdk[http-server]`), so that none
+of the agent's wire handling is written here. `test_front.py` runs it in a process of its own,
+which imports no module of this project, behind `munus front`. It prints its card's URL as one
+line of JSON once it listens, then serves until it is stopped."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import sys
+
+import uvicorn
+from starlette.applications import Starlette
 
 from a2a.helpers.proto_helpers import new_task
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.request_handlers import DefaultRequestHandler
-from a2a.server.context import ServerCallContext
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from a2a.types.a2a_pb2 import (
     AgentCapabilities,
     AgentCard,
     AgentInterface,
-    CancelTaskRequest,
-    GetTaskRequest,
     Part,
-    SendMessageRequest,
-    SendMessageResponse,
-    Task,
     TaskState,
 )
-from google.protobuf.json_format import MessageToDict, ParseDict
 
 
 class Hello(AgentExecutor):
@@ -65,47 +60,18 @@ def card(port: int) -> AgentCard:
     )
 
 
-async def answered(handler: DefaultRequestHandler, body: dict) -> dict:
-    """The JSON-RPC answer to `body`, made by the SDK's handler."""
-    context = ServerCallContext()
-    method, params = body.get("method"), body.get("params", {})
-    if method == "SendMessage":
-        sent = await handler.on_message_send(ParseDict(params, SendMessageRequest()), context)
-        response = SendMessageResponse(task=sent) if isinstance(sent, Task) else SendMessageResponse(message=sent)
-        result = MessageToDict(response)
-    elif method == "GetTask":
-        result = MessageToDict(await handler.on_get_task(ParseDict(params, GetTaskRequest()), context))
-    elif method == "CancelTask":
-        result = MessageToDict(await handler.on_cancel_task(ParseDict(params, CancelTaskRequest()), context))
-    else:
-        return {"jsonrpc": "2.0", "id": body.get("id"), "error": {"code": -32601, "message": "Method not found"}}
-    return {"jsonrpc": "2.0", "id": body.get("id"), "result": result}
-
-
 async def main() -> None:
-    server: asyncio.Server | None = None
-    handler: DefaultRequestHandler | None = None
-
-    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        head = (await reader.readuntil(b"\r\n\r\n")).decode()
-        line = head.split("\r\n", 1)[0]
-        length = next((int(h.split(":", 1)[1]) for h in head.split("\r\n") if h.lower().startswith("content-length:")), 0)
-        body = await reader.readexactly(length) if length else b""
-        if line.startswith("GET"):
-            answer = MessageToDict(card(port))
-        else:
-            answer = await answered(handler, json.loads(body))
-        data = json.dumps(answer).encode()
-        writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: %d\r\nconnection: close\r\n\r\n" % len(data) + data)
-        await writer.drain()
-        writer.close()
-
-    server = await asyncio.start_server(serve, "127.0.0.1", 0)
-    port = server.sockets[0].getsockname()[1]
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
     handler = DefaultRequestHandler(agent_executor=Hello(), task_store=InMemoryTaskStore(), agent_card=card(port))
+    app = Starlette(routes=[*create_agent_card_routes(card(port)), *create_jsonrpc_routes(handler, "/")])
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    serving = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
     print(json.dumps({"card": f"http://127.0.0.1:{port}/.well-known/agent-card.json"}), flush=True)
-    async with server:
-        await server.serve_forever()
+    await serving
 
 
 if __name__ == "__main__":
