@@ -190,7 +190,7 @@ impl<M: Speak> Serving<M> {
         let newest = asked.history.saturating_add(1);
         let wholes = (self
             .machine
-            .tasks_with_messages(&caller.principal, &read, &ids, newest))
+            .tasks_with_messages(&caller.principal, &read, (&ids, newest)))
         .await
         .map_err(|failed| self.failed(&failed))?;
         let mut tasks = Vec::with_capacity(wholes.len());

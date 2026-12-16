@@ -150,7 +150,8 @@ pub fn as_get_task_gives(pages: &[Value], each: &[(Value, Value)], cys: &Value) 
 /// one; bo asks ana about her second and answers her third and fourth; ana lists hers two to a page
 /// with their artifacts; cy lists his ([`listed_through`]).
 ///
-/// Expected behavior: as [`as_get_task_gives`] says.
+/// Expected behavior:
+/// - as [`as_get_task_gives`] says.
 #[test]
 fn a_caller_lists_its_tasks_through_the_program() {
     let running = Running::start(&["--port", "0"]);
@@ -159,4 +160,5 @@ fn a_caller_lists_its_tasks_through_the_program() {
     let (pages, each, cys) = listed_through(&running);
 
     as_get_task_gives(&pages, &each, &cys);
+    assert_eq!((pages.len(), each.len()), (3, 5));
 }

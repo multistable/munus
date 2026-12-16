@@ -276,8 +276,7 @@ impl Speak for Scripted {
         &self,
         principal: &Text,
         read: &Read,
-        ids: &[Text],
-        newest: usize,
+        (ids, newest): (&[Text], usize),
     ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
         let page = format!("page {}", serde_json::to_string(ids).unwrap());
         let asked = self.ask(principal.as_str(), page);

@@ -93,8 +93,9 @@ pub fn ids(answer: &Value) -> Vec<String> {
 /// Scenario: the guest's tasks at bo: `task-1` waiting since 100; `task-9` at work since 130;
 /// `task-10`, opened first, at 10, and answered at 130; `task-2` asked a question at 120.
 ///
-/// Expected behavior: `task-9`, `task-10`, `task-2`, `task-1`, each with the time of its status;
-/// `totalSize` 4, `pageSize` 50 and an empty `nextPageToken`.
+/// Expected behavior:
+/// - `task-9`, `task-10`, `task-2`, `task-1`, each with the time of its status;
+///   `totalSize` 4, `pageSize` 50 and an empty `nextPageToken`.
 #[test]
 fn a_list_is_newest_status_first_then_by_id() {
     let tasks = [
@@ -129,8 +130,9 @@ fn a_list_is_newest_status_first_then_by_id() {
 /// Scenario: four tasks whose statuses came at 140, 130, 130 and 120, listed two to a page, the
 /// second page from the first's token.
 ///
-/// Expected behavior: the pages are `task-4`, `task-3`, then `task-2`, `task-1`: nothing twice and
-/// nothing missing; the second page's token is empty.
+/// Expected behavior:
+/// - the pages are `task-4`, `task-3`, then `task-2`, `task-1`: nothing twice and
+///   nothing missing; the second page's token is empty.
 #[test]
 fn two_tasks_in_one_second_at_a_page_s_edge_are_each_listed_once() {
     let tasks = [
@@ -161,8 +163,9 @@ fn two_tasks_in_one_second_at_a_page_s_edge_are_each_listed_once() {
 /// 140 and the one not yet listed at 110 each change at 150, and the second page is read from the
 /// first's token.
 ///
-/// Expected behavior: the first page is `task-4`, `task-3`; the second `task-2` alone: neither task
-/// that changed, and the unchanged ones each once over the pass.
+/// Expected behavior:
+/// - the first page is `task-4`, `task-3`; the second `task-2` alone: neither task
+///   that changed, and the unchanged ones each once over the pass.
 #[test]
 fn a_task_that_moves_between_pages_is_listed_at_most_once() {
     let before = [
@@ -193,8 +196,9 @@ fn a_task_that_moves_between_pages_is_listed_at_most_once() {
 /// guest lists by `trip`; by the state completed; by the time 2 minutes past, at its second; by
 /// `trip`, completed and that time together.
 ///
-/// Expected behavior: `task-1`, `task-2`; `task-1`, `task-3`; `task-4`, `task-1`, `task-2`; and
-/// `task-1`; each `totalSize` the count of its list.
+/// Expected behavior:
+/// - `task-1`, `task-2`; `task-1`, `task-3`; `task-4`, `task-1`, `task-2`; and
+///   `task-1`; each `totalSize` the count of its list.
 #[test]
 fn each_filter_alone_and_together() {
     let tasks = [
@@ -233,8 +237,9 @@ fn each_filter_alone_and_together() {
 /// Scenario: the guest has a task in `trip`, ana one in `secret`. The guest lists by `nowhere`, and
 /// by `secret`.
 ///
-/// Expected behavior: both answer 200 with the same bytes, no task, an empty token, the page size 50
-/// and `totalSize` 0.
+/// Expected behavior:
+/// - both answer 200 with the same bytes, no task, an empty token, the page size 50
+///   and `totalSize` 0.
 #[test]
 fn a_context_nobody_used_lists_nothing() {
     let machine = with(
@@ -263,7 +268,8 @@ fn a_context_nobody_used_lists_nothing() {
 ///
 /// Scenario: the guest has two tasks at bo, ana three; each lists.
 ///
-/// Expected behavior: the guest's two, counted 2; ana's three, counted 3.
+/// Expected behavior:
+/// - the guest's two, counted 2; ana's three, counted 3.
 #[test]
 fn another_caller_s_tasks_are_never_listed_nor_counted() {
     let machine = with(
@@ -297,7 +303,8 @@ fn another_caller_s_tasks_are_never_listed_nor_counted() {
 /// Scenario: the machine shows the guest `task-1`; `task-2`, sent by the guest's seat, it shows only
 /// to ana, as after the seat was the guest's no longer.
 ///
-/// Expected behavior: the guest lists `task-1` alone, counted 1.
+/// Expected behavior:
+/// - the guest lists `task-1` alone, counted 1.
 #[test]
 fn a_task_the_caller_is_not_shown_is_neither_listed_nor_counted() {
     let machine = with(
@@ -322,7 +329,8 @@ fn a_task_the_caller_is_not_shown_is_neither_listed_nor_counted() {
 ///
 /// Scenario: three tasks listed a hundred to a page; and a list of a state none is in.
 ///
-/// Expected behavior: both answers hold `nextPageToken`, empty; the first holds the three.
+/// Expected behavior:
+/// - both answers hold `nextPageToken`, empty; the first holds the three.
 #[test]
 fn the_last_page_and_an_empty_list_carry_an_empty_token() {
     let tasks = [
@@ -347,8 +355,9 @@ fn the_last_page_and_an_empty_list_carry_an_empty_token() {
 /// Scenario: an answered task and a waiting one, listed with `includeArtifacts` unset, false and
 /// true.
 ///
-/// Expected behavior: no task has the field unset or false; asked, the answered one has its answer,
-/// and the waiting one an empty list.
+/// Expected behavior:
+/// - no task has the field unset or false; asked, the answered one has its answer,
+///   and the waiting one an empty list.
 #[test]
 fn artifacts_only_when_asked() {
     let tasks = [
@@ -376,7 +385,8 @@ fn artifacts_only_when_asked() {
 /// Scenario: a page size of 0, 101 and `x`; a history length of -1; the state `TASK_STATE_RUNNING`;
 /// a time that is no time; a context of 257 characters; `includeArtifacts` of `yes`.
 ///
-/// Expected behavior: each is answered 400, `INVALID_ARGUMENT`, naming its field.
+/// Expected behavior:
+/// - each is answered 400, `INVALID_ARGUMENT`, naming its field.
 #[test]
 fn a_bad_field_is_refused_naming_it() {
     let edge = Edge::start(with(Scripted::default(), GUEST, &[]), development());
@@ -408,7 +418,8 @@ fn a_bad_field_is_refused_naming_it() {
 /// Scenario: the same lists over JSON-RPC and HTTP+JSON: every task, then the submitted ones, a
 /// page of one.
 ///
-/// Expected behavior: each JSON-RPC `result` equals the HTTP+JSON answer.
+/// Expected behavior:
+/// - each JSON-RPC `result` equals the HTTP+JSON answer.
 #[test]
 fn both_bindings_give_one_list() {
     let tasks = [
@@ -436,7 +447,8 @@ fn both_bindings_give_one_list() {
 /// Scenario: tasks at every kind of standing: waiting, at work, asked a question and answered, each
 /// listed with its artifacts and its history of 1, and each read by `GetTask` with the same history.
 ///
-/// Expected behavior: each listed task equals the task `GetTask` answers.
+/// Expected behavior:
+/// - each listed task equals the task `GetTask` answers.
 #[test]
 fn a_listed_task_is_written_as_get_task_writes_it() {
     let tasks = [
@@ -467,8 +479,9 @@ fn a_listed_task_is_written_as_get_task_writes_it() {
 ///
 /// Scenario: three tasks in `trip` and two in no conversation; the guest lists by `trip`.
 ///
-/// Expected behavior: the machine is asked twice: the tasks the guest sent to bo, with the names of
-/// their conversations, then the page's three tasks with their messages.
+/// Expected behavior:
+/// - the machine is asked twice: the tasks the guest sent to bo, with the names of
+///   their conversations, then the page's three tasks with their messages.
 #[test]
 fn a_context_filter_reads_the_candidates_openings_in_one_batch() {
     let tasks = [

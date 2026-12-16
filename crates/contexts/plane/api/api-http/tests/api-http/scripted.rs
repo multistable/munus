@@ -243,8 +243,7 @@ impl Speak for Scripted {
         &self,
         principal: &Text,
         read: &Read,
-        ids: &[Text],
-        newest: usize,
+        (ids, newest): (&[Text], usize),
     ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
         let value = format!(
             "{} {} newest {newest}",

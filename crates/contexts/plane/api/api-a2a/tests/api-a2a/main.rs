@@ -23,8 +23,6 @@ mod held;
 #[cfg(test)]
 mod hidden;
 #[cfg(test)]
-mod lists;
-#[cfg(test)]
 mod scripted;
 #[cfg(test)]
 mod seats;

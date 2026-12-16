@@ -58,15 +58,14 @@ pub trait Speak: Send + Sync {
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
 
-    /// Reads each task of `ids`, made by the principal named `principal` as the seat `read` is made
+    /// Reads each task of `page`'s ids, with its newest so many messages, made by the principal named `principal` as the seat `read` is made
     /// as, as [`Speak::task_with_messages`] reads one, side by side, as
     /// [`Machine::tasks_with_messages`] does; none in the place of one it shows no such task of.
     fn tasks_with_messages(
         &self,
         principal: &Text,
         read: &Read,
-        ids: &[Text],
-        newest: usize,
+        page: (&[Text], usize),
     ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send;
 
     /// Reads the task `read` names, made by the principal named `principal`, with the messages that
@@ -153,8 +152,7 @@ where
         &self,
         principal: &Text,
         read: &Read,
-        ids: &[Text],
-        newest: usize,
+        (ids, newest): (&[Text], usize),
     ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
         Self::tasks_with_messages(self, principal, read, ids, newest)
     }

@@ -45,8 +45,9 @@ fn hex(bytes: &[u8]) -> String {
 /// Scenario: the guest's first page of one gives a token. A digit of it changed; ana's use of it;
 /// the guest's use of it at `agent/dee`; and the guest's use of it with a state named.
 ///
-/// Expected behavior: each is answered 400, `INVALID_ARGUMENT` on `pageToken`, the four the same
-/// bytes; and over JSON-RPC alike.
+/// Expected behavior:
+/// - each is answered 400, `INVALID_ARGUMENT` on `pageToken`, the four the same
+///   bytes; and over JSON-RPC alike.
 #[test]
 fn a_token_is_refused_where_altered_or_of_another_caller_agent_or_filters() {
     let edge = edge();
@@ -97,7 +98,8 @@ fn a_token_is_refused_where_altered_or_of_another_caller_agent_or_filters() {
 /// writes the token of a page ending at ana's `task-6`, at 125, with its own digest, and lists from
 /// it.
 ///
-/// Expected behavior: the guest's three tasks, and none of ana's; counted 3.
+/// Expected behavior:
+/// - the guest's three tasks, and none of ana's; counted 3.
 #[test]
 fn a_token_forged_with_a_correct_digest_lists_only_the_forger_s_own() {
     let edge = edge();
@@ -115,7 +117,8 @@ fn a_token_forged_with_a_correct_digest_lists_only_the_forger_s_own() {
 ///
 /// Scenario: the guest's first page of one, in the conversation named by none.
 ///
-/// Expected behavior: its token holds none of `guest`, `agent`, `bo` and `task-`.
+/// Expected behavior:
+/// - its token holds none of `guest`, `agent`, `bo` and `task-`.
 #[test]
 fn a_token_holds_no_name_in_the_clear() {
     let edge = edge();

@@ -190,7 +190,8 @@ fn the_tasks_read_carry_their_context_and_question_time() {
 /// Scenario: ana sends bo a task; the owner reads the tasks sent to bo; ana reads the tasks sent to
 /// `task-1`.
 ///
-/// Expected behavior: both stop as not built.
+/// Expected behavior:
+/// - both stop as not built.
 #[test]
 fn the_tasks_sent_are_read_as_a_seat_of_a_seat() {
     let world = world("sent-made-as");
@@ -254,8 +255,7 @@ fn several_tasks_with_their_messages_read_as_one_each() {
             &world.machine,
             &who("ana"),
             &as_ana,
-            &ids,
-            newest,
+            (&ids, newest),
         ))
         .unwrap();
         let one_each: Vec<_> = (ids.iter())

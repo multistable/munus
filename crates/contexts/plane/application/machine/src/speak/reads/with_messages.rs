@@ -114,12 +114,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             ));
         }
         let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
-        let Reading::Seat(read) = reading else {
-            return Err(Failed::NotBuilt(
-                "a task is read with its messages as a seat: the scope's owner is shown no message"
-                    .to_owned(),
-            ));
-        };
+        let read = as_a_seat(reading)?;
         for _ in 0..AGAIN {
             let Some(found) = self.task_in_one_conversation(&acting, &read, pick).await? else {
                 return Ok(None);
@@ -149,7 +144,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Reads each task of `ids` as [`Machine::task_with_messages`] reads one, made by the principal
     /// named `principal` as the seat `read` is made as, whatever `read` names: the tasks side by
     /// side at one head, in one read of the store, and their messages after them in pieces of at
-    /// most [`PIECE`], as many tasks' as fill each, so that a page of tasks costs the store a few
+    /// most a hundred, as many tasks' as fill each, so that a page of tasks costs the store a few
     /// reads, never a few for each task. It writes nothing. Each in the order of `ids`, none in the
     /// place of one the read shows no such task of.
     ///
@@ -168,12 +163,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let of = Named::Task(Id(first.as_str().to_owned()));
         let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
-        let Reading::Seat(read) = reading else {
-            return Err(Failed::NotBuilt(
-                "a task is read with its messages as a seat: the scope's owner is shown no message"
-                    .to_owned(),
-            ));
-        };
+        let read = as_a_seat(reading)?;
         let reads: Vec<Read> = (ids.iter())
             .map(|id| Read {
                 of: Named::Task(Id(id.as_str().to_owned())),
@@ -202,7 +192,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Err(overtaken())
     }
 
-    /// Reads each task of `reads` as [`Machine::task_in_one_conversation`] reads one, side by side
+    /// Reads each task of `reads` as the one-task read reads one, side by side
     /// in one conversation, made again from the time where the head moves under it.
     async fn tasks_in_one_conversation(
         &self,
@@ -228,32 +218,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &Read,
         pick: Pick,
     ) -> Result<Option<Found>, Failed> {
-        for _ in 0..AGAIN {
-            match self.task_at_one_head(acting, read, pick).await {
-                Ok(found) => return Ok(found),
-                Err(Halt::Moved) => {}
-                Err(Halt::Failed(failed)) => return Err(failed),
-            }
-        }
-        Err(overtaken())
-    }
-
-    /// Reads the task of `read`, made as `acting`, at one head: as a read of it shows it, its
-    /// answer named, with the ids of the messages to read and who its reader was found to be.
-    async fn task_at_one_head(
-        &self,
-        acting: &Principal,
-        read: &Read,
-        pick: Pick,
-    ) -> Result<Option<Found>, Halt> {
-        let found = self
-            .tasks_at_one_head(acting, std::slice::from_ref(read), pick)
-            .await?;
-        Ok(found.into_iter().next().flatten())
+        let found = self.tasks_in_one_conversation(acting, std::slice::from_ref(read), pick);
+        Ok(found.await?.into_iter().next().flatten())
     }
 
     /// Reads each task of `reads`, made as `acting`, side by side at one head, as
-    /// [`Machine::task_at_one_head`] reads one, in that order: the tasks in one read of the store,
+    /// a read of one task with its messages reads it, in that order: the tasks in one read of the store,
     /// and the last message that joined each that an answer ended in one more.
     async fn tasks_at_one_head(
         &self,
@@ -476,5 +446,20 @@ fn with_messages(
         at: found.at,
         positions: found.positions,
         said_at,
+    }
+}
+
+/// Returns the read `reading` is, where it is made as a seat.
+///
+/// # Errors
+///
+/// Not built, for one made as the scope's owner, who is shown no message.
+fn as_a_seat(reading: Reading) -> Result<Read, Failed> {
+    match reading {
+        Reading::Seat(read) => Ok(read),
+        Reading::Owner(_) => Err(Failed::NotBuilt(
+            "a task is read with its messages as a seat: the scope's owner is shown no message"
+                .to_owned(),
+        )),
     }
 }

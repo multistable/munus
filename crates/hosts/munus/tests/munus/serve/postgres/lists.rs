@@ -12,7 +12,8 @@ use crate::a2a::lists::{as_get_task_gives, listed_through, peopled};
 /// Scenario: an empty schema, migrated; a server of development on it; the journey of the embedded
 /// store's list (`a2a::lists::listed_through`).
 ///
-/// Expected behavior: as there.
+/// Expected behavior:
+/// - as there.
 #[test]
 fn a_caller_lists_its_tasks_on_postgres() {
     let database = Database::tests();

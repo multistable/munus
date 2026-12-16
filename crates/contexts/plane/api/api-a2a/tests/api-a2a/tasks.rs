@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A task as A2A writes one: its state at each position and ending, the message of its status, its
-//! one conversation, its history and its artifact.
+//! one conversation, its history and its artifact; and in `lists`, the tasks a caller sent to an
+//! agent, listed.
+
+mod lists;
 
 use serde_json::{Value, json};
 
