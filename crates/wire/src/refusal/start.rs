@@ -232,4 +232,23 @@ impl Refusal {
     pub fn charter_refused(role: &Text, cause: &Text) -> Self {
         Self::new(Reason::CharterRefused, &[role, cause])
     }
+
+    /// Returns the refusal of a start whose `charter.limits` sets a line that could not be made
+    /// to stand as the charter says; it declares `line`, and `cause`, what kept it from standing,
+    /// in words.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::limit_refused(&Text::new("limit per pair")?, &Text::new("undeclared")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["line"], "limit per pair");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn limit_refused(line: &Text, cause: &Text) -> Self {
+        Self::new(Reason::LimitRefused, &[line, cause])
+    }
 }

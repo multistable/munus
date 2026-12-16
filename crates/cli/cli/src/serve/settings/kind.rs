@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Map, Value, json};
 
-use super::{a2a, charter, once};
+use super::{a2a, charter, limits, once};
 use crate::bound::{ARGUMENT, DIRECTORY};
 
 /// The kind of value a setting takes, which reads a value of a file, a variable or an option.
@@ -34,6 +34,9 @@ pub enum Kind {
     /// The roles the settings declare: a list of tables, each a role's five fields, as
     /// `charter::takes` says.
     Roles,
+    /// The lines of §6.7 the settings set: a table from a line an owner sets to its value, as
+    /// `limits::takes` says.
+    Limits,
     /// The address of a database on Postgres: `postgresql://` or `postgres://`, then up to
     /// [`DIRECTORY`] characters in all.
     Database,
@@ -145,6 +148,7 @@ impl Kind {
                 PREFIX - 1
             ),
             Self::Roles => charter::takes(),
+            Self::Limits => limits::takes(),
             Self::Database => format!(
                 "an address of 1 to {DIRECTORY} characters that begins `postgresql://` or `postgres://`"
             ),
@@ -156,6 +160,29 @@ impl Kind {
             ),
             Self::Seat => format!("an address `<role>/<key>` of at most {ARGUMENT} characters"),
             Self::Callers => a2a::called(),
+        }
+    }
+
+    /// Returns the change a refused value needs, in words: what the kind takes, or, for the
+    /// lines of §6.7, what is wrong with `given`, the value refused, where it can be read.
+    #[must_use]
+    pub fn wants(self, given: Option<&Value>) -> String {
+        match (self, given) {
+            (Self::Limits, Some(given)) => {
+                limits::refusal(given).unwrap_or_else(|| format!("Give it {}.", self.takes()))
+            }
+            _ => format!("Give it {}.", self.takes()),
+        }
+    }
+
+    /// Returns the change a value `text` of the variable `variable` needs, where the kind does not
+    /// take it: for the lines of §6.7, what is wrong with it where it is read, and else to set it to
+    /// what the kind takes, or to unset it.
+    #[must_use]
+    pub fn unset(self, variable: &str, text: &str) -> String {
+        match once::read(text).filter(|_| self == Self::Limits) {
+            Some(given) => self.wants(Some(&given)),
+            None => format!("Set `{variable}` to {}, or unset it.", self.takes()),
         }
     }
 
@@ -171,7 +198,9 @@ impl Kind {
             Self::Ranges | Self::Issuers => serde_json::from_str(text)
                 .ok()
                 .and_then(|value| self.value(&value)),
-            Self::Roles | Self::Callers => once::read(text).and_then(|value| self.value(&value)),
+            Self::Roles | Self::Limits | Self::Callers => {
+                once::read(text).and_then(|value| self.value(&value))
+            }
             Self::Truth => text.parse::<bool>().ok().map(Value::from),
             Self::Word(_)
             | Self::Address
@@ -228,6 +257,7 @@ impl Kind {
                 .and_then(|issuers| issuers.iter().map(issuer).collect::<Option<Vec<_>>>())
                 .map(Value::Array),
             Self::Roles => charter::listed(value),
+            Self::Limits => limits::listed(value),
             Self::Truth => value.as_bool().map(Value::from),
             Self::Url => value
                 .as_str()
@@ -290,6 +320,7 @@ impl Kind {
                 "items": { "type": "string", "minLength": 1 }
             }),
             Self::Roles => charter::schema(),
+            Self::Limits => limits::schema(),
             Self::Truth => json!({ "type": "boolean" }),
             Self::Url => json!({
                 "type": "string",

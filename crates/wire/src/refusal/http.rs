@@ -220,6 +220,25 @@ impl Refusal {
         Self::new(Reason::Chartered, &[role])
     }
 
+    /// Returns the refusal of a `rule` that sets a line of §6.7 the server's settings set, in
+    /// `charter.limits`, which alone change it; it declares `line`, the first such line the act
+    /// sets.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::limit_chartered(&Text::new("rate")?);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["line"], "rate");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn limit_chartered(line: &Text) -> Self {
+        Self::new(Reason::LimitChartered, &[line])
+    }
+
     /// Returns the refusal of a wait that the server did not hold, as it holds as many waits as it
     /// takes; it declares no key, and the answer's `Retry-After` gives a pause.
     ///

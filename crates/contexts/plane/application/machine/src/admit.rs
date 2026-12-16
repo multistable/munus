@@ -24,7 +24,7 @@ pub(crate) mod step;
 #[cfg(test)]
 mod tests;
 
-use kernel::acts::rule::Rule;
+use kernel::acts::rule::{Limited, Rule};
 use kernel::acts::{Made, Stated};
 use kernel::admit::Admit;
 use kernel::shape::ask::Verdict;
@@ -130,6 +130,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let (Ok(_), Some(role)) = (&verdict.act, chartered(&self.charter, made)) {
             return Ok(Admission::Chartered { role });
         }
+        if let (Ok(_), Some(line)) = (&verdict.act, limited(&self.limits, made)) {
+            return Ok(Admission::LimitChartered { line });
+        }
         let at = if verdict.entries().next().is_some() {
             let step = self.step(&verdict, asking, known, content).await?;
             Some(self.landing(asking, step).await?)
@@ -165,4 +168,20 @@ fn chartered(charter: &[Name], made: &Made) -> Option<Name> {
         return None;
     };
     (charter.contains(name) && !made.id.0.starts_with(CHARTER)).then(|| name.clone())
+}
+
+/// Returns the first line that `made` sets, in its order, where it is a `rule` that sets one of
+/// `limits`, the lines the host's settings set, under an id the host's charter did not make
+/// (`charter:`).
+fn limited(limits: &[Name], made: &Made) -> Option<Name> {
+    let Stated::Rule(Rule::Limit { lines }) = &made.stated else {
+        return None;
+    };
+    if made.id.0.starts_with(CHARTER) {
+        return None;
+    }
+    (lines.iter())
+        .map(Limited::name)
+        .find(|name| limits.contains(name))
+        .cloned()
 }

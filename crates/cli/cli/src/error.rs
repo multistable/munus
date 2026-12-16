@@ -17,7 +17,7 @@ mod charter;
 mod database;
 mod unstarted;
 
-pub use charter::Uncharted;
+pub use charter::{Uncharted, Unlimited};
 pub use database::Database;
 pub use unstarted::Unstarted;
 use unstarted::taken;
@@ -65,6 +65,8 @@ pub enum Error {
     Database(Database),
     /// A role of the start's `charter.roles` could not be made to stand, as the message says.
     Charter(Uncharted),
+    /// A line of the start's `charter.limits` could not be made to stand, as the message says.
+    Limit(Unlimited),
     /// The identity seam's adapter that the start names could not be made: the adapter's words,
     /// which name the issuer and why. The settings' check refuses every issuer that the adapter
     /// would, so what is left is a fault, as a client that could not be made.
@@ -186,6 +188,7 @@ impl fmt::Display for Error {
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Database(why) => write!(formatter, "{why}"),
             Self::Charter(why) => write!(formatter, "{why}"),
+            Self::Limit(why) => write!(formatter, "{why}"),
             Self::Unmigrated => formatter.write_str(
                 "a store on Postgres was to be migrated in a world that holds no composition of the program's to migrate it",
             ),
@@ -252,6 +255,7 @@ impl Error {
             }
             Self::Database(why) => why.refusal(),
             Self::Charter(why) => why.refusal(),
+            Self::Limit(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
             | Self::Unidentified(_)
             | Self::Unmigrated

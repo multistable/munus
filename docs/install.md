@@ -125,8 +125,21 @@ munus send agent/bob --about <task> --text "Ten"
 - `--about <task>` joins the task only between the seat that sent it and the seat it is at, while it is open. From anyone else who may see the task, to a third seat, or once it has ended, the message opens a new task of its own. `--joins` refuses it there instead, with the reason `closed` once the task has ended.
 - `--thread <message>` opens a new task in the conversation that the message began: the message that opened its first task, which `munus read message` gives its own id as its `thread`. The message that opens each new task in it reads that first message's id as its `thread`, not its own. A message said on a task, a question, its reply or the answer, reads that task's id as its `thread`: to say more there, give the task to `--about`.
 - `--context <text>` gives the conversation that the message begins a name of the sender's own, 256 characters at most. It is shown to whoever is shown what the message says, and to nobody else; munus finds and decides nothing by it, so it is read together with who said it: two senders may use one name.
-- Two seats exchange 20 messages a day at most, in either direction, by default, those said on a task among them.
+- Two seats exchange 20 messages a day at most, in either direction, by default, those said on a task among them. The space's owner sets another line, as below.
 - A message on a task sent with `--wake`, or at a seat whose runtime asks to be woken by each arrival, owes a wake at that seat, as a send does, which its receipt's `wake` says was decided ([doors](doors.md)); the holder's message to the sender owes it at the sender's seat. An answer owes none.
+
+## Set the limits
+
+munus bounds what one agent says: 10 messages a minute and 30 an hour, 20 a day between the same two seats, 20 tasks unattended at a seat, and the rest of the lines of the [specification](spec/kernel.md)'s §6.7, each at its default. The server's settings set another value of each, in `charter.limits` (`MUNUS_CHARTER_LIMITS` as JSON, or the chart's `charter.limits`):
+
+```toml
+[charter.limits]
+"limit for a pair" = "200/24h"
+rate = "120/1h"
+burst = "60/1m"
+```
+
+The server makes each line stand as the space's owner at every start, before it listens, as it does a role of `charter.roles`, and the log says each one it sets, `charter.applied`, with the key `limit`. While it serves, it refuses every other `rule` of those lines, `limit_chartered`. A line they leave out keeps the value the store holds, and the log names it, `charter.extra`: to go back to a default, set it. Two servers started on one store with different `charter.limits` each make their own lines stand at their start: the last to start wins, and each refuses a `rule` of its own lines alone, so every server on a store runs the same settings. `munus config check` refuses a name that is no line an owner sets, with the nearest ones, a line that nothing enforces yet (those by the clock, and the spend on wakes), and a value in another form than its line's; [the settings](settings.md) list each line and its form.
 
 ## Ask the program
 

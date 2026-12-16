@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A length of ten digits, past what every store keeps.
+charter:
+  limits:
+    repeats: "1000000000d"

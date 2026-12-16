@@ -222,6 +222,88 @@ result:
                       - scope
                       - eligible
                     additionalProperties: false
+                limits:
+                  type: object
+                  properties:
+                    hops:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,8})$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 999999999
+                    repeats:
+                      type: string
+                      pattern: ^[1-9][0-9]{0,8}[smhd]$
+                      description: a length, as `24h`
+                    rate:
+                      type: string
+                      pattern: ^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$
+                      description: a count in a window, as `20/24h`
+                    burst:
+                      type: string
+                      pattern: ^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$
+                      description: a count in a window, as `20/24h`
+                    limit for a pair:
+                      type: string
+                      pattern: ^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$
+                      description: a count in a window, as `20/24h`
+                    unattended:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,8})$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 999999999
+                    gated:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,8})$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 999999999
+                    share:
+                      type: string
+                      pattern: ^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$
+                      description: a share, as `1/2`
+                    selections:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,8})$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 999999999
+                    wakes:
+                      anyOf:
+                        -
+                          type: string
+                          pattern: ^(0|[1-9][0-9]{0,8})$
+                          description: a count, as `20`
+                        -
+                          type: integer
+                          minimum: 0
+                          maximum: 999999999
+                    fold:
+                      type: string
+                      pattern: ^[1-9][0-9]{0,8}[smhd]$
+                      description: a length, as `24h`
+                    wakes share:
+                      type: string
+                      pattern: ^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$
+                      description: a share, as `1/2`
+                  additionalProperties: false
               required:
                 - digest
                 - roles
@@ -326,6 +408,10 @@ result:
         code: generic
         reason: charter_refused
         fix: Change the role in `charter.roles` to one the store's role can become, as `scope = "key"` for a role that stands with that scope, and start again; or start on a store that never declared the role.
+      -
+        code: generic
+        reason: limit_refused
+        fix: Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.
       -
         code: generic
         reason: internal_error

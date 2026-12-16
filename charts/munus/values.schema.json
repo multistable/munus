@@ -189,6 +189,25 @@
               }
             }
           }
+        },
+        "limits": {
+          "description": "The lines of §6.7 the owner sets through the settings, `charter.limits`: each line an owner sets to a value of its own form, applied at every start as the roles are. Each pattern is the wire's for the line's form; a share whose part is more than its whole, which no pattern says, is refused only by the server's check: nothing in the chart runs it, so whoever upgrades the release runs it before the upgrade, on the settings the chart renders: `helm template` the release with its values, write the ConfigMap's `munus.toml` to a file, and run `munus config check --config munus.toml` with the release's image.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hops": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "repeats": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+            "rate": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "burst": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "limit for a pair": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$" },
+            "unattended": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "gated": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "share": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$" },
+            "selections": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "wakes": { "anyOf": [{ "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})$" }, { "type": "integer", "minimum": 0, "maximum": 999999999 }] },
+            "fold": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+            "wakes share": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$" }
+          }
         }
       }
     },

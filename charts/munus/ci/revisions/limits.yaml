@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# An upgrade that changes the lines the settings set alone: the pod starts
+# again, and its start applies them before it listens.
+charter:
+  limits:
+    "limit for a pair": "200/24h"
+    rate: "120/1h"
+    hops: 6

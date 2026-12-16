@@ -174,7 +174,10 @@ impl Paired {
                 Answer::Done(())
             }
             Ok(machine::Admission::Refused { verdict, .. }) => super::refused(&verdict.act),
-            Ok(machine::Admission::Chartered { role }) => super::chartered(&role),
+            Ok(
+                machine::Admission::Chartered { role }
+                | machine::Admission::LimitChartered { line: role },
+            ) => super::chartered(&role),
             Err(error) => failed(error),
         };
         let through = match &wired {

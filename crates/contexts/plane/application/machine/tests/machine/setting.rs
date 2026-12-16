@@ -7,6 +7,7 @@
 
 mod charter;
 mod chartered;
+mod limits;
 
 use std::collections::BTreeMap;
 
@@ -111,7 +112,12 @@ fn the_owner_s_limit_lands_and_the_repeats_guard_counts_over_the_owner_s_window(
                 refusal.rule.clone().map(|rule| rule.0),
             )
         }),
-        Ok(Admission::Landed { .. } | Admission::Retried { .. } | Admission::Chartered { .. })
+        Ok(
+            Admission::Landed { .. }
+            | Admission::Retried { .. }
+            | Admission::Chartered { .. }
+            | Admission::LimitChartered { .. },
+        )
         | Err(_) => None,
     };
     assert!(

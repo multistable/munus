@@ -49,7 +49,12 @@ fn admitted(
 fn chartered(came: &Result<Admission, Failed>) -> Option<&Name> {
     match came {
         Ok(Admission::Chartered { role }) => Some(role),
-        Ok(Admission::Landed { .. } | Admission::Retried { .. } | Admission::Refused { .. })
+        Ok(
+            Admission::Landed { .. }
+            | Admission::Retried { .. }
+            | Admission::Refused { .. }
+            | Admission::LimitChartered { .. },
+        )
         | Err(_) => None,
     }
 }

@@ -33,6 +33,7 @@ mod asks;
 mod cards;
 mod charter;
 mod forms;
+mod limits;
 mod message;
 mod reads;
 mod signals;
@@ -41,6 +42,7 @@ mod tests;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::TaskWithMessages;
 pub use signals::Heard;
 
@@ -183,6 +185,13 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
             refusal: Refusal::chartered(
                 &Text::new(&role.0)
                     .map_err(|error| Failed::Fault(format!("a role `{}`: {error}", role.0)))?,
+            ),
+            rule: None,
+        }),
+        Admission::LimitChartered { line } => Ok(Acted::Refused {
+            refusal: Refusal::limit_chartered(
+                &Text::new(&line.0)
+                    .map_err(|error| Failed::Fault(format!("a line `{}`: {error}", line.0)))?,
             ),
             rule: None,
         }),

@@ -22,6 +22,10 @@ use super::store::stored;
 use super::{Identity, PATH, Serve};
 use crate::Error;
 
+mod charter;
+
+pub use charter::{Applied, Change, Limit, LimitApplied};
+
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
 const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
@@ -57,6 +61,18 @@ pub enum Event {
     /// A role the store holds that the start's charter leaves out, kept as it stands, by its name:
     /// `charter.extra`.
     CharterExtra(String),
+    /// A line of §6.7 of the start's charter that its store held at no owner's value or at
+    /// another, which the start's `rule`, as the space's owner, made stand before it listened:
+    /// `charter.applied`, with the key `limit` in place of `role`.
+    LimitApplied(LimitApplied),
+    /// A line the store holds an owner's value for that the start's charter leaves out, kept as
+    /// it stands, by its name and value: `charter.extra`, with the key `limit` in place of
+    /// `role`.
+    LimitExtra(Limit),
+    /// The lines of §6.7 the store holds that the start's charter leaves out could not be read,
+    /// for the words given, so none is named; the start went on, since they only tell the log:
+    /// `charter.unread`.
+    LimitsUnread(String),
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
     CourierFailed(Failed),
@@ -84,12 +100,16 @@ pub enum Event {
     Stopped(Why),
 }
 
+/// What `charter.unread` tells a person: what was not said, and how to read it later.
+pub const UNREAD: &str = "the lines of `charter.limits` the store holds and these settings leave out could not be read as the server started, so none is named; the server serves as it is, and a later start names each, as `charter.extra`";
+
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 12] = [
+    pub const NAMES: [&'static str; 13] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
+        "charter.unread",
         "courier.failed",
         "courier.held",
         "follower.failed",
@@ -106,8 +126,9 @@ impl Event {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Ready(_) => "server.ready",
-            Self::CharterApplied(_) => "charter.applied",
-            Self::CharterExtra(_) => "charter.extra",
+            Self::CharterApplied(_) | Self::LimitApplied(_) => "charter.applied",
+            Self::CharterExtra(_) | Self::LimitExtra(_) => "charter.extra",
+            Self::LimitsUnread(_) => "charter.unread",
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
@@ -134,6 +155,20 @@ impl Event {
             }
             Self::CharterExtra(role) => {
                 value.insert("role".to_owned(), json!(role));
+            }
+            Self::LimitApplied(applied) => {
+                value.insert("limit".to_owned(), json!(applied.limit.line));
+                value.insert("value".to_owned(), json!(applied.limit.value));
+                value.insert("change".to_owned(), json!(applied.change.name()));
+                value.insert("id".to_owned(), json!(applied.id));
+            }
+            Self::LimitExtra(limit) => {
+                value.insert("limit".to_owned(), json!(limit.line));
+                value.insert("value".to_owned(), json!(limit.value));
+            }
+            Self::LimitsUnread(cause) => {
+                value.insert("cause".to_owned(), json!(cause));
+                value.insert("note".to_owned(), json!(UNREAD));
             }
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
@@ -250,55 +285,6 @@ impl Ready {
     }
 }
 
-/// A role of the start's charter that its `rule` made stand, as `charter.applied` says it: the
-/// role, whether it was declared or amended, and the id of its `rule`, which carries the charter's
-/// digest and the revision the start read.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::{Applied, Change, Event};
-///
-/// let id = format!("charter:{}:agent:4", "0".repeat(64));
-/// let applied = Applied { role: "agent".to_owned(), change: Change::Amended, id };
-/// assert_eq!(Event::CharterApplied(applied).value()["change"], "amended");
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Applied {
-    /// The role.
-    pub role: String,
-    /// Whether the store lacked it or held it otherwise.
-    pub change: Change,
-    /// The id of its `rule`.
-    pub id: String,
-}
-
-/// What a start's `rule` did to a role of its charter.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Change::Declared.name(), "declared");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// The store held no role of its name, and the `rule` declared it.
-    Declared,
-    /// The store held it otherwise than the charter says, and the `rule` amended it.
-    Amended,
-}
-
-impl Change {
-    /// Returns the change's name, as `charter.applied` says it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Declared => "declared",
-            Self::Amended => "amended",
-        }
-    }
-}
-
 /// What failed, in a space, as an event of the log says it: the space, the kind of failure, the
 /// program's own words of it, and how many times it came again since the log last said it.
 ///
@@ -388,7 +374,7 @@ impl Why {
 mod tests {
     use serde_json::{Map, json};
 
-    use super::{Applied, Change, Event, Failed, Failure, Ready, Why};
+    use super::{Applied, Change, Event, Failed, Failure, Limit, LimitApplied, Ready, Why};
     use crate::serve::{Serve, Token};
 
     /// Returns a failure of `kind` in `space`, with the note `note`, said for the first time.
@@ -405,15 +391,17 @@ mod tests {
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
     /// start of a line with no option and a token that the test gives, a role of the charter
-    /// declared, a role the charter leaves out, a courier's failure, what
+    /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
+    /// which share the two names of a role's, lines of the charter the store's could not be read
+    /// for, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, lines the log
     /// dropped, and a stop.
     ///
     /// Expected behavior:
-    /// - their names are `Event::NAMES`, in order;
+    /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
+    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
     ///   `call.failed`, `caller.unseated`, `log.dropped` and `server.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
@@ -427,6 +415,19 @@ mod tests {
                 id: format!("charter:{}:agent:1", "0".repeat(64)),
             }),
             Event::CharterExtra("runner".to_owned()),
+            Event::LimitApplied(LimitApplied {
+                limit: Limit {
+                    line: "rate".to_owned(),
+                    value: "120/1h".to_owned(),
+                },
+                change: Change::Declared,
+                id: format!("charter:{}:limit:rate:1", "0".repeat(64)),
+            }),
+            Event::LimitExtra(Limit {
+                line: "hops".to_owned(),
+                value: "6".to_owned(),
+            }),
+            Event::LimitsUnread("the store failed: unavailable".to_owned()),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
@@ -437,7 +438,12 @@ mod tests {
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
         ];
-        let names: Vec<&str> = each.iter().map(Event::name).collect();
+        let mut names: Vec<&str> = Vec::new();
+        for name in each.iter().map(Event::name) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
         assert_eq!(names, Event::NAMES);
         assert_eq!(
             Event::NAMES,
@@ -445,6 +451,7 @@ mod tests {
                 "server.ready",
                 "charter.applied",
                 "charter.extra",
+                "charter.unread",
                 "courier.failed",
                 "courier.held",
                 "follower.failed",

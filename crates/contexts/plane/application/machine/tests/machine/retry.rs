@@ -59,7 +59,12 @@ fn by(world: &World, who: &str, made: &Made) -> Result<Admission, Failed> {
 fn retried(came: &Result<Admission, Failed>) -> Option<Referred> {
     match came {
         Ok(Admission::Retried { verdict }) => verdict.receipt.clone().map(|receipt| receipt.refers),
-        Ok(Admission::Landed { .. } | Admission::Refused { .. } | Admission::Chartered { .. })
+        Ok(
+            Admission::Landed { .. }
+            | Admission::Refused { .. }
+            | Admission::Chartered { .. }
+            | Admission::LimitChartered { .. },
+        )
         | Err(_) => None,
     }
 }

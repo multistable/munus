@@ -32,7 +32,10 @@ mod sums;
 mod views;
 mod waited;
 
-pub use act::Act;
+pub use act::{
+    Act, LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES,
+    line_form,
+};
 pub use content::Content;
 pub use digest::Digest;
 pub use entry::{Entry, Fact};

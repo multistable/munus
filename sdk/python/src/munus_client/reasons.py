@@ -109,7 +109,7 @@ REASONS: dict[str, Reason] = {
         "pair",
         "refused",
         "A message would pass the limit on exchanges between two parties.",
-        "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair.",
+        "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.",
         (),
     ),
     "turn_ended": Reason(
@@ -343,6 +343,13 @@ REASONS: dict[str, Reason] = {
         "Give the act up, and tell the person who runs munus the change the role needs: they change it in `charter.roles` of the server's settings and start the server again, which applies it before it listens.",
         ("role",),
     ),
+    "limit_chartered": Reason(
+        "limit_chartered",
+        "refused",
+        "The line of \u00a76.7 is set by the server's settings, `charter.limits`, which alone change it.",
+        "Give the act up, and tell the person who runs munus the value the line needs: they change it in `charter.limits` of the server's settings and start the server again, which applies it before it listens.",
+        ("line",),
+    ),
     "settings_refused": Reason(
         "settings_refused",
         "generic",
@@ -420,46 +427,53 @@ REASONS: dict[str, Reason] = {
         "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.",
         ("role", "cause"),
     ),
+    "limit_refused": Reason(
+        "limit_refused",
+        "generic",
+        "A line of \u00a76.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
+        "Change the line in `charter.limits` to a line of \u00a76.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.",
+        ("line", "cause"),
+    ),
     "rate": Reason(
         "rate",
         "refused",
         "A message would pass the rate, the limit on what one principal says within an hour.",
-        "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line.",
+        "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
         (),
     ),
     "burst": Reason(
         "burst",
         "refused",
         "A message would pass the burst, the limit on what one principal says within a minute.",
-        "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line.",
+        "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
         (),
     ),
     "hops": Reason(
         "hops",
         "refused",
         "The send would open a task deeper in a chain of sends than the line on hops allows.",
-        "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line.",
+        "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.",
         (),
     ),
     "cap": Reason(
         "cap",
         "refused",
         "The send would pass the cap of gated tasks at an address it names.",
-        "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap.",
+        "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, in `charter.limits`.",
         (),
     ),
     "share": Reason(
         "share",
         "refused",
         "The send would pass its principal's share of the cap of gated tasks at an address it names.",
-        "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share.",
+        "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share, in `charter.limits`.",
         (),
     ),
     "selection_cap": Reason(
         "selection_cap",
         "refused",
         "The selection names more seats than the line on selections allows.",
-        "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections.",
+        "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections, in `charter.limits`.",
         (),
     ),
     "selection_repeats": Reason(
@@ -974,6 +988,12 @@ class Chartered(Refused):
     reason = "chartered"
 
 
+class LimitChartered(Refused):
+    """`limit_chartered`: The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it."""
+
+    reason = "limit_chartered"
+
+
 class SettingsRefused(Refused):
     """`settings_refused`: The start's settings hold a value that its mode does not serve, or that no setting takes."""
 
@@ -1038,6 +1058,12 @@ class CharterRefused(Refused):
     """`charter_refused`: A role that the start's `charter.roles` declares could not be made to stand as the charter says, so the server did not start."""
 
     reason = "charter_refused"
+
+
+class LimitRefused(Refused):
+    """`limit_refused`: A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."""
+
+    reason = "limit_refused"
 
 
 class Rate(Refused):
@@ -1332,6 +1358,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "undeclared": Undeclared,
     "no_power": NoPower,
     "chartered": Chartered,
+    "limit_chartered": LimitChartered,
     "settings_refused": SettingsRefused,
     "door_unreachable": DoorUnreachable,
     "token_refused": TokenRefused,
@@ -1343,6 +1370,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "database_refused": DatabaseRefused,
     "anchor_unmatched": AnchorUnmatched,
     "charter_refused": CharterRefused,
+    "limit_refused": LimitRefused,
     "rate": Rate,
     "burst": Burst,
     "hops": Hops,

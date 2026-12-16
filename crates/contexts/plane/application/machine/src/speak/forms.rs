@@ -10,7 +10,7 @@
 //!
 //! | Act | Its values | Its pairs |
 //! |---|---|---|
-//! | `rule` | the role it declares | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one |
+//! | `rule` | the role it declares; or none | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or `limit` alone, a list of pairs of a line of §6.7 and its value |
 //! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
 //! | `send`, which carries its content | the seat it is to | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one |
 //! | `answer` | none | `task` |
@@ -44,6 +44,10 @@ use wire::{Act, ActName, Natural, Open, Text};
 
 use crate::machine::Failed;
 
+mod line;
+
+use line::limit;
+
 /// What reads one act's `declared`, and the form it reads, in words.
 type Reading = (
     ActName,
@@ -55,7 +59,7 @@ type Reading = (
 const READ: [Reading; 9] = [
     (
         ActName::Rule,
-        "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one",
+        "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them",
         rule,
     ),
     (
@@ -298,6 +302,9 @@ fn principals(said: &Said<'_>, named: &[Value]) -> Result<Vec<Principal>, Failed
 /// every principal where it says `any`, or to the principals it lists alone, with no lease where
 /// it says `none`, whose regions match by `prefix` where it says so (§3.1, §3.2).
 fn rule(said: &Said<'_>) -> Result<Stated, Failed> {
+    if let ([], [("limit", lines)]) = (said.values.as_slice(), said.pairs.as_slice()) {
+        return limit(said, lines);
+    }
     let [role] = said.shaped(1..=1, &["eligible", "lease", "match", "scope"])? else {
         return Err(said.unread());
     };
