@@ -6,7 +6,7 @@ use munus_api_a2a::Bounds;
 use serde_json::{Value, json};
 
 use crate::edge::{BO, Edge, development};
-use crate::scripted::receipt;
+use crate::scripted::{Scripted, receipt};
 use crate::sends::{acts, error, sending, waits};
 use crate::tasks::machine;
 
@@ -27,23 +27,12 @@ use crate::tasks::machine;
 /// - the acts made are `m1`, `m2`, `m3` and `m6`: neither refused send was made.
 #[test]
 fn held_sends_take_a_share_of_the_connections_and_leave_the_rest_answered() {
-    let machine = machine(&json!({}), &[])
-        .acting(
-            "send",
-            vec![receipt("send", &[("message", "m"), ("task", "task-1")])],
-        )
-        .holding("task-1");
+    let machine = opening();
     let bounds = Bounds {
         connections: 4,
         ..munus_api_a2a::BOUNDS
     };
     let edge = Edge::bounded(machine, development(), bounds);
-    let numbered = |n: u32| {
-        sending(
-            &json!([{ "text": format!("sum {n}") }]),
-            &json!({ "messageId": format!("m{n}") }),
-        )
-    };
     let held: Vec<_> = (1..=3)
         .map(|n| edge.rpc(BO, "SendMessage", &numbered(n)).held())
         .collect();
@@ -99,6 +88,24 @@ fn held_sends_take_a_share_of_the_connections_and_leave_the_rest_answered() {
     assert_eq!(ids, ["m1", "m2", "m3", "m6"].map(|id| json!(id)));
 }
 
+/// A machine that opens `task-1` for every send and never answers a wait on it.
+fn opening() -> Scripted {
+    machine(&json!({}), &[])
+        .acting(
+            "send",
+            vec![receipt("send", &[("message", "m"), ("task", "task-1")])],
+        )
+        .holding("task-1")
+}
+
+/// The guest's message `m<n>`, saying `sum <n>`, to be held.
+fn numbered(n: u32) -> Value {
+    sending(
+        &json!([{ "text": format!("sum {n}") }]),
+        &json!({ "messageId": format!("m{n}") }),
+    )
+}
+
 /// Returns once the machine of `edge` was asked `count` waits, or after three seconds.
 fn held_until(edge: &Edge, count: usize) {
     // A channel no one sends on paces the looks, a hundredth of a second apart.
@@ -123,19 +130,8 @@ fn held_until(edge: &Edge, count: usize) {
 /// - the 49th is refused `BUSY`, and is not made.
 #[test]
 fn the_edge_s_own_share_of_held_calls_is_48() {
-    let machine = machine(&json!({}), &[])
-        .acting(
-            "send",
-            vec![receipt("send", &[("message", "m"), ("task", "task-1")])],
-        )
-        .holding("task-1");
+    let machine = opening();
     let edge = Edge::start(machine, development());
-    let numbered = |n: u32| {
-        sending(
-            &json!([{ "text": format!("sum {n}") }]),
-            &json!({ "messageId": format!("m{n}") }),
-        )
-    };
     let held: Vec<_> = (1..=48)
         .map(|n| edge.rpc(BO, "SendMessage", &numbered(n)).held())
         .collect();
