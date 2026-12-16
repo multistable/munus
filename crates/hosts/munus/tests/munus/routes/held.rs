@@ -210,9 +210,9 @@ fn a_hidden_thing_waited_on_is_answered_as_a_missing_one_byte_for_byte() {
 /// answered; then the clock is moved to 160 again, and to 120.
 ///
 /// Expected behavior:
-/// - the move is answered 200, `{"now":"160"}`, and `task-1` reads already closed, expired: the
+/// - the move is answered 200, `{"now":"160","held":"0"}`, and `task-1` reads already closed, expired: the
 ///   pass at 160 ended it before the answer;
-/// - the two later moves are each answered 200, `{"now":"160"}`, and the clock holds 160.
+/// - the two later moves are each answered 200, `{"now":"160","held":"0"}`, and the clock holds 160.
 #[test]
 fn the_clock_is_answered_after_the_courier_has_passed_at_its_time() {
     let live = Live::new("held-clock", &["ana", "bo"]);
@@ -225,7 +225,7 @@ fn the_clock_is_answered_after_the_courier_has_passed_at_its_time() {
     let again = answered(&live.sent(&live.post("owner", "/v1/clock", &to(START + 60))));
     let back = answered(&live.sent(&live.post("owner", "/v1/clock", &to(START + 20))));
 
-    let now = (200, r#"{"now":"160"}"#.to_owned());
+    let now = (200, r#"{"now":"160","held":"0"}"#.to_owned());
     assert_eq!(moved, now);
     assert_eq!(
         serde_json::to_string(&seen).unwrap(),

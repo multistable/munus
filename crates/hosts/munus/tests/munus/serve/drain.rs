@@ -7,7 +7,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::PathBuf;
 
-use super::held::moved;
+use super::held::{holding, moved};
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
 /// Ana's send to `agent/bo`, which opens `task-1`.
@@ -51,7 +51,8 @@ pub fn eventually(holds: impl Fn() -> bool) -> bool {
 /// Scenario: the built program in memory with `--clock held`, its `listen.drain` a second from
 /// `MUNUS_LISTEN_DRAIN`, where the owner declared `agent`, ana and bo registered and ana sent bo
 /// `status?`. `/readyz` is asked, and the time the clock holds read by a move to `0`; ana holds a
-/// wait of ten seconds on `task-1`; the server is sent `SIGTERM`; then, while it serves on,
+/// wait of ten seconds on `task-1`, which the clock's route comes to say it holds; the server is
+/// sent `SIGTERM`; then, while it serves on,
 /// `/readyz` and `/livez` are asked, and the clock is moved eleven seconds on.
 ///
 /// Expected behavior:
@@ -68,6 +69,7 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
     let before = status(&running, "/readyz");
     let now = moved(&running, 0).1.unwrap();
     let mut wait = waiting(&running);
+    holding(&running, 1, "ana's wait on `task-1`");
 
     running.signal("TERM");
     let unready = eventually(|| status(&running, "/readyz").contains(" 503 "));
@@ -96,9 +98,10 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
 /// wait it holds at the signal is answered then, and the next is refused `busy`, told to try again
 /// once the drain is over, while every other call is still served.
 ///
-/// Scenario: the built program in memory, its `listen.drain` five seconds, where the owner declared
-/// `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of ten seconds on
-/// `task-1`, and the server is sent `SIGTERM`. Ana then waits again each time she is answered
+/// Scenario: the built program in memory on the held clock, its `listen.drain` five seconds, where
+/// the owner declared `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of
+/// ten seconds on `task-1`, which the clock's route comes to say it holds, and the server is sent
+/// `SIGTERM`. Ana then waits again each time she is answered
 /// `not_ended`, and stops when she is told to pause, or at her hundredth call; then reads
 /// `task-1`. The server is then killed.
 ///
@@ -108,8 +111,9 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
 /// - her read is answered, `task-1` waiting.
 #[test]
 fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
-    let mut running = sent(&["--port", "0"], "5");
+    let mut running = sent(&["--port", "0", "--clock", "held"], "5");
     let mut wait = waiting(&running);
+    holding(&running, 1, "ana's first wait on `task-1`");
 
     running.signal("TERM");
     let mut answers = Vec::new();
