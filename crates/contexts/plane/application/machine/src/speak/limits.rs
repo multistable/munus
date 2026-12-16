@@ -20,7 +20,7 @@ use store::{Anchor, Beside, Ledger};
 use wire::{Act, LineValue, Open, Text};
 
 use super::charter::{Change, digits, halted, paired, text};
-use super::{Acted, forms, made};
+use super::{Acted, made};
 use crate::converse::UNASSERTED;
 use crate::machine::{CHARTER, Failed, Machine};
 
@@ -75,11 +75,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// lacks or holds at another bound under the id this module names, reads them again, and
     /// answers what came of it: each line it set, and each owner's line the charter leaves out;
     /// or the first line that could not be made to stand, and why, where none was written but
-    /// those before it. A failure of a read of the lines is the first line's.
+    /// those before it. A failure of a read of the lines is the first line's. A charter that sets
+    /// no line writes nothing, and names each owner's line the space holds.
     ///
     /// # Errors
     ///
-    /// A fault, where `digest` is not a charter's, or `rules` are not as many as `said`.
+    /// A fault, where `digest` is not a charter's, or `rules` are not as many as `said`; and what
+    /// a read of the lines fails with, where the charter sets none.
     pub async fn limited(
         &self,
         digest: &str,
@@ -90,10 +92,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         paired(said.len(), rules.len(), "lines")?;
         // jscpd:ignore-start: a charter's lines are made to stand as its roles are, in their words
         let Some(first) = said.first() else {
-            return Ok(Limited::Stood {
-                changed: Vec::new(),
-                extra: Vec::new(),
-            });
+            let (held, _) = self.lines().await?;
+            return stood(&held, said, Vec::new());
         };
         let owner = text(&self.setting.owner.0.0)?;
         let (held, revision) = match self.lines().await {
@@ -169,7 +169,7 @@ fn owned(clause: Clause) -> Option<(String, Bound)> {
 
 /// Returns the kernel's bound of the value `line` sets, where it writes one.
 fn bound_of(line: &Line) -> Option<Bound> {
-    LineValue::read(line.value.as_str()).and_then(forms::bound)
+    LineValue::read(line.value.as_str()).and_then(crate::machine::bound)
 }
 
 /// Returns what came of a charter whose `rule`s were each answered, `changed` saying which set a

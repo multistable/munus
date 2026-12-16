@@ -76,8 +76,8 @@ fn roles<S: Kept, A: Anchor + Send + Sync + 'static>(
     }
 }
 
-/// Makes each line of §6.7 that `charter` sets stand, after its roles, as [`applied`] says;
-/// none where it sets none, which reads nothing.
+/// Makes each line of §6.7 that `charter` sets stand, after its roles, as [`applied`] says, and
+/// names each line the store holds that it leaves out, every line held where it sets none.
 // jscpd:ignore-start: a charter's lines are made to stand as its roles are, in their words
 fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
@@ -85,9 +85,7 @@ fn limits<S: Kept, A: Anchor + Send + Sync + 'static>(
     charter: &Charter,
 ) -> Result<Vec<Event>, Error> {
     // jscpd:ignore-end
-    let Some((first, _)) = charter.limits().first() else {
-        return Ok(Vec::new());
-    };
+    let first = (charter.limits().first()).map_or("charter.limits", |(line, _)| line.as_str());
     let rules = charter.limit_rules()?;
     let said = (charter.limits().iter())
         .map(|(line, value)| {
