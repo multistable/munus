@@ -14,7 +14,11 @@ Start again naming another port in the setting that `setting` names, `listen.por
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `setting` | The path of the setting that names the port, `listen.port` or `a2a.port`: a text, always carried. |
 
 ## See also
 

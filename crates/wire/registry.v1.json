@@ -133,7 +133,10 @@
       "message": "Another act of the author is recorded under the act's id.",
       "causes": "The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed.",
       "fix": "Make each act under an id of its own, and send a retry exactly as the act was first sent.",
-      "details": {}
+      "details": {},
+      "also": {
+        "recorded": "The id of the fact that the act recorded under the id opened or holds, as its receipt named it: a text, always carried, or null where that act opened and holds nothing."
+      }
     },
     {
       "name": "pair",
@@ -313,7 +316,10 @@
       "message": "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
       "causes": "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given, or at the port after it, where development serves A2A.",
       "fix": "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
-      "details": {}
+      "details": {},
+      "also": {
+        "setting": "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, always carried."
+      }
     },
     {
       "name": "data_unusable",
@@ -421,7 +427,10 @@
       "message": "The act names a role, or a seat of one, that the space does not declare.",
       "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
       "fix": "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
-      "details": {}
+      "details": {},
+      "also": {
+        "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near."
+      }
     },
     {
       "name": "no_power",
@@ -671,7 +680,10 @@
       "message": "The take would take a place at a seat whose places are all held.",
       "causes": "Every place of the seat is held: another principal's registration holds the seat, or a prefix over it, or the seat has as many holds as its role allows. The refusal's `holders` names who holds them, as the role's `listed` lets the taker read (§3.3).",
       "fix": "Give the take up, and tell the person who runs munus who holds the seat; take it again only once a holder releases it or its hold ends.",
-      "details": {}
+      "details": {},
+      "also": {
+        "holders": "Who holds the seat's places, as the role's `listed` lets the taker read: a list of texts, each a principal for a registration or the agent's seat its taker acted as for a binding, always carried."
+      }
     },
     {
       "name": "gated",
@@ -719,7 +731,10 @@
       "message": "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
       "causes": "The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.",
       "fix": "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.",
-      "details": {}
+      "details": {},
+      "also": {
+        "nearest": "The capacities its author holds at the seat it acts as, nearest the one named first: a list of texts, always carried, and empty where none is near."
+      }
     },
     {
       "name": "no_such_fact",

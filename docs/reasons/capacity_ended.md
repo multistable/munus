@@ -14,7 +14,11 @@ Give the act up, and tell the person who runs munus the capacity it named. Never
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `nearest` | The capacities its author holds at the seat it acts as, nearest the one named first: a list of texts, always carried, and empty where none is near. |
 
 ## See also
 

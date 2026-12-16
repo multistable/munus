@@ -13,13 +13,15 @@ from .errors import Refused
 
 @dataclass(frozen=True)
 class Reason:
-    """A reason of the registry: its name, its code, its message, its fix and its keys."""
+    """A reason of the registry: its name, its code, its message, its fix, the keys it declares,
+    and those it also carries beyond them."""
 
     name: str
     code: str
     message: str
     fix: str
     details: tuple[str, ...]
+    also: tuple[str, ...] = ()
 
 
 #: The exit class each code sets, by the code's name.
@@ -104,6 +106,7 @@ REASONS: dict[str, Reason] = {
         "Another act of the author is recorded under the act's id.",
         "Make each act under an id of its own, and send a retry exactly as the act was first sent.",
         (),
+        ("recorded",),
     ),
     "pair": Reason(
         "pair",
@@ -251,6 +254,7 @@ REASONS: dict[str, Reason] = {
         "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
         "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
         (),
+        ("setting",),
     ),
     "data_unusable": Reason(
         "data_unusable",
@@ -335,6 +339,7 @@ REASONS: dict[str, Reason] = {
         "The act names a role, or a seat of one, that the space does not declare.",
         "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
         (),
+        ("nearest",),
     ),
     "no_power": Reason(
         "no_power",
@@ -524,6 +529,7 @@ REASONS: dict[str, Reason] = {
         "The take would take a place at a seat whose places are all held.",
         "Give the take up, and tell the person who runs munus who holds the seat; take it again only once a holder releases it or its hold ends.",
         (),
+        ("holders",),
     ),
     "gated": Reason(
         "gated",
@@ -566,6 +572,7 @@ REASONS: dict[str, Reason] = {
         "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
         "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.",
         (),
+        ("nearest",),
     ),
     "no_such_fact": Reason(
         "no_such_fact",

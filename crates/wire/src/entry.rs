@@ -40,6 +40,8 @@ pub struct ReasonEntry {
     causes: Text,
     fix: Text,
     details: Keys,
+    #[serde(skip_serializing_if = "Keys::is_empty")]
+    also: Keys,
 }
 
 /// A member of the registry of reasons, as it travels: read here, then checked.
@@ -58,6 +60,9 @@ struct ReasonEntryLine {
     fix: Text,
     /// The keys that the details of a refusal for the reason carry, each with its meaning, in the registry's order.
     details: Keys,
+    /// The keys that a refusal for the reason also carries beyond those it declares, each with its meaning, which says what the value is and when it is carried; absent where there are none.
+    #[serde(default)]
+    also: Keys,
 }
 
 expect::own_object!(
@@ -80,6 +85,7 @@ impl TryFrom<ReasonEntryLine> for ReasonEntry {
             causes: line.causes,
             fix: line.fix,
             details: line.details,
+            also: line.also,
         })
     }
 }
@@ -95,6 +101,13 @@ impl From<Reason> for ReasonEntry {
             details: Keys(
                 reason
                     .details()
+                    .iter()
+                    .map(|(key, meaning)| (Name::registered(key), Text::registered(meaning)))
+                    .collect(),
+            ),
+            also: Keys(
+                reason
+                    .also()
                     .iter()
                     .map(|(key, meaning)| (Name::registered(key), Text::registered(meaning)))
                     .collect(),
@@ -181,11 +194,33 @@ impl ReasonEntry {
     pub fn details(&self) -> &[(Name, Text)] {
         &self.details.0
     }
+
+    /// Returns the keys that a refusal for the reason also carries beyond those it declares, each
+    /// with its meaning; none for most reasons.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let entry = munus_wire::ReasonEntry::from(munus_wire::Reason::Full);
+    /// assert_eq!(entry.also()[0].0.as_str(), "holders");
+    /// assert!(munus_wire::ReasonEntry::from(munus_wire::Reason::Pair).also().is_empty());
+    /// ```
+    #[must_use]
+    pub fn also(&self) -> &[(Name, Text)] {
+        &self.also.0
+    }
 }
 
 /// The keys of a reason's details, each with its meaning: an object, in which a key is given once.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Keys(Vec<(Name, Text)>);
+
+impl Keys {
+    /// Whether it holds no key, so that an entry leaves out `also` where there is none.
+    const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 impl Serialize for Keys {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

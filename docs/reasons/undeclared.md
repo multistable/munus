@@ -14,7 +14,11 @@ Give the act up, and tell the person who runs munus the role; the space's owner 
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `nearest` | The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near. |
 
 ## See also
 

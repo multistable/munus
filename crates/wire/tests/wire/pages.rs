@@ -33,12 +33,24 @@ pub fn page(reason: Reason) -> String {
     let _ = writeln!(page, "## Causes\n\n{}\n", reason.causes());
     let _ = writeln!(page, "## What to do\n\n{}\n", reason.fix());
     page.push_str("## Details\n\n");
-    if reason.details().is_empty() {
+    if reason.details().is_empty() && reason.also().is_empty() {
         page.push_str("A refusal for this reason carries no details.\n\n");
-    } else {
+    } else if !reason.details().is_empty() {
         page.push_str("A refusal for this reason carries these keys in its `details`:\n\n");
         page.push_str("| Key | What it holds |\n|---|---|\n");
         for (key, meaning) in reason.details() {
+            let _ = writeln!(page, "| `{key}` | {} |", cell(meaning));
+        }
+        page.push('\n');
+    }
+    if !reason.also().is_empty() {
+        page.push_str(if reason.details().is_empty() {
+            "A refusal for this reason declares no key, and carries these in its `details`:\n\n"
+        } else {
+            "It also carries, beyond the keys it declares:\n\n"
+        });
+        page.push_str("| Key | What it holds |\n|---|---|\n");
+        for (key, meaning) in reason.also() {
             let _ = writeln!(page, "| `{key}` | {} |", cell(meaning));
         }
         page.push('\n');
@@ -102,14 +114,16 @@ mod tests {
 
     /// A reason's page holds each of its registry's texts once, under its heading.
     ///
-    /// Scenario: the page of `invalid_value`, whose details declare three keys, and of `pair`,
-    /// which declares none.
+    /// Scenario: the page of `invalid_value`, whose details declare three keys, of `pair`, which
+    /// declares none, and of `full`, which also carries `holders`.
     ///
     /// Expected behavior:
     /// - the page opens with the reason's name, then its message;
     /// - it states the code with its meaning, and the exit class with its own;
     /// - its causes follow `## Causes`, its fix `## What to do`;
     /// - each declared key is a row of the details' table, and a reason with none says so;
+    /// - each key it also carries is a row of a table of its own, which a reason with none lacks,
+    ///   and a reason that declares none but carries some never says it carries no details;
     /// - it links to the index by its relative path.
     #[test]
     fn a_page_holds_each_text_of_its_reason_under_its_heading() {
@@ -126,6 +140,13 @@ mod tests {
         }
         assert!(page.contains("](../reasons.md)"));
         assert!(super::page(Reason::Pair).contains("carries no details."));
+        let full = super::page(Reason::Full);
+        for (key, meaning) in Reason::Full.also() {
+            assert!(full.contains(&format!("| `{key}` | {meaning} |")), "{key}");
+        }
+        assert!(full.contains("declares no key, and carries these in its `details`:"));
+        assert!(!full.contains("carries no details"));
+        assert!(!super::page(Reason::Pair).contains("also carries"));
     }
 
     /// The index links to one page for each reason, and names each code.

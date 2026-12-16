@@ -14,7 +14,11 @@ Give the take up, and tell the person who runs munus who holds the seat; take it
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `holders` | Who holds the seat's places, as the role's `listed` lets the taker read: a list of texts, each a principal for a registration or the agent's seat its taker acted as for a binding, always carried. |
 
 ## See also
 
