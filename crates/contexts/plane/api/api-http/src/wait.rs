@@ -2,7 +2,9 @@
 //! A wait's length and what it waits for, as its route's two parameters give them: `seconds`, a
 //! whole number from 0 to 300, in the store's seconds, where it gives none the machine's own, 60;
 //! 0 is a length like any other, answered at once, and never taken as none. And `until`, `ended`,
-//! where it gives none, or `asked`: until what it names ends or asks its waiter a question.
+//! where it gives none, or `asked`: until what it names ends or asks its waiter a question. A wait
+//! on a seat takes `seconds` alone: `until` means nothing there, and is refused, so that its caller
+//! hears of the mistake.
 
 use wire::Until;
 
@@ -14,6 +16,17 @@ const SECONDS: &str = "seconds";
 
 /// The route's parameter of what it waits for.
 const UNTIL: &str = "until";
+
+/// What a wait on a seat that names `until` is refused for, in the words of a `malformed`.
+pub(crate) const NO_UNTIL: &str = "a wait on a seat takes `seconds` alone, and no `until`: it is answered `waiting` once a task waits at the seat for a holder, or `not_ended` once its seconds pass";
+
+/// Says whether `query`, a wait's route's query, names `until`, which a wait on a seat takes none
+/// of.
+pub(crate) fn names_until(query: Option<&str>) -> bool {
+    query.is_some_and(|query| {
+        (query.split('&')).any(|pair| pair.split_once('=').map_or(pair, |(name, _)| name) == UNTIL)
+    })
+}
 
 /// Returns the length of a wait that `query`, its route's query, gives, none where it gives no
 /// `seconds`; and what it waits for, the end where it gives no `until`.

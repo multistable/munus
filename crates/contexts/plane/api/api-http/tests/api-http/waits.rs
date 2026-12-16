@@ -265,6 +265,54 @@ fn past_their_share_a_wait_is_refused_busy_and_an_act_is_still_served() {
     assert_eq!(answered, [200; 6]);
 }
 
+/// A wait on a seat takes `seconds` alone: one that names `until`, whatever its value, is refused
+/// `malformed`, saying what a seat's wait takes, before the machine is asked; one that names
+/// `seconds` alone is asked.
+///
+/// Scenario: a server over a machine that answers every wait `nothing`; ana waits on her own seat
+/// with `until=asked`, then with `until=ended`, then with `seconds=0` alone.
+///
+/// Expected behavior:
+/// - the first two are answered 400 `malformed`, saying that a wait on a seat takes `seconds`
+///   alone, and no `until`;
+/// - the third is answered 200, and the machine was asked that wait alone.
+#[test]
+fn a_wait_on_a_seat_that_names_until_is_refused_malformed() {
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(Waited::Nothing), Holds::AtOnce),
+        QUICK,
+    );
+    let seat = r#"{"as":{"seat":"agent/ana"},"of":{"seat":"agent/ana"}}"#;
+    let path = |query: &str| format!("/v1/spaces/dev/waits?{query}");
+
+    let asked = served.call("POST", &path("until=asked"), seat).send();
+    let ended = served
+        .call("POST", &path("until=ended&seconds=5"), seat)
+        .send();
+    let seconds = served.call("POST", &path("seconds=0"), seat).send();
+
+    for refused in [&asked, &ended] {
+        let problem = refused.problem();
+        assert_eq!(
+            (refused.status, problem.refusal().reason()),
+            (400, &Open::Known(Reason::Malformed))
+        );
+        let said = problem.refusal().details()["said"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(
+            said.starts_with("a wait on a seat takes `seconds` alone, and no `until`"),
+            "{said}"
+        );
+    }
+    assert_eq!(seconds.status, 200);
+    let waits = (served.machine.asked().iter())
+        .filter(|asked| asked.call == "waited")
+        .count();
+    assert_eq!(waits, 1);
+}
+
 /// A wait the plane refuses is answered its refusal, 409, as an act it refuses is: a wait on a
 /// seat its waiter does not attend, `not_holder`.
 ///

@@ -23,7 +23,7 @@ use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
 use machine::{Acted, Awaited, Failed, Heard, Identity, Speak, Unidentified};
-use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
+use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text, Thing};
 
 use crate::answer::{self, Mode};
 use crate::bounds::Bounds;
@@ -257,6 +257,9 @@ impl<M: Speak> Serving<M> {
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
+                if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
+                    return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
+                }
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
                 let awaited = match raced(pin!(self.phases.unheld(called.lasts)), held).await {
