@@ -2,7 +2,7 @@
 //! The clause of the content kept apart with an entry, read back by the entry's place (§1.2).
 
 use kernel::shape::ledger::{Bookmark, Space};
-use store::{Content, Era, Error, Ledger, Recorded};
+use store::{Contents, Era, Error, Ledger, Recorded};
 
 use super::Clause;
 use crate::calls::{commit, opened};
@@ -31,7 +31,10 @@ fn said(place: Bookmark, by: &str, id: &str, content: &[u8]) -> Recorded {
 /// `b`, a step holds an entry with `b said`. Then the three places of `a` read their own content,
 /// the empty one empty; the fourth place of `a`, the refused step's, reads none, and so does the
 /// first place at the second generation; the first place of `b` reads `b`'s content at `b`'s head.
-/// A place whose revision, or whose generation, is 2^63 is refused as `too_large`.
+/// The five places of `a` are then read in one read, in the order the reads above name them, the
+/// first named again at the end: each reads what it read alone, the first twice. A read that names
+/// no place reads the head alone. A place whose revision, or whose generation, is 2^63 is refused
+/// as `too_large`, alone or after a place that holds content.
 ///
 /// # Errors
 ///
@@ -84,16 +87,28 @@ where
                     "the content at {}:{} in `{}`",
                     place.generation.0, place.revision.0, in_space.0.0
                 );
-                let due = kept(era, head, content);
-                judge::equal(&what, &read(&store, in_space, place).await?, &due)?;
+                let due = kept(era, head, &[content]);
+                judge::equal(&what, &read(&store, in_space, &[place]).await?, &due)?;
             }
+            let in_a = || reads.iter().filter(|(in_space, ..)| *in_space == &a);
+            let mut places: Vec<Bookmark> = in_a().map(|(_, place, ..)| *place).collect();
+            let mut said: Vec<Option<&[u8]>> = in_a().map(|(.., content)| *content).collect();
+            places.push(at(1, 1));
+            said.push(Some(b"first said"));
+            let due = kept(era, at(1, 3), &said);
+            let what = "the content at the places of `a`, in one read";
+            judge::equal(what, &read(&store, &a, &places).await?, &due)?;
+            let due = kept(era, at(1, 3), &[]);
+            judge::equal("no place", &read(&store, &a, &[]).await?, &due)?;
             for past in [at(1, PAST), at(PAST, 1)] {
-                let answer = store.content(&a, past).await;
-                judge::equal(
-                    "the content at a place past 2^63",
-                    &answer,
-                    &Err(Error::TooLarge),
-                )?;
+                for asked in [vec![past], vec![at(1, 1), past]] {
+                    let answer = store.contents(&a, &asked).await;
+                    judge::equal(
+                        "the content at a place past 2^63",
+                        &answer,
+                        &Err(Error::TooLarge),
+                    )?;
+                }
             }
             Ok(Ran::Held)
         }
@@ -101,16 +116,19 @@ where
     )
 }
 
-/// Returns what a read of content is due to give.
-fn kept(era: Era, head: Bookmark, content: Option<&[u8]>) -> Content {
-    Content {
+/// Returns what a read of content is due to give, the content at each place in order.
+fn kept(era: Era, head: Bookmark, contents: &[Option<&[u8]>]) -> Contents {
+    Contents {
         era,
         head,
-        content: content.map(<[u8]>::to_vec),
+        contents: (contents.iter())
+            .map(|content| content.map(<[u8]>::to_vec))
+            .collect(),
     }
 }
 
-/// Returns the content kept with the entry at a place, or what the store answered in place of it.
-async fn read<L: Ledger>(store: &L, space: &Space, at: Bookmark) -> Result<Content, String> {
-    answered("content", store.content(space, at).await)
+/// Returns the content kept with the entry at each of some places, or what the store answered in
+/// place of it.
+async fn read<L: Ledger>(store: &L, space: &Space, at: &[Bookmark]) -> Result<Contents, String> {
+    answered("contents", store.contents(space, at).await)
 }

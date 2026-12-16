@@ -95,7 +95,7 @@ fn a_connection_the_server_ended_while_no_call_held_it_is_opened_again_and_no_ca
         let relay = Relay::new().await;
         let (_place, store) = relay.opened("reopened").await;
         store.commit(step(0, &["first"])).await.unwrap();
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
         store.read(&home(), first()).await.unwrap();
 
         let ended = ended(&named("reopened", 0), "true").await;
@@ -132,7 +132,7 @@ fn a_call_answered_by_its_connection_s_end_is_the_one_call_that_fails() {
         let relay = Relay::new().await;
         let (_place, store) = relay.opened("pooled").await;
         store.commit(step(0, &["first"])).await.unwrap();
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
 
         relay.end_next(POOLER);
         let lost = store.read(&home(), first()).await;
@@ -167,7 +167,7 @@ fn each_field_that_says_a_session_ended_makes_its_call_the_one_that_fails() {
         let relay = Relay::new().await;
         let (_place, store) = relay.opened("alone").await;
         store.commit(step(0, &["first"])).await.unwrap();
-        let first = || By::Entry(Id("first".to_owned()));
+        let first = || By::Entries(vec![Id("first".to_owned())]);
 
         let mut answered = Vec::new();
         for frame in ALONE {
@@ -220,7 +220,9 @@ fn a_commit_whose_commit_met_its_session_s_end_is_the_one_call_that_fails() {
         relay.hold();
 
         let cut = store.commit(step(1, &["second"])).await;
-        let after = store.read(&home(), By::Entry(Id("first".to_owned()))).await;
+        let after = store
+            .read(&home(), By::Entries(vec![Id("first".to_owned())]))
+            .await;
         relay.close();
 
         assert_eq!(cut, Err(Error::Unavailable));
@@ -257,7 +259,7 @@ fn a_call_after_one_that_met_the_server_s_end_opens_a_fresh_connection() {
         let mut rounds = Vec::new();
         for _ in 0..ROUNDS {
             store
-                .read(&home(), By::Entry(Id("first".to_owned())))
+                .read(&home(), By::Entries(vec![Id("first".to_owned())]))
                 .await
                 .ok();
             let mut ended = 0;
@@ -274,7 +276,9 @@ fn a_call_after_one_that_met_the_server_s_end_opens_a_fresh_connection() {
             }
             let mut read = Vec::new();
             for _ in 0..3 {
-                let answered = store.read(&home(), By::Entry(Id("first".to_owned()))).await;
+                let answered = store
+                    .read(&home(), By::Entries(vec![Id("first".to_owned())]))
+                    .await;
                 read.push(answered.is_ok());
             }
             rounds.push((ended, read));
@@ -336,7 +340,7 @@ fn a_commit_cut_in_flight_answers_unavailable_and_its_retry_lands_it_once() {
         }
         let again = store.commit(step(1, &["second"])).await;
         let read = store
-            .read(&home(), By::Entry(Id("second".to_owned())))
+            .read(&home(), By::Entries(vec![Id("second".to_owned())]))
             .await
             .unwrap();
 

@@ -42,7 +42,7 @@ use crate::{Clock, Embedded, schema};
 /// let place = Memory::new("an example", Noon)?;
 /// let store = place.open()?;
 /// let space = Space(Name("a".to_owned()));
-/// let mut read = pin!(store.read(&space, By::Fact(Id("f".to_owned()))));
+/// let mut read = pin!(store.read(&space, By::Facts(vec![Id("f".to_owned())])));
 /// let Poll::Ready(Ok(found)) = read.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
 ///     panic!("a store in memory answers at the first poll");
 /// };

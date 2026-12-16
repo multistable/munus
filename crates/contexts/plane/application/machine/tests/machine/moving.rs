@@ -4,7 +4,9 @@
 //! heartbeat's time), before the next read of a signal's last value, or before a read after some
 //! reads (a read by an index, of a seat's head, of the holds begun, of a hold's work, of a count,
 //! of the turns or of an entry's content), it runs what is armed (another machine's act on the same store), and
-//! then passes the call through. Every other call passes through as it is; and an anchor two
+//! then passes the call through; or a writer that comes in again before a read each time the reads
+//! since it last came in have given so many rows, as a space written to at a steady rate is
+//! written to more often during a read the more it reads. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
 //! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
 //! can say how often a fact was read.
@@ -17,6 +19,7 @@
 //! It counts the reads of its time, one for each try of a call. What it answers wrongly once a
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
+mod again;
 mod shared;
 mod twist;
 
@@ -31,7 +34,7 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Commit, Content, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
+    Begun, Beside, By, Commit, Contents, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
     Ledger, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
 };
 
@@ -77,6 +80,8 @@ pub struct Moving<S> {
     store: S,
     /// The point armed and its writer, and the reads made since.
     armed: Mutex<Option<(Point, Writer, usize)>>,
+    /// The writer that comes in again, after how many rows, and the rows read since it came in.
+    again: Mutex<Option<again::Again>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
     /// Whether the due list reads from its start whatever item it is asked after.
@@ -113,6 +118,7 @@ impl<S> Moving<S> {
         Self {
             store,
             armed: Mutex::new(None),
+            again: Mutex::new(None),
             facts: Mutex::new(Vec::new()),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
@@ -185,10 +191,12 @@ impl<S> Moving<S> {
             Some((point, Box::new(writer), 0));
     }
 
-    /// Runs the writer where the call is the one its point names.
+    /// Runs the writer where the call is the one its point names, and the writer that comes in
+    /// again where its count of reads is reached.
     fn reach(&self, call: Call) {
         if let Call::Read = call {
             self.reads.fetch_add(1, Ordering::SeqCst);
+            self.write_again();
         }
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
@@ -220,16 +228,15 @@ impl<S> Moving<S> {
 impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.reach(Call::Read);
-        if let By::Fact(id) = &by {
-            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
+        if let By::Facts(ids) = &by {
+            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
         }
-        let hidden = self.twist.hides(&by);
+        let hidden = self.twist.hidden(&by);
         let read = self.store.read(space, by);
         async move {
             let mut read = read.await?;
-            if hidden {
-                read.rows.clear();
-            }
+            self.given(read.rows.len());
+            read.rows.retain(|row| !hidden.contains(&row.id));
             self.twist.read(&mut read);
             Ok(read)
         }
@@ -301,17 +308,18 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         }
     }
 
-    fn content(
+    fn contents(
         &self,
         space: &Space,
-        at: Bookmark,
-    ) -> impl Future<Output = Result<Content, Error>> + Send {
+        at: &[Bookmark],
+    ) -> impl Future<Output = Result<Contents, Error>> + Send {
         self.reach(Call::Read);
-        let content = self.store.content(space, at);
+        let contents = self.store.contents(space, at);
         async move {
-            let mut content = content.await?;
-            self.twist.content(&mut content);
-            Ok(content)
+            let mut contents = contents.await?;
+            self.given(contents.contents.len());
+            self.twist.contents(&mut contents);
+            Ok(contents)
         }
     }
 

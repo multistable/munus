@@ -50,10 +50,16 @@ where
             let other = again(factory, &place).await?;
             for handle in [&store, &other] {
                 for (name, bytes) in written {
-                    found(handle, &s, By::Entry(id(name)), &[(name, bytes)]).await?;
+                    found(handle, &s, By::Entries(vec![id(name)]), &[(name, bytes)]).await?;
                 }
-                found(handle, &s, By::Fact(id("every")), &[("every", &every)]).await?;
-                found(handle, &s, By::Fact(id("none")), &[("none", &[])]).await?;
+                found(
+                    handle,
+                    &s,
+                    By::Facts(vec![id("every")]),
+                    &[("every", &every)],
+                )
+                .await?;
+                found(handle, &s, By::Facts(vec![id("none")]), &[("none", &[])]).await?;
             }
             Ok(Ran::Held)
         }
@@ -87,8 +93,8 @@ where
             let both = step(&s, era, EMPTY, vec![kept, bare], Vec::new());
             judge::landed(&commit(&store, both).await, at(1, 2))?;
             let kept: [(&str, &[u8]); 1] = [("kept", b"what the plane wrote")];
-            found(&store, &s, By::Entry(id("kept")), &kept).await?;
-            found(&store, &s, By::Entry(id("bare")), &[("bare", b"")]).await?;
+            found(&store, &s, By::Entries(vec![id("kept")]), &kept).await?;
+            found(&store, &s, By::Entries(vec![id("bare")]), &[("bare", b"")]).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -121,7 +127,7 @@ where
                 .collect();
             let mut chain = Vec::new();
             for written in &committed {
-                let found = read(&store, &s, By::Entry(written.id.clone())).await?;
+                let found = read(&store, &s, By::Entries(vec![written.id.clone()])).await?;
                 match found.rows.as_slice() {
                     [row] => chain.push(row.written.clone()),
                     rows => {
@@ -220,8 +226,14 @@ where
                 judge::landed(&answer, at(1, k))?;
             }
             clock.read(&store, "after five more steps").await?;
-            found(&store, &s, By::Fact(id("due")), &[("due", b"due")]).await?;
-            found(&store, &s, By::Fact(id("never")), &[("never", b"never")]).await?;
+            found(&store, &s, By::Facts(vec![id("due")]), &[("due", b"due")]).await?;
+            found(
+                &store,
+                &s,
+                By::Facts(vec![id("never")]),
+                &[("never", b"never")],
+            )
+            .await?;
             let both = [("due", b"due".as_slice()), ("never", b"never")];
             found(&store, &s, By::Party(party()), &both).await?;
             Ok(Ran::Held)

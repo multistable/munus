@@ -122,10 +122,10 @@ Both give the same task:
 | canceled | `TASK_STATE_CANCELED` | |
 | expired | `TASK_STATE_FAILED` | that its deadline passed |
 
-- **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. Each message costs the server a few reads of its store, so ask for what you show.
+- **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. The server reads a task's messages from its store a hundred at a time, a few reads for each hundred, so a long history costs more than a short one: ask for what you show.
 - **`contextId`** is one for the task and all its messages: the conversation's name that the message that opened it gave, where it gave one, and else the id of the conversation's first message.
 - **`messageId`** is the id that the message's sender gave its act, so a sender finds its own message again.
-- **A message's content** is a part of text where it is a text. Where it is an object of `parts`, a list of A2A's own parts, and beside it `referenceTaskIds` where it names any, it is those parts and those tasks. Any other JSON value is one part of data, whole.
+- **A message's content** is a part of text where it is a text. Where it is an object of `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, `metadata` and `extensions`, each where the message gave it, it is those parts and those three. Any other JSON value is one part of data, whole.
 
 A task that is not the caller's, one at another agent's URL, and an id that never was are answered alike: `TaskNotFoundError`, the same bytes, so that no answer says the task exists.
 

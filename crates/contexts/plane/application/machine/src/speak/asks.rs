@@ -8,7 +8,7 @@ use std::future::Future;
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, CardSeen, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
-use super::{Acted, Heard};
+use super::{Acted, Heard, TaskWithMessages};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -46,6 +46,17 @@ pub trait Speak: Send + Sync {
         principal: &Text,
         read: &Read,
     ) -> impl Future<Output = Result<Seen, Failed>> + Send;
+
+    /// Reads the task `read` names, made by the principal named `principal`, with the message that
+    /// opened it, its answer and the newest `newest` of the messages that joined it, each as a read
+    /// of it at the task's head shows it, as [`Machine::task_with_messages`] does; none where it shows no such task, for an id that names
+    /// nothing and a task its reader may not see alike.
+    fn task_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        newest: usize,
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
 
     /// Waits as `read` says, made by the principal named `principal`, for `waiting`'s seconds or
     /// the default where none is given, until what it names ends or, as its [`Until`] says, asks,
@@ -95,6 +106,15 @@ where
     async fn viewed(&self, principal: &Text, read: &Read) -> Result<Seen, Failed> {
         let seen = Self::viewed(self, principal, read).await?;
         Ok(seen.unwrap_or_else(|| Seen::Nothing(NothingSeen::new())))
+    }
+
+    fn task_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        newest: usize,
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        Self::task_with_messages(self, principal, read, newest)
     }
 
     fn waited_until(

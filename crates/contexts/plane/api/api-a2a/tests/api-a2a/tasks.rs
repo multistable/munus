@@ -179,12 +179,15 @@ fn a_task_s_ending_is_its_state() {
 /// The status's message is the last that the sender did not say, and where only the sender spoke
 /// there is none.
 ///
-/// Scenario: a task whose question is open, which bo asked twice, the guest replying after each; and
-/// one that bo declined after the guest alone had spoken again.
+/// Scenario: a task whose question is open, which bo asked twice, the guest replying after each; the
+/// same read with no history, so that the one message read with the task beside its first is the
+/// guest's reply, and bo's question is older than any it read; and one that bo declined after the
+/// guest alone had spoken again.
 ///
 /// Expected behavior:
-/// - the first's status carries bo's second question, as the agent's, and its time;
-/// - the second's carries none.
+/// - the first's status carries bo's second question, as the agent's, and its time, and so does
+///   the second's, its question read alone;
+/// - the third's carries none.
 #[test]
 fn the_holder_s_last_word_is_the_status_s_message() {
     let asked = [
@@ -198,6 +201,10 @@ fn the_holder_s_last_word_is_the_status_s_message() {
         machine(&json!({ "position": "input_required" }), &asked),
         "",
     );
+    let older = read(
+        machine(&json!({ "position": "input_required" }), &asked),
+        "?historyLength=0",
+    );
     let refused = json!({ "position": "closed", "ending": "refused", "detail": "declined", "ended_at": "130" });
     let alone = read(machine(&refused, &asked[1..2]), "");
 
@@ -209,6 +216,7 @@ fn the_holder_s_last_word_is_the_status_s_message() {
         })
     );
     assert_eq!(question["status"]["timestamp"], "1970-01-01T00:02:02Z");
+    assert_eq!(older["status"], question["status"]);
     assert_eq!(alone["status"].get("message"), None);
 }
 
@@ -262,8 +270,8 @@ fn a_task_is_one_conversation_and_its_answer_an_artifact() {
 /// Expected behavior:
 /// - with none it carries the newest fifty; with 0, no `history` at all; with 1 and 2 the newest
 ///   one and two; and with 99 all sixty;
-/// - with 1 the machine is asked three reads: the task, its first message, which says its
-///   conversation, and the last.
+/// - with 1 the machine is asked one read, of the task with its messages, which carries its first
+///   message, which says its conversation, and the last.
 #[test]
 fn a_history_is_cut_from_its_old_end() {
     let ids: Vec<String> = (2..=60).map(|n| format!("m{n}")).collect();
@@ -292,5 +300,5 @@ fn a_history_is_cut_from_its_old_end() {
     assert_eq!(history("?historyLength=99"), cut(60, "m1"));
     let before = edge.machine.asked().len();
     assert_eq!(history("?historyLength=1"), cut(1, "m60"));
-    assert_eq!(edge.machine.asked().len() - before, 3);
+    assert_eq!(edge.machine.asked().len() - before, 1);
 }

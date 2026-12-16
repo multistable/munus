@@ -46,7 +46,7 @@ where
                 at(1, 3),
             )?;
             let under_y = [("y", b"take".as_slice()), ("y", b"answer"), ("y", b"other")];
-            found(&store, &s, By::Entry(id("y")), &under_y).await?;
+            found(&store, &s, By::Entries(vec![id("y")]), &under_y).await?;
             let later = vec![entry(at(1, 4), 2, &actor, "y", b"later")];
             let later = commit(&store, step(&s, era, at(1, 3), later, Vec::new())).await;
             judge::refused(&later, Error::IdRecorded)?;
@@ -56,7 +56,7 @@ where
             ];
             let crossed = commit(&store, step(&s, era, at(1, 3), crossed, Vec::new())).await;
             judge::refused(&crossed, Error::IdRecorded)?;
-            found(&store, &s, By::Entry(id("y")), &under_y).await?;
+            found(&store, &s, By::Entries(vec![id("y")]), &under_y).await?;
             let beside = vec![
                 entry(at(1, 4), 2, &actor, "w", b"w1"),
                 entry(at(1, 5), 2, &actor, "w", b"w2"),
@@ -76,7 +76,7 @@ where
                 at(1, 6),
             )?;
             let under_w = [("w", b"w1".as_slice()), ("w", b"w2"), ("w", b"w3")];
-            found(&store, &s, By::Entry(id("w")), &under_w).await?;
+            found(&store, &s, By::Entries(vec![id("w")]), &under_w).await?;
             Ok(Ran::Held)
         }
         .await,

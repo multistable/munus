@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A task read with its messages (`TaskWithMessages`): what a read of the task shows, then the
+//! message that opened it, its answer and its newest messages, each as a read of it shows it, with
+//! what it says.
+//!
+//! The task, where it stands, which message answered it and which messages it has are read in
+//! one conversation, at one head. The messages are read after it, in pieces of at most
+//! [`PIECE`], each a conversation of its own at a head of its own, so that a write anywhere in the
+//! space while a long task is read costs one piece again, never the whole: in one conversation, a
+//! task of a thousand messages read while the space was written to ten times a second ran out of
+//! its tries. The answer is still the one a read at the task's head gives. A message is a fact
+//! written once and never again, and what a reader is given of it besides, what it says and the
+//! name of its conversation, is kept with the entry that made it, which never changes; so a
+//! projection decides a message alike at every head after its own, but for who its reader is. A
+//! piece that finds its reader's principal or chain other than the task's conversation found them
+//! reads the whole again. Within a piece the messages are read side by side, their facts in one read
+//! of the store, the entries that made them in one more and their contents in one more
+//! (`Machine::read_each`). Which message is its answer is the kernel's, as a read of the task says
+//! it (`reads/task.rs`). A message its reader is shown nothing of, or only that it exists, is left
+//! out, as a read of it answers none.
+
+use kernel::project::{self, Read, Seen as Shown, Thing as Named};
+use kernel::saying::{ending, task};
+use kernel::shape::ledger::Id;
+use kernel::shape::parties::Principal;
+use kernel::shape::task::Task;
+use store::{Anchor, Beside, Ledger};
+use wire::{MessageSeen, Seen, TaskSeen, Text};
+
+use super::{Reading, named, reading, seen};
+use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
+use crate::machine::{Failed, Machine};
+use crate::project::{PIECE, Readers};
+use crate::speak::message::{message_seen, text};
+
+/// A task read with its messages: the task as a read of it shows it, and the messages of it that
+/// were asked for, each as a read of it at the task's head shows it, with what it says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskWithMessages {
+    /// The task.
+    pub task: TaskSeen,
+    /// The message that opened it, then the messages that joined it that were asked for, its answer
+    /// among them where it has one, in the order they joined: each its reader is shown, as it is
+    /// shown.
+    pub messages: Vec<MessageSeen>,
+}
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Reads the task that `read` names as the wire carries it, made by the principal named
+    /// `principal` as a seat, with the message that opened it, its answer, and the newest `newest`
+    /// of the messages that joined it, each as [`Machine::viewed`] reads a message; the task at
+    /// the space's head when it is read, and its messages in pieces after it, each as a read at
+    /// that head shows it. It writes nothing. None where the read shows no such task, for an id
+    /// that names nothing and a task its reader may not see alike.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failed`]: not built, for a read of anything but a task, made as the scope's owner, who
+    /// is shown no message, or in a capacity, and a seat not written `<role>/<key>`; whatever
+    /// [`Machine::viewed`] fails with, for the task and for each message; and the store's
+    /// `unavailable` where the head moves 64 times in a row under the task's read or one piece's.
+    pub async fn task_with_messages(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+        newest: usize,
+    ) -> Result<Option<TaskWithMessages>, Failed> {
+        let of = named(&self.setting.space, &read.of)?;
+        if !matches!(of, Named::Task(_)) {
+            return Err(Failed::NotBuilt(
+                "a read with its messages is of a task, and no other thing".to_owned(),
+            ));
+        }
+        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
+        let Reading::Seat(read) = reading else {
+            return Err(Failed::NotBuilt(
+                "a task is read with its messages as a seat: the scope's owner is shown no message"
+                    .to_owned(),
+            ));
+        };
+        for _ in 0..AGAIN {
+            let Some(found) = self
+                .task_in_one_conversation(&acting, &read, newest)
+                .await?
+            else {
+                return Ok(None);
+            };
+            if let Some(messages) = self.messages_in_pieces(&acting, &found).await? {
+                return Ok(Some(TaskWithMessages {
+                    task: found.task,
+                    messages,
+                }));
+            }
+        }
+        Err(overtaken())
+    }
+
+    /// Reads the task of `read` as [`Machine::task_with_messages`] does, with the ids of the
+    /// messages it reads of it, made again from the time where the head moves under it.
+    async fn task_in_one_conversation(
+        &self,
+        acting: &Principal,
+        read: &Read,
+        newest: usize,
+    ) -> Result<Option<Found>, Failed> {
+        for _ in 0..AGAIN {
+            match self.task_at_one_head(acting, read, newest).await {
+                Ok(found) => return Ok(found),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
+            }
+        }
+        Err(overtaken())
+    }
+
+    /// Reads the task of `read`, made as `acting`, at one head: as a read of it shows it, its
+    /// answer named, with the ids of the messages to read and who its reader was found to be.
+    async fn task_at_one_head(
+        &self,
+        acting: &Principal,
+        read: &Read,
+        newest: usize,
+    ) -> Result<Option<Found>, Halt> {
+        let now = self.store.time().await?;
+        let mut asking = self.asking(acting, &UNASSERTED, now).await?;
+        let (found, readers) = self
+            .read_each(std::slice::from_ref(read), &mut asking)
+            .await?;
+        let shown = match found.into_iter().next() {
+            Some(Ok((shown, _))) => shown,
+            Some(Err(stop)) if project::unseen(&stop) => return Ok(None),
+            Some(Err(stop)) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
+            None => return Err(Halt::fault("a read of one task came to nothing".to_owned())),
+        };
+        let (Shown::Task { task: found, .. }, Some(Seen::Task(mut seen))) =
+            (&shown, seen(&shown, None)?)
+        else {
+            return Ok(None);
+        };
+        let among = ending::answered_among(found);
+        let answer = if among.is_empty() {
+            None
+        } else {
+            Some(self.answer_in(&mut asking, found, among).await?)
+        };
+        seen.answer = answer.as_ref().map(|id| text(&id.0)).transpose()?;
+        let reads = (picked(found, answer.as_ref(), newest).into_iter())
+            .map(|id| Read {
+                of: Named::Message(id),
+                ..read.clone()
+            })
+            .collect();
+        Ok(Some(Found {
+            task: seen,
+            reads,
+            readers,
+        }))
+    }
+
+    /// Reads the messages `found` names, in pieces of at most [`PIECE`], each made again from the
+    /// time where the head moves under it: each as a read of it shows it, in their order. None
+    /// where a piece finds its reader other than the task's read found it, for the whole to be read
+    /// again.
+    async fn messages_in_pieces(
+        &self,
+        acting: &Principal,
+        found: &Found,
+    ) -> Result<Option<Vec<MessageSeen>>, Failed> {
+        let mut messages = Vec::with_capacity(found.reads.len());
+        for piece in found.reads.chunks(PIECE) {
+            let mut read = None;
+            for _ in 0..AGAIN {
+                match self.piece_at_one_head(acting, piece, &found.readers).await {
+                    Ok(told) => {
+                        read = Some(told);
+                        break;
+                    }
+                    Err(Halt::Moved) => {}
+                    Err(Halt::Failed(failed)) => return Err(failed),
+                }
+            }
+            match read.ok_or_else(overtaken)? {
+                Some(told) => messages.extend(told),
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(messages))
+    }
+
+    /// Reads the messages of `piece` side by side at one head, each as a read of it shows it, with
+    /// what it says; none where the conversation finds its reader other than `readers`.
+    async fn piece_at_one_head(
+        &self,
+        acting: &Principal,
+        piece: &[Read],
+        readers: &Readers,
+    ) -> Result<Option<Vec<MessageSeen>>, Halt> {
+        let now = self.store.time().await?;
+        let mut asking = self.asking(acting, &UNASSERTED, now).await?;
+        let (said, found) = self.read_each(piece, &mut asking).await?;
+        if !found.as_before(readers) {
+            return Ok(None);
+        }
+        let mut messages = Vec::with_capacity(piece.len());
+        for said in said {
+            match said {
+                Ok((Shown::Message(message), told)) => {
+                    messages.extend(message_seen(&message, told.as_ref())?);
+                }
+                Ok(_) => {}
+                Err(stop) if project::unseen(&stop) => {}
+                Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
+            }
+        }
+        Ok(Some(messages))
+    }
+}
+
+/// A task read at one head, as a read with its messages reads it first.
+struct Found {
+    /// The task, as a read of it shows it, its answer named.
+    task: TaskSeen,
+    /// The reads of the messages to read of it, in their order.
+    reads: Vec<Read>,
+    /// Who its reader was found to be.
+    readers: Readers,
+}
+
+/// Returns the ids of the messages of `found` a read with its messages reads, in the order they
+/// came: the one that opened it, then each of the newest `newest` that joined it, and `answer`,
+/// where it ended it, wherever it joined.
+fn picked(found: &Task, answer: Option<&Id>, newest: usize) -> Vec<Id> {
+    let joined = &task::history(found).joined;
+    let from = joined.len().saturating_sub(newest);
+    std::iter::once(task::message(found).clone())
+        .chain(
+            (joined.iter().enumerate())
+                .filter(|(n, id)| *n >= from || Some(*id) == answer)
+                .map(|(_, id)| id.clone()),
+        )
+        .collect()
+}

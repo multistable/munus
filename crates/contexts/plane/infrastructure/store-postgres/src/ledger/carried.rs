@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reads of what steps carried beside their entries and facts: what a seat's head was served,
 //! the facts ever keyed at a region, the last work under a hold, the ids that count in one group
-//! of a measure, and the content kept with an entry. Each is one statement, at the head it is read
-//! at, as every read of a step is.
+//! of a measure, and the content kept with each of some entries. Each is one statement, at the head
+//! it is read at, as every read of a step is: the places of a read of contents travel as two arrays,
+//! numbered in their order, so a place named twice is answered twice.
 //!
 //! A count reads each id a fact states in the group, with the time it began to count and the fact
 //! that states it, and counts each id once by the kernel's own window, `measure::within`, so that
@@ -19,7 +20,7 @@ use kernel::shape::turn::Served;
 use store::kept::cover::cover;
 use store::kept::form;
 use store::kept::keys::{self, natural, number};
-use store::{Begun, Content, Counted, Error, SeatHead, Work};
+use store::{Begun, Contents, Counted, Error, SeatHead, Work};
 use tokio_postgres::Row;
 use tokio_postgres::types::{ToSql, Type};
 
@@ -44,10 +45,16 @@ const COUNTED: &str = "found.once, found.since, found.fact {JOINED}
     LEFT JOIN LATERAL (SELECT once, since, fact FROM {s}.counted
         WHERE space = $1 AND measure = $2 AND grouped = $3) AS found ON true";
 
-/// The content kept with the entry at a place, its revision and its generation.
-const CONTENT: &str = "(SELECT content.content FROM {s}.entry JOIN {s}.content
-        ON content.space = entry.space AND content.revision = entry.revision
-    WHERE entry.space = $1 AND entry.revision = $2 AND entry.generation = $3) {JOINED}";
+/// The content kept with the entry at each of some places, their revisions and their generations, by
+/// the number of each place in the order named, from 1.
+const CONTENTS: &str = "found.place, found.content {JOINED}
+    LEFT JOIN LATERAL (SELECT asked.place, content.content
+        FROM unnest($2::int8[], $3::int8[]) WITH ORDINALITY AS asked(revision, generation, place)
+        JOIN {s}.entry ON entry.space = $1 AND entry.revision = asked.revision
+            AND entry.generation = asked.generation
+        JOIN {s}.content ON content.space = entry.space AND content.revision = entry.revision)
+        AS found ON true
+    ORDER BY found.place";
 
 impl Postgres {
     /// Returns the rows of a read whose columns after the era and the head `body` names, with
@@ -149,15 +156,41 @@ impl Postgres {
     }
     // jscpd:ignore-end
 
-    /// Returns the content kept with the entry at a place, its generation and its revision: none
-    /// where no entry of that generation is at that revision.
-    pub(super) async fn kept_content(&self, space: &Space, at: Bookmark) -> Result<Content, Error> {
-        let (generation, revision) = (number(at.generation.0)?, number(at.revision.0)?);
-        let parameters: [(&(dyn ToSql + Sync), Type); 2] =
-            [(&revision, Type::INT8), (&generation, Type::INT8)];
-        let rows = self.carried(space, CONTENT, &parameters).await?;
+    /// Returns the content kept with the entry at each place of `at`, its generation and its
+    /// revision, in that order: none where no entry of that generation is at that revision.
+    pub(super) async fn kept_contents(
+        &self,
+        space: &Space,
+        at: &[Bookmark],
+    ) -> Result<Contents, Error> {
+        let mut revisions = Vec::with_capacity(at.len());
+        let mut generations = Vec::with_capacity(at.len());
+        for place in at {
+            revisions.push(number(place.revision.0)?);
+            generations.push(number(place.generation.0)?);
+        }
+        let parameters: [(&(dyn ToSql + Sync), Type); 2] = [
+            (&revisions, Type::INT8_ARRAY),
+            (&generations, Type::INT8_ARRAY),
+        ];
+        let rows = self.carried(space, CONTENTS, &parameters).await?;
         let (era, head) = headed(rows.first())?;
-        let content: Option<Vec<u8>> = rows.first().map_or(Ok(None), |row| column(row, 4))?;
-        Ok(Content { era, head, content })
+        let mut contents = vec![None; at.len()];
+        for row in &rows {
+            let (place, content): (Option<i64>, Option<Vec<u8>>) =
+                (column(row, 4)?, column(row, 5)?);
+            if let Some((place, content)) = place.zip(content) {
+                let index = usize::try_from(natural(place)?)
+                    .ok()
+                    .and_then(|place| place.checked_sub(1))
+                    .ok_or(Error::Unreadable)?;
+                *contents.get_mut(index).ok_or(Error::Unreadable)? = Some(content);
+            }
+        }
+        Ok(Contents {
+            era,
+            head,
+            contents,
+        })
     }
 }

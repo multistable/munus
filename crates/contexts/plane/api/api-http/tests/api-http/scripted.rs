@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Failed, Heard, Speak};
+use machine::{Acted, Failed, Heard, Speak, TaskWithMessages};
 use tokio::sync::Notify;
 use wire::{Act, CardSeen, Read, Seen, Signal, Text, Until, Waited};
 
@@ -224,6 +224,19 @@ impl Speak for Scripted {
             serde_json::to_string(read).unwrap(),
         );
         ready(self.viewed.clone())
+    }
+
+    fn task_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        newest: usize,
+    ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
+        let value = format!("{} with {newest}", serde_json::to_string(read).unwrap());
+        self.ask("task_with_messages", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the API reads no task with its messages".to_owned(),
+        )))
     }
 
     fn waited_until(

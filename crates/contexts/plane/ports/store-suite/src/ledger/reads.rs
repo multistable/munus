@@ -22,13 +22,18 @@ fn naming(name: &str, written: &[u8], parties: Vec<Party>) -> Fact {
     fact(name, written, keys)
 }
 
-/// Holds that a read by id answers a fact at its last state, or every entry under the id, and
-/// nothing for an id under which nothing is written.
+/// Holds that a read by ids answers each fact at its last state, or every entry under each id, each
+/// once, and nothing for an id under which nothing is written.
 ///
 /// Two authors each have an entry under one id, and a fact is moved by a second step; a read of
 /// the fact gives its last state alone, a read of the entries gives both, an entry's id finds no
 /// fact and a fact's id no entry, and an id under which nothing is written finds nothing, at the
-/// head as it is.
+/// head as it is. Two more facts, `e` and `g`, stand beside `f`, and another space holds a fact
+/// and an entry under the ids `f` and `x`: a read of `g`, an id of nothing, `f`, `e` and `f` again
+/// finds `e`, `f` at its last state and `g`, each once, in the order of their ids; a read of the
+/// entries under `x`, `m` and `x` again finds the three, each once, in the order of their
+/// revisions; neither finds anything of the other space; and a read that names no id finds
+/// nothing, at the head as it is.
 ///
 /// # Errors
 ///
@@ -48,14 +53,17 @@ where
                 entry(at(1, 1), 1, &p, "x", b"p's x"),
                 entry(at(1, 2), 1, &q, "x", b"q's x"),
             ];
-            let first = step(
-                &s,
-                era,
-                EMPTY,
-                both,
-                vec![fact("f", b"one", Keys::default())],
-            );
+            let facts = ["f", "e", "g"].map(|name| {
+                let written: &[u8] = if name == "f" { b"one" } else { name.as_bytes() };
+                fact(name, written, Keys::default())
+            });
+            let first = step(&s, era, EMPTY, both, facts.to_vec());
             judge::landed(&commit(&store, first).await, at(1, 2))?;
+            let away = space("b");
+            let beside = vec![entry(at(1, 1), 1, &p, "x", b"b's x")];
+            let elsewhere = vec![fact("f", b"b's f", Keys::default())];
+            let other = step(&away, era, EMPTY, beside, elsewhere);
+            judge::landed(&commit(&store, other).await, at(1, 1))?;
             let moved = vec![entry(at(1, 3), 1, &p, "m", b"m")];
             let second = step(
                 &s,
@@ -65,12 +73,45 @@ where
                 vec![fact("f", b"two", Keys::default())],
             );
             judge::landed(&commit(&store, second).await, at(1, 3))?;
-            found_at(&store, &s, By::Fact(id("f")), &[("f", b"two")], at(1, 3)).await?;
+            found_at(
+                &store,
+                &s,
+                By::Facts(vec![id("f")]),
+                &[("f", b"two")],
+                at(1, 3),
+            )
+            .await?;
             let x = [("x", b"p's x".as_slice()), ("x", b"q's x")];
-            found(&store, &s, By::Entry(id("x")), &x).await?;
-            found(&store, &s, By::Fact(id("x")), &[]).await?;
-            found(&store, &s, By::Entry(id("f")), &[]).await?;
-            found_at(&store, &s, By::Fact(id("nothing")), &[], at(1, 3)).await?;
+            found(&store, &s, By::Entries(vec![id("x")]), &x).await?;
+            found(&store, &s, By::Facts(vec![id("x")]), &[]).await?;
+            found(&store, &s, By::Entries(vec![id("f")]), &[]).await?;
+            found_at(&store, &s, By::Facts(vec![id("nothing")]), &[], at(1, 3)).await?;
+            let named = ["g", "nothing", "f", "e", "f"].map(id).to_vec();
+            let three = [("e", b"e".as_slice()), ("f", b"two"), ("g", b"g")];
+            found_at(&store, &s, By::Facts(named.clone()), &three, at(1, 3)).await?;
+            let facts = read(&store, &s, By::Facts(named)).await?;
+            let under = ["x", "m", "x"].map(id).to_vec();
+            let x_and_m = [("x", b"p's x".as_slice()), ("x", b"q's x"), ("m", b"m")];
+            found_at(&store, &s, By::Entries(under.clone()), &x_and_m, at(1, 3)).await?;
+            let entries = read(&store, &s, By::Entries(under)).await?;
+            let order = |read: &store::Read| -> Vec<Vec<u8>> {
+                read.rows.iter().map(|row| row.written.clone()).collect()
+            };
+            let due = |rows: &[(&str, &[u8])]| -> Vec<Vec<u8>> {
+                rows.iter().map(|(_, written)| written.to_vec()).collect()
+            };
+            judge::equal(
+                "the order of the facts a read by ids finds",
+                &order(&facts),
+                &due(&three),
+            )?;
+            judge::equal(
+                "the order of the entries a read by ids finds",
+                &order(&entries),
+                &due(&x_and_m),
+            )?;
+            found_at(&store, &s, By::Facts(Vec::new()), &[], at(1, 3)).await?;
+            found_at(&store, &s, By::Entries(Vec::new()), &[], at(1, 3)).await?;
             Ok(Ran::Held)
         }
         .await,

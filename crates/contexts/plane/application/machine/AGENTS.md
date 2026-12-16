@@ -37,7 +37,7 @@ Owns:
 - **spelled**: of a fact's kind, that the machine writes it: a role, a hold, a message and a task.
 - **setting**: the space a machine serves, as a value given at its making: its name, its owner and the lines that stand.
 - **standing**: of a line of §6.7, that it holds in the space; a line that does not stand is not named.
-- **conversation**: the rounds of one decider over the store's reads at one head (`converse`), from an empty table; the kernel's word is a round.
+- **conversation**: the rounds of deciders of one kind, side by side, at one head (`converse`), from an empty table; the kernel's word is a round.
 - **admission**: what the machine answers an act it took to its end (`Admission`), landed, retried or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
 - **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
 - **passes**: what one call of the courier's loop came to (`courier::Passes`): each space's pass, and where it stopped short of the list.

@@ -35,6 +35,8 @@ pub(crate) struct Search {
 pub(crate) enum Value {
     /// A key, kept as its bytes.
     Key(Vec<u8>),
+    /// Keys, each kept as its bytes.
+    Keys(Vec<Vec<u8>>),
     /// A number below 2^63.
     Number(i64),
 }
@@ -44,6 +46,7 @@ impl Value {
     pub(crate) fn parameter(&self) -> (&(dyn ToSql + Sync), Type) {
         match self {
             Self::Key(key) => (key, Type::BYTEA),
+            Self::Keys(keys) => (keys, Type::BYTEA_ARRAY),
             Self::Number(number) => (number, Type::INT8),
         }
     }

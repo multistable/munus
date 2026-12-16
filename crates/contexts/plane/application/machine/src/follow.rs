@@ -164,7 +164,7 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Starts at the space's head, as its read of no fact says it, and wakes every wait held.
     async fn at_the_head(&self) -> Result<(), Failed> {
         let read = (self.store)
-            .read(&self.setting.space, By::Fact(Id(String::new())))
+            .read(&self.setting.space, By::Facts(Vec::new()))
             .await
             .map_err(Failed::Store)?;
         self.follower.started(read.head);
