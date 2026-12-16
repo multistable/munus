@@ -74,6 +74,16 @@ impl Scripted {
         self
     }
 
+    /// The same machine, answering each read of the task `task` as it changes with each of
+    /// `answers` in turn, and holding the reads after them.
+    pub fn changing(self, task: &str, answers: Vec<Option<TaskWithMessages>>) -> Self {
+        self.changes
+            .lock()
+            .unwrap()
+            .insert(task.to_owned(), answers.into());
+        self
+    }
+
     /// The same machine, answering each wait on the task `task` with each of `answers` in turn, the
     /// last again once they are spent.
     pub fn waiting(self, task: &str, answers: Vec<Waited>) -> Self {

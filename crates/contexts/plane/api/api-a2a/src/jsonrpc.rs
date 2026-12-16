@@ -10,7 +10,7 @@ use crate::answer::{JSON, paused, written};
 use crate::refused::Refused;
 
 /// The version of JSON-RPC.
-const VERSION: &str = "2.0";
+pub(crate) const VERSION: &str = "2.0";
 
 /// A request of JSON-RPC, in its form.
 #[derive(Clone, Debug, PartialEq)]

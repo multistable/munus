@@ -14,6 +14,7 @@
 //! - `contextId` alone, naming anything else: nothing, in a conversation of the client's own name,
 //!   which every answer of its task gives back.
 
+use listen::Holding;
 use machine::wait::CEILING;
 use machine::{Acted, Speak};
 use serde_json::{Map, Value, json};
@@ -53,10 +54,71 @@ struct Answering {
     history: Option<Value>,
 }
 
+/// What a send made came to: the message the agent answers a send that a rule gates, or the task it
+/// opened or joined.
+pub(super) enum Sent {
+    /// The message, which says the send waits for an approval.
+    Waiting(Value),
+    /// The task.
+    Task(Text),
+}
+
+/// Whether a send holds a place in the share of held calls: unless its client asks to be answered
+/// at once, or always, as a stream does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Holds {
+    /// Unless its client asks to be answered at once.
+    UnlessAtOnce,
+    /// Always.
+    Always,
+}
+
+/// A send made: what it came to, the place it holds, and how its client asks to be answered.
+pub(super) struct Posted {
+    /// What it came to.
+    pub(super) sent: Sent,
+    /// Its place among the held calls, where it holds one.
+    pub(super) holding: Option<Holding>,
+    /// The length of the task's history its answer carries, as it was given.
+    pub(super) history: Option<Value>,
+}
+
 impl<M: Speak> Serving<M> {
     /// Returns the answer to the message that `named` sends to `agent`, made by `caller`: the task
     /// it opened or joined, as `GetTask` writes it, once that task has ended or asks the caller a
     /// question, or at once where the client asks so.
+    ///
+    /// # Errors
+    ///
+    /// As [`Serving::posted`]; and what the machine took to no answer.
+    pub(crate) async fn sent(
+        &self,
+        agent: &Agent,
+        caller: &Caller,
+        named: &Map<String, Value>,
+    ) -> Result<Value, Refused> {
+        let posted = self
+            .posted(agent, caller, named, Holds::UnlessAtOnce)
+            .await?;
+        let task = match posted.sent {
+            Sent::Waiting(message) => return Ok(json!({ "message": message })),
+            Sent::Task(task) => task,
+        };
+        if posted.holding.is_some() {
+            self.holding(caller, &task).await?;
+        }
+        drop(posted.holding);
+        let mut asked = Map::from_iter([("id".to_owned(), json!(task.as_str()))]);
+        if let Some(history) = posted.history {
+            asked.insert("historyLength".to_owned(), history);
+        }
+        Ok(json!({ "task": self.task(agent, caller, &asked).await? }))
+    }
+
+    /// Makes the send of the message that `named` sends to `agent`, made by `caller`, holding a
+    /// place among the held calls as `holds` says, taken before the act: the message the agent
+    /// answers where a rule of the space's owner gates it, its place given back, or the task it
+    /// opened or joined.
     ///
     /// # Errors
     ///
@@ -66,12 +128,13 @@ impl<M: Speak> Serving<M> {
     /// share of held calls has no place, before anything is sent; [`Refused::TaskNotFound`] for a
     /// task the caller is not shown at this agent; [`Refused::Ended`] for one that has ended; what
     /// [`Serving::acted`] is refused for; and what the machine took to no answer.
-    pub(crate) async fn sent(
+    pub(super) async fn posted(
         &self,
         agent: &Agent,
         caller: &Caller,
         named: &Map<String, Value>,
-    ) -> Result<Value, Refused> {
+        holds: Holds,
+    ) -> Result<Posted, Refused> {
         let message = (named.get("message").and_then(Value::as_object))
             .ok_or_else(|| invalid("message", "it is the message sent, an object"))?;
         let answering = answering(named)?;
@@ -83,7 +146,7 @@ impl<M: Speak> Serving<M> {
         let (content, media) = content(message)?;
         self.readable(agent, &media).await?;
         let about = self.about(agent, caller, message).await?;
-        let holding = if answering.at_once {
+        let holding = if answering.at_once && holds == Holds::UnlessAtOnce {
             None
         } else {
             Some(self.held.take().ok_or(Refused::Munus(Reason::Busy, None))?)
@@ -95,23 +158,25 @@ impl<M: Speak> Serving<M> {
             Acted::Receipt(receipt) => receipt,
             other @ Acted::Refused { .. } => return Err(refused(&other, Operation::SendMessage)),
         };
+        let history = answering.history;
         if receipt.outcome == Some(Open::Known(ActOutcome::Gated)) {
             drop(holding);
-            return Ok(json!({ "message": waiting(&receipt.id, &about)? }));
+            let sent = Sent::Waiting(waiting(&receipt.id, &about)?);
+            return Ok(Posted {
+                sent,
+                holding: None,
+                history,
+            });
         }
         let task = match about {
             About::Task(task) => task,
             About::Nothing | About::Message(_) | About::Named(_) => opened(&receipt)?,
         };
-        if holding.is_some() {
-            self.holding(caller, &task).await?;
-        }
-        drop(holding);
-        let mut asked = Map::from_iter([("id".to_owned(), json!(task.as_str()))]);
-        if let Some(history) = answering.history {
-            asked.insert("historyLength".to_owned(), history);
-        }
-        Ok(json!({ "task": self.task(agent, caller, &asked).await? }))
+        Ok(Posted {
+            sent: Sent::Task(task),
+            holding,
+            history,
+        })
     }
 
     /// Returns where each media type of `media`, named by a message's parts, is one `agent`'s card

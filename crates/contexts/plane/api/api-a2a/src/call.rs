@@ -12,13 +12,13 @@ use hyper::body::Incoming;
 use hyper::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use hyper::http::request::Parts;
 use hyper::{Request, Response, StatusCode};
-use listen::{Answers, Bounds, Came, Cut, Held};
+use listen::{Answers, Bounds, Came, Cut, Held, Phases};
 use machine::{Failed, Identity, Presented, Speak};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use wire::{Reason, Text};
 
 use crate::address::Agent;
-use crate::answer::{self, JSON, with, written};
+use crate::answer::{self, Body, JSON, with, written};
 use crate::caller::Caller;
 use crate::card::{card, tag};
 use crate::facing::{Cards, Facing, Hosts, Told};
@@ -34,7 +34,7 @@ const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
 const FRESH: &str = "max-age=60";
 
 /// What the host is told through.
-pub(crate) type Telling = Box<dyn Fn(Told<'_>) + Send + Sync>;
+pub(crate) type Telling = Arc<dyn Fn(Told<'_>) + Send + Sync>;
 
 /// What every connection of the edge shares.
 pub(crate) struct Serving<M> {
@@ -47,11 +47,58 @@ pub(crate) struct Serving<M> {
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
     /// The share of the connections that calls held open take, a place for each: a send held until
-    /// its task ends or asks, and A2A's streams to come, each of which will carry its place for as
-    /// long as it runs.
+    /// its task ends or asks, and each of A2A's streams, which carries its place for as long as it
+    /// runs.
     pub(crate) held: Held,
+    /// Where the listener is in its run, which a stream ends at once it no longer serves.
+    pub(crate) phases: Phases,
     /// What the host is told through, where it gave any.
     pub(crate) told: Option<Telling>,
+}
+
+impl<M> Clone for Serving<M> {
+    /// Returns the same serving: each part shared, so that a stream, which runs after its call's
+    /// handler returns, carries what it serves with.
+    fn clone(&self) -> Self {
+        Self {
+            machine: Arc::clone(&self.machine),
+            identity: Arc::clone(&self.identity),
+            facing: self.facing.clone(),
+            bounds: self.bounds,
+            held: self.held.clone(),
+            phases: self.phases.clone(),
+            told: self.told.clone(),
+        }
+    }
+}
+
+/// The binding a stream's call came by, which says how each of its events is written.
+pub(crate) enum Binding {
+    /// JSON-RPC, each event an answer to the call of this id.
+    JsonRpc(Value),
+    /// HTTP+JSON, each event as it is.
+    Rest,
+}
+
+impl Binding {
+    /// Returns the frame that carries `event`.
+    pub(crate) fn frame(&self, event: &Value) -> String {
+        let data = match self {
+            Self::JsonRpc(id) => json!({ "jsonrpc": jsonrpc::VERSION, "id": id, "result": event }),
+            Self::Rest => event.clone(),
+        };
+        format!("data: {data}\n\n")
+    }
+
+    /// Returns the answer that refuses the call for `refused`, before any event: as either binding
+    /// refuses any call, not as a stream.
+    pub(crate) fn refused(&self, refused: Refused) -> Response<Body> {
+        match self {
+            Self::JsonRpc(id) => jsonrpc::answered(id, Err(refused)),
+            Self::Rest => rest::answered(Err(refused)),
+        }
+        .map(Body::from)
+    }
 }
 
 /// A call whose head was taken.
@@ -65,44 +112,60 @@ enum Admitted {
 }
 
 impl<M: Speak + 'static> Answers for Serving<M> {
-    type Body = String;
+    type Body = Body;
 
     /// Returns the answer to `request`; [`Cut`] where its body does not come whole within its time,
     /// or its caller leaves.
-    async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
+    async fn answer(&self, request: Request<Incoming>) -> Result<Response<Body>, Cut> {
         let (head, body) = request.into_parts();
         let admitted = match self.admitted(&head).await {
             Ok(admitted) => admitted,
             Err(refused) => {
                 listen::read_off(&head, body, &self.bounds).await?;
-                return Ok(answer::refused(&refused));
+                return Ok(answer::refused(&refused).map(Body::from));
             }
         };
         let bytes = match listen::whole(&head, body, &self.bounds).await? {
             Came::Whole(bytes) => bytes,
             Came::Over => {
                 let bound = Some(format!("{} bytes", self.bounds.body));
-                return Ok(answer::refused(&Refused::Munus(Reason::TooLarge, bound)));
+                let refused = Refused::Munus(Reason::TooLarge, bound);
+                return Ok(answer::refused(&refused).map(Body::from));
             }
         };
         Ok(match admitted {
-            Admitted::Card(agent) => self.card(&head, &agent).await,
+            Admitted::Card(agent) => self.card(&head, &agent).await.map(Body::from),
             Admitted::JsonRpc(agent, caller) => match jsonrpc::read(&bytes) {
-                Ok(request) => {
-                    let operation =
-                        Operation::called(&request.method).ok_or(Refused::NoMethod(request.method));
-                    let came = self.operated(&head, (&agent, &caller), operation, &request.params);
-                    jsonrpc::answered(&request.id, came.await)
-                }
-                Err((id, refused)) => jsonrpc::answered(&id, Err(refused)),
+                Ok(request) => match Operation::called(&request.method) {
+                    Some(operation) if operation.streams() => {
+                        let binding = Binding::JsonRpc(request.id);
+                        let named = &request.params;
+                        (self.streamed(&head, (&agent, &caller), operation, named, binding)).await
+                    }
+                    other => {
+                        let operation = other.ok_or(Refused::NoMethod(request.method));
+                        let came =
+                            self.operated(&head, (&agent, &caller), operation, &request.params);
+                        jsonrpc::answered(&request.id, came.await).map(Body::from)
+                    }
+                },
+                Err((id, refused)) => jsonrpc::answered(&id, Err(refused)).map(Body::from),
             },
             Admitted::Rest(agent, caller, operation, id) => {
                 let (operation, named) = match rest::named(id, head.uri.query(), &bytes) {
                     Ok(named) => (Ok(operation), named),
                     Err(refused) => (Err(refused), Map::new()),
                 };
-                let came = self.operated(&head, (&agent, &caller), operation, &named);
-                rest::answered(came.await)
+                match operation {
+                    Ok(operation) if operation.streams() => {
+                        let at = (&agent, &caller);
+                        (self.streamed(&head, at, operation, &named, Binding::Rest)).await
+                    }
+                    operation => {
+                        let came = self.operated(&head, (&agent, &caller), operation, &named);
+                        rest::answered(came.await).map(Body::from)
+                    }
+                }
             }
         })
     }
@@ -198,9 +261,11 @@ impl<M: Speak> Serving<M> {
             Operation::GetTask => self.task(agent, caller, named).await,
             Operation::SendMessage => self.sent(agent, caller, named).await,
             Operation::CancelTask => self.canceled(agent, caller, named).await,
-            unserved @ (Operation::SendStreamingMessage
-            | Operation::ListTasks
-            | Operation::SubscribeToTask
+            // A stream is answered as one (`Serving::streamed`), and never comes here.
+            Operation::SendStreamingMessage | Operation::SubscribeToTask => {
+                Err(Refused::Munus(Reason::InternalError, None))
+            }
+            unserved @ (Operation::ListTasks
             | Operation::GetExtendedAgentCard
             | Operation::PushNotifications) => Err(Refused::Unserved(unserved)),
         }
