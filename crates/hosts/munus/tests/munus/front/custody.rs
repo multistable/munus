@@ -225,17 +225,18 @@ fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     assert_eq!(agent.sends().len(), 4, "{}", front.written());
 }
 
-/// A state file that can no longer be written costs no task: what the front keeps of it stands for
-/// its start, and the log says that the file could not be written.
+/// A state file that can no longer be written costs nothing while the front runs: what it would
+/// hold stands for that start, and the log says that the file could not be written.
 ///
-/// Scenario: `--state` in a folder of its own, removed once the front is ready; ana sends `ask`, and
-/// replies `warm` to its question.
+/// Scenario: `--state` in a folder of its own, removed once the front is ready; ana sends `hello`,
+/// and once it is answered, `hello` again in the conversation the first began.
 ///
 /// Expected behavior:
-/// - the task ends answered `done: ask warm`, the reply sent on the agent's same task;
+/// - each ends answered `done: hello`, and the agent holds two tasks in one context, which only the
+///   state keeps from the first to the second;
 /// - the log says that the state file could not be written.
 #[test]
-fn a_state_file_that_can_no_longer_be_written_costs_no_task() {
+fn a_state_file_that_can_no_longer_be_written_costs_nothing_while_the_front_runs() {
     let place = Place::made("unwritten");
     let agent = Agent::start(Ids::Forgotten);
     std::fs::create_dir(place.at("kept")).unwrap();
@@ -243,16 +244,16 @@ fn a_state_file_that_can_no_longer_be_written_costs_no_task() {
     front.ready();
     std::fs::remove_dir_all(place.at("kept")).unwrap();
 
-    let task = place.send("ana", "j1", &json!("ask"), &[]);
-    let asked = place.reads("ana", &task, "input_required");
-    let about = [json!(["about", ["task", task]])];
-    place.send("ana", "j2", &json!("warm"), &about);
-    let (_, answer) = place.ended("ana", &task);
+    let first = place.send("ana", "j1", &json!("hello"), &[]);
+    let (began, one) = place.ended("ana", &first);
+    let goes_on = [json!(["about", ["message", began["message"]]])];
+    let second = place.send("ana", "j2", &json!("hello"), &goes_on);
+    let (_, two) = place.ended("ana", &second);
 
     let written = front.written();
-    assert!(asked, "{written}");
-    assert_eq!(answer, Some(json!("done: ask warm")), "{written}");
-    assert_eq!(agent.tasks(), 1, "{written}");
+    let answer = Some(json!("done: hello"));
+    assert_eq!((&one, &two), (&answer, &answer), "{written}");
+    assert_eq!((agent.tasks(), agent.contexts().len()), (2, 1), "{written}");
     assert!(written.contains("could not be written"), "{written}");
 }
 
