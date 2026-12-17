@@ -8,7 +8,7 @@ use std::future::Future;
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
 
-use super::{Acted, Heard, TaskWithMessages};
+use super::{Acted, Heard, Naming, TaskWithMessages, TasksSent};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -58,6 +58,16 @@ pub trait Speak: Send + Sync {
         newest: usize,
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
 
+    /// Reads each task of `page`'s ids, with its newest so many messages, made by the principal named `principal` as the seat `read` is made
+    /// as, as [`Speak::task_with_messages`] reads one, side by side, as
+    /// [`Machine::tasks_with_messages`] does; none in the place of one it shows no such task of.
+    fn tasks_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        page: (&[Text], usize),
+    ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send;
+
     /// Reads the task `read` names, made by the principal named `principal`, with the messages that
     /// joined it after the first `placed`, once it has changed past the revision `after`, or when
     /// `seconds` have passed, as [`Machine::task_changes`] does; none where it shows no such task.
@@ -67,6 +77,17 @@ pub trait Speak: Send + Sync {
         read: &Read,
         changes: (usize, Natural, u64),
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send;
+
+    /// Reads the tasks the seat `read` is made as sent to the seat `read` names, made by the
+    /// principal named `principal`, each as a read of it at one head shows it, with the name of the
+    /// conversation its opening is in, where `naming` asks for it, and when the question it waits
+    /// on was asked, as [`Machine::tasks_sent`] does.
+    fn tasks_sent(
+        &self,
+        principal: &Text,
+        read: &Read,
+        naming: Naming,
+    ) -> impl Future<Output = Result<TasksSent, Failed>> + Send;
 
     /// Waits as `read` says, made by the principal named `principal`, for `waiting`'s seconds or
     /// the default where none is given, until what it names ends or, as its [`Until`] says, asks,
@@ -127,6 +148,15 @@ where
         Self::task_with_messages(self, principal, read, newest)
     }
 
+    fn tasks_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (ids, newest): (&[Text], usize),
+    ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
+        Self::tasks_with_messages(self, principal, read, ids, newest)
+    }
+
     fn task_changes(
         &self,
         principal: &Text,
@@ -134,6 +164,15 @@ where
         changes: (usize, Natural, u64),
     ) -> impl Future<Output = Result<Option<TaskWithMessages>, Failed>> + Send {
         Self::task_changes(self, principal, read, changes)
+    }
+
+    fn tasks_sent(
+        &self,
+        principal: &Text,
+        read: &Read,
+        naming: Naming,
+    ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
+        Self::tasks_sent(self, principal, read, naming)
     }
 
     fn waited_until(

@@ -366,7 +366,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 /// Returns the name the author of `entry`'s act gave its conversation, where it gave one.
-fn context(entry: &Entry) -> Option<Name> {
+pub(crate) fn context(entry: &Entry) -> Option<Name> {
     (entry.declared.fields.iter()).find_map(|(field, said)| match said {
         Said::Name(name) if field.0 == CONTEXT => Some(name.clone()),
         Said::Name(_)
