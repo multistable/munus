@@ -2,11 +2,11 @@
 
 The send names a parent that its turn did not fetch.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A send made in a turn names as its parent a task that the turn's pull did not fetch (§10).
+A send made in a turn names as its parent a task that the turn's pull did not fetch ([§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

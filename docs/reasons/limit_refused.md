@@ -1,16 +1,16 @@
 # limit_refused
 
-A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
+A guard's line ([§6.7](../spec/kernel.md#67-the-default-guards)) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 
-The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.
+The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of [§6.7](../spec/kernel.md#67-the-default-guards), with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.
 
 ## What to do
 
-Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.
+Change the line in `charter.limits` to a line of [§6.7](../spec/kernel.md#67-the-default-guards) that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.
 
 ## Details
 

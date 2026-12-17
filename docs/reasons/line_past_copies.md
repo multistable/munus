@@ -2,11 +2,11 @@
 
 The send's line asks for more tasks than the send opens.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 
-A send of several states the line `k_of_n` with k past the number of its copies or addresses (§4.7).
+A send of several states the line `k_of_n` with k past the number of its copies or addresses ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

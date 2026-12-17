@@ -1,12 +1,12 @@
 # hops
 
-The send would open a task deeper in a chain of sends than the line on hops allows.
+The send would open a task deeper in a chain of sends than the guard on hops allows.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.
+The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks ([§6.7](../spec/kernel.md#67-the-default-guards), [§10](../spec/kernel.md#10-security)). Two runtimes that hand work on to each other in turns meet it.
 
 ## What to do
 

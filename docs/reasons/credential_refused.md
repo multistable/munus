@@ -2,7 +2,7 @@
 
 The server did not take the credential that the command sent.
 
-Its code is `unauthenticated`: the caller is not authenticated. A command that gives it ends with exit class 5, unauthenticated.
+Its code is `unauthenticated`: the caller is not authenticated. A command that meets it ends with exit class 5, unauthenticated.
 
 ## Causes
 

@@ -219,13 +219,15 @@ def reasons() -> str:
         "",
         "@dataclass(frozen=True)",
         "class Reason:",
-        '    """A reason of the registry: its name, its code, its message, its fix and its keys."""',
+        '    """A reason of the registry: its name, its code, its message, its fix, the keys it declares,',
+        '    and those it also carries beyond them."""',
         "",
         "    name: str",
         "    code: str",
         "    message: str",
         "    fix: str",
         "    details: tuple[str, ...]",
+        "    also: tuple[str, ...] = ()",
         "",
         "",
         "#: The exit class each code sets, by the code's name.",
@@ -238,6 +240,8 @@ def reasons() -> str:
     ]
     for reason in registry["reasons"]:
         keys = ", ".join(json.dumps(key) for key in reason["details"])
+        also = list(reason.get("also", {}))
+        carried = ", ".join(json.dumps(key) for key in also)
         lines += [
             f"    {json.dumps(reason['name'])}: Reason(",
             f"        {json.dumps(reason['name'])},",
@@ -245,6 +249,7 @@ def reasons() -> str:
             f"        {json.dumps(reason['message'])},",
             f"        {json.dumps(reason['fix'])},",
             f"        ({keys}{',' if len(reason['details']) == 1 else ''}),",
+            *([f"        ({carried}{',' if len(also) == 1 else ''}),"] if also else []),
             "    ),",
         ]
     lines += ["}", ""]

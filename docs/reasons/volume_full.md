@@ -2,7 +2,7 @@
 
 The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

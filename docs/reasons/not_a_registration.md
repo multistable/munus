@@ -2,11 +2,11 @@
 
 The door or the card names a hold that is no registration.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A `door` or a `card` names its opener's own hold that is a binding, an agent's seat taken as a seat, not a registration of its principal: only a registration has a door (§3.4).
+A `door` or a `card` names its opener's own hold that is a binding, an agent's seat taken as a seat, not a registration of its principal: only a registration has a door ([§3.4](../spec/kernel.md#34-down-to-a-door-and-up-to-a-capacity)).
 
 ## What to do
 

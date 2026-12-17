@@ -2,7 +2,7 @@
 
 The call's body is longer than the server takes.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 
@@ -10,7 +10,7 @@ An act carries a whole file, a long log or a large result as its content, or the
 
 ## What to do
 
-Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead.
+Send a body of at most `bound` bytes; put a long content where its reader can fetch it, and send its address instead.
 
 ## Details
 

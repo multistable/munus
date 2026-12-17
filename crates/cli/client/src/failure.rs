@@ -68,7 +68,7 @@ impl Failure {
     /// let client = Client::new(nobody, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
     /// let read = Read::new(MadeAs::Owner, Thing::Task(Text::new("t1")?));
     /// let failure = client.read(&Text::new("dev")?, &read).unwrap_err();
-    /// assert_eq!(failure.class(), &Class::Transport(Transport::Unreached));
+    /// assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
@@ -153,8 +153,12 @@ pub enum Class {
 pub enum Transport {
     /// The call was not sent: its request could not be made, or the client could not start.
     Unsent,
-    /// No connection was made to the server.
+    /// No connection was made to the server, for another cause than its refusal: its host did not
+    /// resolve, or the attempt to connect failed or did not end.
     Unreached,
+    /// The server's address refused the connection: nothing listens there now, as while a server
+    /// is stopped, or before one that is being started again listens.
+    Refused,
     /// The connection closed before the whole answer came.
     Dropped,
     /// The whole answer did not come within the call's time.
@@ -169,6 +173,7 @@ impl Transport {
                 "The call was not sent: its request could not be made, or the client could not start."
             }
             Self::Unreached => "No connection was made to the server.",
+            Self::Refused => "The server's address refused the connection: nothing listens there.",
             Self::Dropped => "The connection closed before the whole answer came.",
             Self::Late => "The whole answer did not come within the call's time.",
         }

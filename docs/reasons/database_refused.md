@@ -2,7 +2,7 @@
 
 The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 
