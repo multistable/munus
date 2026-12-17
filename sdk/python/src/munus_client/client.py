@@ -479,7 +479,7 @@ class Client:
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
         `not_ended` or `nothing`, with what the waiter sees. Where `of` is the waiter's own seat,
         it waits until a task waits there for a holder, and answers that `waiting` (`wait_seat`). Where `until` is `asked`, it waits
-        until `of` has ended or asks the waiter a question, a task `input_required`, or for a
+        until `of` has ended or has a question open, whoever asked it, a task `input_required`, or for a
         message each task it opened ended or asking and one asking, and answers that `asked`. And,
         where it sees one task and an
         answer ended it, `answer`, that message, by a second read. Where that read comes to no

@@ -157,7 +157,7 @@ fn wait() -> Result<Command, Error> {
     let properties = json!({
         "task": text("The task waited on, by its id, as a send's receipt names it in `opened`; or a message that opened tasks, by its id, whose tasks are waited on; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
-        "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question it asks the session, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
+        "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),

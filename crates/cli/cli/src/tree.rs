@@ -5,6 +5,7 @@
 //! leaf uses, so that the leaves and what they are made of use each other one
 //! way only.
 
+use crate::session::front;
 use crate::{Error, Tree, World, describe, serve, session};
 
 /// Returns the program's tree: every leaf that exists today, in a world with no variable, no
@@ -54,5 +55,6 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
     commands.push(session::pull()?);
     commands.push(session::attend()?);
     commands.extend(session::reads()?);
+    commands.push(front::command()?);
     Ok(Tree::in_world(commands, world))
 }

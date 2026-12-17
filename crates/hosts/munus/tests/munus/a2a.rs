@@ -50,7 +50,7 @@ fn head(running: &Running, path: &str) -> String {
 }
 
 /// What `GET path` is answered on A2A's port of `running`: its status, and its body.
-fn got(running: &Running, path: &str) -> (u16, Value) {
+pub fn got(running: &Running, path: &str) -> (u16, Value) {
     let mut stream = TcpStream::connect(a2a(running)).unwrap();
     let call = format!("{}\r\n", head(running, path));
     stream.write_all(call.as_bytes()).unwrap();

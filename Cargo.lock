@@ -1283,6 +1283,7 @@ version = "0.1.0-alpha.5"
 dependencies = [
  "aws-lc-rs",
  "base64",
+ "munus-a2a",
  "munus-anchor-file",
  "munus-api-a2a",
  "munus-api-http",
@@ -1305,6 +1306,23 @@ dependencies = [
  "socket2",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "munus-a2a"
+version = "0.0.5"
+dependencies = [
+ "a2a-lf",
+ "hmac-sha256",
+ "munus-cli",
+ "munus-client",
+ "munus-egress",
+ "munus-wire",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -1405,7 +1423,12 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ipnet",
+ "rcgen",
+ "rustls",
+ "rustls-platform-verifier",
+ "socket2",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

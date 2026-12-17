@@ -228,6 +228,7 @@ const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::NoCredential,
             Reason::CredentialUnusable,
             Reason::CredentialRefused,
+            Reason::AgentUnfit,
         ],
     ),
     // What the plane refuses of forms the edge never makes: a fault of the edge's, were one met.
