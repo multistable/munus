@@ -83,10 +83,18 @@ impl Stream {
         }
     }
 
-    /// Waits until the stream closes, within [`WITHIN`] of its last write; returns whether it did.
+    /// Waits until the stream closes, within [`WITHIN`] of its last write, or within [`START`]
+    /// where nothing was written yet: a program run for the first time after it was built may be
+    /// held by the system for seconds before it writes a byte, as its start on a busy machine is;
+    /// returns whether it closed.
     fn closed(&self) -> bool {
         loop {
-            match self.wrote.recv_timeout(WITHIN) {
+            let quiet = if self.text().is_empty() {
+                START
+            } else {
+                WITHIN
+            };
+            match self.wrote.recv_timeout(quiet) {
                 Ok(()) => {}
                 Err(RecvTimeoutError::Disconnected) => return true,
                 Err(RecvTimeoutError::Timeout) => return false,
@@ -211,8 +219,9 @@ impl Running {
         assert!(sent.success());
     }
 
-    /// Returns how the server ended, once its standard output and its standard error closed and
-    /// its process ended, each within [`WITHIN`]; none where any did not. So what [`Running::err`]
+    /// Returns how the server ended, once its standard output and its standard error closed, each
+    /// within [`WITHIN`] of its last write or [`START`] where it wrote nothing yet, and its process
+    /// ended within [`WITHIN`] after; none where any did not. So what [`Running::err`]
     /// gives after is all that the server wrote there, its note among it.
     pub fn ended(&mut self) -> Option<ExitStatus> {
         if !self.out.closed() || !self.err.closed() {
