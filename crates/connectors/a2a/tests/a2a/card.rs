@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card: read whole by a `GET` of its URL; the interface chosen, the first in a binding the client
-//! speaks at `1.0`; and the header the agent's credential goes in, as its first security
-//! requirement names it.
+//! speaks at `1.0`, with its tenant; and the headers the agent's credential goes in, as the first
+//! of its security requirements that can be met whole names them.
+
+use std::path::Path;
 
 use munus_a2a::a2a::AgentCard;
-use munus_a2a::{Binding, Interface, Unfit, card};
+use munus_a2a::{Bearer, Binding, Failed, ForGood, Header, Interface, Named, Unfit, card};
 use serde_json::json;
 
 use crate::scripted::{Scripted, run};
@@ -36,7 +38,7 @@ fn card(interfaces: &[(&str, &str, &str)], security: &serde_json::Value) -> Agen
 /// Expected behavior:
 /// - the first read is the card, named `translator`, made by `GET /.well-known/agent-card.json`
 ///   with `accept: application/json`;
-/// - the second is refused 404.
+/// - the second is refused for good, HTTP 404.
 #[test]
 fn a_card_is_read_by_a_get_of_its_url() {
     let body = serde_json::to_string(&card(
@@ -64,20 +66,24 @@ fn a_card_is_read_by_a_get_of_its_url() {
     assert_eq!(heard[0].line, "GET /.well-known/agent-card.json HTTP/1.1");
     assert_eq!(heard[0].header("accept"), Some("application/json"));
     assert_eq!(
-        missing.map_err(|failed| matches!(failed, munus_a2a::Failed::Refused { status: 404, .. })),
-        Err(true)
+        missing.map(|card| card.name),
+        Err(Failed::ForGood(ForGood::Refused {
+            named: Named::Status(404),
+            said: None
+        }))
     );
 }
 
-/// The interface called is the card's first in a binding the client speaks at `1.0`; a card with
-/// none is unfit, naming what it offers.
+/// The interface called is the card's first in a binding the client speaks at `1.0`, with the
+/// tenant it names; a card with none is unfit, naming what it offers.
 ///
 /// Scenario: a card whose interfaces are gRPC at 1.0, JSON-RPC at 0.3, HTTP+JSON at 1.0 and
-/// JSON-RPC at 1.0; and one whose only interface is gRPC at 1.0.
+/// JSON-RPC at 1.0; the same with the tenant `acme` at its HTTP+JSON one; and one whose only
+/// interface is gRPC at 1.0.
 ///
 /// Expected behavior:
-/// - the first's is HTTP+JSON at its URL;
-/// - the second is unfit, offering `GRPC 1.0`.
+/// - the first's is HTTP+JSON at its URL, of no tenant; the second's the same, of `acme`;
+/// - the third is unfit, offering `GRPC 1.0`.
 #[test]
 fn the_first_interface_in_a_binding_it_speaks_at_1_0_is_chosen() {
     let many = card(
@@ -91,82 +97,137 @@ fn the_first_interface_in_a_binding_it_speaks_at_1_0_is_chosen() {
     );
     let grpc = card(&[("http://agents.example/grpc", "GRPC", "1.0")], &json!({}));
 
+    let mut tenanted = many.clone();
+    tenanted.supported_interfaces[2].tenant = Some("acme".to_owned());
+
     let chosen = card::interface(&many);
+    let of_acme = card::interface(&tenanted);
     let none = card::interface(&grpc);
 
-    assert_eq!(
-        chosen,
-        Ok(Interface {
-            url: "http://agents.example/rest".to_owned(),
-            binding: Binding::Rest
-        })
-    );
+    let rest = |tenant: Option<&str>| Interface {
+        url: "http://agents.example/rest".to_owned(),
+        binding: Binding::Rest,
+        tenant: tenant.map(str::to_owned),
+    };
+    assert_eq!(chosen, Ok(rest(None)));
+    assert_eq!(of_acme, Ok(rest(Some("acme"))));
     assert_eq!(none, Err(Unfit::NoInterface(vec!["GRPC 1.0".to_owned()])));
 }
 
-/// The credential goes in the header the card's first security requirement names: HTTP's bearer
-/// in `authorization`, an API key in its header; a card that asks for none has none; any other
-/// scheme, one undeclared, or a credential asked for and not given, is unfit.
+/// A card asking for `required`, each requirement the names of its schemes, of these: `bearer`,
+/// HTTP's; `key`, an API key in the header `X-Agent-Key`; `query`, one in the query; and `oauth`.
+fn requiring(required: &[&[&str]]) -> AgentCard {
+    let requirements: Vec<serde_json::Value> = (required.iter())
+        .map(|names| {
+            let schemes: serde_json::Map<String, serde_json::Value> = (names.iter())
+                .map(|name| ((*name).to_owned(), json!({ "list": [] })))
+                .collect();
+            json!({ "schemes": schemes })
+        })
+        .collect();
+    card(
+        &[("http://agents.example/rpc", "JSONRPC", "1.0")],
+        &json!({
+            "securitySchemes": {
+                "bearer": { "httpAuthSecurityScheme": { "scheme": "Bearer" } },
+                "key": { "apiKeySecurityScheme": { "location": "header", "name": "X-Agent-Key" } },
+                "query": { "apiKeySecurityScheme": { "location": "query", "name": "key" } },
+                "oauth": { "oauth2SecurityScheme": { "flows": { "clientCredentials": { "tokenUrl": "https://auth.example/token", "scopes": {} } } } }
+            },
+            "securityRequirements": requirements
+        }),
+    )
+}
+
+/// HTTP's bearer, in `authorization`.
+fn bearer() -> Header {
+    Header {
+        name: "authorization".to_owned(),
+        bearer: Bearer::Said,
+    }
+}
+
+/// The API key's header, in lower case.
+fn key() -> Header {
+    Header {
+        name: "x-agent-key".to_owned(),
+        bearer: Bearer::Bare,
+    }
+}
+
+/// The credential goes in the headers of the first requirement that can be met whole, every
+/// scheme it names among them; a requirement that cannot be met is passed over for one that can.
 ///
-/// Scenario: cards that require a bearer, an API key in the header `X-Agent-Key`, OAuth 2, a
-/// scheme they do not declare, and nothing; each given the secret `s3cret`, and the bearer's
-/// given none.
+/// Scenario: a credential given to cards that ask for: a bearer; an API key; both at once; `oauth`,
+/// or else a bearer; a bearer with `oauth`, or else an API key; and nothing.
 ///
 /// Expected behavior:
-/// - `authorization: Bearer s3cret`; `x-agent-key: s3cret`; unfit `oauth2`; unfit, `missing`
-///   undeclared; none; and unfit, no credential.
+/// - the bearer's header; the key's; both; the bearer's; the key's; none.
 #[test]
-fn the_credential_goes_in_the_header_its_first_requirement_names() {
-    let requiring = |name: &str, scheme: serde_json::Value| {
-        let security = json!({
-            "securitySchemes": { name: scheme },
-            "securityRequirements": [{ "schemes": { name: { "list": [] } } }]
-        });
-        card(
-            &[("http://agents.example/rpc", "JSONRPC", "1.0")],
-            &security,
-        )
-    };
-    let bearer = requiring(
-        "bearer",
-        json!({ "httpAuthSecurityScheme": { "scheme": "Bearer" } }),
-    );
-    let key = requiring(
-        "key",
-        json!({ "apiKeySecurityScheme": { "location": "header", "name": "X-Agent-Key" } }),
-    );
-    let oauth = requiring(
-        "oauth",
-        json!({ "oauth2SecurityScheme": { "flows": { "clientCredentials": { "tokenUrl": "https://auth.example/token", "scopes": {} } } } }),
-    );
-    let mut undeclared = requiring(
-        "missing",
-        json!({ "httpAuthSecurityScheme": { "scheme": "Bearer" } }),
-    );
-    undeclared.security_schemes = None;
-    let open = card(
-        &[("http://agents.example/rpc", "JSONRPC", "1.0")],
-        &json!({}),
-    );
+fn the_credential_goes_in_the_headers_of_the_first_requirement_met_whole() {
+    let cards = [
+        requiring(&[&["bearer"]]),
+        requiring(&[&["key"]]),
+        requiring(&[&["bearer", "key"]]),
+        requiring(&[&["oauth"], &["bearer"]]),
+        requiring(&[&["bearer", "oauth"], &["key"]]),
+        requiring(&[]),
+    ];
 
-    let headers = [&bearer, &key, &oauth, &undeclared, &open]
-        .map(|card| card::credential(card, Some("s3cret")));
-    let ungiven = card::credential(&bearer, None);
+    let headers = cards.map(|card| card::presented(&card, Some(Path::new("agent.token"))));
 
     assert_eq!(
         headers,
         [
-            Ok(Some((
-                "authorization".to_owned(),
-                "Bearer s3cret".to_owned()
-            ))),
-            Ok(Some(("x-agent-key".to_owned(), "s3cret".to_owned()))),
-            Err(Unfit::Scheme("oauth2".to_owned())),
-            Err(Unfit::Undeclared("missing".to_owned())),
-            Ok(None),
+            Ok(vec![bearer()]),
+            Ok(vec![key()]),
+            Ok(vec![bearer(), key()]),
+            Ok(vec![bearer()]),
+            Ok(vec![key()]),
+            Ok(Vec::new()),
         ]
     );
-    assert_eq!(ungiven, Err(Unfit::NoCredential));
+}
+
+/// A card whose requirements cannot be met is unfit, naming what keeps the first from it; one
+/// that could be met with a credential is unfit without one, unless it asks for nothing too.
+///
+/// Scenario: with a credential, cards that ask for `oauth`, for an API key in the query, and for
+/// a scheme they do not declare; with none, cards that ask for a bearer, for a bearer or else
+/// nothing, for `oauth` or else a bearer, and for nothing.
+///
+/// Expected behavior:
+/// - unfit, `oauth2`; `apiKey in query`; `missing` undeclared;
+/// - unfit for no credential; no header; unfit for no credential; no header.
+#[test]
+fn a_card_whose_requirements_cannot_be_met_is_unfit() {
+    let given = [&["oauth"], &["query"], &["missing"]]
+        .map(|names| card::presented(&requiring(&[names]), Some(Path::new("agent.token"))));
+    let ungiven = [
+        requiring(&[&["bearer"]]),
+        requiring(&[&["bearer"], &[]]),
+        requiring(&[&["oauth"], &["bearer"]]),
+        requiring(&[]),
+    ]
+    .map(|card| card::presented(&card, None));
+
+    assert_eq!(
+        given,
+        [
+            Err(Unfit::Scheme("oauth2".to_owned())),
+            Err(Unfit::Scheme("apiKey in query".to_owned())),
+            Err(Unfit::Undeclared("missing".to_owned())),
+        ]
+    );
+    assert_eq!(
+        ungiven,
+        [
+            Err(Unfit::NoCredential),
+            Ok(Vec::new()),
+            Err(Unfit::NoCredential),
+            Ok(Vec::new()),
+        ]
+    );
 }
 
 /// What a card says of its agent is said in munus's words, as a front states it at munus: what it

@@ -2,11 +2,11 @@
 //! Each operation as the agent reads it, byte for byte, against the specification's text: over
 //! JSON-RPC, a `POST` to the interface whose `method` is the operation (§9); over HTTP+JSON, a
 //! `POST` to `/message:send`, a `GET` of `/tasks/<id>` and a `POST` to `/tasks/<id>:cancel` (§11);
-//! every one with `A2A-Version: 1.0` (§3.6.1) and the credential's header. What each answer is
-//! read as: a task, a JSON-RPC error, another status, or no shape.
+//! every one with `A2A-Version: 1.0` (§3.6.1), the credential's header, and the interface's tenant
+//! where it names one (§8.3.2).
 
+use munus_a2a::Binding;
 use munus_a2a::a2a::{Message, Part, PartContent, Role, SendMessageResponse};
-use munus_a2a::{Binding, Failed};
 use serde_json::{Value, json};
 
 use crate::scripted::{Heard, Scripted, run};
@@ -30,7 +30,7 @@ fn results() -> Vec<(u16, String)> {
 }
 
 /// The message `m-1` of the user, saying `hello`.
-fn hello() -> Message {
+pub fn hello() -> Message {
     Message {
         message_id: "m-1".to_owned(),
         context_id: None,
@@ -50,7 +50,7 @@ fn hello() -> Message {
 
 /// The three operations over JSON-RPC: each a `POST` to the interface's URL, with `A2A-Version:
 /// 1.0`, JSON, and the credential's header, whose body names the operation as its `method` and
-/// carries its request as `params`; a message asks to be answered at once.
+/// carries its request as `params`; a message asks to be answered at once, with no history.
 ///
 /// Scenario: an agent at `/a2a` that answers every call with the result `{"task": ...}`, then a
 /// task, then a task canceled; the client, with a bearer, sends `m-1`, reads `t-1` with two
@@ -208,53 +208,48 @@ fn the_operations_over_http_json_are_the_specification_s_bytes() {
     );
 }
 
-/// What a call that is not answered its operation's shape fails with: a JSON-RPC error its code and
-/// message; another status its status and body; and a body of no shape what the reader said.
+/// An interface that names a tenant has it in every request, exactly as it came: over JSON-RPC as
+/// `tenant` in the params of each, over HTTP+JSON as the first segment of each path; one that names
+/// none has none.
 ///
-/// Scenario: an agent over JSON-RPC that answers an error of the code -32001, then one over
-/// HTTP+JSON that answers 404, then one that answers 200 with a body that is no task; each read
-/// for `t-1`.
+/// Scenario: the interface `/a2a` of the tenant `acme west`, in each binding; the client sends
+/// `m-1`, reads `t-1` and cancels it; then one with no tenant over JSON-RPC, sent `m-1`.
 ///
 /// Expected behavior:
-/// - rejected, -32001, `Task not found`; refused, 404; not the shape.
+/// - over JSON-RPC, each call's params say `tenant`, `acme west`;
+/// - over HTTP+JSON, the paths are `/a2a/acme%20west/message:send`, `.../tasks/t-1` and
+///   `.../tasks/t-1:cancel`, and the message's body says the tenant too;
+/// - the last one's params have no `tenant`.
 #[test]
-fn an_answer_of_no_task_is_read_as_what_it_is() {
-    let error = json!({ "jsonrpc": "2.0", "id": 1, "error": { "code": -32001, "message": "Task not found" } });
-    let rejecting = Scripted::answering(vec![(200, error.to_string())]);
-    let refusing =
-        Scripted::answering(vec![(404, json!({ "error": { "code": 404 } }).to_string())]);
-    let shapeless = Scripted::answering(vec![(200, json!({ "nothing": true }).to_string())]);
+fn an_interface_s_tenant_is_in_every_request() {
+    let answering = || Scripted::answering(vec![(200, "{}".to_owned())]);
+    let (over_rpc, over_rest, plain) = (answering(), answering(), answering());
+    for (scripted, binding) in [(&over_rpc, Binding::JsonRpc), (&over_rest, Binding::Rest)] {
+        let agent = scripted.agent_of("acme west", "/a2a", binding);
+        run(async {
+            drop(agent.send(hello()).await);
+            drop(agent.task("t-1", None).await);
+            drop(agent.cancel("t-1").await);
+        });
+    }
+    drop(run(plain
+        .agent("/a2a", Binding::JsonRpc, None)
+        .send(hello())));
 
-    let (rejected, refused, unshaped) = run(async {
-        (
-            rejecting
-                .agent("/a2a", Binding::JsonRpc, None)
-                .task("t-1", None)
-                .await,
-            refusing
-                .agent("/a2a", Binding::Rest, None)
-                .task("t-1", None)
-                .await,
-            shapeless
-                .agent("/a2a", Binding::Rest, None)
-                .task("t-1", None)
-                .await,
-        )
-    });
-
+    let tenants: Vec<Value> = (over_rpc.heard().iter())
+        .map(|heard| heard.json()["params"]["tenant"].clone())
+        .collect();
+    let heard = over_rest.heard();
+    let lines: Vec<&str> = heard.iter().map(|heard| heard.line.as_str()).collect();
+    assert_eq!(tenants, ["acme west"; 3]);
     assert_eq!(
-        rejected,
-        Err(Failed::Rejected {
-            code: -32001,
-            message: "Task not found".to_owned()
-        })
+        lines,
+        [
+            "POST /a2a/acme%20west/message:send HTTP/1.1",
+            "GET /a2a/acme%20west/tasks/t-1 HTTP/1.1",
+            "POST /a2a/acme%20west/tasks/t-1:cancel HTTP/1.1"
+        ]
     );
-    assert!(
-        matches!(refused, Err(Failed::Refused { status: 404, .. })),
-        "{refused:?}"
-    );
-    assert!(
-        matches!(unshaped, Err(Failed::NotTheShape(_))),
-        "{unshaped:?}"
-    );
+    assert_eq!(heard[0].json()["tenant"], "acme west");
+    assert_eq!(plain.heard()[0].json()["params"].get("tenant"), None);
 }

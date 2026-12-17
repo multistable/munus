@@ -47,11 +47,17 @@ impl Scripted {
     /// Starts an agent that answers each call in turn with one of `answers`, a status and a body
     /// in JSON, the last standing.
     pub fn answering(answers: Vec<(u16, String)>) -> Self {
-        Self::answering_at(0, answers)
+        Self::answering_at(0, Duration::ZERO, answers)
     }
 
-    /// Starts the agent of [`Scripted::answering`] on `port`, the system's choice for 0.
-    fn answering_at(port: u16, answers: Vec<(u16, String)>) -> Self {
+    /// Starts an agent as [`Scripted::answering`] does, which answers each call `pause` after it
+    /// read it.
+    pub fn pausing(pause: Duration, answers: Vec<(u16, String)>) -> Self {
+        Self::answering_at(0, pause, answers)
+    }
+
+    /// Starts the agent of [`Scripted::pausing`] on `port`, the system's choice for 0.
+    fn answering_at(port: u16, pause: Duration, answers: Vec<(u16, String)>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
         let at = listener.local_addr().unwrap();
         let heard = Arc::new(Mutex::new(Vec::new()));
@@ -63,6 +69,8 @@ impl Scripted {
                     continue;
                 };
                 keeping.lock().unwrap().push(request);
+                let (_pace, paced) = std::sync::mpsc::channel::<()>();
+                let _paused = paced.recv_timeout(pause);
                 let (status, body) = answers.get(made).or(answers.last()).cloned().unwrap();
                 let answer = format!(
                     "HTTP/1.1 {status} Scripted\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -82,7 +90,7 @@ impl Scripted {
         drop(listener);
         let url = move |path: &str| format!("http://127.0.0.1:{port}{path}");
         let answers = answers(&url);
-        Self::answering_at(port, answers)
+        Self::answering_at(port, Duration::ZERO, answers)
     }
 
     /// The agent at `at`'s `path`, in JSON-RPC, with no credential, through an egress that the
@@ -92,8 +100,10 @@ impl Scripted {
         let interface = Interface {
             url: format!("http://127.0.0.1:{}{path}", at.port()),
             binding: munus_a2a::Binding::JsonRpc,
+            tenant: None,
         };
-        Agent::new(Arc::new(egress), interface, None, Duration::from_secs(3))
+        let within = Duration::from_secs(3);
+        Agent::new(Arc::new(egress), interface, Vec::new(), within)
     }
 
     /// The URL of `path` at it.
@@ -114,18 +124,42 @@ impl Scripted {
         binding: munus_a2a::Binding,
         credential: Option<(&str, &str)>,
     ) -> Agent {
-        let egress = Egress::new(Policy::read(&["127.0.0.1"]).unwrap(), Caps::STANDARD);
-        let interface = Interface {
+        let interface = self.interface(path, binding, None);
+        Self::called(interface, credential, Duration::from_secs(3))
+    }
+
+    /// The agent at its `path`, in `binding`, with no credential, a read of a task given `within`.
+    pub fn agent_within(&self, path: &str, binding: munus_a2a::Binding, within: Duration) -> Agent {
+        Self::called(self.interface(path, binding, None), None, within)
+    }
+
+    /// The agent of the tenant `tenant` at its `path`, in `binding`, with no credential.
+    pub fn agent_of(&self, tenant: &str, path: &str, binding: munus_a2a::Binding) -> Agent {
+        let interface = self.interface(path, binding, Some(tenant));
+        Self::called(interface, None, Duration::from_secs(3))
+    }
+
+    /// Its interface at `path`, in `binding`, for `tenant`.
+    fn interface(
+        &self,
+        path: &str,
+        binding: munus_a2a::Binding,
+        tenant: Option<&str>,
+    ) -> Interface {
+        Interface {
             url: self.url(path),
             binding,
-        };
-        let credential = credential.map(|(name, value)| (name.to_owned(), value.to_owned()));
-        Agent::new(
-            Arc::new(egress),
-            interface,
-            credential,
-            Duration::from_secs(3),
-        )
+            tenant: tenant.map(str::to_owned),
+        }
+    }
+
+    /// The agent at `interface`, with `credential`, a read of a task given `within`.
+    fn called(interface: Interface, credential: Option<(&str, &str)>, within: Duration) -> Agent {
+        let egress = Egress::new(Policy::read(&["127.0.0.1"]).unwrap(), Caps::STANDARD);
+        let credential = (credential.into_iter())
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect();
+        Agent::new(Arc::new(egress), interface, credential, within)
     }
 }
 

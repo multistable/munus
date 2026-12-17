@@ -171,17 +171,10 @@ impl Fronted {
         self.away.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// Tells the log that a call to the agent for `task` failed: the task and the kind of failure,
-    /// never what the agent said.
+    /// Tells the log that a call to the agent for `task` failed: the task and the failure, as
+    /// [`Failed`] names it, never what the agent said.
     pub(crate) fn told(&self, task: &str, failed: &Failed) {
-        let kind = match failed {
-            Failed::Unreached(unanswered) => format!("unreached: {}", start::missed(unanswered)),
-            Failed::Refused { status, .. } => format!("refused: {status}"),
-            Failed::Rejected { code, .. } => format!("rejected: {code}"),
-            Failed::NotTheShape(_) => "not the shape".to_owned(),
-            Failed::Uncredentialed => "the agent's credential could not be read".to_owned(),
-        };
-        self.fail(Failure::Refused, &format!("{task}: {kind}"));
+        self.fail(Failure::Refused, &format!("{task}: {failed}"));
     }
 
     /// Writes `front.failed` with `note`, ids and states only.

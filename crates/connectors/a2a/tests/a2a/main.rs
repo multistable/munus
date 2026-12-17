@@ -4,6 +4,8 @@
 //! over JSON-RPC and HTTP+JSON, against the specification's text, with what each answer is read as.
 
 #[cfg(test)]
+mod answers;
+#[cfg(test)]
 mod calls;
 #[cfg(test)]
 mod card;

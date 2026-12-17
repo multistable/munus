@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use egress::{Resolve, Resolving, Unanswered};
-use munus_a2a::Failed;
 use munus_a2a::front::{policy, reached};
+use munus_a2a::{Away, Credential, Failed, ForGood};
 use serde_json::json;
 
 use crate::scripted::{Scripted, run};
@@ -218,7 +218,7 @@ fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
 /// `agent.test` resolves to 10.0.0.9, and the agent is asked for a task.
 ///
 /// Expected behavior:
-/// - the call is refused before it leaves, `Forbidden(10.0.0.9)`.
+/// - the call is refused before it leaves, barred from 10.0.0.9.
 #[test]
 fn a_host_that_resolves_elsewhere_after_start_is_refused() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -250,23 +250,18 @@ fn a_host_that_resolves_elsewhere_after_start_is_refused() {
     resolver.set("agent.test", vec!["10.0.0.9"]);
     let called = run(agent.task("agent-task-1", None));
 
-    assert_eq!(
-        called,
-        Err(Failed::Unreached(Unanswered::Forbidden(
-            "10.0.0.9".parse().unwrap()
-        )))
-    );
+    assert_eq!(called, Err(Failed::Barred("10.0.0.9".parse().unwrap())));
 }
 
-/// An answer over the cap and one that trickles in are each cut: the call ends, too large or
-/// timed out, and nothing is held for ever.
+/// An answer over the cap and one that trickles in are each cut: the call ends, refused for good
+/// as too large, or out of reach, and nothing is held for ever.
 ///
 /// Scenario: an agent that answers a task of 70 KiB; and one that writes its head and then one
 /// byte every half second, past the call's three seconds.
 ///
 /// Expected behavior:
-/// - the first call ends `TooLarge`;
-/// - the second ends `TimedOut`, at the call's three seconds.
+/// - the first call ends for good, `TooLarge`;
+/// - the second ends out of reach, `TimedOut`, at the call's three seconds.
 #[test]
 fn an_answer_over_the_cap_and_one_that_trickles_are_cut() {
     let large = format!(
@@ -297,8 +292,45 @@ fn an_answer_over_the_cap_and_one_that_trickles_are_cut() {
         .task("t", None));
     let trickled = run(Scripted::agent_at(slow_at, "/rpc").task("t", None));
 
-    assert_eq!(cut, Err(Failed::Unreached(Unanswered::TooLarge)));
-    assert_eq!(trickled, Err(Failed::Unreached(Unanswered::TimedOut)));
+    assert_eq!(cut, Err(Failed::ForGood(ForGood::TooLarge)));
+    assert_eq!(
+        trickled,
+        Err(Failed::Away(Away::Unanswered(Unanswered::TimedOut)))
+    );
+}
+
+/// The front reads an answer as large as munus takes a call's body, and refuses one byte more for
+/// good: what munus could keep is never refused before it.
+///
+/// Scenario: an agent started as the front starts it, which answers a task of 1,048,576 bytes,
+/// then one of a byte more.
+///
+/// Expected behavior:
+/// - the first is read; the second is refused for good, `TooLarge`.
+#[test]
+fn an_answer_as_large_as_munus_takes_is_read_and_one_larger_refused() {
+    let padded = |length: usize| {
+        let bare = json!({ "jsonrpc": "2.0", "id": 1, "result": { "id": "t", "contextId": "c", "status": { "state": "TASK_STATE_WORKING" } }, "pad": "" })
+            .to_string();
+        bare.replace(
+            r#""pad":"""#,
+            &format!(r#""pad":"{}""#, "x".repeat(length - bare.len())),
+        )
+    };
+    let agent = Scripted::serving(|url| {
+        vec![
+            (200, card(&url("/rpc"))),
+            (200, padded(1_048_576)),
+            (200, padded(1_048_577)),
+        ]
+    });
+    let at = agent.url("/card.json");
+
+    let (front, _, _) = run(reached(&at, &[], Some(token("large")), egress::System)).unwrap();
+    let (whole, over) = run(async { (front.task("t", None).await, front.task("t", None).await) });
+
+    assert_eq!(whole.map(|task| task.id), Ok("t".to_owned()));
+    assert_eq!(over, Err(Failed::ForGood(ForGood::TooLarge)));
 }
 
 /// The agent's credential is read from its file at each call: a credential turned in the file
@@ -309,7 +341,7 @@ fn an_answer_over_the_cap_and_one_that_trickles_are_cut() {
 ///
 /// Expected behavior:
 /// - the first carries `Bearer agent-secret`, the second `Bearer turned`;
-/// - the third ends `Uncredentialed`, and the agent heard two calls but the card.
+/// - the third ends for a credential unread, and the agent heard two calls but the card.
 #[test]
 fn the_agent_s_credential_is_read_at_each_call() {
     let task = json!({ "jsonrpc": "2.0", "id": 1, "result": { "id": "t", "contextId": "c", "status": { "state": "TASK_STATE_WORKING" } } });
@@ -331,6 +363,6 @@ fn the_agent_s_credential_is_read_at_each_call() {
         Some("Bearer agent-secret")
     );
     assert_eq!(heard[2].header("authorization"), Some("Bearer turned"));
-    assert_eq!(third, Err(Failed::Uncredentialed));
+    assert_eq!(third, Err(Failed::Credential(Credential::Unread)));
     assert_eq!(heard.len(), 3);
 }

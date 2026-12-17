@@ -455,14 +455,10 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
     loop {
         match call().await {
             Ok(answer) => return Ok(answer),
-            Err(crate::Failed::Rejected { code, .. }) if code == TASK_NOT_FOUND => {
-                return Err(Halt::Forgotten);
-            }
-            // An answer in no shape the front reads is no outage that a wait mends.
-            Err(crate::Failed::NotTheShape(said)) => {
-                return Err(Halt::Unforeseen(format!(
-                    "{task}: the agent's answer: {said}"
-                )));
+            Err(crate::Failed::Unknown) => return Err(Halt::Forgotten),
+            // What the agent refuses for good is no outage that a wait mends.
+            Err(crate::Failed::ForGood(why)) => {
+                return Err(Halt::Unforeseen(why.to_string()));
             }
             Err(failed) => {
                 let file = (front.start.agent_token.as_ref())
@@ -485,6 +481,3 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
         }
     }
 }
-
-/// The code of A2A's `TaskNotFoundError` over JSON-RPC (§5.4).
-const TASK_NOT_FOUND: i64 = -32_001;

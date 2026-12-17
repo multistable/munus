@@ -11,14 +11,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cli::front::Fronting;
-use egress::{Caps, Egress, Policy, Resolve, Trust, Unanswered};
+use egress::{Caps, Egress, Policy, Resolve, Trust};
 use wire::{Refusal, Text};
 
 use crate::card::{self, Binding, Unfit};
 use crate::{Agent, Failed, Presenting};
 
-/// The time each call to the agent is given.
+/// The time a read or a cancel of a task is given, and the read of the card; a message is given as
+/// long as its answer is wanted.
 const WITHIN: Duration = Duration::from_secs(30);
+
+/// The caps the calls to the agent are held to: an answer as large as munus takes a call's body,
+/// so that what munus could keep of it is not refused here; and a call at once for each task
+/// held at the agent, at most `--at-once`'s 64, so that messages long in answer hold up no other.
+const CAPS: Caps = Caps {
+    largest: wire::BODY_BOUND,
+    ..Caps::STANDARD
+};
 
 /// What the front says of the agent at start: its name and the binding it is called in, in the
 /// log; and what its card says of it, stated at munus as the card of the front's registration.
@@ -81,7 +90,7 @@ async fn resolved<R: Resolve>(url: &str, resolver: &R) -> Result<Vec<SocketAddr>
 
 /// Returns the agent `start` fronts, at the interface its card names, and what the front says of
 /// it: the card read once through a secured egress under [`policy`], the interface's addresses
-/// each checked against it, and the credential's header chosen.
+/// each checked against it, and the credential's headers chosen.
 ///
 /// # Errors
 ///
@@ -121,20 +130,16 @@ pub async fn reached<R: Resolve>(
     let policy = policy(card, allow, &resolver).await?;
     let named: Vec<&str> = allow.iter().map(String::as_str).collect();
     let allowed = Policy::read(&named).map_err(|unread| unfit("address", &unread.0))?;
-    let egress = Egress::resolving(policy.clone(), Caps::STANDARD, resolver)
+    let egress = Egress::resolving(policy.clone(), CAPS, resolver)
         .secured(&Trust::Platform)
         .map_err(|_| unfit("unreached", "the platform's roots"))?;
     let read = card::read(&egress, card, WITHIN).await;
     let at = card;
     let card = read.map_err(|failed| match failed {
-        Failed::Unreached(Unanswered::Forbidden(address) | Unanswered::Unencrypted(address)) => {
-            unfit("address", &address.to_string())
+        Failed::Barred(address) => unfit("address", &address.to_string()),
+        Failed::Unknown | Failed::ForGood(_) | Failed::Credential(_) | Failed::Away(_) => {
+            unfit("unreached", at)
         }
-        Failed::Unreached(_)
-        | Failed::Refused { .. }
-        | Failed::Rejected { .. }
-        | Failed::NotTheShape(_)
-        | Failed::Uncredentialed => unfit("unreached", at),
     })?;
     let interface = card::interface(&card).map_err(|why| unfitted(&why))?;
     for address in resolved(&interface.url, egress.resolver()).await? {
@@ -142,21 +147,19 @@ pub async fn reached<R: Resolve>(
             return Err(unfit("address", &address.ip().to_string()));
         }
     }
-    let presented = card::presented(&card).map_err(|why| unfitted(&why))?;
+    let headers = card::presented(&card, token.as_deref()).map_err(|why| unfitted(&why))?;
     let binding = match interface.binding {
         Binding::JsonRpc => a2a::TRANSPORT_PROTOCOL_JSONRPC,
         Binding::Rest => a2a::TRANSPORT_PROTOCOL_HTTP_JSON,
     }
     .to_owned();
-    let mut agent = Agent::new(Arc::new(egress), interface, None, WITHIN);
-    if let Some((name, bearer)) = presented {
-        let token = token.ok_or_else(|| unfitted(&Unfit::NoCredential))?;
+    let mut agent = Agent::new(Arc::new(egress), interface, Vec::new(), WITHIN);
+    if let Some(token) = token.filter(|_| !headers.is_empty()) {
         if read_token(&token).is_none() {
             return Err(unfit("credential", &token.to_string_lossy()));
         }
         agent = agent.presenting(Presenting {
-            name,
-            bearer,
+            headers,
             read: Arc::new(move || read_token(&token)),
         });
     }
@@ -195,22 +198,5 @@ pub(crate) fn unfit(why: &str, named: &str) -> Box<Refusal> {
     match (text(why), text(&cut)) {
         (Ok(why), Ok(named)) => Box::new(Refusal::agent_unfit(&why, &named)),
         (Err(_), _) | (_, Err(_)) => Box::new(Refusal::internal_error()),
-    }
-}
-
-/// Returns the kind of `unanswered`, in a word, naming no header and nothing the agent said.
-pub(crate) fn missed(unanswered: &Unanswered) -> &'static str {
-    match unanswered {
-        Unanswered::Address(_) => "address",
-        Unanswered::Scheme(_) => "scheme",
-        Unanswered::Unencrypted(_) => "unencrypted",
-        Unanswered::Untrusted => "untrusted",
-        Unanswered::Unresolved => "unresolved",
-        Unanswered::Forbidden(_) => "forbidden",
-        Unanswered::Unreached => "unreached",
-        Unanswered::TimedOut => "timed_out",
-        Unanswered::TooLarge => "too_large",
-        Unanswered::Broken => "broken",
-        Unanswered::Header(_) => "header",
     }
 }

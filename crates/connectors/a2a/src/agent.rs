@@ -6,7 +6,10 @@
 //! operation and whose `params` is its request, answered 200 with its `result` or its `error`. Over
 //! HTTP+JSON (§11), a message is a `POST` to `/message:send`, a task a `GET` of `/tasks/<id>`, and a
 //! cancel a `POST` to `/tasks/<id>:cancel`, each answered 200 with its result, an error another
-//! status.
+//! status. Where the interface names a `tenant`, each request names it as it came (§8.3.2): in its
+//! `tenant`, and over HTTP+JSON as the first segment of its path, `/<tenant>/message:send`.
+//!
+//! What comes back is read by `failed`, the one place that reads a code or a status.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,21 +19,28 @@ use a2a::{
     CancelTaskRequest, GetTaskRequest, Message, SendMessageConfiguration, SendMessageRequest,
     SendMessageResponse, Task,
 };
-use egress::{Answer, Egress, Resolve, System};
+use egress::{Egress, Resolve, System};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::Failed;
-use crate::card::{Bearer, Binding, Interface, VERSION};
+use crate::card::{Bearer, Binding, Header, Interface, VERSION};
+use crate::failed::{Asked, Credential, Failed, On, read, written};
 
-/// What of a task's id is written as it is in a path: the unreserved characters of RFC 3986.
+/// What of a task's id, or of a tenant, is written as it is in a path: the unreserved characters
+/// of RFC 3986.
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'.')
     .remove(b'_')
     .remove(b'~');
+
+/// The time a message is given to be answered: none of its own. An agent may answer with a message
+/// once its work is done, whatever `returnImmediately` asks (§3.2.2), so only whoever sent it knows
+/// how long its answer is wanted, and drops the call then; what `egress` caps is the time to
+/// connect.
+const AS_LONG_AS_WANTED: Duration = Duration::MAX;
 
 /// An agent, called at its interface, through `egress`, with its credential.
 pub struct Agent<R = System> {
@@ -38,24 +48,24 @@ pub struct Agent<R = System> {
     egress: Arc<Egress<R>>,
     /// Its interface.
     interface: Interface,
-    /// The header its credential is presented in, where it asks for one.
-    credential: Option<(String, String)>,
+    /// The headers its credential is presented in, none where it asks for none.
+    credential: Vec<(String, String)>,
     /// Where the credential is read again before each call, where it is read from a file.
     reading: Option<Presenting>,
-    /// The time each call is given.
+    /// The time a read or a cancel of a task is given.
     within: Duration,
     /// The id of the next JSON-RPC request.
     next: AtomicU64,
 }
 
 impl<R: Resolve> Agent<R> {
-    /// Returns the agent at `interface`, called through `egress` with `credential`, each call
-    /// within `within`.
+    /// Returns the agent at `interface`, called through `egress` with the headers `credential`, a
+    /// read or a cancel of a task within `within`, and a message as long as its answer is wanted.
     #[must_use]
     pub const fn new(
         egress: Arc<Egress<R>>,
         interface: Interface,
-        credential: Option<(String, String)>,
+        credential: Vec<(String, String)>,
         within: Duration,
     ) -> Self {
         Self {
@@ -74,32 +84,38 @@ impl<R: Resolve> Agent<R> {
     pub fn presenting(self, presenting: Presenting) -> Self {
         Self {
             reading: Some(presenting),
-            credential: None,
+            credential: Vec::new(),
             ..self
         }
     }
 
-    /// Sends `message`, asking to be answered at once (`returnImmediately`), and returns what the
-    /// agent answers: the task it opened or joined, or a message.
+    /// Sends `message`, asking to be answered at once (`returnImmediately`) and with no history, and
+    /// returns what the agent answers: the task it opened or joined, or a message. It waits for the
+    /// answer with no limit of its own, so whoever calls it drops it once the answer is not wanted.
     ///
     /// # Errors
     ///
     /// A [`Failed`] where it came to no answer of that shape.
     pub async fn send(&self, message: Message) -> Result<SendMessageResponse, Failed> {
+        let on = (message.task_id.as_ref()).map_or(On::Nothing, |_| On::ATask);
+        let asked = self.asked(on, "a task or a message");
         let request = SendMessageRequest {
             message,
             configuration: Some(SendMessageConfiguration {
                 accepted_output_modes: None,
                 task_push_notification_config: None,
-                history_length: None,
+                history_length: Some(0),
                 return_immediately: Some(true),
             }),
             metadata: None,
-            tenant: None,
+            tenant: self.interface.tenant.clone(),
         };
+        let within = AS_LONG_AS_WANTED;
         match self.interface.binding {
-            Binding::JsonRpc => self.rpc("SendMessage", &request).await,
-            Binding::Rest => self.rest(Rest::Post("/message:send", &request)).await,
+            Binding::JsonRpc => self.rpc("SendMessage", &request, (asked, within)).await,
+            Binding::Rest => {
+                (self.rest(Rest::Post("/message:send", &request), (asked, within))).await
+            }
         }
     }
 
@@ -109,19 +125,20 @@ impl<R: Resolve> Agent<R> {
     ///
     /// A [`Failed`] where it came to no answer that is a task.
     pub async fn task(&self, id: &str, history: Option<i32>) -> Result<Task, Failed> {
+        let how = (self.asked(On::ATask, "a task"), self.within);
         match self.interface.binding {
             Binding::JsonRpc => {
                 let request = GetTaskRequest {
                     id: id.to_owned(),
                     history_length: history,
-                    tenant: None,
+                    tenant: self.interface.tenant.clone(),
                 };
-                self.rpc("GetTask", &request).await
+                self.rpc("GetTask", &request, how).await
             }
             Binding::Rest => {
                 let query = history.map_or_else(String::new, |n| format!("?historyLength={n}"));
                 let path = format!("/tasks/{}{query}", utf8_percent_encode(id, SEGMENT));
-                self.rest(Rest::<()>::Get(&path)).await
+                self.rest(Rest::<()>::Get(&path), how).await
             }
         }
     }
@@ -132,19 +149,30 @@ impl<R: Resolve> Agent<R> {
     ///
     /// A [`Failed`] where it came to no answer that is a task.
     pub async fn cancel(&self, id: &str) -> Result<Task, Failed> {
+        let how = (self.asked(On::ATask, "a task"), self.within);
         match self.interface.binding {
             Binding::JsonRpc => {
                 let request = CancelTaskRequest {
                     id: id.to_owned(),
                     metadata: None,
-                    tenant: None,
+                    tenant: self.interface.tenant.clone(),
                 };
-                self.rpc("CancelTask", &request).await
+                self.rpc("CancelTask", &request, how).await
             }
             Binding::Rest => {
                 let path = format!("/tasks/{}:cancel", utf8_percent_encode(id, SEGMENT));
-                self.rest(Rest::Post(&path, &json!({}))).await
+                self.rest(Rest::Post(&path, &json!({})), how).await
             }
+        }
+    }
+
+    /// Returns what a call asks, as its answer is read by it: what it names, `on`, and what is
+    /// `wanted` of it.
+    const fn asked(&self, on: On, wanted: &'static str) -> Asked {
+        Asked {
+            binding: self.interface.binding,
+            on,
+            wanted,
         }
     }
 
@@ -159,70 +187,58 @@ impl<R: Resolve> Agent<R> {
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .into();
         if let Some(presenting) = &self.reading {
-            headers.push(presenting.header().ok_or(Failed::Uncredentialed)?);
-        } else if let Some((name, value)) = &self.credential {
-            headers.push((name.clone(), value.clone()));
+            let presented = presenting.headers();
+            headers.extend(presented.ok_or(Failed::Credential(Credential::Unread))?);
+        } else {
+            headers.extend(self.credential.iter().cloned());
         }
         Ok(headers)
     }
 
-    /// Calls `method` with `params` over JSON-RPC, and returns its `result`.
-    async fn rpc<P: Serialize, T: DeserializeOwned>(
+    /// Calls `method` with `params` over JSON-RPC, within `within`, and returns its `result`.
+    async fn rpc<P: Serialize + Sync, T: DeserializeOwned>(
         &self,
         method: &str,
         params: &P,
+        (asked, within): (Asked, Duration),
     ) -> Result<T, Failed> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let body = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         let owned = self.headers()?;
-        let headers = borrowed(&owned);
-        let answer =
-            (self
-                .egress
-                .post(&self.interface.url, &headers, body.to_string(), self.within))
-            .await
-            .map_err(Failed::Unreached)?;
-        let answer = whole(answer)?;
-        let mut value: Value = read(&answer)?;
-        if let Some(error) = value.get("error") {
-            return Err(Failed::Rejected {
-                code: error
-                    .get("code")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_default(),
-                message: (error.get("message").and_then(Value::as_str))
-                    .unwrap_or_default()
-                    .to_owned(),
-            });
-        }
-        let result = value
-            .get_mut("result")
-            .map(Value::take)
-            .ok_or_else(|| Failed::NotTheShape("a JSON-RPC answer with no result".to_owned()))?;
-        serde_json::from_value(result).map_err(|said| Failed::NotTheShape(said.to_string()))
+        let answer = (self.egress)
+            .post(
+                &self.interface.url,
+                &borrowed(&owned),
+                body.to_string(),
+                within,
+            )
+            .await?;
+        read(asked, &answer)
     }
 
-    /// Makes the call `rest` says over HTTP+JSON, and returns its answer.
-    async fn rest<B: Serialize, T: DeserializeOwned>(
+    /// Makes the call `rest` says over HTTP+JSON, within `within`, and returns its answer.
+    async fn rest<B: Serialize + Sync, T: DeserializeOwned>(
         &self,
         rest: Rest<'_, B>,
+        (asked, within): (Asked, Duration),
     ) -> Result<T, Failed> {
         let base = self.interface.url.trim_end_matches('/');
+        let tenant = (self.interface.tenant.as_deref()).map_or_else(String::new, |tenant| {
+            format!("/{}", utf8_percent_encode(tenant, SEGMENT))
+        });
         let owned = self.headers()?;
         let headers = borrowed(&owned);
         let answer = match rest {
             Rest::Get(path) => {
-                let url = format!("{base}{path}");
-                self.egress.get(&url, &headers, self.within).await
+                let url = format!("{base}{tenant}{path}");
+                self.egress.get(&url, &headers, within).await?
             }
             Rest::Post(path, body) => {
-                let url = format!("{base}{path}");
-                let body = serde_json::to_string(body)
-                    .map_err(|said| Failed::NotTheShape(said.to_string()))?;
-                self.egress.post(&url, &headers, body, self.within).await
+                let url = format!("{base}{tenant}{path}");
+                (self.egress.post(&url, &headers, written(body)?, within)).await?
             }
         };
-        read(&whole(answer.map_err(Failed::Unreached)?)?)
+        read(asked, &answer)
     }
 }
 
@@ -233,27 +249,28 @@ fn borrowed(owned: &[(String, String)]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// How an agent's credential is presented, read again before each call: the header it goes in,
-/// whether it follows `Bearer`, and what reads it, from the file its operator names.
+/// How an agent's credential is presented, read again before each call: the headers it goes in,
+/// and what reads it, from the file its operator names.
 #[derive(Clone)]
 pub struct Presenting {
-    /// The header's name.
-    pub name: String,
-    /// Whether the header says `Bearer` before it.
-    pub bearer: Bearer,
+    /// The headers, each that the requirement it meets names.
+    pub headers: Vec<Header>,
     /// What reads the credential, none where it cannot be read.
     pub read: Arc<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
 impl Presenting {
-    /// Returns the header, read now; none where the credential cannot be read.
-    fn header(&self) -> Option<(String, String)> {
+    /// Returns the headers with the credential in each, read now; none where it cannot be read.
+    fn headers(&self) -> Option<Vec<(String, String)>> {
         let secret = (self.read)()?;
-        let value = match self.bearer {
-            Bearer::Said => format!("Bearer {secret}"),
-            Bearer::Bare => secret,
+        let said = |header: &Header| {
+            let value = match header.bearer {
+                Bearer::Said => format!("Bearer {secret}"),
+                Bearer::Bare => secret.clone(),
+            };
+            (header.name.clone(), value)
         };
-        Some((self.name.clone(), value))
+        Some(self.headers.iter().map(said).collect())
     }
 }
 
@@ -263,28 +280,4 @@ enum Rest<'a, B> {
     Get(&'a str),
     /// A `POST` of the body to the path.
     Post(&'a str, &'a B),
-}
-
-/// Returns `answer` where its status is 200.
-///
-/// # Errors
-///
-/// [`Failed::Refused`] for any other status, with what its body says.
-fn whole(answer: Answer) -> Result<Answer, Failed> {
-    if answer.status == 200 {
-        return Ok(answer);
-    }
-    Err(Failed::Refused {
-        status: answer.status,
-        said: String::from_utf8_lossy(&answer.body).into_owned(),
-    })
-}
-
-/// Returns the body of `answer`, read as `T`.
-///
-/// # Errors
-///
-/// [`Failed::NotTheShape`] where it is not one.
-fn read<T: DeserializeOwned>(answer: &Answer) -> Result<T, Failed> {
-    serde_json::from_slice(&answer.body).map_err(|said| Failed::NotTheShape(said.to_string()))
 }

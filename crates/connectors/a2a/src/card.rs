@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An agent's card and what it says of how to call the agent: the interface chosen, the first of
 //! its `supportedInterfaces` in a binding this client speaks at `1.0` (§8.3: "The first entry ...
-//! represents the preferred interface"); the header its credential goes in, as the card's first
-//! security requirement names it (§7.3; §4.5: HTTP's bearer, or an API key in a header); and what
-//! it says of its agent, in munus's words, which a front states as its own card at munus.
+//! represents the preferred interface"), with the tenant it names (§8.3.2); the headers its
+//! credential goes in, as the first of the card's security requirements that can be met whole names
+//! them (§7.3; §4.5: HTTP's bearer, or an API key in a header); and what it says of its agent, in
+//! munus's words, which a front states as its own card at munus.
 
+use std::path::Path;
 use std::time::Duration;
 
 use a2a::{
-    AgentCard, AgentSkill, SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
+    AgentCard, AgentSkill, SecurityRequirement, SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON,
+    TRANSPORT_PROTOCOL_JSONRPC,
 };
 use egress::{Egress, Resolve};
 use wire::{Purpose, Skill, Text};
 
-use crate::Failed;
+use crate::failed::{self, Asked, Failed, On};
 
 /// The version of A2A this client speaks, in the interface it calls and in `A2A-Version`.
 pub const VERSION: &str = "1.0";
 
 /// Whether a credential follows `Bearer` in its header.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Bearer {
     /// It does: HTTP's bearer scheme.
     Said,
@@ -43,6 +46,17 @@ pub struct Interface {
     pub url: String,
     /// Its binding.
     pub binding: Binding,
+    /// The tenant every request to it names, where the card gives one.
+    pub tenant: Option<String>,
+}
+
+/// A header a credential goes in.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Header {
+    /// Its name, in lower case.
+    pub name: String,
+    /// Whether the credential follows `Bearer` in it.
+    pub bearer: Bearer,
 }
 
 /// Why a card cannot be fronted, in words the operator reads at start.
@@ -50,12 +64,12 @@ pub struct Interface {
 pub enum Unfit {
     /// No interface is `JSONRPC` or `HTTP+JSON` at `1.0`: the bindings and versions it offers.
     NoInterface(Vec<String>),
-    /// The security scheme its first requirement names is one this client does not present: its
-    /// kind, as the card writes it.
+    /// None of its requirements can be met, and the first names a security scheme this client does
+    /// not present: its kind, as the card writes it.
     Scheme(String),
-    /// Its first requirement names a scheme the card does not declare: its name.
+    /// None can be met, and the first names a scheme the card does not declare: its name.
     Undeclared(String),
-    /// It asks for a credential, and none was given.
+    /// It asks for a credential that could be presented, and none was given.
     NoCredential,
 }
 
@@ -63,24 +77,21 @@ pub enum Unfit {
 ///
 /// # Errors
 ///
-/// [`Failed::Unreached`] where `egress` came to no answer; [`Failed::Refused`] for an answer of
-/// another status than 200; [`Failed::NotTheShape`] for a body that is no card.
+/// The [`Failed`] it comes to where it is no card.
 pub async fn read<R: Resolve>(
     egress: &Egress<R>,
     url: &str,
     within: Duration,
 ) -> Result<AgentCard, Failed> {
-    let answer = (egress
+    let answer = egress
         .get(url, &[("accept", "application/json")], within)
-        .await)
-        .map_err(Failed::Unreached)?;
-    if answer.status != 200 {
-        return Err(Failed::Refused {
-            status: answer.status,
-            said: String::from_utf8_lossy(&answer.body).into_owned(),
-        });
-    }
-    serde_json::from_slice(&answer.body).map_err(|said| Failed::NotTheShape(said.to_string()))
+        .await?;
+    let asked = Asked {
+        binding: Binding::Rest,
+        on: On::Nothing,
+        wanted: "a card",
+    };
+    failed::read(asked, &answer)
 }
 
 /// Returns the interface of `card` this client calls: the first in a binding it speaks at `1.0`.
@@ -100,6 +111,7 @@ pub fn interface(card: &AgentCard) -> Result<Interface, Unfit> {
             spoken(&interface.protocol_binding).map(|binding| Interface {
                 url: interface.url.clone(),
                 binding,
+                tenant: (interface.tenant.clone()).filter(|tenant| !tenant.is_empty()),
             })
         })
         .ok_or_else(|| {
@@ -116,62 +128,79 @@ pub fn interface(card: &AgentCard) -> Result<Interface, Unfit> {
         })
 }
 
-/// Returns the header the agent's credential `secret` is presented in, as the first security
-/// requirement of `card` names it; none where the card asks for none.
+/// Returns the headers the agent's credential is presented in, read from the file `given`, where
+/// one is: those of every scheme the first requirement of `card` that can be met whole names, since a requirement
+/// asks for all it names and a card for any one of its requirements; none where the card asks for
+/// none, or where none was given and one of its requirements asks for nothing.
 ///
 /// # Errors
 ///
-/// An [`Unfit`] where the scheme is not one this client presents, is not declared, or asks for a
-/// credential where none is given.
-pub fn credential(
-    card: &AgentCard,
-    secret: Option<&str>,
-) -> Result<Option<(String, String)>, Unfit> {
-    let Some(required) =
-        (card.security_requirements.iter().flatten()).find(|named| !named.is_empty())
-    else {
-        return Ok(None);
-    };
+/// An [`Unfit`] where no requirement can be met: no credential given, where one could be presented;
+/// else what keeps the first from being met.
+pub fn presented(card: &AgentCard, given: Option<&Path>) -> Result<Vec<Header>, Unfit> {
+    let required: Vec<&SecurityRequirement> = card.security_requirements.iter().flatten().collect();
+    let free = required.is_empty() || required.iter().any(|named| named.is_empty());
+    let mut first = None;
+    for named in required.iter().filter(|named| !named.is_empty()) {
+        match headers(card, named) {
+            Ok(headers) if given.is_some() => return Ok(headers),
+            Ok(_) if !free => return Err(Unfit::NoCredential),
+            Ok(_) => {}
+            Err(unfit) => {
+                first.get_or_insert(unfit);
+            }
+        }
+    }
+    match first {
+        Some(unfit) if !free => Err(unfit),
+        Some(_) | None => Ok(Vec::new()),
+    }
+}
+
+/// Returns the headers a credential goes in to meet `required` of `card` whole, each once.
+///
+/// # Errors
+///
+/// An [`Unfit`] where a scheme it names is not one this client presents, or is not declared.
+fn headers(card: &AgentCard, required: &SecurityRequirement) -> Result<Vec<Header>, Unfit> {
     let mut names: Vec<&String> = required.keys().collect();
     names.sort();
-    let Some(name) = names.first() else {
-        return Ok(None);
-    };
-    let scheme = (card.security_schemes.as_ref())
-        .and_then(|schemes| schemes.get(*name))
-        .ok_or_else(|| Unfit::Undeclared((*name).clone()))?;
-    let secret = secret.ok_or(Unfit::NoCredential)?;
+    let mut headers = (names.into_iter())
+        .map(|name| {
+            let scheme = (card.security_schemes.as_ref())
+                .and_then(|schemes| schemes.get(name))
+                .ok_or_else(|| Unfit::Undeclared(name.clone()))?;
+            header(scheme)
+        })
+        .collect::<Result<Vec<Header>, Unfit>>()?;
+    headers.sort();
+    headers.dedup();
+    Ok(headers)
+}
+
+/// Returns the header a credential goes in under `scheme`.
+///
+/// # Errors
+///
+/// [`Unfit::Scheme`] where it is not one this client presents.
+fn header(scheme: &SecurityScheme) -> Result<Header, Unfit> {
     match scheme {
-        SecurityScheme::HttpAuth(http) if http.scheme.eq_ignore_ascii_case("bearer") => Ok(Some((
-            "authorization".to_owned(),
-            format!("Bearer {secret}"),
-        ))),
-        SecurityScheme::HttpAuth(http) => Err(Unfit::Scheme(format!("http {}", http.scheme))),
-        SecurityScheme::ApiKey(key) if key.location == "header" => {
-            Ok(Some((key.name.to_ascii_lowercase(), secret.to_owned())))
+        SecurityScheme::HttpAuth(http) if http.scheme.eq_ignore_ascii_case("bearer") => {
+            Ok(Header {
+                name: "authorization".to_owned(),
+                bearer: Bearer::Said,
+            })
         }
+        SecurityScheme::HttpAuth(http) => Err(Unfit::Scheme(format!("http {}", http.scheme))),
+        SecurityScheme::ApiKey(key) if key.location == "header" => Ok(Header {
+            name: key.name.to_ascii_lowercase(),
+            bearer: Bearer::Bare,
+        }),
         SecurityScheme::ApiKey(key) => Err(Unfit::Scheme(format!("apiKey in {}", key.location))),
         SecurityScheme::OAuth2(_) => Err(Unfit::Scheme("oauth2".to_owned())),
         SecurityScheme::OpenIdConnect(_) => Err(Unfit::Scheme("openIdConnect".to_owned())),
         SecurityScheme::MutualTls(_) => Err(Unfit::Scheme("mtls".to_owned())),
     }
-}
-
-/// Returns the header the agent's credential is presented in, as the first security requirement
-/// of `card` names it, and whether it follows `Bearer`; none where the card asks for none.
-///
-/// # Errors
-///
-/// As [`credential`], but for [`Unfit::NoCredential`]: no credential is read here.
-pub fn presented(card: &AgentCard) -> Result<Option<(String, Bearer)>, Unfit> {
-    Ok(credential(card, Some(""))?.map(|(name, value)| {
-        let bearer = if value.starts_with("Bearer") {
-            Bearer::Said
-        } else {
-            Bearer::Bare
-        };
-        (name, bearer)
-    }))
 }
 
 /// Returns what `card` says of its agent in munus's words, as a front states it at munus for
