@@ -98,6 +98,42 @@ fn both_bindings_give_one_result() {
     );
 }
 
+/// A call that states no version, and one that states an empty one, are read as version 0.3, which
+/// munus does not speak, on both bindings alike (A2A 1.0, §3.6.2).
+///
+/// Scenario: `GetTask` of `task-1` with no `A2A-Version` and with an empty one, over both bindings.
+///
+/// Expected behavior:
+/// - each is refused `VersionNotSupportedError`: -32009 over JSON-RPC, in a 200, and 400
+///   `FAILED_PRECONDITION` over HTTP+JSON, with the same message;
+/// - the machine is asked nothing.
+#[test]
+fn no_version_and_an_empty_one_are_read_as_0_3_and_refused() {
+    let edge = edge();
+
+    let came = [None, Some("")].map(|version| {
+        [
+            edge.call("GET", &format!("{BO}/tasks/task-1")),
+            edge.rpc(BO, "GetTask", &json!({ "id": "task-1" })),
+        ]
+        .map(|call| match version {
+            Some(version) => call.with("a2a-version", version).send(),
+            None => call.without("a2a-version").send(),
+        })
+    });
+
+    for [rest, rpc] in &came {
+        let (plain, wrapped) = (rest.json(), rpc.json());
+        assert_eq!((rest.status(), rpc.status()), (400, 200));
+        assert_eq!(
+            (&plain["error"]["status"], &wrapped["error"]["code"]),
+            (&json!("FAILED_PRECONDITION"), &json!(-32009))
+        );
+        assert_eq!(plain["error"]["message"], wrapped["error"]["message"]);
+    }
+    assert!(edge.machine.asked().is_empty());
+}
+
 /// What the edge does not serve says so, by A2A's own error, on both bindings, and asks the machine
 /// nothing.
 ///
