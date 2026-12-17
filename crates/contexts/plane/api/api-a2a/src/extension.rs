@@ -440,7 +440,9 @@ mod tests {
     ///
     /// Scenario: the four addresses, against their text written out.
     ///
-    /// Expected behavior: each is its text, byte for byte, and is the base, its name and `/v1`.
+    /// Expected behavior:
+    /// - each is its text, byte for byte;
+    /// - each is the base, its name and `/v1`.
     #[test]
     fn each_address_is_its_released_text() {
         let released = [
@@ -465,7 +467,9 @@ mod tests {
     /// spaces about commas; among them custody's address in another case, a `v2` of send's, a
     /// stranger's, provenance's and capabilities' exactly.
     ///
-    /// Expected behavior: provenance and capabilities alone, echoed in the card's order.
+    /// Expected behavior:
+    /// - provenance and capabilities alone, echoed in the card's order;
+    /// - a head with no header names none.
     #[test]
     fn a_call_names_extensions_in_every_header_by_exact_uri() {
         let head = Request::builder()
@@ -499,7 +503,9 @@ mod tests {
     ///
     /// Scenario: a whole second, a fraction past one, an offset, a number, and a date alone.
     ///
-    /// Expected behavior: the seconds, the next second, the same instant in UTC, none, none.
+    /// Expected behavior:
+    /// - the seconds, the next second, and the same instant in UTC;
+    /// - none for the number and the date alone.
     #[test]
     fn a_deadline_is_read_as_an_instant_rounded_up() {
         let read = |at: serde_json::Value| seconds(&at);

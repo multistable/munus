@@ -48,7 +48,6 @@ fn main() -> ExitCode {
     }
     code
 }
-// jscpd:ignore-end
 
 /// Does what the command line asks, puts each line to print in `lines`, and returns the exit.
 fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> {
@@ -63,6 +62,7 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
             .to_string_lossy()
             .replace('\\', "/")
     };
+    // jscpd:ignore-end
     let mut failed = false;
     for (name, schema) in munus_api_a2a::schemas() {
         let relative = format!("{name}/v1.json");
