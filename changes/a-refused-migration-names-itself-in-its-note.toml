@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus migrate"]
+text = "A migration refused as `store_ahead` says in its note on standard error that `munus migrate` was refused, where it said that `munus serve` did not start; any other command that meets such a refusal names itself alike, and a start's note is unchanged."
