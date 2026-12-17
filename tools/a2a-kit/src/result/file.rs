@@ -94,55 +94,28 @@ pub fn written(result: &Result, header: &str) -> std::result::Result<String, Str
     Ok(out)
 }
 
-/// Returns the words the committed file holds, by requirement, each binding's in `BINDINGS`'
-/// order.
-///
-/// # Errors
-///
-/// The words of a file that is no TOML, or not the file's shape.
-pub fn committed(text: &str) -> std::result::Result<BTreeMap<String, Vec<String>>, String> {
-    use toml::de::{DeTable, DeValue};
-    let document =
-        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
-    let mut held = BTreeMap::new();
-    for (id, row) in document.get_ref() {
-        let DeValue::Table(row) = row.get_ref() else {
-            return Err(format!(
-                "`{}` of the result's file is no table",
-                id.get_ref()
-            ));
-        };
-        let words = BINDINGS
-            .iter()
-            .map(
-                |(_, binding)| match row.get(*binding).map(toml::Spanned::get_ref) {
-                    Some(DeValue::String(word)) => word.to_string(),
-                    _ => String::new(),
-                },
-            )
-            .collect();
-        held.insert(id.get_ref().to_string(), words);
-    }
-    Ok(held)
-}
-
-/// Returns each row and binding where the run's `result` departs from the committed file `held`
-/// in a way only a change of the file may make: a word other than `pass` the file does not hold.
-/// A case that now passes where the file holds another word only shrinks the file, and passes.
+/// Returns where `written`, the file a run would write, and `committed`, the file as it is
+/// committed, differ, line by line: each line of one that the other lacks, marked `-` where it is
+/// the committed file's and `+` where it is the run's. None where the two are the same bytes.
 #[must_use]
-pub fn unheld(result: &Result, held: &BTreeMap<String, Vec<String>>) -> Vec<String> {
-    let mut found = Vec::new();
-    for (id, words) in result {
-        for (at, ((_, binding), word)) in BINDINGS.iter().zip(words).enumerate() {
-            let filed = held.get(id).and_then(|row| row.get(at)).map(String::as_str);
-            if word.word != "pass" && word.word != "fail" && filed != Some(word.word.as_str()) {
-                found.push(format!(
-                    "{id} {binding}: `{}`, which the committed file does not hold (it holds {})",
-                    word.word,
-                    filed.map_or_else(|| "nothing".to_owned(), |filed| format!("`{filed}`"))
-                ));
-            }
-        }
+pub fn differs(written: &str, committed: &str) -> Vec<String> {
+    if written == committed {
+        return Vec::new();
+    }
+    let (ours, theirs): (Vec<&str>, Vec<&str>) =
+        (written.lines().collect(), committed.lines().collect());
+    let mut found: Vec<String> = theirs
+        .iter()
+        .filter(|line| !ours.contains(line))
+        .map(|line| format!("-{line}"))
+        .chain(
+            ours.iter()
+                .filter(|line| !theirs.contains(line))
+                .map(|line| format!("+{line}")),
+        )
+        .collect();
+    if found.is_empty() {
+        found.push("the same lines, in another order or with other line endings".to_owned());
     }
     found
 }
@@ -193,43 +166,33 @@ pub fn claim(text: &str) -> std::result::Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use serde_json::json;
 
     use super::super::read;
     use super::super::tests::case;
-    use super::{kit_id, unheld, written};
+    use super::{differs, kit_id, written};
 
-    /// A word other than `pass` that the committed file does not hold fails the run, and a case
-    /// that now passes only shrinks the file.
+    /// The run's file and the committed one are held whole: any line apart is shown, and the
+    /// same bytes are none.
     ///
-    /// Scenario: a run where one case passes, one reads `doesn't apply` and one `not tested by the
-    /// kit`, held to a file that holds `doesn't apply` for the first, nothing for the second, and
-    /// `not tested by the kit` for the third.
+    /// Scenario: a file; the same file; one whose `why` names another test; one whose word moved
+    /// from `pass`.
     ///
     /// Expected behavior:
-    /// - the second alone is named, on both bindings, as not in the file.
+    /// - the same file differs in nothing;
+    /// - each other shows its line, as the committed file has it and as the run would write it.
     #[test]
-    fn a_word_the_file_does_not_hold_fails_and_a_pass_only_shrinks_it() {
-        let report = json!({ "per_requirement": {
-            "CORE-SEND-001": case("PASS"),
-            "PUSH-GET-001": case("SKIPPED"),
-            "CARD-SIGN-001": { "status": "MANUAL", "transports": {} }
-        }});
-        let result = read(&report).unwrap_or_default();
-        let both = |word: &str| vec![word.to_owned(), word.to_owned()];
-        let held = BTreeMap::from([
-            ("CORE-SEND-001".to_owned(), both("doesn't apply")),
-            ("CARD-SIGN-001".to_owned(), both("not tested by the kit")),
-        ]);
+    fn the_run_s_file_and_the_committed_one_are_held_whole() {
+        let ours = "[A-1]\nlevel=\"MUST\"\njsonrpc=\"pass\"\nwhy=\"t::a\"\n";
 
-        let found = unheld(&result, &held);
-
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert!(
-            found.iter().all(|line| line.starts_with("PUSH-GET-001")),
-            "{found:?}"
+        assert_eq!(differs(ours, ours), Vec::<String>::new());
+        assert_eq!(
+            differs(ours, &ours.replace("t::a", "t::b")),
+            ["-why=\"t::b\"", "+why=\"t::a\""]
+        );
+        assert_eq!(
+            differs(ours, &ours.replace("\"pass\"", "\"doesn't apply\"")),
+            ["-jsonrpc=\"doesn't apply\"", "+jsonrpc=\"pass\""]
         );
     }
 
@@ -250,7 +213,13 @@ mod tests {
             assert!(!kit_id(id), "{id}");
         }
         let report = json!({ "per_requirement": { "X\"]-1": case("PASS") } });
-        assert!(written(&read(&report).unwrap_or_default(), "").is_err());
+        assert!(
+            written(
+                &read(&report, &super::super::skips::Skips::new()).unwrap_or_default(),
+                ""
+            )
+            .is_err()
+        );
     }
 
     /// The page's sentence on the MUSTs is the committed file's, word for word.

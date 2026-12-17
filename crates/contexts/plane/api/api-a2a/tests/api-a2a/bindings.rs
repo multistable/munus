@@ -99,9 +99,10 @@ fn both_bindings_give_one_result() {
 }
 
 /// A call that states no version, and one that states an empty one, are read as version 0.3, which
-/// munus does not speak, on both bindings alike (A2A 1.0, §3.6.2).
+/// munus does not speak, on both bindings alike and whatever it asks (A2A 1.0, §3.6.2).
 ///
-/// Scenario: `GetTask` of `task-1` with no `A2A-Version` and with an empty one, over both bindings.
+/// Scenario: `GetTask` of `task-1`, `ListTasks`, `CancelTask` of `task-1` and `SendMessage`, each
+/// with no `A2A-Version` and with an empty one, over both bindings.
 ///
 /// Expected behavior:
 /// - each is refused `VersionNotSupportedError`: -32009 over JSON-RPC, in a 200, and 400
@@ -110,26 +111,44 @@ fn both_bindings_give_one_result() {
 #[test]
 fn no_version_and_an_empty_one_are_read_as_0_3_and_refused() {
     let edge = edge();
-
-    let came = [None, Some("")].map(|version| {
+    let sent = json!({ "message": { "messageId": "m7", "role": "ROLE_USER", "parts": [{ "text": "x" }] } });
+    let calls = || {
         [
-            edge.call("GET", &format!("{BO}/tasks/task-1")),
-            edge.rpc(BO, "GetTask", &json!({ "id": "task-1" })),
+            (
+                edge.call("GET", &format!("{BO}/tasks/task-1")),
+                edge.rpc(BO, "GetTask", &json!({ "id": "task-1" })),
+            ),
+            (
+                edge.call("GET", &format!("{BO}/tasks")),
+                edge.rpc(BO, "ListTasks", &json!({})),
+            ),
+            (
+                edge.call("POST", &format!("{BO}/tasks/task-1:cancel"))
+                    .carrying("{}"),
+                edge.rpc(BO, "CancelTask", &json!({ "id": "task-1" })),
+            ),
+            (
+                edge.call("POST", &format!("{BO}/message:send"))
+                    .carrying(&sent.to_string()),
+                edge.rpc(BO, "SendMessage", &sent),
+            ),
         ]
-        .map(|call| match version {
-            Some(version) => call.with("a2a-version", version).send(),
-            None => call.without("a2a-version").send(),
-        })
-    });
+    };
 
-    for [rest, rpc] in &came {
-        let (plain, wrapped) = (rest.json(), rpc.json());
-        assert_eq!((rest.status(), rpc.status()), (400, 200));
-        assert_eq!(
-            (&plain["error"]["status"], &wrapped["error"]["code"]),
-            (&json!("FAILED_PRECONDITION"), &json!(-32009))
-        );
-        assert_eq!(plain["error"]["message"], wrapped["error"]["message"]);
+    for version in [None, Some("")] {
+        for (rest, rpc) in calls() {
+            let [rest, rpc] = [rest, rpc].map(|call| match version {
+                Some(version) => call.with("a2a-version", version).send(),
+                None => call.without("a2a-version").send(),
+            });
+            let (plain, wrapped) = (rest.json(), rpc.json());
+            assert_eq!((rest.status(), rpc.status()), (400, 200), "{rest:?}");
+            assert_eq!(
+                (&plain["error"]["status"], &wrapped["error"]["code"]),
+                (&json!("FAILED_PRECONDITION"), &json!(-32009))
+            );
+            assert_eq!(plain["error"]["message"], wrapped["error"]["message"]);
+        }
     }
     assert_eq!(edge.machine.asked(), []);
 }

@@ -17,7 +17,7 @@ pub const CARD: [(&str, &str); 7] = [
         "a requirement of an agent that does not stream, and the card declares streaming",
     ),
     ("PUSH-", "the card declares no push notifications"),
-    ("CARD-EXT-", "the card declares no extension"),
+    ("CARD-EXT-", "the card declares no extended agent card"),
     (
         "CORE-CAP-004",
         "the card declares no extension, so none is required",
@@ -39,7 +39,7 @@ pub(super) const OWN: [(&str, &str); 2] = [("JSONRPC-", "jsonrpc"), ("HTTP_JSON-
 /// test of ours that proves it on that binding (a test of `api-a2a`, named `file::test`), or the
 /// reason it does not apply. No requirement the kit leaves untested is without one, and each named
 /// test is one the tree holds (`named_tests_are_in_the_tree`).
-pub const OURS: [(&str, &str, &str); 28] = [
+pub const OURS: [(&str, &str, &str); 30] = [
     (
         "AUTH-INTASK-",
         "doesn't apply: munus asks for no authorization within a task (§7.6)",
@@ -47,18 +47,18 @@ pub const OURS: [(&str, &str, &str); 28] = [
     ),
     (
         "AUTH-SCOPE-001",
-        "callers::a_call_with_no_credential_learns_nothing",
-        "callers::a_call_with_no_credential_learns_nothing",
+        "hidden::another_s_task_and_no_task_read_alike; hidden::another_s_task_is_found_by_no_operation_on_it; callers::a_call_with_no_credential_learns_nothing",
+        "hidden::another_s_task_and_no_task_read_alike; hidden::another_s_task_is_found_by_no_operation_on_it; callers::a_call_with_no_credential_learns_nothing",
     ),
     (
         "AUTH-SCOPE-002",
-        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted on HTTP+JSON and tasks::lists::both_bindings_give_one_list for JSON-RPC alike",
-        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted",
+        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted; tasks::lists::both_bindings_give_one_list",
+        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted; tasks::lists::both_bindings_give_one_list",
     ),
     (
         "AUTH-SCOPE-003",
-        "hidden::another_s_task_and_no_task_read_alike",
-        "hidden::another_s_task_and_no_task_read_alike",
+        "hidden::another_s_task_and_no_task_read_alike; hidden::another_s_task_is_found_by_no_operation_on_it",
+        "hidden::another_s_task_and_no_task_read_alike; hidden::another_s_task_is_found_by_no_operation_on_it",
     ),
     (
         "AUTH-SERVER-001",
@@ -77,8 +77,13 @@ pub const OURS: [(&str, &str, &str); 28] = [
     ),
     (
         "BIND-EQUIV-001",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
+        "bindings::what_is_not_served_says_so_on_both_bindings; bindings::both_bindings_give_one_result; sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends; cancels::a_cancel_ends_a_task_and_not_one_that_ended; tasks::lists::both_bindings_give_one_list; streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
+        "bindings::what_is_not_served_says_so_on_both_bindings; bindings::both_bindings_give_one_result; sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends; cancels::a_cancel_ends_a_task_and_not_one_that_ended; tasks::lists::both_bindings_give_one_list; streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
+    ),
+    (
+        "BIND-EQUIV-003",
+        "bindings::both_bindings_give_one_result; bindings::what_is_not_served_says_so_on_both_bindings; bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused; hidden::another_s_task_is_found_by_no_operation_on_it",
+        "bindings::both_bindings_give_one_result; bindings::what_is_not_served_says_so_on_both_bindings; bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused; hidden::another_s_task_is_found_by_no_operation_on_it",
     ),
     (
         "BIND-EQUIV-004",
@@ -87,8 +92,8 @@ pub const OURS: [(&str, &str, &str); 28] = [
     ),
     (
         "BIND-EQUIV-",
-        "bindings::both_bindings_give_one_result",
-        "bindings::both_bindings_give_one_result",
+        "bindings::both_bindings_give_one_result; sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends; cancels::a_cancel_ends_a_task_and_not_one_that_ended; tasks::lists::both_bindings_give_one_list; streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
+        "bindings::both_bindings_give_one_result; sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends; cancels::a_cancel_ends_a_task_and_not_one_that_ended; tasks::lists::both_bindings_give_one_list; streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
     ),
     (
         "BIND-FIELD-",
@@ -109,6 +114,11 @@ pub const OURS: [(&str, &str, &str); 28] = [
         "VER-CLIENT-",
         "doesn't apply: a client's duty",
         "doesn't apply: a client's duty",
+    ),
+    (
+        "VER-SERVER-001",
+        "bindings::both_bindings_give_one_result; bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
+        "bindings::both_bindings_give_one_result; bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
     ),
     (
         "VER-SERVER-003",
@@ -232,6 +242,36 @@ mod tests {
         ),
     ];
 
+    /// Whether `file` holds a function `function` that is a test and not ignored: the attributes and
+    /// documents between the item before it and its `fn` hold `#[test]` and no `#[ignore`.
+    fn runs(file: &str, function: &str) -> bool {
+        let signature = format!("fn {function}(");
+        file.match_indices(&signature).any(|(at, _)| {
+            let before = file.get(..at).unwrap_or_default();
+            let head = before
+                .rfind(['}', ';'])
+                .map_or(before, |end| before.get(end + 1..).unwrap_or_default());
+            head.contains("#[test]") && !head.contains("#[ignore")
+        })
+    }
+
+    /// A test is found with its attributes in either order, and an ignored one is not.
+    ///
+    /// Scenario: a file of four functions: a test; a test ignored below `#[test]`; one ignored above
+    /// it; and a function that is no test, after a test's body.
+    ///
+    /// Expected behavior:
+    /// - the first runs; neither ignored one, nor the plain function, does.
+    #[test]
+    fn an_ignored_test_or_a_plain_function_is_no_named_test() {
+        let file = "#[test]\nfn one() {}\n#[test]\n#[ignore]\nfn two() {}\n#[ignore]\n#[test]\nfn three() {}\nfn four() {}\n";
+
+        assert!(runs(file, "one"));
+        for function in ["two", "three", "four"] {
+            assert!(!runs(file, function), "{function}");
+        }
+    }
+
     /// Each test of ours a row names is one the tree holds, as a `#[test]` that is not ignored.
     ///
     /// Scenario: every name of the form `file::test` in [`OURS`], on each binding.
@@ -253,11 +293,7 @@ mod tests {
                 .iter()
                 .find(|(module, _)| *module == path)
                 .map_or("", |(_, text)| *text);
-            // A `#[test]`, then attributes and documents alone, then the function itself.
-            let marked = file.split("#[test]").skip(1).any(|after| {
-                let (head, rest) = after.split_once("fn ").unwrap_or_default();
-                rest.starts_with(&format!("{function}(")) && !head.contains("#[ignore")
-            });
+            let marked = runs(file, function);
             assert!(marked, "`{name}` is no test of `api-a2a`'s tests that runs");
         }
     }

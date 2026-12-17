@@ -15,8 +15,9 @@ use std::fmt::Write as _;
 
 mod file;
 mod lists;
+pub mod skips;
 
-pub use file::{claim, committed, unheld, written};
+pub use file::{claim, differs, written};
 pub use lists::{CARD, DEPARTURES, OURS};
 use lists::{CARD_ONLY, OWN};
 
@@ -56,6 +57,10 @@ pub struct Word {
 /// The result: each requirement, by its id, and its word on each binding, in `BINDINGS`' order.
 pub type Result = BTreeMap<String, Vec<Word>>;
 
+/// The word of a case the kit skipped on a binding for a reason that is neither the card's nor a
+/// known one: no word of the result, and a run that holds one has no result.
+pub const NO_RESULT: &str = "no result";
+
 /// Returns the start of `id` that a list names, and its reason, where one does.
 fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
     list.iter()
@@ -71,6 +76,7 @@ fn word(
     (id, binding): (&str, &str),
     (status, ran): (Option<&str>, bool),
     requirement: &str,
+    skipped: Option<&str>,
 ) -> Word {
     let made = |word: &str, reason: &str| Word {
         word: word.to_owned(),
@@ -108,14 +114,22 @@ fn word(
             |ours| made("not tested by the kit", ours),
         )
     };
+    // A skip the card does not explain, nor a known one, is no word: the run has no result.
+    let unknown = |reason: Option<&str>| {
+        made(
+            NO_RESULT,
+            reason.unwrap_or("the kit skipped it and gave no reason"),
+        )
+    };
     match (status, requirement) {
         (_, "MANUAL" | "NOT TESTED") => untested(),
         (Some("SKIPPED"), _) => match ours(id, binding) {
             Some(ours) if ours.contains("§3.1.1") => made("not tested by the kit", ours),
-            _ => made("fail", "skipped, and the card does not explain it"),
+            _ => unknown(skipped),
         },
-        (None, _) if ran => untested(),
-        (_, _) => made("fail", "not tested, and the card does not explain it"),
+        // The kit runs some requirements on one binding alone, and runs no case on the other.
+        (None, _) if ran && skipped.is_none() => untested(),
+        (_, _) => unknown(skipped),
     }
 }
 
@@ -124,7 +138,7 @@ fn word(
 /// # Errors
 ///
 /// The words of a report that is not the kit's shape.
-pub fn read(report: &Value) -> std::result::Result<Result, String> {
+pub fn read(report: &Value, skips: &skips::Skips) -> std::result::Result<Result, String> {
     let requirements = report
         .get("per_requirement")
         .and_then(Value::as_object)
@@ -137,6 +151,10 @@ pub fn read(report: &Value) -> std::result::Result<Result, String> {
             .unwrap_or_default();
         let transports = requirement.get("transports").and_then(Value::as_object);
         let ran = transports.is_some_and(|transports| !transports.is_empty());
+        let cases: Vec<&str> = (requirement.get("test_ids").and_then(Value::as_array))
+            .map_or_else(Vec::new, |ids| {
+                ids.iter().filter_map(Value::as_str).collect()
+            });
         let level = requirement
             .get("level")
             .and_then(Value::as_str)
@@ -154,7 +172,12 @@ pub fn read(report: &Value) -> std::result::Result<Result, String> {
                     .and_then(Value::as_str);
                 Word {
                     level: level.to_owned(),
-                    ..word((id, binding), (on, ran), status)
+                    ..word(
+                        (id, binding),
+                        (on, ran),
+                        status,
+                        skips::on(skips, &cases, binding),
+                    )
                 }
             })
             .collect();
@@ -224,6 +247,7 @@ pub fn counted(result: &Result) -> String {
 mod tests {
     use serde_json::{Map, Value, json};
 
+    use super::skips::{self, Skips};
     use super::{CARD, DEPARTURES, OURS, OWN, failures, read};
 
     /// Returns a case the kit reports `status` for on both bindings.
@@ -233,7 +257,7 @@ mod tests {
 
     /// Returns the words of `id` in `report`'s result, binding by binding.
     fn words(report: &Value, id: &str) -> Vec<String> {
-        let result = read(report).unwrap_or_default();
+        let result = read(report, &Skips::new()).unwrap_or_default();
         result.get(id).map_or_else(Vec::new, |words| {
             words.iter().map(|word| word.word.clone()).collect()
         })
@@ -247,10 +271,10 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the first is `pass` twice;
-    /// - the second fails on HTTP+JSON, a skip the card does not explain;
+    /// - the second has no result on HTTP+JSON, a skip the card does not explain;
     /// - the departure, the push and the manual read `departure`, `doesn't apply` and `not tested
     ///   by the kit`;
-    /// - the failures name the second alone.
+    /// - nothing fails.
     #[test]
     fn a_report_is_read_binding_by_binding() {
         let report = json!({ "per_requirement": {
@@ -262,7 +286,7 @@ mod tests {
         }});
 
         assert_eq!(words(&report, "CORE-SEND-001"), ["pass", "pass"]);
-        assert_eq!(words(&report, "CORE-GET-001"), ["pass", "fail"]);
+        assert_eq!(words(&report, "CORE-GET-001"), ["pass", "no result"]);
         assert_eq!(words(&report, "DM-MSG-001"), ["departure", "departure"]);
         assert_eq!(
             words(&report, "PUSH-GET-001"),
@@ -273,8 +297,8 @@ mod tests {
             ["not tested by the kit", "not tested by the kit"]
         );
         assert_eq!(
-            failures(&read(&report).unwrap_or_default()),
-            ["CORE-GET-001 http_json: skipped, and the card does not explain it"]
+            failures(&read(&report, &Skips::new()).unwrap_or_default()),
+            Vec::<String>::new()
         );
     }
 
@@ -306,6 +330,45 @@ mod tests {
             assert_eq!(words(&report, id), ["fail", "fail"], "{id}");
         }
         assert_eq!(words(&report, "DM-MSG-001"), ["departure", "departure"]);
+    }
+
+    /// A case the kit skipped on one binding for a reason of its own has no result there, and a
+    /// requirement the kit runs on one binding alone is not tested by it on the other.
+    ///
+    /// Scenario: CORE-HIST-004, passed over JSON-RPC and skipped over HTTP+JSON, `send_message
+    /// failed`, its case unrecorded there; and CORE-CAP-003, run over JSON-RPC alone, with no case
+    /// over HTTP+JSON.
+    ///
+    /// Expected behavior:
+    /// - CORE-HIST-004 is `pass`, then `no result`, the kit's reason kept;
+    /// - CORE-CAP-003 is `pass`, then `not tested by the kit`, our test named.
+    #[test]
+    fn a_skip_of_its_own_is_no_result_and_a_case_never_run_is_untested() {
+        let junit = r#"<testcase classname="t.TestHistory" name="test_history[http_json]"><skipped message="send_message failed: timed out"/></testcase>"#;
+        let report = json!({ "per_requirement": {
+            "CORE-HIST-004": { "status": "PASS", "level": "MUST", "transports": { "jsonrpc": "PASS" },
+                "test_ids": ["t.py::TestHistory::test_history[jsonrpc]", "t.py::TestHistory::test_history[http_json]"] },
+            "CORE-CAP-003": { "status": "PASS", "level": "MUST", "transports": { "jsonrpc": "PASS" },
+                "test_ids": ["t.py::TestCard::test_extended_card_not_supported_jsonrpc"] }
+        }});
+
+        let result = read(&report, &skips::read(junit)).unwrap_or_default();
+
+        let said = |id: &str| -> Vec<(String, String)> {
+            result[id]
+                .iter()
+                .map(|word| (word.word.clone(), word.reason.clone()))
+                .collect()
+        };
+        assert_eq!(
+            said("CORE-HIST-004")[1],
+            (
+                "no result".to_owned(),
+                "send_message failed: timed out".to_owned()
+            )
+        );
+        assert_eq!(said("CORE-HIST-004")[0].0, "pass");
+        assert_eq!(said("CORE-CAP-003")[1].0, "not tested by the kit");
     }
 
     /// The lists are pinned: the departure, what the card explains, the requirements of one
@@ -345,12 +408,14 @@ mod tests {
                 "AUTH-SERVER-002",
                 "AUTH-TLS-",
                 "BIND-EQUIV-001",
+                "BIND-EQUIV-003",
                 "BIND-EQUIV-004",
                 "BIND-EQUIV-",
                 "BIND-FIELD-",
                 "CARD-CLIENT-",
                 "CARD-SIGN-",
                 "VER-CLIENT-",
+                "VER-SERVER-001",
                 "VER-SERVER-003",
                 "VER-SERVER-",
                 "CORE-HIST-005",

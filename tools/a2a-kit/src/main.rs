@@ -50,6 +50,12 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 #    (refused within the window, admitted after it).
 ";
 
+/// The kit's `JUnit` report, which says why it skipped each case it skipped.
+const JUNIT: &str = "kit/reports/junitreport.xml";
+
+/// What the words of a run with no result begin with.
+pub const NO_RESULT_SAID: &str = "the run has no result:";
+
 /// The kit's report, as the run leaves it.
 const REPORT: &str = "kit/reports/compatibility.json";
 
@@ -106,8 +112,8 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     let report = std::fs::read(Path::new(folder).join(REPORT))
         .map_err(|error| format!("the kit wrote no report: {error}"))?;
     let report = serde_json::from_slice(&report).map_err(|error| error.to_string())?;
-    let committed_text = std::fs::read_to_string(file).unwrap_or_default();
-    let result = result::read(&report)?;
+    let junit = std::fs::read_to_string(Path::new(folder).join(JUNIT)).unwrap_or_default();
+    let result = result::read(&report, &result::skips::read(&junit))?;
     let printed = writeln!(
         out,
         "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",
@@ -117,26 +123,50 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     .and_then(|()| write!(out, "{}", result::table(&result)))
     .and_then(|()| writeln!(out, "result: {}", result::counted(&result)));
     printed.map_err(|error| error.to_string())?;
+    // A case skipped for a reason of the kit's own leaves the run with no result: not a word,
+    // and no fault of munus. It is run again; the file is never written from such a run.
+    let unknown: Vec<String> = result
+        .iter()
+        .flat_map(|(id, words)| {
+            (result::BINDINGS.iter().zip(words))
+                .filter(|(_, word)| word.word == result::NO_RESULT)
+                .map(move |((_, binding), word)| format!("{id} on {binding}: {}", word.reason))
+        })
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "{NO_RESULT_SAID} the kit skipped {} case(s) for a reason that is neither the card's nor a known one: {}. Run it again; `--write` writes no file from such a run",
+            unknown.len(),
+            unknown.join("; ")
+        ));
+    }
+    let failed = result::failures(&result);
+    if !failed.is_empty() {
+        return Err(format!("{} failed: {}", failed.len(), failed.join("; ")));
+    }
     let written = result::written(&result, HEADER)?;
     if write == Writing::File {
         std::fs::write(file, &written).map_err(|error| error.to_string())?;
         // The page's sentence, which a test holds to the file: the one to put under Conformance.
         writeln!(out, "docs/a2a.md says: {}", result::claim(&written)?)
             .map_err(|error| error.to_string())?;
-    } else {
-        let unheld = result::unheld(&result, &result::committed(&committed_text)?);
-        if !unheld.is_empty() {
-            return Err(format!(
-                "{} not in `{file}`: {}; run `cargo xtask a2a-kit --write`, and judge the diff",
-                unheld.len(),
-                unheld.join("; ")
-            ));
-        }
+        return Ok(());
     }
-    let failed = result::failures(&result);
-    if failed.is_empty() {
+    // The run's file and the committed one are held whole, byte for byte.
+    let committed = std::fs::read_to_string(file).unwrap_or_default();
+    let apart = result::differs(&written, &committed);
+    if apart.is_empty() {
         Ok(())
     } else {
-        Err(format!("{} failed: {}", failed.len(), failed.join("; ")))
+        Err(format!(
+            "the run's result is not `{file}`, {} line(s) apart: {}. Where the change is meant, `cargo xtask a2a-kit --write` writes it, and its diff is judged in review",
+            apart.len(),
+            apart
+                .iter()
+                .take(40)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ))
     }
 }

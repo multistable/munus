@@ -51,7 +51,30 @@ fn indexed(name: &str) -> String {
     }
 }
 
-/// Checks that crates.io holds a name for each crate the release publishes.
+/// What crates.io's sparse index answered of one crate's name.
+#[derive(Debug, PartialEq, Eq)]
+enum Answered {
+    /// It holds the name.
+    Held,
+    /// It holds no crate of that name: 404.
+    None,
+    /// No answer that says either: a status of another kind, or no answer at all.
+    Unanswered(String),
+}
+
+/// Reads what `curl`, asked for the status alone, printed (`stdout`), and its last words where it
+/// failed (`failed`).
+fn answered(stdout: &str, failed: Option<&str>) -> Answered {
+    match (failed, stdout.trim()) {
+        (None, "200") => Answered::Held,
+        (None, "404") => Answered::None,
+        (None, status) => Answered::Unanswered(format!("crates.io answered {status}")),
+        (Some(words), _) => Answered::Unanswered(words.to_owned()),
+    }
+}
+
+/// Checks that crates.io holds a name for each crate the release publishes. A name it does not
+/// hold is a finding; a crates.io that does not answer is a failed tool, never a missing name.
 #[must_use]
 pub fn check(context: &Context, system: &dyn System) -> Outcome {
     let text = system.read(&context.root.join(HOME)).unwrap_or_default();
@@ -60,7 +83,7 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
         let address = indexed(&name);
         let invocation = Invocation::new(
             "curl",
-            &["-fsS", "-o", "/dev/null", &address],
+            &["-sS", "-o", "/dev/null", "-w", "%{http_code}", &address],
             &context.root,
         );
         let ran = system.run(&invocation);
@@ -72,14 +95,23 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
                 "Install curl, and run `cargo xtask doctor --release` again.",
             ));
         };
-        if !output.succeeded() {
-            outcome.findings.push(Finding::new(
+        let words = output.last_words();
+        match answered(&output.stdout, (!output.succeeded()).then_some(words.as_str())) {
+            Answered::Held => {}
+            Answered::None => outcome.findings.push(Finding::new(
                 LINT,
                 HOME,
                 line,
-                &format!("crates.io holds no crate `{name}`, and a publishing run cannot make one: it would stop there, half-way. `{}` printed: {}", invocation.shown(), output.last_words()),
+                &format!("crates.io holds no crate `{name}`, and a publishing run cannot make one: it would stop there, half-way."),
                 "Publish the crate once by hand at the placeholder `0.0.0` and set its trusted publisher, as docs/release.md says (\"A name no release has published yet\"); then run the dry run again.",
-            ));
+            )),
+            Answered::Unanswered(why) => {
+                return Outcome::failed(ToolFailure::new(
+                    "curl",
+                    &format!("crates.io gave no answer of `{name}`'s name at `{address}`: {why}"),
+                    "Run `cargo xtask doctor --release` again once crates.io answers; a crate's name is not known missing until it answers 404.",
+                ));
+            }
         }
     }
     outcome
@@ -87,7 +119,7 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{indexed, listed};
+    use super::{Answered, answered, indexed, listed};
 
     /// The crates to publish are read from both lists, each at its line, and
     /// each name's file is where crates.io's sparse index keeps it.
@@ -118,6 +150,26 @@ mod tests {
                 "https://index.crates.io/3/a/abc",
                 "https://index.crates.io/mu/nu/munus-wire",
             ]
+        );
+    }
+
+    /// A name crates.io holds, one it holds not, and no answer are three things.
+    ///
+    /// Scenario: `curl` printing 200, 404 and 503, and `curl` failing to connect.
+    ///
+    /// Expected behavior:
+    /// - 200 is held, 404 is none, and 503 and the failed connection are unanswered, with why.
+    #[test]
+    fn a_missing_name_and_no_answer_are_apart() {
+        assert_eq!(answered("200", None), Answered::Held);
+        assert_eq!(answered("404", None), Answered::None);
+        assert_eq!(
+            answered("503", None),
+            Answered::Unanswered("crates.io answered 503".to_owned())
+        );
+        assert_eq!(
+            answered("000", Some("curl: (6) Could not resolve host")),
+            Answered::Unanswered("curl: (6) Could not resolve host".to_owned())
         );
     }
 }
