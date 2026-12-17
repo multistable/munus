@@ -22,7 +22,7 @@ use kernel::shape::ledger::{Id, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, Ledger};
-use wire::{Refusal, SeatSeen, Seen, Waited};
+use wire::{Natural, Refusal, SeatSeen, Seen, Waited};
 
 use super::{Awaited, Order, Reading, seen};
 use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
@@ -134,4 +134,11 @@ fn answered(found: SeatSeen) -> Awaited {
 /// that seat is refused.
 fn unheld() -> Awaited {
     Awaited::Refused(Box::new(Refusal::not_holder()))
+}
+
+/// Returns a count of a seat's tasks as the wire writes it.
+pub(super) fn count(count: i64) -> Result<Natural, Failed> {
+    u64::try_from(count)
+        .map(Natural::from)
+        .map_err(|_| Failed::Fault(format!("a seat counts {count} tasks")))
 }

@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, pending, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Awaited, Failed, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
+use machine::{
+    Acted, Awaited, Failed, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent,
+};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
 use wire::{MessageSeen, Natural, Open, Position, Until, Waited};
