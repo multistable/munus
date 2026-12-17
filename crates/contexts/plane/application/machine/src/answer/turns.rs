@@ -4,9 +4,9 @@
 //! task since it was last offered again, after the place of the entry the kernel names for it
 //! (`admit::pull::offered_again`); and a turn a registration has open at a seat, one of them where
 //! it has several, which the machine narrows from the registration's turns open as kept by the
-//! kernel's own predicates (`seats::region::covers`, `saying::turn::open`). And a registration's two cursors at a seat: taken through, which no signal
-//! reports, and shown through, the position the machine kept of the last cursor (`signal`), at the
-//! generation of the head it is read at.
+//! kernel's own predicates (`seats::region::covers`, `saying::turn::open`). And a registration's
+//! two cursors at a seat: taken through, which no signal reports, and shown through, the position
+//! the machine kept of the last cursor (`signal`), at the generation of the head it is read at.
 
 use kernel::admit::pull;
 use kernel::saying::{task, turn};
