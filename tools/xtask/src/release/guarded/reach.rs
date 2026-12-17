@@ -9,7 +9,11 @@
 //! finds each that `stated.yml` does not state; the list is never kept by
 //! hand. A download that names no artefact reads every job that uploads one,
 //! and a publishing job names each artefact it downloads, so that it attaches
-//! nothing another job put beside them.
+//! nothing another job put beside them. And no job downloads what a job
+//! beside it may be uploading, another entry of its matrix or a job that
+//! `needs` orders neither before nor after it: a download that lists an
+//! artefact still being written fails, and an upload that only a release
+//! makes would make a dry run download otherwise than the release.
 
 use std::collections::BTreeMap;
 
@@ -241,9 +245,80 @@ pub fn reach(text: &str, stated: &[String]) -> Vec<Finding> {
     found
 }
 
+/// Every job that `id` waits on through `needs`, at any remove.
+fn before<'a>(id: &str, jobs: &[(&'a str, &'a Value)]) -> Vec<&'a str> {
+    let mut found: Vec<&'a str> = Vec::new();
+    let mut queue: Vec<&str> = vec![id];
+    while let Some(next) = queue.pop() {
+        let Some((_, job)) = jobs.iter().find(|(other, _)| *other == next) else {
+            continue;
+        };
+        for need in parsed::names(job.get("needs")) {
+            let Some((known, _)) = jobs.iter().find(|(other, _)| *other == need) else {
+                continue;
+            };
+            if !found.contains(known) {
+                found.push(*known);
+                queue.push(*known);
+            }
+        }
+    }
+    found
+}
+
+/// The finding of each job of the workflow's `text` that may download an
+/// artefact that a job beside it uploads: another entry of its own matrix,
+/// or a job that `needs` orders neither before nor after it. An upload's
+/// `if:` is not read: one that only a release makes is the one a dry run
+/// never meets.
+#[must_use]
+pub fn beside(text: &str) -> Vec<Finding> {
+    let Ok(document) = parsed::document(text) else {
+        return Vec::new();
+    };
+    // By id, as in `reach`, so that the findings do not hang on the order
+    // the jobs are written in.
+    let mut jobs = parsed::jobs(&document);
+    jobs.sort_by_key(|(id, _)| *id);
+    let mut found = Vec::new();
+    for (id, job) in &jobs {
+        let wanted = downloads(job);
+        if wanted.is_empty() {
+            continue;
+        }
+        let earlier = before(id, &jobs);
+        for (other, uploader) in &jobs {
+            let how = if other == id {
+                if job.pointer("/strategy/matrix").is_none() {
+                    continue;
+                }
+                "another entry of its matrix"
+            } else if earlier.contains(other) || before(other, &jobs).contains(id) {
+                continue;
+            } else {
+                "a job that `needs` orders neither before nor after it"
+            };
+            let made = uploads(uploader);
+            if wanted
+                .iter()
+                .any(|want| made.iter().any(|one| overlap(want, one)))
+            {
+                found.push(Finding::new(
+                    LINT,
+                    WORKFLOW,
+                    parsed::line_of_job(text, id),
+                    &format!("The job `{id}` may download an artefact that `{other}` uploads beside it, as {how}: a download that lists an artefact still being written fails, and a dry run, which uploads fewer, downloads otherwise than a release"),
+                    "Download each artefact the job needs by its `name`, or by a `pattern` that no upload beside it can match; or order the two jobs by `needs`.",
+                ));
+            }
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
-    use super::reach;
+    use super::{beside, reach};
 
     /// The case's workflow: `plan` outputs what `attest` signs, `build`
     /// uploads what `digests` sums, `prove` only reads, and `publish-npm`
@@ -329,5 +404,70 @@ mod tests {
                 read("prep", "plan", "its outputs")
             ]
         );
+    }
+
+    /// The case's workflow for [`beside`]: `build`, a matrix, uploads each
+    /// platform; `digests` waits on it and downloads every artefact; `attest`,
+    /// a matrix, waits on `digests`, downloads the platforms by a pattern and
+    /// the bills by name, and uploads a bundle for each of its entries.
+    const BESIDE: &str = "jobs:\n  build:\n    strategy:\n      matrix:\n        target: [a, b]\n    steps:\n      - uses: actions/upload-artifact@abc\n        with:\n          name: platform-${{ matrix.target }}\n  digests:\n    needs: build\n    steps:\n      - uses: actions/download-artifact@abc\n        with:\n          path: artefacts\n  attest:\n    needs: [digests]\n    strategy:\n      matrix:\n        name: [a, b]\n    steps:\n      - uses: actions/download-artifact@abc\n        with:\n          pattern: platform-*\n      - uses: actions/download-artifact@abc\n        with:\n          name: boms\n      - uses: actions/upload-artifact@abc\n        with:\n          name: attestation-${{ matrix.name }}\n";
+
+    /// A job that uploads `kit`, waiting on `after`.
+    fn kit(after: &str) -> String {
+        format!("{BESIDE}  kit:\n    needs: {after}\n    steps:\n      - uses: actions/upload-artifact@abc\n        with:\n          name: kit\n")
+    }
+
+    /// No job downloads an artefact that a job beside it may be uploading:
+    /// another entry of its own matrix, or a job that `needs` orders neither
+    /// before nor after it, at any remove.
+    ///
+    /// Scenario: a workflow whose `build`, a matrix, uploads each platform,
+    /// whose `digests` waits on it and downloads every artefact, and whose
+    /// `attest`, a matrix after `digests`, downloads the platforms by a
+    /// pattern and the bills by name and uploads a bundle for each entry.
+    /// Then, each apart: `attest` downloading every artefact; `attest`
+    /// downloading by a name that is an expression; a job `kit` after
+    /// `build` alone that uploads; that job after `digests`; and `digests`
+    /// waiting on `build` only through a job `check`.
+    ///
+    /// Expected behavior:
+    /// - the workflow gives no finding, `build` being before both readers;
+    /// - `attest` downloading every artefact, or by an expression, gives one
+    ///   finding each: `attest` beside `attest`, another entry of its matrix;
+    /// - `kit` after `build` alone gives one finding, `digests` beside `kit`;
+    /// - `kit` after `digests`, and `build` before `digests` at the second
+    ///   remove, give none.
+    #[test]
+    fn a_download_that_can_read_an_upload_beside_it_is_found() {
+        let said = |text: &str| -> Vec<String> {
+            beside(text)
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect()
+        };
+        let one = |id: &str, other: &str, how: &str| {
+            vec![format!(
+                "The job `{id}` may download an artefact that `{other}` uploads beside it, as {how}: a download that lists an artefact still being written fails, and a dry run, which uploads fewer, downloads otherwise than a release."
+            )]
+        };
+        let matrix = "another entry of its matrix";
+        let unordered = "a job that `needs` orders neither before nor after it";
+
+        assert_eq!(said(BESIDE), Vec::<String>::new());
+        assert_eq!(
+            said(&BESIDE.replace("          pattern: platform-*\n", "          path: artefacts\n")),
+            one("attest", "attest", matrix)
+        );
+        assert_eq!(
+            said(&BESIDE.replace("          name: boms\n", "          name: ${{ matrix.artefact }}\n")),
+            one("attest", "attest", matrix)
+        );
+        assert_eq!(said(&kit("build")), one("digests", "kit", unordered));
+        assert_eq!(said(&kit("digests")), Vec::<String>::new());
+        let farther = BESIDE.replace(
+            "    needs: build\n",
+            "    needs: check\n",
+        ) + "  check:\n    needs: build\n    steps:\n      - run: check\n";
+        assert_eq!(said(&farther), Vec::<String>::new());
     }
 }
