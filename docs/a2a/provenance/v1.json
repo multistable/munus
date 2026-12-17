@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://w3id.org/munus/a2a/provenance/v1.json",
+  "title": "provenance/v1: who said a message, at a message's or an artifact's metadata",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "string",
+      "description": "The seat the message was said as."
+    },
+    "principal": {
+      "type": "string",
+      "description": "The principal that said it, where the reader is shown it."
+    }
+  },
+  "required": [
+    "seat"
+  ]
+}

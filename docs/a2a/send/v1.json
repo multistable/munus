@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://w3id.org/munus/a2a/send/v1.json",
+  "title": "send/v1: a send's deadline and wake, at the request's metadata; the decision on the wake, at the answer's",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "deadline": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the task the send opens expires, rounded up to the second."
+        },
+        "wake": {
+          "type": "boolean",
+          "description": "Whether the send asks that its agent be woken."
+        }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "wake": {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "type": "string",
+              "description": "What was decided of the wake: granted, folded, deferred or at_the_pass; open to more."
+            },
+            "why": {
+              "type": "string",
+              "description": "Why, where munus says."
+            }
+          },
+          "required": [
+            "decision"
+          ]
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/answer"
+    }
+  ]
+}

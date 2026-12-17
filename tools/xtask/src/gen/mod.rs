@@ -99,6 +99,13 @@ pub const GENERATORS: &[Generator] = &[
         mend: "Run `cargo xtask gen`, which writes each reason's page, `docs/reasons/<reason>.md`, and their index, `docs/reasons.md`, from the registry of reasons, each citation a link to its heading of `docs/spec/kernel.md`, and removes a file of no reason, and commit what it writes",
     },
     Generator {
+        package: "munus-api-a2a",
+        example: "extensions",
+        watches: &["crates/contexts/plane/api/api-a2a/", "docs/a2a/"],
+        held: &["docs/a2a/"],
+        mend: "Undo the change to an extension's schema that a reader of its released address cannot read, or give the change a new address, its next version, then run `cargo xtask gen`, which writes `docs/a2a/<name>/v1.json` from `munus_api_a2a::schemas`, and commit what it writes",
+    },
+    Generator {
         package: "munus-cli",
         example: "words",
         watches: &["docs/spec/kernel.md", "crates/cli/cli/", "docs/settings.md"],

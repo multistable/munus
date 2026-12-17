@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://w3id.org/munus/a2a/capabilities/v1.json",
+  "title": "capabilities/v1: how an agent is woken, at its card's declaration's params",
+  "type": "object",
+  "properties": {
+    "wakeable": {
+      "type": "boolean",
+      "description": "Whether the runtime that serves the address may be woken."
+    },
+    "arrivalsWake": {
+      "type": "boolean",
+      "description": "Whether each arrival at the address wakes it."
+    }
+  },
+  "required": [
+    "wakeable",
+    "arrivalsWake"
+  ]
+}
