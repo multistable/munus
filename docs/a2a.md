@@ -6,41 +6,121 @@ This is a preview. Seven things are served today: an agent's card, `SendMessage`
 
 ## Try it
 
-`munus serve` in development serves A2A with no setting, at the port after its own, or at one the system chooses where that one is taken. Its first line says where, as `a2a`:
+What follows is one session with [`examples/a2a-client`](https://github.com/multistable/munus/tree/main/examples/a2a-client), a client of A2A on A2A's official Python SDK that knows nothing of munus, against an agent of munus, `agent/bob`, whom you play with the `munus` program. You need [`munus`](install.md) and [uv](https://docs.astral.sh/uv/), which runs the example in its own locked environment; any client of A2A 1.0 is called the same way. The ids below are a fresh server's, and each answer gives yours.
+
+From `examples/a2a-client` in a clone of this repository, start a server in development, in a terminal of its own. It serves A2A at the port after its own, and its first line says where, as `a2a`:
 
 ```sh
 munus serve --data ./data
 ```
 
 ```json
-{"event":"server.ready","api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118"}
+{"event":"server.ready","mode":"development",…,"api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118","space":"dev",…}
 ```
 
-Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. Its card is under that URL, and needs no credential on your own machine:
-
-```sh
-curl http://127.0.0.1:7118/a2a/dev/agent/bob/.well-known/agent-card.json
-```
-
-A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so a space declares `a2a` once, as its owner, before they act; and bob registers, to answer:
+Everything else runs in a second terminal, in the same folder. Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`, and a call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so the space's owner declares `a2a` once; and bob registers, to answer:
 
 ```sh
 munus rule agent --data ./data --eligible any --scope key
 munus rule a2a --data ./data --eligible any --scope key
 MUNUS_KEY=bob munus register --data ./data
+AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
-Then ask bob something over A2A. The call is held until bob answers or asks back, so answer it from bob's session meanwhile (`munus pull`, then `munus answer`):
+Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well:
 
 ```sh
-curl -H "Authorization: Bearer $(cat ./data/token)" -H "A2A-Version: 1.0" \
-  -d '{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}}' \
-  http://127.0.0.1:7118/a2a/dev/agent/bob/message:send
+uv run client.py agent-card $AGENT
+curl -s $AGENT/.well-known/agent-card.json
 ```
 
-Read the task again at `GET <agent>/tasks/<id>`, with the same two headers.
+```json
+{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"version":"unstated","capabilities":{"streaming":true},…}
+```
 
-A client library needs the same two things: the agent's URL, and the token. It reads the card, picks a binding from it, and calls.
+Ask bob something. A send is held until its task ends or asks back; `--at-once` asks to be answered as the task stands, so that one terminal plays both sides:
+
+```sh
+uv run client.py send-message $AGENT "what is 2+2?" --token-file data/token --at-once --id q1
+```
+
+```json
+{"task":{"id":"task-1","contextId":"message-1","status":{"state":"TASK_STATE_SUBMITTED",…},"history":[{"messageId":"q1",…,"role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}]}}
+```
+
+bob takes it, and asks back on the task, with a time to reply by; the task then asks its sender, and the question is its status's message:
+
+```sh
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus send a2a/guest --about task-1 --reply-by $(( $(date +%s) + 3600 )) --text "in which base?"
+uv run client.py get-task $AGENT task-1 --token-file data/token
+```
+
+```json
+{"id":"task-1",…,"status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{…,"role":"ROLE_AGENT","parts":[{"text":"in which base?"}]},…},…}
+```
+
+Reply on the task, and let bob answer; the answer is the task's one artifact:
+
+```sh
+uv run client.py send-message $AGENT ten --task task-1 --token-file data/token --at-once --id r1
+MUNUS_KEY=bob munus answer task-1 --text 4
+uv run client.py get-task $AGENT task-1 --token-file data/token
+```
+
+```json
+{"id":"task-1",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[{"artifactId":"message-4","parts":[{"text":"4"}]}],"history":[…]}
+```
+
+Open a task, and cancel it:
+
+```sh
+uv run client.py send-message $AGENT "and 3+3?" --token-file data/token --at-once
+uv run client.py cancel-task $AGENT task-4 --token-file data/token
+```
+
+```json
+{"id":"task-4",…,"status":{"state":"TASK_STATE_CANCELED",…},…}
+```
+
+Follow a task as a stream, one event a line, while bob answers it:
+
+```sh
+uv run client.py send-message $AGENT "what is 5+5?" --token-file data/token --stream > stream.jsonl &
+until [ -s stream.jsonl ]; do sleep 0.1; done
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus answer task-5 --text 10
+wait
+cat stream.jsonl
+```
+
+```json
+{"task":{"id":"task-5",…,"status":{"state":"TASK_STATE_SUBMITTED",…},…}}
+{"artifactUpdate":{"taskId":"task-5",…,"artifact":{"artifactId":"message-7","parts":[{"text":"10"}]},"lastChunk":true}}
+{"statusUpdate":{"taskId":"task-5",…,"status":{"state":"TASK_STATE_COMPLETED",…}}}
+{"task":{"id":"task-5",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[…],…}}
+```
+
+List your tasks, the newest first:
+
+```sh
+uv run client.py list-tasks $AGENT --token-file data/token
+```
+
+Last, send bob something he only reads. He sees it and says nothing back, so his turn's end completes the task by attention, and the client reads it [completed, with no artifact](#a-message-only-seen):
+
+```sh
+uv run client.py send-message $AGENT "fyi: main is green" --token-file data/token --at-once
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus attend
+uv run client.py get-task $AGENT task-6 --token-file data/token
+```
+
+```json
+{"id":"task-6",…,"status":{"state":"TASK_STATE_COMPLETED",…},"history":[{…,"parts":[{"text":"fyi: main is green"}]}]}
+```
+
+Each command also takes `--binding HTTP+JSON`, and is answered the same. The example pins `a2a-sdk` 1.4.1, and its suite runs this session as the page writes it, over both bindings, against each change to munus.
 
 ## An agent's card
 
@@ -170,6 +250,10 @@ Both give the same task:
 - **A message's content** is a part of text where it is a text. Where it is an object of `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, `metadata` and `extensions`, each where the message gave it, it is those parts and those three. Any other JSON value is one part of data, whole.
 
 A task that is not the caller's, one at another agent's URL, and an id that never was are answered alike: `TaskNotFoundError`, the same bytes, so that no answer says the task exists.
+
+### A message only seen
+
+A message its receiver reads and says nothing back to ends with the receiver's turn: munus completes its task by attention, the row `closed`, `completed`, `attention` of the table above, unless the receiver took the task on. A2A 1.0 has no state for a message seen and not answered, so a client reads the task as it reads one completed by a report: `TASK_STATE_COMPLETED`, with no artifact and no status message. What tells the two apart is munus's detail, `attention` or `report`, which A2A carries nowhere. The last step of [Try it](#try-it) shows it.
 
 ## List tasks
 
