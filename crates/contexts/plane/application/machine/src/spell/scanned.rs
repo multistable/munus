@@ -33,6 +33,11 @@ use serde_json::Value;
 use super::SPELLING;
 use super::spelling::{Spelling, Unread};
 
+mod parts;
+
+pub(super) use parts::Lifetime;
+use parts::{Envelope, History};
+
 /// A task as a scan reads it: what chooses it, where it stands, and when it came there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scanned {
@@ -319,128 +324,6 @@ fn common(
         ending,
         history,
     }
-}
-
-/// A task's envelope, each field named, the three a scan keeps read.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "each field the spelling holds is named, read or skipped"
-)]
-struct Envelope {
-    /// Skipped.
-    kind: IgnoredAny,
-    /// Skipped.
-    source: IgnoredAny,
-    /// Its parties, by their labels.
-    parties: Vec<(String, Value)>,
-    /// Skipped.
-    scope: IgnoredAny,
-    /// Skipped.
-    about: IgnoredAny,
-    /// Skipped.
-    audience: IgnoredAny,
-    /// Its lifetime.
-    lifetime: Lifetime,
-    /// Skipped.
-    declared: IgnoredAny,
-    /// Skipped.
-    observed: IgnoredAny,
-    /// Skipped.
-    evidence: IgnoredAny,
-    /// Skipped.
-    serves: IgnoredAny,
-}
-
-/// An envelope's lifetime, each field named.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "each field the spelling holds is named, read or skipped"
-)]
-pub(super) struct Lifetime {
-    /// When it started.
-    pub(super) started: u64,
-    /// Skipped.
-    generation: IgnoredAny,
-    /// Its ends, each as the spelling writes it.
-    ends: Vec<Value>,
-}
-
-/// A task's history, each field named, the two a scan keeps read.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "each field the spelling holds is named, read or skipped"
-)]
-struct History {
-    /// Skipped.
-    stamp: IgnoredAny,
-    /// Skipped.
-    turn: IgnoredAny,
-    /// Skipped.
-    gated: IgnoredAny,
-    /// Skipped.
-    formers: IgnoredAny,
-    /// Skipped.
-    releases: IgnoredAny,
-    /// Skipped.
-    redrives: IgnoredAny,
-    /// Skipped.
-    offer: IgnoredAny,
-    /// The messages that joined it.
-    joined: Vec<String>,
-    /// Skipped.
-    acts: IgnoredAny,
-    /// Its pause, with the question open on it.
-    pause: Pause,
-    /// Skipped.
-    set: IgnoredAny,
-    /// Skipped.
-    hands: IgnoredAny,
-    /// Skipped.
-    said: IgnoredAny,
-    /// Skipped.
-    wakes: IgnoredAny,
-    /// Skipped.
-    positions: IgnoredAny,
-}
-
-/// A task's pause, each field named.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "each field the spelling holds is named, read or skipped"
-)]
-struct Pause {
-    /// Skipped.
-    length: IgnoredAny,
-    /// Skipped.
-    taken: IgnoredAny,
-    /// The question open on it, where one is.
-    reply: Option<Reply>,
-    /// Skipped.
-    unanswered: IgnoredAny,
-}
-
-/// A question open on a task, each field named.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "each field the spelling holds is named, read or skipped"
-)]
-struct Reply {
-    /// Skipped.
-    since: IgnoredAny,
-    /// When it is to be replied to by.
-    by: u64,
-    /// Skipped.
-    asked: IgnoredAny,
 }
 
 impl Cased {
