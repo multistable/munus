@@ -408,6 +408,7 @@
         "attest",
         "prove",
         "prove-musl",
+        "a2a-kit",
         "approval"
       ],
       "permissions": {
