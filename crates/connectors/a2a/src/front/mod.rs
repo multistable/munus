@@ -25,9 +25,9 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cli::Error;
 use cli::front::{Front, Fronting};
 use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
+use cli::{Error, Noting};
 use tokio::sync::{Notify, watch};
 use wire::Reason;
 
@@ -44,12 +44,17 @@ pub use start::{policy, reached};
 pub struct Fronts;
 
 impl Front for Fronts {
-    fn front(&self, start: &Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
+    fn front(
+        &self,
+        start: &Fronting,
+        log: Arc<dyn Logs>,
+        noting: Arc<Noting>,
+    ) -> Result<Why, Error> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|_| Error::Thread)?;
-        let fronted = runtime.block_on(fronted(start.clone(), log));
+        let fronted = runtime.block_on(fronted(start.clone(), log, &*noting));
         // A held wait on munus runs on a blocking thread until munus answers it, up to five
         // minutes: the front ends without waiting for it, as its process does.
         runtime.shutdown_background();
@@ -115,9 +120,7 @@ impl Fronted {
                 "munus is out of reach: the front keeps its state and tries again",
             );
         }
-        let doubled = tries.saturating_sub(1).min(5);
-        let backoff = Duration::from_secs(1u64 << doubled).min(Duration::from_secs(30));
-        self.paused(backoff.max(asked)).await
+        self.paused(backoff(asked, tries)).await
     }
 
     /// Ends the front on what no wait mends, `refusal`: it gives back every task it holds, and
@@ -193,8 +196,18 @@ impl Fronted {
     }
 }
 
-/// Fronts `start`, telling `log`, until a signal stops it.
-async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
+/// Returns the pause after `tries` calls in a row to munus came to nothing: from a second, twice
+/// as long each time, thirty at most, and no less than `asked`.
+fn backoff(asked: Duration, tries: u32) -> Duration {
+    let doubled = tries.saturating_sub(1).min(5);
+    Duration::from_secs(1u64 << doubled)
+        .min(Duration::from_secs(30))
+        .max(asked)
+}
+
+/// Fronts `start`, telling `log`, and `noting` what is to be said before the log opens, until a
+/// signal stops it.
+async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result<Why, Error> {
     let start = Arc::new(start);
     let (agent, card) = start::agent(&start).await.map_err(Error::Unfronted)?;
     let state = State::open(&start.state)
@@ -214,7 +227,7 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         run: started()?,
         made: std::sync::atomic::AtomicU64::new(0),
     });
-    stated::stated(&front, card.purpose)
+    stated::stated(&front, card.purpose, noting)
         .await
         .map_err(Error::Unfronted)?;
     log.event(&Event::FrontReady(FrontReady {

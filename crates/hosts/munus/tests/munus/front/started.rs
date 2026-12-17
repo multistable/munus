@@ -2,14 +2,14 @@
 //! What a front's start needs of its line, and what it states at munus: the agent's credential's
 //! file only where the agent's card asks for a credential, and a start that needs one and names
 //! none refused before it serves; the agent's card as the address's, read at start, and a card
-//! munus refuses ending the start before it serves.
+//! munus refuses ending the start before it serves; and a munus gone before that card is stated.
 
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
-use super::place::Place;
+use super::place::{Place, eventually};
 use super::proxy::Proxy;
 
 /// An agent whose card asks for no credential is fronted with no `--agent-token`, and is sent
@@ -201,4 +201,41 @@ fn a_card_refused_for_a_reason_not_known_ends_the_start_too() {
     assert!(code.is_some_and(|code| code != 0), "{code:?} {written}");
     assert_eq!(line["error"]["reason"], "not_minted", "{written}");
     assert!(!written.contains("front.ready"), "{written}");
+}
+
+/// A munus that goes before the front stated the agent's card is said once, on standard error, as
+/// the CLI says it of any command's server; the front keeps trying, and starts once munus is back.
+///
+/// Scenario: `munus front` calling munus through a proxy that drops the card and refuses every
+/// connection after, until the front said so; then the proxy listens again.
+///
+/// Expected behavior:
+/// - within 10 seconds, one note that no server answers at the proxy's address, and that the front
+///   tries again until one does, with nothing yet on standard output;
+/// - once munus is back, `front.ready`, and the agent's card at the address;
+/// - still that one note, and nothing more in the log.
+#[test]
+fn a_munus_gone_before_the_card_is_stated_is_said_once_and_waited_for() {
+    let place = Place::made("gone-at-the-card");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::gone_at_the_card(place.running.address().port());
+    let note = format!(
+        "note: No server answers at `http://127.0.0.1:{}`; trying again until one does.\n",
+        proxy.port
+    );
+
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    let said = eventually(Duration::from_secs(10), || front.err.text().contains('\n'));
+    let before = (front.err.text(), front.out.text());
+    proxy.back();
+    let ready = front.ready();
+    let path = "/a2a/dev/agent/bo/.well-known/agent-card.json";
+    let (_, card) = crate::a2a::got(&place.running, path);
+
+    assert!(said, "{before:?}");
+    assert_eq!(before, (note.clone(), String::new()));
+    assert_eq!(ready["event"], "front.ready", "{ready}");
+    assert_eq!(card["name"], "Translator", "{card}");
+    assert_eq!(front.err.text(), note);
+    assert_eq!(front.out.text().lines().count(), 1, "{}", front.out.text());
 }

@@ -3,11 +3,13 @@
 //! for the front's first take of a task: it passes that one on, so that munus commits it, closes the
 //! front's connection with no answer, and refuses connections for a while, as a munus that
 //! restarts just after it committed would. Started to misname cards, it names in each card it
-//! passes on a registration that is not there, so that munus refuses the card.
+//! passes on a registration that is not there, so that munus refuses the card. Started to go at
+//! the card, it drops the first card it hears and is gone until the test brings it back.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,6 +21,8 @@ pub struct Proxy {
     pub withheld: Arc<AtomicBool>,
     /// The id of each take it passed on, in order.
     pub takes: Arc<Mutex<Vec<String>>>,
+    /// What ends the time it refuses connections, before its time.
+    back: Sender<()>,
 }
 
 /// What the proxy changes of the calls it passes on.
@@ -30,6 +34,8 @@ enum Passes {
     CardsMisnamed,
     /// The same, and munus's reason for refusing it said as one nobody knows yet.
     CardsRefusedAnew,
+    /// Not the first card: its connection is closed, and the proxy refuses connections.
+    GoneAtTheCard,
 }
 
 impl Proxy {
@@ -51,6 +57,17 @@ impl Proxy {
         Self::started(upstream, Duration::ZERO, Passes::CardsRefusedAnew)
     }
 
+    /// Starts the proxy in front of munus at `upstream`, which drops the first card it hears
+    /// unpassed and then refuses connections until [`Proxy::back`].
+    pub fn gone_at_the_card(upstream: u16) -> Self {
+        Self::started(upstream, Duration::from_secs(60), Passes::GoneAtTheCard)
+    }
+
+    /// Has the proxy listen again, where it refuses connections.
+    pub fn back(&self) {
+        self.back.send(()).unwrap();
+    }
+
     /// Starts the proxy in front of munus at `upstream`, dark for `dark` after the take it
     /// withholds, changing what `passes` says.
     fn started(upstream: u16, dark: Duration, passes: Passes) -> Self {
@@ -60,6 +77,7 @@ impl Proxy {
         let withheld = Arc::new(AtomicBool::new(false));
         let going_dark = Arc::new(AtomicBool::new(false));
         let takes = Arc::new(Mutex::new(Vec::new()));
+        let (back, until) = channel::<()>();
         let (seen, dark_now, heard) = (
             Arc::clone(&withheld),
             Arc::clone(&going_dark),
@@ -67,11 +85,11 @@ impl Proxy {
         );
         std::thread::spawn(move || {
             let mut listener = listener;
-            let (_pace, paced) = std::sync::mpsc::channel::<()>();
+            let (_pace, paced) = channel::<()>();
             loop {
                 if dark_now.swap(false, Ordering::SeqCst) {
                     drop(listener);
-                    let _dark = paced.recv_timeout(dark);
+                    let _dark = until.recv_timeout(dark);
                     let Ok(again) = TcpListener::bind(("127.0.0.1", port)) else {
                         return;
                     };
@@ -97,6 +115,7 @@ impl Proxy {
             port,
             withheld,
             takes,
+            back,
         }
     }
 }
@@ -114,9 +133,14 @@ fn handled(
         return;
     };
     let request = match passes {
-        Passes::AsTheyCame => request,
+        Passes::AsTheyCame | Passes::GoneAtTheCard => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
+    let card = passes == Passes::GoneAtTheCard && request.contains(r#"{"card":{"#);
+    if card && !seen.swap(true, Ordering::SeqCst) {
+        gone(stream, dark_now);
+        return;
+    }
     // The front's takes alone, by their ids: its start's registration is a take too.
     let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
     let id = serde_json::from_str::<serde_json::Value>(body)
@@ -132,23 +156,27 @@ fn handled(
         Passes::CardsRefusedAnew => String::from_utf8_lossy(&answer)
             .replace("not_holder", "not_minted")
             .into_bytes(),
-        Passes::AsTheyCame | Passes::CardsMisnamed => answer,
+        Passes::AsTheyCame | Passes::CardsMisnamed | Passes::GoneAtTheCard => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {
-        // The connection is closed once the proxy has stopped listening, so that the front's
-        // next try meets a refused connection, never the take answered.
-        dark_now.store(true, Ordering::SeqCst);
-        let (_pace, paced) = std::sync::mpsc::channel::<()>();
-        while dark_now.load(Ordering::SeqCst) {
-            let _paused = paced.recv_timeout(Duration::from_millis(1));
-        }
-        drop(stream);
+        gone(stream, dark_now);
         return;
     }
     let mut stream = stream;
     if let Some(answer) = answer {
         drop(stream.write_all(&answer));
     }
+}
+
+/// Has the proxy refuse connections, then closes `stream`, so that the front's next try meets a
+/// refused connection, never an answer.
+fn gone(stream: TcpStream, dark_now: &AtomicBool) {
+    dark_now.store(true, Ordering::SeqCst);
+    let (_pace, paced) = channel::<()>();
+    while dark_now.load(Ordering::SeqCst) {
+        let _paused = paced.recv_timeout(Duration::from_millis(1));
+    }
+    drop(stream);
 }
 
 /// Reads one request from `stream`, whole, as text, with `connection: close` set.

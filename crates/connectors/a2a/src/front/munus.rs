@@ -37,7 +37,14 @@ pub(crate) enum Carded {
     Kept,
     /// It refused it, for good: its refusal, whole.
     Refused(Box<wire::Refusal>),
+    /// Nothing answered: it may be stated again.
+    Unanswered,
 }
+
+/// How long the statement of the card is tried before it comes to nothing, so that whoever starts
+/// a front hears within ten seconds that munus does not answer, one that takes a call and never
+/// answers it among them.
+const STATED_WITHIN: Duration = Duration::from_secs(8);
 
 /// The longest a held wait on munus is: five minutes, munus's own ceiling.
 pub(crate) const HELD: u16 = 300;
@@ -135,16 +142,20 @@ impl Munus {
     }
 
     /// States `purpose` as the card of the registration `hold`, in place of the card before it:
-    /// reached as a card that says nothing else, never woken. Returns whether munus kept it, or
-    /// its refusal, whole, where munus refused it for good.
+    /// reached as a card that says nothing else, never woken. Returns whether munus kept it; its
+    /// refusal, whole, where munus refused it for good; or that nothing answered, at most
+    /// [`STATED_WITHIN`] after.
     pub(crate) async fn card(&self, hold: &str, purpose: Purpose) -> Result<Carded, Missed> {
         let hold = Text::new(hold).map_err(|fault| Missed::Unmade(fault.to_string()))?;
         let mut card = Card::new(hold, None);
         card.purpose = purpose;
         let signal = Signal::Card(card);
-        self.called(move |client, space| match client.signal(space, &signal) {
-            Ok(_) => Ok(Carded::Kept),
-            Err(failure) => match failure.class() {
+        self.called(move |client, space| {
+            let client = client.clone().deadline(STATED_WITHIN);
+            let Err(failure) = client.signal(space, &signal) else {
+                return Ok(Carded::Kept);
+            };
+            match failure.class() {
                 // A reason this program doesn't know is a refusal too, never one to wait out:
                 // the start would try again for ever, and say nothing.
                 Class::Refused(problem)
@@ -155,12 +166,12 @@ impl Munus {
                 {
                     Ok(Carded::Refused(Box::new(problem.refusal().clone())))
                 }
+                Class::Transport(_) => Ok(Carded::Unanswered),
                 Class::Refused(_)
                 | Class::Unauthenticated
-                | Class::Transport(_)
                 | Class::NotTheShape { .. }
                 | Class::Withheld(_) => Err(failure),
-            },
+            }
         })
         .await
     }

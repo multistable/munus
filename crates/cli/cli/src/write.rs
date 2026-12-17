@@ -220,7 +220,8 @@ fn served(
     match world.map(|world| crate::session::front::started(&answered, &world)) {
         Ok(Ok(Some(start))) => {
             let log: Arc<dyn Logs> = Arc::new(Log::new(answered.form(), out));
-            return match front.front(&start, Arc::clone(&log)) {
+            // A note of its own, beside the one its take may have told: munus gone again since.
+            return match front.front(&start, Arc::clone(&log), trying()) {
                 Ok(_) => ExitClass::Success.number(),
                 Err(Error::Unread) => ExitClass::Generic.number(),
                 Err(fault) => faulted(tree, words, settings, streams, fault),
@@ -263,8 +264,9 @@ type Out = (Box<dyn Write + Send>, Colour);
 const UNFRONTED: &str = "`munus front` did not start";
 
 /// Returns what writes the note that a command tries again after the server's address refused
-/// its connection: once a command, on standard error, as `note: <sentence>`, so that neither a
-/// person nor an agent watches silence; the one output on standard output is unchanged.
+/// its connection: once, on standard error, as `note: <sentence>`, so that neither a person nor
+/// an agent watches silence; the one output on standard output is unchanged. A command has one;
+/// a start of `front` has one more, for a munus that goes before its log opens.
 #[expect(
     clippy::disallowed_methods,
     reason = "OUT-001: this is the one writer, here of the one note that a command tries again"

@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
+use crate::command::Noting;
 use crate::serve::{Logs, Why};
 use crate::session::{self, Stopped, ran};
 use crate::{Answered, Command, Error, Ran, Tree, World};
@@ -50,13 +51,20 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
 pub trait Front: Sync {
     /// Fronts `start` until `SIGINT` or `SIGTERM`, telling `log` what it does: `front.ready` once
     /// it has read the agent's card, `front.failed` for each task it could not carry, and
-    /// `front.stopped` last; and returns which signal stopped it.
+    /// `front.stopped` last; and returns which signal stopped it. `noting` is told what the log
+    /// cannot say, since it writes nothing before `front.ready`: that munus does not answer, and
+    /// the start tries again.
     ///
     /// # Errors
     ///
     /// [`Error::Unfronted`] with `agent_unfit` where the agent cannot be fronted; any other
     /// [`Error`] for a fault of the program.
-    fn front(&self, start: &Fronting, log: Arc<dyn Logs>) -> Result<Why, Error>;
+    fn front(
+        &self,
+        start: &Fronting,
+        log: Arc<dyn Logs>,
+        noting: Arc<Noting>,
+    ) -> Result<Why, Error>;
 }
 
 /// How long a call of the front tries again while munus's address refuses it: half a second, for a
@@ -80,6 +88,8 @@ pub struct Fronting {
     /// The registration its seat was taken under, whose card it states: what the agent's card
     /// says, read at start.
     pub hold: String,
+    /// The server its seat was taken at, munus's, as a note names it.
+    pub server: String,
     /// The space it serves in.
     pub space: String,
     /// The file it keeps which of the agent's tasks answers which of munus's in.
@@ -353,6 +363,7 @@ pub(crate) fn started(answered: &Answered, world: &World) -> Result<Option<Front
         key: text("key")?,
         seat: text("seat")?,
         hold: text("hold")?,
+        server: text("server")?,
         space: text("space")?,
         state: PathBuf::from(text("state")?),
         agent_token: (start.get("agent_token").and_then(Value::as_str)).map(PathBuf::from),
