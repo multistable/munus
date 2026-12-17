@@ -89,9 +89,14 @@ pub const GENERATORS: &[Generator] = &[
     Generator {
         package: "munus-wire",
         example: "reasons",
-        watches: &["crates/wire/", "docs/reasons/", "docs/reasons.md"],
+        watches: &[
+            "crates/wire/",
+            "docs/reasons/",
+            "docs/reasons.md",
+            "docs/spec/kernel.md",
+        ],
         held: &[],
-        mend: "Run `cargo xtask gen`, which writes each reason's page, `docs/reasons/<reason>.md`, and their index, `docs/reasons.md`, from the registry of reasons, and removes a file of no reason, and commit what it writes",
+        mend: "Run `cargo xtask gen`, which writes each reason's page, `docs/reasons/<reason>.md`, and their index, `docs/reasons.md`, from the registry of reasons, each citation a link to its heading of `docs/spec/kernel.md`, and removes a file of no reason, and commit what it writes",
     },
     Generator {
         package: "munus-cli",

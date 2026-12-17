@@ -115,6 +115,8 @@ ReasonEntry = TypedDict(
         "causes": str,
         "fix": str,
         "details": dict[str, str],
+        "also": NotRequired[dict[str, str]],
+        "page": NotRequired[Union[str, None]],
     },
 )
 

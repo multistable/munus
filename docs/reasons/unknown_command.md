@@ -2,7 +2,7 @@
 
 No command of the tree has this path.
 
-Its code is `usage`: the command was called in a form it does not take. A command that gives it ends with exit class 2, usage.
+Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
 ## Causes
 

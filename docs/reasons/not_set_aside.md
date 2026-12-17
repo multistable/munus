@@ -2,11 +2,11 @@
 
 The act would offer again a task that is not set aside.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A redrive names a task that waits, is held or has ended, not one that its line of releases set aside (§4.5).
+A redrive names a task that waits, is held or has ended, not one that its line of releases set aside ([§4.5](../spec/kernel.md#45-endings-positions-and-milestones)).
 
 ## What to do
 

@@ -2,11 +2,11 @@
 
 The refusal of the task states a reason of no class.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 
-A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` (§4.5).
+A `refuse` gives a reason that is none of the classes `declined`, `failed` and `gone` ([§4.5](../spec/kernel.md#45-endings-positions-and-milestones)).
 
 ## What to do
 

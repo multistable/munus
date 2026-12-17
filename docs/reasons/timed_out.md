@@ -2,7 +2,7 @@
 
 The command did not finish within the time that its leaf allows.
 
-Its code is `transient`: the command could not finish, and the same call may succeed later. A command that gives it ends with exit class 7, transient.
+Its code is `transient`: the command could not finish, and the same call may succeed later. A command that meets it ends with exit class 7, transient.
 
 ## Causes
 

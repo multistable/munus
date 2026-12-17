@@ -1,8 +1,8 @@
 # schema_locked
 
-Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.
+Another migration holds the schema's lock, so this one changed nothing.
 
-Its code is `transient`: the command could not finish, and the same call may succeed later. A command that gives it ends with exit class 7, transient.
+Its code is `transient`: the command could not finish, and the same call may succeed later. A command that meets it ends with exit class 7, transient.
 
 ## Causes
 

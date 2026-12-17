@@ -2,11 +2,11 @@
 
 The route takes no call of this method.
 
-Its code is `usage`: the command was called in a form it does not take. A command that gives it ends with exit class 2, usage.
+Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
 ## Causes
 
-The call was a `GET` of a route that takes `POST`, or of another method than the route takes.
+The call used a method that the route does not take, such as a `GET` of a route that takes `POST`.
 
 ## What to do
 

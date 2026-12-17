@@ -1,12 +1,12 @@
 # superseded
 
-The take presents an incarnation of its registration that a new start has replaced.
+A newer start of the same registration has replaced the runtime that made the take.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).
+The same principal started again at the seat, which began a new incarnation of its registration ([§3.3](../spec/kernel.md#33-six-rules-and-three-sentences)). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.
 
 ## What to do
 

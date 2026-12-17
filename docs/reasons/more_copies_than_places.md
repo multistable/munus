@@ -2,11 +2,11 @@
 
 The send asks for more copies at one seat than the seat has places.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 
-A send states copies at one seat past the number of places the seat's role gives it (§4.7).
+A send states copies at one seat past the number of places the seat's role gives it ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 
