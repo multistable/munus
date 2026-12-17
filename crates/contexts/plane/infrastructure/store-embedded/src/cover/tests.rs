@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::{
-    ALL, CLEARED, EVERY, FACT, FORKED, INTERVALS_FROM, INTERVALS_OF, PREFIX, PREFIXES_FROM,
+    ALL, CLEARED, EVERY, FORKED, INTERVALS_FROM, INTERVALS_OF, PREFIX, PREFIXES_FROM,
     PREFIXES_NUMBERED, REACHING, SEAT, SEATS_FROM, SEATS_NUMBERED, STARTING,
 };
 use crate::followers::CURSOR;
@@ -115,7 +115,6 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
             intervals,
             key("cover_interval", "cover_interval_first", &role),
         ),
-        (FACT, key("fact", "PRIMARY KEY", &["space", "id"])),
         (no_seat, key("cover_seat", "PRIMARY KEY", &fact)),
         (no_prefix, key("cover_prefix", "PRIMARY KEY", &fact)),
         (no_interval, key("cover_interval", "PRIMARY KEY", &fact)),

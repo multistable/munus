@@ -22,6 +22,10 @@ use crate::machine::{Failed, Machine};
 /// number (`answer::made`).
 const HELD: &str = "hold-";
 
+/// The start of every task's id: the plane makes a task's id of its kind's word, `task`, and its
+/// number (`answer::made`).
+const TASKS: &str = "task-";
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers the chain of holds a principal acts under as a seat, where it names no capacity:
     /// its live registration of the seat, and no binding (§2). A capacity named, or two
@@ -120,7 +124,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
     /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
     /// hold of one seat they are among the facts that name that seat, each kept where its custody
-    /// names the hold; an id that names no hold has nothing in hand under it. For a hold of more
+    /// names the hold, read by the start of a task's id, so that none of the seat's messages or holds
+    /// is read; an id that names no hold has nothing in hand under it. For a hold of more
     /// seats than one, which no index finds the tasks of, the question is left unanswered, and says
     /// so: an act that does not need it is decided as it would be without it, and one that does
     /// stops as not built, naming it.
@@ -140,7 +145,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(false);
             }
         };
-        let facts = self.facts(asking, By::Party(Party::Seat(seat))).await?;
+        let tasks = By::PartyBegins {
+            party: Party::Seat(seat),
+            start: TASKS.to_owned(),
+        };
+        let facts = self.facts(asking, tasks).await?;
         let mut in_hand: Vec<Task> = (facts.iter())
             .filter_map(task::of)
             .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
