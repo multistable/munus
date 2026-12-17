@@ -31,6 +31,7 @@ use pins::ENGINES;
 pub mod base;
 mod fix;
 pub mod lockfile;
+mod named;
 pub mod pins;
 pub mod programs;
 pub mod toolchain;
@@ -370,6 +371,7 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     }
     if tools == Tools::Release {
         outcome.absorb(base::check(context, system));
+        outcome.absorb(named::check(context, system));
     }
     outcome.settle();
     outcome

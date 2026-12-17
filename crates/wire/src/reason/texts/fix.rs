@@ -186,5 +186,6 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::NoCredential => reach::NO_CREDENTIAL_FIX,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_FIX,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_FIX,
+        Reason::StoreAhead => start::STORE_AHEAD_FIX,
     }
 }

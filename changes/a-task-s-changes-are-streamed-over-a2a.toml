@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["a2a"]
-text = "A client of A2A follows a task as a stream: `SendStreamingMessage` and `SubscribeToTask`, over both bindings, each tell the task, then its status after each step that changed it, in order and once, to its end; the card says it streams."
+text = "A client of A2A follows a task as a stream: `SendStreamingMessage` and `SubscribeToTask`, over both bindings, each tell the task, then its status after each step that changed it, in order and once, to its end; the card says it streams. A call held open, a stream or a held send, lasts no longer than its caller's token: once the token expires, a stream ends with no event more and a held send is answered with the task as it stands."

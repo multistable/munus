@@ -287,6 +287,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoCredential => Some(Refusal::no_credential()),
             Reason::CredentialUnusable => Some(Refusal::credential_unusable(&one, &one)),
             Reason::CredentialRefused => Some(Refusal::credential_refused(&one)),
+            Reason::StoreAhead => Some(Refusal::store_ahead(&one, &one, &one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)
