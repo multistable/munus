@@ -185,9 +185,7 @@ fn faulted(
     streams: &mut Streams<'_>,
     fault: Error,
 ) -> u8 {
-    let lead = if matches!(fault, Error::Unfronted(_)) {
-        UNFRONTED
-    } else if fault.clone().refusal().is_some() {
+    let lead = if fault.clone().refusal().is_some() {
         refused_lead(leaf(tree.clone(), words).as_deref())
     } else {
         FAULTED.to_owned()
@@ -261,9 +259,6 @@ fn served(
 
 /// A log's stream, with its colour.
 type Out = (Box<dyn Write + Send>, Colour);
-
-/// What a note of a front that is refused says before what it met, at its start or while it ran.
-const UNFRONTED: &str = "`munus front` was refused";
 
 /// Returns what writes the note that a command tries again after the server's address refused
 /// its connection: once, on standard error, as `note: <sentence>`, so that neither a person nor
