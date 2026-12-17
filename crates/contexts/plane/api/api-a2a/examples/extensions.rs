@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Writes the schema of each of the edge's A2A extensions, `docs/a2a/<name>/v1.json`, beside its
+//! Writes the schema of each of the edge's A2A extensions, `docs/a2a/<name>/v1.json` (send's two, `v1.request.json` and
+//! `v1.answer.json`), beside its
 //! page, from `munus_api_a2a::schemas`: the edge's generator, which `cargo xtask gen` runs.
 //!
 //! An extension's address is for ever, and a change its readers can't read takes a new one
@@ -71,13 +72,12 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
     };
     // jscpd:ignore-end
     let mut failed = false;
-    for (name, schema) in munus_api_a2a::schemas() {
-        let relative = format!("{name}/v1.json");
-        let path = docs.join(&relative);
+    for (relative, schema) in munus_api_a2a::schemas() {
+        let path = docs.join(relative);
         let text = format!("{}\n", serde_json::to_string_pretty(&schema)?);
         let (was, now) = match &mode {
             Mode::Base(base) => {
-                let Some(was) = committed(&base.join("docs/a2a").join(&relative))? else {
+                let Some(was) = committed(&base.join("docs/a2a").join(relative))? else {
                     continue;
                 };
                 (Some(was), committed(&path)?.unwrap_or_default())

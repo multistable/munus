@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The values of each extension, as they are sent and read, and the schema of each, derived from
-//! them, as `docs/a2a/<name>/v1.json` publishes it. A word munus may add to is a string, which a
+//! them, as `docs/a2a/` publishes it. A word munus may add to is a string, which a
 //! reader keeps when it doesn't know it; a field added later is optional, so no reader of `v1`
 //! breaks.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 /// Where a task stands in munus, how it ended and its deadline, at a task's or a status update's metadata.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
@@ -31,6 +31,7 @@ pub(crate) struct Custody {
 
 /// What a send asks, at its request's metadata.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(title = "send/v1 request")]
 pub(crate) struct SendAsks {
     /// When the task the send opens expires, as RFC 3339 writes an instant, rounded up to the second; refused on a send that joins a task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,6 +45,7 @@ pub(crate) struct SendAsks {
 
 /// What was decided of a send's wake, at its answer's metadata.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(title = "send/v1 answer")]
 pub(crate) struct SendAnswer {
     /// The decision on the wake the send asked for, or its agent's arrival would make.
     pub(crate) wake: Decided,
@@ -51,6 +53,7 @@ pub(crate) struct SendAnswer {
 
 /// A decision on a wake.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "decision")]
 pub(crate) struct Decided {
     /// What was decided: `granted`, `folded`, `deferred` or `at_the_pass`; open to more.
     pub(crate) decision: String,
@@ -83,15 +86,16 @@ pub(crate) struct Capabilities {
     pub(crate) arrivals_wake: bool,
 }
 
-/// Returns the schema of each extension's values, by its name, derived from its type under the
-/// 2020-12 draft, as `docs/a2a/<name>/v1.json` publishes it.
+/// Returns the schema of each extension's values, by its file under `docs/a2a/`, each derived
+/// whole from its type under the 2020-12 draft: send's two, its request's and its answer's, apart.
 #[must_use]
 pub fn schemas() -> Vec<(&'static str, Value)> {
     vec![
-        ("custody", derive::<Custody>()),
-        ("send", send()),
-        ("provenance", derive::<Provenance>()),
-        ("capabilities", derive::<Capabilities>()),
+        ("custody/v1.json", derive::<Custody>()),
+        ("send/v1.request.json", derive::<SendAsks>()),
+        ("send/v1.answer.json", derive::<SendAnswer>()),
+        ("provenance/v1.json", derive::<Provenance>()),
+        ("capabilities/v1.json", derive::<Capabilities>()),
     ]
 }
 
@@ -101,25 +105,6 @@ fn derive<T: JsonSchema>() -> Value {
         .into_generator()
         .into_root_schema_for::<T>()
         .to_value()
-}
-
-/// Returns the schema of `send/v1`: either what a send asks or what was decided of it, each
-/// derived from its type.
-fn send() -> Value {
-    let mut generator = SchemaSettings::draft2020_12().into_generator();
-    let asks = generator.subschema_for::<SendAsks>();
-    let answer = generator.subschema_for::<SendAnswer>();
-    let mut schema = json!({
-        "$schema": generator.settings().meta_schema,
-        "title": "send/v1",
-        "description": "A send's deadline and wake, at the request's metadata; what was decided of the wake, at the answer's.",
-        "anyOf": [asks, answer],
-    });
-    let defs: Map<String, Value> = generator.take_definitions(true).into_iter().collect();
-    if let Some(schema) = schema.as_object_mut() {
-        schema.insert("$defs".to_owned(), Value::Object(defs));
-    }
-    schema
 }
 
 /// Returns `value` as JSON.

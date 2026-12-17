@@ -10,7 +10,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "The munus Authors"
 
 [[annotations]]
-path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE", "**/py.typed", "docs/a2a/*/v1.json", "crates/hosts/munus/tests/munus/serve/restarted/older/**", ".github/allowed_signers.sig", ".claude/settings.json"]
+path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE", "**/py.typed", "docs/a2a/*/v1*.json", "crates/hosts/munus/tests/munus/serve/restarted/older/**", ".github/allowed_signers.sig", ".claude/settings.json"]
 SPDX-FileCopyrightText = "The munus Authors"
 SPDX-License-Identifier = "Apache-2.0"
 

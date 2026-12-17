@@ -103,7 +103,7 @@ pub const GENERATORS: &[Generator] = &[
         example: "extensions",
         watches: &["crates/contexts/plane/api/api-a2a/", "docs/a2a/"],
         held: &["docs/a2a/"],
-        mend: "Undo the change to an extension's schema that a reader of its released address cannot read, or give the change a new address, its next version, then run `cargo xtask gen`, which writes `docs/a2a/<name>/v1.json` from `munus_api_a2a::schemas`, and commit what it writes",
+        mend: "Undo the change to an extension's schema that a reader of its released address cannot read, or give the change a new address, its next version, then run `cargo xtask gen`, which writes the schemas under `docs/a2a/` from `munus_api_a2a::schemas`, and commit what it writes",
     },
     Generator {
         package: "munus-cli",

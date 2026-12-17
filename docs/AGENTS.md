@@ -10,7 +10,7 @@ A member outside the Rust workspace.
 
 ## Map
 
-- `a2a/`: a page and a schema for each of the edge's A2A extensions, `a2a/<name>/v1.md` and `v1.json`, at the path its address names; the schemas are written by `cargo xtask gen`, the pages by hand.
+- `a2a/`: a page and a schema for each of the edge's A2A extensions, `a2a/<name>/v1.md` and `v1.json` (send's two, `v1.request.json` and `v1.answer.json`), at the path its address names; the schemas are written by `cargo xtask gen`, the pages by hand.
 - `install.md`: how to install the program and run it: the channels, a server, a session, and what the release leaves out.
 - `a2a.md`: A2A over munus: an agent's card, who calls, a task read, the extensions, the errors, production's settings, and what is not served.
 - `chart.md`: the Helm chart that runs one server on Kubernetes: its values, the store's volume, Postgres, a stop, the pod's security and how the chart is checked.
