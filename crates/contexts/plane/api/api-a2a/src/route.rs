@@ -215,15 +215,14 @@ mod tests {
             };
             let error = refused.error();
             assert_eq!(error.kind, Kind::MethodNotFound);
-            assert!(
-                error.message.contains("written `%2F`"),
-                "{}",
-                error.message
-            );
+            assert!(error.message.contains("written `%2F`"), "{}", error.message);
         }
         assert_eq!(
             escaped,
-            [Ok(Route::JsonRpc(team_ana.clone())), Ok(Route::Card(team_ana))]
+            [
+                Ok(Route::JsonRpc(team_ana.clone())),
+                Ok(Route::Card(team_ana))
+            ]
         );
     }
 }
