@@ -99,6 +99,17 @@ pub const GENERATORS: &[Generator] = &[
         mend: "Run `cargo xtask gen`, which writes each reason's page, `docs/reasons/<reason>.md`, and their index, `docs/reasons.md`, from the registry of reasons, each citation a link to its heading of `docs/spec/kernel.md`, and removes a file of no reason, and commit what it writes",
     },
     Generator {
+        package: "munus-api-a2a",
+        example: "tables",
+        watches: &[
+            "crates/contexts/plane/api/api-a2a/",
+            "crates/wire/",
+            "docs/a2a.md",
+        ],
+        held: &[],
+        mend: "Run `cargo xtask gen`, which writes the tables of states, operations and errors of `docs/a2a.md`, each between its markers, from the edge's own tables (`munus_api_a2a::tables`), and commit what it writes",
+    },
+    Generator {
         package: "munus-cli",
         example: "words",
         watches: &["docs/spec/kernel.md", "crates/cli/cli/", "docs/settings.md"],
@@ -321,6 +332,7 @@ mod tests {
             [
                 "munus-wire schemas",
                 "munus-wire reasons",
+                "munus-api-a2a",
                 "munus-cli",
                 "replay",
                 "xtask hubs",
