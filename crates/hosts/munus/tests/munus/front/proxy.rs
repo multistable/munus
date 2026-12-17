@@ -6,7 +6,8 @@
 //! passes on a registration that is not there, so that munus refuses the card. Started to go at
 //! the card, it drops the first card it hears and is gone until the test brings it back. Started to
 //! fail at an act, it answers the front's first of that name itself, as a munus that failed does,
-//! and does not pass it on; started to refuse takes, it answers each of the front's takes so.
+//! and does not pass it on; started to refuse takes, it answers each of the front's takes so,
+//! and started to have an act not built, each of the front's acts of that name.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -15,7 +16,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use wire::{Problem, Refusal};
+use wire::{Problem, Refusal, Text};
 
 /// The proxy, until the test ends.
 pub struct Proxy {
@@ -28,6 +29,9 @@ pub struct Proxy {
     /// What ends the time it refuses connections, before its time.
     back: Sender<()>,
 }
+
+/// What a munus that has not built an act says it stopped at.
+pub const STOP: &str = "an act this munus has not built";
 
 /// What the proxy changes of the calls it passes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +48,8 @@ enum Passes {
     GoneAtTheCard,
     /// Not the first act of this name: it is answered 500, `internal_error`.
     FailingAt(&'static str),
+    /// No act of this name: each is answered 501, `not_built`.
+    NotBuilt(&'static str),
     /// No take: each is answered 409, `not_holder`.
     NoTakes,
 }
@@ -77,6 +83,12 @@ impl Proxy {
     /// `act` 500, `internal_error`, as a munus that failed at it does.
     pub fn failing_at(upstream: u16, act: &'static str) -> Self {
         Self::started(upstream, Duration::ZERO, Passes::FailingAt(act))
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which answers each of the front's acts
+    /// named `act` 501, `not_built`, saying [`STOP`], as a munus that has not built it does.
+    pub fn not_building(upstream: u16, act: &'static str) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::NotBuilt(act))
     }
 
     /// Starts the proxy in front of munus at `upstream`, which passes every call on.
@@ -173,6 +185,7 @@ fn handled(
         | Passes::AsTheyCame
         | Passes::GoneAtTheCard
         | Passes::FailingAt(_)
+        | Passes::NotBuilt(_)
         | Passes::NoTakes => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
@@ -192,6 +205,8 @@ fn handled(
         let first = heard.iter().filter(|(named, _)| named == name).count() == 1;
         let refusal = if passes == Passes::NoTakes && name == "take" {
             Some((409, Refusal::not_holder()))
+        } else if matches!(passes, Passes::NotBuilt(at) if at == name) {
+            Some((501, Refusal::not_built(&Text::new(STOP).unwrap())))
         } else {
             matches!(passes, Passes::FailingAt(at) if at == name && first)
                 .then(|| (500, Refusal::internal_error()))
@@ -213,6 +228,7 @@ fn handled(
         | Passes::CardsMisnamed
         | Passes::GoneAtTheCard
         | Passes::FailingAt(_)
+        | Passes::NotBuilt(_)
         | Passes::NoTakes => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {

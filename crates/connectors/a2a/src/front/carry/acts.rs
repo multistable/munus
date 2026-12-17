@@ -7,14 +7,15 @@
 //! refuses for good is dropped: the task ends without the word, and is never released, so that the
 //! agent is not asked for the work again.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wire::{ActName, MessageSeen, Open, Position, Reason, Refusal, Seen, TaskSeen, Text, Thing};
+use wire::{ActName, MessageSeen, Open, Position, Refusal, Seen, TaskSeen, Text, Thing};
 
 use super::super::munus::{HELD, Missed, Says, says, task_pair};
 use super::super::take::{Took, took};
-use super::super::{Fronted, backoff, said};
+use super::super::{Fronted, said};
 use super::becomes::{End, untaken};
 use super::{Carry, Stop};
 
@@ -34,8 +35,6 @@ pub(super) async fn again<T, F: Future<Output = Result<T, Missed>>>(
                 front.back();
                 return Ok(Ok(answer));
             }
-            // munus failed at it, as at any 5xx, though it answered.
-            Err(Missed::Refused(refusal)) if unbuilt(&refusal) => Duration::ZERO,
             Err(Missed::Refused(refusal)) => {
                 front.back();
                 return Ok(Err(refusal));
@@ -53,11 +52,6 @@ pub(super) async fn again<T, F: Future<Output = Result<T, Missed>>>(
         tries = tries.saturating_add(1);
         (front.away(pause, tries).await).map_err(|_| Stop::FrontEnds)?;
     }
-}
-
-/// Whether `refusal` says that munus has not built what the act meets.
-fn unbuilt(refusal: &Refusal) -> bool {
-    *refusal.reason() == Open::Known(Reason::NotBuilt)
 }
 
 impl Carry<'_> {
@@ -157,13 +151,18 @@ impl Carry<'_> {
         Ok(made.map(|_| ()))
     }
 
-    /// Reports the task, which takes it on: the agent has it.
+    /// Reports the task, which takes it on: the agent has it. A report munus refuses is not made
+    /// again: the task goes on without it.
     pub(super) async fn report(&self) -> Result<(), Stop> {
+        if self.unreported.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         // A task released and taken again is reported anew, so each report is an act of its own.
         let id = self.front.decided(self.task, "report");
         let act = (ActName::Report, id.as_str());
         if let Err(refusal) = self.act(act, &[task_pair(self.task)], None).await? {
             self.front.untaken(self.task, "its report", &refusal);
+            self.unreported.store(true, Ordering::SeqCst);
         }
         Ok(())
     }
@@ -221,8 +220,12 @@ impl Carry<'_> {
 
     /// Makes the task's `end` at munus, and forgets it: the agent's answer, or its refusal with
     /// the last word said before it. An answer munus does not take makes the task refused, with
-    /// words that say so; a last word it does not take is dropped. The refusal itself is made
-    /// until munus takes it, since nothing else would end the task but its deadline.
+    /// words that say so; a last word it does not take is dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Left`] where munus does not take the refusal either: made again it would meet the
+    /// same, so the task is left to its deadline.
     pub(super) async fn end(&mut self, end: End) -> Result<(), Stop> {
         let on = [task_pair(self.task)];
         let (reason, word) = match end {
@@ -251,15 +254,10 @@ impl Carry<'_> {
         }
         let id = format!("front-{}-refuse", self.task);
         let declared = [json!(["reason", reason]), task_pair(self.task)];
-        let mut tries = 0_u32;
-        while let Err(refusal) = self.act((ActName::Refuse, &id), &declared, None).await? {
-            if tries == 0 {
-                self.front.untaken(self.task, "its refusal", &refusal);
-            }
-            tries = tries.saturating_add(1);
-            let pause = backoff(Duration::ZERO, tries);
-            (self.front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
-            self.held().await?;
+        let act = (ActName::Refuse, id.as_str());
+        if let Err(refusal) = self.act(act, &declared, None).await? {
+            self.front.untaken(self.task, "its refusal", &refusal);
+            return Err(Stop::Left);
         }
         self.forget().await;
         Ok(())

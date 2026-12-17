@@ -248,8 +248,8 @@ fn missed(failure: &Failure) -> Missed {
         // The client has waited what each `Retry-After` asked already, and come to the end of its
         // attempts: the front comes again after a second more.
         Class::Refused(problem) => match problem.refusal().reason() {
-            // Its caller knows what it means of the call it made: of a take, that the seat holds
-            // the task already.
+            // No wait changes it, though its status is a 5xx: of a take it says that the seat
+            // holds the task already, of any other act that munus does not do it.
             Open::Known(Reason::NotBuilt) => Missed::Refused(Box::new(problem.refusal().clone())),
             Open::Known(Reason::Busy | Reason::Unavailable) => later,
             Open::Known(_) | Open::Unknown(_) if problem.status() >= 500 => later,
@@ -291,10 +291,11 @@ mod tests {
     /// Each refusal of an act says one of four things of it, and one munus's program does not know
     /// is for good, never one to wait out.
     ///
-    /// Scenario: the refusals `closed`, `not_holder`, `turn_ended`, `burst` and `malformed`.
+    /// Scenario: the refusals `closed`, `not_holder`, `turn_ended`, `burst`, `malformed` and
+    /// `not_built`.
     ///
     /// Expected behavior:
-    /// - not held, not held, no turn, limited, for good.
+    /// - not held, not held, no turn, limited, for good, for good.
     #[test]
     fn a_refusal_says_whether_the_act_may_be_made_again() {
         let said = [
@@ -303,6 +304,7 @@ mod tests {
             Refusal::turn_ended(),
             Refusal::burst(),
             Refusal::malformed(&Text::new("the act").unwrap()),
+            Refusal::not_built(&Text::new("the act").unwrap()),
         ];
 
         assert_eq!(
@@ -312,6 +314,7 @@ mod tests {
                 Says::NotHeld,
                 Says::NoTurn,
                 Says::Limited,
+                Says::ForGood,
                 Says::ForGood
             ]
         );

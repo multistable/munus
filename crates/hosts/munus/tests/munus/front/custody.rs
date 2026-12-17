@@ -7,8 +7,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
-use super::place::{CARRIED, Place, eventually};
-use super::proxy::Proxy;
+use super::place::{CARRIED, Place, eventually, on_both};
+use super::proxy::{Proxy, STOP};
 
 /// Words munus refuses cost a task those words alone: past its limit of messages the front still
 /// ends each task the agent failed, without the agent's word, and has no work done again.
@@ -88,6 +88,86 @@ fn an_act_munus_fails_at_is_made_again_under_its_id() {
                 assert_eq!(agent.sends().len(), 1);
             });
         }
+    });
+}
+
+/// An act munus has not built is refused for good, whatever its status: it is made once, and the
+/// task ends without it, since no wait changes that answer.
+///
+/// Scenario: over each binding, behind a proxy that answers the front's `answer` 501, `not_built`,
+/// ana sends `purge`, which the agent answers at once; then, behind one that answers its `send` so,
+/// ana sends `ask`, whose question is a message.
+///
+/// Expected behavior:
+/// - the first ends refused `failed`, its last word naming `not_built` and what munus stopped at,
+///   the act made once;
+/// - the second ends refused `failed` with no word, its question and its last word each made once;
+/// - the agent was sent one message for each, and the log names what munus stopped at, and never
+///   that munus is out of reach.
+#[test]
+fn an_act_munus_has_not_built_is_made_once_and_the_task_ends() {
+    for (act, text, made, worded) in [("answer", "purge", 1, true), ("send", "ask", 2, false)] {
+        on_both(&format!("unbuilt-{act}"), |place, agent| {
+            let proxy = Proxy::not_building(place.running.address().port(), act);
+            let front = place.front_at(agent, &[], proxy.port.to_string());
+            front.ready();
+
+            let task = place.send("ana", "h1", &json!(text), &[]);
+            let (how, words, _) = place.refused("ana", &task);
+
+            let written = front.written();
+            let stop = format!("not_built: {STOP}");
+            assert_eq!(how, "refused failed", "{written}");
+            let named = words.as_str().is_some_and(|words| words.contains(&stop));
+            assert_eq!(named, worded, "{words}");
+            let mut ids = proxy.ids(act);
+            ids.dedup();
+            assert_eq!((ids.len(), proxy.ids(act).len()), (made, made), "{written}");
+            assert_eq!(agent.sends().len(), 1);
+            assert!(written.contains(&stop), "{written}");
+            assert!(!written.contains("out of reach"), "{written}");
+        });
+    }
+}
+
+/// A refusal munus has not built leaves the task to its deadline: nothing the front says ends it,
+/// and the front neither tries again nor holds a place for it, nor asks the agent again later.
+///
+/// Scenario: over each binding, `--at-once 1`, behind a proxy that answers the front's `refuse` 501,
+/// `not_built`: ana sends `break`, which the agent fails at once, then cy `purge`; the front is
+/// stopped, and started again with munus itself before it.
+///
+/// Expected behavior:
+/// - cy's task ends answered; ana's is open still, the act made once, the log naming what munus
+///   stopped at;
+/// - the next start ends ana's refused `failed`, the agent sent one message for each.
+#[test]
+fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
+    on_both("unbuilt-refuse", |place, agent| {
+        let proxy = Proxy::not_building(place.running.address().port(), "refuse");
+        let mut front = place.front_at(agent, &["--at-once", "1"], proxy.port.to_string());
+        front.ready();
+
+        let left = place.send("ana", "i1", &json!("break"), &[]);
+        let next = place.send("cy", "i2", &json!("purge"), &[]);
+        let (_, answer) = place.ended("cy", &next);
+        let position = place.task("ana", &left)["position"].clone();
+        let written = front.stopped();
+        let again = place.front(agent, &[]);
+        again.ready();
+        let (how, _, _) = place.refused("ana", &left);
+
+        assert_eq!(answer, Some(json!("done: purge")), "{written}");
+        assert_ne!(position, "closed", "{written}");
+        assert_eq!(proxy.ids("refuse").len(), 1, "{written}");
+        assert!(
+            written.contains(&format!(
+                "{left}: munus did not take its refusal: not_built: {STOP}"
+            )),
+            "{written}"
+        );
+        assert_eq!(how, "refused failed", "{}", again.written());
+        assert_eq!(agent.sends().len(), 2, "{}", again.written());
     });
 }
 

@@ -24,7 +24,7 @@ pub(super) const RELEASE_WITHIN: Duration = Duration::from_secs(3);
 /// so no order of the two loses the task.
 pub(super) fn carried_out(held: &mut BTreeSet<String>, task: &str, carried: Carried) {
     match carried {
-        Carried::Ended | Carried::Gone => {
+        Carried::Ended | Carried::Gone | Carried::Left => {
             held.remove(task);
         }
         Carried::FrontEnds => {}

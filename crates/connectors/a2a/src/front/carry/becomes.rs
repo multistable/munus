@@ -120,8 +120,12 @@ fn waits(wanted: Wanted, word: Option<Value>, status: &TaskStatus) -> Waits {
 /// What a sender can do about a task the agent may have done part of.
 const MAYBE: &str = "It may have done part of the task: send it again if doing it twice is safe.";
 
-/// What the sender is told where the front could not carry its task, for a reason the log says.
-pub(super) const UNFORESEEN: &str = "The front could not carry this task to the agent.";
+/// Returns what the sender is told where the front never sent its task on: munus did not show its
+/// message, as `refusal` says where it gave one.
+pub(super) fn uncarried(refusal: Option<&Refusal>) -> String {
+    let why = refusal.map_or_else(String::new, |refusal| format!(": {}", word(refusal)));
+    format!("The front could not carry this task to the agent{why}.")
+}
 
 /// How much of the agent's own words of a refusal its sender is told.
 const WORDS: usize = 1_000;

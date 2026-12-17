@@ -12,6 +12,7 @@
 //! (`becomes`).
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use a2a::{SendMessageResponse, Task};
@@ -23,9 +24,7 @@ mod becomes;
 mod reach;
 
 use self::acts::again;
-use self::becomes::{
-    Become, End, UNFORESEEN, Waits, Wanted, becomes, unanswered, unnamed, untaken,
-};
+use self::becomes::{Become, End, Waits, Wanted, becomes, unanswered, uncarried, unnamed, untaken};
 use self::reach::Final;
 use super::munus::{Says, says};
 use super::state::Sent;
@@ -47,6 +46,9 @@ pub(crate) enum Carried {
     Ended,
     /// The task is no longer the front's: munus has its end, or holds it for another.
     Gone,
+    /// munus takes no end of the task from the front: it stands until its deadline, and stays in
+    /// the state file, so that the agent is not asked for it again.
+    Left,
     /// The front ends, and gives back what it holds as it ends.
     FrontEnds,
 }
@@ -58,6 +60,8 @@ enum Stop {
     Closed,
     /// munus holds the task for another holder, or set it aside: the front may be handed it again.
     Lost,
+    /// munus did not take the refusal that would end the task.
+    Left,
     /// The front ends: what no wait mends, or a signal.
     FrontEnds,
 }
@@ -93,6 +97,8 @@ struct Carry<'a> {
     task: &'a str,
     /// What is kept of it, its agent's task empty until the agent has it.
     sent: Sent,
+    /// Whether munus refused its report, which is then not made again.
+    unreported: AtomicBool,
 }
 
 /// Carries the munus task `task`, which the front holds, until munus has its end: from where the
@@ -103,6 +109,7 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
         front: &front,
         task: &task,
         sent,
+        unreported: AtomicBool::new(false),
     };
     match carry.through().await {
         Ok(()) => Carried::Ended,
@@ -117,6 +124,7 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
             front.unsure(&format!("{task}: munus no longer holds it for this front"));
             Carried::Gone
         }
+        Err(Stop::Left) => Carried::Left,
         Err(Stop::FrontEnds) => Carried::FrontEnds,
     }
 }
@@ -186,12 +194,19 @@ impl Carry<'_> {
     /// task and its context kept: the context of a message it answered with, too, since the next
     /// message of that conversation is said in it.
     async fn sent_on(&mut self) -> Result<SendMessageResponse, Halt> {
-        let Ok(Some(message)) = self.pulled().await? else {
-            // A task past munus's line of showings is set aside in place of being shown.
-            self.held().await?;
-            self.front
-                .fault(&format!("{}: its pull showed no message", self.task));
-            return Err(Halt::Refused(UNFORESEEN.to_owned()));
+        let message = match self.pulled().await? {
+            Ok(Some(message)) => message,
+            Ok(None) => {
+                // A task past munus's line of showings is set aside in place of being shown.
+                self.held().await?;
+                self.front
+                    .fault(&format!("{}: its pull showed no message", self.task));
+                return Err(Halt::Refused(uncarried(None)));
+            }
+            Err(refusal) => {
+                self.front.untaken(self.task, "its pull", &refusal);
+                return Err(Halt::Refused(uncarried(Some(&refusal))));
+            }
         };
         let front = self.front;
         let (author, act) = said::said_by(&message, self.task);

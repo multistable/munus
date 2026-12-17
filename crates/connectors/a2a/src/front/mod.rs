@@ -31,7 +31,7 @@ use cli::front::{Front, Fronting};
 use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use cli::{Error, Noting};
 use tokio::sync::{Notify, watch};
-use wire::{Open, Refusal};
+use wire::{Open, Reason, Refusal};
 
 use self::give::{Given, carried_out, chosen, give_back};
 use self::munus::{Missed, Munus, Says, says};
@@ -464,9 +464,14 @@ fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
     });
 }
 
-/// Returns the word of `refusal`'s reason.
+/// Returns the word of `refusal`'s reason; of one that says munus has not built what the call meets,
+/// with what munus stopped at.
 fn word(refusal: &Refusal) -> String {
     match refusal.reason() {
+        Open::Known(reason @ Reason::NotBuilt) => {
+            let stop = (refusal.details().get("stop")).and_then(serde_json::Value::as_str);
+            format!("{}: {}", reason.name(), stop.unwrap_or_default())
+        }
         Open::Known(reason) => reason.name().to_owned(),
         Open::Unknown(word) => word.as_str().to_owned(),
     }
