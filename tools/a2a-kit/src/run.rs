@@ -48,6 +48,9 @@ const LIMIT: std::time::Duration = std::time::Duration::from_mins(15);
 /// The port the shim listens on, on the loopback of munus's container, which the kit's shares.
 pub const PORT: u16 = 8080;
 
+/// What the words of a failure begin with where a tool failed and not munus.
+pub const TOOL: &str = "a tool failed, not munus:";
+
 /// The refusal where no container runtime answers.
 const NO_RUNTIME: &str = "the kit runs only in a container, and no container runtime answers `docker version`: install Docker (https://docs.docker.com/get-docker/) or another runtime that answers to `docker`, start it, and run again; the kit never runs on this machine itself";
 
@@ -62,8 +65,11 @@ pub const LIMITS: &str = r#"{"rate":"10000/1h","burst":"10000/1m","limit for a p
 ///
 /// # Errors
 ///
-/// The words of a refusal where no container runtime answers, or of a step that failed.
-pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
+/// The words of a refusal where no container runtime answers, or of a step that failed: a step
+/// that is a tool's, not munus's (the build, the kit's fetch and install, a container's start),
+/// says so first, [`TOOL`], since a registry or the package index failing is read differently
+/// from munus failing.
+pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), String> {
     ran(Command::new("docker")
         .args(["version", "--format", "{{.Server.Version}}"])
         .stdout(Stdio::null())
@@ -75,10 +81,23 @@ pub fn run(repo: &Path, folder: &Path) -> Result<(), String> {
     }
     let folder = folder.canonicalize().map_err(|error| error.to_string())?;
     let repo = repo.canonicalize().map_err(|error| error.to_string())?;
-    built(&repo, &folder, &user)?;
-    fetch(&folder)?;
+    // Each image is pulled first, by its digest, so a registry's failure is a tool's, said so.
+    for image in [BUILDER, KIT] {
+        ran(Command::new("docker")
+            .args(["pull", "--quiet", image])
+            .stdout(Stdio::null()))
+        .map_err(|error| tool(&format!("the pull of `{image}`"))(error))?;
+    }
+    built(&repo, &folder, &user, munus).map_err(tool("the build in its container"))?;
+    if let Some(munus) = munus {
+        // A release's own program, in place of one built here: the kit judges what is shipped.
+        std::fs::copy(munus, folder.join("linux/debug/munus"))
+            .map_err(|error| format!("`{}`: {error}", munus.display()))?;
+    }
+    fetch(&folder).map_err(tool("the kit's fetch"))?;
     // The kit's dependencies, by its lock's hashes: the one step that reaches the package index.
-    ran(kit(&folder, &user, "").args([KIT, "uv", "sync", "--frozen", "--python", PYTHON]))?;
+    ran(kit(&folder, &user, "").args([KIT, "uv", "sync", "--frozen", "--python", PYTHON]))
+        .map_err(tool("the kit's install from the package index"))?;
     served(&folder, &user, &format!("a2a-kit-{}", std::process::id()))
 }
 
@@ -180,9 +199,15 @@ fn mount(from: &Path, to: &str, how: &str) -> String {
     format!("{}:{to}{how}", from.display())
 }
 
-/// Builds munus and the tool for Linux, from the workspace at `repo`, into `folder`'s `linux`: our
-/// own code, in the toolchain's image, the workspace unwritable, the build and cargo's own beside it.
-fn built(repo: &Path, folder: &Path, user: &str) -> Result<(), String> {
+/// Builds the tool for Linux, and munus with it where no program of munus, `munus`, is given, from the workspace at `repo`,
+/// into `folder`'s `linux`: our own code, in the toolchain's image, the workspace unwritable, the
+/// build and cargo's own beside it.
+fn built(repo: &Path, folder: &Path, user: &str, munus: Option<&Path>) -> Result<(), String> {
+    let packages: &[&str] = if munus.is_none() {
+        &["-p", "munus", "-p", "a2a-kit"]
+    } else {
+        &["-p", "a2a-kit"]
+    };
     ran(Command::new("docker")
         .args(["run", "--rm", "--init", "--user", user, "--workdir", "/src"])
         .args(["--volume", &mount(repo, "/src", ":ro")])
@@ -200,9 +225,8 @@ fn built(repo: &Path, folder: &Path, user: &str) -> Result<(), String> {
             "--env",
             "CARGO_BUILD_JOBS=4",
         ])
-        .args([
-            BUILDER, "cargo", "build", "--locked", "-p", "munus", "-p", "a2a-kit",
-        ]))
+        .args([BUILDER, "cargo", "build", "--locked"])
+        .args(packages))
 }
 
 /// Returns, once the kit has run, whether munus's container, `serving`, still runs: it ends only
@@ -290,6 +314,11 @@ fn timed(command: &mut Command, name: &str) -> Result<(), String> {
     let _ = child.wait();
     let _ = reader.join();
     came
+}
+
+/// Returns what makes a step's failure words a tool's, naming the step `step`.
+fn tool(step: &str) -> impl Fn(String) -> String + '_ {
+    move |error| format!("{TOOL} {step}: {error}")
 }
 
 /// Returns this machine's user and group, as `<uid>:<gid>`, so the containers write what this user owns.

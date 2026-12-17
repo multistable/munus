@@ -25,7 +25,12 @@ pub enum File {
 /// Runs the kit as `cargo xtask a2a-kit` says, doing with the file as `file` says; returns the lines
 /// the tool printed, and what came of it.
 #[must_use]
-pub fn run(context: &Context, system: &dyn System, file: File) -> (Vec<String>, Outcome) {
+pub fn run(
+    context: &Context,
+    system: &dyn System,
+    file: File,
+    munus: Option<&str>,
+) -> (Vec<String>, Outcome) {
     let failed = |message: &str, fix: &str| {
         (
             Vec::new(),
@@ -46,25 +51,30 @@ pub fn run(context: &Context, system: &dyn System, file: File) -> (Vec<String>, 
         File::Write => "write",
         File::Hold => "run",
     };
-    let ran = system.run(&tool(&[word, &repo, &folder, FILE]));
+    let mut words = vec![word, repo.as_str(), folder.as_str(), FILE];
+    if let Some(munus) = munus {
+        words.extend(["--munus", munus]);
+    }
+    let ran = system.run(&tool(&words));
     match ran {
         Ok(output) => {
             let lines = output.stdout.lines().map(str::to_owned).collect();
             if output.succeeded() {
                 (lines, Outcome::default())
             } else {
-                let words = output
-                    .stderr
-                    .trim()
-                    .trim_start_matches("a2a-kit: ")
+                // The tool's own words are its last line; the kit's lines stand above them.
+                let words = (output.stderr.lines().rev())
+                    .find_map(|line| line.strip_prefix("a2a-kit: "))
+                    .unwrap_or_else(|| output.stderr.trim())
                     .to_owned();
+                let fix = if words.starts_with("a tool failed, not munus:") {
+                    "A tool failed, not munus: a registry, the kit's archive or the package index. Run it again once that tool answers; nothing of munus is to mend"
+                } else {
+                    "Read the words above: no container runtime is yours to install; a word `fail` is munus's to mend; a result that is only new is `cargo xtask a2a-kit --write`, its diff judged in the pull request"
+                };
                 (
                     lines,
-                    Outcome::failed(ToolFailure::new(
-                        "a2a-kit",
-                        &words,
-                        "Read the words above: no container runtime is yours to install; a word `fail` is munus's to mend; a result that is only new is `cargo xtask a2a-kit --write`, its diff judged in the pull request",
-                    )),
+                    Outcome::failed(ToolFailure::new("a2a-kit", &words, fix)),
                 )
             }
         }

@@ -91,9 +91,9 @@ pub const COMMANDS: &[Listed] = &[
     },
     Listed {
         word: "a2a-kit",
-        takes: "[--write]",
-        options: &["--write"],
-        does: "Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, in containers alone, prints each requirement's word on each binding, and fails where a word is `fail` or one `docs/a2a-kit.toml` does not hold, which `--write` writes instead; with no container runtime it refuses.",
+        takes: "[--write] [--munus <path>]",
+        options: &["--write", "--munus"],
+        does: "Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, in containers alone, prints each requirement's word on each binding, and fails where a word is `fail` or one `docs/a2a-kit.toml` does not hold, which `--write` writes instead; with `--munus` it runs against that Linux program of munus, a release's, in place of one built from the workspace; with no container runtime it refuses.",
         read: a2a_kit_options,
     },
 ];
@@ -338,15 +338,21 @@ fn hook_words(_listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure>
 
 /// Reads the words of `a2a-kit`: `--write` alone, or none.
 fn a2a_kit_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
-    match rest {
-        [] => Ok(Command::A2aKit {
-            file: super::a2a_kit::File::Hold,
-        }),
-        [word] if word == "--write" => Ok(Command::A2aKit {
-            file: super::a2a_kit::File::Write,
-        }),
-        [word, ..] => Err(listed.takes_no(word)),
+    let (mut file, mut munus) = (super::a2a_kit::File::Hold, None);
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--write" => file = super::a2a_kit::File::Write,
+            "--munus" => {
+                let path = words
+                    .next()
+                    .ok_or_else(|| listed.refused("`--munus` names no program."))?;
+                munus = Some(path.clone());
+            }
+            _ => return Err(listed.takes_no(word)),
+        }
     }
+    Ok(Command::A2aKit { file, munus })
 }
 
 /// Reads the command of `ci` and its words, which [`crate::ci::parse`]

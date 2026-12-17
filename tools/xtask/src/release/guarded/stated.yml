@@ -660,7 +660,7 @@ jobs:
   publish-npm:
     name: publish to npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
-    needs: [review, attest, prove, prove-musl, approval]
+    needs: [review, attest, prove, prove-musl, a2a-kit, approval]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
