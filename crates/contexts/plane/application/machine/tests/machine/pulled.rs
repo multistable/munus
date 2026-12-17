@@ -5,27 +5,30 @@
 //! the one kept, which leaves it where it is. Each journey's test names the invariants it
 //! holds, in the kit's words.
 
-use kernel::acts::Stated;
+use kernel::acts::{Asking, Stated};
 use kernel::admit::pull::Fetch;
 use kernel::project::{Seen, Thing};
+use kernel::saying::ask::{Ask, Member};
 use kernel::saying::parent::Said;
+use kernel::saying::task;
 use kernel::saying::turn::Pull;
 use kernel::shape::act::Act;
-use kernel::shape::ask::{Decider, Heard, Round, Stop, kind};
+use kernel::shape::ask::{Decider, Heard, Round, Stop, Verdict, kind};
 use kernel::shape::envelope::Declared;
 use kernel::shape::ledger::{
-    Digest, Entry, Generation, Id, Name, Outcome, Revision, Signal, Signalled, Time,
+    Amount, Digest, Entry, Generation, Id, Meter, Name, Outcome, Revision, Signal, Signalled, Time,
 };
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Credential, Plane};
+use kernel::shape::saying::{ClosingRule, SetDefault};
 use kernel::shape::turn::{Fetched, Head, Turn};
-use munus_machine::{Failed, spell};
+use munus_machine::{Admission, Failed, spell};
 use store::{Beside, Error};
 use store_suite::Point as Lost;
 
 use crate::moving::Point;
 use crate::showing::{id, landed, pulled, read_task, read_turn, sent};
-use crate::space::{agent, answer, answered, principal, send, space, take};
+use crate::space::{World, agent, answer, answered, principal, send, space, take};
 
 /// What a turn fetched, as each task and the revision its pull saw.
 fn fetched(turn: &Turn) -> Vec<(String, u64)> {
@@ -269,36 +272,145 @@ fn a_cursor_behind_the_one_kept_leaves_it_and_is_answered_it() {
     assert_eq!(position, Ok(Some(Ok(Head(2)))));
 }
 
-/// A send as a seat whose registration has two turns open there stops as not built, and writes
-/// nothing: the kernel asks for the one turn open, and which of two is its parent is no rule of
-/// the machine's.
-///
-/// Holds `nothing-lost`.
-///
-/// Scenario: `ana` sends two tasks to `agent/bo`, and `bo` takes both; `bo` pulls the first into
-/// the turn `one` and the second into the turn `two`, attending neither; then sends to
-/// `agent/ana` saying nothing of his turn (§10).
-///
-/// Expected behavior:
-/// - the send stops as not built, saying why, and the ledger reads as before it.
-#[test]
-fn a_send_as_a_seat_with_two_turns_open_stops_as_not_built() {
-    let (mut world, _) = sent("two turns open");
+/// The space where `bo` has two turns open at `agent/bo`: `one`, which fetched `task-1`, and `two`,
+/// which fetched `task-2`, each a task `ana` sent him and he took.
+fn two_open(name: &str) -> World {
+    let (mut world, _) = sent(name);
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "and this?")));
     landed(world.act("bo", Some(agent("bo")), take("task-1")));
     landed(world.act("bo", Some(agent("bo")), take("task-2")));
     pulled(world.pull("bo", agent("bo"), "one", &["task-1"]));
     pulled(world.pull("bo", agent("bo"), "two", &["task-2"]));
+    world
+}
+
+/// A send of `content` to `agent/ana` that says `turn` of its turn.
+fn saying(turn: Option<Said>, content: &str) -> Stated {
+    let mut said = send(agent("ana"), content);
+    if let Stated::Send(stated) = &mut said {
+        stated.turn = turn;
+    }
+    said
+}
+
+/// The code the kernel refused an act with; a failure names what the act came to.
+fn refused(came: Result<Admission, Failed>) -> String {
+    match came {
+        Ok(Admission::Refused { verdict, .. }) => match verdict.act {
+            Err(refusal) => refusal.code.0,
+            Ok(entry) => panic!("a refused act left an entry: {entry:?}"),
+        },
+        other => panic!("the act was not refused: {other:?}"),
+    }
+}
+
+/// The parent of each task a send's verdict opened, as its envelope's source names it (§10).
+fn parents(verdict: &Verdict) -> Vec<Option<Id>> {
+    (verdict.facts.iter())
+        .filter_map(task::of)
+        .map(|opened| task::envelope(opened).source.parent.clone())
+        .collect()
+}
+
+/// A send that names one of two turns open at its seat goes by that turn, whichever it is.
+///
+/// Holds `loops-are-cut-off`, by the parent a send takes from its turn, which the guard on hops
+/// counts.
+///
+/// Scenario: `bo` has the turns `one`, which fetched `task-1`, and `two`, which fetched `task-2`,
+/// open at `agent/bo`; he sends to `agent/ana` naming `one`, and again naming `two` (§10).
+///
+/// Expected behavior:
+/// - each lands, its task's parent the task the turn it names fetched: `task-1`, then `task-2`.
+#[test]
+fn a_send_among_two_open_turns_goes_by_the_one_it_names() {
+    let mut world = two_open("a send names one of two");
+
+    let opened = ["one", "two"].map(|turn| {
+        let said = saying(Some(Said::Turn(Name(turn.to_owned()))), turn);
+        parents(&landed(world.act("bo", Some(agent("bo")), said)))
+    });
+
+    assert_eq!(opened, [[Some(id("task-1"))], [Some(id("task-2"))]]);
+}
+
+/// A send that says nothing of its turn while two are open at its seat is refused `turn_unnamed`,
+/// as it is while one is.
+///
+/// Holds `loops-are-cut-off`: no send leaves the guard on hops by saying nothing.
+///
+/// Scenario: `bo` has the turns `one` and `two` open at `agent/bo`, and sends to `agent/ana` saying
+/// nothing of his turn (§10).
+///
+/// Expected behavior:
+/// - the send is refused `turn_unnamed`, and the ledger reads as before it.
+#[test]
+fn a_send_that_says_nothing_of_two_open_turns_is_refused_turn_unnamed() {
+    let mut world = two_open("a send names none of two");
     let before = world.ledger();
 
-    let stopped = world.act("bo", Some(agent("bo")), send(agent("ana"), "done?"));
+    let unnamed = refused(world.act("bo", Some(agent("bo")), saying(None, "done?")));
+
+    assert_eq!(unnamed, "turn_unnamed");
+    assert_eq!(world.ledger(), before);
+}
+
+/// A send that says it is under no turn has no parent, though two turns are open at its seat.
+///
+/// Holds `nothing-lost`.
+///
+/// Scenario: `bo` has the turns `one` and `two` open at `agent/bo`, and sends to `agent/ana` saying
+/// `turn: none` (§10).
+///
+/// Expected behavior:
+/// - the send lands and opens one task, which has no parent.
+#[test]
+fn a_send_that_says_no_turn_among_two_open_has_no_parent() {
+    let mut world = two_open("a send under none of two");
+
+    let under_none = landed(world.act("bo", Some(agent("bo")), saying(Some(Said::None), "done?")));
+
+    assert_eq!(parents(&under_none), [None]);
+}
+
+/// An ask among two turns open at its seat meets the same table as a send: naming one, it goes on
+/// to its later checks, and saying nothing, it is refused `turn_unnamed`.
+///
+/// Holds `loops-are-cut-off`: no ask leaves the guard on hops by saying nothing.
+///
+/// Scenario: `bo` has the turns `one` and `two` open at `agent/bo`; he asks `agent/ana`, expecting
+/// her answer alone and stating a budget, which an ask cannot carry and its last check refuses,
+/// naming `two`; and again saying nothing of his turn (§4.7, §8.1, §10).
+///
+/// Expected behavior:
+/// - the ask that names `two` is refused `budget_without_task`, past the table of turns;
+/// - the ask that says nothing is refused `turn_unnamed`;
+/// - the ledger reads as before them.
+#[test]
+fn an_ask_among_two_open_turns_is_decided_by_what_it_says_of_its_turn() {
+    let mut world = two_open("an ask among two");
+    let before = world.ledger();
+    let mut asked = |turn: Option<Said>| {
+        let ask = Stated::Ask(Asking::Ask(Ask {
+            to: agent("ana"),
+            content: Digest("ready?".to_owned()),
+            expected: vec![Member::Seat(agent("ana"))],
+            escalation: Vec::new(),
+            line: ClosingRule::One,
+            deadline: None,
+            default: SetDefault::Stop,
+            turn,
+            budget: vec![(Meter(Name("money".to_owned())), Amount(1))],
+        }));
+        refused(world.act("bo", Some(agent("bo")), ask))
+    };
+
+    let named = asked(Some(Said::Turn(Name("two".to_owned()))));
+    let unnamed = asked(None);
 
     assert_eq!(
-        stopped.err(),
-        Some(Failed::NotBuilt(
-            "the machine names no one turn of a registration with several open at a seat"
-                .to_owned()
-        ))
+        (named.as_str(), unnamed.as_str()),
+        ("budget_without_task", "turn_unnamed")
     );
     assert_eq!(world.ledger(), before);
 }

@@ -13,6 +13,7 @@ use client::Retry;
 use serde_json::{Value, json};
 use wire::{Act, ActName, Content, MadeAs, Text};
 
+use crate::booked::booked;
 use crate::serve::running::Running;
 
 /// A directory of the test's own, open to its user alone, removed when dropped.
@@ -45,14 +46,21 @@ impl Drop for Place {
 }
 
 /// Starts `munus serve` keeping its store in `place`'s `data`, serving the space `dev` owned by
-/// `owner`, and returns it with the port it listens on.
+/// `owner`, and returns it with the port it listens on, one the system chooses.
 fn served(place: &Place) -> (Running, u16) {
+    served_at(place, 0)
+}
+
+/// Starts `munus serve` as [`served`] does, at `port`, `0` for one the system chooses, and returns
+/// it with the port it listens on.
+fn served_at(place: &Place, port: u16) -> (Running, u16) {
     let data = place.path().join("data");
+    let port = port.to_string();
     let words = [
         "--data",
         data.to_str().unwrap(),
         "--port",
-        "0",
+        &port,
         "--space",
         "dev",
         "--owner",
@@ -503,8 +511,10 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
 /// A command whose server is stopped and started again inside the short time a command tries
 /// again reaches it, with one note on standard error, and its one line on standard output as ever.
 ///
-/// Scenario: a running munus at which `ana` starts a session; the server is killed; then `munus
-/// read seat` as `ana`, while a server is started again on the same port and data a second later.
+/// Scenario: a running munus, at a port the test booked for it, at which `ana` starts a session;
+/// the server is killed; then `munus read seat` as `ana`, while a server is started again on the
+/// same port and data a second later. The booking holds the port in between, so that the command
+/// is refused there and no other server is reached.
 ///
 /// Expected behavior:
 /// - the line is the seat read, `ok`, on standard output, one line;
@@ -517,7 +527,8 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
 )]
 fn a_command_rides_a_restart_inside_its_time_with_one_note() {
     let place = Place::made("restart");
-    let (running, port) = served(&place);
+    let booking = booked();
+    let (running, port) = served_at(&place, booking.port());
     let started = leaf(
         &place,
         "ana",

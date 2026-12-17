@@ -40,6 +40,8 @@ pub struct Fake {
     vars: Vec<(String, String)>,
     /// Every program it was asked to start, whole.
     started: Mutex<Vec<Invocation>>,
+    /// Answers given once each, in turn, before the table, to a command line holding the key.
+    turns: Mutex<Vec<(String, Answer)>>,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -49,13 +51,13 @@ pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
 /// beside the others.
 pub fn metadata(uv_pin: &str) -> String {
     format!(
-        r#"{{"packages":[{{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"name":"xtask","kind":["lib"]}},{{"name":"xtask","kind":["bin"]}},{{"name":"verify","kind":["test"]}}],"metadata":{{"pins":{{"ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"{uv_pin}","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0","helm":"4.3.2"}}}}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}}"#
+        r#"{{"packages":[{{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"name":"xtask","kind":["lib"]}},{{"name":"xtask","kind":["bin"]}},{{"name":"verify","kind":["test"]}}],"metadata":{{"pins":{{"ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"{uv_pin}","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0","helm":"4.3.3"}}}}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}}"#
     )
 }
 
 pub fn manifest(uv_pin: &str) -> String {
     format!(
-        "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nast-grep = \"0.51.3\"\ncargo-nextest = \"0.9.152\"\nuv = \"{uv_pin}\"\nreuse = \"6.3.0\"\ncargo-deny = \"0.21.0\"\ncargo-shear = \"1.14.0\"\njscpd = \"5.4.3\"\nzizmor = \"1.32.0\"\nbetterleaks = \"1.10.0\"\nhelm = \"4.3.2\"\n"
+        "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nast-grep = \"0.51.3\"\ncargo-nextest = \"0.9.152\"\nuv = \"{uv_pin}\"\nreuse = \"6.3.0\"\ncargo-deny = \"0.21.0\"\ncargo-shear = \"1.14.0\"\njscpd = \"5.4.3\"\nzizmor = \"1.32.0\"\nbetterleaks = \"1.10.0\"\nhelm = \"4.3.3\"\n"
     )
 }
 
@@ -210,12 +212,22 @@ impl Fake {
             clock: fixed_instant(),
             vars: Vec::new(),
             started: Mutex::new(Vec::new()),
+            turns: Mutex::new(Vec::new()),
         }
     }
 
     /// The same machine, answering `answer` to every command line holding `key`.
     pub fn answering(mut self, key: &str, answer: Answer) -> Self {
         self.answers.insert(0, (key.to_owned(), answer));
+        self
+    }
+
+    /// The same machine, answering each of `answers` once, in turn, to a command line holding
+    /// `key`, and then as its table says.
+    pub fn answering_in_turn(self, key: &str, answers: Vec<Answer>) -> Self {
+        if let Ok(mut turns) = self.turns.lock() {
+            turns.extend(answers.into_iter().map(|answer| (key.to_owned(), answer)));
+        }
         self
     }
 
@@ -296,11 +308,19 @@ impl System for Fake {
         if let Ok(mut started) = self.started.lock() {
             started.push(invocation.clone());
         }
-        let answer = self
-            .answers
-            .iter()
-            .find(|(key, _)| line.contains(key.as_str()));
-        match answer.map(|(_, answer)| answer.clone()) {
+        let turn = self.turns.lock().ok().and_then(|mut turns| {
+            let at = turns
+                .iter()
+                .position(|(key, _)| line.contains(key.as_str()))?;
+            Some(turns.remove(at).1)
+        });
+        let answer = turn.or_else(|| {
+            self.answers
+                .iter()
+                .find(|(key, _)| line.contains(key.as_str()))
+                .map(|(_, answer)| answer.clone())
+        });
+        match answer {
             Some(Answer::Exits(code, stdout, stderr)) => Ok(Output {
                 code: Some(code),
                 stdout,

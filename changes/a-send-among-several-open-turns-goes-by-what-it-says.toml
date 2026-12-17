@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve"]
+text = "A send made as a seat at which its registration has two or more turns open goes by what it says of its turn, as with one open: one that names an open turn has the task that turn fetched as its parent, one that says `turn: none` has no parent, and one that says nothing is refused `turn_unnamed`. Every such send was answered 501 `not_built`, even one that named its turn, until all but one of those turns had ended."

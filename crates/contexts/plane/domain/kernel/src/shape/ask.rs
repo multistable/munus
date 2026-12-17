@@ -212,8 +212,8 @@ questions! {
     /// The turns that fetched a task since it was last offered again, open or ended, in the
     /// order of their first pull of it: its showings (§4.5).
     Shown, shown: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::turn::Turn>;
-    /// The turn a registration has open at a seat, where it has one: a turn is open at every seat
-    /// its registration covers (§4.6, §10).
+    /// A turn a registration has open at a seat, as each is at every seat the registration covers:
+    /// any one of several, since what is asked is whether one is open (§4.6, §10).
     OpenTurn, open_turn: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => Option<crate::shape::ledger::Name>;
     /// When the last value of a signal came, for what it names: a heartbeat for a
