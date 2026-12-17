@@ -12,7 +12,9 @@
 //! beat or opened a door. A cursor is reported only in a turn a pull opened, and a door kept for a
 //! task only at a pass that follows a step on that task, so a later release that kept one has left
 //! its spelling in an open turn or in the newest entry too. The cost is one read of every hold and
-//! four of each: no more as the ledger grows.
+//! four of each: no more as the ledger grows. The newest entry is found by the one before it, at
+//! the revision before the head's; the first entry of a generation after a restore has none
+//! before it there, and is left to the holds and what is kept beside them.
 
 use kernel::shape::ledger::{Bookmark, Generation, Revision, Signal};
 use store::{Anchor, Beside, By, Feed, Followers, Ledger, TurnBy};
@@ -48,9 +50,8 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
             .map_err(Failed::Store)?;
         let head = holds.head;
         let after = match head.revision.0 {
-            0 => None,
             1 if head.generation.0 <= 1 => Some(EMPTY),
-            1 => None,
+            0 | 1 => None,
             revision => Some(Bookmark {
                 generation: head.generation,
                 revision: Revision(revision - 1),
@@ -60,7 +61,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
             && let Feed::Entries(fed) =
                 (self.store.feed(space, after, 1).await).map_err(Failed::Store)?
         {
-            fed.iter().for_each(|one| seen(&one.written));
+            for one in &fed {
+                seen(&one.written);
+            }
         }
         for hold in &holds.rows {
             seen(&hold.written);
@@ -68,11 +71,15 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                 .turns(space, TurnBy::Open(hold.id.clone()))
                 .await
                 .map_err(Failed::Store)?;
-            open.turns.iter().for_each(|turn| seen(&turn.written));
+            for turn in &open.turns {
+                seen(&turn.written);
+            }
             for signal in [Signal::Heartbeat, Signal::Door, Signal::Card] {
                 let kept =
                     (self.store.signal(space, signal, &hold.id).await).map_err(Failed::Store)?;
-                kept.iter().for_each(|kept| seen(&kept.value));
+                if let Some(kept) = &kept {
+                    seen(&kept.value);
+                }
             }
         }
         Ok((newest > spell::SPELLING).then_some(newest))
