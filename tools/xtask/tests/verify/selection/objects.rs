@@ -77,9 +77,11 @@ fn changed(path: &str) -> Fake {
 /// The anchor's root, a file of the change.
 const ANCHOR: &str = "crates/contexts/plane/infrastructure/anchor-object/src/lib.rs";
 
-/// Docker's command lines when all goes well, in order.
+/// Docker's command lines when all goes well, in order: the image is held, so not pulled.
 fn started() -> Vec<String> {
     vec![
+        "docker image inspect --format {{.Id}} ghcr.io/versity/versitygw:v1.11.0@sha256:def"
+            .to_owned(),
         format!(
             "docker run --detach --rm --name {NAME} --publish 127.0.0.1::7070 --env \
              ROOT_ACCESS_KEY --env ROOT_SECRET_KEY --env VGW_BACKEND=posix --env \

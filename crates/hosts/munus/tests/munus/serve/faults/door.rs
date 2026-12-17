@@ -2,10 +2,11 @@
 //! A scripted door on `127.0.0.1`: each call on a thread of its own, answered as the journey's
 //! plan says for the bell's task and how many bells for it the door has seen, and told to the
 //! test, as it comes and once it is answered. It goes away, its port refusing every call, and
-//! comes back at the same address, the registration's stable one.
+//! comes back at the same address, the registration's stable one: while it is away, its port is
+//! booked beside its listener, so that no other socket is given it.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -16,6 +17,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::plan::{Outcome, Plan, Report};
+use crate::booked::{Booked, booked_beside, connection, sharing};
 
 /// The longest a held call, or one for a task not yet known, waits.
 const HELD: Duration = Duration::from_secs(25);
@@ -89,13 +91,15 @@ pub struct Door {
     events: Receiver<Event>,
     /// Its listener's thread and its stop, while it listens.
     listening: Option<(JoinHandle<()>, Arc<AtomicBool>)>,
+    /// Its port's booking, while it is away.
+    booking: Option<Booked>,
 }
 
 impl Door {
     /// Opens the door for `plan` on a port the system chooses, reporting a task as `report` does
     /// where the plan says the runtime reports at once.
     pub fn open(plan: Plan, report: impl Fn(&str, usize) + Send + Sync + 'static) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = sharing(0);
         let address = listener.local_addr().unwrap();
         let (tell, events) = channel();
         let shared = Arc::new(Shared {
@@ -110,6 +114,7 @@ impl Door {
             shared,
             events,
             listening: None,
+            booking: None,
         };
         door.listen(listener);
         door
@@ -137,19 +142,27 @@ impl Door {
         self.events.recv_timeout(within).ok()
     }
 
-    /// Goes away: its port refuses every call from now on, while a call it holds is still held.
+    /// Goes away: its port refuses every call from now on, while a call it holds is still held,
+    /// and is booked, so that it is no other socket's until the door comes back.
     pub fn away(&mut self) {
+        self.booking = Some(booked_beside(self.address.port()));
+        self.stop();
+    }
+
+    /// Comes back at its address, beside its booking, then lets the booking go.
+    pub fn back(&mut self) {
+        let listener = sharing(self.address.port());
+        self.listen(listener);
+        self.booking = None;
+    }
+
+    /// Stops its listener, which lets the port go but for a booking beside it.
+    fn stop(&mut self) {
         if let Some((thread, stop)) = self.listening.take() {
             stop.store(true, Ordering::SeqCst);
             drop(TcpStream::connect(self.address));
             thread.join().unwrap();
         }
-    }
-
-    /// Comes back at its address.
-    pub fn back(&mut self) {
-        let listener = TcpListener::bind(self.address).unwrap();
-        self.listen(listener);
     }
 
     /// Answers every call `listener` takes, each on a thread of its own, until stopped.
@@ -175,7 +188,7 @@ impl Door {
 
 impl Drop for Door {
     fn drop(&mut self) {
-        self.away();
+        self.stop();
         lock(&self.shared.known).closing = true;
         self.shared.changed.notify_all();
     }
@@ -284,4 +297,26 @@ fn read(stream: &TcpStream) -> Option<Value> {
     let mut body = vec![0; length];
     reader.read_exact(&mut body).ok()?;
     serde_json::from_slice(&body).ok()
+}
+
+/// A door that is away holds its port's booking and refuses each call there, and comes back at it.
+///
+/// Scenario: a door opened on the plan of the seed 1; it goes away, and a connection to its port;
+/// then it comes back, and a connection.
+///
+/// Expected behavior:
+/// - while it is away, it holds a booking of its port, and the connection is refused;
+/// - once it is back, it holds no booking, and the connection is taken.
+#[test]
+fn a_door_that_is_away_holds_its_port_s_booking_and_comes_back_at_it() {
+    let mut door = Door::open(Plan::new(1), |_, _| ());
+    let port = door.address.port();
+
+    door.away();
+    let away = (door.booking.as_ref().map(Booked::port), connection(port));
+    door.back();
+    let back = (door.booking.as_ref().map(Booked::port), connection(port));
+
+    assert_eq!(away, (Some(port), Some(ErrorKind::ConnectionRefused)));
+    assert_eq!(back, (None, None));
 }

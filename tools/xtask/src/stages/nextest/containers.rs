@@ -23,6 +23,21 @@ pub const IMAGES: &str = "[package.metadata.images]";
 /// a program run, which takes about a tenth of a second.
 pub const ATTEMPTS: u32 = 600;
 
+/// How many times an image's pull is tried before the stage fails on it: a registry's mirror drops
+/// a pull now and then, and a run should not fail on one.
+pub const PULLS: u32 = 3;
+
+/// The wait between two tries of a pull, in seconds, which `sleep` waits out: a program run, as
+/// every other the stage makes, so that a test's machine answers it at once.
+pub const PAUSE: &str = "5";
+
+/// The most of what Docker printed that a failure quotes, in characters.
+pub const QUOTED: usize = 4000;
+
+/// What Docker says where no try of a pull can succeed: the registry holds no such image or
+/// digest, or no daemon answers. Every other failure is tried again.
+const HOPELESS: &[&str] = &["manifest unknown", "Cannot connect to the Docker daemon"];
+
 /// Holds what one throwaway server is: whose tests need it, how they are given it, its image.
 #[derive(Clone, Copy, Debug)]
 pub struct Kind {
@@ -76,6 +91,7 @@ pub fn started(
     };
     let name = named(context, kind.word);
     let image = format!("{}:{image}", kind.repository);
+    pulled(context, system, tool, &image)?;
     let started = run(&name, &image);
     said(tool, &started, &tool.launch(system, &started)?)?;
     let server = |url: String| Server::Started {
@@ -96,6 +112,70 @@ pub fn started(
             Err(outcome)
         }
     }
+}
+
+/// Pulls `image` where Docker does not hold it, as a step of its own: up to [`PULLS`] tries,
+/// [`PAUSE`] seconds apart, but one where Docker's words say no try can succeed. An image Docker holds is
+/// not pulled: pinned by its digest, it cannot have changed.
+///
+/// # Errors
+///
+/// The stage's outcome, a tool's failure, when Docker cannot be run or no try pulls the image,
+/// with what Docker printed at the last.
+pub fn pulled(
+    context: &Context,
+    system: &dyn System,
+    tool: &Tool,
+    image: &str,
+) -> Result<(), Outcome> {
+    let held = ["image", "inspect", "--format", "{{.Id}}", image];
+    if tool
+        .launch(system, &Invocation::new("docker", &held, &context.root))?
+        .succeeded()
+    {
+        return Ok(());
+    }
+    let pull = Invocation::new("docker", &["pull", "--quiet", image], &context.root);
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let output = tool.launch(system, &pull)?;
+        if output.succeeded() {
+            return Ok(());
+        }
+        let hopeless = HOPELESS.iter().any(|words| output.stderr.contains(words));
+        if hopeless || tries >= PULLS {
+            let why = if hopeless {
+                ", which no other try mends"
+            } else {
+                ""
+            };
+            return Err(failed(
+                tool,
+                &format!(
+                    "`{}` failed in {tries} of {PULLS} tries{why}. It printed: {}",
+                    pull.shown(),
+                    whole(&output)
+                ),
+            ));
+        }
+        let pause = Invocation::new("sleep", &[PAUSE], &context.root);
+        let _ = system.run(&pause);
+    }
+}
+
+/// Returns what a program of Docker printed on failing: its standard error whole, or its standard
+/// output where that is empty, cut at [`QUOTED`] characters.
+#[must_use]
+pub fn whole(output: &Output) -> String {
+    let text = Some(output.stderr.trim())
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| output.stdout.trim());
+    let mut quoted: String = text.chars().take(QUOTED).collect();
+    if quoted.len() < text.len() {
+        quoted.push('…');
+    }
+    quoted
 }
 
 /// Holds that `asked`, run again and again, succeeds within [`ATTEMPTS`] runs.
@@ -260,7 +340,7 @@ pub fn said(tool: &Tool, invocation: &Invocation, output: &Output) -> Result<Str
         &format!(
             "`{}` did not succeed. It printed: {}",
             invocation.shown(),
-            output.last_words()
+            whole(output)
         ),
     ))
 }
