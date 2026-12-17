@@ -16,7 +16,7 @@ use wire::{Open, Read};
 
 use crate::journey::wait::{act, follows, poll, sent};
 use crate::showing::landed;
-use crate::space::{agent, send, take};
+use crate::space::{agent, answer, send, take};
 
 /// What counts each time it is woken.
 #[derive(Default)]
@@ -285,4 +285,66 @@ fn a_wait_on_a_seat_whose_waiter_leaves_it_is_refused_not_holder_when_it_leaves(
 
     assert_eq!((begun, woken), (None, 1));
     assert_eq!(after.as_deref(), Some("refused not_holder"));
+}
+
+/// A wait on a seat reads no seat's head, at its start or when it is woken, however many tasks the
+/// seat has served, so that it costs by what waits there and not by the seat's history; a read of
+/// the seat reads the head once, for the order of what waits.
+///
+/// Scenario: `ana` has sent `status?` to `agent/bo`, and bo has taken and answered `task-1` and
+/// thirty more; the follower runs; bo waits on his own seat; ana sends `again?`, opening a task
+/// there, and the follower is polled; then bo reads his seat.
+///
+/// Expected behavior:
+/// - the wait is held, then answered `waiting`, and the seat's head was read no time for it;
+/// - the read of the seat read the head once.
+#[test]
+fn a_wait_on_a_seat_reads_no_head_however_much_the_seat_has_served() {
+    let (_world, machine, bells) = sent("seat no head", None);
+    for n in 1..=31 {
+        let task = format!("task-{n}");
+        if n > 1 {
+            let more = send(agent("bo"), &format!("more {n}"));
+            landed(act(
+                &machine,
+                "ana",
+                Some(agent("ana")),
+                &format!("s{n}"),
+                more,
+            ));
+        }
+        landed(act(
+            &machine,
+            "bo",
+            Some(agent("bo")),
+            &format!("t{n}"),
+            take(&task),
+        ));
+        landed(act(
+            &machine,
+            "bo",
+            Some(agent("bo")),
+            &format!("a{n}"),
+            answer(&task),
+        ));
+    }
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let bo = super::super::who("bo");
+    let read = of_the_seat("agent/bo", "agent/bo");
+    let before = machine.store().heads();
+    let mut wait = pin!(machine.waited(&bo, &read, None));
+
+    let begun = came(poll(wait.as_mut()));
+    let again = send(agent("bo"), "again?");
+    landed(act(&machine, "ana", Some(agent("ana")), "again?", again));
+    follows(follower.as_mut());
+    let after = came(poll(wait.as_mut()));
+    let waited = machine.store().heads() - before;
+    let _seen = crate::space::answered(machine.viewed(&bo, &read)).unwrap();
+    let read_once = machine.store().heads() - before - waited;
+
+    assert_eq!(begun, None);
+    assert!(after.is_some_and(|line| line.contains(r#""waited":"waiting""#)));
+    assert_eq!((waited, read_once), (0, 1));
 }

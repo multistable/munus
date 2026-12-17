@@ -96,6 +96,8 @@ pub struct Moving<S> {
     pages: AtomicUsize,
     /// The reads made at a head.
     reads: AtomicUsize,
+    /// The reads of a seat's head, what it was ever served.
+    heads: AtomicUsize,
     /// What the feed and the time answer a follower.
     feeding: Feeding,
     /// The reads of its time.
@@ -129,6 +131,7 @@ impl<S> Moving<S> {
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
+            heads: AtomicUsize::new(0),
             feeding: Feeding {
                 pages: AtomicUsize::new(0),
                 short: AtomicUsize::new(0),
@@ -168,6 +171,11 @@ impl<S> Moving<S> {
     /// Fails the next `calls` calls of the time, unavailable, as a store that does not answer.
     pub fn fail_times(&self, calls: usize) {
         self.feeding.failing.store(calls, Ordering::SeqCst);
+    }
+
+    /// Returns how many times a seat's head, what it was ever served, has been read.
+    pub fn heads(&self) -> usize {
+        self.heads.load(Ordering::SeqCst)
     }
 
     /// Returns how many reads at a head it has passed through.
@@ -262,6 +270,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         seat: &Seat,
     ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
         self.reach(Call::Read);
+        self.heads.fetch_add(1, Ordering::SeqCst);
         self.store.served(space, seat)
     }
 
