@@ -173,24 +173,26 @@ fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
 
 /// A task released at munus under the front, by a person or at the end of its hold, waits there
 /// again: the front that carries it takes it again and goes on with the task it has at the agent,
-/// at work or with its question open.
+/// at work, with its question open, or still to say anything of it.
 ///
-/// Scenario: ana sends `slow`, or `ask`; once it reads `working`, or `input_required`, `bo` releases
+/// Scenario: ana sends `slow`, `talk late`, whose one answer comes once the agent is told to finish,
+/// or `ask`; once it reads `working`, or for `ask` `input_required`, `bo` releases
 /// it at the seat by hand; ana replies `warm` to the question, until when the task waits for her
 /// and for no holder; once the front has taken it again, the agent is told to finish.
 ///
 /// Expected behavior:
-/// - the task ends answered `done: slow`, or `done: ask warm`;
+/// - the task ends answered `done: slow`, `said: talk late` or `done: ask warm`;
 /// - the agent was sent each of ana's messages once, and the question reached her once.
 #[test]
 fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     std::thread::scope(|scope| {
         for (text, position, answers, (joins, sends)) in [
             ("slow", "working", "done: slow", (1, 1)),
+            ("talk late", "working", "said: talk late", (1, 1)),
             ("ask", "input_required", "done: ask warm", (3, 2)),
         ] {
             scope.spawn(move || {
-                let place = Place::made(&format!("released-{text}"));
+                let place = Place::made(&format!("released-{}", text.replace(' ', "-")));
                 let agent = Agent::start(Ids::Forgotten);
                 let proxy = Proxy::passing(place.running.address().port());
                 let front = place.front_at(&agent, &[], proxy.port.to_string());
