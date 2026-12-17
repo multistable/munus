@@ -311,10 +311,9 @@ mod tests {
     /// - the page holds the sentence [`super::claim`] makes of the file.
     #[test]
     fn the_page_s_claim_is_the_file_s() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/");
-        let file = std::fs::read_to_string(format!("{root}a2a-kit.toml")).unwrap_or_default();
-        let page = std::fs::read_to_string(format!("{root}a2a.md")).unwrap_or_default();
-        let claim = super::claim(&file).unwrap_or_default();
+        let file = include_str!("../../../../docs/a2a-kit.toml");
+        let page = include_str!("../../../../docs/a2a.md");
+        let claim = super::claim(file).unwrap_or_default();
 
         assert!(
             page.contains(&claim),

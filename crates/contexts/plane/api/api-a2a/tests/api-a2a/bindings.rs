@@ -131,7 +131,7 @@ fn no_version_and_an_empty_one_are_read_as_0_3_and_refused() {
         );
         assert_eq!(plain["error"]["message"], wrapped["error"]["message"]);
     }
-    assert!(edge.machine.asked().is_empty());
+    assert_eq!(edge.machine.asked(), []);
 }
 
 /// What the edge does not serve says so, by A2A's own error, on both bindings, and asks the machine

@@ -14,193 +14,18 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 mod file;
+mod lists;
+#[cfg(test)]
+mod named;
 
 pub use file::{claim, committed, not_yet, unheld, written};
+pub use lists::{CARD, DEPARTURES, OURS};
+use lists::{CARD_ONLY, OWN};
 
 use serde_json::Value;
 
 /// The bindings the kit runs on munus, as the report names them, and as the file does.
 pub const BINDINGS: [(&str, &str); 2] = [("jsonrpc", "jsonrpc"), ("http_json", "http_json")];
-
-/// The one departure the design names (§3.9): a send is answered a task, never a bare message.
-pub const DEPARTURES: [(&str, &str); 1] = [(
-    "DM-MSG-001",
-    "a send is answered a Task, since every send is owed and followed; the text allows either",
-)];
-
-/// Why a requirement is no one's to test here, by the start of its id: the card declares none of
-/// what it is about, or it is a MAY that munus does not take.
-pub const CARD: [(&str, &str); 7] = [
-    ("GRPC-", "the card declares no gRPC interface"),
-    (
-        "CORE-CAP-002",
-        "a requirement of an agent that does not stream, and the card declares streaming",
-    ),
-    ("PUSH-", "the card declares no push notifications"),
-    ("CARD-EXT-", "the card declares no extension"),
-    (
-        "CORE-CAP-004",
-        "the card declares no extension, so none is required",
-    ),
-    ("BIND-CUSTOM-", "the card declares no custom binding"),
-    (
-        "CARD-CACHE-003",
-        "a MAY that munus does not take: the card carries an ETag and no Last-Modified",
-    ),
-];
-
-/// What the report calls a requirement it judges once, of the card.
-const CARD_ONLY: &str = "agent_card";
-
-/// The bindings whose own requirements start so: on any other binding they do not apply.
-const OWN: [(&str, &str); 2] = [("JSONRPC-", "jsonrpc"), ("HTTP_JSON-", "http_json")];
-
-/// What holds a requirement the kit does not test, on each binding, by the start of its id: the
-/// test of ours that proves it on that binding (a test of `api-a2a`, named `file::test`), or the
-/// reason it does not apply. No requirement the kit leaves untested is without one, and each named
-/// test is one the tree holds (`named_tests_are_in_the_tree`).
-pub const OURS: [(&str, &str, &str); 28] = [
-    (
-        "AUTH-INTASK-",
-        "doesn't apply: munus asks for no authorization within a task (§7.6)",
-        "doesn't apply: munus asks for no authorization within a task (§7.6)",
-    ),
-    (
-        "AUTH-SCOPE-001",
-        "callers::a_call_with_no_credential_learns_nothing",
-        "callers::a_call_with_no_credential_learns_nothing",
-    ),
-    (
-        "AUTH-SCOPE-002",
-        "hidden::another_s_task_and_no_task_read_alike",
-        "hidden::another_s_task_and_no_task_read_alike",
-    ),
-    (
-        "AUTH-SCOPE-003",
-        "hidden::another_s_task_and_no_task_read_alike",
-        "hidden::another_s_task_and_no_task_read_alike",
-    ),
-    (
-        "AUTH-SERVER-001",
-        "doesn't apply: a client's duty, to verify the server's certificate",
-        "doesn't apply: a client's duty, to verify the server's certificate",
-    ),
-    (
-        "AUTH-SERVER-002",
-        "callers::a_call_with_no_credential_learns_nothing",
-        "callers::a_call_with_no_credential_learns_nothing",
-    ),
-    (
-        "AUTH-TLS-",
-        "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)",
-        "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)",
-    ),
-    (
-        "BIND-EQUIV-001",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
-    ),
-    (
-        "BIND-EQUIV-004",
-        "callers::a_call_with_no_credential_learns_nothing",
-        "callers::a_call_with_no_credential_learns_nothing",
-    ),
-    (
-        "BIND-EQUIV-",
-        "bindings::both_bindings_give_one_result",
-        "bindings::both_bindings_give_one_result",
-    ),
-    (
-        "BIND-FIELD-",
-        "conforms::the_proto_s_names_are_read_in_a_body_and_not_in_a_query",
-        "conforms::the_proto_s_names_are_read_in_a_body_and_not_in_a_query",
-    ),
-    (
-        "CARD-CLIENT-",
-        "doesn't apply: a client's duty",
-        "doesn't apply: a client's duty",
-    ),
-    (
-        "CARD-SIGN-",
-        "doesn't apply: the card carries no signature",
-        "doesn't apply: the card carries no signature",
-    ),
-    (
-        "VER-CLIENT-",
-        "doesn't apply: a client's duty",
-        "doesn't apply: a client's duty",
-    ),
-    (
-        "VER-SERVER-003",
-        "bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
-        "bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
-    ),
-    (
-        "VER-SERVER-",
-        "bindings::both_bindings_give_one_result",
-        "bindings::both_bindings_give_one_result",
-    ),
-    (
-        "CORE-HIST-005",
-        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
-        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
-    ),
-    (
-        "CORE-HIST-006",
-        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
-        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
-    ),
-    (
-        "CORE-HIST-",
-        "tasks::a_history_is_cut_from_its_old_end",
-        "tasks::a_history_is_cut_from_its_old_end",
-    ),
-    (
-        "CORE-CANCEL-",
-        "cancels::a_cancel_ends_a_task_and_not_one_that_ended",
-        "cancels::a_cancel_ends_a_task_and_not_one_that_ended",
-    ),
-    (
-        "CORE-GET-",
-        "hidden::another_s_task_and_no_task_read_alike",
-        "hidden::another_s_task_and_no_task_read_alike",
-    ),
-    (
-        "CORE-SEND-",
-        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
-        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
-    ),
-    (
-        "CORE-MULTI-",
-        "sends::a_send_on_a_task_joins_it_and_an_ended_task_takes_none",
-        "sends::a_send_on_a_task_joins_it_and_an_ended_task_takes_none",
-    ),
-    (
-        "CORE-EXECUTION-MODE-",
-        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
-        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
-    ),
-    (
-        "CORE-CAP-",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
-        "bindings::what_is_not_served_says_so_on_both_bindings",
-    ),
-    (
-        "CORE-ERR-",
-        "conforms::each_standard_error_has_its_code_and_its_shape",
-        "bindings::both_bindings_give_one_result",
-    ),
-    (
-        "DM-",
-        "types::every_value_munus_needs_is_carried_whole",
-        "types::every_value_munus_needs_is_carried_whole",
-    ),
-    (
-        "STREAM-SUB-",
-        "streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
-        "streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
-    ),
-];
 
 /// Returns what [`OURS`] holds for `id` on `binding`, where it holds anything.
 fn ours<'a>(id: &str, binding: &str) -> Option<&'a str> {
@@ -613,37 +438,5 @@ mod tests {
                 "STREAM-SUB-"
             ]
         );
-    }
-
-    /// Each test of ours a row names is one the tree holds, as a `#[test]` that is not ignored.
-    ///
-    /// Scenario: every name of the form `file::test` in [`OURS`], on each binding.
-    ///
-    /// Expected behavior:
-    /// - each is a function of that name in `api-a2a`'s tests, at that file, marked `#[test]` and
-    ///   not `#[ignore]`.
-    #[test]
-    fn named_tests_are_in_the_tree() {
-        let tests = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../crates/contexts/plane/api/api-a2a/tests/api-a2a/"
-        );
-        let names = OURS
-            .iter()
-            .flat_map(|(_, jsonrpc, http_json)| [*jsonrpc, *http_json])
-            .filter(|reason| !reason.starts_with("doesn't apply"))
-            .flat_map(|reason| reason.split([';', ' ']))
-            .filter(|word| word.contains("::"));
-        for name in names {
-            let (path, function) = name.rsplit_once("::").unwrap_or_default();
-            let file = std::fs::read_to_string(format!("{tests}{}.rs", path.replace("::", "/")))
-                .unwrap_or_default();
-            // A `#[test]`, then attributes and documents alone, then the function itself.
-            let marked = file.split("#[test]").skip(1).any(|after| {
-                let (head, rest) = after.split_once("fn ").unwrap_or_default();
-                rest.starts_with(&format!("{function}(")) && !head.contains("#[ignore")
-            });
-            assert!(marked, "`{name}` is no test of `api-a2a`'s tests that runs");
-        }
     }
 }
