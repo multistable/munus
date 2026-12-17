@@ -3,11 +3,12 @@
 //! tree's own workflow: `attest`'s one download of every artefact, as
 //! 0.1.0-alpha.5 made it, while its other entries upload their bundles.
 
-use crate::forms::{RECORD, in_job, planted};
+use super::{RECORD, in_job, planted};
 use crate::found;
 
 /// The five downloads of `attest`, as the tree holds them.
-const NAMED: &str = "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+const NAMED: &str =
+    "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: platform-*
           path: artefacts
@@ -31,7 +32,8 @@ const NAMED: &str = "      - uses: actions/download-artifact@9000827ccba6bdab643
 ";
 
 /// `attest`'s one download of every artefact of the run.
-const EVERY: &str = "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+const EVERY: &str =
+    "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artefacts
           merge-multiple: true

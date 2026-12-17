@@ -14,7 +14,6 @@
 mod fake;
 
 mod all;
-mod beside;
 mod doctor;
 mod forms;
 mod image;

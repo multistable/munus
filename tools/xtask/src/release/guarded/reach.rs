@@ -414,7 +414,9 @@ mod tests {
 
     /// A job that uploads `kit`, waiting on `after`.
     fn kit(after: &str) -> String {
-        format!("{BESIDE}  kit:\n    needs: {after}\n    steps:\n      - uses: actions/upload-artifact@abc\n        with:\n          name: kit\n")
+        format!(
+            "{BESIDE}  kit:\n    needs: {after}\n    steps:\n      - uses: actions/upload-artifact@abc\n        with:\n          name: kit\n"
+        )
     }
 
     /// No job downloads an artefact that a job beside it may be uploading:
@@ -455,19 +457,23 @@ mod tests {
 
         assert_eq!(said(BESIDE), Vec::<String>::new());
         assert_eq!(
-            said(&BESIDE.replace("          pattern: platform-*\n", "          path: artefacts\n")),
+            said(&BESIDE.replace(
+                "          pattern: platform-*\n",
+                "          path: artefacts\n"
+            )),
             one("attest", "attest", matrix)
         );
         assert_eq!(
-            said(&BESIDE.replace("          name: boms\n", "          name: ${{ matrix.artefact }}\n")),
+            said(&BESIDE.replace(
+                "          name: boms\n",
+                "          name: ${{ matrix.artefact }}\n"
+            )),
             one("attest", "attest", matrix)
         );
         assert_eq!(said(&kit("build")), one("digests", "kit", unordered));
         assert_eq!(said(&kit("digests")), Vec::<String>::new());
-        let farther = BESIDE.replace(
-            "    needs: build\n",
-            "    needs: check\n",
-        ) + "  check:\n    needs: build\n    steps:\n      - run: check\n";
+        let farther = BESIDE.replace("    needs: build\n", "    needs: check\n")
+            + "  check:\n    needs: build\n    steps:\n      - run: check\n";
         assert_eq!(said(&farther), Vec::<String>::new());
     }
 }
