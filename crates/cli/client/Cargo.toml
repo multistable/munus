@@ -29,8 +29,9 @@ serde_json = { version = "1.0.154", default-features = false, features = ["std"]
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "time"] }
 wire.workspace = true
 
-# A test holds that the address at which nothing listens keeps its port, binding there a socket
-# that does not ask to reuse an address in use, as std's listener does on Unix. No program ships
-# it.
+# The tests' address at which nothing listens is a stream's port, bound before the stream
+# connects, which std's stream cannot do; and a test holds that it keeps its port, binding there a
+# socket that does not ask to reuse an address in use, as std's listener does on Unix. No program
+# ships it.
 [dev-dependencies]
 socket2 = { version = "0.6.5", default-features = false }

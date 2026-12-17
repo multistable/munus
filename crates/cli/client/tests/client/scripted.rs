@@ -10,6 +10,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use socket2::{Domain, Socket, Type};
+
 /// How long a test waits to hear a request before it fails.
 const HEARING: Duration = Duration::from_secs(3);
 
@@ -99,10 +101,13 @@ impl Scripted {
 /// there is refused and its port is given to no socket that asks the system for one, so that a
 /// test counting on a refusal never reaches a server that a test beside it started.
 ///
-/// The port is a stream's, connected to a listener of its own that never accepts it. A port taken
-/// and let go is the system's again, to give the next socket that asks for one. A socket bound
-/// there and never listening would hold it too, but macOS drops a connection to such a socket
-/// unanswered, where Linux refuses it; a connected stream's port is refused on both.
+/// The port is a stream's, bound by the system before the stream connected to a listener of its
+/// own that never accepts it. A port taken and let go is the system's again, to give the next
+/// socket that asks for one. A socket bound there and never listening would hold it too, but macOS
+/// drops a connection to such a socket unanswered, where Linux refuses it; a connected stream's
+/// port is refused on both. The port is bound before the stream connects, never left to the
+/// connection to choose: on Linux a port that a connection chose is given again to another whose
+/// far end differs, so a client calling the address could be given it and connect to itself.
 pub struct Nobody {
     /// The address at which nothing listens: the stream's own.
     address: SocketAddr,
@@ -126,7 +131,14 @@ impl Nobody {
 /// Holds an address on the loopback at which nothing listens, until the value is dropped.
 pub fn nobody() -> Nobody {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+    socket
+        .bind(&SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    socket
+        .connect(&listener.local_addr().unwrap().into())
+        .unwrap();
+    let stream = TcpStream::from(socket);
     Nobody {
         address: stream.local_addr().unwrap(),
         held: (listener, stream),

@@ -1380,6 +1380,7 @@ dependencies = [
  "munus-wire",
  "serde",
  "serde_json",
+ "socket2",
  "toml",
  "url",
 ]
