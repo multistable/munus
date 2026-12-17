@@ -138,8 +138,9 @@ impl<T> Digest<T> {
 ///
 /// # Errors
 ///
-/// [`Error::NotHashable`] when `value` holds a whole number past
-/// ±9007199254740991, which the form cannot write exactly.
+/// [`Error::NotHashable`] when `value` holds a whole number of 64 bits past
+/// ±9007199254740991, which the form cannot write exactly; a value holds a
+/// number past 64 bits only as a double.
 pub(crate) fn hashed<V: Serialize>(value: &V) -> Result<String, Error> {
     let value = serde_json::to_value(value).map_err(|_| Error::NotHashable)?;
     check_numbers(&value).map_err(|_| Error::NotHashable)?;
@@ -147,7 +148,7 @@ pub(crate) fn hashed<V: Serialize>(value: &V) -> Result<String, Error> {
 }
 
 /// Says why `value` cannot travel as a free value of the kernel's words: it
-/// holds a whole number past ±9007199254740991 as a JSON number.
+/// holds a whole number of 64 bits past ±9007199254740991 as a JSON number.
 pub(crate) fn check_numbers(value: &Value) -> Result<(), String> {
     match value {
         Value::Number(number) => {

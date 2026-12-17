@@ -21,8 +21,9 @@ pub use limit::{
 /// the act, what it is made as, `as`, the capacity it names, the generation it
 /// read of the fact it moves, what it states, in order and then by name, and
 /// its content. Every value of `declared` is free, as is `content`: each
-/// whole number in them lies within ±9007199254740991, and a number of 64
-/// bits, a typed field's value among them, travels as a string. An act that
+/// whole number of 64 bits in them lies within ±9007199254740991, one past 64
+/// bits is read as the nearest double, and a number of 64 bits, a typed
+/// field's value among them, travels as a string. An act that
 /// does not say what it is made as is refused when it is read, and never read
 /// as the owner's.
 ///

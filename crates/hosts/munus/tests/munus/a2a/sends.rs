@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A message sent over A2A through the built program, over its own ledger: a caller's seat taken at
 //! its first send; a retry under one message id, one task; a seat whose registration was released,
-//! taken again at the next send; a new caller's first sends in flight together, each landing; and
-//! a message's own metadata, which the agent reads and the history gives back.
+//! taken again at the next send; a new caller's first sends in flight together, each landing; a
+//! message's own metadata, which the agent reads and the history gives back; and a whole number
+//! past the limit in a message's data, which the digest alone refuses.
 
 use std::io::Write as _;
 use std::net::{SocketAddr, TcpStream};
@@ -230,6 +231,60 @@ fn a_message_s_metadata_reaches_its_agent_and_comes_back() {
             json!({ "trace": "t-2" })
         )
     );
+}
+
+/// At A2A's door the digest alone judges a whole number past ±9007199254740991, which no reader
+/// refuses there: a message whose data holds one opens nothing, and one within the limit a task.
+///
+/// Scenario: `munus serve` in development, where the owner declared `agent` and `a2a`, and bo
+/// registered; ana sends bo over JSON-RPC, answered at once, a message whose one part is data that
+/// holds 9007199254740992, then one whose data holds 9007199254740991; then lists her tasks.
+///
+/// Expected behavior:
+/// - the first is answered A2A's error for what munus has not built, with no task;
+/// - the second is answered a task, submitted;
+/// - ana's tasks are that one task alone.
+#[test]
+fn at_a2a_s_door_the_digest_alone_judges_a_whole_number_past_the_limit() {
+    let running = Running::start(&["--port", "0"]);
+    for rule in [RULE, GUESTS] {
+        running.client("owner").act(&dev(), &act(rule)).unwrap();
+    }
+    running
+        .client("bo")
+        .act(&dev(), &registration("bo"))
+        .unwrap();
+    let holding = |id: &str, count: u64| {
+        let message = json!({ "messageId": id, "role": "ROLE_USER", "parts": [{ "data": { "count": count } }] });
+        json!({ "message": message, "configuration": { "returnImmediately": true } })
+    };
+
+    let past = rpc(
+        &running,
+        "ana",
+        "SendMessage",
+        &holding("m1", 9_007_199_254_740_992),
+    );
+    let within = rpc(
+        &running,
+        "ana",
+        "SendMessage",
+        &holding("m2", 9_007_199_254_740_991),
+    );
+    let listed = rpc(&running, "ana", "ListTasks", &json!({}));
+
+    let error = &past["error"];
+    assert_eq!(
+        (&error["code"], &error["data"][0]["metadata"]["reason"]),
+        (&json!(-32004), &json!("not_built")),
+        "{past}"
+    );
+    assert_eq!(past.get("result"), None, "{past}");
+    let task = &within["result"]["task"];
+    assert_eq!(task["status"]["state"], "TASK_STATE_SUBMITTED", "{within}");
+    let ids = (listed["result"]["tasks"].as_array())
+        .map(|tasks| tasks.iter().map(|listed| listed["id"].clone()).collect());
+    assert_eq!(ids, Some(vec![task["id"].clone()]), "{listed}");
 }
 
 /// Returns what caller `p<n>`'s four first sends, made at once to `agent/r<n>`, each answered at
