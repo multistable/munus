@@ -42,6 +42,10 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # that proves it there, or why it does not apply; each named test is held to
 # the tree.
 #
+# After the requirements, a row for each of the kit's cases that its report
+# ties to none of them, by the case's address: `kit` is what came of it, and
+# `why` what explains a skip.
+#
 # The run's shim, between the kit and munus on their container's loopback, changes three things,
 # each a departure of the run and not of munus:
 # 1. it adds the development token, which the kit never sends;
@@ -56,7 +60,7 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 #    (refused within the window, admitted after it).
 ";
 
-/// The kit's `JUnit` report, which says why it skipped each case it skipped.
+/// The kit's `JUnit` report, which says what came of each of its cases.
 const JUNIT: &str = "kit/reports/junitreport.xml";
 
 /// The kit's report, as the run leaves it.
@@ -120,12 +124,14 @@ fn judged(
 /// Reads the report in `folder`, prints its table, and holds it to `file`, or writes it there.
 fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Result<(), Ending> {
     let machine = |error: io::Error| Ending::Machine(error.to_string());
-    let report = std::fs::read(Path::new(folder).join(REPORT))
-        .map_err(|error| Ending::NoReport(error.to_string()))?;
+    let read = |name: &str| {
+        std::fs::read_to_string(Path::new(folder).join(name))
+            .map_err(|error| Ending::NoReport(format!("`{name}`: {error}")))
+    };
+    let (report, junit) = (read(REPORT)?, read(JUNIT)?);
     let report =
-        serde_json::from_slice(&report).map_err(|error| Ending::NoReport(error.to_string()))?;
-    let junit = std::fs::read_to_string(Path::new(folder).join(JUNIT)).unwrap_or_default();
-    let result = result::read(&report, &result::skips::read(&junit)).map_err(Ending::NoReport)?;
+        serde_json::from_str(&report).map_err(|error| Ending::NoReport(error.to_string()))?;
+    let result = result::read(&report, &result::cases::read(&junit)).map_err(Ending::NoReport)?;
     let printed = writeln!(
         out,
         "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",
@@ -137,22 +143,16 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     printed.map_err(machine)?;
     // A case skipped for a reason of the kit's own leaves the run with no result: not a word,
     // and no fault of munus. It is run again; the file is never written from such a run.
-    let unknown: Vec<String> = result
-        .iter()
-        .flat_map(|(id, words)| {
-            (result::BINDINGS.iter().zip(words))
-                .filter(|(_, word)| word.word == result::NO_RESULT)
-                .map(move |((_, binding), word)| format!("{id} on {binding}: {}", word.reason))
-        })
-        .collect();
+    let unknown = result::reads(&result, result::NO_RESULT);
+    let failed = result::reads(&result, "fail");
     if !unknown.is_empty() {
         return Err(Ending::NoResult(format!(
-            "the kit skipped {} case(s) for a reason that is neither the card's nor a known one, and no file is written from such a run: {}",
+            "the kit skipped {} case(s) for a reason that is neither the card's nor a known one, beside {} that failed, and no file is written from such a run: {}",
             unknown.len(),
+            failed.len(),
             unknown.join("; ")
         )));
     }
-    let failed = result::failures(&result);
     if !failed.is_empty() {
         return Err(Ending::Failed(failed));
     }
