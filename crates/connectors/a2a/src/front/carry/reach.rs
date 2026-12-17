@@ -3,6 +3,7 @@
 //! only an agent out of reach is called again, from a second to thirty apart. What it answers for
 //! good ends the call.
 
+use std::convert::Infallible;
 use std::fmt;
 
 use wire::{Open, Position};
@@ -67,27 +68,28 @@ impl Carry<'_> {
         }
     }
 
-    /// Watches the task at munus while a call to the agent is open, reading it from a second to
-    /// thirty apart, and returns what stops the carry, once something does. A task whose agent is
-    /// still answering its message is reported, as one it works on is: an agent may answer with a
-    /// message once its work is done.
+    /// Watches the task at munus while a call to the agent is open, waiting on it as its holder once
+    /// a second has passed, and returns what stops the carry, once something does: a cancel ends the
+    /// call as it comes. A task whose agent is still answering its message is reported, as one it
+    /// works on is: an agent may answer with a message once its work is done.
     async fn watched(&self) -> Stop {
-        let mut pause = FIRST;
-        loop {
-            if self.front.paused(pause).await.is_err() {
-                return Stop::FrontEnds;
-            }
-            let watched = async {
-                let seen = self.held().await?;
+        if self.front.paused(FIRST).await.is_err() {
+            return Stop::FrontEnds;
+        }
+        let watched = async {
+            let mut pause = FIRST;
+            loop {
+                let mut seen = self.held().await?;
                 if seen.position == Open::Known(Position::Taken) {
                     self.report().await?;
+                    seen = self.held().await?;
                 }
-                Ok::<(), Stop>(())
-            };
-            if let Err(stop) = watched.await {
-                return stop;
+                self.waited(&seen, pause).await?;
+                pause = (pause * 2).min(LONGEST);
             }
-            pause = (pause * 2).min(LONGEST);
-        }
+        };
+        let watched: Result<Infallible, Stop> = watched.await;
+        let Err(stop) = watched;
+        stop
     }
 }
