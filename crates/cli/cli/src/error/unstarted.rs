@@ -54,7 +54,7 @@ impl fmt::Display for Unstarted {
                 "another program listens at the port that the start names, on the address it listens on: stop it, or name another port with `--port`, `0` for one the system chooses"
             }
             Self::TakenA2a => {
-                "another program listens at the port that this start serves A2A on, the one after the API's where the settings name none: stop it, or name another port with `a2a.port`, as in `MUNUS_A2A_PORT`, `0` for one the system chooses"
+                "another program listens at the port that this start serves A2A on, which a setting names or, in production, the one after the API's: stop it, or name another port with `a2a.port`, as in `MUNUS_A2A_PORT`, `0` for one the system chooses"
             }
             Self::Unbound => {
                 "the system refused to let this start listen at the address and the port that it names, and did not say that the port is in use"

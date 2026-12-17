@@ -336,6 +336,8 @@ result:
                   pattern: ^[^/]+/.+$
                 public_cards:
                   type: boolean
+                port_gives_way:
+                  type: boolean
               required:
                 - port
                 - callers
