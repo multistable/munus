@@ -99,8 +99,8 @@ pub trait Speak: Send + Sync {
         waiting: (Option<u64>, Until),
     ) -> impl Future<Output = Result<Awaited, Failed>> + Send;
 
-    /// Waits, as its holder, on the task `read` names until it changes past `past`: the messages
-    /// that had joined it and the position its waiter saw, with the wait's seconds, as
+    /// Waits on the task `read` names, which its waiter sees, until it changes past `past`: the
+    /// messages that had joined it and the position its waiter saw, with the wait's seconds, as
     /// [`Machine::changed_since`] does. An adapter's test that answers no such wait leaves it not
     /// built.
     fn changed_since(

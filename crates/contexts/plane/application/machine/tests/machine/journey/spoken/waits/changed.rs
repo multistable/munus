@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A wait until a task changes, made by its holder with what it saw of it: how many messages had
-//! joined it and its position. Answered at once where the task stands otherwise than that,
+//! A wait until a task changes, made with what its waiter saw of it: how many messages had joined
+//! it and its position. Its holder makes it for a reply, and whoever else sees the task, as its
+//! sender does, is served it the same. Answered at once where the task stands otherwise than that,
 //! `changed`, a count of messages above or below what it holds among them; else held until it
 //! changes, or `not_ended` once its length passes; and `nothing` alike, at once, for a task its
 //! waiter is not shown and for one that does not exist.
@@ -94,6 +95,41 @@ fn a_wait_that_names_the_task_as_it_stands_is_held_until_it_changes() {
     let has = joined(&machine, "task-1");
     let read = task_1();
     let mut wait = pin!(machine.changed_since(&bo, &read, (has, Position::Taken, Some(60))));
+
+    let begun = came(poll(wait.as_mut()));
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "on",
+        report("task-1"),
+    ));
+    follows(follower.as_mut());
+    let after = came(poll(wait.as_mut()));
+
+    assert_eq!(begun, None);
+    assert_eq!(named(after.as_deref()), Some(answer("changed", "working")));
+}
+
+/// A wait until a task changes is its sender's to make as it is its holder's: whoever sees the
+/// task may read its position and its messages, and is told by the wait no more than that.
+///
+/// Scenario: as above; the follower runs; `ana`, who sent `task-1` and does not hold it, waits on
+/// it for 60 seconds, having seen it `taken` with the messages it holds; then bo, its holder,
+/// reports on it, which takes it on, and the follower is polled.
+///
+/// Expected behavior:
+/// - the wait is held after it begins;
+/// - after the report it is answered `changed`, `task-1` seen `working`.
+#[test]
+fn a_sender_is_served_the_change_of_a_task_it_does_not_hold() {
+    let (_world, machine, bells, _hold) = taken("changed for its sender");
+    let mut follower = pin!(follow::follow(&machine, &bells));
+    follows(follower.as_mut());
+    let ana = who("ana");
+    let has = joined(&machine, "task-1");
+    let read = read("ana", "task-1");
+    let mut wait = pin!(machine.changed_since(&ana, &read, (has, Position::Taken, Some(60))));
 
     let begun = came(poll(wait.as_mut()));
     landed(act(
