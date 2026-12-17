@@ -4,7 +4,11 @@
 //! modes: with the record of the held jobs as it is, and with the record
 //! written again with the form, as a change that means it would write it.
 //! The record's rule is the only one that reads `held.yml`, so the second
-//! mode is the stage's findings without the record's own.
+//! mode is the stage's findings without the record's own. `forms/beside.rs`
+//! replays the one form a publishing run met: `attest` downloading every
+//! artefact while its other entries upload their bundles.
+
+mod beside;
 
 use xtask::context::Context;
 use xtask::release::Release;
@@ -94,8 +98,8 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("R08 a workflow that grants nothing makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "`.github/workflows/extra.yml` does not state `permissions: {}` at its top"),
         ("R09 the sums merged over by another job", unstated("      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          pattern: other-*\n          delete-merged: true\n"), "uses `actions/upload-artifact/merge`"),
         ("R10 the sums uploaded again by a fork of the upload", unstated("      - uses: someone/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          path: SHA256SUMS\n          overwrite: true\n"), "uses `someone/upload-artifact`"),
-        ("S01 a forged bundle uploaded by a job the stage does not state", unstated("      - run: echo '{}' > x.sigstore.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: extra\n          path: x.sigstore.json\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
-        ("S02 a forged `SHA256SUMS` uploaded by a job the stage does not state", unstated("      - run: echo forged > SHA256SUMS\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: sums\n          path: SHA256SUMS\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
+        ("S01 a forged bundle uploaded by a job the stage does not state", unstated("      - run: echo '{}' > x.sigstore.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: platform-extra\n          path: x.sigstore.json\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
+        ("S02 a forged `SHA256SUMS` uploaded by a job the stage does not state", unstated("      - run: echo forged > SHA256SUMS\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: platform-sums\n          path: SHA256SUMS\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
         ("S03 the release on GitHub downloading every artefact", planted(&in_job("publish-github", "        with:\n          pattern: attestation-*\n          path: artefacts\n", "        with:\n          path: artefacts\n")), "The job `publish-github` downloads every artefact of the run"),
         ("S04 `plan` choosing what `attest` signs", planted(&in_job("plan", "          bundles=$(python3 -I packaging/package.py bundles --within artefacts)\n", "          bundles='{\"include\":[{\"name\":\"x\",\"subjects\":\"/etc/hostname\",\"bom\":\"/etc/hostname\"}]}'\n")), "The job `plan` runs, as its step"),
         ("S05 a root `rust-toolchain` naming a folder's own programs", tree().with_file("/r/rust-toolchain", "[toolchain]\npath = \"/home/runner/work/munus/munus/tools/forward\"\n"), "The root holds `rust-toolchain`"),
@@ -592,7 +596,8 @@ fn the_forms_r08_to_r10_are_findings_whatever_the_record_holds() {
 ///
 /// Scenario: the tree's release files, each copy with one form planted: a
 /// forged bundle uploaded by a job the stage does not state; a forged
-/// `SHA256SUMS` uploaded by a job the stage does not state.
+/// `SHA256SUMS` uploaded by a job the stage does not state; each under a
+/// name of the platforms', which `attest` downloads by its pattern.
 /// The second mode leaves out the record's own findings, which are all
 /// that rewriting the record changes. What varies is the form.
 ///

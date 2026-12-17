@@ -20,7 +20,9 @@
 //! that its port, its data directory, its volume or its store keeps from listening is
 //! answered so too, but with that reason ([`Error::refusal`]), whose fix is the
 //! one change that clears every case of it, and the leaf's help as its next
-//! action; its note says what the start met, and the change in place. When a
+//! action; its note says what the start met, and the change in place. Another
+//! leaf that meets such a refusal, as a migration of a store a later release
+//! wrote, is answered so as well, its note naming that leaf. When a
 //! write itself fails, as to a closed pipe, a note goes to standard error if it
 //! can, and the exit is `1`, whatever the output's class.
 
@@ -173,8 +175,8 @@ fn printed(answered: &Answered, streams: &mut Streams<'_>) -> u8 {
 }
 
 /// Writes the note of `fault` and its refusal for `words`, and returns its exit class, or `1`
-/// where that too failed: the reason of a start refused for its port, its data directory or its
-/// store, or else `internal_error`.
+/// where that too failed: the reason that the leaf met, as a start refused for its port, its data
+/// directory or its store, its note naming the leaf; or else `internal_error`.
 fn faulted(
     tree: Result<&Tree, Error>,
     words: &[String],
@@ -183,11 +185,11 @@ fn faulted(
     fault: Error,
 ) -> u8 {
     let lead = if fault.clone().refusal().is_some() {
-        UNSTARTED
+        refused_lead(leaf(tree.clone(), words).as_deref())
     } else {
-        FAULTED
+        FAULTED.to_owned()
     };
-    noted(streams, lead, &fault);
+    noted(streams, &lead, &fault);
     match refused(tree, words, settings, fault.refusal()) {
         Ok(answered) => printed(&answered, streams),
         Err(also) => {
@@ -262,6 +264,25 @@ const FAULTED: &str = "`munus` stopped on a fault of its own";
 /// What a note of a start refused for its port, its data directory or its store says before what
 /// the start met: no fault of the program's.
 const UNSTARTED: &str = "`munus serve` did not start";
+
+/// Returns what the note of a refusal that the leaf at `path` met says before what it met, no
+/// fault of the program's: that `munus serve` did not start, for a start; that `munus <path>` was
+/// refused, for any other leaf, as a migration; and that `munus` was refused, where the line named
+/// no leaf.
+fn refused_lead(path: Option<&str>) -> String {
+    match path {
+        Some(serve::PATH) => UNSTARTED.to_owned(),
+        Some(path) => format!("`{PROGRAM} {path}` was refused"),
+        None => format!("`{PROGRAM}` was refused"),
+    }
+}
+
+/// Returns the path of the leaf that `words` name on `tree`, where they name one.
+fn leaf(tree: Result<&Tree, Error>, words: &[String]) -> Option<String> {
+    let read = tree.ok().and_then(|tree| read(tree, words).ok())?;
+    read.call()
+        .map(|(command, _)| command.leaf().path.as_str().to_owned())
+}
 
 /// Writes the note of `fault`, a fault of the program, on standard error.
 fn note(streams: &mut Streams<'_>, fault: &Error) {
@@ -350,4 +371,30 @@ pub fn main(
         &mut streams,
     );
     ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refused_lead;
+
+    /// The note of a refusal a leaf met names that leaf, and a start's says it did not start.
+    ///
+    /// Scenario: the lead for a refusal met by `serve`, by `migrate`, by `config check`, and
+    /// where the line named no leaf.
+    ///
+    /// Expected behavior:
+    /// - `serve`'s is `` `munus serve` did not start ``;
+    /// - `migrate`'s is `` `munus migrate` was refused ``;
+    /// - `config check`'s is `` `munus config check` was refused ``;
+    /// - with no leaf it is `` `munus` was refused ``.
+    #[test]
+    fn a_refusal_s_lead_names_its_leaf() {
+        assert_eq!(refused_lead(Some("serve")), "`munus serve` did not start");
+        assert_eq!(refused_lead(Some("migrate")), "`munus migrate` was refused");
+        assert_eq!(
+            refused_lead(Some("config check")),
+            "`munus config check` was refused"
+        );
+        assert_eq!(refused_lead(None), "`munus` was refused");
+    }
 }

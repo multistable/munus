@@ -8,7 +8,7 @@
 //! again, as the server's own do.
 
 use std::io::{ErrorKind, Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener};
+use std::net::SocketAddr;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -22,6 +22,7 @@ use wire::{Act, AgentSeat, Text};
 use super::held::moved_at;
 use super::running::{RULE, WITHIN, act, dev, registration};
 use super::{KEPT, kept_folder_named};
+use crate::booked::booked;
 
 /// The longest a test here waits for a call to be answered or for the server to end, where its
 /// claim is that it is answered or ends at all: a bound on a fault alone, so wide that a machine
@@ -48,19 +49,6 @@ impl Spawned {
             .spawn()
             .unwrap();
         Self(child)
-    }
-
-    /// Returns whether it has ended saying that another program listens at the port its start
-    /// names, as a start refused for that port says on its standard error, which this reads.
-    fn taken(&mut self) -> bool {
-        if self.0.try_wait().ok().flatten().is_none() {
-            return false;
-        }
-        let mut err = String::new();
-        if let Some(mut stream) = self.0.stderr.take() {
-            let _read = stream.read_to_string(&mut err);
-        }
-        err.contains("another program listens at the port")
     }
 
     /// Sends it `SIGTERM`, as `kill -TERM` does, and returns whether the signal was sent.
@@ -144,9 +132,8 @@ fn sent(who: &str, number: u32) -> Act {
 /// waited its second to be written, and a signal still ends it.
 ///
 /// Scenario: the built program on a directory of the test's own that keeps a token, at a port
-/// the system chose for a listener the test then closed, and A2A at one the system chooses; its
-/// standard output a socket that the test fills before the program starts, and never reads. Where
-/// the program says another took that port meanwhile, the test begins again at another. Through the client, which tries again
+/// the test booked for it, and A2A at one the system chooses; its standard output a socket that
+/// the test fills before the program starts, and never reads. Through the client, which tries again
 /// until the server answers, the owner declares `agent`; then the server is sent `SIGTERM`. Each
 /// wait is [`PATIENT`]: a server whose ready line never stops waiting neither answers nor ends,
 /// however long it is waited for.
@@ -157,29 +144,15 @@ fn sent(who: &str, number: u32) -> Act {
 #[test]
 fn a_server_whose_output_is_full_before_it_starts_still_serves_and_a_signal_ends_it() {
     let data = kept_folder_named("munus-full-before").join("kept");
-    let (landed, mut server, reader) = loop {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let (reader, out) = UnixStream::pair().unwrap();
-        filled(&out);
-        let words = [
-            "--data",
-            data.to_str().unwrap(),
-            "--port",
-            &port.to_string(),
-        ];
-        let mut server = Spawned::start(&words, OwnedFd::from(out));
+    let booking = booked();
+    let port = booking.port().to_string();
+    let (reader, out) = UnixStream::pair().unwrap();
+    filled(&out);
+    let words = ["--data", data.to_str().unwrap(), "--port", &port];
+    let mut server = Spawned::start(&words, OwnedFd::from(out));
 
-        let owner = client(&format!("http://127.0.0.1:{port}"), KEPT, "owner");
-        let landed = owner.act(&dev(), &act(RULE));
-        if landed.is_err() && server.taken() {
-            continue;
-        }
-        break (landed, server, reader);
-    };
+    let owner = client(&format!("http://127.0.0.1:{port}"), KEPT, "owner");
+    let landed = owner.act(&dev(), &act(RULE));
     let sent = server.terminated();
     let (status, err) = server.ended(PATIENT);
     drop(reader);
