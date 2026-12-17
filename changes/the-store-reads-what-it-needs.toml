@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-machine"]
+text = "A busy server no longer slows as its ledger grows: a read of a task and its messages, a send, and an act at a seat that holds many tasks each read only what they need, where the embedded store read every entry of the space for each id it was asked for and an act read every fact that named its seat; a read of one entry at 31,000 entries went from 7 ms to 5 µs. A store made by an earlier release is given the same plan at its first start, with nothing to do. The store's port gains a read by a party and the start of an id, `By::PartyBegins`, which a store outside this repository that implements the port adds."

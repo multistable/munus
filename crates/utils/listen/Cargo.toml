@@ -6,7 +6,7 @@ name = "munus-listen"
 description = "The HTTP listener that holds every caller to the bounds its user gives it: the accept loop, the reading of a call's body, the stop and its drain."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.4"
+version = "0.0.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

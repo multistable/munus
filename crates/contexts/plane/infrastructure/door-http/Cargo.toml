@@ -6,7 +6,7 @@ name = "munus-door-http"
 description = "The door's adapter over HTTP: a bell rung as a POST of JSON, with the workload's token and the body's digest, through the guarded outbound call."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.4"
+version = "0.0.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
