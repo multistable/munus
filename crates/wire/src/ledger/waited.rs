@@ -15,13 +15,13 @@ use crate::{Open, Seen, Unknown, expect};
 /// What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, the task it names changed where it waits for that, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `changed`, `not_ended` or `nothing`, with what the waiter sees.
 ///
 /// A wait names a task, a message or a set, and is held until it has
-/// ended, or, waiting [`Until::Asked`], until it has ended or asks its
-/// waiter a question; or, waiting until it changes, a task its waiter
-/// sees, as its holder does for a reply, and is held until a message joins
-/// it past those its waiter has, it moves from the position its waiter saw,
-/// or it ends, answered `changed`, or `ended` where it ended; or the seat
-/// its waiter is, and is held until a task waits there for a holder. What
-/// is seen is the task
+/// ended, or, waiting [`Until::Asked`], until it has ended or has a
+/// question open, whoever asked it; or, waiting until it changes, a task
+/// its waiter sees, as its holder does for a reply, and is held until a
+/// message joins it past those its waiter has, it moves from the position
+/// its waiter saw, or it ends, answered `changed`, or `ended` where it
+/// ended; or the seat its waiter is, and is held until a task waits there
+/// for a holder. What is seen is the task
 /// itself, or the seat; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
 /// message has no ending of its own (§4.1, §4.7). What is seen of a set is
@@ -112,7 +112,7 @@ impl Waited {
     }
 }
 
-/// What a wait waits for: what it names to end, or to end or ask its waiter a question (§1.3).
+/// What a wait waits for: what it names to end, or to end or have a question open (§1.3).
 /// A wait that names none waits for the end.
 ///
 /// # Examples
@@ -130,8 +130,8 @@ pub enum Until {
     /// Until it has ended.
     #[default]
     Ended,
-    /// Until it has ended, or a task of it asks its waiter a question: a message to the waiter
-    /// with a time to reply by, which leaves the task `input_required`.
+    /// Until it has ended, or a task of it has a question open, whoever asked it: a message on the
+    /// task with a time to reply by, which leaves it `input_required`.
     Asked,
 }
 
