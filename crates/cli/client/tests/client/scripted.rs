@@ -95,12 +95,42 @@ impl Scripted {
     }
 }
 
-/// An address on the loopback at which nothing listens.
-pub fn nobody() -> SocketAddr {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
+/// An address on the loopback at which nothing listens, held: while the value lives, a connection
+/// there is refused and its port is given to no socket that asks the system for one, so that a
+/// test counting on a refusal never reaches a server that a test beside it started.
+///
+/// The port is a stream's, connected to a listener of its own that never accepts it. A port taken
+/// and let go is the system's again, to give the next socket that asks for one. A socket bound
+/// there and never listening would hold it too, but macOS drops a connection to such a socket
+/// unanswered, where Linux refuses it; a connected stream's port is refused on both.
+pub struct Nobody {
+    /// The address at which nothing listens: the stream's own.
+    address: SocketAddr,
+    /// The listener and the stream connected to it, held for the port. Dropping them lets the
+    /// port go at once: the listener, which never accepted the stream, resets it, so it waits out
+    /// no close on the port.
+    #[expect(
+        dead_code,
+        reason = "held only for its port, which dropping it lets go"
+    )]
+    held: (TcpListener, TcpStream),
+}
+
+impl Nobody {
+    /// The address at which nothing listens.
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+}
+
+/// Holds an address on the loopback at which nothing listens, until the value is dropped.
+pub fn nobody() -> Nobody {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    Nobody {
+        address: stream.local_addr().unwrap(),
+        held: (listener, stream),
+    }
 }
 
 /// Reads one request from `stream`, tells it, and does what `step` says.
