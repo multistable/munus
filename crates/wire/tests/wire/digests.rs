@@ -229,14 +229,18 @@ fn an_act_and_a_content_that_hold_the_same_json_never_share_a_digest() {
 /// A value that holds a whole number past ±9007199254740991 has no digest.
 ///
 /// Scenario: an act whose content holds 9007199254740992, one that states
-/// -9007199254740992, and one whose content holds 9007199254740991 and
-/// -9007199254740991, the largest a double holds with every whole number
+/// -9007199254740992, acts whose content holds the largest whole number of
+/// 64 bits, 10^19 or the least of 64 bits, past what a signed whole number of
+/// 64 bits holds or at its end, and one whose content holds 9007199254740991
+/// and -9007199254740991, the largest a double holds with every whole number
 /// below it; each made in code, where no reader refuses it.
 ///
 /// Expected behavior:
 /// - the first two have no digest, nor do their content or their entry or
 ///   receipt: each meets `Error::NotHashable`;
-/// - the third has one.
+/// - those at the ends of 64 bits, and 10^19, have no digest, nor does their
+///   content;
+/// - the last has one.
 #[test]
 fn a_value_past_the_whole_numbers_of_a_double_has_no_digest() {
     let past = send(json!({ "count": 9_007_199_254_740_992_u64 })).unwrap();
@@ -259,6 +263,19 @@ fn a_value_past_the_whole_numbers_of_a_double_has_no_digest() {
         ActOutcome::Admitted,
     );
     assert_eq!(entry, Err(Error::NotHashable));
+    for whole in [
+        json!(u64::MAX),
+        json!(10_000_000_000_000_000_000_u64),
+        json!(i64::MIN),
+    ] {
+        let past = send(json!({ "count": whole })).unwrap();
+        assert_eq!(past.digest(), Err(Error::NotHashable), "{whole}");
+        assert_eq!(
+            past.content.as_ref().unwrap().digest(),
+            Err(Error::NotHashable),
+            "{whole}"
+        );
+    }
     let within = send(json!([
         9_007_199_254_740_991_u64,
         -9_007_199_254_740_991_i64
