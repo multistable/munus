@@ -26,24 +26,22 @@
 //! So its cost grows with the tasks that name the reading seat, and never with the space; it is
 //! made as a seat, since the scope's owner is shown no message.
 
+use kernel::acts;
 use kernel::project::{self, Read, Seen as Shown, Thing as Named};
-use kernel::saying::task::{self, Position as Stands};
-use kernel::shape::ledger::Id;
+use kernel::saying::task::Position as Stands;
+use kernel::shape::ledger::{Id, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Author, Party, Principal};
-use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
-use kernel::shape::task::Task;
 use store::{Anchor, Beside, By, Ledger};
-use wire::{Natural, TaskSeen, Text, Thing};
+use wire::{Natural, Open, TaskSeen, Text, Thing};
 
-use super::task::task_seen;
+use super::task::{ended, position_seen};
 use super::{Reading, named, reading};
-use crate::answer::as_message;
 use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
-use crate::project::context;
-use crate::speak::message::text;
+use crate::speak::message::{seat_of, spelled, text};
+use crate::spell::{self, Scanned, ScannedMessage};
 
 /// The start the plane gives the id of every task it opens: the kernel's word for a task and a
 /// dash, before its count (`kernel::admit::send`, `machine::answer`, `made`).
@@ -158,11 +156,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let asked = self.asked(&mut asking, &sent).await?;
         let mut tasks = Vec::with_capacity(sent.len());
         for ((found, context), asked_at) in sent.iter().zip(contexts).zip(asked) {
-            let mut seen = task_seen(found, task::position(found))?;
-            seen.unattended = task::unattended(found);
             tasks.push(SentTask {
-                id: text(&task::id(found).0)?,
-                task: seen,
+                id: text(&found.id.0)?,
+                task: seen_of(found)?,
                 context,
                 asked_at,
             });
@@ -184,13 +180,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         asking: &mut Asking<'_>,
         read: &Read,
-        first: Option<&Task>,
+        first: Option<&Scanned>,
     ) -> Result<bool, Halt> {
         let Some(first) = first else {
             return Ok(false);
         };
         let one = Read {
-            of: Named::Task(task::id(first).clone()),
+            of: Named::Task(first.id.clone()),
             ..read.clone()
         };
         let (found, _) = self.read_each(std::slice::from_ref(&one), asking).await?;
@@ -204,13 +200,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Each task the seat of `read` sent to `to`: of the facts that name the seat, the tasks by the
     /// start of their ids, each whose sender is the seat and whose receiver is `to`, in the order of
-    /// their ids, kept in the conversation as read.
+    /// their ids, each as a scan reads it (`spell::scanned`), the first kept in the conversation as
+    /// read, for the reader's check.
     async fn sent_by(
         &self,
         asking: &mut Asking<'_>,
         read: &Read,
         to: &Seat,
-    ) -> Result<Vec<Task>, Halt> {
+    ) -> Result<Vec<Scanned>, Halt> {
         let sender = Party::Seat(read.reader.seat.clone());
         let by = By::PartyBegins {
             party: sender.clone(),
@@ -219,21 +216,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let rows = self.rows(asking, by).await?;
         let mut sent = Vec::new();
         for row in rows {
-            let fact = match crate::spell::door::read_row(&row.written) {
-                Ok(crate::spell::door::Row::Fact(fact)) => *fact,
-                Ok(_) => continue,
+            let found = match crate::spell::scanned(&row.written) {
+                Ok(Some(found)) => found,
+                Ok(None) => continue,
                 Err(crate::spell::Unread(what)) => {
                     return Err(Halt::fault(format!("a task sent reads as {what}")));
                 }
             };
-            let Some(found) = task::of(&fact) else {
-                continue;
-            };
-            if task::sender(task::envelope(found)) != Some(&sender) || task::to(found) != to {
+            if found.sender.as_ref() != Some(&sender) || found.to != *to {
                 continue;
             }
-            sent.push(found.clone());
-            asking.rows.insert(row.id, Some(row.written));
+            if sent.is_empty() {
+                asking.rows.insert(row.id, Some(row.written));
+            }
+            sent.push(found);
         }
         Ok(sent)
     }
@@ -241,43 +237,38 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The name of the conversation each of `sent`'s opening messages is in, as [`SentTask::context`]
     /// says, in that order: the messages in one read of the store and the entries that made them in
     /// one more, none projected, since a seat that sent a task is a party of its opening message,
-    /// which a send shows its parties at the grade of content.
+    /// which a send shows its parties at the grade of content; each read as a scan reads it.
     async fn contexts(
         &self,
         asking: &mut Asking<'_>,
-        sent: &[Task],
+        sent: &[Scanned],
     ) -> Result<Vec<Option<Text>>, Halt> {
-        let openings: Vec<Id> = sent
-            .iter()
-            .map(|found| task::message(found).clone())
-            .collect();
-        self.kept_rows(asking, &openings).await?;
-        let mut messages = Vec::with_capacity(openings.len());
-        for id in &openings {
-            messages.push(self.fact(asking, id).await?.and_then(as_message));
+        let openings: Vec<Id> = sent.iter().map(|found| found.message.clone()).collect();
+        let rows = self.kept_rows(asking, &openings).await?;
+        let mut messages = Vec::with_capacity(rows.len());
+        for row in rows {
+            let message = row.as_deref().map(spell::scanned_message).transpose();
+            messages.push(message.map_err(unread)?.flatten());
         }
         let acts: Vec<Id> = (messages.iter().flatten())
-            .map(|message| message.envelope.source.act.clone())
+            .filter(|message| message.grade == Grade::Content)
+            .map(|message| message.act.clone())
             .collect();
         self.recorded_under(asking, &acts).await?;
         let mut contexts = Vec::with_capacity(messages.len());
         for message in messages {
-            let Some(message) = message else {
-                contexts.push(None);
-                continue;
-            };
-            let named = match project::grade(&message) {
-                Grade::Content => {
-                    (self.own_entry(asking, &message).await?).and_then(|entry| context(&entry))
+            let named = match message.as_ref().map(|message| message.grade) {
+                Some(Grade::Content) => {
+                    message.as_ref().map(|message| own_context(asking, message))
                 }
-                Grade::Envelope => None,
-                Grade::Existence => {
-                    contexts.push(None);
-                    continue;
-                }
+                Some(Grade::Envelope) => Some(Ok(None)),
+                Some(Grade::Existence) | None => None,
             };
-            let name = named.map_or_else(|| message.thread.0.clone(), |name| name.0);
-            contexts.push(Some(text(&name)?));
+            let name = match (named.transpose()?, message) {
+                (Some(named), Some(message)) => Some(named.map_or(message.thread.0, |name| name.0)),
+                (None, _) | (_, None) => None,
+            };
+            contexts.push(name.map(|name| text(&name)).transpose()?);
         }
         Ok(contexts)
     }
@@ -288,33 +279,34 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn asked(
         &self,
         asking: &mut Asking<'_>,
-        sent: &[Task],
+        sent: &[Scanned],
     ) -> Result<Vec<Option<Natural>>, Halt> {
         let mut asked: Vec<Option<Natural>> = vec![None; sent.len()];
-        let mut walking: Vec<(&mut Option<Natural>, &Task, &[Id])> = (asked.iter_mut())
+        let mut walking: Vec<(&mut Option<Natural>, &Scanned, &[Id])> = (asked.iter_mut())
             .zip(sent)
-            .filter(|(_, found)| task::position(found) == Stands::InputRequired)
-            .map(|(slot, found)| (slot, found, task::history(found).joined.as_slice()))
+            .filter(|(_, found)| found.position == Stands::InputRequired)
+            .map(|(slot, found)| (slot, found, found.joined.as_slice()))
             .filter(|(_, _, left)| !left.is_empty())
             .collect();
         while !walking.is_empty() {
             let ids: Vec<Id> = (walking.iter())
                 .filter_map(|(_, _, left)| left.last().cloned())
                 .collect();
-            self.kept_rows(asking, &ids).await?;
+            let rows = self.kept_rows(asking, &ids).await?;
             let mut next = Vec::new();
-            for ((slot, found, left), id) in walking.into_iter().zip(ids) {
-                let Some(message) = self.fact(asking, &id).await?.and_then(as_message) else {
+            for ((slot, found, left), row) in walking.into_iter().zip(rows) {
+                let message = row.as_deref().map(spell::scanned_message).transpose();
+                let Some(message) = message.map_err(unread)?.flatten() else {
                     continue;
                 };
-                if said_by(&message, task::sender(task::envelope(found))) {
+                if said_by(&message, found.sender.as_ref()) {
                     let rest = left.split_last().map_or(&[][..], |(_, rest)| rest);
                     if !rest.is_empty() {
                         next.push((slot, found, rest));
                     }
                     continue;
                 }
-                *slot = Some(Natural::from(message.envelope.lifetime.started.0));
+                *slot = Some(Natural::from(message.at.0));
             }
             walking = next;
         }
@@ -323,9 +315,56 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 /// Returns whether `message` was said as the seat `sender` is.
-fn said_by(message: &Message, sender: Option<&Party>) -> bool {
-    match (&message.envelope.source.author, sender) {
+fn said_by(message: &ScannedMessage, sender: Option<&Party>) -> bool {
+    match (&message.author, sender) {
         (Author::Principal { seat, .. }, Some(Party::Seat(sent))) => seat == sent,
         (Author::Principal { .. } | Author::Owner(_) | Author::Plane(_), _) => false,
     }
+}
+
+/// Returns what a read of the task `found` shows of it, as a scan read it: with no answer named,
+/// which a read of the task with its messages names.
+fn seen_of(found: &Scanned) -> Result<TaskSeen, Failed> {
+    let mut seen = TaskSeen::new(position_seen(found.position));
+    seen.message = Some(text(&found.message.0)?);
+    seen.joined_messages = (found.joined.iter())
+        .map(|id| text(&id.0))
+        .collect::<Result<_, _>>()?;
+    seen.from = seat_of(found.sender.as_ref())?;
+    seen.to = Some(text(&spelled(&found.to))?);
+    seen.opened_at = Some(Natural::from(found.opened.0));
+    seen.deadline = found.deadline.map(|at| Natural::from(at.0));
+    seen.reply_by = found.reply_by.map(|at| Natural::from(at.0));
+    seen.taken_on_at = found.taken_on.map(|at| Natural::from(at.0));
+    seen.ended_at = found.ended.map(|at| Natural::from(at.0));
+    if let Some(ending) = found.ending {
+        let (ending, detail) = ended(ending);
+        seen.ending = Some(Open::Known(ending));
+        seen.detail = detail.map(Open::Known);
+    }
+    seen.unattended = found.unattended;
+    Ok(seen)
+}
+
+/// Returns the name `message`'s author gave its conversation, from the entries recorded under its
+/// act that `asking` read: that of the act's own entry, the last recorded under its key.
+fn own_context(asking: &Asking<'_>, message: &ScannedMessage) -> Result<Option<Name>, Halt> {
+    let Some(key) = acts::keyed(&message.author, &message.act) else {
+        return Ok(None);
+    };
+    let mut own = None;
+    for bytes in asking.recorded.get(&message.act).into_iter().flatten() {
+        let entry = spell::scanned_entry(bytes).map_err(unread)?;
+        if acts::keyed(&entry.author, &entry.id).as_ref() == Some(&key) {
+            own = Some(entry.context);
+        }
+    }
+    Ok(own.flatten())
+}
+
+/// The fault of a value the store holds that does not read back.
+fn unread(spell::Unread(what): spell::Unread) -> Halt {
+    Halt::fault(format!(
+        "a value the store holds does not read back: {what}"
+    ))
 }
