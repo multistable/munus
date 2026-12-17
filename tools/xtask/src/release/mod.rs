@@ -122,6 +122,7 @@ impl Stage for Release {
         findings.extend(guarded::stated::stated(&workflow));
         findings.extend(guarded::sums::sums(&workflow));
         findings.extend(guarded::reach::reach(&workflow, &guarded::stated::names()));
+        findings.extend(guarded::reach::beside(&workflow));
         findings.extend(guarded::configured::configured(context, system, &workflow));
         let files = workflows::read(context, system);
         findings.extend(workflows::publish_only_in_the_release(&files));

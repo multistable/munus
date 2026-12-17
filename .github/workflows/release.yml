@@ -501,10 +501,30 @@ jobs:
       SUBJECTS: ${{ matrix.subjects }}
       BOM: ${{ matrix.bom }}
     steps:
+      # Only what the bundles are made of, each by its name: in a release the
+      # other entries upload their bundles meanwhile, and a download of every
+      # artefact can meet one still being written, which cannot be read.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: platform-*
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crates
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: boms
+          path: artefacts
       - name: Name the subjects and their bill of materials
         run: |
           echo "subjects:"
