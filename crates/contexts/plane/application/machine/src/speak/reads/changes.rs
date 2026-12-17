@@ -66,8 +66,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Waits, as its holder, on the task `read` names until it changes past what its waiter saw:
     /// `joined` messages joined to it, and the position `seen`. Answered at once where it already
-    /// has: `ended` where it has ended, `changed` where a message joined it past those or it reads
-    /// in another position; else held as [`Machine::task_changes`] holds, and answered so once it
+    /// has: `ended` where it has ended, `changed` where any other count of messages joined it or it
+    /// reads in another position; else held as [`Machine::task_changes`] holds, and answered so once it
     /// changes, or `not_ended` once `seconds` pass, at most the ceiling of a wait, the machine's
     /// own 60 where none is given. `nothing` where its waiter is shown no such task. It writes
     /// nothing, and a reply that came while no wait was held answers the next at once, since the
@@ -107,8 +107,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// Returns whether `found` moved past what its waiter saw: more than `joined` messages joined it,
-/// or it reads in another position than `seen`.
+/// Returns whether `found` moved past what its waiter saw: any other count of messages than
+/// `joined` joined it, or it reads in another position than `seen`.
 fn moved(found: &TaskWithMessages, joined: usize, seen: Position) -> bool {
     found.task.joined_messages.len() != joined || found.task.position != Open::Known(seen)
 }

@@ -99,13 +99,13 @@ pub(crate) fn changed(
     if !pairs.contains(&(UNTIL, CHANGED)) {
         return Ok(None);
     }
-    let (mut seconds, mut joined, mut position) = (None, None, None);
+    let (mut until, mut seconds, mut joined, mut position) = (None, None, None, None);
     for (name, value) in pairs {
         let given = match name {
             SECONDS => &mut seconds,
             JOINED => &mut joined,
             POSITION => &mut position,
-            UNTIL => continue,
+            UNTIL => &mut until,
             _ => {
                 return Err(format!(
                     "a wait `until=changed` takes `{SECONDS}`, `{JOINED}` and `{POSITION}`, and no other"
@@ -140,8 +140,8 @@ const POSITION: &str = "position";
 
 #[cfg(test)]
 mod tests {
-    use super::parameters;
-    use wire::Until;
+    use super::{changed, parameters};
+    use wire::{Position, Until};
 
     /// The length a query gives, as the route reads it.
     fn seconds(query: Option<&str>) -> Result<Option<u64>, String> {
@@ -227,6 +227,36 @@ mod tests {
             assert!(
                 said.as_ref().is_err_and(|said| said.contains("`until`")),
                 "{said:?}"
+            );
+        }
+    }
+    /// A wait for a change names each of its parameters once, `until` among them, as any wait does.
+    ///
+    /// Scenario: `until=changed&joined=2&position=working`; the same with a second `until`,
+    /// `ended` then `changed`, before it or after; and with a second `joined`.
+    ///
+    /// Expected behavior:
+    /// - the first is a wait past two messages, seen working, with no length;
+    /// - each of the others is refused, naming the parameter given twice.
+    #[test]
+    fn a_wait_for_a_change_names_each_parameter_once() {
+        let named = "until=changed&joined=2&position=working";
+
+        let once = changed(Some(named));
+        let twice = [
+            (format!("{named}&until=ended"), "`until`"),
+            (format!("until=ended&{named}"), "`until`"),
+            (format!("{named}&until=changed"), "`until`"),
+            (format!("{named}&joined=3"), "`joined`"),
+        ]
+        .map(|(query, parameter)| (changed(Some(&query)), parameter));
+
+        assert_eq!(once, Ok(Some((2, Position::Working, None))));
+        for (said, parameter) in twice {
+            assert!(
+                (said.as_ref().err())
+                    .is_some_and(|said| said.contains(parameter) && said.contains("twice")),
+                "{parameter}: {said:?}"
             );
         }
     }
