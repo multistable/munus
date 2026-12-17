@@ -253,3 +253,43 @@ fn an_interface_s_tenant_is_in_every_request() {
     assert_eq!(heard[0].json()["tenant"], "acme west");
     assert_eq!(plain.heard()[0].json()["params"].get("tenant"), None);
 }
+
+/// What a card's URL escapes stays as it came, in the card's own read and in every call: a munus
+/// address whose key holds a `/` writes it `%2F`, and a path that lost it would name another.
+///
+/// Scenario: the card at `/a2a/dev/desk/cases%2F7/.well-known/agent-card.json` read; then the
+/// interface `/a2a/dev/desk/cases%2F7`, in each binding, sent `m-1`.
+///
+/// Expected behavior:
+/// - the card's `GET`, JSON-RPC's `POST` and HTTP+JSON's `POST` to `/message:send` each name
+///   `/a2a/dev/desk/cases%2F7` as it came.
+#[test]
+fn a_url_s_escapes_are_called_as_they_came() {
+    let scripted = Scripted::answering(vec![(200, "{}".to_owned())]);
+    let path = "/a2a/dev/desk/cases%2F7";
+    let egress = egress::Egress::new(
+        egress::Policy::read(&["127.0.0.1"]).unwrap(),
+        egress::Caps::STANDARD,
+    );
+    let url = scripted.url(&format!("{path}/.well-known/agent-card.json"));
+
+    run(async {
+        let within = std::time::Duration::from_secs(3);
+        drop(munus_a2a::card::read(&egress, &url, within).await);
+        for binding in [Binding::JsonRpc, Binding::Rest] {
+            drop(scripted.agent(path, binding, None).send(hello()).await);
+        }
+    });
+
+    let lines: Vec<String> = (scripted.heard().into_iter())
+        .map(|heard| heard.line)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "GET /a2a/dev/desk/cases%2F7/.well-known/agent-card.json HTTP/1.1",
+            "POST /a2a/dev/desk/cases%2F7 HTTP/1.1",
+            "POST /a2a/dev/desk/cases%2F7/message:send HTTP/1.1"
+        ]
+    );
+}

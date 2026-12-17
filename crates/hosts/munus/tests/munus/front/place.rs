@@ -109,6 +109,16 @@ impl Place {
         self.spawned(&words)
     }
 
+    /// Starts `munus front` for `agent` at the seat `agent/<key>`.
+    pub fn front_keyed(&self, agent: &Agent, key: &str) -> Front {
+        let mut words = Self::line(agent, self.port());
+        for word in words.iter_mut().filter(|word| *word == "bo") {
+            key.clone_into(word);
+        }
+        words.extend(["--agent-token", "agent.token"].map(str::to_owned));
+        self.spawned(&words)
+    }
+
     /// Starts `munus front` for `agent` at the seat `agent/bo`, naming no `--agent-token`.
     pub fn front_without_token(&self, agent: &Agent) -> Front {
         self.spawned(&Self::line(agent, self.port()))
@@ -160,7 +170,18 @@ impl Place {
     /// `who` sends `content` to `agent/bo`, under the act's id `id`, with `more` declared after
     /// the seat; returns the task it opened, none where it joined one.
     pub fn send(&self, who: &str, id: &str, content: &Value, more: &[Value]) -> String {
-        let mut declared = vec![json!("agent/bo")];
+        self.send_to("agent/bo", (who, id), content, more)
+    }
+
+    /// `who` sends `content` to the seat `to`, under the act's id `id`, as [`Place::send`] does.
+    pub fn send_to(
+        &self,
+        to: &str,
+        (who, id): (&str, &str),
+        content: &Value,
+        more: &[Value],
+    ) -> String {
+        let mut declared = vec![json!(to)];
         declared.extend(more.iter().cloned());
         let line = json!({ "id": id, "act": "send", "as": { "seat": format!("agent/{who}") }, "declared": declared, "content": content });
         let receipt = self

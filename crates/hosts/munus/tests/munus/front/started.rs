@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
-use super::place::{Place, eventually};
+use super::place::{Place, eventually, on_both};
 use super::proxy::Proxy;
 
 /// An agent whose card asks for no credential is fronted with no `--agent-token`, and is sent
@@ -133,6 +133,53 @@ fn the_fronted_address_s_card_is_the_agent_s_as_read_at_start() {
     assert_eq!(said(&first), agent_s);
     assert_eq!(answer, Some(json!("done: bonjour")));
     assert_eq!(said(&second), agent_s);
+}
+
+/// An address whose key holds a `/` is fronted as any other: the front attends it, and an A2A
+/// client reads the agent's card at its URL, where the key is one segment, its `/` written `%2F`.
+///
+/// Scenario: over each binding, `munus front` with `--key cases/7`; the card of
+/// `/a2a/dev/agent/cases%2F7` read over A2A; ana sends `agent/cases/7` `ask`, and replies `warm` to
+/// its question.
+///
+/// Expected behavior:
+/// - `front.ready` names the seat `agent/cases/7`;
+/// - the card is `Translator`'s, its interfaces at `/a2a/dev/agent/cases%2F7`;
+/// - the task ends answered `done: ask warm`.
+#[test]
+fn an_address_whose_key_holds_a_slash_is_fronted() {
+    on_both("slashed", |place, agent| {
+        let front = place.front_keyed(agent, "cases/7");
+        let ready = front.ready();
+        let path = "/a2a/dev/agent/cases%2F7";
+
+        let (status, card) = crate::a2a::got(
+            &place.running,
+            &format!("{path}/.well-known/agent-card.json"),
+        );
+        let to = |id: &str, says: &str, more: &[Value]| {
+            place.send_to("agent/cases/7", ("ana", id), &json!(says), more)
+        };
+        let task = to("p1", "ask", &[]);
+        let asked = place.reads("ana", &task, "input_required");
+        to("p2", "warm", &[json!(["about", ["task", task]])]);
+        let (_, answer) = place.ended("ana", &task);
+
+        let written = front.written();
+        assert_eq!(ready["seat"], "agent/cases/7", "{written}");
+        assert_eq!(
+            (status, &card["name"]),
+            (200, &json!("Translator")),
+            "{card}"
+        );
+        let urls: Vec<&str> = (card["supportedInterfaces"].as_array().into_iter().flatten())
+            .filter_map(|interface| interface["url"].as_str())
+            .collect();
+        assert_eq!(urls.len(), 2, "{card}");
+        assert!(urls.iter().all(|url| url.ends_with(path)), "{card}");
+        assert!(asked, "{written}");
+        assert_eq!(answer, Some(json!("done: ask warm")), "{written}");
+    });
 }
 
 /// A card munus refuses ends the start before it serves: the front prints munus's refusal, its
