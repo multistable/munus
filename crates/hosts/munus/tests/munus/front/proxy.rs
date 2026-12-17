@@ -2,7 +2,8 @@
 //! A proxy between the front and munus on the loopback address, which passes every call on, but
 //! for the front's first take of a task: it passes that one on, so that munus commits it, closes the
 //! front's connection with no answer, and refuses connections for a while, as a munus that
-//! restarts just after it committed would.
+//! restarts just after it committed would. Started to misname cards, it names in each card it
+//! passes on a registration that is not there, so that munus refuses the card.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -20,9 +21,30 @@ pub struct Proxy {
     pub takes: Arc<Mutex<Vec<String>>>,
 }
 
+/// What the proxy changes of the calls it passes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Passes {
+    /// Nothing.
+    AsTheyCame,
+    /// A card's registration, named as one that is not there.
+    CardsMisnamed,
+}
+
 impl Proxy {
     /// Starts the proxy in front of munus at `upstream`, dark for `dark` after the take it withholds.
     pub fn start(upstream: u16, dark: Duration) -> Self {
+        Self::started(upstream, dark, Passes::AsTheyCame)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, naming in each card it passes on a
+    /// registration that is not there.
+    pub fn misnaming_cards(upstream: u16) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::CardsMisnamed)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, dark for `dark` after the take it
+    /// withholds, changing what `passes` says.
+    fn started(upstream: u16, dark: Duration, passes: Passes) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
@@ -53,7 +75,7 @@ impl Proxy {
                         let (seen, dark_now) = (Arc::clone(&seen), Arc::clone(&dark_now));
                         let heard = Arc::clone(&heard);
                         std::thread::spawn(move || {
-                            handled(stream, upstream, (&seen, &dark_now), &heard);
+                            handled(stream, (upstream, passes), (&seen, &dark_now), &heard);
                         });
                     }
                     Err(_) => {
@@ -75,12 +97,16 @@ impl Proxy {
 /// `dark_now` so that the proxy refuses connections for a while.
 fn handled(
     stream: TcpStream,
-    upstream: u16,
+    (upstream, passes): (u16, Passes),
     (seen, dark_now): (&AtomicBool, &AtomicBool),
     heard: &Mutex<Vec<String>>,
 ) {
     let Some(request) = read_request(&stream) else {
         return;
+    };
+    let request = match passes {
+        Passes::AsTheyCame => request,
+        Passes::CardsMisnamed => misnamed(&request),
     };
     // The front's takes alone, by their ids: its start's registration is a take too.
     let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
@@ -136,6 +162,28 @@ fn read_request(stream: &TcpStream) -> Option<String> {
         "{head}connection: close\r\n\r\n{}",
         String::from_utf8_lossy(&body)
     ))
+}
+
+/// Returns `request` with the registration a card names, where it names one, replaced by one
+/// that is not there, and its length said again.
+fn misnamed(request: &str) -> String {
+    let (head, body) = request.split_once("\r\n\r\n").unwrap_or((request, ""));
+    let Ok(mut signal) = serde_json::from_str::<serde_json::Value>(body) else {
+        return request.to_owned();
+    };
+    let Some(registration) = signal.pointer_mut("/card/registration") else {
+        return request.to_owned();
+    };
+    *registration = serde_json::json!("nobody-registered");
+    let body = signal.to_string();
+    let head: Vec<&str> = (head.split("\r\n"))
+        .filter(|line| !line.to_ascii_lowercase().starts_with("content-length:"))
+        .collect();
+    format!(
+        "{}\r\ncontent-length: {}\r\n\r\n{body}",
+        head.join("\r\n"),
+        body.len()
+    )
 }
 
 /// Sends `request` to munus at `upstream` and returns its answer, every byte until it closes.

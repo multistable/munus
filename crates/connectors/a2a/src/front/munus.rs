@@ -30,6 +30,15 @@ pub(crate) enum Missed {
     Ended(Box<wire::Refusal>),
 }
 
+/// What munus did with a card the front stated.
+#[derive(Debug)]
+pub(crate) enum Carded {
+    /// It kept it.
+    Kept,
+    /// It refused it, for good: its refusal, whole.
+    Refused(Box<wire::Refusal>),
+}
+
 /// The longest a held wait on munus is: five minutes, munus's own ceiling.
 pub(crate) const HELD: u16 = 300;
 
@@ -126,15 +135,23 @@ impl Munus {
     }
 
     /// States `purpose` as the card of the registration `hold`, in place of the card before it:
-    /// reached as a card that says nothing else, never woken.
-    pub(crate) async fn card(&self, hold: &str, purpose: Purpose) -> Result<(), Missed> {
+    /// reached as a card that says nothing else, never woken. Returns whether munus kept it, or
+    /// its refusal, whole, where munus refused it for good.
+    pub(crate) async fn card(&self, hold: &str, purpose: Purpose) -> Result<Carded, Missed> {
         let hold = Text::new(hold).map_err(|fault| Missed::Unmade(fault.to_string()))?;
         let mut card = Card::new(hold, None);
         card.purpose = purpose;
         let signal = Signal::Card(card);
-        self.called(move |client, space| client.signal(space, &signal))
-            .await
-            .map(|_| ())
+        self.called(move |client, space| match client.signal(space, &signal) {
+            Ok(_) => Ok(Carded::Kept),
+            Err(failure) => match (missed(&failure), failure.class()) {
+                (Missed::Refused(..), Class::Refused(problem)) => {
+                    Ok(Carded::Refused(Box::new(problem.refusal().clone())))
+                }
+                _ => Err(failure),
+            },
+        })
+        .await
     }
 
     /// Reads `of` as the seat, and returns what is seen.

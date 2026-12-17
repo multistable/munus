@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a front's start needs of its line: the agent's credential's file only where the agent's
-//! card asks for a credential, and a start that needs one and names none refused before it serves.
+//! What a front's start needs of its line, and what it states at munus: the agent's credential's
+//! file only where the agent's card asks for a credential, and a start that needs one and names
+//! none refused before it serves; the agent's card as the address's, read at start, and a card
+//! munus refuses ending the start before it serves.
 
 use std::time::Duration;
 
@@ -8,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
 use super::place::Place;
+use super::proxy::Proxy;
 
 /// An agent whose card asks for no credential is fronted with no `--agent-token`, and is sent
 /// none.
@@ -130,4 +133,47 @@ fn the_fronted_address_s_card_is_the_agent_s_as_read_at_start() {
     assert_eq!(said(&first), agent_s);
     assert_eq!(answer, Some(json!("done: bonjour")));
     assert_eq!(said(&second), agent_s);
+}
+
+/// A card munus refuses ends the start before it serves: the front prints munus's refusal, its
+/// code, reason and fix with it, as its one line, and exits as its class says.
+///
+/// Scenario: `munus front` calling munus through a proxy that names, in the card it passes on, a
+/// registration that is not there, so that munus refuses the card.
+///
+/// Expected behavior:
+/// - it exits with a class other than 0;
+/// - its one line is munus's refusal, with a code, a reason and a fix;
+/// - no `front.ready` is written, and the agent is sent nothing but the card's `GET`.
+#[test]
+fn a_card_munus_refuses_ends_the_start_before_it_serves() {
+    let place = Place::made("refused-card");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::misnaming_cards(place.running.address().port());
+    let mut front = place.front_at(&agent, &[], proxy.port.to_string());
+
+    let status = front.exited(Duration::from_secs(20));
+    let written = front.out.text();
+    let line: Value = serde_json::from_str(written.trim()).unwrap_or_default();
+
+    let code = status.and_then(|status| status.code());
+    assert!(code.is_some_and(|code| code != 0), "{code:?} {written}");
+    assert_eq!(line["ok"], false, "{written}");
+    for field in [
+        &line["error"]["code"],
+        &line["error"]["reason"],
+        &line["fix"],
+    ] {
+        assert!(
+            field.as_str().is_some_and(|said| !said.is_empty()),
+            "{written}"
+        );
+    }
+    assert!(!written.contains("front.ready"), "{written}");
+    assert!(
+        agent
+            .heard()
+            .iter()
+            .all(|heard| heard.line.starts_with("GET"))
+    );
 }
