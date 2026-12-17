@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use a2a::{SendMessageResponse, Task};
 use serde_json::json;
-use wire::{Open, Position, Seen, TaskSeen, Thing};
+use wire::{Seen, TaskSeen, Thing};
 
 mod acts;
 mod becomes;
@@ -164,11 +164,7 @@ impl Carry<'_> {
                 Become::Ended(end) => return Ok(end),
                 Become::Open(waits) => waits,
             };
-            let mut seen = self.held().await?;
-            if seen.position == Open::Known(Position::Taken) {
-                self.report().await?;
-                seen = self.held().await?;
-            }
+            let mut seen = self.taken_on().await?;
             if let Some(waits) = waits.filter(|waits| self.sent.put.as_ref() != Some(&waits.key)) {
                 self.put(&seen, waits).await?;
                 seen = self.held().await?;

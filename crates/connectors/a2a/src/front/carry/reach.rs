@@ -6,8 +6,6 @@
 use std::convert::Infallible;
 use std::fmt;
 
-use wire::{Open, Position};
-
 use super::{Carry, FIRST, LONGEST, Stop};
 use crate::{Failed, ForGood};
 
@@ -79,11 +77,7 @@ impl Carry<'_> {
         let watched = async {
             let mut pause = FIRST;
             loop {
-                let mut seen = self.held().await?;
-                if seen.position == Open::Known(Position::Taken) {
-                    self.report().await?;
-                    seen = self.held().await?;
-                }
+                let seen = self.taken_on().await?;
                 self.waited(&seen, pause).await?;
                 pause = (pause * 2).min(LONGEST);
             }
