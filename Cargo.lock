@@ -1325,7 +1325,7 @@ dependencies = [
 
 [[package]]
 name = "munus-a2a"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "a2a-lf",
  "hmac-sha256",
