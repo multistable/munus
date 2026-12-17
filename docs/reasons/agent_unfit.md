@@ -2,7 +2,7 @@
 
 The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 

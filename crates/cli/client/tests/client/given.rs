@@ -27,10 +27,10 @@ pub const SIGNALLED: &str = r#"{"pull":{"turn":"u1","shown":[{"task":"t1","messa
 pub const WAITED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}"#;
 
 /// The problem of the limit for a pair, with the rule that refused, a line of the wire's fixtures.
-pub const PAIR: &str = r#"{"type":"https://github.com/raufer/munus/blob/main/docs/reasons/pair.md","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","details":{},"fix":"Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair.","rule":"limit for a pair"}"#;
+pub const PAIR: &str = r#"{"type":"https://github.com/multistable/munus/blob/main/docs/reasons/pair.md","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","details":{},"fix":"Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair.","rule":"limit for a pair"}"#;
 
 /// The problem of an id under which another act is recorded, with its details, a line of the wire's fixtures.
-pub const ID_CONFLICT: &str = r#"{"type":"https://github.com/raufer/munus/blob/main/docs/reasons/id_conflict.md","status":409,"title":"Another act of the author is recorded under the act's id.","code":"refused","reason":"id_conflict","details":{"recorded":"t1"},"fix":"Make each act under an id of its own, and send a retry exactly as the act was first sent."}"#;
+pub const ID_CONFLICT: &str = r#"{"type":"https://github.com/multistable/munus/blob/main/docs/reasons/id_conflict.md","status":409,"title":"Another act of the author is recorded under the act's id.","code":"refused","reason":"id_conflict","details":{"recorded":"t1"},"fix":"Make each act under an id of its own, and send a retry exactly as the act was first sent."}"#;
 
 /// The space every call is made in.
 pub fn space() -> Text {

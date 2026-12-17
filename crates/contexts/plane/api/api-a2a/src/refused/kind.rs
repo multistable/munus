@@ -208,6 +208,7 @@ const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::PortTaken,
             Reason::DataUnusable,
             Reason::StoreUnopened,
+            Reason::StoreAhead,
             Reason::VolumeFull,
             Reason::NoSession,
             Reason::NotRunning,

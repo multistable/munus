@@ -94,11 +94,12 @@ pub(crate) const PATH: &str = "serve";
 /// ```
 /// assert!(munus_cli::serve::UNSTARTED.contains(&wire::Reason::PortTaken));
 /// ```
-pub const UNSTARTED: [Reason; 10] = [
+pub const UNSTARTED: [Reason; 11] = [
     Reason::PortTaken,
     Reason::DataUnusable,
     Reason::VolumeFull,
     Reason::StoreUnopened,
+    Reason::StoreAhead,
     Reason::StoreUntrusted,
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,
@@ -114,10 +115,11 @@ pub const UNSTARTED: [Reason; 10] = [
 /// `cli::run` serves nothing; `volume_full` comes of a full volume or quota, which no line can
 /// make. The program's tests give the first, the second, the store's and the charter's, and the
 /// tests of the file system's seam `volume_full`; `data_unusable` has a line of its own.
-const UNPROVOKED: [Reason; 9] = [
+const UNPROVOKED: [Reason; 10] = [
     Reason::PortTaken,
     Reason::VolumeFull,
     Reason::StoreUnopened,
+    Reason::StoreAhead,
     Reason::StoreUntrusted,
     Reason::SchemaUnmigrated,
     Reason::DatabaseRefused,

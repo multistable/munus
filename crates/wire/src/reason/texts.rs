@@ -88,7 +88,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
             "A message would repeat one from the same seat to the same address that is still unattended."
         }
         Reason::NotHolder => {
-            "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
+            "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`."
         }
         Reason::NotCustodian => {
             "The principal does not have the task in custody as the seat the act is made as."
@@ -125,14 +125,14 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         }
         Reason::NotRunning => "No server answers at the address that the session names.",
         Reason::NothingToWaitOn => {
-            "The id that the wait names names no task that the session sees, and no message it sees that opened one."
+            "The wait's id names no task that the session sees, and no message it sees that opened one."
         }
         Reason::Unsure => "The act's answer was lost, so the act may or may not have landed.",
         Reason::TokenUnreadable => {
             "The token at the path that the session names is missing, or this user cannot read it."
         }
         Reason::KeyUnusable => {
-            "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
+            "No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be."
         }
         Reason::Closed => "What the act is on has ended.",
         Reason::NotEligible => "The role does not admit the principal that would take its seat.",
@@ -194,6 +194,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_MESSAGE,
         Reason::AgentUnfit => reach::AGENT_UNFIT_MESSAGE,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_MESSAGE,
+        Reason::StoreAhead => start::STORE_AHEAD_MESSAGE,
     }
 }
 
@@ -201,7 +202,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
 const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
 
 /// The usual causes of `closed`, kept apart so that [`causes`] stays one screen.
-const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
+const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, canceled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";
 
 /// Returns the usual causes of `reason`, for its reference page.
 #[expect(
@@ -250,10 +251,10 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default."
         }
         Reason::NotHolder => {
-            "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's."
+            "The registration at the seat was never taken, was released, or ran out, by its term or its lease. The act was made as `owner` by another principal, or by the owner where only a seat may make it, as a `send`. The hold was released or ran out before the act. The task the act would take is at neither the seat nor one it holds. Or the seat, the hold or the task was mistyped, and names another's."
         }
         Reason::NotCustodian => {
-            "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; a `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or is to another seat than the other of the two; or its id was mistyped, and names another's."
+            "The task has ended, as by a `cancel` or its deadline. It was released, or the hold it was taken under ended, and another may have taken it since. Another principal took it, or the same principal as another seat. It is at a seat that the act's seat neither is nor holds. A `refuse` came before its take, at a seat that parties hold. A `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or to another seat than the other of the two. Or its id was mistyped, and names another's."
         }
         Reason::NotOwed => {
             "The act is a `cancel` by the party the task was sent to, by a principal that took the sender's seat since, by a third party, or by the space's owner as `owner`; or the task's id was mistyped, and names another's."
@@ -262,7 +263,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
         }
         Reason::NotHeld => {
-            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped."
+            "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped."
         }
         Reason::FetchUnnamed => {
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
@@ -348,6 +349,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE,
         Reason::AgentUnfit => reach::AGENT_UNFIT,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED,
+        Reason::StoreAhead => start::STORE_AHEAD,
     }
 }
 
@@ -356,7 +358,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
 /// named for its reason, so that [`causes`] keeps one line for each.
 mod session {
     /// The usual causes of `no_session`.
-    pub(super) const NO_SESSION: &str = "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.";
+    pub(super) const NO_SESSION: &str = "Where `MUNUS_KEY` is unset, the key is the worktree's name, and the command runs in another worktree than the session's. Or `MUNUS_KEY` differs from the one the session's start set. Or no session's start has run for this agent, or the session's file was removed.";
     /// The usual causes of `not_running`.
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
     /// The usual causes of `nothing_to_wait_on`.

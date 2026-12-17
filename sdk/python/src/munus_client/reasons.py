@@ -13,13 +13,15 @@ from .errors import Refused
 
 @dataclass(frozen=True)
 class Reason:
-    """A reason of the registry: its name, its code, its message, its fix and its keys."""
+    """A reason of the registry: its name, its code, its message, its fix, the keys it declares,
+    and those it also carries beyond them."""
 
     name: str
     code: str
     message: str
     fix: str
     details: tuple[str, ...]
+    also: tuple[str, ...] = ()
 
 
 #: The exit class each code sets, by the code's name.
@@ -104,6 +106,7 @@ REASONS: dict[str, Reason] = {
         "Another act of the author is recorded under the act's id.",
         "Make each act under an id of its own, and send a retry exactly as the act was first sent.",
         (),
+        ("recorded",),
     ),
     "pair": Reason(
         "pair",
@@ -129,8 +132,8 @@ REASONS: dict[str, Reason] = {
     "not_holder": Reason(
         "not_holder",
         "refused",
-        "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.",
-        "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
+        "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.",
+        "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
         (),
     ),
     "not_custodian": Reason(
@@ -200,7 +203,7 @@ REASONS: dict[str, Reason] = {
         "too_large",
         "invalid_input",
         "The call's body is longer than the server takes.",
-        "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead.",
+        "Send a body of at most `bound` bytes; put a long content where its reader can fetch it, and send its address instead.",
         ("bound",),
     ),
     "malformed": Reason(
@@ -251,6 +254,7 @@ REASONS: dict[str, Reason] = {
         "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
         "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
         (),
+        ("setting",),
     ),
     "data_unusable": Reason(
         "data_unusable",
@@ -290,7 +294,7 @@ REASONS: dict[str, Reason] = {
     "nothing_to_wait_on": Reason(
         "nothing_to_wait_on",
         "not_found",
-        "The id that the wait names names no task that the session sees, and no message it sees that opened one.",
+        "The wait's id names no task that the session sees, and no message it sees that opened one.",
         "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.",
         ("id",),
     ),
@@ -311,7 +315,7 @@ REASONS: dict[str, Reason] = {
     "key_unusable": Reason(
         "key_unusable",
         "generic",
-        "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name.",
+        "No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be.",
         "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives.",
         ("key",),
     ),
@@ -326,7 +330,7 @@ REASONS: dict[str, Reason] = {
         "not_eligible",
         "refused",
         "The role does not admit the principal that would take its seat.",
-        "Give the act up, and tell the person who runs munus; the space's owner names everyone, an implicit declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
+        "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
         (),
     ),
     "undeclared": Reason(
@@ -335,6 +339,7 @@ REASONS: dict[str, Reason] = {
         "The act names a role, or a seat of one, that the space does not declare.",
         "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
         (),
+        ("nearest",),
     ),
     "no_power": Reason(
         "no_power",
@@ -353,7 +358,7 @@ REASONS: dict[str, Reason] = {
     "limit_chartered": Reason(
         "limit_chartered",
         "refused",
-        "The line of \u00a76.7 is set by the server's settings, `charter.limits`, which alone change it.",
+        "The guard's line (\u00a76.7) is set by the server's settings, `charter.limits`, which alone change it.",
         "Give the act up, and tell the person who runs munus the value the line needs: they change it in `charter.limits` of the server's settings and start the server again, which applies it before it listens.",
         ("line",),
     ),
@@ -375,7 +380,7 @@ REASONS: dict[str, Reason] = {
         "token_refused",
         "unauthenticated",
         "The server did not take the call's token as one that an issuer it trusts made for it.",
-        "Call again with a trusted issuer's new token, of the audience and organisation its settings name, an agent's with its run, as `authorization: Bearer <token>`, stating no other principal; for `key`, wait a minute: keys are read once a minute.",
+        "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, naming an agent's run. Send it as `authorization: Bearer <token>`, stating no other principal. Where `check` is `key`, wait a minute first.",
         ("check",),
     ),
     "keys_unavailable": Reason(
@@ -388,28 +393,28 @@ REASONS: dict[str, Reason] = {
     "superseded": Reason(
         "superseded",
         "refused",
-        "The take presents an incarnation of its registration that a new start has replaced.",
+        "A newer start of the same registration has replaced the runtime that made the take.",
         "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
         (),
     ),
     "store_untrusted": Reason(
         "store_untrusted",
         "generic",
-        "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.",
+        "The start cannot trust the store's server as the store's address asks.",
         "Address the store as `postgresql://\u2026?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.",
         ("cause",),
     ),
     "schema_unmigrated": Reason(
         "schema_unmigrated",
         "generic",
-        "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.",
+        "The store's schema holds no store yet, or one older than this `munus` reads.",
         "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.",
         ("holds", "reads"),
     ),
     "schema_locked": Reason(
         "schema_locked",
         "transient",
-        "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.",
+        "Another migration holds the schema's lock, so this one changed nothing.",
         "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.",
         ("schema", "waited"),
     ),
@@ -417,7 +422,7 @@ REASONS: dict[str, Reason] = {
         "database_refused",
         "generic",
         "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
-        "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.",
+        "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
         ("cause",),
     ),
     "anchor_unmatched": Reason(
@@ -437,7 +442,7 @@ REASONS: dict[str, Reason] = {
     "limit_refused": Reason(
         "limit_refused",
         "generic",
-        "A line of \u00a76.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
+        "A guard's line (\u00a76.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
         "Change the line in `charter.limits` to a line of \u00a76.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.",
         ("line", "cause"),
     ),
@@ -458,7 +463,7 @@ REASONS: dict[str, Reason] = {
     "hops": Reason(
         "hops",
         "refused",
-        "The send would open a task deeper in a chain of sends than the line on hops allows.",
+        "The send would open a task deeper in a chain of sends than the guard on hops allows.",
         "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.",
         (),
     ),
@@ -524,6 +529,7 @@ REASONS: dict[str, Reason] = {
         "The take would take a place at a seat whose places are all held.",
         "Give the take up, and tell the person who runs munus who holds the seat; take it again only once a holder releases it or its hold ends.",
         (),
+        ("holders",),
     ),
     "gated": Reason(
         "gated",
@@ -566,6 +572,7 @@ REASONS: dict[str, Reason] = {
         "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
         "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.",
         (),
+        ("nearest",),
     ),
     "no_such_fact": Reason(
         "no_such_fact",
@@ -732,8 +739,15 @@ REASONS: dict[str, Reason] = {
         "agent_unfit",
         "generic",
         "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.",
-        "By `why`: `unreached`, make the card's URL answer with the card; `no_interface`, offer JSON-RPC or HTTP+JSON at `1.0`; `scheme`, ask for a bearer or a header's API key; `address`, serve the agent over `https` where it is called over `http`, and only then, for an address that is not public, add its range to `--allow`; `credential`, name a readable `--agent-token`.",
+        "By `why`: `unreached`, serve the card there; `no_interface`, offer JSON-RPC or HTTP+JSON at `1.0`; `scheme`, ask for a bearer or header key; `address`, serve over `https`, or else allow its range; `credential`, name a readable `--agent-token`.",
         ("why", "named"),
+    ),
+    "store_ahead": Reason(
+        "store_ahead",
+        "generic",
+        "A later release of munus has written this store, in a form this one does not read.",
+        "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
+        ("of", "holds", "reads"),
     ),
 }
 
@@ -817,7 +831,7 @@ class Repeat(Refused):
 
 
 class NotHolder(Refused):
-    """`not_holder`: The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."""
+    """`not_holder`: The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`."""
 
     reason = "not_holder"
 
@@ -955,7 +969,7 @@ class NotRunning(Refused):
 
 
 class NothingToWaitOn(Refused):
-    """`nothing_to_wait_on`: The id that the wait names names no task that the session sees, and no message it sees that opened one."""
+    """`nothing_to_wait_on`: The wait's id names no task that the session sees, and no message it sees that opened one."""
 
     reason = "nothing_to_wait_on"
 
@@ -973,7 +987,7 @@ class TokenUnreadable(Refused):
 
 
 class KeyUnusable(Refused):
-    """`key_unusable`: No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."""
+    """`key_unusable`: No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be."""
 
     reason = "key_unusable"
 
@@ -1009,7 +1023,7 @@ class Chartered(Refused):
 
 
 class LimitChartered(Refused):
-    """`limit_chartered`: The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it."""
+    """`limit_chartered`: The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it."""
 
     reason = "limit_chartered"
 
@@ -1039,25 +1053,25 @@ class KeysUnavailable(Refused):
 
 
 class Superseded(Refused):
-    """`superseded`: The take presents an incarnation of its registration that a new start has replaced."""
+    """`superseded`: A newer start of the same registration has replaced the runtime that made the take."""
 
     reason = "superseded"
 
 
 class StoreUntrusted(Refused):
-    """`store_untrusted`: The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."""
+    """`store_untrusted`: The start cannot trust the store's server as the store's address asks."""
 
     reason = "store_untrusted"
 
 
 class SchemaUnmigrated(Refused):
-    """`schema_unmigrated`: The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."""
+    """`schema_unmigrated`: The store's schema holds no store yet, or one older than this `munus` reads."""
 
     reason = "schema_unmigrated"
 
 
 class SchemaLocked(Refused):
-    """`schema_locked`: Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing."""
+    """`schema_locked`: Another migration holds the schema's lock, so this one changed nothing."""
 
     reason = "schema_locked"
 
@@ -1081,7 +1095,7 @@ class CharterRefused(Refused):
 
 
 class LimitRefused(Refused):
-    """`limit_refused`: A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."""
+    """`limit_refused`: A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."""
 
     reason = "limit_refused"
 
@@ -1099,7 +1113,7 @@ class Burst(Refused):
 
 
 class Hops(Refused):
-    """`hops`: The send would open a task deeper in a chain of sends than the line on hops allows."""
+    """`hops`: The send would open a task deeper in a chain of sends than the guard on hops allows."""
 
     reason = "hops"
 
@@ -1338,6 +1352,12 @@ class AgentUnfit(Refused):
     reason = "agent_unfit"
 
 
+class StoreAhead(Refused):
+    """`store_ahead`: A later release of munus has written this store, in a form this one does not read."""
+
+    reason = "store_ahead"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1440,4 +1460,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "credential_unusable": CredentialUnusable,
     "credential_refused": CredentialRefused,
     "agent_unfit": AgentUnfit,
+    "store_ahead": StoreAhead,
 }

@@ -1,16 +1,16 @@
 [
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":\"409\",\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":\"409\",\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A status travels as a JSON number, as RFC 9457 writes it.",
     "rust": "expected a whole number from 400 to 599, not the text \"409\""
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":200,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":200,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A problem is the answer of a refusal, whose status is from 400 to 599.",
     "rust": "expected a whole number from 400 to 599, not the number `200`"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409.0,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409.0,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A status is a whole number, written with no fraction.",
     "rust": "expected a whole number from 400 to 599, not the number `409.0`"
   },
@@ -25,37 +25,37 @@
     "rust": "a text is empty, and every text holds at least one character"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A problem carries its refusal's message as its title.",
     "rust": "missing field `title`"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/pair.md\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"usage\",\"reason\":\"pair\",\"details\":{},\"fix\":\"Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/pair.md\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"usage\",\"reason\":\"pair\",\"details\":{},\"fix\":\"Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.\"}",
     "because": "A known reason travels under its one code alone.",
     "rust": "the reason `pair` is refused under the code `refused` alone, not `usage`"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/invalid_value.md\",\"status\":400,\"title\":\"An option's value is not of the type that the option takes.\",\"code\":\"usage\",\"reason\":\"invalid_value\",\"details\":{\"option\":\"--port\",\"value\":\"http\"},\"fix\":\"Give the option a value of the type that the command's `--help` states for it.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/invalid_value.md\",\"status\":400,\"title\":\"An option's value is not of the type that the option takes.\",\"code\":\"usage\",\"reason\":\"invalid_value\",\"details\":{\"option\":\"--port\",\"value\":\"http\"},\"fix\":\"Give the option a value of the type that the command's `--help` states for it.\"}",
     "because": "A known reason carries each key it declares in its details.",
     "rust": "a refusal for `invalid_value` carries its key `expected` in its details, as text that is not empty"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\",\"rule\":null}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\",\"rule\":null}",
     "because": "A problem's rule, where it is present, is never null.",
     "rust": "expected a text, not `null`"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":[],\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":[],\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A problem's details are an object, never a list.",
     "rust": "expected an object, not a list"
   },
   {
-    "example": "{\"type\":\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
+    "example": "{\"type\":\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\",\"status\":409,\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
     "because": "A problem gives its status once.",
     "rust": "duplicate field `status`"
   },
   {
-    "example": "[\"https://github.com/raufer/munus/blob/main/docs/reasons/turn_ended.md\", 409]",
+    "example": "[\"https://github.com/multistable/munus/blob/main/docs/reasons/turn_ended.md\", 409]",
     "because": "A problem is an object, never a list of its fields by position.",
     "rust": "expected a problem, which is a JSON object, not a list"
   }

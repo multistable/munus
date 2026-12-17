@@ -2,7 +2,7 @@
 
 The call is not in the form that its route takes.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 

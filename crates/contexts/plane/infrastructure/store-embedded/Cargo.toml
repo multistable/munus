@@ -6,7 +6,7 @@ name = "munus-store-embedded"
 description = "The embedded store: the store's port kept in SQLite, the one crate that reaches it."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.4"
+version = "0.0.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -25,11 +25,13 @@ store.workspace = true
 # `bundled` compiles SQLite in, so that the store needs no library of the
 # system, and with it the `memdb` file system that a store in memory is
 # opened on. `serialize` gives a database's image as bytes and opens bytes as
-# a database, which a backup and a restore are; it adds no crate. The default
+# a database, which a backup and a restore are; it adds no crate. `trace`
+# tells a place's listener each statement a connection runs, which the test
+# that every statement seeks reads; it adds no crate either. The default
 # features are off: `cache` would bring a crate for a
 # statement cache that the store does not use, and `ffi-sqlite-wasm-rs` a
 # binding for WebAssembly.
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "serialize"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "serialize", "trace"] }
 
 [dev-dependencies]
 # The storage suite, which the store's tests run group by group.

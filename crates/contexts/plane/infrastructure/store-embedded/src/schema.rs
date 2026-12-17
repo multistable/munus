@@ -129,6 +129,8 @@ use store::Error;
 
 use crate::fault::{Unopened, opening};
 
+pub(crate) mod priced;
+
 /// The first migration: the ledger, its index rows, and what a step writes that no call reads.
 const LEDGER: &str = "
 CREATE TABLE era (one INTEGER PRIMARY KEY CHECK (one = 1), era INTEGER NOT NULL) STRICT;
@@ -322,8 +324,8 @@ pub(crate) fn version() -> i64 {
     i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX)
 }
 
-/// Makes the schema in a database that holds none: applies every migration and sets the
-/// schema's version, in one transaction.
+/// Makes the schema in a database that holds none: applies every migration, sets the schema's
+/// version and writes the planner's statistics (`priced`), in one transaction.
 ///
 /// # Errors
 ///
@@ -345,6 +347,7 @@ pub(crate) fn make(connection: &mut Connection) -> Result<(), Unopened> {
     }
     made.pragma_update(None, "user_version", version())
         .map_err(opening)?;
+    priced::write(&made).map_err(opening)?;
     made.commit().map_err(opening)
 }
 

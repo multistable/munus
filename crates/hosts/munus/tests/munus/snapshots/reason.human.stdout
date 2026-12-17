@@ -11,6 +11,7 @@ result:
     fix: Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.
     details:
       name: The name or the path, as it was asked about.
+    page: https://github.com/multistable/munus/blob/main/docs/reasons/unknown_name.md
 next:
   munus describe code not_found
     Describe the code of this reason

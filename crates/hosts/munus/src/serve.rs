@@ -40,12 +40,13 @@ use cli::serve::{
     Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
     Why,
 };
-use cli::{Database, Error, Unstarted};
+use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Unread};
 use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
+use machine::spell::mark::{self, Judged, Marked};
 use machine::{Development, Failed, Machine, Setting};
 use store::Anchor;
 use tokio::net::TcpListener;
@@ -236,7 +237,14 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     let beside = match start.a2a() {
         Some(a2a) => {
             let address = Address::new(*start.address().ip(), a2a.port);
-            Some((a2a, listened(&runtime, address, bind, Unstarted::TakenA2a)?))
+            let bound = match listened(&runtime, address, bind, Unstarted::TakenA2a) {
+                Err(Error::Unstarted(Unstarted::TakenA2a)) if a2a.gives_way => {
+                    let anywhere = Address::new(*start.address().ip(), 0);
+                    listened(&runtime, anywhere, bind, Unstarted::TakenA2a)?
+                }
+                bound => bound?,
+            };
+            Some((a2a, bound))
         }
         None => None,
     };
@@ -289,8 +297,12 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
 }
 
 /// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
-/// it, returning what came of them; the clock `held` where it is one, which starts at the store's
-/// own time, and the start refused on the system's clock where the store keeps a time ahead of it.
+/// it, returning what came of them, in this order: the store's mark read and judged, writing
+/// nothing, the start refused `store_ahead` where a later release marked it ([`mark::judged`]);
+/// the store's time read, which may move the store's clock forward, the clock `held` where it is
+/// one starting at it, the start refused on the system's clock where the store keeps a time ahead
+/// of it; the mark raised to this build's spelling, judged again ([`mark::marked`]); then the space
+/// made and the charter applied. A start refused for its clock leaves the mark as it was.
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
@@ -299,6 +311,19 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
 ) -> Result<Vec<Event>, Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
     let unmade = |error: &store::Error| unmade(start.storage(), error);
+    let ahead = |holds| {
+        Error::Ahead(Ahead {
+            of: AheadOf::Spelling,
+            holds,
+            reads: machine::spell::SPELLING,
+        })
+    };
+    if let Judged::Ahead(holds) = runtime
+        .block_on(mark::judged(machine.store()))
+        .map_err(|error| unmade(&error))?
+    {
+        return Err(ahead(holds));
+    }
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -315,6 +340,12 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         Failed::Store(error) => unmade(error),
         Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
     };
+    if let Marked::Ahead(holds) = runtime
+        .block_on(mark::marked(machine.store()))
+        .map_err(|error| unmade(&error))?
+    {
+        return Err(ahead(holds));
+    }
     runtime.block_on(machine.make()).map_err(failed)?;
     charter::applied(runtime, machine, start.charter())
 }

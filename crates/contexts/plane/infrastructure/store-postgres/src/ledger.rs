@@ -79,9 +79,11 @@ pub(crate) const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM
         WHERE space = $1 AND due <= $2) AS found ON true
     ORDER BY found.due";
 
-/// The facts whose id begins with a text, in the order of their ids.
+/// The facts whose id begins with a text, in the order of their ids: a range of the key, since
+/// every id that begins with the start sorts at or after it and before it followed by the byte
+/// 0xFF, which no text in UTF-8 holds.
 const BY_BEGINS: &str = "LEFT JOIN LATERAL (SELECT id, written FROM {s}.fact
-        WHERE space = $1 AND substring(id FROM 1 FOR length($2)) = $2) AS found ON true
+        WHERE space = $1 AND id >= $2 AND id < $2 || '\\xff'::bytea) AS found ON true
     ORDER BY found.id";
 
 /// Every amount appended to one group of a measure, at its time, in the order of the steps.

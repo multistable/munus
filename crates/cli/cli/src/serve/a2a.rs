@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::settings::{Kind, LOOPBACK, Settings};
+use super::settings::{Kind, LOOPBACK, Mode, Settings, Source};
 
 /// How a server serves A2A.
 ///
@@ -34,6 +34,9 @@ pub struct A2a {
     pub root: Option<String>,
     /// Whether anyone reads a card, with no credential.
     pub public_cards: bool,
+    /// Whether its port gives way where it is taken, to one the system chooses: in development,
+    /// where no setting named it, since a port nobody asked for is no reason to stop a server.
+    pub gives_way: bool,
 }
 
 impl A2a {
@@ -47,6 +50,11 @@ impl A2a {
             callers: named(settings.value("a2a.callers")),
             root: settings.text("a2a.root").map(str::to_owned),
             public_cards: settings.value("a2a.public_cards") == Some(&Value::Bool(true)),
+            gives_way: settings.mode() == Mode::Development
+                && matches!(
+                    settings.source("a2a.port"),
+                    Some(Source::Default | Source::Mode) | None
+                ),
         })
     }
 
@@ -74,6 +82,9 @@ impl A2a {
             value.insert("root".to_owned(), json!(root));
         }
         value.insert("public_cards".to_owned(), json!(self.public_cards));
+        if self.gives_way {
+            value.insert("port_gives_way".to_owned(), json!(true));
+        }
         Value::Object(value)
     }
 
@@ -86,6 +97,10 @@ impl A2a {
             callers: named(value.get("callers")),
             root: text("root"),
             public_cards: value.get("public_cards")?.as_bool()?,
+            gives_way: match value.get("port_gives_way") {
+                None => false,
+                Some(gives_way) => gives_way.as_bool()?,
+            },
         })
     }
 
@@ -98,7 +113,8 @@ impl A2a {
                 "url": Kind::Url.schema(),
                 "callers": Kind::Callers.schema(),
                 "root": Kind::Seat.schema(),
-                "public_cards": Kind::Truth.schema()
+                "public_cards": Kind::Truth.schema(),
+                "port_gives_way": Kind::Truth.schema()
             },
             "required": ["port", "callers", "public_cards"]
         })

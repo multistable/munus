@@ -506,3 +506,44 @@ fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
         "{took:?}"
     );
 }
+
+/// A server's `Retry-After` and a stated time for refused connections hold together: refusals
+/// that stop within their time leave the call to the server, whose asked pause is waited whole,
+/// never cut short by the time the refusals had.
+///
+/// Scenario: an address where nothing listens for 200 ms, then a scripted server there that answers
+/// the first request 503 `busy`, asking for a pause of a second, and the second with a task seen; a
+/// client that ends refusals after 500 ms, within a deadline of 5 s, reads the task `t1`.
+///
+/// Expected behavior:
+/// - the read is answered the task;
+/// - it took at least 1.2 s: the refusals, then the whole second the server asked for.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "that the client waited what the server asked after refusals is a matter of time"
+)]
+fn a_retry_after_is_waited_whole_after_refusals_within_their_time() {
+    let address = crate::scripted::nobody();
+    let client = client(address)
+        .deadline(Duration::from_secs(5))
+        .refused_within(Duration::from_millis(500));
+
+    let began = Instant::now();
+    let reading = std::thread::spawn(move || client.read(&space(), &read()));
+    let (_pace, paced) = std::sync::mpsc::channel::<()>();
+    let _paused = paced.recv_timeout(Duration::from_millis(200));
+    let server = Scripted::start_at(
+        address,
+        vec![
+            Step::Paused(503, busy(), 1),
+            Step::Answer(200, SEEN.to_owned()),
+        ],
+    );
+    let seen = reading.join().unwrap();
+    let took = began.elapsed();
+
+    let _heard = server.heard();
+    assert_eq!(seen, Ok(shape(SEEN)));
+    assert!(took >= Duration::from_millis(1_200), "{took:?}");
+}

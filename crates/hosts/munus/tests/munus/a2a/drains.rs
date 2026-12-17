@@ -18,11 +18,14 @@ use crate::serve::held::holding;
 use crate::serve::missing;
 use crate::serve::running::{RULE, Running, act, dev, registration};
 
-/// How long a drained server serves on, in seconds, as `listen.drain` says.
-const DRAIN: &str = "1";
+/// How long a drained server serves on, in seconds, as `listen.drain` says: far longer than the
+/// calls a test makes inside it could take on a slow machine, so that none races its end; a test
+/// kills the server once it has what it needs, so the length costs no time.
+const DRAIN: u64 = 60;
 
-/// How long a call held at the signal may take to be answered: well inside the drain's second.
-const INSIDE: Duration = Duration::from_millis(700);
+/// How long a call made inside the drain may take to be answered: far inside the drain, so that
+/// one answered within it was answered at its start, not at its close.
+const INSIDE: Duration = Duration::from_secs(20);
 
 /// Sends `request`, a whole HTTP request that asks its connection be closed after its answer, to
 /// `address`, and keeps the connection to read the answer later.
@@ -118,7 +121,7 @@ fn task_of(answer: &Value) -> (Value, Value) {
 /// each binding of A2A and a wait of `/v1`, and touches no task; and the same sends made again at
 /// the next start find the same tasks.
 ///
-/// Scenario: the built program on a data directory and the held clock, its drain a second; the owner declares `agent`
+/// Scenario: the built program on a data directory and the held clock, its drain a minute; the owner declares `agent`
 /// and `a2a`, and bo registers; ana sends bo `m1` over JSON-RPC and `m2` over HTTP+JSON, each to be
 /// held until its task ends or asks, and bo holds a wait of ten seconds on the first task, over
 /// `/v1`, which the held clock's route comes to say it holds; the server is sent `SIGTERM`, and killed once the three are answered. Then the program
@@ -126,8 +129,8 @@ fn task_of(answer: &Value) -> (Value, Value) {
 /// once.
 ///
 /// Expected behavior:
-/// - each of the three calls is answered 200 within 700 ms of the signal, inside the drain's second
-///   and before its close: each send its task,
+/// - each of the three calls is answered 200 within 20 s of the signal, far inside the drain's
+///   minute and so at its start, not its close: each send its task,
 ///   submitted, and the wait `not_ended`, the task as it stands, waiting;
 /// - at the next start, `m1` and `m2` are answered their same two tasks, still submitted.
 #[test]
@@ -135,7 +138,7 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
     let data = missing("munus-a2a-drained");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
     let held = ["--clock", "held"];
-    let mut first = fronted(&[&words[..], &held[..]].concat(), DRAIN);
+    let mut first = fronted(&[&words[..], &held[..]].concat(), &DRAIN.to_string());
     let (a2a, token) = at(&first);
     let rpc = |id: &str, timing| rpc(id, "what is 10+1?", timing);
     let rest = |id: &str, timing| message(id, "what is 10+2?", timing);
@@ -199,7 +202,7 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
 /// refused busy, told to try again once the drain is over, before anything is recorded; a send
 /// answered at once is served; and the refused send, made again at the next start, is one task.
 ///
-/// Scenario: the built program on a data directory, its drain three seconds; the owner declares
+/// Scenario: the built program on a data directory, its drain a minute; the owner declares
 /// `agent` and `a2a`, and bo registers; the server is sent `SIGTERM`. Once `/readyz` fails, ana
 /// sends bo `m1` over JSON-RPC, to be held, and `m2` over HTTP+JSON, answered at once, and bo reads
 /// his head. The server is killed and started again on the same directory; ana sends `m1` again,
@@ -207,14 +210,14 @@ fn a_drain_answers_each_held_call_as_it_stands_and_the_same_send_finds_its_task_
 ///
 /// Expected behavior:
 /// - `m1` is refused in a 200, its error `BUSY`, with a `Retry-After` of what is left of the
-///   drain, 2 or 3 seconds, its message saying that the server is stopping;
+///   drain, between 50 and 60 seconds, its message saying that the server is stopping;
 /// - `m2` is answered its task, submitted, the one task on bo's head;
 /// - at the next start `m1` is answered a task of its own, and bo's head holds the two.
 #[test]
 fn a_send_to_be_held_during_a_drain_is_refused_and_made_again_is_one_task() {
     let data = missing("munus-a2a-drained-sent");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
-    let mut first = fronted(&words, "3");
+    let mut first = fronted(&words, &DRAIN.to_string());
     let (a2a, token) = at(&first);
     let rest = message("m2", "what is 10+2?", Timing::AtOnce);
 
@@ -252,7 +255,10 @@ fn a_send_to_be_held_during_a_drain_is_refused_and_made_again_is_one_task() {
     let pause = (head.lines())
         .find_map(|line| line.strip_prefix("retry-after: "))
         .and_then(|seconds| seconds.parse::<u64>().ok());
-    assert!(matches!(pause, Some(2 | 3)), "{head}");
+    assert!(
+        pause.is_some_and(|pause| (DRAIN - 10..=DRAIN).contains(&pause)),
+        "{head}"
+    );
     let Some((200, at_once)) = at_once else {
         panic!("the send answered at once was not served: {at_once:?}");
     };

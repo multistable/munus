@@ -2,11 +2,11 @@
 
 The start cannot serve the data directory that `--data` names, as the directory stands.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 
-`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.
+`--data` names something that is not a directory. Group or others may write to the directory, or another user owns it. Its `token` is a link or not a regular file, belongs to another user, is open to group or others, cannot be read by this user, or holds no token. The directory cannot be written, or its volume keeps no hard links. Or the start runs on the system's clock while the directory keeps a time ahead of it, as a directory served with `--clock held` may.
 
 ## What to do
 

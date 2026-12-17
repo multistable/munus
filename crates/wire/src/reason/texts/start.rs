@@ -15,23 +15,26 @@ pub(super) const PORT_TAKEN_MESSAGE: &str = "The server could not listen at the 
 /// The usual causes of `port_taken`.
 pub(super) const PORT_TAKEN: &str = "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given, or at the port after it, where development serves A2A.";
 /// The usual causes of `data_unusable`.
-pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.";
+pub(super) const DATA_UNUSABLE: &str = "`--data` names something that is not a directory. Group or others may write to the directory, or another user owns it. Its `token` is a link or not a regular file, belongs to another user, is open to group or others, cannot be read by this user, or holds no token. The directory cannot be written, or its volume keeps no hard links. Or the start runs on the system's clock while the directory keeps a time ahead of it, as a directory served with `--clock held` may.";
 /// The usual causes of `volume_full`.
 pub(super) const VOLUME_FULL: &str = "The disk or the partition that holds the directory has filled, as logs, builds and caches fill one, or this user has used the quota that the system grants it there: a start writes there a draft of its token, even where a token is kept, and a new store with its log and its anchor where none is.";
 /// What `store_untrusted` says.
-pub(super) const STORE_UNTRUSTED_MESSAGE: &str = "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.";
+pub(super) const STORE_UNTRUSTED_MESSAGE: &str =
+    "The start cannot trust the store's server as the store's address asks.";
 /// The usual causes of `store_untrusted`.
 pub(super) const STORE_UNTRUSTED: &str = "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.";
 /// What `store_untrusted` asks.
 pub(super) const STORE_UNTRUSTED_FIX: &str = "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.";
 /// What `schema_unmigrated` says.
-pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str = "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.";
+pub(super) const SCHEMA_UNMIGRATED_MESSAGE: &str =
+    "The store's schema holds no store yet, or one older than this `munus` reads.";
 /// The usual causes of `schema_unmigrated`.
-pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed.";
+pub(super) const SCHEMA_UNMIGRATED: &str = "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does.";
 /// What `schema_unmigrated` asks.
 pub(super) const SCHEMA_UNMIGRATED_FIX: &str = "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.";
 /// What `schema_locked` says.
-pub(super) const SCHEMA_LOCKED_MESSAGE: &str = "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.";
+pub(super) const SCHEMA_LOCKED_MESSAGE: &str =
+    "Another migration holds the schema's lock, so this one changed nothing.";
 /// The usual causes of `schema_locked`.
 pub(super) const SCHEMA_LOCKED: &str = "Two runs of `munus migrate` on the same schema overlap, as when two releases' jobs start at once, or one starts while another still moves a large store; or a migration was killed while a statement of it was in flight, and its lock is let go only once that statement ends, when the server ends its session.";
 /// What `schema_locked` asks.
@@ -39,14 +42,14 @@ pub(super) const SCHEMA_LOCKED_FIX: &str = "Run the same migration again once th
 /// What `database_refused` says.
 pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.";
 /// The usual causes of `database_refused`.
-pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward, a newer one among them, which the store never moves back.";
+pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.";
 /// What `database_refused` asks.
-pub(super) const DATABASE_REFUSED_FIX: &str = "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.";
+pub(super) const DATABASE_REFUSED_FIX: &str = "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.";
 /// What `settings_refused` says.
 pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
     "The start's settings hold a value that its mode does not serve, or that no setting takes.";
 /// The usual causes of `settings_refused`.
-pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; `doors.token` names a file this server cannot read, or one that holds no token; or a production start is given a setting of A2A without `a2a.public_url`, or A2A the API's own port.";
+pub(super) const SETTINGS_REFUSED: &str = "The settings file that `--config` names is missing, unreadable, over its cap of 1 MiB or not TOML, or holds a key that no setting names. A value, in it or in a `MUNUS_*` variable, is not of the kind its setting takes. A store in a directory names no `store.data`, or a store in memory names one. A development server is asked to listen on another address than `127.0.0.1`. A production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states. `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; or an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or at one that holds a user or a password. With `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names. `doors.token` names a file this server cannot read, or one that holds no token. Or a production start sets A2A without `a2a.public_url`, or gives A2A the API's own port.";
 /// The usual causes of `store_unopened`.
 pub(super) const STORE_UNOPENED: &str = "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.";
 /// What `charter_refused` says.
@@ -56,7 +59,7 @@ pub(super) const CHARTER_REFUSED: &str = "The plane refused the owner's `rule` t
 /// What `charter_refused` asks.
 pub(super) const CHARTER_REFUSED_FIX: &str = "Change the role in `charter.roles` to one the store's role can become, as `scope = \"key\"` for a role that stands with that scope, and start again; or start on a store that never declared the role.";
 /// What `limit_refused` says.
-pub(super) const LIMIT_REFUSED_MESSAGE: &str = "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.";
+pub(super) const LIMIT_REFUSED_MESSAGE: &str = "A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.";
 /// The usual causes of `limit_refused`.
 pub(super) const LIMIT_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.";
 /// What `limit_refused` asks.
@@ -67,3 +70,11 @@ pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's dat
 pub(super) const ANCHOR_UNMATCHED: &str = "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.";
 /// What `anchor_unmatched` asks.
 pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.";
+
+/// What `store_ahead` says.
+pub(super) const STORE_AHEAD_MESSAGE: &str =
+    "A later release of munus has written this store, in a form this one does not read.";
+/// The usual causes of `store_ahead`.
+pub(super) const STORE_AHEAD: &str = "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.";
+/// What `store_ahead` asks.
+pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.";

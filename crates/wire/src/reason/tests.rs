@@ -94,7 +94,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::Unavailable => Refusal::unavailable(),
         Reason::Busy => Refusal::busy(),
         Reason::BuiltIn => Refusal::built_in(),
-        Reason::PortTaken => Refusal::port_taken(),
+        Reason::PortTaken => Refusal::port_taken_at(&text("listen.port")),
         Reason::DataUnusable => Refusal::data_unusable(),
         Reason::StoreUnopened => Refusal::store_unopened(),
         Reason::VolumeFull => Refusal::volume_full(),
@@ -168,6 +168,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::CredentialUnusable => Refusal::credential_unusable(&text("s"), &text("w")),
         Reason::AgentUnfit => Refusal::agent_unfit(&text("w"), &text("n")),
         Reason::CredentialRefused => Refusal::credential_refused(&text("s")),
+        Reason::StoreAhead => Refusal::store_ahead(&text("schema"), &text("14"), &text("13")),
     }
 }
 
@@ -262,7 +263,7 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `no_session` the code `not_found`, `not_running` the code `generic`,
 ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
 ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
-///   `superseded` the code `refused`.
+///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -376,6 +377,7 @@ fn each_reason_has_its_one_code() {
             ("credential_unusable", Code::Generic),
             ("credential_refused", Code::Unauthenticated),
             ("agent_unfit", Code::Generic),
+            ("store_ahead", Code::Generic),
         ]
     );
 }
@@ -388,9 +390,9 @@ fn each_reason_has_its_one_code() {
 ///
 /// Expected behavior:
 /// - the refusal's details hold its reason's declared keys, in their order, then
-///   those its constructor names beyond them, `recorded` for `id_conflict`
-///   `nearest` for `undeclared` and `capacity_ended`, and `holders` for `full` alone, and no
-///   other;
+///   those its entry says it also carries, `Reason::also`, and no other;
+/// - `port_taken`'s other constructor, which names no setting, carries its declared
+///   keys alone, as its entry's meaning of `setting` allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -398,16 +400,10 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
     for reason in Reason::ALL {
         let refusal = made(*reason);
         let keys: Vec<&String> = refusal.details().keys().collect();
-        let mut carried: Vec<&str> = reason.details().iter().map(|(key, _)| *key).collect();
-        if *reason == Reason::IdConflict {
-            carried.push("recorded");
-        }
-        if matches!(*reason, Reason::Undeclared | Reason::CapacityEnded) {
-            carried.push("nearest");
-        }
-        if *reason == Reason::Full {
-            carried.push("holders");
-        }
+        let carried: Vec<&str> = (reason.details().iter())
+            .chain(reason.also())
+            .map(|(key, _)| *key)
+            .collect();
         assert_eq!(keys, carried, "{reason:?}");
         assert_eq!(refusal.code(), reason.code());
         assert_eq!(
@@ -415,6 +411,13 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
             (reason.message(), reason.fix())
         );
     }
+    let bare = Refusal::port_taken();
+    let declared: Vec<&str> = Reason::PortTaken
+        .details()
+        .iter()
+        .map(|(key, _)| *key)
+        .collect();
+    assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
 }
 
 /// A reason's fix never repeats its message.

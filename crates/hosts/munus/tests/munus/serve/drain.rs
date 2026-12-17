@@ -98,7 +98,8 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
 /// wait it holds at the signal is answered then, and the next is refused `busy`, told to try again
 /// once the drain is over, while every other call is still served.
 ///
-/// Scenario: the built program in memory on the held clock, its `listen.drain` five seconds, where
+/// Scenario: the built program in memory on the held clock, its `listen.drain` a minute, far longer
+/// than the calls could take on a slow machine, which the test ends by killing it, where
 /// the owner declared `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of
 /// ten seconds on `task-1`, which the clock's route comes to say it holds, and the server is sent
 /// `SIGTERM`. Ana then waits again each time she is answered
@@ -107,11 +108,12 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
 ///
 /// Expected behavior:
 /// - ana makes two calls: the wait held at the signal, answered 200 `not_ended`, and one refused
-///   503 `busy` with `Retry-After: 5`, the rest of the drain, past which she pauses;
+///   503 `busy` with a `Retry-After` of the rest of the drain, 50 to 60 seconds, past which she
+///   pauses;
 /// - her read is answered, `task-1` waiting.
 #[test]
 fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
-    let mut running = sent(&["--port", "0", "--clock", "held"], "5");
+    let mut running = sent(&["--port", "0", "--clock", "held"], "60");
     let mut wait = waiting(&running);
     holding(&running, 1, "ana's first wait on `task-1`");
 
@@ -140,7 +142,13 @@ fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
     );
     let refused = answers.last().unwrap();
     assert!(refused.contains(r#""reason":"busy""#), "{refused}");
-    assert!(refused.contains("\r\nretry-after: 5\r\n"), "{refused}");
+    let pause = (refused.lines())
+        .find_map(|line| line.strip_prefix("retry-after: "))
+        .and_then(|seconds| seconds.parse::<u64>().ok());
+    assert!(
+        pause.is_some_and(|pause| (50..=60).contains(&pause)),
+        "{refused}"
+    );
     let read = serde_json::to_value(read).unwrap();
     assert_eq!(read["task"]["position"], "waiting", "{read}");
 }

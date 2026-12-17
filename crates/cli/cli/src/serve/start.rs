@@ -429,7 +429,7 @@ mod tests {
                 "clock": "system",
                 "token": TOKEN,
                 "doors": { "allow": ["127.0.0.1"] },
-                "a2a": { "port": 7118, "callers": {}, "public_cards": true }
+                "a2a": { "port": 7118, "callers": {}, "public_cards": true, "port_gives_way": true }
             })
         );
         assert_eq!(asked, Storage::Memory);

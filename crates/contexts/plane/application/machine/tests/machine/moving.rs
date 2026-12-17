@@ -90,12 +90,16 @@ pub struct Moving<S> {
     again: Mutex<Option<again::Again>>,
     /// The id of each fact read by its id, in the order read.
     facts: Mutex<Vec<Id>>,
+    /// The reads of every fact that names a party, its whole party.
+    parties: AtomicUsize,
     /// Whether the due list reads from its start whatever item it is asked after.
     from_the_start: AtomicBool,
     /// The pages of the due list asked for.
     pages: AtomicUsize,
     /// The reads made at a head.
     reads: AtomicUsize,
+    /// The reads of a seat's head, what it was ever served.
+    heads: AtomicUsize,
     /// What the feed and the time answer a follower.
     feeding: Feeding,
     /// The reads of its time.
@@ -126,9 +130,11 @@ impl<S> Moving<S> {
             armed: Mutex::new(None),
             again: Mutex::new(None),
             facts: Mutex::new(Vec::new()),
+            parties: AtomicUsize::new(0),
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
+            heads: AtomicUsize::new(0),
             feeding: Feeding {
                 pages: AtomicUsize::new(0),
                 short: AtomicUsize::new(0),
@@ -170,6 +176,11 @@ impl<S> Moving<S> {
         self.feeding.failing.store(calls, Ordering::SeqCst);
     }
 
+    /// Returns how many times a seat's head, what it was ever served, has been read.
+    pub fn heads(&self) -> usize {
+        self.heads.load(Ordering::SeqCst)
+    }
+
     /// Returns how many reads at a head it has passed through.
     pub fn reads(&self) -> usize {
         self.reads.load(Ordering::SeqCst)
@@ -178,6 +189,11 @@ impl<S> Moving<S> {
     /// Makes the due list read from its start whatever item it is asked after, from now on.
     pub fn reads_from_the_start(&self) {
         self.from_the_start.store(true, Ordering::SeqCst);
+    }
+
+    /// Returns how many reads asked for every fact that names a party, its whole party.
+    pub fn whole_parties_read(&self) -> usize {
+        self.parties.load(Ordering::SeqCst)
     }
 
     /// Returns the id of each fact read by its id since the last call, in the order read, and
@@ -233,6 +249,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         if let By::Facts(ids) = &by {
             (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).extend(ids.iter().cloned());
         }
+        (self.parties).fetch_add(usize::from(matches!(by, By::Party(_))), Ordering::SeqCst);
         let hidden = self.twist.hidden(&by);
         let read = self.store.read(space, by);
         async move {
@@ -262,6 +279,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         seat: &Seat,
     ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
         self.reach(Call::Read);
+        self.heads.fetch_add(1, Ordering::SeqCst);
         self.store.served(space, seat)
     }
 

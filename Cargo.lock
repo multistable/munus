@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "a2a-kit"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "hmac-sha256",
  "munus-client",
@@ -1295,7 +1295,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "munus"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "munus-anchor-file"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
  "munus-store",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "munus-anchor-object"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
  "munus-store",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "munus-api-a2a"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "a2a-lf",
  "chrono",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "munus-api-http"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "hyper",
  "munus-listen",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "munus-cli"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "jsonschema",
  "munus-client",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "munus-client"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "hyper",
  "hyper-util",
@@ -1416,11 +1416,11 @@ dependencies = [
 
 [[package]]
 name = "munus-door"
-version = "0.0.4"
+version = "0.0.5"
 
 [[package]]
 name = "munus-door-http"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "base64 0.22.1",
  "hmac-sha256",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "munus-egress"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "hyper",
  "hyper-util",
@@ -1445,14 +1445,14 @@ dependencies = [
 
 [[package]]
 name = "munus-identity"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "subtle",
 ]
 
 [[package]]
 name = "munus-identity-oidc"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1464,18 +1464,18 @@ dependencies = [
 
 [[package]]
 name = "munus-kernel"
-version = "0.0.4"
+version = "0.0.5"
 
 [[package]]
 name = "munus-kit"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "munus-listen"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "hyper",
  "hyper-util",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "munus-machine"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-door",
  "munus-identity",
@@ -1494,26 +1494,27 @@ dependencies = [
  "munus-store-suite",
  "munus-wire",
  "proptest",
+ "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "munus-postgres-address"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "percent-encoding",
 ]
 
 [[package]]
 name = "munus-store"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
 ]
 
 [[package]]
 name = "munus-store-embedded"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
  "munus-store",
@@ -1523,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "munus-store-postgres"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
  "munus-postgres-address",
@@ -1540,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "munus-store-suite"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "munus-kernel",
  "munus-store",
@@ -1548,7 +1549,7 @@ dependencies = [
 
 [[package]]
 name = "munus-wire"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "hmac-sha256",
  "schemars",
@@ -2108,7 +2109,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "replay"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "jsonschema",
  "munus-kernel",
@@ -2119,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "replay-machine"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "munus-kernel",
  "munus-machine",
@@ -3415,7 +3416,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "pulldown-cmark",
  "quick-xml 0.42.0",

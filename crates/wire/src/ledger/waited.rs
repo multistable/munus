@@ -178,7 +178,7 @@ crate::open::read_open!(WaitedName);
 #[derive(Deserialize, JsonSchema)]
 #[schemars(
     rename = "Waited",
-    description = "What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `not_ended` or `nothing`, with what the waiter sees.",
+    description = "What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, the task it names changed where it waits for that, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `changed`, `not_ended` or `nothing`, with what the waiter sees.",
     extend(
         "if" = { "properties": { "waited": { "const": "nothing" } }, "required": ["waited"] },
         "then" = { "properties": { "seen": { "maxItems": 0 } } }

@@ -6,6 +6,7 @@
 
 mod cards;
 pub(super) mod changes;
+mod sent;
 mod with_messages;
 
 use kernel::acts::Stated;
