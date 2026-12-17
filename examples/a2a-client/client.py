@@ -48,7 +48,7 @@ CONNECT = 10.0
 
 def printed(answer: Proto) -> None:
     """Prints `answer` as one line of JSON, as A2A's protobuf writes it."""
-    print(json.dumps(MessageToDict(answer)), flush=True)
+    print(json.dumps(MessageToDict(answer), separators=(",", ":")), flush=True)
 
 
 def arguments(argv: list[str]) -> argparse.Namespace:
@@ -122,7 +122,7 @@ def main(argv: list[str]) -> int:
     try:
         asyncio.run(called(args))
     except Exception as error:  # noqa: BLE001 - any refusal is printed by its SDK name
-        print(json.dumps({"error": type(error).__name__, "message": str(error)}), flush=True)
+        print(json.dumps({"error": type(error).__name__, "message": str(error)}, separators=(",", ":")), flush=True)
         return 1
     return 0
 
