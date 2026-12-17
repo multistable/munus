@@ -21,6 +21,8 @@ workspace = true
 # runtime of tokio's on several threads, since the store answers on the thread that polls it,
 # with its listener, its timer and its signals.
 [dependencies]
+# `munus front`: the agent's side of a front, which the program hands each start of it.
+a2a.workspace = true
 anchor-file.workspace = true
 api-a2a.workspace = true
 api-http.workspace = true
@@ -47,7 +49,7 @@ wire.workspace = true
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 # A test's token, made by the run in the form an issuer signs, so that no token is written in the
 # source.
-base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 client.workspace = true
 kit.workspace = true
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }

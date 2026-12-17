@@ -23,8 +23,12 @@ use super::{Identity, PATH, Serve};
 use crate::Error;
 
 mod charter;
+mod failed;
+mod front;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
+pub use failed::{Failed, Failure};
+pub use front::FrontReady;
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -98,6 +102,13 @@ pub enum Event {
     Dropped(u64),
     /// The server stopped, its held calls dropped: `server.stopped`.
     Stopped(Why),
+    /// A front read its agent's card and attends its seat: `front.ready`.
+    FrontReady(FrontReady),
+    /// A front could not carry a task, or a call of its loop failed, and it goes on:
+    /// `front.failed`, its `space` the seat's.
+    FrontFailed(Failed),
+    /// A front stopped, after a signal: `front.stopped`.
+    FrontStopped(Why),
 }
 
 /// What `charter.unread` tells a person: what was not said, and how to read it later.
@@ -105,7 +116,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 13] = [
+    pub const NAMES: [&'static str; 16] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -119,6 +130,9 @@ impl Event {
         "caller.unseated",
         "log.dropped",
         "server.stopped",
+        "front.ready",
+        "front.failed",
+        "front.stopped",
     ];
 
     /// Returns the event's name, fixed, lower case and dotted.
@@ -138,6 +152,9 @@ impl Event {
             Self::CallerUnseated(_) => "caller.unseated",
             Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
+            Self::FrontReady(_) => "front.ready",
+            Self::FrontFailed(_) => "front.failed",
+            Self::FrontStopped(_) => "front.stopped",
         }
     }
 
@@ -176,20 +193,15 @@ impl Event {
             | Self::BellRefused(failed)
             | Self::WakeRefused(failed)
             | Self::CallFailed(failed)
-            | Self::CallerUnseated(failed) => {
-                value.insert("space".to_owned(), json!(failed.space));
-                value.insert("kind".to_owned(), json!(failed.kind.name()));
-                value.insert("note".to_owned(), json!(failed.note));
-                if failed.repeated > 0 {
-                    value.insert("repeated".to_owned(), json!(failed.repeated.to_string()));
-                }
-            }
+            | Self::CallerUnseated(failed) => failed.fields("space", &mut value),
             Self::Dropped(lines) => {
                 value.insert("lines".to_owned(), json!(lines.to_string()));
             }
-            Self::Stopped(why) => {
+            Self::Stopped(why) | Self::FrontStopped(why) => {
                 value.insert("why".to_owned(), json!(why.name()));
             }
+            Self::FrontReady(ready) => ready.fields(&mut value),
+            Self::FrontFailed(failed) => failed.fields("seat", &mut value),
         }
         value
     }
@@ -285,65 +297,6 @@ impl Ready {
     }
 }
 
-/// What failed, in a space, as an event of the log says it: the space, the kind of failure, the
-/// program's own words of it, and how many times it came again since the log last said it.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::{Event, Failed, Failure};
-///
-/// let failed = Failed { space: "dev".to_owned(), kind: Failure::Store, note: "unavailable".to_owned(), repeated: 0 };
-/// assert_eq!(Event::CallFailed(failed).value()["note"], "unavailable");
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Failed {
-    /// The space it failed in.
-    pub space: String,
-    /// What failed.
-    pub kind: Failure,
-    /// The program's own words of what failed: ids, counts and states, never a message's content.
-    pub note: String,
-    /// How many times the same failure came again since the log last said it: `0` on the line
-    /// that says it first, which carries no `repeated`.
-    pub repeated: u64,
-}
-
-/// What failed in a loop's call or a call on a space, as the machine says it.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Failure::NotBuilt.name(), "not_built");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failure {
-    /// The call met what the machine has not built.
-    NotBuilt,
-    /// The call met a fault.
-    Fault,
-    /// The store did not answer.
-    Store,
-    /// The call cannot say whether its commit was made.
-    Unsure,
-    /// What the call would have sent was refused before it left.
-    Refused,
-}
-
-impl Failure {
-    /// Returns the failure's name, as an event says it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::NotBuilt => "not_built",
-            Self::Fault => "fault",
-            Self::Store => "store",
-            Self::Unsure => "unsure",
-            Self::Refused => "refused",
-        }
-    }
-}
-
 /// Why a server stopped.
 ///
 /// # Examples
@@ -374,7 +327,9 @@ impl Why {
 mod tests {
     use serde_json::{Map, json};
 
-    use super::{Applied, Change, Event, Failed, Failure, Limit, LimitApplied, Ready, Why};
+    use super::{
+        Applied, Change, Event, Failed, Failure, FrontReady, Limit, LimitApplied, Ready, Why,
+    };
     use crate::serve::{Serve, Token};
 
     /// Returns a failure of `kind` in `space`, with the note `note`, said for the first time.
@@ -396,13 +351,14 @@ mod tests {
     /// for, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, lines the log
-    /// dropped, and a stop.
+    /// dropped, a stop, a front ready, a front's failure and a front's stop.
     ///
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
     ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
-    ///   `call.failed`, `caller.unseated`, `log.dropped` and `server.stopped`, none twice.
+    ///   `call.failed`, `caller.unseated`, `log.dropped`, `server.stopped`, `front.ready`,
+    ///   `front.failed` and `front.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -437,6 +393,18 @@ mod tests {
             Event::CallerUnseated(failed("dev", Failure::Refused, "`app:agent:7` has no seat")),
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
+            Event::FrontReady(FrontReady {
+                card: "Translator".to_owned(),
+                binding: "JSONRPC".to_owned(),
+                seat: "agent/translator".to_owned(),
+                at_once: 4,
+            }),
+            Event::FrontFailed(failed(
+                "agent/translator",
+                Failure::Refused,
+                "task-1: failed",
+            )),
+            Event::FrontStopped(Why::Terminated),
         ];
         let mut names: Vec<&str> = Vec::new();
         for name in each.iter().map(Event::name) {
@@ -460,7 +428,10 @@ mod tests {
                 "call.failed",
                 "caller.unseated",
                 "log.dropped",
-                "server.stopped"
+                "server.stopped",
+                "front.ready",
+                "front.failed",
+                "front.stopped"
             ]
         );
     }

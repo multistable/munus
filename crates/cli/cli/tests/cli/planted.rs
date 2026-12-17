@@ -117,7 +117,7 @@ fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
 
 /// The parts the census of the program's tree runs in, each a test of its own, so that each takes
 /// a share of the time.
-const PARTS: usize = 5;
+const PARTS: usize = 6;
 
 /// Whether the leaf at `path` is in the census's part `part` of `tree`: its place in the tree's
 /// order is `part` past a multiple of [`PARTS`].
@@ -242,6 +242,22 @@ fn the_program_s_tree_passes_every_check_in_its_fourth_part() -> Result<(), Fail
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Failed> {
     let findings = census_part(4)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The sixth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its sixth part, every
+/// [`PARTS`]th leaf from the sixth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them, `register` and `session` running in a world of the
+///   test's own with no server.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_sixth_part() -> Result<(), Failed> {
+    let findings = census_part(5)?;
     assert!(findings.is_empty(), "{findings:#?}");
     Ok(())
 }

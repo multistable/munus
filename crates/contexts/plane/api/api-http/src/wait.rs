@@ -2,9 +2,9 @@
 //! A wait's length and what it waits for, as its route's two parameters give them: `seconds`, a
 //! whole number from 0 to 300, in the store's seconds, where it gives none the machine's own, 60;
 //! 0 is a length like any other, answered at once, and never taken as none. And `until`, `ended`,
-//! where it gives none, or `asked`: until what it names ends or asks its waiter a question. A wait
-//! on a seat takes `seconds` alone: `until` means nothing there, and is refused, so that its caller
-//! hears of the mistake.
+//! where it gives none, or `asked`: until what it names ends or has a question open, whoever asked
+//! it. A wait on a seat takes `seconds` alone: `until` means nothing there, and is refused, so that
+//! its caller hears of the mistake.
 
 use wire::{Position, Until};
 

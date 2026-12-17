@@ -1,24 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The outbound call to an address that a user registered, guarded against a forged address.
 //!
-//! Such an address is a door's URL. A call is a `POST` of a body to a URL in `http`, which [`Egress::post`] makes in this order:
+//! Such an address is a door's URL, or an A2A agent's that an operator fronts. A call is a `POST`
+//! of a body ([`Egress::post`]) or a `GET` ([`Egress::get`]) to a URL, made in this order:
 //!
-//! 1. the URL is read: `http` alone, with a host and no user or password ([`Unanswered::Address`],
-//!    [`Unanswered::Scheme`]);
+//! 1. the URL is read: `http`, or `https` where the egress was secured ([`Egress::secured`]), with
+//!    a host and no user or password ([`Unanswered::Address`], [`Unanswered::Scheme`]);
 //! 2. its host is resolved, by the [`Resolve`] given, once; an address written in the URL is
 //!    resolved to itself;
 //! 3. each address it resolved to is checked against the [`Policy`] the host gives, and the first
 //!    the policy allows is the one called ([`Unanswered::Forbidden`] where none is);
+//!    A secured egress calls `http` only to an address in a range the policy names, one that is
+//!    not public, as a development agent on the operator's own machine: a public address it calls
+//!    over `https` alone ([`Unanswered::Unencrypted`]);
 //! 4. the connection is made to that address, and to no other: the host is never resolved again,
 //!    so an answer of the resolver's that changes between the check and the connection (DNS
-//!    rebinding) changes nothing;
+//!    rebinding) changes nothing. Over `https`, the handshake verifies the server's certificate
+//!    against the egress's [`Trust`] and its name against the URL's host ([`Unanswered::Untrusted`]);
 //! 5. the request is sent with the URL's host in `Host`, and the answer read whole: its status and
 //!    its body. An answer of any status is the call's answer, a redirect among them, whose
 //!    `Location` is never followed.
 //!
-//! What the crate caps ([`Caps`]): the time to connect, the size of the answer's body, and the
-//! calls made at once by one `Egress`; and the whole call, resolution and the wait for a slot
-//! among it, by the time each call is given. It carries no policy of its own: the host says
+//! An egress calls `http` alone unless it is secured: the doors' egress is never, so a bell is
+//! rung in `http` alone, as before.
+//!
+//! What the crate caps ([`Caps`]): the time to connect, the handshake of `https` among it, the size
+//! of the answer's body, and the calls made at once by one `Egress`; and the whole call,
+//! resolution and the wait for a slot among it, by the time each call is given. A call given long
+//! keeps its connection: one that is quiet is probed, so that it is not dropped for its quiet, and
+//! its loss is noticed. The crate carries no policy of its own: the host says
 //! which of the addresses that are not public it may call. What it refuses whatever the policy
 //! says are the addresses of a cloud's metadata services, where an instance's credentials are
 //! served.
@@ -26,21 +36,32 @@
 mod call;
 mod policy;
 mod resolve;
+mod tls;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use hyper::Method;
+use socket2::{SockRef, TcpKeepalive};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout_at};
+use tokio_rustls::TlsConnector;
 
+use call::Scheme;
 pub use policy::{Policy, Unread};
 pub use resolve::{Resolve, Resolving, System};
+pub use tls::{Trust, Untrustworthy};
+
+/// How long a connection may be quiet before it is probed, and between probes: under the shortest
+/// time after which a network between commonly drops a quiet one, 350 seconds.
+const QUIET: Duration = Duration::from_secs(60);
 
 /// The caps an [`Egress`] holds every call to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caps {
-    /// The longest a connection is waited for.
+    /// The longest a connection is waited for, with its handshake over `https`.
     pub connect: Duration,
     /// The largest body of an answer, in bytes.
     pub largest: usize,
@@ -71,8 +92,15 @@ pub struct Answer {
 pub enum Unanswered {
     /// The URL is no URL, or names no host, or names a user or a password.
     Address(String),
-    /// The URL's scheme is one this crate does not call: `https` and every other but `http`.
+    /// The URL's scheme is one this egress does not call: `https`, where it was not secured, and
+    /// every other but `http`.
     Scheme(String),
+    /// A secured egress was asked to call `http` to an address outside every range its policy
+    /// names: a public address is called over `https` alone.
+    Unencrypted(IpAddr),
+    /// The handshake over `https` failed: the server's certificate is not one the trust holds for
+    /// the URL's host, or no TLS both ends speak was found.
+    Untrusted,
     /// The host resolved to no address.
     Unresolved,
     /// Every address the host resolved to is one the policy refuses: the first of them.
@@ -99,6 +127,8 @@ pub struct Egress<R = System> {
     resolver: R,
     /// A permit for each call made at once.
     slots: Arc<Semaphore>,
+    /// What makes the handshake over `https`, where the egress was secured.
+    tls: Option<TlsConnector>,
 }
 
 impl Egress<System> {
@@ -118,7 +148,22 @@ impl<R: Resolve> Egress<R> {
             caps,
             resolver,
             slots: Arc::new(Semaphore::new(caps.at_once)),
+            tls: None,
         }
+    }
+
+    /// Returns the same egress, secured: it calls `https` too, trusting a server by `trust`, and
+    /// `http` only to an address in a range its policy names.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrustworthy`] where the trust cannot be made: a bundle that holds no certificate, or
+    /// one that does not read; or the platform's roots, unread.
+    pub fn secured(self, trust: &Trust) -> Result<Self, Untrustworthy> {
+        Ok(Self {
+            tls: Some(tls::connector(trust)?),
+            ..self
+        })
     }
 
     /// Returns the resolver it resolves hosts by.
@@ -132,7 +177,7 @@ impl<R: Resolve> Egress<R> {
     /// a call can tell, as for a name, which may resolve to another address at each call.
     #[must_use]
     pub fn refuses(&self, url: &str) -> Option<Unanswered> {
-        let target = match call::Target::read(url) {
+        let target = match self.target(url) {
             Ok(target) => target,
             Err(why) => return Some(why),
         };
@@ -157,26 +202,63 @@ impl<R: Resolve> Egress<R> {
         body: String,
         within: Duration,
     ) -> Result<Answer, Unanswered> {
-        tokio::time::timeout(within, self.posted(url, headers, body))
-            .await
-            .unwrap_or(Err(Unanswered::TimedOut))
+        let called = self.called(url, (Method::POST, headers, body));
+        (tokio::time::timeout(within, called).await).unwrap_or(Err(Unanswered::TimedOut))
     }
 
-    /// Posts, with no cap on the whole time.
-    async fn posted(
+    /// Gets `url` with `headers`, within `within`, and returns its answer, of any status.
+    ///
+    /// # Errors
+    ///
+    /// As [`Egress::post`].
+    pub async fn get(
         &self,
         url: &str,
         headers: &[(&str, &str)],
-        body: String,
+        within: Duration,
     ) -> Result<Answer, Unanswered> {
+        let called = self.called(url, (Method::GET, headers, String::new()));
+        (tokio::time::timeout(within, called).await).unwrap_or(Err(Unanswered::TimedOut))
+    }
+
+    /// Returns what `url` is read as, where this egress calls its scheme.
+    fn target(&self, url: &str) -> Result<call::Target, Unanswered> {
         let target = call::Target::read(url)?;
+        if target.scheme == Scheme::Https && self.tls.is_none() {
+            return Err(Unanswered::Scheme("https".to_owned()));
+        }
+        Ok(target)
+    }
+
+    /// Makes the call `request` says to `url`, with no cap on the whole time.
+    async fn called(
+        &self,
+        url: &str,
+        request: (Method, &[(&str, &str)], String),
+    ) -> Result<Answer, Unanswered> {
+        let target = self.target(url)?;
         let _slot = (self.slots.acquire().await).map_err(|_| Unanswered::Unreached)?;
         let address = self.checked(&target).await?;
-        let stream = tokio::time::timeout(self.caps.connect, TcpStream::connect(address))
-            .await
-            .map_err(|_| Unanswered::TimedOut)?
+        if target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address.ip()) {
+            return Err(Unanswered::Unencrypted(address.ip()));
+        }
+        let late = |_| Unanswered::TimedOut;
+        let by = Instant::now() + self.caps.connect;
+        let stream = (timeout_at(by, TcpStream::connect(address)).await)
+            .map_err(late)?
             .map_err(|_| Unanswered::Unreached)?;
-        call::exchange(stream, &target, headers, body, self.caps.largest).await
+        kept_alive(&SockRef::from(&stream))?;
+        let largest = self.caps.largest;
+        match (&self.tls, target.scheme) {
+            (Some(connector), Scheme::Https) => {
+                let handshake = tls::handshake(connector, &target.host, stream);
+                let stream = timeout_at(by, handshake).await.map_err(late)??;
+                call::exchange(stream, &target, request, largest).await
+            }
+            (_, Scheme::Http) | (None, Scheme::Https) => {
+                call::exchange(stream, &target, request, largest).await
+            }
+        }
     }
 
     /// Returns the address of `target` to call: its host resolved once, and the first address the
@@ -193,5 +275,40 @@ impl<R: Resolve> Egress<R> {
             .find(|address| self.policy.allows(address.ip())))
         .copied()
         .ok_or(Unanswered::Forbidden(first.ip()))
+    }
+}
+
+/// Has `stream` probed while it is quiet, after [`QUIET`] and each [`QUIET`] more, so that a call
+/// given long neither loses its connection to a network that drops a quiet one, nor waits on a
+/// server that is gone.
+///
+/// # Errors
+///
+/// [`Unanswered::Unreached`] where the connection is already gone.
+fn kept_alive(socket: &SockRef<'_>) -> Result<(), Unanswered> {
+    let probes = TcpKeepalive::new().with_time(QUIET).with_interval(QUIET);
+    (socket.set_tcp_keepalive(&probes)).map_err(|_| Unanswered::Unreached)
+}
+
+#[cfg(test)]
+mod tests {
+    use socket2::{Domain, SockRef, Socket, Type};
+
+    use super::kept_alive;
+
+    /// A connection of a call is probed while it is quiet.
+    ///
+    /// Scenario: a socket as the system makes it, connected to nothing.
+    ///
+    /// Expected behavior:
+    /// - it is not probed as it is made, and is once kept alive.
+    #[test]
+    fn a_quiet_connection_is_probed() {
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+
+        let made = socket.keepalive().unwrap();
+        kept_alive(&SockRef::from(&socket)).unwrap();
+
+        assert_eq!((made, socket.keepalive().unwrap()), (false, true));
     }
 }

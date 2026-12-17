@@ -5,8 +5,7 @@ use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ledger::content::check_numbers;
-use crate::ledger::digest::{self, Digest};
+use crate::ledger::digest::{self, Digest, check_numbers};
 use crate::ledger::party::FORMS;
 use crate::{ActName, Capacity, Content, Error, MadeAs, Natural, Open, Text, expect};
 

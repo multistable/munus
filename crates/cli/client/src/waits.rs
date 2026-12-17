@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A wait that names what it waits for: until what it reads ends or asks its waiter, or, for a
+//! A wait that names what it waits for: until what it reads ends or has a question open, or, for a
 //! task, until it changes past what its waiter saw.
 
 use std::time::Duration;
@@ -12,7 +12,7 @@ use crate::server::route;
 
 impl Client {
     /// Waits as [`Client::wait`] does, until what `read` names has ended or, where `until` is
-    /// [`Until::Asked`], asks its waiter a question, which it answers `asked`.
+    /// [`Until::Asked`], has a question open, whoever asked it, which it answers `asked`.
     ///
     /// # Errors
     ///

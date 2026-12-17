@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["munus serve", "munus migrate", "munus-store-postgres"]
+text = "The key `tcp_user_timeout` of a Postgres address, in `store.url` and `store.migrate_url`, is in milliseconds, as libpq reads it, where it was read as seconds: an address that says `tcp_user_timeout=30` for 30 seconds now says `tcp_user_timeout=30000`."

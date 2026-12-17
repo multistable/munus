@@ -338,8 +338,8 @@ fn a_wait_is_made_as_a_seat_and_one_on_a_set_stops() {
     assert_eq!(at_a_seat, Some(Ok(nothing_waits.to_owned())));
 }
 
-/// A wait in the wire's words until asked is answered `asked` once its task asks the waiter a
-/// question, while a wait until the end beside it is still held.
+/// A wait in the wire's words until asked is answered `asked` once its task has a question open,
+/// while a wait until the end beside it is still held.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`, opening `task-1` of `message-1`; the follower
 /// runs; ana waits through the wire on `task-1` and on `message-1` until asked, and on `task-1`

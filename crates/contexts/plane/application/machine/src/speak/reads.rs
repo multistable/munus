@@ -203,8 +203,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Waits as [`Machine::waited`] does, until what `read` names has ended or, where `until` is
-    /// the wire's `asked`, asks its waiter a question: a task input-required, or for a message,
-    /// each task it opened ended or asking and one asking, answered `asked`.
+    /// the wire's `asked`, has a question open, whoever asked it: a task input-required, or for a
+    /// message, each task it opened ended or asking and one asking, answered `asked`.
     ///
     /// # Errors
     ///

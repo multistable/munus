@@ -41,6 +41,7 @@ use crate::answer::{helped, retried};
 use crate::command::Migrating;
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
+use crate::session::front::Front;
 use crate::shell::PROGRAM;
 use crate::{
     Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, World, answer, read,
@@ -208,13 +209,27 @@ fn faulted(
 fn served(
     tree: Result<&Tree, Error>,
     (words, settings, clock): (&[String], &Settings, &dyn Clock),
-    (server, out): (&dyn Server, (Box<dyn Write + Send>, Colour)),
+    (server, front, out): (&dyn Server, &dyn Front, Out),
     streams: &mut Streams<'_>,
 ) -> u8 {
     let answered = match answered(tree.clone(), words, settings, clock, streams) {
         Ok(answered) => answered,
         Err(status) => return status,
     };
+    let world = tree.as_ref().map(|tree| tree.world().clone());
+    match world.map(|world| crate::session::front::started(&answered, &world)) {
+        Ok(Ok(Some(start))) => {
+            let log: Arc<dyn Logs> = Arc::new(Log::new(answered.form(), out));
+            // A note of its own, beside the one its take may have told: munus gone again since.
+            return match front.front(&start, Arc::clone(&log), trying()) {
+                Ok(_) => ExitClass::Success.number(),
+                Err(Error::Unread) => ExitClass::Generic.number(),
+                Err(fault) => faulted(tree, words, settings, streams, fault),
+            };
+        }
+        Ok(Ok(None)) | Err(_) => {}
+        Ok(Err(fault)) => return faulted(tree, words, settings, streams, fault),
+    }
     let start = match serve::started(&answered) {
         Ok(Some(start)) => start,
         Ok(None) => return printed(&answered, streams),
@@ -242,9 +257,13 @@ fn served(
     }
 }
 
+/// A log's stream, with its colour.
+type Out = (Box<dyn Write + Send>, Colour);
+
 /// Returns what writes the note that a command tries again after the server's address refused
-/// its connection: once a command, on standard error, as `note: <sentence>`, so that neither a
-/// person nor an agent watches silence; the one output on standard output is unchanged.
+/// its connection: once, on standard error, as `note: <sentence>`, so that neither a person nor
+/// an agent watches silence; the one output on standard output is unchanged. A command has one;
+/// a start of `front` has one more, for a munus that goes before its log opens.
 #[expect(
     clippy::disallowed_methods,
     reason = "OUT-001: this is the one writer, here of the one note that a command tries again"
@@ -330,7 +349,8 @@ fn refused(
 /// answer to standard output and standard error, and returns the exit status
 /// that [`run`] gives; but serves a start of `serve` through `server`, the
 /// program's composition, writing the server's [`Log`] to standard output in
-/// its place, and returns `0` once a signal stopped it.
+/// its place, and returns `0` once a signal stopped it; and fronts a start of `front` through
+/// `front`, the program's connector, writing its log in the same way.
 ///
 /// A word that is not UTF-8 is read with each byte it cannot spell replaced.
 #[expect(
@@ -342,6 +362,7 @@ pub fn main(
     variable: impl Fn(&str) -> Option<OsString>,
     clock: &dyn Clock,
     server: &'static dyn Server,
+    front: &'static dyn Front,
 ) -> ExitCode {
     let words: Vec<String> = words
         .into_iter()
@@ -367,7 +388,7 @@ pub fn main(
     let status = served(
         tree.as_ref().map_err(Clone::clone),
         (&words, &settings, clock),
-        (server, (out, stdout_colour)),
+        (server, front, (out, stdout_colour)),
         &mut streams,
     );
     ExitCode::from(status)

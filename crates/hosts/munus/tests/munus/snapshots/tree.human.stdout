@@ -70,6 +70,9 @@ result:
       -
         path: wait
         description: Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.
+      -
+        path: front
+        description: Attends the seat `<role>/<key>` for the agent whose card is at `<card>`, beside it: each task sent there is sent on to the agent, and the agent's answer is the task's.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals
@@ -115,3 +118,5 @@ next:
     Describe `read`: its form, its options and its refusals
   munus describe wait
     Describe `wait`: its form, its options and its refusals
+  munus describe front
+    Describe `front`: its form, its options and its refusals
