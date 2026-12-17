@@ -56,7 +56,7 @@ def said(message: Message) -> str:
 
 def written(number: int, base: int) -> str:
     """`number` written in `base`, 2, 10 or 16."""
-    return str(number)
+    return {2: format(number, "b"), 10: str(number), 16: format(number, "x")}[base]
 
 
 class Sums(AgentExecutor):
