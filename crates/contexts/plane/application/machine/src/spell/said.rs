@@ -5,8 +5,8 @@
 //! type; as a scan of a seat's tasks reads the conversation of each task it keeps.
 //!
 //! Each reader names every field of the current spelling's value, and its envelope's, reading those
-//! it keeps and skipping the others unread, so that a field the spelling gains fails it until it is
-//! named here; a value of an earlier spelling is read whole and gives the same fields. Held to the
+//! it keeps and skipping the others unread. Where it is not sure, as `scanned` says of a task, the
+//! whole reader decides; what it skips it does not check. Held to the
 //! whole readers over every spelling's file of values (`tests/machine/spell/scanned.rs`).
 
 use kernel::shape::envelope::Said;
@@ -63,56 +63,80 @@ pub struct ScannedEntry {
 /// An [`Unread`] where the bytes are no fact of a spelled kind; and where a message of the current
 /// spelling holds a field this reader does not name.
 pub fn scanned_message(bytes: &[u8]) -> Result<Option<ScannedMessage>, Unread> {
-    if super::kind(bytes) != Some("message") {
-        return Ok(None);
+    match super::kind(bytes) {
+        Some("message") => {}
+        Some(_) => {
+            super::door::read_row(bytes)?;
+            return Ok(None);
+        }
+        None => return whole_message(bytes),
     }
-    if spelled(bytes) != Some(SPELLING) {
-        let fact = read_fact(bytes)?;
-        let message = if let Fact::Message(message) = &fact {
-            Some(of_message(message))
-        } else {
-            None
-        };
-        return Ok(message);
+    match message_only(bytes) {
+        Some(message) => Ok(Some(message)),
+        None => whole_message(bytes),
     }
-    let kept: KeptMessage = serde_json::from_slice(bytes)
-        .map_err(|error| Unread(format!("a message a scan cannot read: {error}")))?;
-    let message = kept.message;
-    Ok(Some(ScannedMessage {
-        id: Id(message.id),
-        act: Id(message.envelope.source.act),
-        author: Author::get(&message.envelope.source.author)?,
-        thread: Name(message.thread),
-        grade: Grade::get(&message.envelope.audience.grade)?,
-        at: Time(message.envelope.lifetime.started),
-    }))
 }
 
-/// Reads an entry as a scan does from the bytes the whole reader ([`read_entry`]) reads.
+/// Reads a message as a scan does, the lean way alone: none wherever it is not sure, as
+/// `spell::scan_only` reads a task.
+#[must_use]
+pub fn message_only(bytes: &[u8]) -> Option<ScannedMessage> {
+    if spelled(bytes) != Some(SPELLING) {
+        return None;
+    }
+    let message = serde_json::from_slice::<KeptMessage>(bytes).ok()?.message;
+    Some(ScannedMessage {
+        id: Id(message.id),
+        act: Id(message.envelope.source.act),
+        author: Author::get(&message.envelope.source.author).ok()?,
+        thread: Name(message.thread),
+        grade: Grade::get(&message.envelope.audience.grade).ok()?,
+        at: Time(message.envelope.lifetime.started),
+    })
+}
+
+/// Reads a message from `bytes` with the whole reader; none where they hold a fact of another kind.
+fn whole_message(bytes: &[u8]) -> Result<Option<ScannedMessage>, Unread> {
+    let fact = read_fact(bytes)?;
+    Ok(if let Fact::Message(message) = &fact {
+        Some(of_message(message))
+    } else {
+        None
+    })
+}
+
+/// Reads an entry as a scan does from the bytes the whole reader ([`read_entry`]) reads: the lean
+/// way where it is sure, else whole.
 ///
 /// # Errors
 ///
-/// An [`Unread`] where the bytes are no entry; and where an entry of the current spelling holds a
-/// field this reader does not name.
+/// An [`Unread`] where the whole reader refuses the bytes.
 pub fn scanned_entry(bytes: &[u8]) -> Result<ScannedEntry, Unread> {
-    if spelled(bytes) != Some(SPELLING) {
-        return read_entry(bytes).map(|entry| of_entry(&entry));
+    match entry_only(bytes) {
+        Some(entry) => Ok(entry),
+        None => read_entry(bytes).map(|entry| of_entry(&entry)),
     }
-    let kept: KeptEntry = serde_json::from_slice(bytes)
-        .map_err(|error| Unread(format!("an entry a scan cannot read: {error}")))?;
-    let entry = kept.entry;
+}
+
+/// Reads an entry as a scan does, the lean way alone: none wherever it is not sure.
+#[must_use]
+pub fn entry_only(bytes: &[u8]) -> Option<ScannedEntry> {
+    if spelled(bytes) != Some(SPELLING) {
+        return None;
+    }
+    let entry = serde_json::from_slice::<KeptEntry>(bytes).ok()?.entry;
     let mut context = None;
     for (field, said) in &entry.declared.fields {
         if field == CONTEXT
-            && let Some(name) = said.get("Name").and_then(Value::as_str)
+            && context.is_none()
+            && let Some(name) = said.get("Name")
         {
-            context = Some(Name(name.to_owned()));
-            break;
+            context = Some(Name(name.as_str()?.to_owned()));
         }
     }
-    Ok(ScannedEntry {
+    Some(ScannedEntry {
         id: Id(entry.id),
-        author: Author::get(&entry.author)?,
+        author: Author::get(&entry.author).ok()?,
         context,
     })
 }

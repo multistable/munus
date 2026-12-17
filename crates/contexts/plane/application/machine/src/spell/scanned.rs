@@ -7,10 +7,19 @@
 //! field of each, through a JSON value, before its type: about 9 µs a task, of which the scan
 //! needs a fifth. This reader names every field of the spelling's task, its history and its
 //! envelope, and reads those the scan keeps, each small value through the whole reader's own
-//! spelling of its type (a party, an ending), and skips the others unread; so a field the spelling's
-//! task gains fails it on every task of the spelling, until it is named here, read or skipped. A
-//! task of an earlier spelling is read whole and gives the same fields. Held to the whole reader,
-//! field by field, over every task of every spelling's file of values (`tests/machine/spell.rs`).
+//! spelling of its type (a party, an ending), and skips the others unread.
+//!
+//! When it is not sure, the whole reader decides: bytes not in the shape it expects (another
+//! spelling, its keys in another order, space where it reads none, cut short, a field it does not
+//! name) and a field it reads holding a value it does not expect each go to the whole reader, which
+//! answers or refuses as it always did; so a scan never answers less than the whole read would.
+//! What it skips it does not check: that is what makes it lean, and a reader that keeps a task
+//! reads it whole after. A row of another kind is read whole as such, and answers none.
+//!
+//! Held to the whole reader (`tests/machine/spell/scanned.rs`): over every task of every
+//! spelling's file of values; over every combination of what the kernel's rules of position and
+//! attendance read; and over rows of each shape it is not sure of. A field the spelling's task
+//! gains makes its lean read unsure on every task, which those tests see, until it is named here.
 
 use kernel::saying::task;
 use kernel::shape::ledger::{Id, Time};
@@ -21,8 +30,8 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
+use super::SPELLING;
 use super::spelling::{Spelling, Unread};
-use super::{SPELLING, read_fact};
 
 /// A task as a scan reads it: what chooses it, where it stands, and when it came there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +64,7 @@ pub struct Scanned {
     pub joined: Vec<Id>,
 }
 
-/// Reads a task as a scan does from the bytes the whole reader ([`read_fact`]) reads; none where
+/// Reads a task as a scan does from the bytes the whole reader (`spell::read_fact`) reads; none where
 /// they hold no task.
 ///
 /// # Errors
@@ -63,15 +72,40 @@ pub struct Scanned {
 /// An [`Unread`] where the bytes are no fact of a spelled kind, as the whole reader says; and where
 /// a task of the current spelling holds a field this reader does not name.
 pub fn scanned(bytes: &[u8]) -> Result<Option<Scanned>, Unread> {
-    if super::kind(bytes) != Some("task") {
-        return Ok(None);
+    match super::kind(bytes) {
+        Some("task") => {}
+        Some(_) => {
+            super::door::read_row(bytes)?;
+            return Ok(None);
+        }
+        None => return whole(bytes),
     }
+    match scan_only(bytes) {
+        Some(found) => Ok(Some(found)),
+        None => whole(bytes),
+    }
+}
+
+/// Reads a task as a scan does from the bytes of a task of the current spelling, the lean way
+/// alone: none wherever it is not sure, the bytes not in the shape it expects or a field it reads
+/// not the value it expects, which [`scanned`] then gives the whole reader. What it skips it does
+/// not check. Its tests hold it to the whole reader.
+#[must_use]
+pub fn scan_only(bytes: &[u8]) -> Option<Scanned> {
     if spelled(bytes) != Some(SPELLING) {
-        return Ok(task::of(&read_fact(bytes)?).map(of_task));
+        return None;
     }
-    let read: Kept = serde_json::from_slice(bytes)
-        .map_err(|error| Unread(format!("a task a scan cannot read: {error}")))?;
+    let read: Kept = serde_json::from_slice(bytes).ok()?;
     read.task.scanned()
+}
+
+/// Reads a task from `bytes` with the whole reader, as a scan gives it; none where they hold a
+/// fact of another kind.
+fn whole(bytes: &[u8]) -> Result<Option<Scanned>, Unread> {
+    match super::door::read_row(bytes)? {
+        super::door::Row::Fact(fact) => Ok(task::of(&fact).map(of_task)),
+        super::door::Row::Hands(..) | super::door::Row::Ended(_) => Ok(None),
+    }
 }
 
 /// Returns a task as a scan reads it, from the whole task.
@@ -299,7 +333,7 @@ struct Reply {
 impl Cased {
     /// Returns the task as a scan reads it, its position and whether it is unattended as the
     /// kernel reads them of its case.
-    fn scanned(self) -> Result<Option<Scanned>, Unread> {
+    fn scanned(self) -> Option<Scanned> {
         let asked = |fields: &Fields, own: Position| {
             if fields.history.pause.reply.is_some() {
                 Position::InputRequired
@@ -332,21 +366,24 @@ impl Cased {
         let mut sender = None;
         for (label, party) in &fields.envelope.parties {
             if label == "Creditor" {
-                sender = Some(Party::get(party)?);
+                sender = Some(Party::get(party).ok()?);
                 break;
             }
         }
-        let deadline = (fields.envelope.lifetime.ends.iter())
-            .find_map(|end| end.get("Deadline").and_then(Value::as_u64))
-            .map(Time);
-        Ok(Some(Scanned {
+        let mut deadline = None;
+        for end in &fields.envelope.lifetime.ends {
+            if let Some(at) = end.get("Deadline") {
+                deadline = deadline.or(Some(Time(at.as_u64()?)));
+            }
+        }
+        Some(Scanned {
             id: Id(fields.id),
             message: Id(fields.message),
-            to: Seat::get(&fields.to)?,
+            to: Seat::get(&fields.to).ok()?,
             sender,
             position,
             unattended,
-            ending: fields.ending.as_ref().map(Ending::get).transpose()?,
+            ending: fields.ending.as_ref().map(Ending::get).transpose().ok()?,
             opened: Time(fields.envelope.lifetime.started),
             taken_on: fields.taken_on.filter(|_| open).map(Time),
             ended: fields.ended.map(Time),
@@ -355,6 +392,6 @@ impl Cased {
                 .filter(|_| open)
                 .map(|reply| Time(reply.by)),
             joined: fields.history.joined.into_iter().map(Id).collect(),
-        }))
+        })
     }
 }
