@@ -285,23 +285,39 @@ fn the_same_dependency_without_the_feature_adds_no_finding() {
     assert!(!include_str!("cases/features/features-control.txt").contains("`arbitrary_precision`"));
 }
 
-/// The table of `features` in the tree's own list of known findings.
-fn features_table() -> String {
+/// The table of `features` in the tree's own list of known findings, its row of `jsonschema` at
+/// the version that `case` pins, so that a bump of `jsonschema` in the tree moves no recorded case.
+fn features_table(case: &str) -> String {
     let list = include_str!("../../../../known.toml");
     let table = list.split("\n[features]\n").nth(1).unwrap_or_default();
     let rows: Vec<&str> = table
         .lines()
         .take_while(|line| !line.starts_with('['))
         .collect();
-    format!("[features]\n{}\n", rows.join("\n"))
+    let table = format!("[features]\n{}\n", rows.join("\n"));
+    match (pinned(&table, "\\\""), pinned(case, "\"")) {
+        (Some(tree), Some(recorded)) => {
+            table.replace(&format!("={tree}\\\""), &format!("={recorded}\\\""))
+        }
+        _ => table,
+    }
+}
+
+/// The version that `text` first pins `jsonschema` at, exactly, where `quote` closes a string: `"`
+/// in a manifest, `\"` in a key of `known.toml`.
+fn pinned<'a>(text: &'a str, quote: &str) -> Option<&'a str> {
+    let after = text
+        .split_once(&format!("jsonschema = {{ version = {quote}="))?
+        .1;
+    after.split_once(quote).map(|(version, _)| version)
 }
 
 /// The features one dependency turns on in one package are one finding, which the tree's row admits.
 ///
 /// Scenario: the control above, where `referencing`, through `jsonschema`,
 /// turns on five features of `hashbrown`; it is replayed once more with the
-/// tree's own table of `features` as the list, and so is the case of the
-/// sixth.
+/// tree's own table of `features` as the list, its row at the version of
+/// `jsonschema` the case records, and so is the case of the sixth.
 ///
 /// Expected behavior:
 /// - the real run printed one finding naming the five features in sorted
@@ -318,13 +334,14 @@ fn the_features_one_dependency_turns_on_in_one_package_are_one_finding_that_the_
         "`referencing`, which the tests reach through `jsonschema`, turns on the features `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry` of `hashbrown` 0.17.1"
     ));
     let (fake, args, _) = recorded(case);
-    let fake = fake.with_file("/r/known.toml", &features_table());
+    let fake = fake.with_file("/r/known.toml", &features_table(case));
 
     let admitted = crate::fake::run(&args, &fake);
 
     assert_eq!(admitted.out, Vec::<String>::new());
-    let (fake, args, _) = recorded(include_str!("cases/features/features-test-only.txt"));
-    let fake = fake.with_file("/r/known.toml", &features_table());
+    let sixth_case = include_str!("cases/features/features-test-only.txt");
+    let (fake, args, _) = recorded(sixth_case);
+    let fake = fake.with_file("/r/known.toml", &features_table(sixth_case));
 
     let sixth = crate::fake::run(&args, &fake);
 

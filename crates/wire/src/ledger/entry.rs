@@ -70,7 +70,7 @@ impl Fact {
 /// digest, with the content's digest where the act had content; the outcome,
 /// with the time at which a reaction was due; and every fact it made or
 /// changed. An entry never changes. Every value of `declared` is free: each
-/// whole number in it lies within ±9007199254740991.
+/// whole number of 64 bits in it lies within ±9007199254740991.
 ///
 /// # Examples
 ///
