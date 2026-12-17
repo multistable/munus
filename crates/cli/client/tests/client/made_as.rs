@@ -82,7 +82,8 @@ fn an_act_whose_caller_states_what_it_is_made_as_is_made_so_whatever_the_session
 /// - with `agent/cy` stated, a signal is made as `agent/cy`.
 #[test]
 fn a_client_seated_nowhere_fills_in_nothing_and_never_the_owner() {
-    let client = client(crate::scripted::nobody());
+    let nobody = crate::scripted::nobody();
+    let client = client(nobody.address());
     let cy = AgentSeat::new(Text::new("agent/cy").unwrap());
 
     let filled = (client.made_as(None), client.signalled_as(None));
