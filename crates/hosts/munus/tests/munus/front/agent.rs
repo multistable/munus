@@ -65,6 +65,18 @@ struct Held {
     /// The credential it takes from now on, where it checks one: a call with another is
     /// answered 401.
     takes: Option<String>,
+    /// What its card asks of a caller.
+    asks: Asks,
+}
+
+/// What the agent's card asks of a caller.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Asks {
+    /// A bearer credential.
+    #[default]
+    Bearer,
+    /// No credential.
+    Nothing,
 }
 
 /// The agent, until it is dropped.
@@ -153,6 +165,11 @@ impl Agent {
     pub fn rename(&self, name: &str) {
         name.clone_into(&mut self.held.lock().unwrap().name);
     }
+
+    /// Makes its card ask for no credential from now on.
+    pub fn asks_nothing(&self) {
+        self.held.lock().unwrap().asks = Asks::Nothing;
+    }
 }
 
 /// Answers the one request on `stream`.
@@ -171,8 +188,11 @@ fn served(stream: TcpStream, held: &Mutex<Held>, port: u16, keeps: Ids) {
         }
     }
     let body = if heard.line.starts_with("GET") {
-        let name = held.lock().unwrap().name.clone();
-        card(&name, port)
+        let (name, asks) = {
+            let held = held.lock().unwrap();
+            (held.name.clone(), held.asks)
+        };
+        card(&name, port, asks)
     } else {
         let mut held = held.lock().unwrap();
         match answer(&mut held, &heard.body, keeps) {
@@ -193,9 +213,9 @@ fn served(stream: TcpStream, held: &Mutex<Held>, port: u16, keeps: Ids) {
     drop(stream.write_all(answer.as_bytes()));
 }
 
-/// The agent's card: JSON-RPC at 1.0 on `/rpc`, a bearer credential asked.
-fn card(name: &str, port: u16) -> Value {
-    json!({
+/// The agent's card: JSON-RPC at 1.0 on `/rpc`, asking what `asks` says.
+fn card(name: &str, port: u16, asks: Asks) -> Value {
+    let mut card = json!({
         "name": name,
         "description": "Translates.",
         "version": "1.0.0",
@@ -208,7 +228,14 @@ fn card(name: &str, port: u16) -> Value {
         "skills": [],
         "securitySchemes": { "bearer": { "httpAuthSecurityScheme": { "scheme": "Bearer" } } },
         "securityRequirements": [{ "schemes": { "bearer": { "list": [] } } }]
-    })
+    });
+    if asks == Asks::Nothing
+        && let Some(fields) = card.as_object_mut()
+    {
+        fields.remove("securitySchemes");
+        fields.remove("securityRequirements");
+    }
+    card
 }
 
 /// Returns the result of the call `body` names; none, for `TaskNotFoundError`, where it names a

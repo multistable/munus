@@ -6,7 +6,8 @@
 /// agent's that the policy refuses, which a new `--allow` and a new start would; a credential file
 /// that cannot be read; or the agent's refusal of its credential, 401 or 403, a second time in a
 /// row, the file read again between. `refused` says whether the last was such a refusal; `file`
-/// is the credential's file, which the refusal names.
+/// is the credential's file, or `--agent-token` where the line named none, which the refusal
+/// names.
 pub(super) fn unmendable(
     failed: &crate::Failed,
     refused: &mut bool,

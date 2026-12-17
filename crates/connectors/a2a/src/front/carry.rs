@@ -465,7 +465,8 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
                 )));
             }
             Err(failed) => {
-                let file = front.start.agent_token.to_string_lossy();
+                let file = (front.start.agent_token.as_ref())
+                    .map_or_else(|| "--agent-token".into(), |file| file.to_string_lossy());
                 if let Some(refusal) = super::ending::unmendable(&failed, &mut refused, &file) {
                     front.end(refusal);
                     return Err(Halt::FrontEnds);

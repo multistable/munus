@@ -86,19 +86,24 @@ fn a_card_that_points_inside_is_refused() {
     let at = format!("http://card.test:{}/card.json", agent.at.port());
     let file = token("inside");
 
-    let refused = run(reached(&at, &[], file.clone(), resolver.clone()))
+    let refused = run(reached(&at, &[], Some(file.clone()), resolver.clone()))
         .err()
         .unwrap();
     let allowed = run(reached(
         &at,
         &["10.0.0.0/8".to_owned()],
-        file.clone(),
+        Some(file.clone()),
         resolver.clone(),
     ));
     resolver.set("inside.test", vec!["169.254.169.254"]);
-    let metadata = run(reached(&at, &["169.254.0.0/16".to_owned()], file, resolver))
-        .err()
-        .unwrap();
+    let metadata = run(reached(
+        &at,
+        &["169.254.0.0/16".to_owned()],
+        Some(file),
+        resolver,
+    ))
+    .err()
+    .unwrap();
 
     assert_eq!(refused.details()["why"], "address");
     assert_eq!(refused.details()["named"], "10.0.0.5");
@@ -126,9 +131,14 @@ fn a_card_over_plain_http_on_a_public_address_is_refused() {
     let file = token("plain");
 
     let began = std::time::Instant::now();
-    let refused = run(reached("http://public.test/card.json", &[], file, resolver))
-        .err()
-        .unwrap();
+    let refused = run(reached(
+        "http://public.test/card.json",
+        &[],
+        Some(file),
+        resolver,
+    ))
+    .err()
+    .unwrap();
     let took = began.elapsed();
 
     assert_eq!(
@@ -191,7 +201,7 @@ fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
     resolver.set("public.test", vec!["93.184.216.34"]);
     let at = format!("http://card.test:{}/card.json", agent.at.port());
 
-    let refused = run(reached(&at, &[], token("interface-plain"), resolver))
+    let refused = run(reached(&at, &[], Some(token("interface-plain")), resolver))
         .err()
         .unwrap();
 
@@ -230,7 +240,13 @@ fn a_host_that_resolves_elsewhere_after_start_is_refused() {
     let resolver = Scripting::default();
     resolver.set("agent.test", vec!["127.0.0.1"]);
 
-    let (agent, _, _) = run(reached(&at, &[], token("elsewhere"), resolver.clone())).unwrap();
+    let (agent, _, _) = run(reached(
+        &at,
+        &[],
+        Some(token("elsewhere")),
+        resolver.clone(),
+    ))
+    .unwrap();
     resolver.set("agent.test", vec!["10.0.0.9"]);
     let called = run(agent.task("agent-task-1", None));
 
@@ -301,7 +317,7 @@ fn the_agent_s_credential_is_read_at_each_call() {
     let at = agent.url("/card.json");
     let file = token("turned");
 
-    let (front, _, _) = run(reached(&at, &[], file.clone(), egress::System)).unwrap();
+    let (front, _, _) = run(reached(&at, &[], Some(file.clone()), egress::System)).unwrap();
     let first = run(front.task("t", None));
     std::fs::write(&file, "turned\n").unwrap();
     let second = run(front.task("t", None));

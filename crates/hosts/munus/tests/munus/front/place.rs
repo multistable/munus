@@ -101,10 +101,25 @@ impl Place {
         self.front_at(agent, more, self.port())
     }
 
+    /// Starts `munus front` for `agent` at the seat `agent/bo`, naming no `--agent-token`.
+    pub fn front_without_token(&self, agent: &Agent) -> Front {
+        self.spawned(&Self::line(agent, self.port()))
+    }
+
     /// Starts `munus front` for `agent` at the seat `agent/bo`, with `more` words, calling munus
     /// at the port `port`: munus's own, or one between.
     pub fn front_at(&self, agent: &Agent, more: &[&str], port: String) -> Front {
-        let mut words = vec![
+        let mut words = Self::line(agent, port);
+        if !more.contains(&"--agent-token") {
+            words.extend(["--agent-token".to_owned(), "agent.token".to_owned()]);
+        }
+        words.extend(more.iter().map(|word| (*word).to_owned()));
+        self.spawned(&words)
+    }
+
+    /// The words of `munus front` for `agent` at the seat `agent/bo`, calling munus at `port`.
+    fn line(agent: &Agent, port: String) -> Vec<String> {
+        vec![
             "front".to_owned(),
             agent.card(),
             "--data".to_owned(),
@@ -115,13 +130,13 @@ impl Place {
             "bo".to_owned(),
             "--state".to_owned(),
             "front.state".to_owned(),
-        ];
-        if !more.contains(&"--agent-token") {
-            words.extend(["--agent-token".to_owned(), "agent.token".to_owned()]);
-        }
-        words.extend(more.iter().map(|word| (*word).to_owned()));
+        ]
+    }
+
+    /// Runs the program with `words` in the place, its sessions kept in its `state`.
+    fn spawned(&self, words: &[String]) -> Front {
         let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
-            .args(&words)
+            .args(words)
             .current_dir(&self.path)
             .env_clear()
             .env("MUNUS_STATE_DIR", self.path.join("state"))

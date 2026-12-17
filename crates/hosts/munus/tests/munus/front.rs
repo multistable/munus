@@ -10,6 +10,7 @@ mod agent;
 mod carried;
 mod place;
 mod proxy;
+mod started;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;

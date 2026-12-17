@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `front`: a runtime that attends a munus address for an agent that speaks another
 //! protocol, run beside that agent. Its run checks the line, finds the agent's credential's file
-//! readable, and takes the seat `<role>/<key>` as `register` does, its session kept at the key;
+//! readable where one is named, and takes the seat `<role>/<key>` as `register` does, its session kept at the key;
 //! its result is the start, [`Fronting`], which carries no credential. [`crate::run`] prints it as
 //! any leaf's result; the program, [`crate::main`], hands it to its [`Front`], the connector that
 //! speaks to the agent, which this tree imports none of, and prints the front's log in its place:
@@ -25,7 +25,7 @@ use crate::{Answered, Command, Error, Ran, Tree, World};
 pub(crate) const PATH: &str = "front";
 
 /// The leaf's template.
-const TEMPLATE: &str = "munus front <card> --state <state> --agent-token <agent_token> [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--port <port>] [--space <space>] [--allow <allow>] [--at-once <at_once>]";
+const TEMPLATE: &str = "munus front <card> --state <state> [--agent-token <agent_token>] [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--port <port>] [--space <space>] [--allow <allow>] [--at-once <at_once>]";
 
 /// How many of its tasks the front holds at the agent at once where the line says nothing.
 pub const AT_ONCE: u16 = 4;
@@ -81,8 +81,9 @@ pub struct Fronting {
     pub space: String,
     /// The file it keeps which of the agent's tasks answers which of munus's in.
     pub state: PathBuf,
-    /// The file the agent's credential is read from, at each call.
-    pub agent_token: PathBuf,
+    /// The file the agent's credential is read from, at each call; none where the line names
+    /// none, which a card that asks for a credential refuses at start.
+    pub agent_token: Option<PathBuf>,
     /// The ranges that are not public that its calls may reach, beside those the card's host
     /// resolved to at start.
     pub allow: Vec<String>,
@@ -197,7 +198,7 @@ fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "agent_token": {
-                "description": "The file the agent's credential is read from, at each call; never the credential itself.",
+                "description": "The file the agent's credential is read from, at each call; never the credential itself. Needed where the agent's card asks for a credential, and read only then.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": DIRECTORY
@@ -229,7 +230,7 @@ fn parameters() -> Value {
                 "default": AT_ONCE
             }
         },
-        "required": ["card", "state", "agent_token"],
+        "required": ["card", "state"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
@@ -252,7 +253,7 @@ fn result() -> Value {
                     "allow": { "type": "array", "items": text },
                     "at_once": { "type": "integer" }
                 },
-                "required": ["card", "key", "seat", "server", "space", "state", "agent_token", "allow", "at_once"],
+                "required": ["card", "key", "seat", "server", "space", "state", "allow", "at_once"],
                 "additionalProperties": false
             }
         },
@@ -267,8 +268,8 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran(PATH, args, came, Vec::<NextAction>::new())
 }
 
-/// Returns the start `args` give in `world`, once the agent's credential's file is found readable
-/// and the seat taken as `register` takes it.
+/// Returns the start `args` give in `world`, once the agent's credential's file, where the line
+/// names one, is found readable and the seat taken as `register` takes it.
 fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let text = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or_default();
     let card = text("card");
@@ -279,8 +280,12 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
             &Text::new("a URL of `https://`, or `http://` to an address `--allow` names")?,
         ))));
     }
-    let token = world.resolved(std::path::Path::new(text("agent_token")));
-    if std::fs::File::open(&token).is_err() {
+    let token = (args.get("agent_token").and_then(Value::as_str))
+        .map(|named| world.resolved(std::path::Path::new(named)));
+    if let Some(token) = token
+        .as_ref()
+        .filter(|token| std::fs::File::open(token).is_err())
+    {
         let named = Text::new(&crate::bound::cut(&token.to_string_lossy()))?;
         return Err(Stopped::Refused(Box::new(Refusal::agent_unfit(
             &Text::new("credential")?,
@@ -297,17 +302,20 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         .get("at_once")
         .and_then(Value::as_u64)
         .unwrap_or(AT_ONCE.into());
-    Ok(json!({ "front": {
+    let mut front = json!({
         "card": text("card"),
         "key": shown.get("key"),
         "seat": shown.get("seat"),
         "server": shown.get("server"),
         "space": shown.get("space"),
         "state": state.to_string_lossy(),
-        "agent_token": token.to_string_lossy(),
         "allow": allow,
         "at_once": at_once,
-    }}))
+    });
+    if let (Some(token), Some(fields)) = (token, front.as_object_mut()) {
+        fields.insert("agent_token".to_owned(), json!(token.to_string_lossy()));
+    }
+    Ok(json!({ "front": front }))
 }
 
 /// Returns the start that `answered` gives in `world` where it is the leaf's own result; none for
@@ -342,7 +350,7 @@ pub(crate) fn started(answered: &Answered, world: &World) -> Result<Option<Front
         seat: text("seat")?,
         space: text("space")?,
         state: PathBuf::from(text("state")?),
-        agent_token: PathBuf::from(text("agent_token")?),
+        agent_token: (start.get("agent_token").and_then(Value::as_str)).map(PathBuf::from),
         allow,
         at_once,
         world: world.clone(),

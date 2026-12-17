@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A front's start: the policy its calls are held to, the card read once, and the agent at the
-//! interface the card names, its credential read from its file at each call. Whatever keeps the
-//! agent from being fronted is refused `agent_unfit`, saying why and naming what, never a secret.
+//! interface the card names, its credential read from its file at each call where the card asks
+//! for one. Whatever keeps the agent from being fronted is refused `agent_unfit`, saying why and
+//! naming what, never a secret: a card that asks for a credential, started with no
+//! `--agent-token`, is refused naming that option.
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -94,7 +96,7 @@ pub(crate) async fn agent(start: &Fronting) -> Result<(Agent, Card), Box<Refusal
 
 /// Returns the agent whose card is at `card`, as a front's start reads it, its addresses resolved by
 /// `resolver`, with the agent's name and its binding, its credential read from `token` at each
-/// call.
+/// call where the card asks for one; a card that asks for none needs no `token`.
 ///
 /// # Errors
 ///
@@ -102,7 +104,7 @@ pub(crate) async fn agent(start: &Fronting) -> Result<(Agent, Card), Box<Refusal
 pub async fn reached<R: Resolve>(
     card: &str,
     allow: &[String],
-    token: PathBuf,
+    token: Option<PathBuf>,
     resolver: R,
 ) -> Result<(Agent<R>, String, String), Box<Refusal>> {
     let policy = policy(card, allow, &resolver).await?;
@@ -137,6 +139,7 @@ pub async fn reached<R: Resolve>(
     .to_owned();
     let mut agent = Agent::new(Arc::new(egress), interface, None, WITHIN);
     if let Some((name, bearer)) = presented {
+        let token = token.ok_or_else(|| unfitted(&Unfit::NoCredential))?;
         if read_token(&token).is_none() {
             return Err(unfit("credential", &token.to_string_lossy()));
         }
