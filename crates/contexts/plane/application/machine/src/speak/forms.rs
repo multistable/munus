@@ -112,7 +112,8 @@ pub(super) struct Said<'a> {
 /// # Errors
 ///
 /// Not built, naming what the machine reads, for an act this version does not know, one it does
-/// not read from the wire, and a form of one it reads that it does not.
+/// not read from the wire, and a form of one it reads that it does not; in the wire's words, for a
+/// send whose content has no digest, which no line carries (`speak/malformed.rs`).
 pub(super) fn stated(space: &Space, act: &Act) -> Result<Stated, Failed> {
     let word = match &act.act {
         Open::Known(word) => *word,
@@ -420,7 +421,7 @@ fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     let Some(content) = said.content else {
         return Err(said.unread());
     };
-    let digest = content.digest().map_err(|_| said.unread())?;
+    let digest = (content.digest()).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let turn = said.text("turn")?.map(|turn| match turn {
         "none" => Turned::None,
         named => Turned::Turn(Name(named.to_owned())),

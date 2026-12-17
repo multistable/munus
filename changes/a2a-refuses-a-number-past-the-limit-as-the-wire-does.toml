@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["a2a"]
+text = "A message sent over A2A whose data or metadata holds a whole number of 64 bits past ±9007199254740991 is refused `InvalidParams`, munus's `malformed`, with what the wire's reader says of that number in `said`, as munus's HTTP API refuses it; it was refused `UnsupportedOperationError`, `not_built`, in words about the forms of a send, which told the client nothing it could mend."

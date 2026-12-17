@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act the wire carries is read as: what it is made as, a seat or the owner, and a
-//! registration's take; each form an act of the journeys states, and each the wire publishes; and
-//! what the machine does not read, which stops as not built in its own words and writes nothing.
+//! registration's take; each form an act of the journeys states, and each the wire publishes;
+//! what the machine does not read, which stops as not built in its own words and writes nothing;
+//! and an act the wire's reader refuses, made without it, refused as the reader refuses it.
+
+use std::collections::BTreeMap;
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Canceling, Made, Releasing, Stated, Taking};
@@ -14,11 +17,12 @@ use kernel::shape::ledger::{Digest, Id};
 use kernel::shape::parties::{Author, Credential};
 use kernel::shape::seats::Seat;
 use munus_machine::{Acted, Failed, speak};
-use serde_json::Value;
+use serde_json::{Value, json};
+use wire::{Act, ActName, Content, MadeAs, Refusal, Text};
 
 use super::{act, send, spoken, who};
 use crate::space::{
-    World, agent, answer, attend, declare, lines, name, principal, register, space, take,
+    World, agent, answer, answered, attend, declare, lines, name, principal, register, space, take,
 };
 
 /// What the act `line` carries, made by `by`, is read as.
@@ -366,6 +370,83 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
             spoken(&world, by, line),
             Err(Failed::NotBuilt(said)),
             "{line}"
+        );
+    }
+    assert_eq!(world.ledger().len(), 2);
+}
+
+/// An act that a driving adapter made, holding a whole number past ±9007199254740991, which the
+/// wire's reader refuses and so no line carries, is refused as the reader refuses it, `malformed`,
+/// before anything else of it is read, naming the number the reader names first, and writes nothing.
+///
+/// Scenario: through the machine of a space with the journey's lines, the owner's `rule` of the
+/// role `agent` and bo's registration land; then bo makes, each made as an adapter makes an act it
+/// read from no line: a send to `agent/ana` whose content holds 9007199254740992 in an object; the
+/// same send stating a pair the machine does not read, `copies`; a `cancel` of `t1` stating the
+/// pair `amount`, -9223372036854775808, the least of 64 bits, and no content; and a send whose
+/// content holds -9007199254740992 and that states 18446744073709551615 beside its seat.
+///
+/// Expected behavior:
+/// - each is refused `malformed`, by no guard, saying what the wire's reader says of the number:
+///   9007199254740992, whatever form the act states; -9223372036854775808; and the content's,
+///   -9007199254740992, which the reader judges before what the act states;
+/// - the ledger holds the two entries that landed before them, and nothing else.
+#[test]
+fn an_act_made_with_a_number_the_wire_s_reader_refuses_is_refused_as_the_reader_refuses_it() {
+    let mut world = World::new("spoken-malformed", lines());
+    world.act("owner", None, declare()).unwrap();
+    world.act("bo", None, register("bo")).unwrap();
+    let made = |word: ActName, declared: Value, content: Option<Value>| {
+        let mut act = Act::new(who("m1"), word, MadeAs::Seat(who("agent/bo")));
+        act.declared = serde_json::from_value(declared).unwrap();
+        act.content = content.map(Content::new);
+        act
+    };
+    let past = json!({ "count": 9_007_199_254_740_992_u64 });
+    let acts: [(Act, &str); 4] = [
+        (
+            made(ActName::Send, json!(["agent/ana"]), Some(past.clone())),
+            "9007199254740992",
+        ),
+        (
+            made(
+                ActName::Send,
+                json!(["agent/ana", ["copies", "2"]]),
+                Some(past),
+            ),
+            "9007199254740992",
+        ),
+        (
+            made(
+                ActName::Cancel,
+                json!([["amount", i64::MIN], ["task", "t1"]]),
+                None,
+            ),
+            "-9223372036854775808",
+        ),
+        (
+            made(
+                ActName::Send,
+                json!(["agent/ana", u64::MAX]),
+                Some(json!([-9_007_199_254_740_992_i64])),
+            ),
+            "-9007199254740992",
+        ),
+    ];
+
+    for (act, number) in acts {
+        let said = format!(
+            "the number `{number}` is a whole number past ±9007199254740991, which travels as a string"
+        );
+        let refusal = Refusal::malformed(&Text::new(&said).unwrap());
+        let acted = answered(world.machine.act(&who("bo"), &BTreeMap::new(), &act));
+        assert_eq!(
+            acted,
+            Ok(Acted::Refused {
+                refusal,
+                rule: None
+            }),
+            "{act:?}"
         );
     }
     assert_eq!(world.ledger().len(), 2);
