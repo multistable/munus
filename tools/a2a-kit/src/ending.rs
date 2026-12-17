@@ -53,8 +53,8 @@ pub enum Ending {
     /// The word of each of the first is `fail`, the kit having failed one at least; each of the
     /// second the kit skipped for a reason that nothing explains.
     Failed(Vec<String>, Vec<String>),
-    /// The kit tests none of the first, and no test of ours is named for it; each of the second it
-    /// skipped for a reason that nothing explains.
+    /// The kit tests none of the first, by its own list, and no test of ours is named for it; each
+    /// of the second it skipped for a reason that nothing explains.
     Untested(Vec<String>, Vec<String>),
     /// The run's result is not what this file holds, at each of these lines.
     Apart(String, Vec<String>),

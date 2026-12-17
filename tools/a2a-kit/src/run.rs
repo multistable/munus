@@ -24,7 +24,7 @@ use crate::shim::Shim;
 
 mod watch;
 
-use watch::{Heard, NO_CARD, START, Served, first_line, pause, removed, while_it_runs};
+use watch::{Exits as _, Heard, NO_CARD, START, Served, first_line, pause, removed, watched};
 
 /// The kit's commit, which the run holds to.
 pub const COMMIT: &str = "5e6f37c2d38eb3d7684686243c34d365c83df49b";
@@ -297,9 +297,7 @@ pub fn serve(munus: &Path) -> Result<(), Ending> {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             kit.send(Heard::KitEnded)
         });
-        while_it_runs(&mut pause, &mut || ended(&mut server), &mut || {
-            heard.try_recv().ok()
-        })
+        watched(&mut server, &heard, &mut pause)
     });
     let _ = server.kill();
     let _ = server.wait();
@@ -311,14 +309,6 @@ fn answering(api: &str, token: &str) -> Result<(), Ending> {
     let mut agent = Agent::new(api, token)?;
     agent.register()?;
     agent.serve(&Arc::new(AtomicBool::new(false)))
-}
-
-/// Returns how `server`, munus's process, ended, where it has.
-fn ended(server: &mut Child) -> Option<String> {
-    match server.try_wait() {
-        Ok(status) => status.map(|status| status.to_string()),
-        Err(error) => Some(error.to_string()),
-    }
 }
 
 /// Returns a port of 127.0.0.1 that no one listens on now, for munus's A2A: its ready line names
@@ -345,7 +335,7 @@ fn started(server: &mut Child) -> Result<(String, String), Ending> {
         }
         lines.for_each(drop);
     });
-    let first = first_line(&mut pause, &mut || ended(server), &mut || {
+    let first = first_line(&mut pause, &mut || server.exited(), &mut || {
         said.try_recv().ok()
     })?;
     ready(&first)

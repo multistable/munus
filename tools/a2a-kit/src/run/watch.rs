@@ -8,6 +8,7 @@
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -25,6 +26,37 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// The exit of the kit's script where no card was served: none of pytest's own, nor Docker's.
 pub const NO_CARD: i32 = 64;
+
+/// A process whose end the run looks for: munus's own, which `serve` started.
+pub trait Exits {
+    /// Returns how it ended, where it has.
+    fn exited(&mut self) -> Option<String>;
+}
+
+impl Exits for Child {
+    fn exited(&mut self) -> Option<String> {
+        match self.try_wait() {
+            Ok(status) => status.map(|status| status.to_string()),
+            Err(error) => Some(error.to_string()),
+        }
+    }
+}
+
+/// Watches `server`, munus's process, while the kit runs, a `pause` between two looks, until
+/// something is `heard`: what `serve` does once munus is ready.
+///
+/// # Errors
+///
+/// How munus ended, where it did; else how the agent did.
+pub fn watched(
+    server: &mut dyn Exits,
+    heard: &Receiver<Heard>,
+    pause: &mut dyn FnMut(Duration),
+) -> Result<(), Ending> {
+    while_it_runs(pause, &mut || server.exited(), &mut || {
+        heard.try_recv().ok()
+    })
+}
 
 /// What munus's container hears while the kit runs.
 pub enum Heard {
@@ -274,7 +306,24 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use super::{Ending, Heard, first_line, outlived, passed_on, until, while_it_runs};
+    use std::sync::mpsc::channel;
+
+    use super::{
+        Ending, Exits, Heard, first_line, outlived, passed_on, until, watched, while_it_runs,
+    };
+
+    /// A process of munus's that has ended by the look `ends`, counted from the first.
+    struct Munus {
+        ends: u32,
+        asked: u32,
+    }
+
+    impl Exits for Munus {
+        fn exited(&mut self) -> Option<String> {
+            self.asked += 1;
+            (self.asked >= self.ends).then(|| "signal: 9 (SIGKILL)".to_owned())
+        }
+    }
 
     /// Returns what came of looking `looks` times at a container that ends at the look `ends`, and
     /// at what is waited for, which comes at the look `comes`; and how many pauses that took.
@@ -371,6 +420,34 @@ mod tests {
             ran(None, (1, lost)).0,
             Err(Ending::Stopped("the agent lost munus".to_owned()))
         );
+    }
+
+    /// `serve`'s watch looks at munus's own process, before what it heard and after it.
+    ///
+    /// Scenario: munus's process, that has ended at the first look, while the kit's end is already
+    /// heard; one that ends at the second look, after the kit's end was heard at the first; and
+    /// one that never ends, the kit's end heard.
+    ///
+    /// Expected behavior:
+    /// - the first two are a munus that ended during the run, by its signal;
+    /// - the third is a run that ended well.
+    #[test]
+    fn serve_s_watch_looks_at_munus_s_own_process() {
+        let watch = |ends: u32| {
+            let (says, heard) = channel();
+            let _ = says.send(Heard::KitEnded);
+            let mut munus = Munus { ends, asked: 0 };
+            watched(&mut munus, &heard, &mut |_| {})
+        };
+        let gone = || {
+            Err(Ending::Stopped(
+                "munus ended during the run, signal: 9 (SIGKILL)".to_owned(),
+            ))
+        };
+
+        assert_eq!(watch(1), gone());
+        assert_eq!(watch(2), gone());
+        assert_eq!(watch(u32::MAX), Ok(()));
     }
 
     /// The run asks whether munus still ran before it makes anything of the kit's end.

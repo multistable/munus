@@ -75,6 +75,10 @@ pub const NO_RESULT: &str = "no result";
 /// Why a requirement reads `fail` that the kit did not fail: nothing is known to prove it.
 pub const UNTESTED: &str = "the kit does not test it, and no test of ours is named";
 
+/// Why a requirement reads `fail` that the kit recorded on another binding and not on this one:
+/// its case here stopped before it recorded the requirement, which is munus's to mend.
+pub const UNRECORDED: &str = "the kit recorded it on another binding, and its case on this one stopped before it recorded it";
+
 /// Returns the start of `id` that a list names, and its reason, where one does.
 fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
     list.iter()
@@ -117,9 +121,9 @@ fn word(
     if let Some(reason) = listed(id, &CARD) {
         return made("doesn't apply", reason);
     }
-    let untested = || {
+    let untested = |reason: &str| {
         ours(id, binding).map_or_else(
-            || made("fail", UNTESTED),
+            || made("fail", reason),
             |ours| made("not tested by the kit", ours),
         )
     };
@@ -131,13 +135,14 @@ fn word(
         )
     };
     match (status, requirement) {
-        (_, "MANUAL" | "NOT TESTED") => untested(),
+        (_, "MANUAL" | "NOT TESTED") => untested(UNTESTED),
         (Some("SKIPPED"), _) => match ours(id, binding) {
             Some(ours) if ours.contains("§3.1.1") => made("not tested by the kit", ours),
             _ => unknown(skipped),
         },
-        // The kit runs some requirements on one binding alone, and runs no case on the other.
-        (None, _) if ran && skipped.is_none() => untested(),
+        // The kit runs some requirements on one binding alone, which a test of ours holds on the
+        // other; with none named, the case here stopped before it recorded the requirement.
+        (None, _) if ran && skipped.is_none() => untested(UNRECORDED),
         (_, _) => unknown(skipped),
     }
 }
@@ -267,7 +272,8 @@ mod tests {
 
     use super::cases::{self, Cases};
     use super::lists::UNTIED;
-    use super::{CARD, DEPARTURES, OURS, OWN, read, reads};
+    use super::{CARD, DEPARTURES, NO_RESULT, OURS, OWN, UNRECORDED, read, reads};
+    use crate::ending::Ending;
 
     /// Returns a case the kit reports `status` for on both bindings.
     pub(super) fn case(status: &str) -> Value {
@@ -388,6 +394,55 @@ mod tests {
         );
         assert_eq!(said("CORE-HIST-004")[0].0, "pass");
         assert_eq!(said("CORE-CAP-003")[1].0, "not tested by the kit");
+    }
+
+    /// A requirement whose cases on a binding stopped before they recorded it is munus's failure,
+    /// and no list's.
+    ///
+    /// Scenario: the report of a munus whose `SubscribeToTask` answers 500: STREAM-ORDER-002,
+    /// which the kit records on gRPC alone, skipped; its cases over JSON-RPC and HTTP+JSON skipped
+    /// before they recorded it, munus's answer the kit's reason.
+    ///
+    /// Expected behavior:
+    /// - the requirement reads `fail` on each binding, its case stopped before it recorded it;
+    /// - the run is a finding, at the exit 1, that names it on each binding, and the two skipped
+    ///   cases beside it;
+    /// - its fix is to mend munus, and names no list of ours.
+    #[test]
+    fn a_requirement_whose_cases_stopped_before_recording_it_is_munus_s_failure() {
+        let skipped = r#"<skipped message="Stream 1 subscribe failed: [500] The program met a fault of its own"/>"#;
+        let junit = ["jsonrpc", "http_json"].map(|binding| {
+            format!(r#"<testcase classname="tests.compatibility.core.test_streaming.TestOrder" name="test_order[{binding}]">{skipped}</testcase>"#)
+        }).concat();
+        let report = json!({ "per_requirement": {
+            "STREAM-ORDER-002": { "status": "SKIPPED", "level": "MUST", "transports": { "grpc": "SKIPPED" },
+                "test_ids": ["tests/compatibility/core/test_streaming.py::TestOrder::test_order[grpc]"] }
+        }});
+
+        let result = read(&report, &cases::read(&junit)).unwrap_or_default();
+        let ending = Ending::judged(reads(&result, "fail"), reads(&result, NO_RESULT));
+
+        assert_eq!(
+            reads(&result, "fail"),
+            [
+                format!("STREAM-ORDER-002 jsonrpc: {UNRECORDED}"),
+                format!("STREAM-ORDER-002 http_json: {UNRECORDED}")
+            ]
+        );
+        let (exit, line, fix) = ending
+            .map_or_default(|ending| (ending.exit(), ending.to_string(), ending.fix().to_owned()));
+        assert_eq!(exit, 1);
+        assert!(
+            line.starts_with("a2a-kit: 2 failed: STREAM-ORDER-002 jsonrpc")
+                && line.contains(
+                    "core.test_streaming.TestOrder.test_order[http_json]: Stream 1 subscribe failed"
+                ),
+            "{line}"
+        );
+        assert!(
+            fix.starts_with("Mend munus") && !fix.contains("OURS"),
+            "{fix}"
+        );
     }
 
     /// The lists are pinned: the departure, what the card explains, the requirements of one
