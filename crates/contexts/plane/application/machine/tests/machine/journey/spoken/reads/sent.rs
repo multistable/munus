@@ -278,42 +278,61 @@ fn several_tasks_with_their_messages_read_as_one_each() {
 }
 
 /// The tasks sent are those a read of each task by id shows its reader among the tasks it sent to
-/// that seat, and none else: the read keeps a task by its sender and receiver and asks the kernel
-/// of the reader once, which holds only while the kernel shows a seat every task it sent. A rule the
-/// kernel gains that hides a sender's own task fails this test, before a list shows one.
+/// that seat, and none else, at every position and ending: the read keeps a task by its sender and
+/// receiver and asks the kernel of the reader once, which holds only while the kernel shows a seat
+/// every task it sent. A rule the kernel gains that hides a sender's own task, open or ended, fails
+/// this test, before a list shows one.
 ///
-/// Scenario: ana sends bo three tasks and dee one; cy sends bo two; bo sends ana one; bo takes one
-/// of ana's and dee takes hers. Then ana, cy and bo each read the tasks they sent to bo, and to dee;
-/// and `eve`, a principal that holds no seat, reads as ana.
+/// Scenario: ana sends bo seven tasks, one with a deadline of 100; bo leaves the first, takes the
+/// second, answers the third, asks her about the sixth and gives back the seventh; she cancels the
+/// fourth; the courier passes at 200, past the fifth's deadline. Ana sends dee one, which dee
+/// takes; cy sends bo two; bo sends ana one. Then ana, cy and bo each read the tasks they sent to bo
+/// and to dee; and `eve`, a principal that holds no seat, reads as ana.
 ///
 /// Expected behavior:
 /// - for each reader and receiver, the ids read are exactly those of the space's tasks that a read
 ///   of each by id, as that reader, shows sent by its seat to that receiver;
+/// - a read of each by id shows ana her seven at bo, waiting, taken, answered, canceled, expired,
+///   asked and given back, by their ids; her one at dee; cy his two;
 /// - eve's read finds none, as her read of each by id shows her none.
 #[test]
 fn the_tasks_sent_are_those_a_read_of_each_shows() {
     let world = world("sent-agrees");
-    let sends = [
-        ("ana", "bo"),
-        ("ana", "bo"),
-        ("ana", "dee"),
-        ("cy", "bo"),
-        ("bo", "ana"),
-        ("ana", "bo"),
-        ("cy", "bo"),
-    ];
-    for (n, (by, to)) in sends.into_iter().enumerate() {
-        let line = says(by, to, &format!("s{n}"), &json!([]), &format!("hello {n}"));
+    let mut sends: Vec<(&str, &str, serde_json::Value)> =
+        (0..7).map(|_| ("ana", "bo", json!([]))).collect();
+    sends[4].2 = json!([["deadline", "100"]]);
+    sends.extend([
+        ("ana", "dee", json!([])),
+        ("cy", "bo", json!([])),
+        ("bo", "ana", json!([])),
+        ("cy", "bo", json!([])),
+    ]);
+    for (n, (by, to, pairs)) in sends.iter().enumerate() {
+        let line = says(by, to, &format!("s{n}"), pairs, &format!("hello {n}"));
         lands(&world, by, &line);
     }
-    let take = |by: &str, task: &str| {
+    let on = |by: &str, act: &str, task: &str, more: &str| {
         format!(
-            r#"{{"id":"t-{task}","act":"take","as":{{"seat":"agent/{by}"}},"declared":[["task","{task}"]]}}"#
+            r#"{{"id":"{act}-{task}","act":"{act}","as":{{"seat":"agent/{by}"}},"declared":[["task","{task}"]]{more}}}"#
         )
     };
-    lands(&world, "bo", &take("bo", "task-1"));
-    lands(&world, "dee", &take("dee", "task-3"));
+    for task in ["task-2", "task-3", "task-6", "task-7"] {
+        lands(&world, "bo", &on("bo", "take", task, ""));
+    }
+    lands(
+        &world,
+        "bo",
+        &on("bo", "answer", "task-3", r#","content":"done""#),
+    );
+    let about = json!([["about", ["task", "task-6"]], ["reply_by", "10000"]]);
+    lands(&world, "bo", &says("bo", "ana", "ask-6", &about, "which?"));
+    lands(&world, "bo", &on("bo", "release", "task-7", ""));
+    lands(&world, "ana", &on("ana", "cancel", "task-4", ""));
+    lands(&world, "dee", &on("dee", "take", "task-8", ""));
+    world.at(200);
+    world.react().unwrap();
     let tasks: Vec<String> = (1..=sends.len()).map(|n| format!("task-{n}")).collect();
+    let mut shown_to_each = Vec::new();
 
     for (by, seat) in [("ana", "ana"), ("cy", "cy"), ("bo", "bo"), ("eve", "ana")] {
         for to in ["bo", "dee"] {
@@ -324,9 +343,10 @@ fn the_tasks_sent_are_those_a_read_of_each_shows() {
                 &read(seat, &of),
                 Naming::Nothing,
             ));
-            let listed: Vec<String> = (sent_read.unwrap().tasks.iter())
+            let mut listed: Vec<String> = (sent_read.unwrap().tasks.iter())
                 .map(|sent| sent.id.as_str().to_owned())
                 .collect();
+            listed.sort_by_key(|id| id.len());
             let shown: Vec<String> = (tasks.iter())
                 .filter(|task| {
                     let one = read(seat, &json!({"task": task}));
@@ -338,6 +358,41 @@ fn the_tasks_sent_are_those_a_read_of_each_shows() {
                 .cloned()
                 .collect();
             assert_eq!(listed, shown, "{by} as {seat} to {to}");
+            shown_to_each.push(shown);
         }
     }
+    let named = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    let anas = named(&[
+        "task-1", "task-2", "task-3", "task-4", "task-5", "task-6", "task-7",
+    ]);
+    assert_eq!(shown_to_each[0], anas);
+    assert_eq!(shown_to_each[1], named(&["task-8"]));
+    assert_eq!(shown_to_each[2], named(&["task-9", "task-11"]));
+    assert!(shown_to_each[6..].iter().all(Vec::is_empty));
+    let read_of = |task: &str| {
+        let one = read("ana", &json!({"task": task}));
+        let Ok(Seen::Task(seen)) = answered(Speak::viewed(&world.machine, &who("ana"), &one))
+        else {
+            panic!("{task}");
+        };
+        serde_json::to_value(&seen).unwrap()
+    };
+    let standing: Vec<serde_json::Value> = (anas.iter())
+        .map(|task| {
+            let seen = read_of(task);
+            json!([seen["position"], seen["ending"]])
+        })
+        .collect();
+    assert_eq!(
+        standing,
+        [
+            json!(["waiting", null]),
+            json!(["taken", null]),
+            json!(["closed", "completed"]),
+            json!(["closed", "canceled"]),
+            json!(["closed", "expired"]),
+            json!(["input_required", null]),
+            json!(["waiting", null]),
+        ]
+    );
 }
