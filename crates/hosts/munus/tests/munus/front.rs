@@ -225,13 +225,8 @@ fn two_senders_with_one_context_have_two_conversations_at_the_agent() {
     let front = place.front(&agent, &[]);
     front.ready();
 
-    let one = place.send(
-        "ana",
-        "c1",
-        &json!("hello"),
-        &[json!(["context", "shared"])],
-    );
-    let two = place.send("cy", "c2", &json!("hello"), &[json!(["context", "shared"])]);
+    let one = place.send("ana", "c1", &json!("now"), &[json!(["context", "shared"])]);
+    let two = place.send("cy", "c2", &json!("now"), &[json!(["context", "shared"])]);
     place.ended("ana", &one);
     place.ended("cy", &two);
 

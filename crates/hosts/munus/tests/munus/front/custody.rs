@@ -176,7 +176,7 @@ fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
 /// at work, with its question open, or still to say anything of it.
 ///
 /// Scenario: ana sends `slow`, `talk late`, whose one answer comes once the agent is told to finish,
-/// and `ask`; once the first two read `working` and the last `input_required`, `bo` releases each at
+/// and `ask`; once the agent was sent the three and its question reached her, `bo` releases each at
 /// the seat by hand; ana replies `warm` to the question, until when that task waits for her and for
 /// no holder; once the front has taken each again, the agent is told to finish.
 ///
@@ -191,13 +191,13 @@ fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     let front = place.front_at(&agent, &[], proxy.port.to_string());
     front.ready();
     let cases = [
-        ("slow", "working", "done: slow", 1),
-        ("talk late", "working", "said: talk late", 1),
-        ("ask", "input_required", "done: ask warm", 3),
+        ("slow", "done: slow", 1),
+        ("talk late", "said: talk late", 1),
+        ("ask", "done: ask warm", 3),
     ];
-    let tasks = cases.map(|(text, _, _, _)| place.send("ana", text, &json!(text), &[]));
-    let came = (cases.iter().zip(&tasks))
-        .all(|((_, position, _, _), task)| place.reads("ana", task, position));
+    let tasks = cases.map(|(text, _, _)| place.send("ana", text, &json!(text), &[]));
+    let came = place.reads("ana", &tasks[2], "input_required")
+        && eventually(CARRIED, || agent.sends().len() == 3);
 
     for task in &tasks {
         let id = format!("release-{task}");
@@ -214,7 +214,7 @@ fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     });
     agent.finish();
 
-    for ((text, _, answers, joins), task) in cases.iter().zip(&tasks) {
+    for ((text, answers, joins), task) in cases.iter().zip(&tasks) {
         let (ended, answer) = place.ended("ana", task);
         let written = front.written();
         assert_eq!(answer, Some(json!(answers)), "{text}: {ended} {written}");
