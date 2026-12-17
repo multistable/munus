@@ -183,11 +183,11 @@ fn a_refusal_and_a_cancel_each_way() {
 /// it follows the agent's task it kept, and sends the message no second time.
 ///
 /// Scenario: ana sends `slow`; once the state file names it, the front is killed; then started
-/// again with the same file, and the task canceled by ana once the restart follows it.
+/// again with the same file, and the agent told to finish once the restart reads its task.
 ///
 /// Expected behavior:
-/// - the agent was sent one message and holds one task;
-/// - after the restart, munus's cancel reaches the agent's same task.
+/// - the task ends answered `done: slow`, the answer the one message that joined it;
+/// - the agent was sent one message and holds one task.
 #[test]
 fn a_restart_answers_once() {
     let place = Place::made("restart");
@@ -195,40 +195,21 @@ fn a_restart_answers_once() {
     let mut first = place.front(&agent, &[]);
     first.ready();
     let task = place.send("ana", "s1", &json!("slow"), &[]);
-    let kept = eventually(CARRIED, || {
-        std::fs::read_to_string(place.at("front.state")).is_ok_and(|text| text.contains(&task))
-    });
+    let kept = eventually(CARRIED, || place.kept().contains(&task));
     first.killed();
+    let read = agent.called("GetTask").len();
+
     let again = place.front(&agent, &[]);
     again.ready();
-    let followed = eventually(CARRIED, || {
-        agent
-            .calls()
-            .iter()
-            .filter(|(method, _)| method == "GetTask")
-            .count()
-            >= 2
-    });
-    let cancel = json!({ "id": "s2", "act": "cancel", "as": { "seat": "agent/ana" }, "declared": [["task", task]] });
-    place
-        .running
-        .client("ana")
-        .act(&dev(), &act(&cancel.to_string()))
-        .unwrap();
-    let canceled = eventually(CARRIED, || {
-        agent
-            .calls()
-            .iter()
-            .any(|(method, params)| method == "CancelTask" && params["id"] == "agent-task-1")
-    });
+    let followed = eventually(CARRIED, || agent.called("GetTask").len() > read);
+    agent.finish();
+    let (ended, answer) = place.ended("ana", &task);
 
-    assert!(kept && followed && canceled, "{:?}", agent.calls());
-    let sends = agent
-        .calls()
-        .iter()
-        .filter(|(method, _)| method == "SendMessage")
-        .count();
-    assert_eq!((sends, agent.tasks()), (1, 1));
+    let written = again.written();
+    assert!(kept && followed, "{:?}", agent.calls());
+    assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
+    assert_eq!(place.joined("ana", &task), ["done: slow"], "{written}");
+    assert_eq!((agent.sends().len(), agent.tasks()), (1, 1));
 }
 
 /// Two senders who use one `context` have two conversations at the agent: the front never passes

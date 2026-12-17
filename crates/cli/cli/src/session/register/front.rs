@@ -42,10 +42,6 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     None => NonZeroU32::MIN,
 };
 
-/// The reasons a start of `front` names unprovoked: those of `register`'s take, whose seat it
-/// takes as `register` does, which only a running server, a lost answer or a profile's credential
-/// gives (`session::UNPROVOKED_TAKE`); `agent_unfit` for the agent's card it states a line for,
-/// its credential's file, since the program alone reads the card.
 /// What fronts a start that the leaf `front` checked: the program's connector to the agent, which
 /// [`crate::main`] is given and hands every start the line asks for.
 pub trait Front: Sync {
@@ -57,8 +53,9 @@ pub trait Front: Sync {
     ///
     /// # Errors
     ///
-    /// [`Error::Unfronted`] with `agent_unfit` where the agent cannot be fronted; any other
-    /// [`Error`] for a fault of the program.
+    /// [`Error::Unfronted`] with `agent_unfit` where the agent cannot be fronted, `invalid_value`
+    /// where the state file cannot be kept, or munus's own refusal where it lost its credential or
+    /// its seat; any other [`Error`] for a fault of the program.
     fn front(
         &self,
         start: &Fronting,
@@ -182,6 +179,9 @@ pub(crate) fn command() -> Result<Command, Error> {
             "munus front https://agents.example/card https://agents.example/other --data data --state s --agent-token card.json",
         ),
     ];
+    // The reasons it names unprovoked are those of `register`'s take, whose seat it takes as
+    // `register` does, which only a running server, a lost answer or a profile's credential gives.
+    // `agent_unfit` it states a line for, its credential's file: the program alone reads the card.
     Command::listing_unprovoked(leaf, card_alone, run, &refusing, &session::UNPROVOKED_TAKE)
 }
 
