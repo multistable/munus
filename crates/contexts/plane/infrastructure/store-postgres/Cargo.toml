@@ -24,7 +24,7 @@ kernel.workspace = true
 store.workspace = true
 # The driver. `runtime` connects over TCP through Tokio and nothing else: the
 # default features would add a crate of `futures` the store does not use.
-tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime"] }
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 # The reading of a task's bytes, as the plane spelled them, by the migration
 # that finds a store's waiting tasks within their seats.
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
