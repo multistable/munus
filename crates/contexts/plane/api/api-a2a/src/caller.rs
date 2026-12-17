@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use wire::Text;
 
+use crate::extension::Named;
+
 /// Which seat each principal acts as, as the host's settings say.
 ///
 /// # Examples
@@ -67,4 +69,6 @@ pub(crate) struct Caller {
     /// How long the credential the call carries still holds, as the seam says: none where it
     /// never expires. A call held open ends by then.
     pub(crate) lasts: Option<Duration>,
+    /// The extensions its call names that munus has: what the answer is told beside A2A's own.
+    pub(crate) named: Named,
 }

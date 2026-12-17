@@ -40,8 +40,9 @@ use super::send::{Holds, Posted, Sent};
 use super::{HISTORY, Told, Writing, artifact, counted, kept_in_order, named_task};
 use crate::address::Agent;
 use crate::answer::{self, Body, Frames};
-use crate::call::{Binding, Serving};
+use crate::call::{Binding, Serving, echoed};
 use crate::caller::Caller;
+use crate::extension::{self, Extension, on_sent};
 use crate::operation::Operation;
 use crate::refused::Refused;
 use crate::version;
@@ -106,10 +107,13 @@ impl<M: Speak + 'static> Serving<M> {
         named: &Map<String, Value>,
         binding: Binding,
     ) -> Response<Body> {
+        let used = |answer| echoed(answer, Some(&caller.named));
         match self.opened(head, (agent, caller), operation, named).await {
             Ok(Opened::Message(message)) => {
                 let first = binding.frame(&json!({ "message": message }));
-                answer::streamed(Frames::new(async move { Some((first, ended())) }))
+                used(answer::streamed(Frames::new(async move {
+                    Some((first, ended()))
+                })))
             }
             Ok(Opened::Task(task, streaming)) => {
                 let first = json!({ "task": task });
@@ -117,11 +121,13 @@ impl<M: Speak + 'static> Serving<M> {
                     Some(mut streaming) => {
                         streaming.binding = binding;
                         streaming.queued.push_back(streaming.binding.frame(&first));
-                        return answer::streamed((*streaming).frames());
+                        return used(answer::streamed((*streaming).frames()));
                     }
                     None => binding.frame(&first),
                 };
-                answer::streamed(Frames::new(async move { Some((first, ended())) }))
+                used(answer::streamed(Frames::new(async move {
+                    Some((first, ended()))
+                })))
             }
             Err(refused) => binding.refused(refused),
         }
@@ -136,16 +142,22 @@ impl<M: Speak + 'static> Serving<M> {
         named: &Map<String, Value>,
     ) -> Result<Opened<M>, Refused> {
         version::spoken(head)?;
+        let mut wake = None;
         let (id, history, holding) = match operation {
             Operation::SendStreamingMessage => {
                 let Posted {
                     sent,
                     holding,
                     history,
+                    wake: decided,
                 } = self.posted(agent, caller, named, Holds::Always).await?;
                 let history = history.as_ref().and_then(counted).unwrap_or(HISTORY);
+                wake = decided;
                 match (sent, holding) {
-                    (Sent::Waiting(message), _) => return Ok(Opened::Message(message)),
+                    (Sent::Waiting(mut message), _) => {
+                        on_sent(&mut message, wake.as_ref(), &caller.named);
+                        return Ok(Opened::Message(message));
+                    }
                     (Sent::Task(task), Some(holding)) => (task, history, holding),
                     (Sent::Task(_), None) => return Err(fault()),
                 }
@@ -162,7 +174,8 @@ impl<M: Speak + 'static> Serving<M> {
             | Operation::GetExtendedAgentCard
             | Operation::PushNotifications => return Err(fault()),
         };
-        let written = self.written(agent, caller, (&id, history)).await?;
+        let mut written = self.written(agent, caller, (&id, history)).await?;
+        on_sent(&mut written.task, wake.as_ref(), &caller.named);
         let position = match written.position {
             Open::Known(position) => Some(position),
             Open::Unknown(_) => None,
@@ -295,11 +308,22 @@ impl<M: Speak + 'static> Streaming<M> {
                     let event = self.artifact(artifact(answer, said), &told)?;
                     self.queued.push_back(self.binding.frame(&event));
                 }
-                let event = json!({ "statusUpdate": {
+                let mut update = json!({
                     "taskId": self.id.as_str(),
                     "contextId": self.context.as_str(),
                     "status": status
-                }});
+                });
+                if self.caller.named.has(Extension::Custody) {
+                    // The notes hold no deadline, so a status told as it stood after a step has none.
+                    let mut stepped = then.clone();
+                    stepped.deadline = None;
+                    let custody = extension::custody(&stepped);
+                    let metadata = Map::from_iter([(Extension::Custody.uri().to_owned(), custody)]);
+                    if let Some(update) = update.as_object_mut() {
+                        update.insert("metadata".to_owned(), Value::Object(metadata));
+                    }
+                }
+                let event = json!({ "statusUpdate": update });
                 self.queued.push_back(self.binding.frame(&event));
                 self.status = status;
             }
@@ -327,6 +351,7 @@ impl<M: Speak + 'static> Streaming<M> {
         let status = self.serving.status_of(&self.caller, told, &writing).await?;
         let mut written = json!({ "status": serde_json::to_value(status).map_err(|_| fault())? });
         kept_in_order(&mut written, told);
+        extension::on_messages(&mut written, told, &self.caller.named);
         written.get_mut("status").map(Value::take).ok_or_else(fault)
     }
 
@@ -347,6 +372,7 @@ impl<M: Speak + 'static> Streaming<M> {
             .ok_or_else(fault)?;
         let mut written = json!({ "artifacts": [given] });
         kept_in_order(&mut written, told);
+        extension::on_messages(&mut written, told, &self.caller.named);
         let kept = (written.get_mut("artifacts").and_then(Value::as_array_mut))
             .and_then(Vec::pop)
             .ok_or_else(fault)?;

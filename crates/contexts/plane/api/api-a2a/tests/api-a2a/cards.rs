@@ -29,6 +29,35 @@ fn card(says: Option<&str>, agent: &str) -> Value {
     answer.json()
 }
 
+/// Returns the four extensions a card declares, none required, capabilities' with `params` where
+/// it is given them.
+pub fn declared(params: Option<Value>) -> Value {
+    let base = "https://w3id.org/munus/a2a/";
+    let declared = |name: &str, description: &str| json!({ "uri": format!("{base}{name}/v1"), "description": description, "required": false });
+    let mut capabilities = declared(
+        "capabilities",
+        "Whether this agent may be woken, and whether each arrival wakes it, in its params.",
+    );
+    if let Some(params) = params {
+        capabilities["params"] = params;
+    }
+    json!([
+        declared(
+            "custody",
+            "Where a task stands in munus, how it ended and its deadline, at the task's metadata."
+        ),
+        declared(
+            "send",
+            "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's."
+        ),
+        declared(
+            "provenance",
+            "The seat, and where it is shown the principal, that said each message, at its metadata."
+        ),
+        capabilities
+    ])
+}
+
 /// A card says what its runtime said and, for each thing it left out, what the address gives; and
 /// every field A2A requires is there.
 ///
@@ -56,7 +85,10 @@ fn a_card_says_what_the_runtime_said_and_the_address_for_the_rest() {
             { "url": url, "protocolBinding": "JSONRPC", "protocolVersion": "1.0" },
             { "url": url, "protocolBinding": "HTTP+JSON", "protocolVersion": "1.0" }
         ],
-        "capabilities": { "streaming": true, "pushNotifications": false, "extendedAgentCard": false },
+        "capabilities": {
+            "streaming": true, "pushNotifications": false, "extendedAgentCard": false,
+            "extensions": declared(None)
+        },
         "securitySchemes": { "bearer": { "httpAuthSecurityScheme": { "scheme": "Bearer" } } },
         "securityRequirements": [{ "schemes": { "bearer": {} } }]
     });

@@ -31,17 +31,9 @@ impl Identity for Lasting {
     }
 }
 
-/// A task's end is told in A2A's order: its answer as an artifact, then its terminal status, then
-/// the task whole, and the stream ends.
-///
-/// Scenario: `task-1`, waiting, subscribed to over HTTP+JSON; the next read of it as it changes,
-/// and the read after, show it answered `4` by bo's `m2`, completed.
-///
-/// Expected behavior:
-/// - the stream tells the task, submitted; then an `artifactUpdate` of `m2`, saying `4`; then a
-///   `statusUpdate`, completed; then the task, completed, its artifact `m2`; and ends.
-#[test]
-fn a_task_s_end_is_told_its_answer_then_its_status_then_the_task_whole() {
+/// A machine that shows the guest `task-1` waiting, and, read next as it changes and after,
+/// answered `4` by bo's `m2`, completed.
+pub fn ended_machine() -> crate::scripted::Scripted {
     let opening = (said("m1", GUEST, 100, "what is 2+2?"), 0);
     let answer = (said("m2", "agent/bo", 130, "4"), 1);
     let waiting = read_at(
@@ -56,10 +48,23 @@ fn a_task_s_end_is_told_its_answer_then_its_status_then_the_task_whole() {
     }));
     let steps = [(0, Position::Waiting), (1, Position::Closed)];
     let closed = read_at(ended, &[opening, answer], &steps, 1);
-    let reading = machine(&json!({}), &[])
+    machine(&json!({}), &[])
         .reading("task-1", vec![waiting, closed.clone()])
-        .changing("task-1", vec![Some(closed)]);
-    let edge = Edge::start(reading, development());
+        .changing("task-1", vec![Some(closed)])
+}
+
+/// A task's end is told in A2A's order: its answer as an artifact, then its terminal status, then
+/// the task whole, and the stream ends.
+///
+/// Scenario: `task-1`, waiting, subscribed to over HTTP+JSON; the next read of it as it changes,
+/// and the read after, show it answered `4` by bo's `m2`, completed.
+///
+/// Expected behavior:
+/// - the stream tells the task, submitted; then an `artifactUpdate` of `m2`, saying `4`; then a
+///   `statusUpdate`, completed; then the task, completed, its artifact `m2`; and ends.
+#[test]
+fn a_task_s_end_is_told_its_answer_then_its_status_then_the_task_whole() {
+    let edge = Edge::start(ended_machine(), development());
 
     let call = edge.call("POST", &format!("{BO}/tasks/task-1:subscribe"));
     let mut streamed = Streamed::of(call.held());

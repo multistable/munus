@@ -136,6 +136,12 @@ pub(super) fn artifact(id: &Text, said: &MessageSeen) -> Artifact {
     }
 }
 
+/// Returns `at`, in the store's seconds, as A2A's types write a time; none where it is past what
+/// they hold.
+pub(crate) fn instant(at: Option<Natural>) -> Option<Value> {
+    time(at).and_then(|at| serde_json::to_value(at).ok())
+}
+
 /// Returns `at`, in the store's seconds, as A2A's types hold a time; none where it is past what they
 /// do.
 pub(super) fn time(at: Option<Natural>) -> Option<DateTime<Utc>> {
