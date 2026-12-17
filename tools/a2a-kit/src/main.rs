@@ -106,9 +106,8 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     let report = std::fs::read(Path::new(folder).join(REPORT))
         .map_err(|error| format!("the kit wrote no report: {error}"))?;
     let report = serde_json::from_slice(&report).map_err(|error| error.to_string())?;
-    // The `not yet` list is the committed file's own, by exact id; a run never adds to it.
     let committed_text = std::fs::read_to_string(file).unwrap_or_default();
-    let result = result::read(&report, &result::not_yet(&committed_text)?)?;
+    let result = result::read(&report)?;
     let printed = writeln!(
         out,
         "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",

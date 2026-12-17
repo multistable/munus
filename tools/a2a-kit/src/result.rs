@@ -7,7 +7,7 @@
 //!
 //! The words: `pass`; `departure`, a failure the design names; `doesn't apply`, a skip the card
 //! explains, or a binding the card declares not; `not tested by the kit`, a requirement it lists
-//! with no automated test; and `not yet`, what a later package brings. A failure, and a skip the
+//! with no automated test. A failure, and a skip the
 //! card does not explain, read `fail`, which no file may hold.
 
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 mod file;
 mod lists;
 
-pub use file::{claim, committed, not_yet, unheld, written};
+pub use file::{claim, committed, unheld, written};
 pub use lists::{CARD, DEPARTURES, OURS};
 use lists::{CARD_ONLY, OWN};
 
@@ -56,10 +56,6 @@ pub struct Word {
 /// The result: each requirement, by its id, and its word on each binding, in `BINDINGS`' order.
 pub type Result = BTreeMap<String, Vec<Word>>;
 
-/// What munus does not serve yet: each requirement and binding, by exact id, the committed file
-/// reads `not yet`, and the file's reason. A case the kit fails passes the run only here.
-pub type NotYet = BTreeMap<(String, String), String>;
-
 /// Returns the start of `id` that a list names, and its reason, where one does.
 fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
     list.iter()
@@ -75,7 +71,6 @@ fn word(
     (id, binding): (&str, &str),
     (status, ran): (Option<&str>, bool),
     requirement: &str,
-    not_yet: &NotYet,
 ) -> Word {
     let made = |word: &str, reason: &str| Word {
         word: word.to_owned(),
@@ -84,20 +79,14 @@ fn word(
     };
     // A requirement the kit judges once for the server, as of its card, reads alike on each.
     let status = if ran { status } else { Some(requirement) };
-    let listed_not_yet = not_yet.get(&(id.to_owned(), binding.to_owned()));
-    match (status, listed_not_yet) {
-        (Some("FAIL"), _) if listed(id, &DEPARTURES).is_some() => {
-            return made("departure", listed(id, &DEPARTURES).unwrap_or_default());
-        }
-        (Some("FAIL"), Some(reason)) => return made("not yet", reason),
-        (Some("FAIL"), None) => return made("fail", "the kit's test failed"),
-        (_, Some(_)) => {
-            return made(
-                "fail",
-                "the file reads `not yet`, but the kit did not fail it: take the row out of the file",
+    match status {
+        Some("FAIL") => {
+            return listed(id, &DEPARTURES).map_or_else(
+                || made("fail", "the kit's test failed"),
+                |reason| made("departure", reason),
             );
         }
-        (Some("PASS"), None) => return made("pass", ""),
+        Some("PASS") => return made("pass", ""),
         _ => {}
     }
     if let Some((_, own)) = OWN.iter().find(|(start, _)| id.starts_with(start))
@@ -135,7 +124,7 @@ fn word(
 /// # Errors
 ///
 /// The words of a report that is not the kit's shape.
-pub fn read(report: &Value, not_yet: &NotYet) -> std::result::Result<Result, String> {
+pub fn read(report: &Value) -> std::result::Result<Result, String> {
     let requirements = report
         .get("per_requirement")
         .and_then(Value::as_object)
@@ -165,7 +154,7 @@ pub fn read(report: &Value, not_yet: &NotYet) -> std::result::Result<Result, Str
                     .and_then(Value::as_str);
                 Word {
                     level: level.to_owned(),
-                    ..word((id, binding), (on, ran), status, not_yet)
+                    ..word((id, binding), (on, ran), status)
                 }
             })
             .collect();
@@ -235,47 +224,32 @@ pub fn counted(result: &Result) -> String {
 mod tests {
     use serde_json::{Map, Value, json};
 
-    use super::{CARD, DEPARTURES, NotYet, OURS, OWN, failures, read};
+    use super::{CARD, DEPARTURES, OURS, OWN, failures, read};
 
     /// Returns a case the kit reports `status` for on both bindings.
     pub(super) fn case(status: &str) -> Value {
         json!({ "status": status, "transports": { "jsonrpc": status, "http_json": status } })
     }
 
-    /// Returns the words of `id` in `report`'s result, binding by binding, with `list` not yet.
-    fn words(report: &Value, list: &NotYet, id: &str) -> Vec<String> {
-        let result = read(report, list).unwrap_or_default();
+    /// Returns the words of `id` in `report`'s result, binding by binding.
+    fn words(report: &Value, id: &str) -> Vec<String> {
+        let result = read(report).unwrap_or_default();
         result.get(id).map_or_else(Vec::new, |words| {
             words.iter().map(|word| word.word.clone()).collect()
         })
-    }
-
-    /// Returns the `not yet` list naming `ids` on both bindings.
-    pub(super) fn listed(ids: &[&str]) -> NotYet {
-        ids.iter()
-            .flat_map(|id| {
-                ["jsonrpc", "http_json"].map(|binding| {
-                    (
-                        ((*id).to_owned(), binding.to_owned()),
-                        "task lists aren't served yet".to_owned(),
-                    )
-                })
-            })
-            .collect()
     }
 
     /// A report is read into the words, binding by binding, and the kit's summary is not trusted.
     ///
     /// Scenario: a report where one requirement passes on both bindings; one passes on JSON-RPC
     /// and is skipped on HTTP+JSON, which the kit's own summary calls passed; the departure
-    /// fails; a case on the `not yet` list fails; a push requirement is skipped; and one is
-    /// manual.
+    /// fails; a push requirement is skipped; and one is manual.
     ///
     /// Expected behavior:
     /// - the first is `pass` twice;
     /// - the second fails on HTTP+JSON, a skip the card does not explain;
-    /// - the departure, the listed case, the push and the manual read `departure`, `not yet`,
-    ///   `doesn't apply` and `not tested by the kit`;
+    /// - the departure, the push and the manual read `departure`, `doesn't apply` and `not tested
+    ///   by the kit`;
     /// - the failures name the second alone.
     #[test]
     fn a_report_is_read_binding_by_binding() {
@@ -283,51 +257,39 @@ mod tests {
             "CORE-SEND-001": case("PASS"),
             "CORE-GET-001": { "status": "PASS", "transports": { "jsonrpc": "PASS", "http_json": "SKIPPED" } },
             "DM-MSG-001": case("FAIL"),
-            "CORE-LIST-001": case("FAIL"),
             "PUSH-GET-001": case("SKIPPED"),
             "CARD-SIGN-001": { "status": "MANUAL", "transports": {} }
         }});
-        let list = listed(&["CORE-LIST-001"]);
 
-        assert_eq!(words(&report, &list, "CORE-SEND-001"), ["pass", "pass"]);
-        assert_eq!(words(&report, &list, "CORE-GET-001"), ["pass", "fail"]);
+        assert_eq!(words(&report, "CORE-SEND-001"), ["pass", "pass"]);
+        assert_eq!(words(&report, "CORE-GET-001"), ["pass", "fail"]);
+        assert_eq!(words(&report, "DM-MSG-001"), ["departure", "departure"]);
         assert_eq!(
-            words(&report, &list, "DM-MSG-001"),
-            ["departure", "departure"]
-        );
-        assert_eq!(
-            words(&report, &list, "CORE-LIST-001"),
-            ["not yet", "not yet"]
-        );
-        assert_eq!(
-            words(&report, &list, "PUSH-GET-001"),
+            words(&report, "PUSH-GET-001"),
             ["doesn't apply", "doesn't apply"]
         );
         assert_eq!(
-            words(&report, &list, "CARD-SIGN-001"),
+            words(&report, "CARD-SIGN-001"),
             ["not tested by the kit", "not tested by the kit"]
         );
         assert_eq!(
-            failures(&read(&report, &list).unwrap_or_default()),
+            failures(&read(&report).unwrap_or_default()),
             ["CORE-GET-001 http_json: skipped, and the card does not explain it"]
         );
     }
 
-    /// The kit's status comes first, and the `not yet` list is strict both ways.
+    /// The kit's status comes first: a case it failed is `fail` whatever list names it, but the one
+    /// departure.
     ///
     /// Scenario: a made-up report in which the kit failed a case off every list, one under each
     /// start that `doesn't apply` speaks of (the card's and another binding's), and one under each
-    /// of our own tests' starts; the departure failed; and, on the `not yet` list, one case the
-    /// kit passed, one it skipped, one it never ran and one it failed.
+    /// of our own tests' starts; and the departure failed.
     ///
     /// Expected behavior:
-    /// - each failure off the `not yet` list reads `fail`: never `doesn't apply`;
-    /// - the departure reads `departure`;
-    /// - the listed cases the kit passed, skipped or never ran read `fail`, saying to take the
-    ///   row out;
-    /// - the listed case the kit failed reads `not yet`.
+    /// - each failure reads `fail`: never `doesn't apply` nor `not tested by the kit`;
+    /// - the departure reads `departure`.
     #[test]
-    fn the_kit_s_status_comes_first_and_the_not_yet_list_is_strict() {
+    fn the_kit_s_status_comes_first() {
         let id = |start: &str| format!("{start}{}", if start.ends_with('-') { "901" } else { "" });
         let failed: Vec<String> = std::iter::once("CORE-SEND-")
             .chain(CARD.iter().map(|(start, _)| *start))
@@ -338,43 +300,12 @@ mod tests {
         let mut cases: Map<String, Value> =
             failed.iter().map(|id| (id.clone(), case("FAIL"))).collect();
         cases.insert("DM-MSG-001".to_owned(), case("FAIL"));
-        cases.insert("CORE-LIST-001".to_owned(), case("PASS"));
-        cases.insert("CORE-LIST-002".to_owned(), case("SKIPPED"));
-        cases.insert(
-            "CORE-LIST-003".to_owned(),
-            json!({ "status": "NOT TESTED", "transports": {} }),
-        );
-        cases.insert("CORE-LIST-004".to_owned(), case("FAIL"));
         let report = json!({ "per_requirement": cases });
-        let list = listed(&[
-            "CORE-LIST-001",
-            "CORE-LIST-002",
-            "CORE-LIST-003",
-            "CORE-LIST-004",
-        ]);
-        let result = read(&report, &list).unwrap_or_default();
 
         for id in &failed {
-            assert_eq!(words(&report, &list, id), ["fail", "fail"], "{id}");
+            assert_eq!(words(&report, id), ["fail", "fail"], "{id}");
         }
-        assert_eq!(
-            words(&report, &list, "DM-MSG-001"),
-            ["departure", "departure"]
-        );
-        for id in ["CORE-LIST-001", "CORE-LIST-002", "CORE-LIST-003"] {
-            let reasons: Vec<&str> = result[id].iter().map(|word| word.reason.as_str()).collect();
-            assert_eq!(words(&report, &list, id), ["fail", "fail"], "{id}");
-            assert!(
-                reasons
-                    .iter()
-                    .all(|reason| reason.contains("take the row out")),
-                "{id}"
-            );
-        }
-        assert_eq!(
-            words(&report, &list, "CORE-LIST-004"),
-            ["not yet", "not yet"]
-        );
+        assert_eq!(words(&report, "DM-MSG-001"), ["departure", "departure"]);
     }
 
     /// The lists are pinned: the departure, what the card explains, the requirements of one

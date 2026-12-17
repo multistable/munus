@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The result's file: written by TOML's writer, an id of the kit's form alone; read for its
-//! `not yet` list and its words, which a run is held to.
+//! words, which a run is held to.
 
 use std::collections::BTreeMap;
 
-use super::{BINDINGS, NotYet, Result};
+use super::{BINDINGS, Result};
 
 /// Returns whether `id` is in the kit's own form: upper-case words of letters and `_`, then `-`
 /// and digits or upper-case letters, a lower-case letter at its end at most, as `CORE-MULTI-001a`.
@@ -126,39 +126,6 @@ pub fn committed(text: &str) -> std::result::Result<BTreeMap<String, Vec<String>
     Ok(held)
 }
 
-/// Returns the `not yet` list of the committed file `text`: each requirement and binding it reads
-/// `not yet`, by exact id, with the row's reason.
-///
-/// # Errors
-///
-/// The words of a file that is no TOML, or a `not yet` row with no reason.
-pub fn not_yet(text: &str) -> std::result::Result<NotYet, String> {
-    use toml::de::{DeTable, DeValue};
-    let document =
-        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
-    let mut list = NotYet::new();
-    for (id, row) in document.get_ref() {
-        let DeValue::Table(row) = row.get_ref() else {
-            continue;
-        };
-        let why = match row.get("why").map(toml::Spanned::get_ref) {
-            Some(DeValue::String(why)) => why.to_string(),
-            _ => String::new(),
-        };
-        for (_, binding) in BINDINGS {
-            if let Some(DeValue::String(word)) = row.get(binding).map(toml::Spanned::get_ref)
-                && word == "not yet"
-            {
-                if why.is_empty() {
-                    return Err(format!("`{}` reads `not yet` with no reason", id.get_ref()));
-                }
-                list.insert((id.get_ref().to_string(), binding.to_owned()), why.clone());
-            }
-        }
-    }
-    Ok(list)
-}
-
 /// Returns each row and binding where the run's `result` departs from the committed file `held`
 /// in a way only a change of the file may make: a word other than `pass` the file does not hold.
 /// A case that now passes where the file holds another word only shrinks the file, and passes.
@@ -212,7 +179,6 @@ pub fn claim(text: &str) -> std::result::Result<String, String> {
         "departure",
         "doesn't apply",
         "not tested by the kit",
-        "not yet",
         "fail",
     ]
     .iter()
@@ -231,25 +197,9 @@ mod tests {
 
     use serde_json::json;
 
-    use super::super::tests::{case, listed};
-    use super::super::{NotYet, read};
-    use super::{kit_id, not_yet, unheld, written};
-
-    /// The `not yet` list is the committed file's, by exact id and binding, with its reason.
-    ///
-    /// Scenario: a file with one row `not yet` on both bindings, one `pass`, and one `not yet`
-    /// with no reason.
-    ///
-    /// Expected behavior:
-    /// - the first two read into a list of the first row alone, with its reason;
-    /// - the third is refused.
-    #[test]
-    fn the_not_yet_list_is_the_file_s_by_exact_id() {
-        let file = "[CORE-LIST-001]\njsonrpc = \"not yet\"\nhttp_json = \"not yet\"\nwhy = \"task lists aren't served yet\"\n\n[CORE-SEND-001]\njsonrpc = \"pass\"\nhttp_json = \"pass\"\n";
-
-        assert_eq!(not_yet(file), Ok(listed(&["CORE-LIST-001"])));
-        assert!(not_yet("[CORE-LIST-002]\njsonrpc = \"not yet\"\n").is_err());
-    }
+    use super::super::read;
+    use super::super::tests::case;
+    use super::{kit_id, unheld, written};
 
     /// A word other than `pass` that the committed file does not hold fails the run, and a case
     /// that now passes only shrinks the file.
@@ -267,7 +217,7 @@ mod tests {
             "PUSH-GET-001": case("SKIPPED"),
             "CARD-SIGN-001": { "status": "MANUAL", "transports": {} }
         }});
-        let result = read(&report, &NotYet::new()).unwrap_or_default();
+        let result = read(&report).unwrap_or_default();
         let both = |word: &str| vec![word.to_owned(), word.to_owned()];
         let held = BTreeMap::from([
             ("CORE-SEND-001".to_owned(), both("doesn't apply")),
@@ -300,7 +250,7 @@ mod tests {
             assert!(!kit_id(id), "{id}");
         }
         let report = json!({ "per_requirement": { "X\"]-1": case("PASS") } });
-        assert!(written(&read(&report, &NotYet::new()).unwrap_or_default(), "").is_err());
+        assert!(written(&read(&report).unwrap_or_default(), "").is_err());
     }
 
     /// The page's sentence on the MUSTs is the committed file's, word for word.
