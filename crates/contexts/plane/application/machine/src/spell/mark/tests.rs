@@ -2,7 +2,8 @@
 //! The store's mark against a store in memory: what a later release leaves, what this build
 //! writes, and that it writes nothing where the mark is its own.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
 use store::{Beside, Kept};
@@ -60,6 +61,59 @@ fn mark(store: &Embedded<Ticking>) -> Option<(Time, Vec<u8>)> {
     ready(store.signal(&space(), Signal::Progress, &about()))
         .unwrap()
         .map(|kept| (kept.at, kept.value))
+}
+
+/// A clock whose first read, the one a raise takes between its read of the mark and its write,
+/// is where another writer keeps its own mark, through a handle of its own on the same store.
+struct Between(Arc<Writer>);
+
+/// The other writer: its handle, once the store is made, and the mark it keeps.
+struct Writer {
+    /// The other writer's handle on the store.
+    handle: OnceLock<Embedded<Between>>,
+    /// The bytes of the mark it keeps.
+    value: Vec<u8>,
+    /// Whether it has kept its mark yet: it does so once.
+    done: AtomicBool,
+}
+
+impl Clock for Between {
+    fn now(&self) -> Time {
+        if !self.0.done.swap(true, Ordering::SeqCst)
+            && let Some(handle) = self.0.handle.get()
+        {
+            let kept = Kept {
+                at: Time(7),
+                value: self.0.value.clone(),
+                due: None,
+            };
+            ready(handle.keep(&space(), Signal::Progress, &about(), kept, nowhere())).unwrap();
+        }
+        Time(9)
+    }
+}
+
+/// The mark's key, as every store writes it, and its bytes never change: a renamed space, signal
+/// or key is a mark no release finds, and a later release that finds no mark marks over an
+/// earlier one's store as its own, as an earlier one does a later one's; every release, earlier
+/// and later, must name this one row the same.
+///
+/// Scenario: the key's parts by literals: the space, the signal's word as the stores write it,
+/// what it is about; and the bytes of the mark of 6.
+///
+/// Expected behavior:
+/// - they are `munus store`, `progress`, `spelling mark` and `6`; these never change.
+#[test]
+fn the_mark_s_row_is_named_the_same_by_every_release() {
+    assert_eq!(
+        (
+            STORE,
+            store::kept::keys::signal(Signal::Progress),
+            ABOUT,
+            bytes(6)
+        ),
+        ("munus store", "progress", "spelling mark", b"6".to_vec())
+    );
 }
 
 /// The mark's bytes are the spelling's number in ASCII decimal digits, and nothing else, so that
@@ -171,5 +225,39 @@ fn a_mark_this_build_cannot_read_is_ahead_and_left() {
             "{name}"
         );
         assert_eq!(mark(&store), Some((Time(1), value.to_vec())), "{name}");
+    }
+}
+
+/// A mark another writer keeps between this build's read and its raise is never written over:
+/// the raise is kept over what was read, and where another came between, the mark is read and
+/// decided again.
+///
+/// Scenario: two empty stores, on each of which another writer keeps its mark between this
+/// build's read and its raise: `7` on the first, as a later release starting at once; `6` on the
+/// second, as this build's own.
+///
+/// Expected behavior:
+/// - the first is `Ahead` at 7, its mark still the other writer's `7`;
+/// - the second is `Served`, its mark the other writer's `6` at its time, nothing more written.
+#[test]
+fn a_mark_kept_between_the_read_and_the_raise_is_never_written_over() {
+    for (name, value, expected) in [
+        ("mark-between-later", &b"7"[..], Marked::Ahead(Some(7))),
+        ("mark-between-same", &b"6"[..], Marked::Served),
+    ] {
+        let writer = Arc::new(Writer {
+            handle: OnceLock::new(),
+            value: value.to_vec(),
+            done: AtomicBool::new(false),
+        });
+        let place = Memory::new(name, Between(Arc::clone(&writer))).unwrap();
+        let store = place.open().unwrap();
+        assert!(writer.handle.set(place.open().unwrap()).is_ok(), "{name}");
+
+        assert_eq!(ready(marked(&store)).unwrap(), expected, "{name}");
+        let kept = ready(store.signal(&space(), Signal::Progress, &about()))
+            .unwrap()
+            .map(|kept| (kept.at, kept.value));
+        assert_eq!(kept, Some((Time(7), value.to_vec())), "{name}");
     }
 }

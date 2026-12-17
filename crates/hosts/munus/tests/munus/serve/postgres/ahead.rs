@@ -77,3 +77,51 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
         assert_eq!(line["error"]["details"], ahead("spelling", 7, 6));
     }
 }
+
+/// A start on a store whose mark is ahead writes nothing at all before its refusal, not even the
+/// space a start makes where the store holds none: the mark is read before the space is made.
+///
+/// Scenario: a schema of the test's own, migrated and never served, so it holds no space; its
+/// mark set to the spelling 7; every table of the schema counting each row written into a table
+/// of a schema beside it. `munus serve` on it.
+///
+/// Expected behavior:
+/// - the start exits 1 with `store_ahead`;
+/// - no row of the schema was written: the count is 0.
+#[test]
+fn a_start_on_a_store_marked_ahead_writes_nothing_before_its_refusal() {
+    let database = Database::tests();
+    let schema = named("ahead_unmade");
+    emptied(&database, &schema);
+    let counts = format!("{schema}_writes");
+    database.ask(&format!("DROP SCHEMA IF EXISTS {counts} CASCADE"));
+    let (folder, data) = folders("ahead_unmade");
+    let url = database.address(&database.user, "");
+    settings(&folder, &data, (&url, &schema, None), "");
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    database.ask(&format!(
+        "UPDATE {schema}.signal SET value = convert_to('7', 'UTF8') \
+         WHERE about = convert_to('spelling mark', 'UTF8')"
+    ));
+    database.ask(&format!(
+        "CREATE SCHEMA {counts}; CREATE TABLE {counts}.written (name text); \
+         CREATE FUNCTION {counts}.count() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN INSERT INTO {counts}.written VALUES (TG_TABLE_NAME); RETURN NULL; END $$; \
+         DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables \
+         WHERE schemaname = '{schema}' LOOP EXECUTE format('CREATE TRIGGER counted AFTER \
+         INSERT OR UPDATE OR DELETE ON {schema}.%I FOR EACH ROW EXECUTE FUNCTION \
+         {counts}.count()', t); END LOOP; END $$"
+    ));
+
+    let (code, refusal, _) = refused(&folder);
+
+    assert_eq!(
+        (code, &refusal["error"]["reason"]),
+        (Some(1), &json!("store_ahead")),
+        "{refusal}"
+    );
+    database.ask(&format!(
+        "DO $$ BEGIN IF (SELECT count(*) FROM {counts}.written) > 0 THEN \
+         RAISE EXCEPTION 'a refused start wrote'; END IF; END $$; DROP SCHEMA {counts} CASCADE"
+    ));
+}
