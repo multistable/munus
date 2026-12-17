@@ -46,7 +46,8 @@ struct Kept {
     state: &'static str,
     /// The reply to its question, where one came.
     reply: Option<String>,
-    /// How many times it was read: `slow` and `ask` answer on the second read and after.
+    /// How many times it was read: `slow` and `ask` answer on the second read and after;
+    /// `vanish` is forgotten at its first read, as by an agent that restarted in between.
     reads: usize,
 }
 
@@ -228,6 +229,10 @@ fn answer(held: &mut Held, body: &Value, keeps: Ids) -> Option<Value> {
         }
         "GetTask" => {
             let id = params["id"].as_str().unwrap_or_default().to_owned();
+            if held.tasks.get(&id)?.said == "vanish" {
+                held.tasks.remove(&id);
+                return None;
+            }
             let kept = held.tasks.get_mut(&id)?;
             kept.reads += 1;
             moved(kept);

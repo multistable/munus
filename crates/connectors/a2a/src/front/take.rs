@@ -43,13 +43,25 @@ pub(super) async fn took(front: &Fronted, task: &str) -> Took {
                     Err(Missed::Later(pause)) => pause,
                     _ => Duration::from_secs(1),
                 };
-                // From a second, twice as long each time, thirty at most.
-                if front.away(asked, tries).await.is_err() {
+                if let Some(backed) = paced(tries)
+                    && front.away(asked, backed).await.is_err()
+                {
                     return Took::Unknown;
                 }
                 tries = tries.saturating_add(1);
             }
         }
+    }
+}
+
+/// Returns how the take is asked again after `tries` came to no answer: at once after the first,
+/// since its client has already tried for its time on a refused connection; then after the pause
+/// of anything out of reach, from a second, twice as long each time, thirty at most, counted from
+/// the number this returns.
+const fn paced(tries: u32) -> Option<u32> {
+    match tries {
+        0 => None,
+        _ => Some(tries),
     }
 }
 
@@ -68,7 +80,20 @@ mod tests {
     use std::time::Duration;
 
     use super::super::munus::Missed;
-    use super::{Took, taking};
+    use super::{Took, paced, taking};
+
+    /// A take with no answer is asked again at once the first time, its client having tried for
+    /// its own time already, and then after the pause of anything out of reach, from its first
+    /// step.
+    ///
+    /// Scenario: the pacing after one, two and three tries that came to no answer.
+    ///
+    /// Expected behavior:
+    /// - at once; then the pause's first step; then its second.
+    #[test]
+    fn a_take_with_no_answer_is_asked_again_at_once_then_after_a_pause() {
+        assert_eq!([paced(0), paced(1), paced(2)], [None, Some(1), Some(2)]);
+    }
 
     /// A take is the front's only once munus said so, never the front's where munus refused it,
     /// and not known where no answer came: then it is asked again, never taken as not taken.

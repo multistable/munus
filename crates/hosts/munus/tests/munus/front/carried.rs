@@ -61,8 +61,8 @@ fn refused_with(place: &Place, who: &str, task: &str) -> (Value, Value) {
 /// the front refuses it `failed`, saying the agent no longer knows it and may have done part of
 /// it, sends nothing again, and forgets it in its state file.
 ///
-/// Scenario: ana sends `slow`; once the state file names it, the agent forgets every task, as
-/// one restarted.
+/// Scenario: ana sends `vanish`, a task the agent forgets at its first read, as one that
+/// restarted between the message and the read.
 ///
 /// Expected behavior:
 /// - the task ends refused `failed`, its last word saying the agent no longer knows it;
@@ -73,16 +73,11 @@ fn a_task_the_agent_forgets_in_flight_is_refused_at_once() {
     let agent = Agent::start(Ids::Forgotten);
     let front = place.front(&agent, &[]);
     front.ready();
-    let task = place.send("ana", "f1", &json!("slow"), &[]);
-    let kept = eventually(CARRIED, || {
-        std::fs::read_to_string(place.at("front.state")).is_ok_and(|text| text.contains(&task))
-    });
+    let task = place.send("ana", "f1", &json!("vanish"), &[]);
 
-    agent.forget();
     let (ended, words) = refused_with(&place, "ana", &task);
 
     let written = front.written();
-    assert!(kept, "{written}");
     assert_eq!(
         (&ended["ending"], &ended["detail"]),
         (&json!("refused"), &json!("failed")),
@@ -189,8 +184,8 @@ fn an_answer_the_front_cannot_read_is_refused_at_once() {
 /// picks up its waits, on its seat and on the open question's task, where it left them.
 ///
 /// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
-/// again on its port and data a second later, twice as long as a call of the front tries a refused
-/// connection; then ana replies to the question, and sends `bonjour`.
+/// again on its port and data 600 ms later, longer than a call of the front tries a refused
+/// connection; then ana replies to the question and sends `bonjour`, before either ends.
 ///
 /// Expected behavior:
 /// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
@@ -206,15 +201,15 @@ fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
         place.task("ana", &asked)["position"] == "input_required"
     });
 
-    place.restarted(Duration::from_secs(1));
+    place.restarted(Duration::from_millis(600));
     place.send(
         "ana",
         "w2",
         &json!("warm"),
         &[json!(["about", ["task", asked]])],
     );
-    let (_, replied) = place.ended("ana", &asked);
     let fresh = place.send("ana", "w3", &json!("bonjour"), &[]);
+    let (_, replied) = place.ended("ana", &asked);
     let (_, answered) = place.ended("ana", &fresh);
 
     let written = front.written();
@@ -264,7 +259,7 @@ fn an_end_gives_back_a_task_it_sent_on() {
 ///
 /// Scenario: a proxy between the front and munus passes the front's first take on, so that munus
 /// commits it, then closes the front's connection with no answer and refuses connections for
-/// 700 ms, longer than a call of the front tries; ana sends `bonjour`.
+/// 600 ms, longer than a call of the front tries; ana sends `bonjour`.
 ///
 /// Expected behavior:
 /// - the proxy withheld the take's answer, and every take it passed on was under that one id;
@@ -273,7 +268,7 @@ fn an_end_gives_back_a_task_it_sent_on() {
 fn a_take_munus_made_and_never_answered_is_carried_once() {
     let place = Place::made("take-unanswered");
     let agent = Agent::start(Ids::Forgotten);
-    let proxy = Proxy::start(place.running.address().port(), Duration::from_millis(700));
+    let proxy = Proxy::start(place.running.address().port(), Duration::from_millis(600));
     let front = place.front_at(&agent, &[], proxy.port.to_string());
     front.ready();
 

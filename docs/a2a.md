@@ -205,7 +205,7 @@ Any sender of munus then works with the agent as with any session: `munus send a
 | `COMPLETED`, or a message in answer | `answer`, saying the artifacts' parts, else the message's |
 | `REJECTED`; `FAILED` | the agent's last word as a message on the task, then `refuse`, `declined` or `failed` |
 | `CANCELED` | `refuse`, `declined` |
-| munus's task canceled or expired | `CancelTask` at the agent |
+| munus's task canceled or expired | `CancelTask` at the agent, tried once: an agent that missed the cancel may work on until its own end, and its answer is discarded |
 | the agent out of reach | the task is kept and tried again, from a second to thirty apart, until munus's deadline ends it |
 | the agent no longer knows the task, or answers in no shape the front reads | `refuse`, `failed`, saying so: the agent may have done part of it, and the front sends nothing again |
 

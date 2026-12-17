@@ -113,7 +113,8 @@ impl Fronted {
                 "munus is out of reach: the front keeps its state and tries again",
             );
         }
-        let backoff = Duration::from_secs(1u64 << tries.min(5)).min(Duration::from_secs(30));
+        let doubled = tries.saturating_sub(1).min(5);
+        let backoff = Duration::from_secs(1u64 << doubled).min(Duration::from_secs(30));
         self.paused(backoff.max(asked)).await
     }
 
