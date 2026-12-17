@@ -176,48 +176,84 @@ fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
 /// at work, with its question open, or still to say anything of it.
 ///
 /// Scenario: ana sends `slow`, `talk late`, whose one answer comes once the agent is told to finish,
-/// or `ask`; once it reads `working`, or for `ask` `input_required`, `bo` releases
-/// it at the seat by hand; ana replies `warm` to the question, until when the task waits for her
-/// and for no holder; once the front has taken it again, the agent is told to finish.
+/// and `ask`; once the first two read `working` and the last `input_required`, `bo` releases each at
+/// the seat by hand; ana replies `warm` to the question, until when that task waits for her and for
+/// no holder; once the front has taken each again, the agent is told to finish.
 ///
 /// Expected behavior:
-/// - the task ends answered `done: slow`, `said: talk late` or `done: ask warm`;
-/// - the agent was sent each of ana's messages once, and the question reached her once.
+/// - the tasks end answered `done: slow`, `said: talk late` and `done: ask warm`;
+/// - the agent was sent each of ana's four messages once, and the question reached her once.
 #[test]
 fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
-    std::thread::scope(|scope| {
-        for (text, position, answers, (joins, sends)) in [
-            ("slow", "working", "done: slow", (1, 1)),
-            ("talk late", "working", "said: talk late", (1, 1)),
-            ("ask", "input_required", "done: ask warm", (3, 2)),
-        ] {
-            scope.spawn(move || {
-                let place = Place::made(&format!("released-{}", text.replace(' ', "-")));
-                let agent = Agent::start(Ids::Forgotten);
-                let proxy = Proxy::passing(place.running.address().port());
-                let front = place.front_at(&agent, &[], proxy.port.to_string());
-                front.ready();
-                let task = place.send("ana", "c1", &json!(text), &[]);
-                let came = place.reads("ana", &task, position);
+    let place = Place::made("released");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::passing(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    let cases = [
+        ("slow", "working", "done: slow", 1),
+        ("talk late", "working", "said: talk late", 1),
+        ("ask", "input_required", "done: ask warm", 3),
+    ];
+    let tasks = cases.map(|(text, _, _, _)| place.send("ana", text, &json!(text), &[]));
+    let came = (cases.iter().zip(&tasks))
+        .all(|((_, position, _, _), task)| place.reads("ana", task, position));
 
-                place.acted("bo", ("release", "c2"), &json!(["task", task]));
-                if text == "ask" {
-                    let about = [json!(["about", ["task", task]])];
-                    place.send("ana", "c3", &json!("warm"), &about);
-                }
-                let again = eventually(CARRIED, || proxy.ids("take").len() >= 2);
-                agent.finish();
-                let (ended, answer) = place.ended("ana", &task);
-
-                let written = front.written();
-                assert!(came && again, "{written}");
-                assert_eq!(answer, Some(json!(answers)), "{ended} {written}");
-                let joined = ended["joined_messages"].as_array().unwrap().len();
-                assert_eq!(joined, joins, "{ended} {written}");
-                assert_eq!(agent.sends().len(), sends, "{written}");
-            });
-        }
+    for task in &tasks {
+        let id = format!("release-{task}");
+        place.acted("bo", ("release", &id), &json!(["task", task]));
+    }
+    let about = [json!(["about", ["task", tasks[2]]])];
+    place.send("ana", "warm", &json!("warm"), &about);
+    let again = eventually(CARRIED, || {
+        let takes = proxy.ids("take");
+        (tasks.iter()).all(|task| {
+            let of = format!("front-{task}-take-");
+            takes.iter().filter(|id| id.starts_with(&of)).count() >= 2
+        })
     });
+    agent.finish();
+
+    for ((text, _, answers, joins), task) in cases.iter().zip(&tasks) {
+        let (ended, answer) = place.ended("ana", task);
+        let written = front.written();
+        assert_eq!(answer, Some(json!(answers)), "{text}: {ended} {written}");
+        let joined = ended["joined_messages"].as_array().unwrap().len();
+        assert_eq!(joined, *joins, "{text}: {ended} {written}");
+    }
+    assert!(came && again, "{}", front.written());
+    assert_eq!(agent.sends().len(), 4, "{}", front.written());
+}
+
+/// A state file that can no longer be written costs no task: what the front keeps of it stands for
+/// its start, and the log says that the file could not be written.
+///
+/// Scenario: `--state` in a folder of its own, removed once the front is ready; ana sends `ask`, and
+/// replies `warm` to its question.
+///
+/// Expected behavior:
+/// - the task ends answered `done: ask warm`, the reply sent on the agent's same task;
+/// - the log says that the state file could not be written.
+#[test]
+fn a_state_file_that_can_no_longer_be_written_costs_no_task() {
+    let place = Place::made("unwritten");
+    let agent = Agent::start(Ids::Forgotten);
+    std::fs::create_dir(place.at("kept")).unwrap();
+    let front = place.front_keeping(&agent, "kept/front.state");
+    front.ready();
+    std::fs::remove_dir_all(place.at("kept")).unwrap();
+
+    let task = place.send("ana", "j1", &json!("ask"), &[]);
+    let asked = place.reads("ana", &task, "input_required");
+    let about = [json!(["about", ["task", task]])];
+    place.send("ana", "j2", &json!("warm"), &about);
+    let (_, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(asked, "{written}");
+    assert_eq!(answer, Some(json!("done: ask warm")), "{written}");
+    assert_eq!(agent.tasks(), 1, "{written}");
+    assert!(written.contains("could not be written"), "{written}");
 }
 
 /// A task released at munus while no front ran is gone on with by the next start, which has the

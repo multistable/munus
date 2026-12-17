@@ -247,7 +247,7 @@ impl<R: Resolve> Egress<R> {
         let stream = (timeout_at(by, TcpStream::connect(address)).await)
             .map_err(late)?
             .map_err(|_| Unanswered::Unreached)?;
-        kept_alive(&stream)?;
+        kept_alive(&SockRef::from(&stream))?;
         let largest = self.caps.largest;
         match (&self.tls, target.scheme) {
             (Some(connector), Scheme::Https) => {
@@ -285,36 +285,30 @@ impl<R: Resolve> Egress<R> {
 /// # Errors
 ///
 /// [`Unanswered::Unreached`] where the connection is already gone.
-fn kept_alive(stream: &TcpStream) -> Result<(), Unanswered> {
+fn kept_alive(socket: &SockRef<'_>) -> Result<(), Unanswered> {
     let probes = TcpKeepalive::new().with_time(QUIET).with_interval(QUIET);
-    (SockRef::from(stream).set_tcp_keepalive(&probes)).map_err(|_| Unanswered::Unreached)
+    (socket.set_tcp_keepalive(&probes)).map_err(|_| Unanswered::Unreached)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SockRef, TcpStream, kept_alive};
+    use socket2::{Domain, SockRef, Socket, Type};
+
+    use super::kept_alive;
 
     /// A connection of a call is probed while it is quiet.
     ///
-    /// Scenario: a connection to a listener on 127.0.0.1, as a call makes it.
+    /// Scenario: a socket as the system makes it, connected to nothing.
     ///
     /// Expected behavior:
     /// - it is not probed as it is made, and is once kept alive.
     #[test]
     fn a_quiet_connection_is_probed() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build();
-        let (made, kept) = runtime.unwrap().block_on(async {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let stream = TcpStream::connect(listener.local_addr().unwrap())
-                .await
-                .unwrap();
-            let made = SockRef::from(&stream).keepalive().unwrap();
-            kept_alive(&stream).unwrap();
-            (made, SockRef::from(&stream).keepalive().unwrap())
-        });
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
 
-        assert_eq!((made, kept), (false, true));
+        let made = socket.keepalive().unwrap();
+        kept_alive(&SockRef::from(&socket)).unwrap();
+
+        assert_eq!((made, socket.keepalive().unwrap()), (false, true));
     }
 }

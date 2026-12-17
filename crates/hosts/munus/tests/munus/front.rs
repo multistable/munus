@@ -466,7 +466,7 @@ fn at_its_bound_the_front_leaves_the_next_task_waiting_at_munus() {
         place.task("ana", &asked)["position"] == "input_required"
     });
     let next = place.send("cy", "b2", &json!("slow"), &[]);
-    let handed = eventually(Duration::from_secs(2), || agent.tasks() == 2);
+    let handed = eventually(Duration::from_secs(1), || agent.tasks() == 2);
     let waiting = place.task("cy", &next)["position"] == "waiting";
     place.send(
         "ana",
