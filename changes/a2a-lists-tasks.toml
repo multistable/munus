@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["a2a", "munus-machine"]
+text = "A client of A2A lists the tasks it sent to an agent: `ListTasks` and `GET <agent>/tasks`, over both bindings, filtered by conversation, state and status time, newest status first, paged by a token bound to the caller, each task as `GetTask` writes it. The machine reads the tasks a seat sent to another in one conversation, and several tasks with their messages in one read."

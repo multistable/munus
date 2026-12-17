@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use wire::{Read, Signal};
 
 mod drains;
+pub mod lists;
 pub mod sends;
 pub mod streams;
 

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A program that speaks A2A alone, over the official A2A client, against a server: it reads the card
 of an address of munus, and a finished task it owns there; and it asks, answers a question, asks
-again, opens a second task in one conversation and cancels it."""
+again, opens a second task in one conversation and cancels it; and it lists the tasks it sent, page by
+page and by state."""
 
 from __future__ import annotations
 
@@ -170,3 +171,58 @@ def test_the_official_client_asks_answers_a_question_and_cancels(server, seats):
         assert other["id"] != asked["id"]
         assert (told["canceled"]["id"], told["canceled"]["status"]["state"]) == (other["id"], "TASK_STATE_CANCELED")
         assert told["refused"] == "TaskNotCancelableError"
+
+
+#: The program that knows A2A alone, and lists.
+LISTS = Path(__file__).resolve().parent / "outside_lists.py"
+
+
+def test_the_official_client_lists(server, seats):
+    """A2A's official client lists the tasks its caller sent to an agent of munus, page by page and
+    by state, with its URL and a token alone, the same over both bindings.
+
+    Scenario: the guest sends bo three sums; bo answers the second `4`. A process of its own, which
+    imports A2A's client and none of this project, given bo's URL and the token, lists over
+    JSON-RPC then HTTP+JSON two to a page until the last page, then the completed ones with their
+    artifacts.
+
+    Expected behavior:
+    - two pages, of two and one, each counting three, the first with a token and the last with an
+      empty one; the three tasks once each, newest first;
+    - the completed list holds the second task alone, its artifact `4`;
+    - each binding is told the same.
+    """
+    _, _, to = seats
+    owner, guest, bo = (server.client(who) for who in ("owner", "guest", to.removeprefix("agent/")))
+    try:
+        owner.act({"act": "rule", "as": "owner", "declared": ["a2a", ["eligible", "any"], ["scope", "key"]]})
+    except Refused:
+        pass
+    guest.register("a2a/guest")
+    bo.register(to)
+    tasks = [guest.send("a2a/guest", to, f"what is {n}+2?")["opened"][0]["fact"] for n in range(3)]
+    bo.take(to, tasks[1])
+    bo.answer(to, tasks[1], "4")
+
+    url = f"{server.a2a}/a2a/dev/{to}"
+    ran = subprocess.run(
+        [sys.executable, "-I", str(LISTS), url, server.token],
+        env={"PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert ran.returncode == 0, ran.stderr
+    given = json.loads(ran.stdout)
+    assert given["JSONRPC"] == given["HTTP+JSON"]
+    pages = given["JSONRPC"]["pages"]
+    assert [len(page["ids"]) for page in pages] == [2, 1]
+    assert [page["total"] for page in pages] == [3, 3]
+    assert pages[0]["next"] and pages[1]["next"] == ""
+    listed = [id for page in pages for id in page["ids"]]
+    assert sorted(listed) == sorted(tasks)
+    completed = given["JSONRPC"]["completed"]
+    assert [task["id"] for task in completed] == [tasks[1]]
+    assert [artifact["parts"] for artifact in completed[0]["artifacts"]] == [[{"text": "4"}]]
