@@ -179,3 +179,48 @@ fn a_start_refused_for_the_store_s_time_leaves_the_mark_as_it_was() {
          IF mark IS DISTINCT FROM '5' THEN RAISE EXCEPTION 'the mark is %', mark; END IF; END $$"
     ));
 }
+
+/// A plan on a store a later release marked is refused `store_ahead` as the migration is, never
+/// answered current: an operator reading "current" would take this release for the store's.
+///
+/// Scenario: two schemas of the test's own, migrated and never served, so at this build's schema;
+/// the first's mark set to the spelling 7, the second's to `x7`, a form this build does not read.
+/// `munus migrate --plan` on each.
+///
+/// Expected behavior:
+/// - each exits 1 with one line, `store_ahead`, of `spelling`, at 7 and at `unknown` where 6 is
+///   read;
+/// - each mark is as it was.
+#[test]
+fn a_plan_on_a_store_marked_ahead_is_refused() {
+    let database = Database::tests();
+    let (later, later_schema) = unserved(&database, "ahead_plan");
+    marked_as(&database, &later_schema, "7");
+    let (unread, unread_schema) = unserved(&database, "ahead_plan_unread");
+    marked_as(&database, &unread_schema, "x7");
+
+    let planned = [
+        migrated(&later, &["--plan"]),
+        migrated(&unread, &["--plan"]),
+    ];
+
+    for ((code, line), holds) in planned.iter().zip(["7", "unknown"]) {
+        assert_eq!(
+            (code, &line["error"]["reason"]),
+            (&Some(1), &json!("store_ahead")),
+            "{line}"
+        );
+        assert_eq!(
+            line["error"]["details"],
+            json!({ "of": "spelling", "holds": holds, "reads": "6" })
+        );
+    }
+    for (schema, mark) in [(&later_schema, "7"), (&unread_schema, "x7")] {
+        database.ask(&format!(
+            "DO $$ DECLARE mark text; BEGIN SELECT convert_from(value, 'UTF8') INTO mark \
+             FROM {schema}.signal WHERE about = convert_to('spelling mark', 'UTF8'); \
+             IF mark IS DISTINCT FROM '{mark}' THEN RAISE EXCEPTION 'the mark is %', mark; END IF; \
+             END $$"
+        ));
+    }
+}
