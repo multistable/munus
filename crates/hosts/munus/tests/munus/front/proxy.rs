@@ -28,6 +28,8 @@ enum Passes {
     AsTheyCame,
     /// A card's registration, named as one that is not there.
     CardsMisnamed,
+    /// The same, and munus's reason for refusing it said as one nobody knows yet.
+    CardsRefusedAnew,
 }
 
 impl Proxy {
@@ -40,6 +42,13 @@ impl Proxy {
     /// registration that is not there.
     pub fn misnaming_cards(upstream: u16) -> Self {
         Self::started(upstream, Duration::ZERO, Passes::CardsMisnamed)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, as [`Proxy::misnaming_cards`] does, with
+    /// munus's reason for refusing the card, `not_holder`, said as `not_minted`, which no build
+    /// knows, as a later munus could.
+    pub fn refusing_cards_anew(upstream: u16) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::CardsRefusedAnew)
     }
 
     /// Starts the proxy in front of munus at `upstream`, dark for `dark` after the take it
@@ -106,7 +115,7 @@ fn handled(
     };
     let request = match passes {
         Passes::AsTheyCame => request,
-        Passes::CardsMisnamed => misnamed(&request),
+        Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
     // The front's takes alone, by their ids: its start's registration is a take too.
     let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
@@ -118,7 +127,13 @@ fn handled(
     if take {
         heard.lock().unwrap().extend(id);
     }
-    let answer = forwarded(upstream, &request);
+    let answer = forwarded(upstream, &request).map(|answer| match passes {
+        // As long as the reason it stands for, so that the answer's length still holds.
+        Passes::CardsRefusedAnew => String::from_utf8_lossy(&answer)
+            .replace("not_holder", "not_minted")
+            .into_bytes(),
+        Passes::AsTheyCame | Passes::CardsMisnamed => answer,
+    });
     if take && !seen.swap(true, Ordering::SeqCst) {
         // The connection is closed once the proxy has stopped listening, so that the front's
         // next try meets a refused connection, never the take answered.

@@ -144,11 +144,22 @@ impl Munus {
         let signal = Signal::Card(card);
         self.called(move |client, space| match client.signal(space, &signal) {
             Ok(_) => Ok(Carded::Kept),
-            Err(failure) => match (missed(&failure), failure.class()) {
-                (Missed::Refused(..), Class::Refused(problem)) => {
+            Err(failure) => match failure.class() {
+                // A reason this program doesn't know is a refusal too, never one to wait out:
+                // the start would try again for ever, and say nothing.
+                Class::Refused(problem)
+                    if !matches!(
+                        problem.refusal().reason(),
+                        Open::Known(Reason::Busy | Reason::Unavailable)
+                    ) =>
+                {
                     Ok(Carded::Refused(Box::new(problem.refusal().clone())))
                 }
-                _ => Err(failure),
+                Class::Refused(_)
+                | Class::Unauthenticated
+                | Class::Transport(_)
+                | Class::NotTheShape { .. }
+                | Class::Withheld(_) => Err(failure),
             },
         })
         .await

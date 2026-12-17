@@ -177,3 +177,28 @@ fn a_card_munus_refuses_ends_the_start_before_it_serves() {
             .all(|heard| heard.line.starts_with("GET"))
     );
 }
+
+/// A card munus refuses for a reason this build does not know ends the start too: the front does
+/// not take it for a munus to wait for.
+///
+/// Scenario: as above, munus's reason said on its way back as `not_minted`, which no build knows.
+///
+/// Expected behavior:
+/// - the front exits with a class other than 0, its one line a refusal of that reason;
+/// - no `front.ready` is written.
+#[test]
+fn a_card_refused_for_a_reason_not_known_ends_the_start_too() {
+    let place = Place::made("refused-anew");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::refusing_cards_anew(place.running.address().port());
+    let mut front = place.front_at(&agent, &[], proxy.port.to_string());
+
+    let status = front.exited(Duration::from_secs(20));
+    let written = front.out.text();
+    let line: Value = serde_json::from_str(written.trim()).unwrap_or_default();
+
+    let code = status.and_then(|status| status.code());
+    assert!(code.is_some_and(|code| code != 0), "{code:?} {written}");
+    assert_eq!(line["error"]["reason"], "not_minted", "{written}");
+    assert!(!written.contains("front.ready"), "{written}");
+}
