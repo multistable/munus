@@ -27,8 +27,8 @@ fn two_senders_of_one_act_id_are_each_answered_their_own() {
     front.ready();
 
     let ana = place.send("ana", "same", &json!("bonjour"), &[]);
-    let (_, ana_answer) = place.ended("ana", &ana);
     let cy = place.send("cy", "same", &json!("hola"), &[]);
+    let (_, ana_answer) = place.ended("ana", &ana);
     let (_, cy_answer) = place.ended("cy", &cy);
 
     assert_eq!(agent.tasks(), 2, "{}", front.written());
@@ -42,10 +42,10 @@ fn two_senders_of_one_act_id_are_each_answered_their_own() {
 ///
 /// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
 /// again on its port and data 600 ms later, longer than a call of the front tries a refused
-/// connection; then ana replies to the question and sends `bonjour`, before either ends.
+/// connection; then ana replies to the question and sends `now`, before either ends.
 ///
 /// Expected behavior:
-/// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
+/// - the question's task ends answered `done: ask warm`, the new task `done: now`;
 /// - the front said munus was out of reach exactly once, and is still running.
 #[test]
 fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
@@ -65,14 +65,14 @@ fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
         &json!("warm"),
         &[json!(["about", ["task", asked]])],
     );
-    let fresh = place.send("ana", "w3", &json!("bonjour"), &[]);
+    let fresh = place.send("ana", "w3", &json!("now"), &[]);
     let (_, replied) = place.ended("ana", &asked);
     let (_, answered) = place.ended("ana", &fresh);
 
     let written = front.written();
     assert!(question, "{written}");
     assert_eq!(replied, Some(json!("done: ask warm")), "{written}");
-    assert_eq!(answered, Some(json!("done: bonjour")), "{written}");
+    assert_eq!(answered, Some(json!("done: now")), "{written}");
     assert_eq!(written.matches("out of reach").count(), 1, "{written}");
     assert!(front.child.try_wait().unwrap().is_none(), "{written}");
 }
@@ -116,11 +116,11 @@ fn an_end_gives_back_a_task_it_sent_on() {
 ///
 /// Scenario: a proxy between the front and munus passes the front's first take on, so that munus
 /// commits it, then closes the front's connection with no answer and refuses connections for
-/// 600 ms, longer than a call of the front tries; ana sends `bonjour`.
+/// 600 ms, longer than a call of the front tries; ana sends `now`.
 ///
 /// Expected behavior:
 /// - the proxy withheld the take's answer, and every take it passed on was under that one id;
-/// - the task ends answered `done: bonjour`, and the agent was sent one message.
+/// - the task ends answered `done: now`, and the agent was sent one message.
 #[test]
 fn a_take_munus_made_and_never_answered_is_carried_once() {
     let place = Place::made("take-unanswered");
@@ -129,7 +129,7 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
     let front = place.front_at(&agent, &[], proxy.port.to_string());
     front.ready();
 
-    let task = place.send("ana", "t1", &json!("bonjour"), &[]);
+    let task = place.send("ana", "t1", &json!("now"), &[]);
     let (_, answer) = place.ended("ana", &task);
 
     let written = front.written();
@@ -142,6 +142,6 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
         takes.len() >= 2 && takes.iter().all(|id| *id == takes[0]),
         "{takes:?} {written}"
     );
-    assert_eq!(answer, Some(json!("done: bonjour")), "{written}");
+    assert_eq!(answer, Some(json!("done: now")), "{written}");
     assert_eq!(agent.sends().len(), 1);
 }

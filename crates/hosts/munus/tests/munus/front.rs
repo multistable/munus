@@ -44,10 +44,10 @@ fn a_message_reaches_the_agent_and_its_answer_the_sender() {
 
     let ready = front.ready();
     let task = place.send("ana", "a1", &json!("bonjour"), &[]);
-    let (ended, answer) = place.ended("ana", &task);
     let parts = json!({ "parts": [{ "text": "see" }, { "url": url }] });
     let other = place.send("ana", "a2", &parts, &[]);
-    let (_, _) = place.ended("ana", &other);
+    let (ended, answer) = place.ended("ana", &task);
+    place.ended("ana", &other);
 
     assert_eq!(ready["event"], "front.ready", "{ready}");
     assert_eq!(
@@ -56,13 +56,11 @@ fn a_message_reaches_the_agent_and_its_answer_the_sender() {
     );
     assert_eq!(ended["ending"], "completed", "{ended}");
     assert_eq!(answer, Some(json!("done: bonjour")));
-    let sent = agent
-        .calls()
-        .into_iter()
-        .filter(|(method, _)| method == "SendMessage")
-        .nth(1)
-        .unwrap();
-    assert_eq!(sent.1["message"]["parts"][1]["url"], json!(url));
+    let sends = agent.sends();
+    let sent = (sends.iter())
+        .map(|params| &params["message"]["parts"][1]["url"])
+        .find(|url| !url.is_null());
+    assert_eq!(sent, Some(&json!(url)), "{sends:?}");
     assert_eq!(reached.load(Ordering::SeqCst), 0);
 }
 
@@ -83,7 +81,7 @@ fn a_question_and_its_reply_go_through_the_agent_s_same_task() {
     let front = place.front(&agent, &[]);
     front.ready();
 
-    let task = place.send("ana", "q1", &json!("ask"), &[]);
+    let task = place.send("ana", "q1", &json!("ask in time"), &[]);
     let asked = eventually(CARRIED, || {
         place.task("ana", &task)["position"] == "input_required"
     });
@@ -112,14 +110,14 @@ fn a_question_and_its_reply_go_through_the_agent_s_same_task() {
     assert_eq!(reply.1["message"]["taskId"], "agent-task-1");
     assert_eq!(reply.1["message"]["contextId"], "agent-context-1");
     assert_eq!(ended["ending"], "completed", "{ended}");
-    assert_eq!(answer, Some(json!("done: ask warm")));
+    assert_eq!(answer, Some(json!("done: ask in time warm")));
     assert_eq!(agent.tasks(), 1);
 }
 
 /// A refusal and a cancel go each way: the agent's rejection and failure are munus's refusals with
 /// the agent's last word on the task, its cancel munus's refusal, and munus's cancel the agent's.
 ///
-/// Scenario: ana sends `reject`, `fail`, then `slow`, which the agent works on until canceled; ana
+/// Scenario: ana sends `reject`, `fail` and `slow` together, the last of which the agent works on until canceled; ana
 /// cancels the third at munus.
 ///
 /// Expected behavior:
@@ -134,11 +132,10 @@ fn a_refusal_and_a_cancel_each_way() {
     let front = place.front(&agent, &[]);
     front.ready();
 
-    let rejected = place.send("ana", "r1", &json!("reject"), &[]);
+    let [rejected, failing, slow] = [("r1", "reject"), ("r2", "fail"), ("r3", "slow")]
+        .map(|(id, text)| place.send("ana", id, &json!(text), &[]));
     let (declined, _) = place.ended("ana", &rejected);
-    let failing = place.send("ana", "r2", &json!("fail"), &[]);
     let (failed, _) = place.ended("ana", &failing);
-    let slow = place.send("ana", "r3", &json!("slow"), &[]);
     let working = eventually(CARRIED, || {
         place.task("ana", &slow)["position"] == "working"
     });
@@ -234,8 +231,8 @@ fn two_senders_with_one_context_have_two_conversations_at_the_agent() {
         &json!("hello"),
         &[json!(["context", "shared"])],
     );
-    place.ended("ana", &one);
     let two = place.send("cy", "c2", &json!("hello"), &[json!(["context", "shared"])]);
+    place.ended("ana", &one);
     place.ended("cy", &two);
 
     let sent: Vec<Value> = agent
@@ -255,12 +252,12 @@ fn two_senders_with_one_context_have_two_conversations_at_the_agent() {
 /// An agent out of reach keeps its task: the front tries again with backoff and gives nothing
 /// back to munus, and once the agent is up the task is answered.
 ///
-/// Scenario: the agent goes down; ana sends `bonjour`; for half a second the task is read as ana;
+/// Scenario: the agent goes down; ana sends `now`; for half a second the task is read as ana;
 /// then the agent comes up.
 ///
 /// Expected behavior:
 /// - the task never reads `waiting` again once taken;
-/// - it ends answered `done: bonjour`.
+/// - it ends answered `done: now`.
 #[test]
 fn an_agent_out_of_reach_keeps_its_task_until_its_deadline() {
     let place = Place::made("reach");
@@ -269,7 +266,7 @@ fn an_agent_out_of_reach_keeps_its_task_until_its_deadline() {
     front.ready();
     agent.down.store(true, Ordering::SeqCst);
 
-    let task = place.send("ana", "o1", &json!("bonjour"), &[]);
+    let task = place.send("ana", "o1", &json!("now"), &[]);
     let taken = eventually(CARRIED, || {
         place.task("ana", &task)["position"] != "waiting"
     });
@@ -280,7 +277,7 @@ fn an_agent_out_of_reach_keeps_its_task_until_its_deadline() {
     let (_, answer) = place.ended("ana", &task);
 
     assert!(taken && !released, "{}", place.task("ana", &task));
-    assert_eq!(answer, Some(json!("done: bonjour")));
+    assert_eq!(answer, Some(json!("done: now")));
 }
 
 /// No credential is written anywhere: neither munus's token nor the agent's is in any line the
@@ -299,7 +296,7 @@ fn no_credential_is_written_anywhere() {
     let agent = Agent::start(Ids::Forgotten);
     let mut front = place.front(&agent, &[]);
     front.ready();
-    let task = place.send("ana", "n1", &json!("bonjour"), &[]);
+    let task = place.send("ana", "n1", &json!("now"), &[]);
     place.ended("ana", &task);
     let written = front.stopped();
     let munus = place.running.ready().unwrap()["token"]
@@ -354,7 +351,7 @@ fn a_card_that_changes_after_start_is_read_once() {
     front.ready();
     agent.rename("Someone else");
 
-    let task = place.send("ana", "k1", &json!("bonjour"), &[]);
+    let task = place.send("ana", "k1", &json!("now"), &[]);
     let (_, answer) = place.ended("ana", &task);
 
     let cards = agent
@@ -363,7 +360,7 @@ fn a_card_that_changes_after_start_is_read_once() {
         .filter(|heard| heard.line.starts_with("GET"))
         .count();
     assert_eq!(cards, 1);
-    assert_eq!(answer, Some(json!("done: bonjour")));
+    assert_eq!(answer, Some(json!("done: now")));
 }
 
 /// A start whose agent's credential file is missing is refused `agent_unfit`, `credential`,

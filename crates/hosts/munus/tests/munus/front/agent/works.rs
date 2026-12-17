@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the tests' agent does with a message, which is what the message's text begins with:
 //!
-//! - `ask`, a question, then an answer of the reply; `ask silently`, a question with no words;
+//! - `ask`, a question at once, then at once an answer of the reply; `ask in time`, a question at
+//!   its first read; `ask silently`, a question with no words;
 //!   `ask quickly`, whose reply is answered half a second late, the task done meanwhile; a message
 //!   on the task that begins `note` is taken as said and leaves the question open, and one that
 //!   says `refuse` is refused and leaves it open too;
-//! - `sign in`, a wait for an authorization, with words, until the agent is told to finish;
+//! - `sign in`, at once a wait for an authorization, with words, until the agent is told to finish;
 //! - `reject` and `fail`, at its first read; `break`, a failure in the answer itself;
 //! - `slow`, work until the agent is told to finish, or the task is canceled;
-//! - `purge`, an answer at once, the task then forgotten; `huge`, an answer at once past 1 MiB;
+//! - `now`, an answer at once; `purge`, one whose task is then forgotten; `huge`, an answer at once past 1 MiB;
 //! - `talk`, an answer in a message, with no task; `talk late`, one once told to finish;
 //! - `vanish`, a task forgotten at its first read, as by an agent that restarted in between;
 //! - `refuse`, an error for good; `garble`, an answer in no shape; `mumble`, one that holds the
 //!   words [`MARKED`] where a task should be;
-//! - any other text, answered `done: <text>`.
+//! - any other text, answered `done: <text>` at its first read.
 //!
 //! A message on a task that ended is refused, as the specification says. Where it keeps ids, a
 //! message id it has seen gives back the task it opened.
@@ -220,8 +221,10 @@ impl Works {
             context,
             said: text.to_owned(),
             state: match text {
-                "purge" | "huge" => "TASK_STATE_COMPLETED",
+                "now" | "purge" | "huge" => "TASK_STATE_COMPLETED",
                 _ if text.starts_with("break") => "TASK_STATE_FAILED",
+                "sign in" => "TASK_STATE_AUTH_REQUIRED",
+                "ask" | "ask silently" => "TASK_STATE_INPUT_REQUIRED",
                 _ => "TASK_STATE_WORKING",
             },
             reply: None,
@@ -249,7 +252,11 @@ impl Kept {
         }
         if !text.starts_with("note") {
             self.reply = Some(text.to_owned());
-            self.state = "TASK_STATE_WORKING";
+            self.state = if self.said.starts_with("ask") && !text.starts_with("quickly") {
+                "TASK_STATE_COMPLETED"
+            } else {
+                "TASK_STATE_WORKING"
+            };
         }
         let said = self.task(id);
         if text.starts_with("quickly") {
