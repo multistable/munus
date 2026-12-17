@@ -339,13 +339,18 @@ impl Drop for Place {
 /// Runs `scenario` against an agent over each binding, both at once, each in a place of its own
 /// named after `name`: what the front does is the same over both.
 pub fn on_both(name: &str, scenario: impl Fn(&Place, &Agent) + Sync) {
+    on_both_keeping(Ids::Forgotten, name, scenario);
+}
+
+/// Runs `scenario` as [`on_both`] does, each agent keeping message ids as `keeps` says.
+pub fn on_both_keeping(keeps: Ids, name: &str, scenario: impl Fn(&Place, &Agent) + Sync) {
     std::thread::scope(|scope| {
         for binding in Binding::BOTH {
             let scenario = &scenario;
             scope.spawn(move || {
                 let folder = binding.path().trim_start_matches('/');
                 let place = Place::made(&format!("{name}-{folder}"));
-                scenario(&place, &Agent::speaking(binding, Ids::Forgotten));
+                scenario(&place, &Agent::speaking(binding, keeps));
             });
         }
     });

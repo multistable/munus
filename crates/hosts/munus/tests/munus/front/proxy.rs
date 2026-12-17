@@ -7,7 +7,9 @@
 //! the card, it drops the first card it hears and is gone until the test brings it back. Started to
 //! fail at an act, it answers the front's first of that name itself, as a munus that failed does,
 //! and does not pass it on; started to refuse takes, it answers each of the front's takes so,
-//! and started to have an act not built, each of the front's acts of that name.
+//! and started to have an act not built, each of the front's acts of that name. Started to hold an
+//! act back, it answers the front's first two of that name as a limit does; and started as a munus
+//! older than the front, each wait on a seat as one that has not built it.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -52,6 +54,10 @@ enum Passes {
     NotBuilt(&'static str),
     /// No take: each is answered 409, `not_holder`.
     NoTakes,
+    /// Not the first two acts of this name: each is answered 409, `burst`.
+    HoldingBack(&'static str),
+    /// No wait on a seat: each is answered 501, `not_built`.
+    NoSeatWaits,
 }
 
 impl Proxy {
@@ -100,6 +106,18 @@ impl Proxy {
     /// `not_holder`, so that the task stays waiting at munus.
     pub fn refusing_takes(upstream: u16) -> Self {
         Self::started(upstream, Duration::ZERO, Passes::NoTakes)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which refuses the front's first two acts
+    /// named `act` `burst`, as a munus whose limit passes with time does.
+    pub fn holding_back(upstream: u16, act: &'static str) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::HoldingBack(act))
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which answers each wait on a seat 501,
+    /// `not_built`, saying [`STOP`], as a munus older than the front does.
+    pub fn older(upstream: u16) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::NoSeatWaits)
     }
 
     /// The ids of the front's acts named `name` that it heard, in order.
@@ -186,9 +204,17 @@ fn handled(
         | Passes::GoneAtTheCard
         | Passes::FailingAt(_)
         | Passes::NotBuilt(_)
-        | Passes::NoTakes => request,
+        | Passes::NoTakes
+        | Passes::HoldingBack(_)
+        | Passes::NoSeatWaits => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
+    // A wait on a task says until when, and one on a seat does not.
+    let line = request.lines().next().unwrap_or_default();
+    if passes == Passes::NoSeatWaits && line.contains("/waits?") && !line.contains("until=") {
+        answers(stream, 501, Refusal::not_built(&Text::new(STOP).unwrap()));
+        return;
+    }
     let card = passes == Passes::GoneAtTheCard && request.contains(r#"{"card":{"#);
     if card && !seen.swap(true, Ordering::SeqCst) {
         gone(stream, dark_now);
@@ -202,18 +228,19 @@ fn handled(
     if let (Some(name), Some(id)) = (name, id.filter(|id| id.starts_with("front-"))) {
         let mut heard = heard.lock().unwrap();
         heard.push((name.to_owned(), id.to_owned()));
-        let first = heard.iter().filter(|(named, _)| named == name).count() == 1;
+        let made = heard.iter().filter(|(named, _)| named == name).count();
         let refusal = if passes == Passes::NoTakes && name == "take" {
             Some((409, Refusal::not_holder()))
         } else if matches!(passes, Passes::NotBuilt(at) if at == name) {
             Some((501, Refusal::not_built(&Text::new(STOP).unwrap())))
+        } else if matches!(passes, Passes::HoldingBack(at) if at == name && made <= 2) {
+            Some((409, Refusal::burst()))
         } else {
-            matches!(passes, Passes::FailingAt(at) if at == name && first)
+            matches!(passes, Passes::FailingAt(at) if at == name && made == 1)
                 .then(|| (500, Refusal::internal_error()))
         };
         if let Some((status, refusal)) = refusal {
-            let mut stream = stream;
-            drop(stream.write_all(refused(status, refusal).as_bytes()));
+            answers(stream, status, refusal);
             return;
         }
         take = name == "take" && passes == Passes::AsTheyCame;
@@ -229,7 +256,9 @@ fn handled(
         | Passes::GoneAtTheCard
         | Passes::FailingAt(_)
         | Passes::NotBuilt(_)
-        | Passes::NoTakes => answer,
+        | Passes::NoTakes
+        | Passes::HoldingBack(_)
+        | Passes::NoSeatWaits => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {
         gone(stream, dark_now);
@@ -239,6 +268,11 @@ fn handled(
     if let Some(answer) = answer {
         drop(stream.write_all(&answer));
     }
+}
+
+/// Answers `stream` as a munus that refuses, `refusal`, with the status `status`.
+fn answers(mut stream: TcpStream, status: u16, refusal: Refusal) {
+    drop(stream.write_all(refused(status, refusal).as_bytes()));
 }
 
 /// The answer of a munus that refuses, `refusal`, with the status `status`.

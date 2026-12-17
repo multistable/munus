@@ -40,6 +40,9 @@ pub(crate) enum Says {
     NoTurn,
     /// A limit that passes with time holds the message back.
     Limited,
+    /// munus has an act under this one's id already, and it is not the same: an id made of what the
+    /// act says is that act's, made in another turn.
+    Recorded,
     /// Anything else: the same act would be refused again.
     ForGood,
 }
@@ -56,6 +59,7 @@ pub(crate) const fn says(refusal: &Refusal) -> Says {
         ) => Says::NotHeld,
         Open::Known(Reason::TurnEnded | Reason::NoSuchTurn) => Says::NoTurn,
         Open::Known(Reason::Burst | Reason::Rate | Reason::Pair) => Says::Limited,
+        Open::Known(Reason::IdConflict) => Says::Recorded,
         Open::Known(_) | Open::Unknown(_) => Says::ForGood,
     }
 }
@@ -288,14 +292,14 @@ mod tests {
 
     use super::{Missed, Says, says, withheld_as};
 
-    /// Each refusal of an act says one of four things of it, and one munus's program does not know
+    /// Each refusal of an act says one of five things of it, and one munus's program does not know
     /// is for good, never one to wait out.
     ///
-    /// Scenario: the refusals `closed`, `not_holder`, `turn_ended`, `burst`, `malformed` and
-    /// `not_built`.
+    /// Scenario: the refusals `closed`, `not_holder`, `turn_ended`, `burst`, `id_conflict`,
+    /// `malformed` and `not_built`.
     ///
     /// Expected behavior:
-    /// - not held, not held, no turn, limited, for good, for good.
+    /// - not held, not held, no turn, limited, recorded, for good, for good.
     #[test]
     fn a_refusal_says_whether_the_act_may_be_made_again() {
         let said = [
@@ -303,6 +307,7 @@ mod tests {
             Refusal::not_holder(),
             Refusal::turn_ended(),
             Refusal::burst(),
+            Refusal::id_conflict(None),
             Refusal::malformed(&Text::new("the act").unwrap()),
             Refusal::not_built(&Text::new("the act").unwrap()),
         ];
@@ -314,6 +319,7 @@ mod tests {
                 Says::NotHeld,
                 Says::NoTurn,
                 Says::Limited,
+                Says::Recorded,
                 Says::ForGood,
                 Says::ForGood
             ]

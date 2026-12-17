@@ -5,7 +5,8 @@
 //!   its first read; `ask silently`, a question with no words;
 //!   `ask quickly`, whose reply is answered half a second late, the task done meanwhile; a message
 //!   on the task that begins `note` is taken as said and leaves the question open, and one that
-//!   says `refuse` is refused and leaves it open too;
+//!   says `refuse` is refused and leaves it open too; one that says `chat`, on any task, is
+//!   answered with a message, [`CHATS`], and leaves the task as it was;
 //! - `sign in`, at once a wait for an authorization, with words, until the agent is told to finish;
 //! - `reject` and `fail`, at its first read; `break`, a failure in the answer itself;
 //! - `slow`, work until the agent is told to finish, or the task is canceled;
@@ -28,6 +29,9 @@ use super::Ids;
 
 /// Words an unreadable answer holds, which no log may.
 pub const MARKED: &str = "jane doe 4711";
+
+/// What the agent says in a message, in answer to one on a task.
+pub const CHATS: &str = "warm like tea, or like wool?";
 
 /// What the agent says to a call: its result, or an error.
 pub type Said = Result<Value, Error>;
@@ -240,7 +244,7 @@ impl Works {
 
 impl Kept {
     /// Takes the message that says `text` on it, under its id `id`: the reply to its question, but
-    /// for a `note`; refused where it says `refuse`, and once the task has ended.
+    /// for a `note` or a `chat`; refused where it says `refuse`, and once the task has ended.
     fn joined(&mut self, id: &str, text: &str) -> Said {
         let open = [
             "TASK_STATE_WORKING",
@@ -249,6 +253,10 @@ impl Kept {
         ];
         if text == "refuse" || !open.contains(&self.state) {
             return Err(UNSUPPORTED);
+        }
+        if text == "chat" {
+            let said = json!({ "messageId": format!("{id}-chat"), "contextId": self.context, "role": "ROLE_AGENT", "parts": [{ "text": CHATS }] });
+            return Ok(json!({ "message": said }));
         }
         if !text.starts_with("note") {
             self.reply = Some(text.to_owned());

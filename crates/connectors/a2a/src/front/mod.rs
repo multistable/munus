@@ -143,7 +143,7 @@ impl Fronted {
         match ending {
             None => Given::Unsent,
             Some(Says::NotHeld) => Given::Nothing,
-            Some(Says::NoTurn | Says::Limited | Says::ForGood) => Given::Every,
+            Some(Says::NoTurn | Says::Limited | Says::Recorded | Says::ForGood) => Given::Every,
         }
     }
 
@@ -174,6 +174,12 @@ impl Fronted {
             Failure::Refused,
             &format!("{task}: munus did not take {what}: {reason}"),
         );
+    }
+
+    /// Tells the log that munus took `what` of `task`, which one of its limits held back till now.
+    pub(crate) fn let_through(&self, task: &str, what: &str) {
+        let note = format!("{task}: munus took {what}, which a limit had held back");
+        self.fail(Failure::Refused, &note);
     }
 
     /// Tells the log once, until a write passes, that what is kept of `task` was not `written`: the
@@ -380,13 +386,14 @@ async fn attend(front: Arc<Fronted>) -> Why {
                 tries = tries.saturating_add(1);
                 let _ = front.away(pause, tries).await;
             }
-            // The seat is no longer this front's: released, ended or another's. No wait mends it.
-            Err(Missed::Refused(refusal)) if says(&refusal) == Says::NotHeld => front.end(refusal),
-            Err(Missed::Refused(refusal)) => {
+            Err(Missed::Refused(refusal)) if says(&refusal) == Says::Limited => {
                 front.untaken("the seat", "its wait", &refusal);
                 let _ = front.paused(Duration::from_secs(1)).await;
             }
-            Err(Missed::Ended(refusal)) => front.end(refusal),
+            // No wait mends any other: the seat is no longer this front's, released, ended or
+            // another's; this munus, older than the front, has not built the wait on a seat; or
+            // the session is gone.
+            Err(Missed::Refused(refusal) | Missed::Ended(refusal)) => front.end(refusal),
             Err(Missed::Unmade(why)) => {
                 front.fault(&format!("the seat's wait: {why}"));
                 let _ = front.paused(Duration::from_secs(1)).await;

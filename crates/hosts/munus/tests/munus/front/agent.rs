@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 pub use self::bindings::Binding;
 use self::bindings::{answered, call, read};
-pub use self::works::MARKED;
+pub use self::works::{CHATS, MARKED};
 use self::works::{Works, after, works};
 
 /// Whether the agent keeps the ids of the messages it was sent.

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the agent waits for reaches the sender, in its words or in the front's: a question the task
-//! waits on, put again where the reply was none, and an authorization, which no reply gives.
+//! waits on, put again where the reply was none or the agent said more in a message, held back by a
+//! limit and told once, and an authorization, which no reply gives.
 
 use serde_json::json;
 
-use super::agent::{Agent, Ids};
+use super::agent::{Agent, CHATS, Ids};
 use super::place::{CARRIED, Place, eventually, on_both};
+use super::proxy::Proxy;
 
 /// An agent that waits for an authorization says so to the sender once, with no reply asked for, and
 /// is read until it has it: the authorization is made outside, and no credential is asked for.
@@ -115,4 +117,111 @@ fn a_question_is_put_again_after_a_reply_the_agent_refused() {
         place.joined("ana", &task),
         [asks, "refuse", asks, "warm", "done: ask warm"]
     );
+}
+
+/// What an agent says in a message, in answer to a reply, reaches the sender where the agent's task
+/// still asks: the question is put again with those words as what it asks.
+///
+/// Scenario: over each binding, ana sends `ask`, and the agent's question reaches her; she replies
+/// `chat`, which the agent answers with a message, its task asking still; she replies `warm`.
+///
+/// Expected behavior:
+/// - the messages that joined the task are the question, `chat`, the agent's message, `warm` and the
+///   answer, the task reading `input_required` before the last reply;
+/// - the task ends answered `done: ask warm`.
+#[test]
+fn a_message_in_answer_to_a_reply_is_what_the_question_asks_next() {
+    on_both("chats", |place, agent| {
+        let front = place.front(agent, &[]);
+        front.ready();
+        let task = place.send("ana", "c1", &json!("ask"), &[]);
+        let asked = place.reads("ana", &task, "input_required");
+
+        let about = [json!(["about", ["task", task]])];
+        place.send("ana", "c2", &json!("chat"), &about);
+        let again = eventually(CARRIED, || place.joined("ana", &task).len() == 3);
+        let position = place.task("ana", &task)["position"].clone();
+        place.send("ana", "c3", &json!("warm"), &about);
+        let (ended, answer) = place.ended("ana", &task);
+
+        let written = front.written();
+        assert!(asked && again, "{ended} {written}");
+        assert_eq!(position, "input_required", "{written}");
+        assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
+        let joined = place.joined("ana", &task);
+        assert_eq!(
+            joined,
+            ["which tone?", "chat", CHATS, "warm", "done: ask warm"]
+        );
+    });
+}
+
+/// What an agent says in a message while its task asks for nothing is no part of the task: the log
+/// says that a message came, never its words, and the task goes on.
+///
+/// Scenario: over each binding, ana sends `slow`, and once it reads `working` says `chat` about it,
+/// which the agent answers with a message, its task at work still; the agent is told to finish.
+///
+/// Expected behavior:
+/// - the log names the task and says that no task holds the message, and holds none of its words;
+/// - the task ends answered `done: slow`, ana's message and the answer all that joined it.
+#[test]
+fn a_message_no_task_holds_is_said_in_the_log() {
+    on_both("aside", |place, agent| {
+        let front = place.front(agent, &[]);
+        front.ready();
+        let task = place.send("ana", "s1", &json!("slow"), &[]);
+        let working = place.reads("ana", &task, "working");
+
+        let about = [json!(["about", ["task", task]])];
+        place.send("ana", "s2", &json!("chat"), &about);
+        let said = eventually(CARRIED, || front.written().contains("no task holds"));
+        agent.finish();
+        let (ended, answer) = place.ended("ana", &task);
+
+        let written = front.written();
+        assert!(working && said, "{ended} {written}");
+        assert!(
+            written.contains(&task) && !written.contains(CHATS),
+            "{written}"
+        );
+        assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
+        assert_eq!(place.joined("ana", &task), ["chat", "done: slow"]);
+    });
+}
+
+/// A question one of munus's limits holds back is told to the log once as it is first held, however
+/// often it is put again, and once as it goes through.
+///
+/// Scenario: behind a proxy that refuses the front's first two sends `burst`, ana sends `ask`, then
+/// `note` about the task, so that the front puts the question again at once; she replies `warm`
+/// once it reaches her.
+///
+/// Expected behavior:
+/// - the front made the send three times, and the question joined the task once;
+/// - the log says that munus did not take the question once, then that it did, once, and no more;
+/// - the task ends answered `done: ask warm`.
+#[test]
+fn a_question_held_back_is_told_once_and_once_as_it_goes_through() {
+    let place = Place::made("held-back");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::holding_back(place.running.address().port(), "send");
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    let task = place.send("ana", "h1", &json!("ask"), &[]);
+    let held = eventually(CARRIED, || proxy.ids("send").len() == 1);
+    let about = [json!(["about", ["task", task]])];
+    place.send("ana", "h2", &json!("note"), &about);
+    let asked = place.reads("ana", &task, "input_required");
+    place.send("ana", "h3", &json!("warm"), &about);
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(held && asked, "{ended} {written}");
+    assert_eq!(proxy.ids("send").len(), 3, "{written}");
+    assert_eq!(written.matches("burst").count(), 1, "{written}");
+    assert_eq!(written.matches("front.failed").count(), 2, "{written}");
+    assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
+    let joined = place.joined("ana", &task);
+    assert_eq!(joined, ["note", "which tone?", "warm", "done: ask warm"]);
 }

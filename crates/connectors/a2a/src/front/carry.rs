@@ -16,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use a2a::{SendMessageResponse, Task};
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::{Seen, TaskSeen, Thing};
 
 mod acts;
@@ -36,6 +36,9 @@ const FIRST: Duration = Duration::from_secs(1);
 
 /// The longest wait between them.
 const LONGEST: Duration = Duration::from_secs(30);
+
+/// What the log calls what the agent waits for.
+const QUESTION: &str = "the agent's question";
 
 /// How a carried task ended at the front: a closed sum, so that no carry ends with its task left
 /// with nobody acting on it. Tried again is no end: a carry waits and tries while the front runs.
@@ -99,6 +102,11 @@ struct Carry<'a> {
     sent: Sent,
     /// Whether munus refused its report, which is then not made again.
     unreported: AtomicBool,
+    /// What the agent said in a message, in answer to one on its task, that has not reached the
+    /// sender yet.
+    spoken: Option<Value>,
+    /// Which question one of munus's limits holds back, by its key, as the log was told.
+    held_back: Option<String>,
 }
 
 /// Carries the munus task `task`, which the front holds, until munus has its end: from where the
@@ -110,6 +118,8 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
         task: &task,
         sent,
         unreported: AtomicBool::new(false),
+        spoken: None,
+        held_back: None,
     };
     match carry.through().await {
         Ok(()) => Carried::Ended,
@@ -160,7 +170,7 @@ impl Carry<'_> {
         };
         let mut pause = FIRST;
         loop {
-            let waits = match becomes(&agent_task) {
+            let waits = match self.asking(becomes(&agent_task)) {
                 Become::Ended(end) => return Ok(end),
                 Become::Open(waits) => waits,
             };
@@ -185,6 +195,30 @@ impl Carry<'_> {
                 None => self.read().await?,
             };
         }
+    }
+
+    /// Returns `state`, what the agent said in a message since as what it waits for, where it does;
+    /// where it waits for nothing, no task holds that message: the log is told that one came.
+    fn asking(&mut self, state: Become) -> Become {
+        match (&self.spoken, state) {
+            (Some(says), Become::Open(Some(waits))) => Become::Open(Some(Waits {
+                says: says.clone(),
+                ..waits
+            })),
+            (_, state) => {
+                if self.spoken.take().is_some() {
+                    self.unheard();
+                }
+                state
+            }
+        }
+    }
+
+    /// Tells the log that the agent answered a message on the task with one that does not reach the
+    /// sender: the task alone, never what the agent said.
+    fn unheard(&self) {
+        let what = "the agent answered a message on it with one that no task holds";
+        self.front.unsure(&format!("{}: {what}", self.task));
     }
 
     /// Pulls the task, sends its message to the agent, and returns what the agent answered, its
@@ -246,8 +280,8 @@ impl Carry<'_> {
 
     /// Puts what the agent waits for to the sender, once: a question, which the task waits on until
     /// its deadline, or words on an authorization, which no reply answers. Words munus holds back
-    /// at a limit that passes are put again at the next read, and words it refuses for good end the
-    /// task.
+    /// at a limit that passes are put again at the next read, the log told once that they are held
+    /// and once that they are through, and words it refuses for good end the task.
     async fn put(&mut self, seen: &TaskSeen, waits: Waits) -> Result<(), Halt> {
         let by = match waits.wanted {
             Wanted::Reply => seen.deadline.as_ref(),
@@ -256,18 +290,24 @@ impl Carry<'_> {
         let by = by.map(|at| json!(["reply_by", at.get().to_string()]));
         match self.say(seen, (&waits.key, &waits.says), by).await? {
             Ok(()) => {
+                if self.held_back.take().is_some() {
+                    self.front.let_through(self.task, QUESTION);
+                }
+                self.spoken = None;
                 self.sent.put = Some(waits.key);
                 self.keep(None);
                 Ok(())
             }
-            Err(refusal) => {
-                self.front
-                    .untaken(self.task, "the agent's question", &refusal);
-                if says(&refusal) == Says::Limited {
-                    Ok(())
-                } else {
-                    Err(Halt::Refused(untaken("its question", &refusal)))
+            Err(refusal) if says(&refusal) == Says::Limited => {
+                if self.held_back.as_ref() != Some(&waits.key) {
+                    self.front.untaken(self.task, QUESTION, &refusal);
+                    self.held_back = Some(waits.key);
                 }
+                Ok(())
+            }
+            Err(refusal) => {
+                self.front.untaken(self.task, QUESTION, &refusal);
+                Err(Halt::Refused(untaken("its question", &refusal)))
             }
         }
     }
@@ -277,8 +317,9 @@ impl Carry<'_> {
     /// the sender's, a reply to the agent's question or not, known by what it is, never by where
     /// it falls. The front's own are passed over. Each is counted handled in the state file once
     /// the agent answered it, so that none is sent twice. It stops at one after which the agent
-    /// has its end, and at one it refused for good, so that its task is read and settled by its
-    /// state: a task that ended before the message came is answered, not refused.
+    /// has its end, at one it answered with a message, whose words go to the sender as what it asks
+    /// where it still does (`asking`), and at one it refused for good, so that its task is read and
+    /// settled by its state: a task that ended before the message came is answered, not refused.
     async fn relay(&mut self, seen: &TaskSeen) -> Result<Relayed, Halt> {
         let mut relayed = Relayed::Nothing;
         for joined in &seen.joined_messages {
@@ -307,12 +348,24 @@ impl Carry<'_> {
             let on = (context.cloned(), Some(self.sent.task.clone()));
             let sending = said::message(opaque, says.as_ref(), on);
             match self.reach(|| front.agent.send(sending.clone())).await? {
-                Ok(answered) => {
+                Ok(SendMessageResponse::Message(message)) => {
+                    // Kept as not put before its task is read, so that a start after this one,
+                    // which has not these words, puts the agent's question again as it stands.
+                    self.sent.put = None;
+                    self.handled(id);
+                    if self.spoken.replace(said::content(&message.parts)).is_some() {
+                        self.unheard();
+                    }
+                    return Ok(Relayed::Sent(None));
+                }
+                Ok(SendMessageResponse::Task(answered)) => {
                     // Words with nothing to tell them from others are told apart by what was
                     // said since: the agent may ask again.
                     self.sent.put.take_if(|put| unnamed(put));
                     self.handled(id);
-                    let task = same_task(answered, &self.sent.task);
+                    // One that is not the task the message was on is not followed: that task is
+                    // read as it stands.
+                    let task = Some(Box::new(answered)).filter(|task| task.id == self.sent.task);
                     let ended = (task.as_ref())
                         .is_some_and(|task| matches!(becomes(task), Become::Ended(_)));
                     relayed = Relayed::Sent(task);
@@ -363,14 +416,5 @@ impl Carry<'_> {
         if !self.sent.task.is_empty() {
             self.front.agent.cancel(&self.sent.task).await.ok();
         }
-    }
-}
-
-/// Returns the task `answered` says, where it is the agent's task `id`: an agent that answered a
-/// message on it with another, or with words, is asked how it stands.
-fn same_task(answered: SendMessageResponse, id: &str) -> Option<Box<Task>> {
-    match answered {
-        SendMessageResponse::Task(task) if task.id == id => Some(Box::new(task)),
-        SendMessageResponse::Task(_) | SendMessageResponse::Message(_) => None,
     }
 }

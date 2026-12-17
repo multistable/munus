@@ -178,8 +178,10 @@ impl Carry<'_> {
     }
 
     /// Says `content` to the sender of the task, `seen`, about it, with `more` declared, under an id
-    /// made from the task, `of` and what is said: the same words of the same `of` are one act. The
-    /// turn it names is the task's; where that is over, the task is pulled in another.
+    /// made from the task, `of`, what is said and how many messages were sent on before it: the same
+    /// words of the same `of` there are one act. The turn it names is the task's; where that is over,
+    /// the task is pulled in another. So an act munus has under that id is these words, said by a
+    /// start that had another turn, its state file lost since: they are said, and not again.
     pub(super) async fn say(
         &mut self,
         seen: &TaskSeen,
@@ -204,6 +206,7 @@ impl Carry<'_> {
                     self.keep(None);
                     turned = true;
                 }
+                Err(refusal) if says(&refusal) == Says::Recorded => return Ok(Ok(())),
                 answered => return Ok(answered),
             }
         }
