@@ -532,7 +532,8 @@ fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
     reason = "that the client waited what the server asked after refusals is a matter of time"
 )]
 fn a_retry_after_is_waited_whole_after_refusals_within_their_time() {
-    let address = crate::scripted::nobody();
+    let nobody = crate::scripted::nobody();
+    let address = nobody.address();
     let client = client(address)
         .deadline(Duration::from_secs(5))
         .refused_within(Duration::from_millis(500));
@@ -541,6 +542,8 @@ fn a_retry_after_is_waited_whole_after_refusals_within_their_time() {
     let reading = std::thread::spawn(move || client.read(&space(), &read()));
     let (_pace, paced) = std::sync::mpsc::channel::<()>();
     let _paused = paced.recv_timeout(Duration::from_millis(200));
+    // The port is held until the server binds it, so that no other test's server is given it.
+    drop(nobody);
     let server = Scripted::start_at(
         address,
         vec![
