@@ -46,7 +46,7 @@ use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
-use machine::spell::mark::{self, Marked};
+use machine::spell::mark::{self, Judged, Marked};
 use machine::{Development, Failed, Machine, Setting};
 use store::Anchor;
 use tokio::net::TcpListener;
@@ -297,11 +297,12 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
 }
 
 /// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
-/// it, returning what came of them; the clock `held` where it is one, which starts at the store's
-/// own time, the start refused on the system's clock where the store keeps a time ahead of it, and
-/// refused `store_ahead`, before anything is written, where the store's mark says a later release
-/// served it; else the mark raised to this build's spelling, before the space is made
-/// ([`mark::marked`]).
+/// it, returning what came of them, in this order: the store's mark read and judged, writing
+/// nothing, the start refused `store_ahead` where a later release marked it ([`mark::judged`]);
+/// the store's time read, which may move the store's clock forward, the clock `held` where it is
+/// one starting at it, the start refused on the system's clock where the store keeps a time ahead
+/// of it; the mark raised to this build's spelling, judged again ([`mark::marked`]); then the space
+/// made and the charter applied. A start refused for its clock leaves the mark as it was.
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
@@ -310,6 +311,19 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
 ) -> Result<Vec<Event>, Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
     let unmade = |error: &store::Error| unmade(start.storage(), error);
+    let ahead = |holds| {
+        Error::Ahead(Ahead {
+            of: AheadOf::Spelling,
+            holds,
+            reads: machine::spell::SPELLING,
+        })
+    };
+    if let Judged::Ahead(holds) = runtime
+        .block_on(mark::judged(machine.store()))
+        .map_err(|error| unmade(&error))?
+    {
+        return Err(ahead(holds));
+    }
     let kept = runtime
         .block_on(machine.store().time())
         .map_err(|error| unmade(&error))?;
@@ -330,11 +344,7 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         .block_on(mark::marked(machine.store()))
         .map_err(|error| unmade(&error))?
     {
-        return Err(Error::Ahead(Ahead {
-            of: AheadOf::Spelling,
-            holds,
-            reads: machine::spell::SPELLING,
-        }));
+        return Err(ahead(holds));
     }
     runtime.block_on(machine.make()).map_err(failed)?;
     charter::applied(runtime, machine, start.charter())

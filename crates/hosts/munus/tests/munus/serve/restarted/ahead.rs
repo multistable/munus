@@ -65,7 +65,12 @@ fn kept(folder: &Path) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
 /// Starts the program on `folder` and returns its one line read as JSON, the refusal, where it
 /// ends without saying it is ready, and its standard error.
 fn refused(folder: &Path) -> (serde_json::Value, String) {
-    let mut start = Running::start_in(folder, &WORDS);
+    refused_with(folder, &WORDS)
+}
+
+/// Starts the program on `folder` with `words`, and returns as [`refused`] does.
+fn refused_with(folder: &Path, words: &[&str]) -> (serde_json::Value, String) {
+    let mut start = Running::start_in(folder, words);
     let status = start.ended();
     let printed = start.out_once(|_| false);
     assert_eq!(printed.lines().count(), 1, "{printed}");
@@ -147,7 +152,9 @@ fn the_mark(ledger: &[u8]) -> usize {
 /// A store a later release started on, which left its mark at its own spelling, is refused
 /// `store_ahead`, whatever else that release did after, and left as it was.
 ///
-/// Scenario: the directory served once by this build, its mark given the spelling 7 in place.
+/// Scenario: the directory served once by this build, its mark given the spelling 7 in place;
+/// started on the system's clock more than a second after the store last gave its time, so that a
+/// read of the store's time before the mark would move the store's clock, and so its bytes.
 ///
 /// Expected behavior:
 /// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 7 where 6
@@ -163,8 +170,11 @@ fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
     bytes[at] = b'7';
     std::fs::write(&path, bytes).unwrap();
     let before = kept(&folder);
+    // A channel no one sends on waits out the second, as the tests' starts pace their looks.
+    let (_tell, pace) = std::sync::mpsc::channel::<()>();
+    let _waited = pace.recv_timeout(std::time::Duration::from_millis(1_100));
 
-    let (refusal, err) = refused(&folder);
+    let (refusal, err) = refused_with(&folder, &["--port", "0", "--data", "kept"]);
 
     is_ahead(&refusal, ("spelling", "7", "6"));
     assert!(

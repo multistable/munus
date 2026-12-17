@@ -78,33 +78,52 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
     }
 }
 
-/// A start on a store whose mark is ahead writes nothing at all before its refusal, not even the
-/// space a start makes where the store holds none: the mark is read before the space is made.
+/// The charter: `agent`, matched exactly, so that a start that is not refused writes its role.
+const ROLES: &str = "[[charter.roles]]\nname = \"agent\"\nmatch = \"exact\"\nlease = \"none\"\nscope = \"key\"\neligible = \"any\"\n";
+
+/// Returns the settings' folder of a store on Postgres in a schema of the test's own named by
+/// `word`, migrated and never served, so that it holds no space, with the charter [`ROLES`]; and
+/// the schema.
+fn unserved(database: &Database, word: &str) -> (std::path::PathBuf, String) {
+    let schema = named(word);
+    emptied(database, &schema);
+    let (folder, data) = folders(word);
+    let url = database.address(&database.user, "");
+    settings(&folder, &data, (&url, &schema, None), ROLES);
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    (folder, schema)
+}
+
+/// Sets the mark of the store in `schema` to `spelling`, as the release of that spelling leaves it.
+fn marked_as(database: &Database, schema: &str, spelling: &str) {
+    database.ask(&format!(
+        "UPDATE {schema}.signal SET value = convert_to('{spelling}', 'UTF8') \
+         WHERE about = convert_to('spelling mark', 'UTF8')"
+    ));
+}
+
+/// A start on a store whose mark is ahead writes nothing at all to the store before its refusal:
+/// not the store's clock, which a read of its time moves forward, nor the roles its charter
+/// commits. The mark is read before any of them.
 ///
-/// Scenario: a schema of the test's own, migrated and never served, so it holds no space; its
-/// mark set to the spelling 7; every table of the schema counting each row written into a table
+/// Scenario: a schema of the test's own, migrated and never served, so it holds no space, with a
+/// charter of one role; its mark set to the spelling 7; its clock set back an hour, so that a read
+/// of the store's time writes it; every table of the schema counting each row written into a table
 /// of a schema beside it. `munus serve` on it.
 ///
 /// Expected behavior:
 /// - the start exits 1 with `store_ahead`;
-/// - no row of the schema was written: the count is 0.
+/// - no row of the schema was written: the count is empty, else it is named by table.
 #[test]
 fn a_start_on_a_store_marked_ahead_writes_nothing_before_its_refusal() {
     let database = Database::tests();
-    let schema = named("ahead_unmade");
-    emptied(&database, &schema);
+    let (folder, schema) = unserved(&database, "ahead_unmade");
     let counts = format!("{schema}_writes");
-    database.ask(&format!("DROP SCHEMA IF EXISTS {counts} CASCADE"));
-    let (folder, data) = folders("ahead_unmade");
-    let url = database.address(&database.user, "");
-    settings(&folder, &data, (&url, &schema, None), "");
-    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    marked_as(&database, &schema, "7");
     database.ask(&format!(
-        "UPDATE {schema}.signal SET value = convert_to('7', 'UTF8') \
-         WHERE about = convert_to('spelling mark', 'UTF8')"
-    ));
-    database.ask(&format!(
-        "CREATE SCHEMA {counts}; CREATE TABLE {counts}.written (name text); \
+        "UPDATE {schema}.clock SET latest = latest - 3600; \
+         DROP SCHEMA IF EXISTS {counts} CASCADE; \
+         CREATE SCHEMA {counts}; CREATE TABLE {counts}.written (name text); \
          CREATE FUNCTION {counts}.count() RETURNS trigger LANGUAGE plpgsql AS \
          $$ BEGIN INSERT INTO {counts}.written VALUES (TG_TABLE_NAME); RETURN NULL; END $$; \
          DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables \
@@ -121,7 +140,42 @@ fn a_start_on_a_store_marked_ahead_writes_nothing_before_its_refusal() {
         "{refusal}"
     );
     database.ask(&format!(
-        "DO $$ BEGIN IF (SELECT count(*) FROM {counts}.written) > 0 THEN \
-         RAISE EXCEPTION 'a refused start wrote'; END IF; END $$; DROP SCHEMA {counts} CASCADE"
+        "DO $$ DECLARE counted text; BEGIN SELECT string_agg(name || ': ' || n, ', ' ORDER BY name) \
+         INTO counted FROM (SELECT name, count(*) AS n FROM {counts}.written GROUP BY name) AS t; \
+         IF counted IS NOT NULL THEN RAISE EXCEPTION 'a refused start wrote %', counted; END IF; \
+         END $$; DROP SCHEMA {counts} CASCADE"
+    ));
+}
+
+/// A start refused because the store keeps a time ahead of the system's clock leaves the mark as
+/// it was: a later release refused so never raises the mark of a store it did not serve, which
+/// would have the release that served it refused.
+///
+/// Scenario: a schema of the test's own, migrated and never served, its mark set to the spelling
+/// 5, as an earlier release leaves it, and its clock a year ahead. `munus serve` on it.
+///
+/// Expected behavior:
+/// - the start exits 1, refused `data_unusable` for the store's time;
+/// - the mark is still 5.
+#[test]
+fn a_start_refused_for_the_store_s_time_leaves_the_mark_as_it_was() {
+    let database = Database::tests();
+    let (folder, schema) = unserved(&database, "ahead_clock");
+    marked_as(&database, &schema, "5");
+    database.ask(&format!(
+        "UPDATE {schema}.clock SET latest = latest + 31536000"
+    ));
+
+    let (code, refusal, _) = refused(&folder);
+
+    assert_eq!(
+        (code, &refusal["error"]["reason"]),
+        (Some(1), &json!("data_unusable")),
+        "{refusal}"
+    );
+    database.ask(&format!(
+        "DO $$ DECLARE mark text; BEGIN SELECT convert_from(value, 'UTF8') INTO mark \
+         FROM {schema}.signal WHERE about = convert_to('spelling mark', 'UTF8'); \
+         IF mark IS DISTINCT FROM '5' THEN RAISE EXCEPTION 'the mark is %', mark; END IF; END $$"
     ));
 }
