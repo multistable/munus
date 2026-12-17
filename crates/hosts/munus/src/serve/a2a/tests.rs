@@ -119,6 +119,7 @@ fn faced(start: &Serve, url: Option<&str>, root: Option<&str>) -> api_a2a::Facin
         callers: BTreeMap::from([("ana".to_owned(), "client/ana".to_owned())]),
         root: root.map(str::to_owned),
         public_cards: false,
+        gives_way: false,
     };
     facing(start, &a2a, 7_118).unwrap()
 }
