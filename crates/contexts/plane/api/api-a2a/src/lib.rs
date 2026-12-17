@@ -31,15 +31,14 @@
 
 mod address;
 mod answer;
+mod binding;
 mod call;
 mod caller;
 mod card;
 mod facing;
-mod jsonrpc;
 mod operation;
 mod parts;
 mod refused;
-mod rest;
 mod route;
 mod server;
 mod tables;

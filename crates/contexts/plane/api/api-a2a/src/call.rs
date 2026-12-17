@@ -25,7 +25,8 @@ use crate::facing::{Cards, Facing, Hosts, Told};
 use crate::operation::Operation;
 use crate::refused::Refused;
 use crate::route::{Route, route};
-use crate::{jsonrpc, rest, version};
+use crate::binding::{jsonrpc, rest};
+use crate::version;
 
 /// The names of this machine's loopback address that a call gives its host.
 const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
