@@ -69,7 +69,7 @@ why="callers::a_call_with_no_credential_learns_nothing"
 level="MUST"
 jsonrpc="not tested by the kit"
 http_json="not tested by the kit"
-why="hidden::another_s_task_and_no_task_read_alike"
+why="hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted on HTTP+JSON and tasks::lists::both_bindings_give_one_list for JSON-RPC alike; hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted"
 
 [AUTH-SCOPE-003]
 level="MUST"
@@ -322,33 +322,28 @@ why="tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to
 
 [CORE-LIST-001]
 level="MUST"
-jsonrpc="not yet"
-http_json="not yet"
-why="task lists aren't served yet"
+jsonrpc="pass"
+http_json="pass"
 
 [CORE-LIST-002]
 level="MUST"
-jsonrpc="not yet"
-http_json="not yet"
-why="task lists aren't served yet"
+jsonrpc="pass"
+http_json="pass"
 
 [CORE-LIST-003]
 level="MUST"
-jsonrpc="not yet"
-http_json="not yet"
-why="task lists aren't served yet"
+jsonrpc="pass"
+http_json="pass"
 
 [CORE-LIST-004]
 level="MUST"
-jsonrpc="not yet"
-http_json="not yet"
-why="task lists aren't served yet"
+jsonrpc="pass"
+http_json="pass"
 
 [CORE-LIST-005]
 level="MUST"
-jsonrpc="not yet"
-http_json="not yet"
-why="task lists aren't served yet"
+jsonrpc="pass"
+http_json="pass"
 
 [CORE-MULTI-001]
 level="MAY"

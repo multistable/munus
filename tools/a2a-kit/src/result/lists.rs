@@ -52,8 +52,8 @@ pub const OURS: [(&str, &str, &str); 28] = [
     ),
     (
         "AUTH-SCOPE-002",
-        "hidden::another_s_task_and_no_task_read_alike",
-        "hidden::another_s_task_and_no_task_read_alike",
+        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted on HTTP+JSON and tasks::lists::both_bindings_give_one_list for JSON-RPC alike",
+        "hidden::another_s_task_and_no_task_read_alike; tasks::lists::another_caller_s_tasks_are_never_listed_nor_counted",
     ),
     (
         "AUTH-SCOPE-003",
@@ -187,7 +187,7 @@ mod tests {
     use super::OURS;
 
     /// The files of `api-a2a`'s tests that rows name, each by its module's path, as compiled in.
-    const FILES: [(&str, &str); 9] = [
+    const FILES: [(&str, &str); 10] = [
         (
             "bindings",
             include_str!("../../../../crates/contexts/plane/api/api-a2a/tests/api-a2a/bindings.rs"),
@@ -219,6 +219,12 @@ mod tests {
         (
             "tasks",
             include_str!("../../../../crates/contexts/plane/api/api-a2a/tests/api-a2a/tasks.rs"),
+        ),
+        (
+            "tasks::lists",
+            include_str!(
+                "../../../../crates/contexts/plane/api/api-a2a/tests/api-a2a/tasks/lists.rs"
+            ),
         ),
         (
             "types",
