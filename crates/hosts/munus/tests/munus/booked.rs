@@ -111,7 +111,7 @@ fn plain_bind(port: u16) -> Option<ErrorKind> {
 }
 
 /// Returns what a connection to `port` meets: none where it is taken.
-fn connection(port: u16) -> Option<ErrorKind> {
+pub fn connection(port: u16) -> Option<ErrorKind> {
     TcpStream::connect(("127.0.0.1", port))
         .err()
         .map(|error| error.kind())
