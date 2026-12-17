@@ -205,14 +205,15 @@ fn an_agent_s_session_at_the_owner_s_name_is_apart_from_the_owner_s_file() -> Re
 #[test]
 fn a_rule_is_sent_to_its_own_line_s_server_whatever_the_owner_s_file_keeps() -> Result<(), Failed> {
     let place = Place::new("rule-two")?;
-    let nobody = scripted::nobody().port().to_string();
+    let nobody = scripted::nobody();
+    let unheard = nobody.address().port().to_string();
     let server = scripted::Scripted::start(vec![scripted::Step::Receipt]);
     let port = server.address().port().to_string();
     let tree = tree(&place)?;
 
     let first = answered(
         &tree,
-        &["rule", "desk", "--data", "data", "--port", &nobody],
+        &["rule", "desk", "--data", "data", "--port", &unheard],
     )?;
     let second = answered(&tree, &["rule", "agent", "--data", "data", "--port", &port])?;
 
