@@ -13,7 +13,7 @@ use a2a::{
 use wire::{CardSeen, Skill, Text};
 
 use crate::address::Agent;
-use crate::facing::Facing;
+use crate::server::facing::Facing;
 
 /// What a card says of a version its runtime does not give.
 const UNSTATED: &str = "unstated";

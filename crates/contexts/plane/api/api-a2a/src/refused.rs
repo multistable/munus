@@ -11,8 +11,8 @@ use machine::{Failed, Unidentified};
 use serde_json::{Value, json};
 use wire::{Reason, Text};
 
-use crate::facing::Declares;
 use crate::operation::Operation;
+use crate::server::facing::Declares;
 
 mod kind;
 
