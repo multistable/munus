@@ -2,7 +2,7 @@
 
 The keys of the token's issuer could not be read, so the server could not check the call's token.
 
-Its code is `transient`: the command could not finish, and the same call may succeed later. A command that gives it ends with exit class 7, transient.
+Its code is `transient`: the command could not finish, and the same call may succeed later. A command that meets it ends with exit class 7, transient.
 
 ## Causes
 

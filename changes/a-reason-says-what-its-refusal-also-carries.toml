@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["registry.v1", "description.v1", "munus-wire", "munus-client", "munus describe", "docs/reasons/"]
+text = "A reason's entry names, under `also`, the keys a refusal of it carries beyond those it declares, each with what its value is and when it is carried: `recorded` of `id_conflict`, `setting` of `port_taken`, `holders` of `full`, and `nearest` of `undeclared` and `capacity_ended`; `munus describe`, the reason's page and the Python client's `Reason.also` give them, and a reader of an older registry reads a newer one as before."

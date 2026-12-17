@@ -32,7 +32,7 @@ impl Landed {
             }
             Class::Refused(_)
             | Class::Unauthenticated
-            | Class::Transport(Transport::Unsent | Transport::Unreached)
+            | Class::Transport(Transport::Unsent | Transport::Unreached | Transport::Refused)
             | Class::Withheld(_) => self,
         }
     }
@@ -135,6 +135,7 @@ mod tests {
             ),
             (Class::Transport(Transport::Unsent), [true, true]),
             (Class::Transport(Transport::Unreached), [true, true]),
+            (Class::Transport(Transport::Refused), [true, true]),
             (Class::Transport(Transport::Dropped), [true, true]),
             (Class::Transport(Transport::Late), [true, true]),
         ];

@@ -2,11 +2,11 @@
 
 The answer is made as a seat outside the ask's expected set.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-An `answer` naming an ask is made as a seat that is not in its expected set, nor among the seats its escalation has put it to (§4.7, §8.1).
+An `answer` naming an ask is made as a seat that is not in its expected set, nor among the seats its escalation has put it to ([§4.7](../spec/kernel.md#47-to-more-than-one), [§8.1](../spec/kernel.md#81-admit)).
 
 ## What to do
 

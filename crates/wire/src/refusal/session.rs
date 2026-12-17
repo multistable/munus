@@ -99,7 +99,7 @@ impl Refusal {
     }
 
     /// Returns the refusal of a command whose key, the worktree's name, is one at which no session
-    /// can be kept, as the file system holds no file of its name.
+    /// can be kept, as its name, spelt as a file's name, is longer than a file's name may be.
     ///
     /// # Examples
     ///

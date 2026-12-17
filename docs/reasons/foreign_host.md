@@ -2,7 +2,7 @@
 
 The call named a host other than `127.0.0.1` or `localhost`.
 
-Its code is `usage`: the command was called in a form it does not take. A command that gives it ends with exit class 2, usage.
+Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
 ## Causes
 

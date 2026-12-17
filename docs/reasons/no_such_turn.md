@@ -2,7 +2,7 @@
 
 The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 

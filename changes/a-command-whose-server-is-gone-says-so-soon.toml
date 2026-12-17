@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-cli", "munus-client"]
+text = "A command whose server was gone said nothing until its call's deadline, 90 seconds for a default `wait`, then `not_running`. A refused connection is now its own case, `Transport::Refused`: a command tries again for 10 seconds from the first refusal, long enough for a server that is being started again, then is refused `not_running`, and says once on standard error that it is trying again. A dropped or late call and `busy` keep the call's deadline, so a drain is ridden through as before. The client's own default is unchanged, ended by the deadline alone, so that a caller that runs for long rides through a restart; `Client::refused_within` states a shorter time, and `Client::telling` is told when it starts to try again."

@@ -9,8 +9,10 @@
 //! when its last connection closes: the keeper, a connection that [`Memory`] holds and never
 //! reads, keeps it while the place or any handle on it stands.
 
-use std::sync::{Arc, Mutex};
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use rusqlite::{Connection, OpenFlags};
 use store::Error;
 
@@ -55,7 +57,13 @@ pub struct Memory<C> {
     shared: Arc<Shared<C>>,
     /// The database's name.
     name: String,
+    /// What is told the text of every statement each connection on the place runs, where
+    /// anything is: the test that holds that every statement seeks (`schema::priced::tests::plans`).
+    heard: Option<Heard>,
 }
+
+/// The texts of the statements the connections on a place have run.
+pub(crate) type Heard = Arc<Mutex<BTreeSet<String>>>;
 
 impl<C: Clock> Memory<C> {
     /// Returns a new store in memory under `name`, its schema made, holding no ledger.
@@ -65,7 +73,19 @@ impl<C: Clock> Memory<C> {
     /// [`Error::Unavailable`] when SQLite cannot open the database, or when the name already
     /// holds a store: a name is one store's while the store or any handle on it stands.
     pub fn new(name: &str, clock: C) -> Result<Self, Error> {
-        let mut keeper = connect(name)?;
+        Self::made(name, clock, None)
+    }
+
+    /// Returns a new store as [`Memory::new`] does, each statement any connection on it runs told
+    /// to `heard`.
+    #[cfg(test)]
+    pub(crate) fn heard(name: &str, clock: C, heard: Heard) -> Result<Self, Error> {
+        Self::made(name, clock, Some(heard))
+    }
+
+    /// Returns a new store in memory under `name`, each statement told to `heard` where it is any.
+    fn made(name: &str, clock: C, heard: Option<Heard>) -> Result<Self, Error> {
+        let mut keeper = connect(name, heard.as_ref())?;
         schema::make(&mut keeper)?;
         let shared = Shared {
             kept: Kept::Memory(Mutex::new(keeper)),
@@ -74,6 +94,7 @@ impl<C: Clock> Memory<C> {
         Ok(Self {
             shared: Arc::new(shared),
             name: name.to_owned(),
+            heard,
         })
     }
 
@@ -83,15 +104,32 @@ impl<C: Clock> Memory<C> {
     ///
     /// [`Error::Unavailable`] when SQLite cannot open the connection.
     pub fn open(&self) -> Result<Embedded<C>, Error> {
-        Ok(Embedded::on(&self.shared, connect(&self.name)?))
+        Ok(Embedded::on(
+            &self.shared,
+            connect(&self.name, self.heard.as_ref())?,
+        ))
     }
 }
 
 /// Returns a connection on the database in memory of the given name, with the settings every
-/// connection takes: the busy timeout, and temporary data in memory.
-pub(crate) fn connect(name: &str) -> Result<Connection, Error> {
+/// connection takes: the busy timeout, and temporary data in memory; the text of each statement it
+/// runs told to `heard`, where it is any.
+pub(crate) fn connect(name: &str, heard: Option<&Heard>) -> Result<Connection, Error> {
     let uri = format!("file:/{name}?vfs=memdb");
-    let connection = Connection::open_with_flags(uri, OpenFlags::default()).map_err(fault)?;
+    let mut connection = Connection::open_with_flags(uri, OpenFlags::default()).map_err(fault)?;
+    if let Some(heard) = heard {
+        let heard = Arc::clone(heard);
+        let told = move |event: TraceEvent<'_>| {
+            if let TraceEvent::Stmt(statement, _) = event {
+                let text = statement.sql().trim().to_owned();
+                heard
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(text);
+            }
+        };
+        (connection.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(told))).map_err(fault)?;
+    }
     connection.busy_timeout(BUSY).map_err(fault)?;
     connection
         .pragma_update(None, "temp_store", "MEMORY")
@@ -112,7 +150,7 @@ mod tests {
     /// - it answers 2, which is SQLite's `MEMORY`.
     #[test]
     fn a_connection_keeps_its_temporary_data_in_memory() {
-        let connection = connect("temporary data").unwrap();
+        let connection = connect("temporary data", None).unwrap();
 
         let kept: i64 = connection
             .query_row("PRAGMA temp_store", [], |row| row.get(0))

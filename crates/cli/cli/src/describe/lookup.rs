@@ -127,7 +127,7 @@ fn described(
                 Text::new(&shell::line([PATH, Kind::Code.key(), reason.code().name()]))?,
                 Text::new("Describe the code of this reason")?,
             ));
-            Description::Reason(ReasonEntry::from(*reason))
+            Description::Reason(ReasonEntry::from(*reason).paged())
         }
         Kind::Code => {
             let Some(code) = Code::ALL.into_iter().find(|code| code.name() == name) else {

@@ -2,7 +2,7 @@
 
 The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 

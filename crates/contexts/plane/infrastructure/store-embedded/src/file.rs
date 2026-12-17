@@ -29,6 +29,7 @@ use store::Error;
 use crate::fault::fault;
 use crate::fault::{Unopened, opening};
 use crate::handle::{BUSY, Kept, Shared};
+use crate::schema::priced;
 use crate::{Clock, Embedded, schema};
 
 /// How many times an opening is made before an `SQLITE_BUSY` is answered as unavailable.
@@ -198,9 +199,13 @@ pub(crate) fn connect(path: &Path) -> Result<Connection, Unopened> {
 }
 
 /// Returns a connection as [`connect`] gives one, a file at the version before the store's moved
-/// forward first ([`within`]): the opening of a store made before, not a handle's.
+/// forward first ([`within`]) and the planner's statistics written where it holds others or none
+/// (`priced`): the opening of a store made before, not a handle's.
 fn forwarded(path: &Path) -> Result<Connection, Unopened> {
-    reached(path, within::forward)
+    reached(path, |connection| {
+        within::forward(connection)?;
+        Ok(priced::kept(connection)?)
+    })
 }
 
 /// Returns a connection on a store made before on a file at `path`, with its settings read back,

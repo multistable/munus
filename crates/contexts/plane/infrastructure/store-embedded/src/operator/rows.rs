@@ -19,7 +19,7 @@ use crate::keys::{natural, number};
 
 /// Returns the statement that reads every record of a kind, in its fields' order and the order
 /// of its key; none for what a store does not keep, since this one keeps every kind.
-const fn drained(kind: Kind) -> Option<&'static str> {
+pub(crate) const fn drained(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Time => "SELECT latest FROM clock",
         Kind::Head => "SELECT space, generation, revision, time FROM head ORDER BY space",

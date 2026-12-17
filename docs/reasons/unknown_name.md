@@ -2,7 +2,7 @@
 
 No path of the tree and no registered name is the one that was asked about.
 
-Its code is `not_found`: what the command was asked about does not exist. A command that gives it ends with exit class 3, not found.
+Its code is `not_found`: what the command was asked about does not exist. A command that meets it ends with exit class 3, not found.
 
 ## Causes
 

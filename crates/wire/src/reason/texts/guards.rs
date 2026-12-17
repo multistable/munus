@@ -28,7 +28,7 @@ pub(super) const BURST_FIX: &str = "Wait until the burst's window, a minute by d
 
 /// The message of `hops`.
 pub(super) const HOPS_MESSAGE: &str =
-    "The send would open a task deeper in a chain of sends than the line on hops allows.";
+    "The send would open a task deeper in a chain of sends than the guard on hops allows.";
 
 /// The usual causes of `hops`.
 pub(super) const HOPS: &str = "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.";
