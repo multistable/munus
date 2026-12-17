@@ -338,7 +338,7 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
             Unopened::Full,
             Unopened::Ahead(Ahead {
                 of: AheadOf::Schema,
-                holds: 99,
+                holds: Some(99),
                 reads: 12
             }),
             Unopened::Version,
@@ -352,7 +352,7 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
             Unopened::Full,
             Unopened::Ahead(Ahead {
                 of: AheadOf::Anchor,
-                holds: 2,
+                holds: Some(2),
                 reads: 1
             }),
             Unopened::Version,

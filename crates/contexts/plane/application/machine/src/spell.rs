@@ -35,6 +35,7 @@ pub mod door;
 pub mod fifth;
 pub mod first;
 pub mod fourth;
+pub mod mark;
 pub mod second;
 mod spelling;
 pub mod third;
@@ -78,20 +79,6 @@ pub fn case(bytes: &[u8]) -> Option<&str> {
     let (_, rest) = opened(bytes)?;
     let rest = rest.strip_prefix(":{\"")?;
     rest.split_once('"').map(|(case, _)| case)
-}
-
-/// Returns the number of the spelling `bytes` were written in, as it opens them, without reading
-/// the value: what a start reads of what a later release may have written ([`SPELLING`] and
-/// below are read; a higher one is a later release's). None where the bytes do not open as a
-/// spelling writes them.
-#[must_use]
-pub fn spelled(bytes: &[u8]) -> Option<u64> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let rest = text.strip_prefix("{\"spelling\":")?;
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    rest.get(..end)?.parse().ok()
 }
 
 /// Returns the kind the spelling writes right after its number in `bytes`, and what follows it.

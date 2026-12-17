@@ -403,7 +403,7 @@ result:
       -
         code: generic
         reason: database_refused
-        fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.
+        fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.
       -
         code: generic
         reason: anchor_unmatched

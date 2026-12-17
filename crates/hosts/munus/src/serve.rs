@@ -46,6 +46,7 @@ use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
+use machine::spell::mark::{self, Marked};
 use machine::{Development, Failed, Machine, Setting};
 use store::Anchor;
 use tokio::net::TcpListener;
@@ -291,8 +292,9 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
 /// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
 /// it, returning what came of them; the clock `held` where it is one, which starts at the store's
 /// own time, the start refused on the system's clock where the store keeps a time ahead of it, and
-/// refused `store_ahead`, before anything is written, where a later release wrote the store in a
-/// spelling this one does not read ([`Machine::ahead`]).
+/// refused `store_ahead`, before anything is written, where the store's mark says a later release
+/// served it; else the mark raised to this build's spelling, before the space is made
+/// ([`mark::marked`]).
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
@@ -317,7 +319,10 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         Failed::Store(error) => unmade(error),
         Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
     };
-    if let Some(holds) = runtime.block_on(machine.ahead()).map_err(failed)? {
+    if let Marked::Ahead(holds) = runtime
+        .block_on(mark::marked(machine.store()))
+        .map_err(|error| unmade(&error))?
+    {
         return Err(Error::Ahead(Ahead {
             of: AheadOf::Spelling,
             holds,

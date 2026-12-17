@@ -243,7 +243,7 @@ A routine release publishes only names that each registry already holds, each wi
 
 A release that adds no name costs the maintainer one touch of the key. `main` must not move from step 1 to step 4: every run is on `main`'s head, and the signature names one commit.
 
-1. **The dry run.** A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo multistable/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
+1. **The dry run.** A pull request bumps the version (above), and adds the release's line to the table of [a store across releases](store.md#a-store-across-releases): its spelling and each store's schema version. A release that raises the spelling needs nothing more than that line: its starts mark the store, and an earlier release refuses it. Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo multistable/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
 2. **The maintainer's one signing command.** At a terminal, from a checkout whose `origin/main` is fetched, for a key in a Mac's Secure Enclave:
 
    ```sh

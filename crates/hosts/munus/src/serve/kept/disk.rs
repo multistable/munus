@@ -162,7 +162,7 @@ pub(super) const fn anchored(unopened: &anchor_file::Unopened) -> Unopened {
         anchor_file::Unopened::Version { holds, reads } if *holds > *reads => {
             Unopened::Ahead(Ahead {
                 of: AheadOf::Anchor,
-                holds: *holds,
+                holds: Some(*holds),
                 reads: *reads,
             })
         }

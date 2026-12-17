@@ -422,7 +422,7 @@ REASONS: dict[str, Reason] = {
         "database_refused",
         "generic",
         "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
-        "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.",
+        "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
         ("cause",),
     ),
     "anchor_unmatched": Reason(

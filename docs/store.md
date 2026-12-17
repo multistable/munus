@@ -192,7 +192,9 @@ A server opens its store at the version this program reads, and at no other, and
 
 A release reads what the releases before it wrote, and writes in its own spelling what it writes from then on: an upgrade is a stop and a start on the same store, and an agent goes on with the turn it had open. It goes forward only.
 
-A release put back on a store that a later release wrote refuses to start, as `store_ahead`, before it says `server.ready`, and writes nothing to the store or its anchor; `munus migrate` refuses it alike. Its details say what is ahead: `schema`, the store's tables, at a version this release does not read; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote, found in the newest entry of the space, in each hold, and in each hold's open turns, heartbeat, door and card, so that a later release that only pulled or beat is found too. The start reads these and nothing that grows with the ledger.
+A store says how new it is. Each start, and each `munus migrate` that applies, reads the store's mark before it writes anything, and raises it to its own spelling where it is lower or absent, before the server makes its space or says `server.ready`; where the mark is its own already, it writes nothing. The mark is the spelling's number in decimal digits, a form that never changes, kept beside the ledger, so a backup and an export carry it with every other value kept there. A release put back on a store whose mark is past its own, or whose schema is at a later version, refuses to start, as `store_ahead`, and writes nothing to the store or its anchor; `munus migrate` refuses it alike. A mark in a form a release cannot read is a later release's, and is refused the same way, as `unknown`.
+
+Two servers on one store on Postgres, one of them a later release: the later one marks the store as it starts; the earlier one, already running, goes on serving as it does now, and is refused at its next start.
 
 To go back to an earlier release after an upgrade:
 
@@ -201,6 +203,18 @@ To go back to an earlier release after an upgrade:
 3. Either start the later release again on it, or restore the copy of the store and its anchor taken, with the server stopped, before the upgrade, and start the earlier release on that copy. What the later release served after the copy was taken is not in it.
 
 So keep a copy of the store and of its anchor, taken before an upgrade while the server is stopped, where you may want to go back.
+
+What each release reads and writes, and so which number in a refusal's `holds` names which release:
+
+| Release | Spelling | Embedded store's schema | Postgres store's schema | Marks the store |
+|---|---|---|---|---|
+| 0.1.0-alpha.1 | 1 | 12 | 5 | no |
+| 0.1.0-alpha.2 | 1 | 12 | 5 | no |
+| 0.1.0-alpha.3 | 3 | 13 | 6 | no |
+| 0.1.0-alpha.4 | 4 | 13 | 7 | no |
+| the next release | 6 | 13 | 7 | yes |
+
+Each release reads every spelling and schema below its own. Whoever cuts a release adds its line here, as [the release's steps](release.md) say.
 
 ## What a store never does
 

@@ -19,7 +19,7 @@ A refusal for this reason carries these keys in its `details`:
 | Key | What it holds |
 |---|---|
 | `of` | What a later release wrote ahead of this one: `schema`, the store's tables; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote in them. |
-| `holds` | The version or the spelling the store is at, as a whole number. |
+| `holds` | The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes. |
 | `reads` | The newest version or spelling this release reads, as a whole number. |
 
 ## See also

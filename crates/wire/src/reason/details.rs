@@ -91,7 +91,7 @@ const STORE_AHEAD: &[(&str, &str)] = &[
     ),
     (
         "holds",
-        "The version or the spelling the store is at, as a whole number.",
+        "The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes.",
     ),
     (
         "reads",

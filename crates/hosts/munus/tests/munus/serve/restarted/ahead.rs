@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A directory that a later release served, put back under this build: its start is refused
 //! `store_ahead` before it says it is ready, and writes nothing to the store or the anchor; the
-//! same directory, as this build left it, starts as before.
+//! same directory, as this build left it, starts as before, and a start marks the store before it
+//! says it is ready.
 //!
 //! Each case starts from the directory that 0.1.0-alpha.4's program left (`older/`), served once
-//! by this build, which moves its schema forward at the opening and keeps bo's turn `u1` again in
-//! its own spelling as he pulls it, and stopped by `SIGINT`, which leaves the store whole in its
-//! file. A later release is then stood in for by the bytes of one kind of what the plane wrote
-//! given the next spelling, 7, in place, or the file's schema the next version, 14: what a later
-//! release would have left there, as this build cannot write it.
+//! by this build, which moves its schema forward at the opening and marks the store with its
+//! spelling, and stopped by `SIGINT`, which leaves the store whole in its file. A later release is
+//! then stood in for by the store's mark given the next spelling, 7, in place, or the file's
+//! schema the next version, 14: what a later release's start leaves there, as this build cannot
+//! write it.
 
 use std::path::{Path, PathBuf};
 
@@ -53,26 +54,6 @@ fn text(text: &str) -> Text {
     Text::new(text).unwrap()
 }
 
-/// Gives every run of `from` in the ledger of `folder` the bytes `to`, of the same length, and
-/// says how many it gave.
-fn written_over(folder: &Path, from: &str, to: &str) -> usize {
-    let path = folder.join("kept/ledger");
-    let mut bytes = std::fs::read(&path).unwrap();
-    let mut given = 0;
-    let mut at = 0;
-    while let Some(found) = bytes[at..]
-        .windows(from.len())
-        .position(|window| window == from.as_bytes())
-    {
-        let start = at + found;
-        bytes[start..start + to.len()].copy_from_slice(to.as_bytes());
-        given += 1;
-        at = start + to.len();
-    }
-    std::fs::write(&path, bytes).unwrap();
-    given
-}
-
 /// Returns the bytes of the store and of the anchor in `folder`, and of the log SQLite keeps
 /// beside the store, none where it keeps none: a write the store has not yet moved into its file
 /// is there.
@@ -107,74 +88,6 @@ fn is_ahead(refusal: &serde_json::Value, (of, holds, reads): (&str, &str, &str))
     );
 }
 
-/// A store whose entries a later release wrote is refused `store_ahead`, and left as it was.
-///
-/// Scenario: the directory served once by this build; every entry the plane wrote is given the
-/// spelling 7, as a later release that committed would leave its newest one.
-///
-/// Expected behavior:
-/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 7 where 6
-///   is read, and exits `1` without saying it is ready;
-/// - its note says that a later release wrote the store;
-/// - the store, its log and the anchor hold, byte for byte, what they held before the start.
-#[test]
-fn a_store_whose_newest_entry_a_later_release_wrote_is_refused_and_left_as_it_was() {
-    let folder = served_once("munus-ahead-entry");
-    assert!(
-        written_over(
-            &folder,
-            r#"{"spelling":4,"entry""#,
-            r#"{"spelling":7,"entry""#
-        ) > 0
-    );
-    let before = kept(&folder);
-
-    let (refusal, err) = refused(&folder);
-
-    is_ahead(&refusal, ("spelling", "7", "6"));
-    assert!(
-        err.contains("a later release of munus wrote this store"),
-        "{err}"
-    );
-    assert_eq!(kept(&folder), before);
-}
-
-/// A store a later release only pulled from, which left an open turn in its spelling and no
-/// entry, is refused `store_ahead` as well, and left as it was.
-///
-/// Scenario: the directory served once by this build, whose entries are all in earlier spellings;
-/// the turn bo pulled again, kept in this build's spelling, is given the spelling 7.
-///
-/// Expected behavior:
-/// - no entry of the store is in the spelling 7;
-/// - the start is refused `store_ahead`, of `spelling`, at 7 where 6 is read;
-/// - the store, its log and the anchor hold what they held before the start.
-#[test]
-fn a_store_whose_open_turn_alone_a_later_release_wrote_is_refused() {
-    let folder = served_once("munus-ahead-turn");
-    assert!(
-        written_over(
-            &folder,
-            r#"{"spelling":6,"turn""#,
-            r#"{"spelling":7,"turn""#
-        ) > 0
-    );
-    let before = kept(&folder);
-
-    let (refusal, _) = refused(&folder);
-
-    assert_eq!(
-        written_over(
-            &folder,
-            r#"{"spelling":7,"entry""#,
-            r#"{"spelling":7,"entry""#
-        ),
-        0
-    );
-    is_ahead(&refusal, ("spelling", "7", "6"));
-    assert_eq!(kept(&folder), before);
-}
-
 /// A store at a later schema version is refused `store_ahead`, and left as it was.
 ///
 /// Scenario: the directory served once by this build, its store's `user_version` set to 14.
@@ -197,8 +110,9 @@ fn a_store_at_a_later_schema_version_is_refused_and_left_as_it_was() {
     assert_eq!(kept(&folder), before);
 }
 
-/// The same store, as this build left it, starts as before: entries in earlier spellings, a turn
-/// in this build's, a schema this build moved forward at its first opening.
+/// The same store, as this build left it, starts as before: alpha.4's store opened, marked, and
+/// opened again, with entries in earlier spellings, a turn in this build's, a schema this build
+/// moved forward at its first opening, and its mark at this build's spelling.
 ///
 /// Scenario: the directory served once by this build, started again.
 ///
@@ -212,4 +126,72 @@ fn a_store_this_build_left_starts_again() {
 
     assert!(running.ready().is_some(), "{}", running.err());
     running.killed();
+}
+
+/// The offset of the store's mark's value in the bytes of `ledger`: the first `6` within the ten
+/// bytes after its key, past the time it was kept at.
+fn the_mark(ledger: &[u8]) -> usize {
+    let key = b"spelling mark";
+    let at = ledger
+        .windows(key.len())
+        .position(|window| window == key)
+        .expect("the store holds a mark");
+    let after = at + key.len();
+    after
+        + ledger[after..after + 10]
+            .iter()
+            .position(|byte| *byte == b'6')
+            .expect("the mark is 6")
+}
+
+/// A store a later release started on, which left its mark at its own spelling, is refused
+/// `store_ahead`, whatever else that release did after, and left as it was.
+///
+/// Scenario: the directory served once by this build, its mark given the spelling 7 in place.
+///
+/// Expected behavior:
+/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 7 where 6
+///   is read, and exits `1` without saying it is ready;
+/// - its note says that a later release wrote the store;
+/// - the store, its log and the anchor hold what they held before the start.
+#[test]
+fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
+    let folder = served_once("munus-ahead-mark");
+    let path = folder.join("kept/ledger");
+    let mut bytes = std::fs::read(&path).unwrap();
+    let at = the_mark(&bytes);
+    bytes[at] = b'7';
+    std::fs::write(&path, bytes).unwrap();
+    let before = kept(&folder);
+
+    let (refusal, err) = refused(&folder);
+
+    is_ahead(&refusal, ("spelling", "7", "6"));
+    assert!(
+        err.contains("a later release of munus wrote this store"),
+        "{err}"
+    );
+    assert_eq!(kept(&folder), before);
+}
+
+/// A start marks the store before it says it is ready, so that a store a release served is marked
+/// whenever it was ended after.
+///
+/// Scenario: the program started on a directory of the test's own with nothing in it, and killed
+/// as soon as it says it is ready.
+///
+/// Expected behavior:
+/// - the store, in its file or in the log beside it, holds the mark.
+#[test]
+fn a_start_marks_the_store_before_it_says_it_is_ready() {
+    let folder = kept_folder_named("munus-ahead-marked");
+    let mut running = Running::start_in(&folder, &WORDS);
+    assert!(running.ready().is_some(), "{}", running.err());
+    running.killed();
+
+    let (ledger, _, log) = kept(&folder);
+
+    let key = b"spelling mark";
+    let holds = |bytes: &[u8]| bytes.windows(key.len()).any(|window| window == key);
+    assert!(holds(&ledger) || holds(&log));
 }

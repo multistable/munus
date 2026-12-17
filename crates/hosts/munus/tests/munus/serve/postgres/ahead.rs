@@ -28,19 +28,18 @@ fn served(database: &Database, word: &str) -> (std::path::PathBuf, String) {
 }
 
 /// A store on Postgres that a later release wrote is refused `store_ahead` by a start and by a
-/// migration, at its schema's version, and by a start at the spelling of its entries.
+/// migration, at its schema's version or at its mark's spelling.
 ///
 /// Scenario: two schemas of the test's own, each migrated and served once, the owner's rule
 /// committed. The first's version is set one past what this build reads, as a later release's
-/// migration leaves it; the second's entries are given the spelling 7, the trigger that keeps an
-/// entry unchanged put aside for that statement alone. `munus serve` and `munus migrate` on the
-/// first, `munus serve` on the second.
+/// migration leaves it; the second's mark is set to the spelling 7, as a later release's start
+/// leaves it. `munus serve` and `munus migrate` on each.
 ///
 /// Expected behavior:
 /// - the start on the first exits 1 with one line, `store_ahead`, of `schema`, at 8 where 7 is
 ///   read; the migration is refused alike, and moves nothing back;
-/// - the start on the second exits 1 with one line, `store_ahead`, of `spelling`, at 7 where 6 is
-///   read.
+/// - the start and the migration on the second exit 1 with one line, `store_ahead`, of
+///   `spelling`, at 7 where 6 is read.
 #[test]
 fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
     let database = Database::tests();
@@ -51,15 +50,14 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
     ));
     let (spelling_ahead, spelled) = served(&database, "ahead_spelling");
     database.ask(&format!(
-        "ALTER TABLE {spelled}.entry DISABLE TRIGGER entry_never_changes; \
-         UPDATE {spelled}.entry SET written = convert_to(replace(convert_from(written, 'UTF8'), \
-         '{{\"spelling\":6,', '{{\"spelling\":7,'), 'UTF8'); \
-         ALTER TABLE {spelled}.entry ENABLE TRIGGER entry_never_changes"
+        "UPDATE {spelled}.signal SET value = convert_to('7', 'UTF8') \
+         WHERE about = convert_to('spelling mark', 'UTF8')"
     ));
 
     let (code, refusal, _) = refused(&schema_ahead);
     let (moved, said) = migrated(&schema_ahead, &[]);
     let (spelling_code, spelling, _) = refused(&spelling_ahead);
+    let (spelling_moved, spelling_said) = migrated(&spelling_ahead, &[]);
 
     let ahead = |of: &str, holds: i64, reads: i64| json!({ "of": of, "holds": holds.to_string(), "reads": reads.to_string() });
     for (exit, line) in [(code, &refusal), (moved, &said)] {
@@ -70,10 +68,12 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
         );
         assert_eq!(line["error"]["details"], ahead("schema", READS + 1, READS));
     }
-    assert_eq!(
-        (spelling_code, &spelling["error"]["reason"]),
-        (Some(1), &json!("store_ahead")),
-        "{spelling}"
-    );
-    assert_eq!(spelling["error"]["details"], ahead("spelling", 7, 6));
+    for (exit, line) in [(spelling_code, &spelling), (spelling_moved, &spelling_said)] {
+        assert_eq!(
+            (exit, &line["error"]["reason"]),
+            (Some(1), &json!("store_ahead")),
+            "{line}"
+        );
+        assert_eq!(line["error"]["details"], ahead("spelling", 7, 6));
+    }
 }
