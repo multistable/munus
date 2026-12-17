@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
-use cli::{Database, Error, Unstarted};
+use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use kernel::shape::ledger::{Revision, Space};
 use store::{Anchor, Ledger};
 use store_postgres::{Connect, Migration, Password, Postgres as Handle, Schema, Unopened};
@@ -136,6 +136,14 @@ pub fn migrated(postgres: &Postgres, asked: Asked) -> Result<Migrated, Error> {
             }
         })
         .map_err(|unopened| refused(&unopened, By::Migration))?;
+    match (asked, &migration) {
+        (Asked::Apply, _) | (Asked::Plan, Migration::Current { .. }) => {
+            marked(&runtime, &to, &postgres.schema, asked)?;
+        }
+        // A store not yet made holds no mark, and one at an earlier schema was last opened for
+        // writing by an earlier release: neither can be ahead.
+        (Asked::Plan, Migration::Made { .. } | Migration::Moved { .. }) => {}
+    }
     Ok(match migration {
         Migration::Made { to } => Migrated {
             held: None,
@@ -180,6 +188,9 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
             holds: None,
             reads: store_postgres::version(),
         },
+        Unopened::Version { holds, reads } if holds > reads => {
+            return Error::Ahead(ahead(AheadOf::Schema, *holds, *reads));
+        }
         Unopened::Version { holds, reads } if serving && holds < reads => Database::Unmigrated {
             holds: Some(*holds),
             reads: *reads,
@@ -204,4 +215,63 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
         },
     };
     Error::Database(database)
+}
+
+/// Returns a store that a later release wrote, `of` at `holds` where this release reads up to
+/// `reads`; a version below zero, which no store holds, as zero.
+pub fn ahead(of: AheadOf, holds: i64, reads: i64) -> Ahead {
+    let whole = |version: i64| u64::try_from(version).unwrap_or(0);
+    Ahead {
+        of,
+        holds: Some(whole(holds)),
+        reads: whole(reads),
+    }
+}
+
+/// Reads the mark of the store a migration made or moved, through `to` in `schema`, and, where
+/// `asked` applies, raises it to this build's spelling, as a start does: a migration opens the
+/// store for writing, so it marks it. Where `asked` plans, it judges the mark and writes nothing,
+/// as a start does before its first write, so that a plan on a store a later release marked is
+/// refused as the migration would be, not answered current.
+///
+/// # Errors
+///
+/// `store_ahead` where the mark says a later release served the store; the store's refusal where
+/// it is not opened or the mark is not read or written.
+fn marked(
+    runtime: &tokio::runtime::Runtime,
+    to: &Connect,
+    schema: &str,
+    asked: Asked,
+) -> Result<(), Error> {
+    let marked = runtime.block_on(async {
+        let store = Schema::served(to, schema)
+            .await
+            .map_err(|unopened| refused(&unopened, By::Migration))?;
+        let handle = store
+            .open()
+            .await
+            .map_err(|error| Error::Database(Database::Refused(error.to_string())))?;
+        let ahead = match asked {
+            Asked::Apply => match machine::spell::mark::marked(&handle).await {
+                Ok(machine::spell::mark::Marked::Ahead(holds)) => Ok(Some(holds)),
+                Ok(machine::spell::mark::Marked::Served) => Ok(None),
+                Err(error) => Err(error),
+            },
+            Asked::Plan => match machine::spell::mark::judged(&handle).await {
+                Ok(machine::spell::mark::Judged::Ahead(holds)) => Ok(Some(holds)),
+                Ok(_) => Ok(None),
+                Err(error) => Err(error),
+            },
+        };
+        ahead.map_err(|error| Error::Database(Database::Refused(error.to_string())))
+    })?;
+    match marked {
+        None => Ok(()),
+        Some(holds) => Err(Error::Ahead(Ahead {
+            of: AheadOf::Spelling,
+            holds,
+            reads: machine::spell::SPELLING,
+        })),
+    }
 }

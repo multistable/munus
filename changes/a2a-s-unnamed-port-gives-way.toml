@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-kind = "changed"
-breaks = false
-surfaces = ["munus serve", "a2a"]
-text = "In development, where no setting names `a2a.port` and the port after the server's is taken, A2A listens at one the system chooses, which `server.ready` gives, instead of refusing the start `port_taken`: a port nobody asked for no longer stops a server. A port `a2a.port` names, and every port in production, is refused as before where it is taken."

@@ -146,6 +146,7 @@ fn a_token_the_server_did_not_take_fails_every_route_unauthenticated() {
 /// - in each, the act alone hands back a retry.
 #[test]
 fn no_answer_fails_each_route_for_its_reason_and_an_act_hands_back_its_retry() {
+    let nobody = nobody();
     let dropping = Scripted::start(vec![Step::Drop]);
     let silent = Scripted::start(vec![Step::Silent]);
     let failed = |transport| {
@@ -158,7 +159,7 @@ fn no_answer_fails_each_route_for_its_reason_and_an_act_hands_back_its_retry() {
         ]
     };
 
-    let reasons = [nobody(), dropping.address(), silent.address()]
+    let reasons = [nobody.address(), dropping.address(), silent.address()]
         .map(|server| classes(&once(server).answer_within(Duration::from_millis(50))));
 
     assert_eq!(

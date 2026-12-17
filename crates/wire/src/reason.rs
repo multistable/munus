@@ -240,6 +240,8 @@ pub enum Reason {
     CredentialUnusable,
     /// The server did not take the credential that the command sent.
     CredentialRefused,
+    /// A later release of munus has written this store, in a form this one does not read.
+    StoreAhead,
 }
 
 impl Reason {
@@ -351,6 +353,7 @@ impl Reason {
         Self::NoCredential,
         Self::CredentialUnusable,
         Self::CredentialRefused,
+        Self::StoreAhead,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -466,6 +469,7 @@ impl Reason {
             Self::NoCredential => "no_credential",
             Self::CredentialUnusable => "credential_unusable",
             Self::CredentialRefused => "credential_refused",
+            Self::StoreAhead => "store_ahead",
         }
     }
 }
