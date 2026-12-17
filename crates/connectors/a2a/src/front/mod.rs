@@ -28,7 +28,7 @@ use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use tokio::sync::{Notify, watch};
 use wire::{ActName, Reason};
 
-use self::give::{Given, RELEASE_WITHIN, carried_out, chosen, give_back};
+use self::give::{Given, carried_out, chosen, give_back};
 use self::munus::{Missed, Munus, task_pair};
 use self::state::State;
 use crate::{Agent, Failed};
@@ -76,6 +76,10 @@ pub(crate) struct Fronted {
     ended: Mutex<Option<Box<wire::Refusal>>>,
     /// The tasks it gave back to munus.
     given_back: Mutex<BTreeSet<String>>,
+    /// What tells this start's acts from another's: its time and its process.
+    run: String,
+    /// How many takes and releases it has made.
+    made: std::sync::atomic::AtomicU64,
 }
 
 impl Fronted {
@@ -133,11 +137,25 @@ impl Fronted {
         }
     }
 
-    /// Whether `task` was given back to munus by this front.
-    pub(crate) fn was_given(&self, task: &str) -> bool {
-        self.given_back
+    /// Returns the id of a new `word` act on `task`: a take or a release is a new decision each
+    /// time, so its id is this start's and counted, never one an earlier start or decision used,
+    /// which munus would answer as that act, made again, and do nothing.
+    pub(crate) fn decided(&self, task: &str, word: &str) -> String {
+        let made = self.made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        format!("front-{task}-{word}-{}-{made}", self.run)
+    }
+
+    /// Whether the front holds `task` still, or gave it back to munus.
+    pub(crate) fn holding(&self, task: &str) -> state::Holding {
+        if self
+            .given_back
             .lock()
             .is_ok_and(|given| given.contains(task))
+        {
+            state::Holding::GivenBack
+        } else {
+            state::Holding::Held
+        }
     }
 
     /// Notes that munus answered, so that the next time it is out of reach is said again.
@@ -188,6 +206,8 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         stop: stop.clone(),
         ended: Mutex::new(None),
         given_back: Mutex::new(BTreeSet::new()),
+        run: started()?,
+        made: std::sync::atomic::AtomicU64::new(0),
     });
     log.event(&Event::FrontReady(FrontReady {
         card: card.name,
@@ -203,6 +223,20 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
     }
     log.event(&Event::FrontStopped(why))?;
     Ok(why)
+}
+
+/// Returns what tells this start from another of the same front: 64 bits drawn from the system's
+/// source of random bytes, as hexadecimal; none where it gives none, which fails the start.
+fn started() -> Result<String, Error> {
+    use std::fmt::Write as _;
+
+    use cli::Random as _;
+    let mut bytes = [0_u8; 8];
+    cli::SystemRandom.fill(&mut bytes)?;
+    Ok(bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    }))
 }
 
 /// Sends the signal that stops the front on `stop`, `SIGINT` or `SIGTERM`.
@@ -240,8 +274,10 @@ async fn attend(front: Arc<Fronted>) -> Why {
     for task in front.state.kept().tasks.into_keys() {
         launch(&front, &held, &room, task);
     }
+    // A task the seat holds that the state file does not name is this front's already: it is
+    // carried again with no take, which munus would refuse as held.
     for task in forgotten(&front).await {
-        if !is_held(&held, &task) && took(&front, &task).await {
+        if !is_held(&held, &task) {
             launch(&front, &held, &room, task);
         }
     }
@@ -257,7 +293,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
             let tasks = held
                 .lock()
                 .map_or_default(|held| chosen(&held, &front.state.kept(), given));
-            give_back(&front, tasks, RELEASE_WITHIN).await;
+            give_back(&front, tasks).await;
             return why;
         }
         let full = count(&held) >= usize::from(front.start.at_once);
@@ -314,7 +350,7 @@ async fn forgotten(front: &Fronted) -> Vec<String> {
     let Ok(seat) = wire::Text::new(&front.start.seat) else {
         return Vec::new();
     };
-    let Ok(Some(wire::Seen::Head(head))) = front.munus.read(wire::Thing::Head(seat)).await else {
+    let Some(wire::Seen::Head(head)) = read_until(front, wire::Thing::Head(seat)).await else {
         return Vec::new();
     };
     let ended: BTreeSet<&str> = (head.items.iter())
@@ -332,8 +368,8 @@ async fn forgotten(front: &Fronted) -> Vec<String> {
         let Ok(text) = wire::Text::new(task) else {
             continue;
         };
-        let read = front.munus.read(wire::Thing::Task(text)).await;
-        let held_here = matches!(&read, Ok(Some(wire::Seen::Task(seen))) if seen.ending.is_none()
+        let read = read_until(front, wire::Thing::Task(text)).await;
+        let held_here = matches!(&read, Some(wire::Seen::Task(seen)) if seen.ending.is_none()
             && seen.position != wire::Open::Known(wire::Position::Waiting));
         if held_here {
             found.push(task.to_owned());
@@ -342,9 +378,30 @@ async fn forgotten(front: &Fronted) -> Vec<String> {
     found
 }
 
+/// Reads `of` as the seat until munus answers, a pause between as for anything out of reach, so
+/// that a read that failed once leaves no task the seat holds behind; none where munus refuses
+/// the read, or the front stops first.
+async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
+    let mut tries = 0_u32;
+    loop {
+        match front.munus.read(of.clone()).await {
+            Ok(seen) => return seen,
+            Err(Missed::Later(pause)) => {
+                tries = tries.saturating_add(1);
+                front.away(pause, tries).await.ok()?;
+            }
+            Err(Missed::Ended(refusal)) => {
+                front.end(refusal);
+                return None;
+            }
+            Err(Missed::Refused(..) | Missed::Unmade(_)) => return None,
+        }
+    }
+}
+
 /// Takes `task` at the seat; false where munus refused it, as another holder's or ended.
 async fn took(front: &Fronted, task: &str) -> bool {
-    let id = format!("front-{task}-take");
+    let id = front.decided(task, "take");
     match front
         .munus
         .act((ActName::Take, &id), vec![task_pair(task)], None)

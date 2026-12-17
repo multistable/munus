@@ -44,6 +44,38 @@ pub(crate) struct Sent {
     pub(crate) question: Option<String>,
 }
 
+/// Whether the front still holds a task, or gave it back to munus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holding {
+    /// It holds it still.
+    Held,
+    /// It gave it back: the task is no longer the front's.
+    GivenBack,
+}
+
+impl Kept {
+    /// Keeps `sent` for `task` as sent on to the agent, where the front did not give it back
+    /// meanwhile (`given`): a task given back is no longer the front's, and is not kept again.
+    pub(crate) fn sent_on(&mut self, task: &str, sent: Sent, holding: Holding) {
+        if holding == Holding::Held {
+            self.tasks.insert(task.to_owned(), sent);
+        }
+    }
+
+    /// Keeps `sent` for `task` in place of what it held, where it holds `task` still and the front
+    /// did not give it back meanwhile (`holding`): a carry still running never writes back a task
+    /// given back or forgotten.
+    pub(crate) fn kept_on(&mut self, task: &str, sent: Sent, holding: Holding) {
+        if let Some(entry) = self
+            .tasks
+            .get_mut(task)
+            .filter(|_| holding == Holding::Held)
+        {
+            *entry = sent;
+        }
+    }
+}
+
 /// The file and what it holds, changed by one writer at a time.
 pub(crate) struct State {
     /// Where it is.
@@ -95,5 +127,36 @@ impl State {
         written.map_err(|error| format!("the state file could not be written: {error}"))?;
         *kept = next;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Holding, Kept, Sent};
+
+    /// A carry still running never writes back a task the front gave back or forgot: a change
+    /// after it is kept only for a task the file holds and the front still holds.
+    ///
+    /// Scenario: `t1` given back, then a carry keeps it as sent on and as changed; `t2` forgotten,
+    /// then a carry keeps it as changed; `t3` held, kept as sent on, then as changed.
+    ///
+    /// Expected behavior:
+    /// - the file holds `t3` alone, as changed last.
+    #[test]
+    fn a_task_given_back_or_forgotten_is_never_written_back() {
+        let mut kept = Kept::default();
+        let asked = Sent {
+            asked: 1,
+            ..Sent::default()
+        };
+
+        kept.sent_on("t1", Sent::default(), Holding::GivenBack);
+        kept.kept_on("t1", asked.clone(), Holding::GivenBack);
+        kept.kept_on("t2", asked.clone(), Holding::Held);
+        kept.sent_on("t3", Sent::default(), Holding::Held);
+        kept.kept_on("t3", asked.clone(), Holding::Held);
+
+        assert_eq!(kept.tasks.keys().collect::<Vec<_>>(), ["t3"]);
+        assert_eq!(kept.tasks.get("t3"), Some(&asked));
     }
 }

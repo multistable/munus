@@ -107,12 +107,9 @@ async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, Halt> {
         question: None,
     };
     let kept = sent.clone();
-    let given = front.was_given(task);
+    let given = front.holding(task);
     front.state.change(|state| {
-        // A task given back meanwhile is no longer the front's: it is not kept again.
-        if !given {
-            state.tasks.insert(task.to_owned(), kept.clone());
-        }
+        state.sent_on(task, kept.clone(), given);
         if let Some(thread) = thread {
             state.threads.insert(thread, kept.context);
         }
@@ -250,13 +247,10 @@ async fn relay(
 /// Keeps `sent` for `task` in the state file.
 fn keep(front: &Fronted, task: &str, sent: &Sent) -> Result<(), Halt> {
     let kept = sent.clone();
-    let given = front.was_given(task);
-    front.state.change(|state| {
-        // A task given back, or forgotten, meanwhile is not written back.
-        if let Some(entry) = state.tasks.get_mut(task).filter(|_| !given) {
-            *entry = kept;
-        }
-    })?;
+    let given = front.holding(task);
+    front
+        .state
+        .change(|state| state.kept_on(task, kept, given))?;
     Ok(())
 }
 

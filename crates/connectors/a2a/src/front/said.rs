@@ -57,7 +57,14 @@ pub(crate) fn message(
 /// author, so that the same act gives the same id, two authors' acts of one id two ids, and
 /// nothing of munus can be read from it.
 pub(crate) fn opaque(space: &str, (author, act): (&str, &str)) -> String {
-    let said = format!("{space}\u{0}{author}\u{0}{act}");
+    // Each part after its length in bytes, so that no part's text, whatever it holds, runs into
+    // the next.
+    let said = [space, author, act]
+        .iter()
+        .fold(String::new(), |mut said, part| {
+            let _ = write!(said, "{}:{part}", part.len());
+            said
+        });
     let digest = hmac_sha256::HMAC::mac(said.as_bytes(), b"munus front: a message's id");
     let mut bytes = [0_u8; 16];
     for (to, from) in bytes.iter_mut().zip(digest.iter()) {
@@ -108,10 +115,12 @@ mod tests {
     /// another space, another; and the id is a UUID that says nothing of munus.
     ///
     /// Scenario: the id of ana's `act-1` in `work` twice, of ana's `act-2` in `work`, of cy's
-    /// `act-1` in `work`, and of ana's `act-1` in `home`.
+    /// `act-1` in `work`, and of ana's `act-1` in `home`; and of `ana\0act`'s act `1` and `ana`'s act
+    /// `act\01`.
     ///
     /// Expected behavior:
     /// - the first two are equal, each of the others differs from it and from one another;
+    /// - an author and an act that hold the same text cut at another place give two ids;
     /// - each is 36 characters, its version digit `8`, and holds neither the space nor the act.
     #[test]
     fn the_same_act_gives_the_same_opaque_id() {
@@ -121,7 +130,11 @@ mod tests {
         let another_author = opaque("work", ("cy", "act-1"));
         let elsewhere = opaque("home", ("ana", "act-1"));
 
+        let ran_together = opaque("work", ("ana\u{0}act", "1"));
+        let apart = opaque("work", ("ana", "act\u{0}1"));
+
         assert_eq!(one, again);
+        assert_ne!(ran_together, apart);
         let all = [&one, &other, &another_author, &elsewhere];
         for (at, id) in all.iter().enumerate() {
             assert!(all.iter().skip(at + 1).all(|next| next != id), "{all:?}");

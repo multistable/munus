@@ -223,3 +223,37 @@ fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
     assert_eq!(written.matches("out of reach").count(), 1, "{written}");
     assert!(front.child.try_wait().unwrap().is_none(), "{written}");
 }
+
+/// An end on what no wait mends gives back every task the front holds, those it sent on to the
+/// agent among them, not only those it never sent.
+///
+/// Scenario: ana sends `slow`; once the front's state file names it, sent on, the agent starts
+/// taking another credential than its file holds, so that its next read of the task is refused
+/// twice.
+///
+/// Expected behavior:
+/// - the front ends, its last line `agent_unfit` with `why` `credential`;
+/// - ana's task is `waiting` again at munus.
+#[test]
+fn an_end_gives_back_a_task_it_sent_on() {
+    let place = Place::made("ends-sent");
+    let agent = Agent::start(Ids::Forgotten);
+    let mut front = place.front(&agent, &[]);
+    front.ready();
+    let task = place.send("ana", "e1", &json!("slow"), &[]);
+    let sent = eventually(CARRIED, || {
+        std::fs::read_to_string(place.at("front.state")).is_ok_and(|text| text.contains(&task))
+    });
+
+    agent.takes("another-secret");
+    let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
+    let _status = front.exited(Duration::from_secs(5));
+    let written = front.written();
+
+    assert!(sent && ended, "{written}");
+    let last: Value =
+        serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
+    assert_eq!(last["error"]["details"]["why"], "credential", "{written}");
+    let given = place.task("ana", &task);
+    assert_eq!(given["position"], "waiting", "{given} {written}");
+}

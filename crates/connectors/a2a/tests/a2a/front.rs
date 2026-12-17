@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use egress::{Resolve, Resolving, Unanswered};
 use munus_a2a::Failed;
-use munus_a2a::front::reached;
+use munus_a2a::front::{policy, reached};
 use serde_json::json;
 
 use crate::scripted::{Scripted, run};
@@ -136,6 +136,69 @@ fn a_card_over_plain_http_on_a_public_address_is_refused() {
         (&json!("address"), &json!("93.184.216.34"))
     );
     assert!(took < Duration::from_secs(2), "{took:?}");
+}
+
+/// What a card's host earned at start is earned for its scheme: an `https` card's addresses may be
+/// reached, over `https` alone; an `http` card's loopback ones over either; any other address over
+/// `http` only where `--allow` names it.
+///
+/// Scenario: a card at `https://secure.test`, resolved to 93.184.216.34 and 10.0.0.5; one at
+/// `http://local.test`, resolved to 127.0.0.1; and the first again with `--allow 10.0.0.0/8`.
+///
+/// Expected behavior:
+/// - the `https` card's two addresses are allowed, and neither may be called over `http`;
+/// - the loopback address of the `http` card may be;
+/// - with `--allow`, 10.0.0.5 may be, and 93.184.216.34 still may not.
+#[test]
+fn what_an_https_card_earned_is_not_good_for_http() {
+    let resolver = Scripting::default();
+    resolver.set("secure.test", vec!["93.184.216.34", "10.0.0.5"]);
+    resolver.set("local.test", vec!["127.0.0.1"]);
+    let (public, inside, local) = (
+        "93.184.216.34".parse().unwrap(),
+        "10.0.0.5".parse().unwrap(),
+        "127.0.0.1".parse().unwrap(),
+    );
+
+    let secure = run(policy("https://secure.test/card.json", &[], &resolver)).unwrap();
+    let plain = run(policy("http://local.test/card.json", &[], &resolver)).unwrap();
+    let allowed = run(policy(
+        "https://secure.test/card.json",
+        &["10.0.0.0/8".to_owned()],
+        &resolver,
+    ))
+    .unwrap();
+
+    assert!(secure.allows(public) && secure.allows(inside));
+    assert!(!secure.names(public) && !secure.names(inside));
+    assert!(plain.names(local));
+    assert!(allowed.names(inside) && !allowed.names(public));
+}
+
+/// An interface over plain `http` on a public address is refused at start, though its card is
+/// read over `http` from the machine itself, before anything is sent to the interface.
+///
+/// Scenario: a card at `card.test`, resolved to 127.0.0.1, whose interface is at
+/// `http://public.test/rpc`, resolved to 93.184.216.34; started with no `--allow`.
+///
+/// Expected behavior:
+/// - `agent_unfit`, `address`, naming 93.184.216.34.
+#[test]
+fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
+    let agent = Scripted::answering(vec![(200, card("http://public.test/rpc"))]);
+    let resolver = Scripting::default();
+    resolver.set("card.test", vec!["127.0.0.1"]);
+    resolver.set("public.test", vec!["93.184.216.34"]);
+    let at = format!("http://card.test:{}/card.json", agent.at.port());
+
+    let refused = run(reached(&at, &[], token("interface-plain"), resolver))
+        .err()
+        .unwrap();
+
+    assert_eq!(
+        (&refused.details()["why"], &refused.details()["named"]),
+        (&json!("address"), &json!("93.184.216.34"))
+    );
 }
 
 /// The interface's host resolving to another address after start is refused at the call, since

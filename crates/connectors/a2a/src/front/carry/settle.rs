@@ -3,12 +3,14 @@
 //! to one of three ends, munus's end made by the front, the task forgotten as munus no longer holds
 //! it, or the front's own end with the task given back; never to silence.
 
+use std::time::Duration;
+
 use cli::serve::Failure;
 use serde_json::json;
 use wire::ActName;
 
 use super::super::Fronted;
-use super::super::munus::task_pair;
+use super::super::munus::{Missed, task_pair};
 use super::{Become, Carried, end, forget};
 
 /// Why a carry stopped short of its end, which [`super::carry`] settles as one of [`Carried`].
@@ -95,17 +97,67 @@ pub(super) async fn settled(front: &Fronted, task: String, halt: Halt) -> Carrie
     match refused {
         Next::Gone => gone(front, &task),
         Next::FrontEnds => Carried::FrontEnds(task),
-        Next::Refuse(..) => {
-            front.fail(
-                Failure::Fault,
-                &format!("{task}: not refused; given back to munus"),
-            );
-            let id = format!("front-{task}-release");
-            let _released = (front.munus)
-                .act((ActName::Release, &id), vec![task_pair(&task)], None)
-                .await;
-            gone(front, &task)
+        Next::Refuse(..) => given_back(front, task).await,
+    }
+}
+
+/// Gives `task` back to munus, which took not its refusal: the release is made until munus takes
+/// it, says the task is no longer held here, or the front ends, which gives it back with what it
+/// holds; between, a pause from a second to thirty, as for anything out of reach, said once.
+async fn given_back(front: &Fronted, task: String) -> Carried {
+    front.fail(
+        Failure::Fault,
+        &format!("{task}: munus took not its refusal; the front gives it back"),
+    );
+    let id = front.decided(&task, "release");
+    let mut pause = Duration::from_secs(1);
+    loop {
+        let made = (front.munus)
+            .act((ActName::Release, &id), vec![task_pair(&task)], None)
+            .await;
+        match released(&made) {
+            Release::Taken => {
+                front.given(&task);
+                return gone(front, &task);
+            }
+            Release::Gone => return gone(front, &task),
+            Release::Ends => {
+                if let Err(Missed::Ended(refusal)) = made {
+                    front.end(refusal);
+                }
+                return Carried::FrontEnds(task);
+            }
+            Release::Again => {
+                if front.paused(pause).await.is_err() {
+                    return Carried::FrontEnds(task);
+                }
+                pause = (pause * 2).min(Duration::from_secs(30));
+            }
         }
+    }
+}
+
+/// What a release came to.
+#[derive(Debug, PartialEq, Eq)]
+enum Release {
+    /// munus took it: the task waits for a holder again.
+    Taken,
+    /// munus no longer holds the task here.
+    Gone,
+    /// What no wait mends: the front ends, and gives the task back with what it holds.
+    Ends,
+    /// Anything else: out of reach, or a refusal no case foresees; made again after a pause, so
+    /// that the task is never left with nobody acting on it.
+    Again,
+}
+
+/// Returns what the release `made` came to.
+fn released<T>(made: &Result<T, Missed>) -> Release {
+    match made {
+        Ok(_) => Release::Taken,
+        Err(Missed::Refused(reason, _)) if no_longer_held(*reason) => Release::Gone,
+        Err(Missed::Ended(_)) => Release::Ends,
+        Err(Missed::Refused(..) | Missed::Later(_) | Missed::Unmade(_)) => Release::Again,
     }
 }
 
@@ -175,5 +227,40 @@ mod tests {
             assert_eq!(words, UNFORESEEN);
             assert!(why.starts_with("t1: "), "{why}");
         }
+    }
+
+    /// A release munus refuses for a reason that does not say the task is gone is made again,
+    /// never taken as the task's end: no refusal of munus's leaves a task with nobody on it.
+    ///
+    /// Scenario: a release taken; refused `not_holder`; refused `malformed`; out of reach; and
+    /// what ends the front.
+    ///
+    /// Expected behavior:
+    /// - taken, gone, again, again, ends.
+    #[test]
+    fn a_release_munus_refuses_for_another_reason_is_made_again() {
+        use super::super::super::munus::Missed;
+        use super::{Release, released};
+
+        let came = [
+            released(&Ok::<(), Missed>(())),
+            released::<()>(&Err(Missed::Refused(Reason::NotHolder, String::new()))),
+            released::<()>(&Err(Missed::Refused(Reason::Malformed, String::new()))),
+            released::<()>(&Err(Missed::Later(std::time::Duration::ZERO))),
+            released::<()>(&Err(Missed::Ended(Box::new(
+                wire::Refusal::unauthenticated(),
+            )))),
+        ];
+
+        assert_eq!(
+            came,
+            [
+                Release::Taken,
+                Release::Gone,
+                Release::Again,
+                Release::Again,
+                Release::Ends
+            ]
+        );
     }
 }

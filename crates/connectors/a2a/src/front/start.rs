@@ -28,9 +28,9 @@ pub(crate) struct Card {
 
 /// Returns the policy a front's calls are held to: the ranges of `allow`, and each address the
 /// host of `card`, the card's URL, resolves to now by `resolver`, since its operator named that
-/// host: over `https`, every one; over `http`, the loopback ones alone, which never leave the
-/// machine, so that the agent's credential goes in clear to no other address that `allow` does not
-/// name. A host that later resolves elsewhere is held to the policy at each call, as any other.
+/// host: the loopback ones over either scheme, since they never leave the machine; the others only
+/// where the card is `https`, and then over `https` alone, so that the agent's credential goes in
+/// clear to no address but the machine's own and those `allow` names. A host that later resolves elsewhere is held to the policy at each call, as any other.
 ///
 /// # Errors
 ///
@@ -42,14 +42,18 @@ pub async fn policy<R: Resolve>(
     resolver: &R,
 ) -> Result<Policy, Box<Refusal>> {
     let mut ranges: Vec<String> = allow.to_vec();
+    let mut secured = Vec::new();
     let plain = card.starts_with("http://");
     for address in resolved(card, resolver).await? {
-        if !plain || address.ip().is_loopback() {
+        if address.ip().is_loopback() {
             ranges.push(address.ip().to_string());
+        } else if !plain {
+            secured.push(address.ip());
         }
     }
     let named: Vec<&str> = ranges.iter().map(String::as_str).collect();
-    Policy::read(&named).map_err(|unread| unfit("address", &unread.0))
+    let read = Policy::read(&named).map_err(|unread| unfit("address", &unread.0))?;
+    Ok(read.securing(&secured))
 }
 
 /// Returns the addresses the host of `url` resolves to by `resolver`.

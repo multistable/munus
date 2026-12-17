@@ -73,6 +73,9 @@ const METADATA: [IpAddr; 6] = [
 pub struct Policy {
     /// The ranges allowed beside the public addresses.
     allowed: Vec<IpNet>,
+    /// The addresses allowed beside them over `https` alone: what a host named over `https`
+    /// resolved to, which earns no call over `http`.
+    secured: Vec<IpAddr>,
 }
 
 /// A range a policy names that is no range: its text.
@@ -94,7 +97,28 @@ impl Policy {
         };
         Ok(Self {
             allowed: ranges.iter().map(range).collect::<Result<_, _>>()?,
+            secured: Vec::new(),
         })
+    }
+
+    /// Returns the same policy, allowing `addresses` beside its ranges over `https` alone: a call
+    /// may reach them, and a secured egress never calls them over `http` for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_egress::Policy;
+    ///
+    /// let inside = "10.0.0.5".parse().unwrap();
+    /// let policy = Policy::default().securing(&[inside]);
+    /// assert!(policy.allows(inside));
+    /// assert!(!policy.names(inside));
+    /// ```
+    #[must_use]
+    pub fn securing(mut self, addresses: &[IpAddr]) -> Self {
+        self.secured
+            .extend(addresses.iter().copied().map(unwrapped));
+        self
     }
 
     /// Whether `address` is in a range the policy names: one the host allowed beside the public
@@ -113,7 +137,9 @@ impl Policy {
         if METADATA.contains(&address) || carried.is_some_and(|inner| METADATA.contains(&inner)) {
             return false;
         }
-        !special(address) || self.allowed.iter().any(|range| range.contains(&address))
+        !special(address)
+            || self.allowed.iter().any(|range| range.contains(&address))
+            || self.secured.contains(&address)
     }
 }
 

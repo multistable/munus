@@ -42,13 +42,13 @@ pub(super) fn chosen(held: &BTreeSet<String>, kept: &state::Kept, given: Given) 
         .collect()
 }
 
-/// Gives back `tasks` to munus, each release answered before the next, within `within` in all;
+/// Gives back `tasks` to munus, each release answered before the next, within [`RELEASE_WITHIN`] in all;
 /// each released is forgotten in the state file and noted as given back, so that no carry still
 /// running writes it there again. One munus refuses or leaves unanswered, and each not reached in
 /// time, is named in the log: munus gives it back when the seat's hold ends.
-pub(super) async fn give_back(front: &Fronted, tasks: Vec<String>, within: Duration) {
+pub(super) async fn give_back(front: &Fronted, tasks: Vec<String>) {
     let released = |task: String| async move {
-        let id = format!("front-{task}-release");
+        let id = front.decided(&task, "release");
         let made = (front.munus)
             .act((ActName::Release, &id), vec![task_pair(&task)], None)
             .await;
@@ -60,7 +60,7 @@ pub(super) async fn give_back(front: &Fronted, tasks: Vec<String>, within: Durat
         }
         made.is_ok()
     };
-    let (refused, unreached) = released_within(tasks, within, released).await;
+    let (refused, unreached) = released_within(tasks, released).await;
     for task in refused {
         front.fail(
             Failure::Unsure,
@@ -80,11 +80,10 @@ pub(super) async fn give_back(front: &Fronted, tasks: Vec<String>, within: Durat
 }
 
 /// Releases `tasks` one after another by `release`, which says whether munus took the release,
-/// within `within` in all. Returns those whose release munus did not take, and those not reached
+/// within [`RELEASE_WITHIN`] in all. Returns those whose release munus did not take, and those not reached
 /// in time, in their order.
 async fn released_within<F: Future<Output = bool>>(
     tasks: Vec<String>,
-    within: Duration,
     release: impl Fn(String) -> F,
 ) -> (Vec<String>, Vec<String>) {
     let mut refused = Vec::new();
@@ -97,7 +96,7 @@ async fn released_within<F: Future<Output = bool>>(
             left.pop_front();
         }
     };
-    let _in_time = tokio::time::timeout(within, releasing).await;
+    let _in_time = tokio::time::timeout(RELEASE_WITHIN, releasing).await;
     (refused, left.into_iter().collect())
 }
 
@@ -117,7 +116,7 @@ mod tests {
 
     use super::super::carry::Carried;
     use super::super::state::{Kept, Sent};
-    use super::{Given, carried_out, chosen, released_within};
+    use super::{Given, RELEASE_WITHIN, carried_out, chosen, released_within};
 
     /// The tasks `names` names.
     fn set(names: &[&str]) -> BTreeSet<String> {
@@ -167,11 +166,12 @@ mod tests {
     /// Releases are given a time in all: those munus refused, and those not reached in it, are
     /// named, and a release that never answers holds the stop no longer than the time.
     ///
-    /// Scenario: `t1`, `t2` and `t3` to give back within 50 ms; munus refuses `t1`'s release, and
-    /// never answers `t2`'s.
+    /// Scenario: `t1`, `t2` and `t3` to give back; munus refuses `t1`'s release, and never answers
+    /// `t2`'s.
     ///
     /// Expected behavior:
-    /// - the call returns within a second, `t1` refused, `t2` and `t3` not reached.
+    /// - the call returns within half a second past the release time, `t1` refused, `t2` and `t3`
+    ///   not reached.
     #[tokio::test]
     async fn releases_end_at_their_time_naming_what_they_did_not_reach() {
         let tasks = vec!["t1".to_owned(), "t2".to_owned(), "t3".to_owned()];
@@ -183,8 +183,8 @@ mod tests {
         };
 
         let came = tokio::time::timeout(
-            Duration::from_secs(1),
-            released_within(tasks, Duration::from_millis(50), release),
+            RELEASE_WITHIN + Duration::from_millis(500),
+            released_within(tasks, release),
         )
         .await;
 
