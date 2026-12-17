@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
 use super::place::{CARRIED, Place, eventually};
+use super::proxy::Proxy;
 
 /// Two senders who use one act id are two messages to the agent, each its own answer, even at
 /// an agent that keeps message ids: the id the agent is sent says whose act it is.
@@ -256,4 +257,42 @@ fn an_end_gives_back_a_task_it_sent_on() {
     assert_eq!(last["error"]["details"]["why"], "credential", "{written}");
     let given = place.task("ana", &task);
     assert_eq!(given["position"], "waiting", "{given} {written}");
+}
+
+/// A take munus made and could not answer is asked again under its id, and the task is carried,
+/// once: munus answers the take as the one it made, never leaving the task with nobody on it.
+///
+/// Scenario: a proxy between the front and munus passes the front's first take on, so that munus
+/// commits it, then closes the front's connection with no answer and refuses connections for
+/// 700 ms, longer than a call of the front tries; ana sends `bonjour`.
+///
+/// Expected behavior:
+/// - the proxy withheld the take's answer, and every take it passed on was under that one id;
+/// - the task ends answered `done: bonjour`, and the agent was sent one message.
+#[test]
+fn a_take_munus_made_and_never_answered_is_carried_once() {
+    let place = Place::made("take-unanswered");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::start(place.running.address().port(), Duration::from_millis(700));
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+
+    let task = place.send("ana", "t1", &json!("bonjour"), &[]);
+    let (_, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(
+        proxy.withheld.load(std::sync::atomic::Ordering::SeqCst),
+        "{written}"
+    );
+    let takes = proxy.takes.lock().unwrap().clone();
+    assert!(
+        takes.len() >= 2 && takes.iter().all(|id| *id == takes[0]),
+        "{takes:?} {written}"
+    );
+    assert_eq!(answer, Some(json!("done: bonjour")), "{written}");
+    let sent = (agent.calls().iter())
+        .filter(|(method, _)| method == "SendMessage")
+        .count();
+    assert_eq!(sent, 1);
 }

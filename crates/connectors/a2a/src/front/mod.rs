@@ -17,6 +17,7 @@ mod munus;
 mod said;
 mod start;
 mod state;
+mod take;
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -26,11 +27,12 @@ use cli::Error;
 use cli::front::{Front, Fronting};
 use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use tokio::sync::{Notify, watch};
-use wire::{ActName, Reason};
+use wire::Reason;
 
 use self::give::{Given, carried_out, chosen, give_back};
-use self::munus::{Missed, Munus, task_pair};
+use self::munus::{Missed, Munus};
 use self::state::State;
+use self::take::{Took, took};
 use crate::{Agent, Failed};
 
 pub use start::{policy, reached};
@@ -318,8 +320,20 @@ async fn attend(front: Arc<Fronted>) -> Why {
                     if is_held(&held, &task) {
                         continue;
                     }
-                    if took(&front, &task).await {
-                        launch(&front, &held, &room, task);
+                    // The task counts against the bound while its take is unknown, so that nothing
+                    // is taken past it.
+                    if let Ok(mut held) = held.lock() {
+                        held.insert(task.clone());
+                    }
+                    match took(&front, &task).await {
+                        Took::Taken => launch(&front, &held, &room, task),
+                        Took::NotOurs => {
+                            if let Ok(mut held) = held.lock() {
+                                held.remove(&task);
+                            }
+                        }
+                        // Left among those held: the stop that follows gives it back.
+                        Took::Unknown => {}
                     }
                 }
             }
@@ -396,23 +410,6 @@ async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
             }
             Err(Missed::Refused(..) | Missed::Unmade(_)) => return None,
         }
-    }
-}
-
-/// Takes `task` at the seat; false where munus refused it, as another holder's or ended.
-async fn took(front: &Fronted, task: &str) -> bool {
-    let id = front.decided(task, "take");
-    match front
-        .munus
-        .act((ActName::Take, &id), vec![task_pair(task)], None)
-        .await
-    {
-        Ok(_) => true,
-        Err(Missed::Ended(refusal)) => {
-            front.end(refusal);
-            false
-        }
-        Err(Missed::Refused(..) | Missed::Later(_) | Missed::Unmade(_)) => false,
     }
 }
 

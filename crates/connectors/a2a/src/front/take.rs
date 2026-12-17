@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A take of a task at the seat, asked again under its one id until munus says, so that a take
+//! munus made and could not answer is never left with nobody on it.
+
+use std::time::Duration;
+
+use wire::ActName;
+
+use super::Fronted;
+use super::munus::{Missed, task_pair};
+
+/// What a take came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Took {
+    /// munus took it for the seat: the task is the front's to carry.
+    Taken,
+    /// munus refused it, as another holder's or ended: never the front's.
+    NotOurs,
+    /// The front stopped before munus said: what the take may have done is given back with the
+    /// rest the front holds.
+    Unknown,
+}
+
+/// Takes `task` at the seat. A take whose answer never came, munus having committed it or not, is
+/// asked again under the same id, a pause between as for anything out of reach, until munus
+/// says: so a take munus made and could not answer is never left with nobody on it.
+pub(super) async fn took(front: &Fronted, task: &str) -> Took {
+    let id = front.decided(task, "take");
+    let mut tries = 0_u32;
+    loop {
+        let made = (front.munus)
+            .act((ActName::Take, &id), vec![task_pair(task)], None)
+            .await;
+        match taking(&made) {
+            Took::Taken => return Took::Taken,
+            Took::NotOurs => return Took::NotOurs,
+            Took::Unknown => {
+                if let Err(Missed::Ended(refusal)) = made {
+                    front.end(refusal);
+                    return Took::Unknown;
+                }
+                let asked = match made {
+                    Err(Missed::Later(pause)) => pause,
+                    _ => Duration::from_secs(1),
+                };
+                // From a second, twice as long each time, thirty at most.
+                if front.away(asked, tries).await.is_err() {
+                    return Took::Unknown;
+                }
+                tries = tries.saturating_add(1);
+            }
+        }
+    }
+}
+
+/// Returns what one attempt of a take, `made`, says: taken, not the front's, or not known yet,
+/// which a take that came to no answer, or what ends the front, is.
+fn taking<T>(made: &Result<T, Missed>) -> Took {
+    match made {
+        Ok(_) => Took::Taken,
+        Err(Missed::Refused(..)) => Took::NotOurs,
+        Err(Missed::Later(_) | Missed::Unmade(_) | Missed::Ended(_)) => Took::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::super::munus::Missed;
+    use super::{Took, taking};
+
+    /// A take is the front's only once munus said so, never the front's where munus refused it,
+    /// and not known where no answer came: then it is asked again, never taken as not taken.
+    ///
+    /// Scenario: a take answered; refused `not_holder`; with no answer; with the front's session
+    /// not made; and where munus refused the front's credential.
+    ///
+    /// Expected behavior:
+    /// - taken; not the front's; unknown, unknown, unknown.
+    #[test]
+    fn a_take_with_no_answer_is_not_known_and_asked_again() {
+        let came = [
+            taking(&Ok::<(), Missed>(())),
+            taking::<()>(&Err(Missed::Refused(
+                wire::Reason::NotHolder,
+                String::new(),
+            ))),
+            taking::<()>(&Err(Missed::Later(Duration::ZERO))),
+            taking::<()>(&Err(Missed::Unmade(String::new()))),
+            taking::<()>(&Err(Missed::Ended(Box::new(
+                wire::Refusal::unauthenticated(),
+            )))),
+        ];
+
+        assert_eq!(
+            came,
+            [
+                Took::Taken,
+                Took::NotOurs,
+                Took::Unknown,
+                Took::Unknown,
+                Took::Unknown
+            ]
+        );
+    }
+}

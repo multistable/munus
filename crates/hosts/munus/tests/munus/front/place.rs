@@ -98,7 +98,12 @@ impl Place {
 
     /// Starts `munus front` for `agent` at the seat `agent/bo`, with `more` words.
     pub fn front(&self, agent: &Agent, more: &[&str]) -> Front {
-        let port = self.port();
+        self.front_at(agent, more, self.port())
+    }
+
+    /// Starts `munus front` for `agent` at the seat `agent/bo`, with `more` words, calling munus
+    /// at the port `port`: munus's own, or one between.
+    pub fn front_at(&self, agent: &Agent, more: &[&str], port: String) -> Front {
         let mut words = vec![
             "front".to_owned(),
             agent.card(),
