@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,9 @@ ROOT = EXAMPLE.parents[1]
 
 #: The example's program, as the page runs it with `uv run`.
 CLIENT = EXAMPLE / "client.py"
+
+#: The page whose sessions the examples' suites run.
+PAGE = ROOT / "docs" / "a2a.md"
 
 
 def program() -> Path:
@@ -41,6 +45,31 @@ def program() -> Path:
             if message.get("executable"):
                 return Path(message["executable"])
     raise RuntimeError(f"`cargo build -p munus` named no program: {built.stderr}")
+
+
+def section(page: str, heading: str) -> list[str]:
+    """Every `sh` block of the page's section under `heading`, as `## Try it`, in order: up to the
+    next heading of its level or above."""
+    level = len(heading.split(" ", 1)[0])
+    under = page.split(f"\n{heading}\n", 1)[1]
+    under = re.split(rf"\n#{{1,{level}}} ", under, maxsplit=1)[0]
+    return re.findall(r"```sh\n(.*?)```", under, flags=re.DOTALL)
+
+
+def rewritten(blocks: list[str], served: Served, binding: str) -> str:
+    """The page's session as one script, with what the test changes, and nothing else: the block
+    that starts the server left out, since the test started it; the API's port that a session's
+    start and a rule reach, and the A2A address, the ones the server took; `uv run client.py` this
+    interpreter running the example; and, over HTTP+JSON, each call of the example given
+    `--binding HTTP+JSON`."""
+    (serve,) = [block for block in blocks if block.startswith("munus serve")]
+    script = "".join(block for block in blocks if block != serve)
+    script = script.replace("--data ./data", f"--data ./data --port {served.port}")
+    script = script.replace("http://127.0.0.1:7118", served.a2a)
+    called = f"{sys.executable} {CLIENT} \\1"
+    if binding == "HTTP+JSON":
+        called += " --binding HTTP+JSON"
+    return re.sub(r"uv run client\.py (\S+)", lambda found: found.expand(called), script)
 
 
 class Served:

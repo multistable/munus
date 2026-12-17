@@ -410,6 +410,82 @@ Any sender of munus then works with the agent as with any session: `munus send a
 - **The log** names an answer the front can't read by its shape and the line and column its reader stopped at, and a refusal of the agent's by A2A's name for it, never by the agent's words.
 - **A start it can't front** prints one refusal, `agent_unfit`, whose `why` says what to change: `address` (serve the agent over `https`, or else add its range to `--allow`), `credential` (a readable `--agent-token`, where the card asks for a credential), `scheme`, `no_interface` or `unreached` (the agent's card).
 
+### Try it with an agent
+
+This goes on from [the session above](#try-it), in the same folder, with the same server, and its ids go on from that session's. [`examples/a2a-agent`](https://github.com/multistable/munus/tree/main/examples/a2a-agent) is "Sums", an agent on A2A's official Python SDK and that SDK's own server, which knows nothing of munus: asked a sum, it asks back in which base, then answers in that base. Start it; it asks for no credential, keeps its tasks in memory, and once it listens, at port 9999 or the one `--port` names, prints its card's URL, which the loop waits for while the agent runs:
+
+```sh
+uv run --directory ../a2a-agent agent.py > agent.jsonl &
+AGENT=$!
+until [ -s agent.jsonl ]; do kill -0 $AGENT; sleep 0.1; done
+```
+
+Front it at `agent/sums`. Its card asks for no credential, so the front needs no `--agent-token`; the agent's card becomes the address's, and the front's first line, waited for as the agent's was, says it is ready:
+
+```sh
+munus front http://127.0.0.1:9999/.well-known/agent-card.json --data ./data --key sums --state sums.state > front.jsonl &
+FRONT=$!
+until [ -s front.jsonl ]; do kill -0 $FRONT; sleep 0.1; done
+cat front.jsonl
+```
+
+```json
+{"event":"front.ready","card":"Sums","binding":"JSONRPC","seat":"agent/sums","at_once":"4"}
+```
+
+ana, a sender of munus, asks it a sum, waits until the agent asks back, and reads the question, which the front put to her on the task:
+
+```sh
+MUNUS_KEY=ana munus register --data ./data
+MUNUS_KEY=ana munus send agent/sums --text "what is 2+2?"
+MUNUS_KEY=ana munus wait task-7 --until asked
+MUNUS_KEY=ana munus read message message-10
+```
+
+```json
+{"ok":true,"command":"wait",…,"result":{"waited":"asked","seen":[{"task":{"position":"input_required",…,"joined_messages":["message-10"],"from":"agent/ana","to":"agent/sums",…}}]},…}
+{"ok":true,"command":"read",…,"result":{"message":{"author":"agent/sums","text":"in which base?","id":"message-10",…,"about":"task-7",…}},…}
+```
+
+She replies on the task, which the front carries to the agent's same task, and waits for the answer:
+
+```sh
+MUNUS_KEY=ana munus send agent/sums --about task-7 --text ten
+MUNUS_KEY=ana munus wait task-7
+```
+
+```json
+{"ok":true,"command":"wait",…,"result":{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer",…}}],"answer":{"author":"agent/sums","kind":"answer","text":"4",…}},…}
+```
+
+Both ends can speak A2A alone: the client of the session above reads the address's card, which is the agent's, and asks the agent through munus. Each send is held until the task asks or ends:
+
+```sh
+SUMS=http://127.0.0.1:7118/a2a/dev/agent/sums
+uv run client.py agent-card $SUMS
+uv run client.py send-message $SUMS "what is 9+9?" --token-file data/token
+uv run client.py send-message $SUMS sixteen --task task-10 --token-file data/token
+```
+
+```json
+{"name":"Sums","description":"Adds two numbers, in the base you name.",…,"version":"1.0.0",…,"skills":[{"id":"sum","name":"Sum",…}]}
+{"task":{"id":"task-10",…,"status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{…,"role":"ROLE_AGENT","parts":[{"text":"in which base?"}]},…},…}}
+{"task":{"id":"task-10",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[{…,"parts":[{"text":"12"}]}],…}}
+```
+
+Stop the front, then the agent; the front's last line says it stopped. No task is open here, so none is left behind. Had one been, a task the agent never had would wait at munus for the next front, and one the agent has would stay `working` until the front's next start goes on with it from `sums.state`, or until its deadline. This agent forgets its tasks when it stops, so that start would end such a task `failed`, saying the agent no longer knows it:
+
+```sh
+kill $FRONT
+wait $FRONT
+tail -n 1 front.jsonl
+kill $AGENT
+```
+
+```json
+{"event":"front.stopped","why":"terminated"}
+```
+
 ## Not here yet
 
 - A limit on how long a send is held, `a2a.hold`. It waits for its gate: the first deployment whose proxy cuts a held request shorter than the edge holds it. Until then, a client cut short sends its message again under its `messageId`, and is held again.
