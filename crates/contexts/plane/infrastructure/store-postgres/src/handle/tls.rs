@@ -292,6 +292,8 @@ fn said(error: &rustls::Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
 
     use super::{Transport, read, roots};
@@ -323,6 +325,28 @@ mod tests {
             roots(b"no certificate here\n").err().as_deref(),
             Some("it holds no certificate")
         );
+    }
+
+    /// An address's `tcp_user_timeout` is in milliseconds, as libpq reads it.
+    ///
+    /// Scenario: the address `postgresql://munus@127.0.0.1:5432/munus` with
+    /// `tcp_user_timeout=30000`, and the address `host=127.0.0.1 tcp_user_timeout=30000`.
+    ///
+    /// Expected behavior:
+    /// - the driver is given 30 seconds by each.
+    #[test]
+    fn an_address_s_tcp_user_timeout_is_in_milliseconds() {
+        for url in [
+            "postgresql://munus@127.0.0.1:5432/munus?tcp_user_timeout=30000",
+            "host=127.0.0.1 tcp_user_timeout=30000",
+        ] {
+            let (config, _) = read(url).unwrap();
+            assert_eq!(
+                config.get_tcp_user_timeout(),
+                Some(&Duration::from_secs(30)),
+                "{url}"
+            );
+        }
     }
 
     /// An address names TLS the store speaks, or is refused before any file is read: no
