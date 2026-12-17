@@ -98,7 +98,7 @@ pub enum Reason {
     NotBuilt,
     /// The plane's store did not answer, and what was asked may or may not have been done.
     Unavailable,
-    /// The server holds as many waits as it takes, so it did not hold this one.
+    /// The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one.
     Busy,
     /// The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.
     BuiltIn,
@@ -240,6 +240,8 @@ pub enum Reason {
     CredentialUnusable,
     /// The server did not take the credential that the command sent.
     CredentialRefused,
+    /// The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use.
+    AgentUnfit,
     /// A later release of munus has written this store, in a form this one does not read.
     StoreAhead,
 }
@@ -353,6 +355,7 @@ impl Reason {
         Self::NoCredential,
         Self::CredentialUnusable,
         Self::CredentialRefused,
+        Self::AgentUnfit,
         Self::StoreAhead,
     ];
 
@@ -468,6 +471,7 @@ impl Reason {
             Self::NoServer => "no_server",
             Self::NoCredential => "no_credential",
             Self::CredentialUnusable => "credential_unusable",
+            Self::AgentUnfit => "agent_unfit",
             Self::CredentialRefused => "credential_refused",
             Self::StoreAhead => "store_ahead",
         }

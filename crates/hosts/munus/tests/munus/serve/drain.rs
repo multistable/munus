@@ -153,6 +153,46 @@ fn a_client_that_waits_again_through_a_drain_makes_a_handful_of_calls() {
     assert_eq!(read["task"]["position"], "waiting", "{read}");
 }
 
+/// A drain answers a wait on a seat it holds as it stands, and holds no new one.
+///
+/// Scenario: the built program in memory on a held clock, its `listen.drain` three seconds, where
+/// the owner declared `agent`, ana and bo registered and ana sent bo `status?`; ana holds a wait of
+/// ten seconds on her own seat, where nothing waits; once the server counts it held, it is sent
+/// `SIGTERM`; then she waits
+/// on her seat again. The server is then killed.
+///
+/// Expected behavior:
+/// - the wait held at the signal is answered 200 `not_ended`, her seat seen with nothing waiting;
+/// - the next is refused 503 `busy`, its `Retry-After` what is left of the drain, 2 or 3 seconds.
+#[test]
+fn a_drain_answers_a_seat_s_wait_and_holds_no_new_one() {
+    let seat = r#"{"as":{"seat":"agent/ana"},"of":{"seat":"agent/ana"}}"#;
+    let mut running = sent(&["--port", "0", "--clock", "held"], "3");
+    let mut held = waiting_on(&running, seat);
+    holding(&running, 1, "ana's wait on her seat");
+    held.set_read_timeout(Some(WITHIN)).unwrap();
+
+    running.signal("TERM");
+    let mut answered = String::new();
+    held.read_to_string(&mut answered).unwrap();
+    let mut refused = String::new();
+    waiting_on(&running, seat)
+        .read_to_string(&mut refused)
+        .unwrap();
+    running.killed();
+
+    assert!(answered.starts_with("HTTP/1.1 200 OK"), "{answered}");
+    let nothing_waits =
+        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;
+    assert!(answered.ends_with(nothing_waits), "{answered}");
+    assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+    assert!(refused.contains(r#""reason":"busy""#), "{refused}");
+    let pause = (refused.lines())
+        .find_map(|line| line.strip_prefix("retry-after: "))
+        .and_then(|seconds| seconds.trim().parse::<u64>().ok());
+    assert!(matches!(pause, Some(2 | 3)), "{refused}");
+}
+
 /// Ana's read of `task-1`, as her seat.
 fn of_task_1() -> wire::Read {
     let read = serde_json::json!({ "as": { "seat": "agent/ana" }, "of": { "task": "task-1" } });
@@ -174,12 +214,20 @@ fn sent(words: &[&str], drain: &str) -> Running {
 
 /// Returns a connection on which ana holds a wait of ten seconds on `task-1`, its call sent whole.
 fn waiting(running: &Running) -> TcpStream {
+    waiting_on(
+        running,
+        r#"{"as":{"seat":"agent/ana"},"of":{"task":"task-1"}}"#,
+    )
+}
+
+/// Returns a connection on which ana holds a wait of ten seconds as `body` says, its call sent
+/// whole.
+fn waiting_on(running: &Running, body: &str) -> TcpStream {
     let address = running.address();
     let token = running.ready().unwrap()["token"]
         .as_str()
         .unwrap()
         .to_owned();
-    let body = r#"{"as":{"seat":"agent/ana"},"of":{"task":"task-1"}}"#;
     let mut stream = TcpStream::connect(address).unwrap();
     let call = format!(
         "POST /v1/spaces/dev/waits?seconds=10 HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {token}\r\nmunus-principal: ana\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",

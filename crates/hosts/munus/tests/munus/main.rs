@@ -18,6 +18,10 @@
 #[cfg(test)]
 mod a2a;
 #[cfg(test)]
+mod booked;
+#[cfg(test)]
+mod front;
+#[cfg(test)]
 mod journeys;
 #[cfg(test)]
 mod leaves;

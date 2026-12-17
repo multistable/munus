@@ -5,6 +5,9 @@
 //! through the wire is held beside the same wait made as the machine's own, on one machine, and
 //! the two answers compared.
 
+mod changed;
+mod seat;
+
 use std::pin::pin;
 use std::task::Poll;
 
@@ -16,7 +19,7 @@ use kernel::saying::task::Position;
 use kernel::shape::ledger::{Digest, Id, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::task::{By, Ending};
-use munus_machine::{Failed, follow};
+use munus_machine::{Awaited, Failed, follow};
 use wire::{Read, Until};
 
 use crate::journey::wait::{Told, act, follows, message, once, poll, reading, sent, task_1, told};
@@ -31,10 +34,13 @@ fn wire_read(line: &str) -> Read {
 }
 
 /// The line of what a wait through the wire answered; none while it is held.
-fn line(polled: Poll<Result<wire::Waited, Failed>>) -> Option<Result<String, Failed>> {
+fn line(polled: Poll<Result<Awaited, Failed>>) -> Option<Result<String, Failed>> {
     match polled {
         Poll::Pending => None,
-        Poll::Ready(waited) => Some(waited.map(|waited| {
+        Poll::Ready(waited) => Some(waited.map(|awaited| {
+            let Awaited::Answered(waited) = awaited else {
+                panic!("the wait was refused: {awaited:?}");
+            };
             let line = serde_json::to_string(&waited).unwrap();
             assert_eq!(serde_json::from_str::<wire::Waited>(&line).unwrap(), waited);
             line
@@ -277,18 +283,20 @@ fn an_owner_s_wait_on_a_task_ends_when_the_task_ends() {
 }
 
 /// A wait is made as a seat or as the owner; one made as the owner by a principal that is not the
-/// owner is answered nothing, and one on a set or on a seat stops as not built, at once.
+/// owner is answered nothing, and one on a set stops as not built, at once. A wait on a seat in the
+/// wire's words is the machine's (`waits/seat.rs`), where the machine's own wait on a seat stops.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`. Through the wire, each polled once: ana
-/// waits on `message-1` made as `"owner"`; on the set `set-1` and on the seat `agent/ana`, as
-/// `{"seat":"agent/ana"}`; the last also as the machine's own wait.
+/// waits on `message-1` made as `"owner"`; on the set `set-1`; and for no length on the seat
+/// `agent/ana`, as `{"seat":"agent/ana"}`, which is also waited on as the machine's own wait.
 ///
 /// Expected behavior:
 /// - made as the owner, it is answered `nothing`: ana is not the space's owner;
 /// - on a set, it stops as not built, saying the wire's `Seen` names no set;
-/// - on a seat, it stops as not built as the kernel's wait does, in the same words.
+/// - on a seat, the wire's is answered `not_ended`, her seat seen with nothing waiting, and the
+///   machine's own stops as not built.
 #[test]
-fn a_wait_is_made_as_a_seat_and_one_of_a_set_or_a_seat_stops() {
+fn a_wait_is_made_as_a_seat_and_one_on_a_set_stops() {
     let (_world, machine, _bells) = sent("spoken wait stops", None);
     let ana = super::who("ana");
 
@@ -302,10 +310,10 @@ fn a_wait_is_made_as_a_seat_and_one_of_a_set_or_a_seat_stops() {
         &wire_read(r#"{"as":{"seat":"agent/ana"},"of":{"set":"set-1"}}"#),
         None,
     )));
-    let at_a_seat_s_counts = line(once(machine.waited(
+    let at_a_seat = line(once(machine.waited(
         &ana,
         &wire_read(r#"{"as":{"seat":"agent/ana"},"of":{"seat":"agent/ana"}}"#),
-        None,
+        Some(0),
     )));
     let in_process = told(once(machine.wait(
         &principal("ana"),
@@ -322,14 +330,16 @@ fn a_wait_is_made_as_a_seat_and_one_of_a_set_or_a_seat_stops() {
         of_a_set,
         not_built("a wait on a set: the wire's `Seen` names no set in this version")
     );
-    let Told::Failed(Failed::NotBuilt(words)) = in_process else {
+    let Told::Failed(Failed::NotBuilt(_)) = in_process else {
         panic!("the kernel's wait on a seat came to {in_process:?}");
     };
-    assert_eq!(at_a_seat_s_counts, not_built(&words));
+    let nothing_waits =
+        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;
+    assert_eq!(at_a_seat, Some(Ok(nothing_waits.to_owned())));
 }
 
-/// A wait in the wire's words until asked is answered `asked` once its task asks the waiter a
-/// question, while a wait until the end beside it is still held.
+/// A wait in the wire's words until asked is answered `asked` once its task has a question open,
+/// while a wait until the end beside it is still held.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`, opening `task-1` of `message-1`; the follower
 /// runs; ana waits through the wire on `task-1` and on `message-1` until asked, and on `task-1`

@@ -64,5 +64,5 @@ pub use identity::{
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::{Shown, Told};
 pub use ring::{Called, Rung, Unreplied};
-pub use speak::{Acted, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
+pub use speak::{Acted, Awaited, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
 pub use wait::Waited;

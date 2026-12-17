@@ -2,7 +2,8 @@
 """The sender's wait, against a server on the system's clock: held until the task ends, past the
 client's own timeout, and answered `ended`, with what the answer says; answered at once,
 `not_ended`, for no seconds; `asked` once its task asks, where it waits for that too; and `nothing`
-for what its waiter cannot see."""
+for what its waiter cannot see. A runtime's wait on its own seat, answered `waiting` once a task
+waits there, and refused `not_holder` to another."""
 
 from __future__ import annotations
 
@@ -232,3 +233,68 @@ def test_a_wait_until_asked_answers_asked_once_its_task_asks_and_ended_once_it_e
     assert 1.0 <= took < 10
     assert at_the_end["waited"] == "not_ended"
     assert (ended["waited"], ended["answer"]["text"]) == ("ended", "done")
+
+
+
+def test_a_wait_on_a_seat_answers_waiting_once_a_task_waits_there(server, seats):
+    """A runtime's wait on its own seat is held until a task waits there for a holder.
+
+    Scenario: bo waits on his own seat for up to ten seconds; a second after, ana sends him a task.
+    Then ana waits on bo's seat as bo's.
+
+    Expected behavior:
+    - bo's wait answers `waiting` after ana's send and well before its ten seconds, seeing his seat
+      with that task waiting;
+    - ana's wait is refused `not_holder`.
+    """
+    ana, from_, to = seats
+    bo = server.client(to.removeprefix("agent/"))
+    opened: list[str] = []
+    sending = threading.Timer(1.0, lambda: opened.append(server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]))
+
+    started = time.monotonic()
+    sending.start()
+    try:
+        waited = bo.wait_seat(to, seconds=10)
+    finally:
+        sending.join()
+    took = time.monotonic() - started
+
+    assert (waited["waited"], waited["seen"][0]["seat"]["waiting"]) == ("waiting", opened)
+    assert 1.0 <= took < 10
+    with pytest.raises(Refused) as refused:
+        server.client(ana).wait_seat(to, seconds=0)
+    assert refused.value.reason == "not_holder"
+
+
+def test_a_holder_s_wait_on_its_task_is_answered_changed_by_a_reply(server, seats):
+    """A holder's wait on its task for a change is answered `changed` once the sender replies, and
+    at once where the reply came before the wait.
+
+    Scenario: ana sends bo a task, which bo takes; bo asks on it with a time to reply by; bo waits
+    past one joined message and `input_required` for ten seconds while, a second in, ana replies;
+    then bo waits past one message again, after the reply.
+
+    Expected behavior:
+    - the first wait answers `changed`, the task with two joined messages, after the reply;
+    - the second answers `changed` at once, well within its ten seconds.
+    """
+    ana, from_, to = seats
+    task = server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]
+    bo = server.client(to.removeprefix("agent/"))
+    bo.take(to, task)
+    bo.send(to, from_, "which?", about=task, reply_by=9_999_999_999)
+    replying = threading.Timer(1.0, lambda: server.client(ana).send(from_, to, "this", about=task))
+
+    replying.start()
+    try:
+        first = bo.wait_changed(to, task, joined=1, position="input_required", seconds=10)
+    finally:
+        replying.join()
+    started = time.monotonic()
+    again = bo.wait_changed(to, task, joined=1, position="input_required", seconds=10)
+    took = time.monotonic() - started
+
+    assert (first["waited"], len(first["seen"][0]["task"]["joined_messages"])) == ("changed", 2)
+    assert again["waited"] == "changed"
+    assert took < 5

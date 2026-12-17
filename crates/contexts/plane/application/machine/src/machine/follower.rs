@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A space's one follower in this process: the waits it holds, each on the facts whose entries
-//! wake it and until its deadline, and the last entry it read through, in memory alone. A wait is
+//! wake it, or on a seat, and until its deadline, and the last entry it read through, in memory
+//! alone. A wait is
 //! held while its [`Listening`] stands, and let go when it is dropped, so that a call its caller
 //! gave up leaves nothing behind.
 //!
@@ -14,6 +15,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use kernel::shape::ledger::{Bookmark, Id, Time};
+use kernel::shape::seats::Seat;
 
 /// The waits a space's follower holds, and where it has read through.
 #[derive(Debug, Default)]
@@ -39,11 +41,31 @@ struct Following {
     waker: Option<Waker>,
 }
 
+/// What wakes a wait the follower holds, beside its deadline.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum On {
+    /// An entry that names one of these facts.
+    Facts(Vec<Id>),
+    /// An entry after which a task it names waits within this seat's region to be handed
+    /// ([`Follower::seated`]), or one that names one of these facts: the holds its waiter reads
+    /// the seat by, whose end ends its sight of the seat. No other entry wakes it, so that a wait
+    /// on a seat costs nothing for what is done at another.
+    Seat(Seat, Vec<Id>),
+}
+
+impl On {
+    /// Returns whether an entry that names the facts `named` wakes it.
+    fn names(&self, named: &[&Id]) -> bool {
+        let (Self::Facts(on) | Self::Seat(_, on)) = self;
+        on.iter().any(|id| named.contains(&id))
+    }
+}
+
 /// One wait held.
 #[derive(Debug)]
 struct Listener {
-    /// The facts an entry wakes it by naming.
-    on: Vec<Id>,
+    /// What wakes it.
+    on: On,
     /// Its deadline, by the store's time.
     deadline: Time,
     /// Whether it was woken since it last looked.
@@ -69,7 +91,7 @@ impl Follower {
 
     /// Holds a wait on the facts `on` until `deadline`, until what it returns is dropped; and
     /// wakes the follower where it waits for a later time.
-    pub(crate) fn listen(&self, on: Vec<Id>, deadline: Time) -> Listening<'_> {
+    pub(crate) fn listen(&self, on: On, deadline: Time) -> Listening<'_> {
         let mut state = self.state();
         let number = state.next;
         state.next = number.saturating_add(1);
@@ -158,10 +180,32 @@ impl Follower {
     /// Wakes the waits on any of the facts `named`, which one entry names.
     pub(crate) fn named(&self, named: &[&Id]) {
         let mut state = self.state();
-        let woken = wake(
-            (state.listeners.values_mut())
-                .filter(|listener| listener.on.iter().any(|id| named.contains(&id))),
-        );
+        let woken =
+            wake((state.listeners.values_mut()).filter(|listener| listener.on.names(named)));
+        drop(state);
+        woken.into_iter().for_each(Waker::wake);
+    }
+
+    /// Returns each seat a wait held waits on, once, in their order.
+    pub(crate) fn seats(&self) -> Vec<Seat> {
+        let mut seats: Vec<Seat> = (self.state().listeners.values())
+            .filter_map(|listener| match &listener.on {
+                On::Seat(seat, _) => Some(seat.clone()),
+                On::Facts(_) => None,
+            })
+            .collect();
+        seats.sort();
+        seats.dedup();
+        seats
+    }
+
+    /// Wakes the waits on any of `seats`, within whose regions a task now waits.
+    pub(crate) fn seated(&self, seats: &[Seat]) {
+        let mut state = self.state();
+        let woken =
+            wake((state.listeners.values_mut()).filter(
+                |listener| matches!(&listener.on, On::Seat(seat, _) if seats.contains(seat)),
+            ));
         drop(state);
         woken.into_iter().for_each(Waker::wake);
     }

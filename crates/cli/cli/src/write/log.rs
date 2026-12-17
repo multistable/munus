@@ -142,16 +142,16 @@ impl Log {
 }
 
 impl Logs for Log {
-    /// Holds `event` for the writer, and returns at once, but for `server.ready` and
-    /// `server.stopped`, whose teller waits up to a second for them to be written.
+    /// Holds `event` for the writer, and returns at once, but for `server.ready`, `front.ready`,
+    /// `server.stopped` and `front.stopped`, whose teller waits up to a second for them to be written.
     fn event(&self, event: &Event) -> Result<(), Error> {
         let line = logged(event, self.form, self.colour)?;
         match event {
-            Event::Ready(_) => {
+            Event::Ready(_) | Event::FrontReady(_) => {
                 self.opened(|queue| queue.ready(line))?;
                 self.awaited(|state| state.ready.take(), Ok(()))
             }
-            Event::Stopped(_) => {
+            Event::Stopped(_) | Event::FrontStopped(_) => {
                 self.opened(|queue| queue.stopped(line))?;
                 self.awaited(|state| state.stopped.take(), Err(Error::Unread))
             }
@@ -167,6 +167,7 @@ impl Logs for Log {
             | Event::WakeRefused(_)
             | Event::CallFailed(_)
             | Event::CallerUnseated(_)
+            | Event::FrontFailed(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);
                 self.shared.moved.notify_all();

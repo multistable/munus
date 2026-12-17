@@ -20,7 +20,9 @@
 //! that its port, its data directory, its volume or its store keeps from listening is
 //! answered so too, but with that reason ([`Error::refusal`]), whose fix is the
 //! one change that clears every case of it, and the leaf's help as its next
-//! action; its note says what the start met, and the change in place. When a
+//! action; its note says what the start met, and the change in place. Another
+//! leaf that meets such a refusal, as a migration of a store a later release
+//! wrote, is answered so as well, its note naming that leaf. When a
 //! write itself fails, as to a closed pipe, a note goes to standard error if it
 //! can, and the exit is `1`, whatever the output's class.
 
@@ -39,6 +41,7 @@ use crate::answer::{helped, retried};
 use crate::command::Migrating;
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
+use crate::session::front::Front;
 use crate::shell::PROGRAM;
 use crate::{
     Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, World, answer, read,
@@ -173,8 +176,8 @@ fn printed(answered: &Answered, streams: &mut Streams<'_>) -> u8 {
 }
 
 /// Writes the note of `fault` and its refusal for `words`, and returns its exit class, or `1`
-/// where that too failed: the reason of a start refused for its port, its data directory or its
-/// store, or else `internal_error`.
+/// where that too failed: the reason that the leaf met, as a start refused for its port, its data
+/// directory or its store, its note naming the leaf; or else `internal_error`.
 fn faulted(
     tree: Result<&Tree, Error>,
     words: &[String],
@@ -183,11 +186,11 @@ fn faulted(
     fault: Error,
 ) -> u8 {
     let lead = if fault.clone().refusal().is_some() {
-        UNSTARTED
+        refused_lead(leaf(tree.clone(), words).as_deref())
     } else {
-        FAULTED
+        FAULTED.to_owned()
     };
-    noted(streams, lead, &fault);
+    noted(streams, &lead, &fault);
     match refused(tree, words, settings, fault.refusal()) {
         Ok(answered) => printed(&answered, streams),
         Err(also) => {
@@ -206,13 +209,27 @@ fn faulted(
 fn served(
     tree: Result<&Tree, Error>,
     (words, settings, clock): (&[String], &Settings, &dyn Clock),
-    (server, out): (&dyn Server, (Box<dyn Write + Send>, Colour)),
+    (server, front, out): (&dyn Server, &dyn Front, Out),
     streams: &mut Streams<'_>,
 ) -> u8 {
     let answered = match answered(tree.clone(), words, settings, clock, streams) {
         Ok(answered) => answered,
         Err(status) => return status,
     };
+    let world = tree.as_ref().map(|tree| tree.world().clone());
+    match world.map(|world| crate::session::front::started(&answered, &world)) {
+        Ok(Ok(Some(start))) => {
+            let log: Arc<dyn Logs> = Arc::new(Log::new(answered.form(), out));
+            // A note of its own, beside the one its take may have told: munus gone again since.
+            return match front.front(&start, Arc::clone(&log), trying()) {
+                Ok(_) => ExitClass::Success.number(),
+                Err(Error::Unread) => ExitClass::Generic.number(),
+                Err(fault) => faulted(tree, words, settings, streams, fault),
+            };
+        }
+        Ok(Ok(None)) | Err(_) => {}
+        Ok(Err(fault)) => return faulted(tree, words, settings, streams, fault),
+    }
     let start = match serve::started(&answered) {
         Ok(Some(start)) => start,
         Ok(None) => return printed(&answered, streams),
@@ -240,9 +257,13 @@ fn served(
     }
 }
 
+/// A log's stream, with its colour.
+type Out = (Box<dyn Write + Send>, Colour);
+
 /// Returns what writes the note that a command tries again after the server's address refused
-/// its connection: once a command, on standard error, as `note: <sentence>`, so that neither a
-/// person nor an agent watches silence; the one output on standard output is unchanged.
+/// its connection: once, on standard error, as `note: <sentence>`, so that neither a person nor
+/// an agent watches silence; the one output on standard output is unchanged. A command has one;
+/// a start of `front` has one more, for a munus that goes before its log opens.
 #[expect(
     clippy::disallowed_methods,
     reason = "OUT-001: this is the one writer, here of the one note that a command tries again"
@@ -262,6 +283,25 @@ const FAULTED: &str = "`munus` stopped on a fault of its own";
 /// What a note of a start refused for its port, its data directory or its store says before what
 /// the start met: no fault of the program's.
 const UNSTARTED: &str = "`munus serve` did not start";
+
+/// Returns what the note of a refusal that the leaf at `path` met says before what it met, no
+/// fault of the program's: that `munus serve` did not start, for a start; that `munus <path>` was
+/// refused, for any other leaf, as a migration; and that `munus` was refused, where the line named
+/// no leaf.
+fn refused_lead(path: Option<&str>) -> String {
+    match path {
+        Some(serve::PATH) => UNSTARTED.to_owned(),
+        Some(path) => format!("`{PROGRAM} {path}` was refused"),
+        None => format!("`{PROGRAM}` was refused"),
+    }
+}
+
+/// Returns the path of the leaf that `words` name on `tree`, where they name one.
+fn leaf(tree: Result<&Tree, Error>, words: &[String]) -> Option<String> {
+    let read = tree.ok().and_then(|tree| read(tree, words).ok())?;
+    read.call()
+        .map(|(command, _)| command.leaf().path.as_str().to_owned())
+}
 
 /// Writes the note of `fault`, a fault of the program, on standard error.
 fn note(streams: &mut Streams<'_>, fault: &Error) {
@@ -309,7 +349,8 @@ fn refused(
 /// answer to standard output and standard error, and returns the exit status
 /// that [`run`] gives; but serves a start of `serve` through `server`, the
 /// program's composition, writing the server's [`Log`] to standard output in
-/// its place, and returns `0` once a signal stopped it.
+/// its place, and returns `0` once a signal stopped it; and fronts a start of `front` through
+/// `front`, the program's connector, writing its log in the same way.
 ///
 /// A word that is not UTF-8 is read with each byte it cannot spell replaced.
 #[expect(
@@ -321,6 +362,7 @@ pub fn main(
     variable: impl Fn(&str) -> Option<OsString>,
     clock: &dyn Clock,
     server: &'static dyn Server,
+    front: &'static dyn Front,
 ) -> ExitCode {
     let words: Vec<String> = words
         .into_iter()
@@ -346,8 +388,34 @@ pub fn main(
     let status = served(
         tree.as_ref().map_err(Clone::clone),
         (&words, &settings, clock),
-        (server, (out, stdout_colour)),
+        (server, front, (out, stdout_colour)),
         &mut streams,
     );
     ExitCode::from(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refused_lead;
+
+    /// The note of a refusal a leaf met names that leaf, and a start's says it did not start.
+    ///
+    /// Scenario: the lead for a refusal met by `serve`, by `migrate`, by `config check`, and
+    /// where the line named no leaf.
+    ///
+    /// Expected behavior:
+    /// - `serve`'s is `` `munus serve` did not start ``;
+    /// - `migrate`'s is `` `munus migrate` was refused ``;
+    /// - `config check`'s is `` `munus config check` was refused ``;
+    /// - with no leaf it is `` `munus` was refused ``.
+    #[test]
+    fn a_refusal_s_lead_names_its_leaf() {
+        assert_eq!(refused_lead(Some("serve")), "`munus serve` did not start");
+        assert_eq!(refused_lead(Some("migrate")), "`munus migrate` was refused");
+        assert_eq!(
+            refused_lead(Some("config check")),
+            "`munus config check` was refused"
+        );
+        assert_eq!(refused_lead(None), "`munus` was refused");
+    }
 }

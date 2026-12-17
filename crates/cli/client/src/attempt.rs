@@ -10,9 +10,12 @@
 //! shape, since one of the two is wrong and neither says which.
 
 use std::io::ErrorKind;
+use std::time::Duration;
 
 use hyper::body::{Body as _, Incoming};
-use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HOST, HeaderName, HeaderValue};
+use hyper::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HOST, HeaderName, HeaderValue, RETRY_AFTER,
+};
 use hyper::{Method, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
@@ -71,7 +74,7 @@ fn unsent<E>(_: E) -> Class {
     Class::Transport(Transport::Unsent)
 }
 
-/// Returns the status and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is.
+/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is.
 ///
 /// # Errors
 ///
@@ -81,7 +84,7 @@ fn unsent<E>(_: E) -> Class {
 pub(crate) async fn exchange(
     server: &Server,
     request: Request<String>,
-) -> Result<(StatusCode, Vec<u8>), Class> {
+) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class> {
     let dropped = |_| Class::Transport(Transport::Dropped);
     let stream = TcpStream::connect(server.authority())
         .await
@@ -100,8 +103,12 @@ pub(crate) async fn exchange(
     drop(tokio::spawn(connection));
     let answer = sender.send_request(request).await.map_err(dropped)?;
     let status = answer.status();
+    let asked = (answer.headers().get(RETRY_AFTER))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|seconds| seconds.parse().ok())
+        .map(Duration::from_secs);
     let body = whole(answer.into_body()).await.map_err(dropped)?;
-    Ok((status, body))
+    Ok((status, asked, body))
 }
 
 /// Returns every byte of `body`, its trailers left out.

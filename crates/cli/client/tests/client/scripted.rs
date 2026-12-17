@@ -10,6 +10,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use socket2::{Domain, Socket, Type};
+
 /// How long a test waits to hear a request before it fails.
 const HEARING: Duration = Duration::from_secs(3);
 
@@ -22,6 +24,8 @@ pub enum Step {
     Drop,
     /// Answers with the status and the body once the test releases it.
     Held(u16, String),
+    /// Answers with the status and the body, asking for a pause of these seconds by `Retry-After`.
+    Paused(u16, String, u64),
     /// Never answers, and keeps the connection until the client closes it.
     Silent,
     /// Answers 200 with the receipt the plane makes of the act it heard: the body read as the
@@ -95,12 +99,52 @@ impl Scripted {
     }
 }
 
-/// An address on the loopback at which nothing listens.
-pub fn nobody() -> SocketAddr {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
+/// An address on the loopback at which nothing listens, held: while the value lives, a connection
+/// there is refused and its port is given to no socket that asks the system for one, so that a
+/// test counting on a refusal never reaches a server that a test beside it started.
+///
+/// The port is a stream's, bound by the system before the stream connected to a listener of its
+/// own that never accepts it. A port taken and let go is the system's again, to give the next
+/// socket that asks for one. A socket bound there and never listening would hold it too, but macOS
+/// drops a connection to such a socket unanswered, where Linux refuses it; a connected stream's
+/// port is refused on both. The port is bound before the stream connects, never left to the
+/// connection to choose: on Linux a port that a connection chose is given again to another whose
+/// far end differs, so a client calling the address could be given it and connect to itself.
+pub struct Nobody {
+    /// The address at which nothing listens: the stream's own.
+    address: SocketAddr,
+    /// The listener and the stream connected to it, held for the port. Dropping them lets the
+    /// port go at once: the listener, which never accepted the stream, resets it, so it waits out
+    /// no close on the port.
+    #[expect(
+        dead_code,
+        reason = "held only for its port, which dropping it lets go"
+    )]
+    held: (TcpListener, TcpStream),
+}
+
+impl Nobody {
+    /// The address at which nothing listens.
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+}
+
+/// Holds an address on the loopback at which nothing listens, until the value is dropped.
+pub fn nobody() -> Nobody {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+    socket
+        .bind(&SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    socket
+        .connect(&listener.local_addr().unwrap().into())
+        .unwrap();
+    let stream = TcpStream::from(socket);
+    Nobody {
+        address: stream.local_addr().unwrap(),
+        held: (listener, stream),
+    }
 }
 
 /// Reads one request from `stream`, tells it, and does what `step` says.
@@ -112,6 +156,10 @@ fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<
     let mut stream = stream;
     match step {
         Step::Answer(status, body) => answer(&mut stream, *status, body),
+        Step::Paused(status, body, seconds) => {
+            let asked = format!("retry-after: {seconds}\r\n");
+            answered(&mut stream, *status, body, &asked);
+        }
         Step::Drop => stream.shutdown(Shutdown::Both).unwrap(),
         Step::Held(status, body) => {
             released.lock().unwrap().recv().unwrap();
@@ -159,13 +207,18 @@ fn read(reader: &mut BufReader<TcpStream>) -> Heard {
 
 /// Writes an answer of `status` carrying `body`, and closes the connection.
 fn answer(stream: &mut TcpStream, status: u16, body: &str) {
+    answered(stream, status, body, "");
+}
+
+/// Writes the answer of `status` carrying `body`, with the header lines `more` beside its own.
+fn answered(stream: &mut TcpStream, status: u16, body: &str, more: &str) {
     let kind = if (400..600).contains(&status) {
         "application/problem+json"
     } else {
         "application/json"
     };
     let head = format!(
-        "HTTP/1.1 {status} Scripted\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nmunus-mode: development\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 {status} Scripted\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nmunus-mode: development\r\n{more}connection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).unwrap();

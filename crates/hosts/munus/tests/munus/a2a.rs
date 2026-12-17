@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use wire::{Read, Signal};
 
+use crate::booked::booked;
+
 mod drains;
 pub mod lists;
 pub mod sends;
@@ -48,7 +50,7 @@ fn head(running: &Running, path: &str) -> String {
 }
 
 /// What `GET path` is answered on A2A's port of `running`: its status, and its body.
-fn got(running: &Running, path: &str) -> (u16, Value) {
+pub fn got(running: &Running, path: &str) -> (u16, Value) {
     let mut stream = TcpStream::connect(a2a(running)).unwrap();
     let call = format!("{}\r\n", head(running, path));
     stream.write_all(call.as_bytes()).unwrap();
@@ -255,22 +257,22 @@ fn a_port_of_a2a_s_that_is_taken_is_refused_by_its_setting() {
 /// In development a port of A2A's that no setting named, and that another program holds, gives way
 /// to one the system chooses, so that a port nobody asked for never stops a server.
 ///
-/// Scenario: the built program started in development at a free port, the port after it held by
-/// the test, and no setting naming A2A's.
+/// Scenario: the built program started in development at a port the test booked for it, the port
+/// after it held by the test, and no setting naming A2A's.
 ///
 /// Expected behavior:
 /// - it is ready, its A2A at a port of its own, neither its API's nor the one held.
 #[test]
 fn a_port_of_a2a_s_no_setting_named_gives_way_where_it_is_taken() {
-    let (port, held) = (0..100)
+    let (booking, held) = (0..100)
         .find_map(|_| {
-            let free = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
-            let port = free.local_addr().ok()?.port();
-            let held = std::net::TcpListener::bind(("127.0.0.1", port.checked_add(1)?)).ok()?;
-            drop(free);
-            Some((port, held))
+            let booking = booked();
+            let next = booking.port().checked_add(1)?;
+            let held = std::net::TcpListener::bind(("127.0.0.1", next)).ok()?;
+            Some((booking, held))
         })
         .unwrap();
+    let port = booking.port();
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
 
     let running = Running::start_with(&folder, &["--port", &port.to_string()], &[]);
@@ -330,7 +332,8 @@ fn one_signal_drains_both_ports() {
 /// address to act as.
 ///
 /// Scenario: the built program in production, trusting an issuer whose keys cannot be read, with no
-/// setting of A2A's; then with `a2a.public_url` over plain HTTP and its cards for anyone, whose
+/// setting of A2A's; then with `a2a.public_url` over plain HTTP, `a2a.port` a port the test booked
+/// for it, and its cards for anyone, whose
 /// card is read naming the host clients call, with no credential, and a task with none.
 ///
 /// Expected behavior:
@@ -360,7 +363,8 @@ fn production_serves_a2a_only_where_its_address_is_named() {
             &standing,
         )
     };
-    let port = free();
+    let booking = booked();
+    let port = booking.port().to_string();
     let open = [
         ("MUNUS_A2A_PUBLIC_URL", "http://agents.example"),
         ("MUNUS_A2A_PORT", port.as_str()),
@@ -401,11 +405,4 @@ fn production_serves_a2a_only_where_its_address_is_named() {
         "A token issued by `platform` for the audience `munus-dev`."
     );
     assert_eq!(task.0, 401);
-}
-
-/// A port of this machine that nothing listens at, as a setting writes it: production's A2A, whose
-/// ready line gives the address clients call and not the port, is started at a port the test knows.
-fn free() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port().to_string()
 }

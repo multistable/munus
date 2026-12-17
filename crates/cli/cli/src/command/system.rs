@@ -22,6 +22,30 @@ const REFUSED_WITHIN: Duration = Duration::from_secs(10);
 /// What is told a note of, once a command: the note's sentence.
 pub type Noting = dyn Fn(&str) + Send + Sync;
 
+/// Returns the sentence of the note that no server answers at `server` and that the caller tries
+/// again: for `within` more, or, where none is given, until one answers.
+///
+/// # Examples
+///
+/// ```
+/// use std::time::Duration;
+/// use munus_cli::trying_again;
+///
+/// let server = "http://127.0.0.1:7117";
+/// let soon = trying_again(server, Some(Duration::from_secs(10)));
+/// assert_eq!(soon, "No server answers at `http://127.0.0.1:7117`; trying again for 10 seconds.");
+/// let open = trying_again(server, None);
+/// assert_eq!(open, "No server answers at `http://127.0.0.1:7117`; trying again until one does.");
+/// ```
+#[must_use]
+pub fn trying_again(server: &str, within: Option<Duration>) -> String {
+    let long = within.map_or_else(
+        || "until one does".to_owned(),
+        |within| format!("for {} seconds", within.as_secs()),
+    );
+    format!("No server answers at `{server}`; trying again {long}.")
+}
+
 /// The client of munus, over HTTP, which makes each act's attempts as its defaults say, or as
 /// many as [`SystemPlane::trying`] gives; which ends a call 10 s after its first refused
 /// connection, telling [`SystemPlane::noting`]'s note where it gives one.
@@ -77,10 +101,7 @@ impl SystemPlane {
             Some(noting) => {
                 let (noting, server) = (Arc::clone(noting), call.server.to_string());
                 client.telling(Arc::new(move |within: Duration| {
-                    noting(&format!(
-                        "No server answers at `{server}`; trying again for {} seconds.",
-                        within.as_secs()
-                    ));
+                    noting(&trying_again(&server, Some(within)));
                 }))
             }
             None => client,
