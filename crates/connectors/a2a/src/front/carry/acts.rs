@@ -263,13 +263,18 @@ impl Carry<'_> {
         Ok(())
     }
 
-    /// Forgets the task in the state file, and ends its turn at munus, so that the seat holds no
-    /// turn it is done with, whoever made the task's end.
+    /// Forgets the task in the state file, and ends its turn at munus, whoever made its end.
     pub(super) async fn forget(&self) {
         let written = self.front.state.change(|state| {
             state.tasks.remove(self.task);
         });
         self.front.kept(self.task, written);
+        self.attended().await;
+    }
+
+    /// Ends the task's turn at munus, so that the seat holds no turn open for a task the front is
+    /// done with, or no longer has. It completes no task the front does not hold.
+    pub(super) async fn attended(&self) {
         if self.sent.turn.is_empty() {
             return;
         }

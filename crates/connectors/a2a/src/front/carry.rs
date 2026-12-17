@@ -119,9 +119,10 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
             Carried::Gone
         }
         // What is kept of it stays: handed the task again, the front goes on with the same task
-        // at the agent.
+        // at the agent, in another turn.
         Err(Stop::Lost) => {
             front.unsure(&format!("{task}: munus no longer holds it for this front"));
+            carry.attended().await;
             Carried::Gone
         }
         Err(Stop::Left) => Carried::Left,

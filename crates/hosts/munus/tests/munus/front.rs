@@ -13,6 +13,7 @@ mod custody;
 mod place;
 mod proxy;
 mod started;
+mod turns;
 mod words;
 
 use std::sync::atomic::Ordering;
