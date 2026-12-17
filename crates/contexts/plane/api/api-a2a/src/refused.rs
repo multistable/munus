@@ -16,8 +16,8 @@ use crate::operation::Operation;
 
 mod kind;
 
-pub(crate) use kind::Kind;
 use kind::kind_of;
+pub(crate) use kind::{Kind, ROWS};
 
 /// The domain of A2A's own errors.
 const A2A: &str = "a2a-protocol.org";

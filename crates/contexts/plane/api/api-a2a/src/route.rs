@@ -12,6 +12,41 @@ use crate::refused::Refused;
 /// The path under a host or an agent that its card is at (A2A 1.0, §8.2).
 const CARD: [&str; 2] = [".well-known", "agent-card.json"];
 
+/// Each path of HTTP+JSON under an agent's URL, as A2A 1.0 writes it (§11.3), with the operation
+/// at it and the methods it takes: what the page's table of operations says, held to
+/// [`operation`] by a test of each row.
+pub(crate) const PATHS: [(Operation, &str, &[&str]); 9] = [
+    (Operation::SendMessage, "/message:send", &["POST"]),
+    (
+        Operation::SendStreamingMessage,
+        "/message:stream",
+        &["POST"],
+    ),
+    (Operation::GetTask, "/tasks/{id}", &["GET"]),
+    (Operation::ListTasks, "/tasks", &["GET"]),
+    (Operation::CancelTask, "/tasks/{id}:cancel", &["POST"]),
+    (
+        Operation::SubscribeToTask,
+        "/tasks/{id}:subscribe",
+        &["GET", "POST"],
+    ),
+    (
+        Operation::GetExtendedAgentCard,
+        "/extendedAgentCard",
+        &["GET"],
+    ),
+    (
+        Operation::PushNotifications,
+        "/tasks/{id}/pushNotificationConfigs",
+        &["GET", "POST"],
+    ),
+    (
+        Operation::PushNotifications,
+        "/tasks/{id}/pushNotificationConfigs/{configId}",
+        &["GET", "DELETE"],
+    ),
+];
+
 /// What a path and a method name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Route {
@@ -101,4 +136,50 @@ fn taking(method: &Method, taken: &[Method], route: Route) -> Result<Route, Refu
     }
     let taken: Vec<&str> = taken.iter().map(Method::as_str).collect();
     Err(Refused::WrongMethod(taken.join(", ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use hyper::Method;
+
+    use super::{PATHS, Route, route};
+    use crate::refused::Refused;
+
+    /// Each path of the table is routed to its operation by each method it names, and refused by
+    /// another, so that the page says what the router takes.
+    ///
+    /// Scenario: every row of `PATHS`, under the agent `agent/bob` of the space `dev`, its `{id}`
+    /// `task-1` and its `{configId}` `c1`, called by each of its methods and by `PATCH`.
+    ///
+    /// Expected behavior:
+    /// - each of its methods routes it to the row's operation, with the task `task-1` where its
+    ///   operation is on one task and the path ends at it;
+    /// - `PATCH`, which no path takes, is refused as a wrong method.
+    #[test]
+    fn every_path_of_the_table_routes_to_its_operation() {
+        for (operation, path, methods) in PATHS {
+            let called = format!(
+                "/a2a/dev/agent/bob{}",
+                path.replace("{id}", "task-1").replace("{configId}", "c1")
+            );
+            let task = path.starts_with("/tasks/{id}") && !path.contains("/push");
+            for method in methods {
+                let method = Method::from_bytes(method.as_bytes()).unwrap();
+
+                let routed = route(&method, &called);
+
+                let Ok(Route::Rest(_, routed, id)) = routed else {
+                    panic!("{method} {called} is not routed: {routed:?}");
+                };
+                assert_eq!(
+                    (routed, id.as_deref()),
+                    (operation, task.then_some("task-1"))
+                );
+            }
+            assert!(matches!(
+                route(&Method::PATCH, &called),
+                Err(Refused::WrongMethod(_))
+            ));
+        }
+    }
 }
