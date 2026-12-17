@@ -7,6 +7,8 @@
 //!   from the workspace at `repo`, in `folder`; prints the result's table, and fails where a word
 //!   is `fail` or one the file does not hold. With no container runtime it refuses.
 //! - `a2a-kit write <repo> <folder> <file>`: the same, and writes the file from the result.
+//! - `a2a-kit run <repo> <folder> <file> --munus <program>`: the same against a Linux program of
+//!   munus built already, a release's, the tool alone built from the workspace.
 //! - `a2a-kit serve <munus>`: in munus's container, serves munus, the agent and the shim.
 //! - `a2a-kit read <folder> <file> [--write]`: holds the report a run left in `folder` to the file,
 //!   or writes the file from it, with no run.
@@ -26,6 +28,13 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # A2A's conformance kit against munus: each requirement's word on each binding,
 # written by `a2a-kit write` from the kit's report, never by hand. `cargo xtask
 # a2a-kit` fails where a run comes to another file, or to a word `fail`.
+#
+# A row's `level` is the kit's. `doesn't apply`: for a MUST, the card is the
+# cause, as it declares none of what the requirement is about, or the
+# requirement is another binding's; a MAY that munus does not take says so as
+# its reason. `not tested by the kit` names, on each binding, the test of ours
+# that proves it there, or why it does not apply; each named test is held to
+# the tree.
 #
 # The run's shim, between the kit and munus on their container's loopback, changes three things,
 # each a departure of the run and not of munus:
@@ -54,11 +63,14 @@ fn main() -> ExitCode {
     let mut out = io::stdout();
     let came = match words.as_slice() {
         ["serve", munus] => run::serve(Path::new(munus)),
-        ["run", repo, folder, file] => judged((repo, folder, file), Writing::Hold, &mut out),
-        ["write", repo, folder, file] => judged((repo, folder, file), Writing::File, &mut out),
+        ["run", repo, folder, file] => judged((repo, folder, file), None, Writing::Hold, &mut out),
+        ["write", repo, folder, file] => judged((repo, folder, file), None, Writing::File, &mut out),
+        ["run", repo, folder, file, "--munus", munus] => {
+            judged((repo, folder, file), Some(munus), Writing::Hold, &mut out)
+        }
         ["read", folder, file] => held(folder, file, Writing::Hold, &mut out),
         ["read", folder, file, "--write"] => held(folder, file, Writing::File, &mut out),
-        _ => Err("usage: a2a-kit run|write <repo> <folder> <file> | serve <munus> | read <folder> <file> [--write]".to_owned()),
+        _ => Err("usage: a2a-kit run|write <repo> <folder> <file> | run <repo> <folder> <file> --munus <program> | serve <munus> | read <folder> <file> [--write]".to_owned()),
     };
     match came {
         Ok(()) => ExitCode::SUCCESS,
@@ -81,10 +93,11 @@ enum Writing {
 /// Runs the kit, then holds or writes its result as `write` says.
 fn judged(
     (repo, folder, file): (&str, &str, &str),
+    munus: Option<&str>,
     write: Writing,
     out: &mut dyn io::Write,
 ) -> Result<(), String> {
-    run::run(Path::new(repo), Path::new(folder))?;
+    run::run(Path::new(repo), Path::new(folder), munus.map(Path::new))?;
     held(folder, file, write, out)
 }
 
@@ -108,6 +121,9 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     let written = result::written(&result, HEADER)?;
     if write == Writing::File {
         std::fs::write(file, &written).map_err(|error| error.to_string())?;
+        // The page's sentence, which a test holds to the file: the one to put under Conformance.
+        writeln!(out, "docs/a2a.md says: {}", result::claim(&written)?)
+            .map_err(|error| error.to_string())?;
     } else {
         let unheld = result::unheld(&result, &result::committed(&committed_text)?);
         if !unheld.is_empty() {

@@ -63,6 +63,13 @@ pub fn written(result: &Result, header: &str) -> std::result::Result<String, Str
             .and_then(|()| out.close_table_header())
             .and_then(|()| out.newline())
             .and_then(|()| {
+                let level = words.first().map_or("", |word| word.level.as_str());
+                out.key("level")?;
+                out.keyval_sep()?;
+                out.value(level)?;
+                out.newline()
+            })
+            .and_then(|()| {
                 BINDINGS
                     .iter()
                     .zip(words)
@@ -173,6 +180,51 @@ pub fn unheld(result: &Result, held: &BTreeMap<String, Vec<String>>) -> Vec<Stri
     found
 }
 
+/// Returns the sentence `docs/a2a.md` says of the MUSTs, from the committed file `text`: how many
+/// of the kit's requirements are MUSTs, and, over both bindings, how many words of each kind they
+/// read. A test holds the page to it, so the page's claim never outlives the file.
+///
+/// # Errors
+///
+/// The words of a file that is no TOML.
+pub fn claim(text: &str) -> std::result::Result<String, String> {
+    use toml::de::{DeTable, DeValue};
+    let document =
+        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
+    let (mut musts, mut counts) = (0, BTreeMap::<String, usize>::new());
+    for row in document.get_ref().values() {
+        let DeValue::Table(row) = row.get_ref() else {
+            continue;
+        };
+        if !matches!(row.get("level").map(toml::Spanned::get_ref), Some(DeValue::String(level)) if level == "MUST")
+        {
+            continue;
+        }
+        musts += 1;
+        for (_, binding) in BINDINGS {
+            if let Some(DeValue::String(word)) = row.get(binding).map(toml::Spanned::get_ref) {
+                *counts.entry(word.to_string()).or_default() += 1;
+            }
+        }
+    }
+    let words = [
+        "pass",
+        "departure",
+        "doesn't apply",
+        "not tested by the kit",
+        "not yet",
+        "fail",
+    ]
+    .iter()
+    .map(|word| format!("{} {word}", counts.get(*word).copied().unwrap_or_default()))
+    .collect::<Vec<_>>()
+    .join(", ");
+    Ok(format!(
+        "Of the kit's {musts} MUST requirements, each judged on both bindings ({} in all): {words}.",
+        musts * BINDINGS.len()
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -249,5 +301,24 @@ mod tests {
         }
         let report = json!({ "per_requirement": { "X\"]-1": case("PASS") } });
         assert!(written(&read(&report, &NotYet::new()).unwrap_or_default(), "").is_err());
+    }
+
+    /// The page's sentence on the MUSTs is the committed file's, word for word.
+    ///
+    /// Scenario: `docs/a2a.md` and `docs/a2a-kit.toml` as committed.
+    ///
+    /// Expected behavior:
+    /// - the page holds the sentence [`super::claim`] makes of the file.
+    #[test]
+    fn the_page_s_claim_is_the_file_s() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/");
+        let file = std::fs::read_to_string(format!("{root}a2a-kit.toml")).unwrap_or_default();
+        let page = std::fs::read_to_string(format!("{root}a2a.md")).unwrap_or_default();
+        let claim = super::claim(&file).unwrap_or_default();
+
+        assert!(
+            page.contains(&claim),
+            "docs/a2a.md must say, under Conformance: {claim}"
+        );
     }
 }

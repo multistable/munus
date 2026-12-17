@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 
 mod file;
 
-pub use file::{committed, not_yet, unheld, written};
+pub use file::{claim, committed, not_yet, unheld, written};
 
 use serde_json::Value;
 
@@ -55,86 +55,179 @@ const CARD_ONLY: &str = "agent_card";
 /// The bindings whose own requirements start so: on any other binding they do not apply.
 const OWN: [(&str, &str); 2] = [("JSONRPC-", "jsonrpc"), ("HTTP_JSON-", "http_json")];
 
-/// What holds a requirement the kit does not test on a binding, by the start of its id: our own
-/// test, or the reason it does not apply. No requirement the kit leaves untested is without one.
-pub const OURS: [(&str, &str); 23] = [
+/// What holds a requirement the kit does not test, on each binding, by the start of its id: the
+/// test of ours that proves it on that binding (a test of `api-a2a`, named `file::test`), or the
+/// reason it does not apply. No requirement the kit leaves untested is without one, and each named
+/// test is one the tree holds (`named_tests_are_in_the_tree`).
+pub const OURS: [(&str, &str, &str); 28] = [
     (
         "AUTH-INTASK-",
         "doesn't apply: munus asks for no authorization within a task (§7.6)",
+        "doesn't apply: munus asks for no authorization within a task (§7.6)",
     ),
     (
-        "AUTH-SCOPE-",
-        "callers::a_principal_acts_as_the_seat_it_is_given",
+        "AUTH-SCOPE-001",
+        "callers::a_call_with_no_credential_learns_nothing",
+        "callers::a_call_with_no_credential_learns_nothing",
+    ),
+    (
+        "AUTH-SCOPE-002",
+        "hidden::another_s_task_and_no_task_read_alike",
+        "hidden::another_s_task_and_no_task_read_alike",
+    ),
+    (
+        "AUTH-SCOPE-003",
+        "hidden::another_s_task_and_no_task_read_alike",
+        "hidden::another_s_task_and_no_task_read_alike",
     ),
     (
         "AUTH-SERVER-001",
+        "doesn't apply: a client's duty, to verify the server's certificate",
         "doesn't apply: a client's duty, to verify the server's certificate",
     ),
     (
         "AUTH-SERVER-002",
         "callers::a_call_with_no_credential_learns_nothing",
+        "callers::a_call_with_no_credential_learns_nothing",
     ),
     (
         "AUTH-TLS-",
         "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)",
+        "doesn't apply: munus speaks plain HTTP behind the TLS that a deployment ends (docs/a2a.md, In production)",
     ),
-    ("BIND-EQUIV-", "bindings::both_bindings_give_one_result"),
+    (
+        "BIND-EQUIV-001",
+        "bindings::what_is_not_served_says_so_on_both_bindings",
+        "bindings::what_is_not_served_says_so_on_both_bindings",
+    ),
+    (
+        "BIND-EQUIV-004",
+        "callers::a_call_with_no_credential_learns_nothing",
+        "callers::a_call_with_no_credential_learns_nothing",
+    ),
+    (
+        "BIND-EQUIV-",
+        "bindings::both_bindings_give_one_result",
+        "bindings::both_bindings_give_one_result",
+    ),
     (
         "BIND-FIELD-",
         "conforms::the_proto_s_names_are_read_in_a_body_and_not_in_a_query",
+        "conforms::the_proto_s_names_are_read_in_a_body_and_not_in_a_query",
     ),
-    ("CARD-CLIENT-", "doesn't apply: a client's duty"),
-    ("CARD-SIGN-", "doesn't apply: the card carries no signature"),
-    ("VER-CLIENT-", "doesn't apply: a client's duty"),
-    ("VER-SERVER-", "bindings::both_bindings_give_one_result"),
+    (
+        "CARD-CLIENT-",
+        "doesn't apply: a client's duty",
+        "doesn't apply: a client's duty",
+    ),
+    (
+        "CARD-SIGN-",
+        "doesn't apply: the card carries no signature",
+        "doesn't apply: the card carries no signature",
+    ),
+    (
+        "VER-CLIENT-",
+        "doesn't apply: a client's duty",
+        "doesn't apply: a client's duty",
+    ),
+    (
+        "VER-SERVER-003",
+        "bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
+        "bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused",
+    ),
+    (
+        "VER-SERVER-",
+        "bindings::both_bindings_give_one_result",
+        "bindings::both_bindings_give_one_result",
+    ),
     (
         "CORE-HIST-005",
+        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
         "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
     ),
     (
         "CORE-HIST-006",
         "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
+        "tasks::a_history_is_cut_from_its_old_end; the kit's case sends a message to a completed task, which §3.1.1 refuses",
     ),
-    ("CORE-HIST-", "tasks::a_history_is_cut_from_its_old_end"),
+    (
+        "CORE-HIST-",
+        "tasks::a_history_is_cut_from_its_old_end",
+        "tasks::a_history_is_cut_from_its_old_end",
+    ),
     (
         "CORE-CANCEL-",
         "cancels::a_cancel_ends_a_task_and_not_one_that_ended",
+        "cancels::a_cancel_ends_a_task_and_not_one_that_ended",
     ),
-    ("CORE-GET-", "hidden::another_s_task_and_no_task_read_alike"),
+    (
+        "CORE-GET-",
+        "hidden::another_s_task_and_no_task_read_alike",
+        "hidden::another_s_task_and_no_task_read_alike",
+    ),
     (
         "CORE-SEND-",
+        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
         "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
     ),
     (
         "CORE-MULTI-",
         "sends::a_send_on_a_task_joins_it_and_an_ended_task_takes_none",
+        "sends::a_send_on_a_task_joins_it_and_an_ended_task_takes_none",
     ),
     (
         "CORE-EXECUTION-MODE-",
+        "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
         "sends::a_send_opens_a_task_and_is_held_until_it_asks_or_ends",
     ),
     (
         "CORE-CAP-",
         "bindings::what_is_not_served_says_so_on_both_bindings",
+        "bindings::what_is_not_served_says_so_on_both_bindings",
     ),
     (
         "CORE-ERR-",
         "conforms::each_standard_error_has_its_code_and_its_shape",
+        "bindings::both_bindings_give_one_result",
     ),
-    ("DM-", "types::every_value_munus_needs_is_carried_whole"),
+    (
+        "DM-",
+        "types::every_value_munus_needs_is_carried_whole",
+        "types::every_value_munus_needs_is_carried_whole",
+    ),
     (
         "STREAM-SUB-",
-        "streams::a_stream_s_raw_bytes_are_events_of_the_call_s_binding_and_end",
+        "streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
+        "streams::a_question_and_its_reply_read_together_tell_what_each_read_alone_tells",
     ),
 ];
 
+/// Returns what [`OURS`] holds for `id` on `binding`, where it holds anything.
+fn ours<'a>(id: &str, binding: &str) -> Option<&'a str> {
+    OURS.iter()
+        .find(|(start, _, _)| id.starts_with(start))
+        .map(|(_, jsonrpc, http_json)| {
+            if binding == "jsonrpc" {
+                *jsonrpc
+            } else {
+                *http_json
+            }
+        })
+}
+
 /// One requirement's word on one binding, with its reason where the word needs one.
+#[expect(
+    clippy::struct_field_names,
+    reason = "a word's `word` is the word itself, beside its reason and its level"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Word {
     /// The word.
     pub word: String,
     /// Why, where the word is not `pass`.
     pub reason: String,
+    /// The requirement's level, as the kit's list gives it: `MUST`, `SHOULD` or `MAY`.
+    pub level: String,
 }
 
 /// The result: each requirement, by its id, and its word on each binding, in `BINDINGS`' order.
@@ -164,6 +257,7 @@ fn word(
     let made = |word: &str, reason: &str| Word {
         word: word.to_owned(),
         reason: reason.to_owned(),
+        level: String::new(),
     };
     // A requirement the kit judges once for the server, as of its card, reads alike on each.
     let status = if ran { status } else { Some(requirement) };
@@ -192,7 +286,7 @@ fn word(
         return made("doesn't apply", reason);
     }
     let untested = || {
-        listed(id, &OURS).map_or_else(
+        ours(id, binding).map_or_else(
             || {
                 made(
                     "fail",
@@ -204,7 +298,7 @@ fn word(
     };
     match (status, requirement) {
         (_, "MANUAL" | "NOT TESTED") => untested(),
-        (Some("SKIPPED"), _) => match listed(id, &OURS) {
+        (Some("SKIPPED"), _) => match ours(id, binding) {
             Some(ours) if ours.contains("§3.1.1") => made("not tested by the kit", ours),
             _ => made("fail", "skipped, and the card does not explain it"),
         },
@@ -231,6 +325,10 @@ pub fn read(report: &Value, not_yet: &NotYet) -> std::result::Result<Result, Str
             .unwrap_or_default();
         let transports = requirement.get("transports").and_then(Value::as_object);
         let ran = transports.is_some_and(|transports| !transports.is_empty());
+        let level = requirement
+            .get("level")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let words = BINDINGS
             .iter()
             .map(|(reported, binding)| {
@@ -242,7 +340,10 @@ pub fn read(report: &Value, not_yet: &NotYet) -> std::result::Result<Result, Str
                             .or_else(|| transports.get(CARD_ONLY))
                     })
                     .and_then(Value::as_str);
-                word((id, binding), (on, ran), status, not_yet)
+                Word {
+                    level: level.to_owned(),
+                    ..word((id, binding), (on, ran), status, not_yet)
+                }
             })
             .collect();
         result.insert(id.clone(), words);
@@ -281,17 +382,30 @@ pub fn table(result: &Result) -> String {
 /// Returns how many of each word the result holds, in a line.
 #[must_use]
 pub fn counted(result: &Result) -> String {
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for words in result.values() {
-        for word in words {
+    let count = |must: bool| {
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for word in result
+            .values()
+            .flatten()
+            .filter(|word| (word.level == "MUST") == must)
+        {
             *counts.entry(word.word.as_str()).or_default() += 1;
         }
-    }
-    counts
-        .iter()
-        .map(|(word, count)| format!("{count} {word}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+        counts
+            .iter()
+            .map(|(word, count)| format!("{count} {word}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let musts = result
+        .values()
+        .filter(|words| words.iter().any(|word| word.level == "MUST"))
+        .count();
+    format!(
+        "{musts} MUST requirements, on each binding: {}; the rest: {}",
+        count(true),
+        count(false)
+    )
 }
 
 #[cfg(test)]
@@ -395,7 +509,7 @@ mod tests {
         let failed: Vec<String> = std::iter::once("CORE-SEND-")
             .chain(CARD.iter().map(|(start, _)| *start))
             .chain(OWN.iter().map(|(start, _)| *start))
-            .chain(OURS.iter().map(|(start, _)| *start))
+            .chain(OURS.iter().map(|(start, _, _)| *start))
             .map(id)
             .collect();
         let mut cases: Map<String, Value> =
@@ -467,18 +581,23 @@ mod tests {
         );
         assert_eq!(starts(&OWN), ["JSONRPC-", "HTTP_JSON-"]);
         assert_eq!(
-            starts(&OURS),
+            OURS.iter().map(|(start, _, _)| *start).collect::<Vec<_>>(),
             [
                 "AUTH-INTASK-",
-                "AUTH-SCOPE-",
+                "AUTH-SCOPE-001",
+                "AUTH-SCOPE-002",
+                "AUTH-SCOPE-003",
                 "AUTH-SERVER-001",
                 "AUTH-SERVER-002",
                 "AUTH-TLS-",
+                "BIND-EQUIV-001",
+                "BIND-EQUIV-004",
                 "BIND-EQUIV-",
                 "BIND-FIELD-",
                 "CARD-CLIENT-",
                 "CARD-SIGN-",
                 "VER-CLIENT-",
+                "VER-SERVER-003",
                 "VER-SERVER-",
                 "CORE-HIST-005",
                 "CORE-HIST-006",
@@ -494,5 +613,37 @@ mod tests {
                 "STREAM-SUB-"
             ]
         );
+    }
+
+    /// Each test of ours a row names is one the tree holds, as a `#[test]` that is not ignored.
+    ///
+    /// Scenario: every name of the form `file::test` in [`OURS`], on each binding.
+    ///
+    /// Expected behavior:
+    /// - each is a function of that name in `api-a2a`'s tests, at that file, marked `#[test]` and
+    ///   not `#[ignore]`.
+    #[test]
+    fn named_tests_are_in_the_tree() {
+        let tests = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/contexts/plane/api/api-a2a/tests/api-a2a/"
+        );
+        let names = OURS
+            .iter()
+            .flat_map(|(_, jsonrpc, http_json)| [*jsonrpc, *http_json])
+            .filter(|reason| !reason.starts_with("doesn't apply"))
+            .flat_map(|reason| reason.split([';', ' ']))
+            .filter(|word| word.contains("::"));
+        for name in names {
+            let (path, function) = name.rsplit_once("::").unwrap_or_default();
+            let file = std::fs::read_to_string(format!("{tests}{}.rs", path.replace("::", "/")))
+                .unwrap_or_default();
+            // A `#[test]`, then attributes and documents alone, then the function itself.
+            let marked = file.split("#[test]").skip(1).any(|after| {
+                let (head, rest) = after.split_once("fn ").unwrap_or_default();
+                rest.starts_with(&format!("{function}(")) && !head.contains("#[ignore")
+            });
+            assert!(marked, "`{name}` is no test of `api-a2a`'s tests that runs");
+        }
     }
 }
