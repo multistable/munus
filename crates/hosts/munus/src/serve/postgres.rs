@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
-use cli::{Database, Error, Unstarted};
+use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use kernel::shape::ledger::{Revision, Space};
 use store::{Anchor, Ledger};
 use store_postgres::{Connect, Migration, Password, Postgres as Handle, Schema, Unopened};
@@ -180,6 +180,9 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
             holds: None,
             reads: store_postgres::version(),
         },
+        Unopened::Version { holds, reads } if holds > reads => {
+            return Error::Ahead(ahead(AheadOf::Schema, *holds, *reads));
+        }
         Unopened::Version { holds, reads } if serving && holds < reads => Database::Unmigrated {
             holds: Some(*holds),
             reads: *reads,
@@ -204,4 +207,15 @@ pub fn refused(unopened: &Unopened, by: By) -> Error {
         },
     };
     Error::Database(database)
+}
+
+/// Returns a store that a later release wrote, `of` at `holds` where this release reads up to
+/// `reads`; a version below zero, which no store holds, as zero.
+pub fn ahead(of: AheadOf, holds: i64, reads: i64) -> Ahead {
+    let whole = |version: i64| u64::try_from(version).unwrap_or(0);
+    Ahead {
+        of,
+        holds: whole(holds),
+        reads: whole(reads),
+    }
 }

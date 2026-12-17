@@ -70,3 +70,11 @@ pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's dat
 pub(super) const ANCHOR_UNMATCHED: &str = "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.";
 /// What `anchor_unmatched` asks.
 pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.";
+
+/// What `store_ahead` says.
+pub(super) const STORE_AHEAD_MESSAGE: &str =
+    "A later release of munus has written this store, in a form this one does not read.";
+/// The usual causes of `store_ahead`.
+pub(super) const STORE_AHEAD: &str = "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.";
+/// What `store_ahead` asks.
+pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.";

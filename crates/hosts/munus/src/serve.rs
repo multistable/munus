@@ -40,7 +40,7 @@ use cli::serve::{
     Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
     Why,
 };
-use cli::{Database, Error, Unstarted};
+use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Unread};
 use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
@@ -290,7 +290,9 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
 
 /// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
 /// it, returning what came of them; the clock `held` where it is one, which starts at the store's
-/// own time, and the start refused on the system's clock where the store keeps a time ahead of it.
+/// own time, the start refused on the system's clock where the store keeps a time ahead of it, and
+/// refused `store_ahead`, before anything is written, where a later release wrote the store in a
+/// spelling this one does not read ([`Machine::ahead`]).
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
@@ -315,6 +317,13 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         Failed::Store(error) => unmade(error),
         Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
     };
+    if let Some(holds) = runtime.block_on(machine.ahead()).map_err(failed)? {
+        return Err(Error::Ahead(Ahead {
+            of: AheadOf::Spelling,
+            holds,
+            reads: machine::spell::SPELLING,
+        }));
+    }
     runtime.block_on(machine.make()).map_err(failed)?;
     charter::applied(runtime, machine, start.charter())
 }

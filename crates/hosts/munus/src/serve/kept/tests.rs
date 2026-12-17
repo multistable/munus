@@ -7,7 +7,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use cli::serve::{FILE, Storage};
-use cli::{Error, Unstarted};
+use cli::{Ahead, AheadOf, Error, Unstarted};
 use store::MemoryAnchor;
 
 use super::super::clock::Hands;
@@ -293,13 +293,15 @@ fn a_store_that_fails_is_a_fault_in_memory_and_in_a_directory_its_own() {
 /// volume, another version, and the rest as another cause.
 ///
 /// Scenario: each way the store's crate says a file was not made or opened, a full volume, a
-/// schema at version 99 where it reads 12, a setting not taken and a store it could not reach; and
-/// each way the anchor's crate says it, a full volume, a format of 2 where it reads 1, and a file
-/// that holds no anchor.
+/// schema at version 99 where it reads 12, one at 11, a setting not taken and a store it could not
+/// reach; and each way the anchor's crate says it, a full volume, a format of 2 where it reads 1,
+/// one of 1 where it reads 2, and a file that holds no anchor.
 ///
 /// Expected behavior:
-/// - the store's are, in order, `Full`, `Version`, `Other` and `Other`;
-/// - the anchor's are, in order, `Full`, `Version` and `Other`.
+/// - the store's are, in order, `Full`, `Ahead` of its schema for a later version, `Version` for
+///   an earlier one, `Other` and `Other`;
+/// - the anchor's are, in order, `Full`, `Ahead` of the anchor for a later version, `Version` for
+///   an earlier one, and `Other`.
 #[test]
 fn the_system_s_disk_keeps_each_cause_the_crates_name() {
     let setting = store_embedded::Unopened::Setting {
@@ -313,12 +315,17 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
             holds: 99,
             reads: 12,
         },
+        store_embedded::Unopened::Version {
+            holds: 11,
+            reads: 12,
+        },
         setting,
         store_embedded::Unopened::Store(store::Error::Unavailable),
     ];
     let anchor_causes = [
         anchor_file::Unopened::Full,
         anchor_file::Unopened::Version { holds: 2, reads: 1 },
+        anchor_file::Unopened::Version { holds: 1, reads: 2 },
         anchor_file::Unopened::Anchor(store::Error::Unreadable),
     ];
 
@@ -329,6 +336,11 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
         stored,
         [
             Unopened::Full,
+            Unopened::Ahead(Ahead {
+                of: AheadOf::Schema,
+                holds: 99,
+                reads: 12
+            }),
             Unopened::Version,
             Unopened::Other,
             Unopened::Other
@@ -336,7 +348,16 @@ fn the_system_s_disk_keeps_each_cause_the_crates_name() {
     );
     assert_eq!(
         anchored,
-        [Unopened::Full, Unopened::Version, Unopened::Other]
+        [
+            Unopened::Full,
+            Unopened::Ahead(Ahead {
+                of: AheadOf::Anchor,
+                holds: 2,
+                reads: 1
+            }),
+            Unopened::Version,
+            Unopened::Other
+        ]
     );
 }
 

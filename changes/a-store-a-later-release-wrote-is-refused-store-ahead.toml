@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus migrate", "registry.v1", "munus-wire", "munus-client", "docs/store.md", "docs/reasons/"]
+text = "A release put back on a store that a later release wrote is refused `store_ahead` before it says it is ready, and writes nothing there: a store or an anchor at a later version, which a start in a data directory refused as `store_unopened` and one on Postgres as `database_refused`, and what the plane wrote in a later spelling, which a start did not refuse at all, starting and then failing every read of it. `munus migrate` refuses it alike. Its details say what is ahead, the version or the spelling it is at and the newest this release reads, and its fix is to leave the store as it is: start the later release again, or restore a copy taken before the upgrade."

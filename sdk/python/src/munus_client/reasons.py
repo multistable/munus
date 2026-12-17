@@ -735,6 +735,13 @@ REASONS: dict[str, Reason] = {
         "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.",
         ("source",),
     ),
+    "store_ahead": Reason(
+        "store_ahead",
+        "generic",
+        "A later release of munus has written this store, in a form this one does not read.",
+        "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
+        ("of", "holds", "reads"),
+    ),
 }
 
 
@@ -1332,6 +1339,12 @@ class CredentialRefused(Refused):
     reason = "credential_refused"
 
 
+class StoreAhead(Refused):
+    """`store_ahead`: A later release of munus has written this store, in a form this one does not read."""
+
+    reason = "store_ahead"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1433,4 +1446,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "no_credential": NoCredential,
     "credential_unusable": CredentialUnusable,
     "credential_refused": CredentialRefused,
+    "store_ahead": StoreAhead,
 }

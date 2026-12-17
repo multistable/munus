@@ -926,6 +926,18 @@
       "details": {
         "source": "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential."
       }
+    },
+    {
+      "name": "store_ahead",
+      "code": "generic",
+      "message": "A later release of munus has written this store, in a form this one does not read.",
+      "causes": "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.",
+      "fix": "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
+      "details": {
+        "of": "What a later release wrote ahead of this one: `schema`, the store's tables; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote in them.",
+        "holds": "The version or the spelling the store is at, as a whole number.",
+        "reads": "The newest version or spelling this release reads, as a whole number."
+      }
     }
   ]
 }

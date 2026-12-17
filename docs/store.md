@@ -190,7 +190,17 @@ A server opens its store at the version this program reads, and at no other, and
 
 ## A store across releases
 
-A release reads what the releases before it wrote, and writes in its own spelling what it writes from then on: an upgrade is a stop and a start on the same store, and an agent goes on with the turn it had open. It goes forward only. A release before the one that served a store last is not refused at its start where the store's tables did not change between them, as 0.1.0-alpha.4 is not on a store that a later release served: it says `server.ready`, lands an act that reads nothing the later release wrote, answers `internal_error` to every call that reads what it did, and its courier's passes fail. The later release, started on the store again, reads all of it. So keep a copy of the store and of its anchor, taken before the upgrade while the server was stopped, where you may want to go back.
+A release reads what the releases before it wrote, and writes in its own spelling what it writes from then on: an upgrade is a stop and a start on the same store, and an agent goes on with the turn it had open. It goes forward only.
+
+A release put back on a store that a later release wrote refuses to start, as `store_ahead`, before it says `server.ready`, and writes nothing to the store or its anchor; `munus migrate` refuses it alike. Its details say what is ahead: `schema`, the store's tables, at a version this release does not read; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote, found in the newest entry of the space, in each hold, and in each hold's open turns, heartbeat, door and card, so that a later release that only pulled or beat is found too. The start reads these and nothing that grows with the ledger.
+
+To go back to an earlier release after an upgrade:
+
+1. Stop the server.
+2. Leave the store as it is: the earlier release cannot read what the later one wrote, and a store is never moved back.
+3. Either start the later release again on it, or restore the copy of the store and its anchor taken, with the server stopped, before the upgrade, and start the earlier release on that copy. What the later release served after the copy was taken is not in it.
+
+So keep a copy of the store and of its anchor, taken before an upgrade while the server is stopped, where you may want to go back.
 
 ## What a store never does
 

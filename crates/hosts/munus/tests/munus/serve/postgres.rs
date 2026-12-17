@@ -5,9 +5,10 @@
 //! not migrated, a server it cannot trust, and a user that lacks its rights; a server that stops
 //! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
-//! changes streamed over A2A (`streams`). Each test makes a schema of its own, which the store never
+//! changes streamed over A2A (`streams`); and a store a later release wrote, refused (`ahead`). Each test makes a schema of its own, which the store never
 //! makes.
 
+mod ahead;
 mod asked;
 mod burst;
 mod charter;

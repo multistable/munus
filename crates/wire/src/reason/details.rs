@@ -82,6 +82,23 @@ const KEYS_UNAVAILABLE: &[(&str, &str)] = &[(
     "The `iss` of the issuer whose keys could not be read, as the server's settings name it.",
 )];
 
+/// The keys that `store_ahead` declares: what is ahead, the version or the spelling it is at, and
+/// the newest this release reads.
+const STORE_AHEAD: &[(&str, &str)] = &[
+    (
+        "of",
+        "What a later release wrote ahead of this one: `schema`, the store's tables; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote in them.",
+    ),
+    (
+        "holds",
+        "The version or the spelling the store is at, as a whole number.",
+    ),
+    (
+        "reads",
+        "The newest version or spelling this release reads, as a whole number.",
+    ),
+];
+
 /// The key that `store_untrusted` declares: what the store found.
 /// The key that a credential's refusals declare: where the credential came from.
 const SOURCE: (&str, &str) = (
@@ -229,6 +246,7 @@ impl Reason {
             | Self::PortTaken
             | Self::DataUnusable
             | Self::StoreUnopened
+            | Self::StoreAhead
             | Self::VolumeFull
             | Self::NotRunning
             | Self::TokenUnreadable
@@ -387,6 +405,7 @@ impl Reason {
             Self::KeysUnavailable => KEYS_UNAVAILABLE,
             Self::CredentialUnusable => CREDENTIAL_UNUSABLE,
             Self::CredentialRefused => &[SOURCE],
+            Self::StoreAhead => STORE_AHEAD,
             Self::StoreUntrusted => STORE_UNTRUSTED,
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
             Self::SchemaLocked => SCHEMA_LOCKED,
