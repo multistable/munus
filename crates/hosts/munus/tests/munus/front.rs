@@ -579,21 +579,29 @@ fn an_agent_that_refuses_its_credential_ends_the_front_and_gives_back_its_task()
 /// munus refusing the session's credential ends the command too, after giving back what it holds:
 /// one refusal, `unauthenticated`.
 ///
-/// Scenario: the front runs; the token in munus's data directory is replaced by another, so the
-/// front's next call is refused.
+/// Scenario: the front runs; the token in munus's data directory is replaced by another, written
+/// over it in place, same length, so that every read of it is a token and the file stays the one
+/// munus's read checks; then `ana` sends the seat a task, so that the front calls munus again,
+/// whether its wait was held before the token changed or after.
 ///
 /// Expected behavior:
 /// - the front ends, its last line the refusal `unauthenticated`, exit as its class says.
 #[test]
 fn munus_refusing_the_front_s_credential_ends_it() {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::io::Write as _;
     let place = Place::made("unauthenticated");
     let agent = Agent::start(Ids::Forgotten);
     let front = place.front(&agent, &[]);
     front.ready();
     let token = place.at("data").join("token");
-    std::fs::write(&token, format!("dev_{}", "0".repeat(32))).unwrap();
-    std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let mut kept = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&token)
+        .unwrap();
+    kept.write_all(format!("dev_{}", "0".repeat(32)).as_bytes())
+        .unwrap();
+    drop(kept);
+    place.send("ana", "u1", &json!("bonjour"), &[]);
 
     let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
     let written = front.written();
