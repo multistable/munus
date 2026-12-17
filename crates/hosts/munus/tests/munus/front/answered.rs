@@ -90,49 +90,6 @@ fn a_reply_refused_since_the_agent_finished_leaves_its_answer_delivered() {
     });
 }
 
-/// A reply the agent refuses while it still asks leaves the question open, and the sender is asked
-/// it again, so that it knows to say something else.
-///
-/// Scenario: ana sends `ask`, and the agent's question reaches her; she replies `refuse`, which the
-/// agent refuses; its question reaches her again; she replies `warm`.
-///
-/// Expected behavior:
-/// - the messages that joined the task are the question, `refuse`, the question, `warm` and the
-///   answer;
-/// - the task ends answered `done: ask warm`.
-#[test]
-fn a_question_is_put_again_after_a_reply_the_agent_refused() {
-    let place = Place::made("asked-again");
-    let agent = Agent::start(Ids::Forgotten);
-    let front = place.front(&agent, &[]);
-    front.ready();
-    let task = place.send("ana", "k1", &json!("ask"), &[]);
-    let joined = |count: usize| {
-        eventually(CARRIED, || {
-            let joined = place.task("ana", &task)["joined_messages"].clone();
-            joined
-                .as_array()
-                .is_some_and(|joined| joined.len() == count)
-        })
-    };
-    let asked = joined(1);
-
-    let about = [json!(["about", ["task", task]])];
-    place.send("ana", "k2", &json!("refuse"), &about);
-    let again = joined(3);
-    place.send("ana", "k3", &json!("warm"), &about);
-    let (ended, answer) = place.ended("ana", &task);
-
-    let written = front.written();
-    assert!(asked && again, "{ended} {written}");
-    assert_eq!(answer, Some(json!("done: ask warm")), "{written}");
-    let said: Vec<Value> = (ended["joined_messages"].as_array().unwrap().iter())
-        .map(|id| place.said("ana", id.as_str().unwrap()))
-        .collect();
-    let asks = "which tone?";
-    assert_eq!(said, [asks, "refuse", asks, "warm", "done: ask warm"]);
-}
-
 /// An answer larger than munus takes is refused, its sender told the limit, and is not asked for
 /// again: the agent would do the same work to say the same.
 ///

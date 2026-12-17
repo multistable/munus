@@ -215,6 +215,14 @@ impl Place {
         eventually(CARRIED, || self.task(who, task)["position"] == position)
     }
 
+    /// What each message that joined `task` says, in order, as `who` reads them.
+    pub fn joined(&self, who: &str, task: &str) -> Vec<Value> {
+        let joined = self.task(who, task)["joined_messages"].clone();
+        (joined.as_array().into_iter().flatten())
+            .map(|id| self.said(who, id.as_str().unwrap()))
+            .collect()
+    }
+
     /// What the front's state file says, empty where there is none.
     pub fn kept(&self) -> String {
         std::fs::read_to_string(self.at("front.state")).unwrap_or_default()

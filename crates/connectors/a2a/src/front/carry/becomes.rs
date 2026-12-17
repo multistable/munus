@@ -23,11 +23,47 @@ pub(super) enum Become {
 /// What the agent waits for.
 #[derive(Debug, PartialEq)]
 pub(super) struct Waits {
-    /// The agent's words, put to the sender.
+    /// What it is.
+    pub(super) wanted: Wanted,
+    /// The agent's words, put to the sender, or the front's that it gave none.
     pub(super) says: Value,
     /// What tells them from the agent's other words: the id of its message, else when its status
-    /// was, else nothing.
+    /// was, else [`Wanted::word`].
     pub(super) key: String,
+}
+
+/// What an agent waits for of others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Wanted {
+    /// The sender's reply: munus's question, which the task waits on.
+    Reply,
+    /// An authorization, made outside A2A: the sender is told, and the task waits on no reply,
+    /// which is no place for a credential.
+    Authorization,
+}
+
+impl Wanted {
+    /// What it is called, in the key of words with nothing to tell them from others.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Reply => "input",
+            Self::Authorization => "authorization",
+        }
+    }
+
+    /// What the sender is told where the agent gave no words.
+    const fn wordless(self) -> &'static str {
+        match self {
+            Self::Reply => "The agent asks for input, and gave no words.",
+            Self::Authorization => "The agent waits for an authorization, and gave no words.",
+        }
+    }
+}
+
+/// Whether `key` is of words with nothing to tell them from others: they are told apart by what was
+/// said since.
+pub(super) fn unnamed(key: &str) -> bool {
+    key == Wanted::Reply.word() || key == Wanted::Authorization.word()
 }
 
 /// The agent's end of its task.
@@ -46,14 +82,11 @@ pub(super) fn becomes(task: &Task) -> Become {
         |message: &Option<Message>| (message.as_ref()).map(|message| said::content(&message.parts));
     let word = says(&task.status.message);
     match task.status.state {
-        TaskState::Submitted
-        | TaskState::Working
-        | TaskState::Unspecified
-        | TaskState::AuthRequired => Become::Open(None),
-        TaskState::InputRequired => Become::Open(Some(Waits {
-            says: word.unwrap_or_else(|| json!("")),
-            key: key(&task.status),
-        })),
+        TaskState::Submitted | TaskState::Working | TaskState::Unspecified => Become::Open(None),
+        TaskState::InputRequired => Become::Open(Some(waits(Wanted::Reply, word, &task.status))),
+        TaskState::AuthRequired => {
+            Become::Open(Some(waits(Wanted::Authorization, word, &task.status)))
+        }
         TaskState::Completed => {
             let parts: Vec<Part> = (task.artifacts.iter().flatten())
                 .flat_map(|artifact| artifact.parts.clone())
@@ -70,12 +103,18 @@ pub(super) fn becomes(task: &Task) -> Become {
     }
 }
 
-/// Returns what tells the words of `status` from the agent's other words.
-fn key(status: &TaskStatus) -> String {
-    let id = (status.message.as_ref()).map(|message| message.message_id.clone());
-    id.filter(|id| !id.is_empty())
-        .or_else(|| status.timestamp.map(|at| at.to_rfc3339()))
-        .unwrap_or_default()
+/// Returns what the agent waits for, `wanted`, with its words, `word`, as its `status` has them. A
+/// status with no words is the same wait however often it is read.
+fn waits(wanted: Wanted, word: Option<Value>, status: &TaskStatus) -> Waits {
+    let named = (status.message.as_ref()).and_then(|message| {
+        (Some(message.message_id.clone()).filter(|id| !id.is_empty()))
+            .or_else(|| status.timestamp.map(|at| at.to_rfc3339()))
+    });
+    Waits {
+        wanted,
+        says: word.unwrap_or_else(|| json!(wanted.wordless())),
+        key: named.unwrap_or_else(|| wanted.word().to_owned()),
+    }
 }
 
 /// What a sender can do about a task the agent may have done part of.

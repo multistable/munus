@@ -23,7 +23,9 @@ mod becomes;
 mod reach;
 
 use self::acts::again;
-use self::becomes::{Become, End, UNFORESEEN, Waits, becomes, unanswered, untaken};
+use self::becomes::{
+    Become, End, UNFORESEEN, Waits, Wanted, becomes, unanswered, unnamed, untaken,
+};
 use self::reach::Final;
 use super::munus::{Says, says};
 use super::state::Sent;
@@ -230,10 +232,16 @@ impl Carry<'_> {
         })
     }
 
-    /// Puts what the agent waits for to the sender, once: words munus holds back at a limit that
-    /// passes are put again at the next read, and words it refuses for good end the task.
+    /// Puts what the agent waits for to the sender, once: a question, which the task waits on until
+    /// its deadline, or words on an authorization, which no reply answers. Words munus holds back
+    /// at a limit that passes are put again at the next read, and words it refuses for good end the
+    /// task.
     async fn put(&mut self, seen: &TaskSeen, waits: Waits) -> Result<(), Halt> {
-        let by = (seen.deadline.as_ref()).map(|at| json!(["reply_by", at.get().to_string()]));
+        let by = match waits.wanted {
+            Wanted::Reply => seen.deadline.as_ref(),
+            Wanted::Authorization => None,
+        };
+        let by = by.map(|at| json!(["reply_by", at.get().to_string()]));
         match self.say(seen, (&waits.key, &waits.says), by).await? {
             Ok(()) => {
                 self.sent.put = Some(waits.key);
@@ -290,7 +298,7 @@ impl Carry<'_> {
                 Ok(answered) => {
                     // Words with nothing to tell them from others are told apart by what was
                     // said since: the agent may ask again.
-                    self.sent.put.take_if(|put| put.is_empty());
+                    self.sent.put.take_if(|put| unnamed(put));
                     self.handled(id);
                     let task = same_task(answered, &self.sent.task);
                     let ended = (task.as_ref())
@@ -309,7 +317,7 @@ impl Carry<'_> {
                     // A refusal says the agent did not take it as a reply: where it still asks,
                     // its question is put again, so that the sender knows to say something else.
                     let refused = matches!(never, Final::Never(ForGood::Refused { .. }));
-                    self.sent.put.take_if(|put| refused || put.is_empty());
+                    self.sent.put.take_if(|put| refused || unnamed(put));
                     self.handled(id);
                     return Ok(Relayed::Sent(None));
                 }
