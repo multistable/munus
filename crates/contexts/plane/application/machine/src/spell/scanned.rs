@@ -158,28 +158,133 @@ struct Kept {
     task: Cased,
 }
 
-/// A task, by its case, as the spelling writes the kernel's sum.
+/// A task, by its case, as the spelling writes the kernel's sum, each case with the fields of its
+/// own alone: a field of another case makes the read unsure.
 #[derive(Deserialize)]
 enum Cased {
     /// Gated.
-    Gated(Fields),
+    Gated(GatedFields),
     /// Waiting.
-    Waiting(Fields),
+    Waiting(WaitingFields),
     /// Taken.
-    Taken(Fields),
+    Taken(TakenFields),
     /// Working.
-    Working(Fields),
+    Working(WorkingFields),
     /// Closed.
-    Closed(Fields),
+    Closed(ClosedFields),
 }
 
-/// The fields of every case of a task, each named; those a case has not are absent.
+/// The fields of a task of the case `Gated`, each named.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GatedFields {
+    /// Its id.
+    id: String,
+    /// Its envelope.
+    envelope: Envelope,
+    /// Its message.
+    message: String,
+    /// Its seat.
+    to: Value,
+    /// Its history.
+    history: History,
+}
+
+/// The fields of a task of the case `Waiting`, each named.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WaitingFields {
+    /// Its id.
+    id: String,
+    /// Its envelope.
+    envelope: Envelope,
+    /// Its message.
+    message: String,
+    /// Its seat.
+    to: Value,
+    /// When it was taken on, where it was.
+    taken_on: Option<u64>,
+    /// Where the plane set it aside, where it did.
+    aside: Option<IgnoredAny>,
+    /// Its history.
+    history: History,
+}
+
+/// The fields of a task of the case `Taken`, each named.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[expect(
     dead_code,
     reason = "each field the spelling holds is named, read or skipped"
 )]
+struct TakenFields {
+    /// Its id.
+    id: String,
+    /// Its envelope.
+    envelope: Envelope,
+    /// Its message.
+    message: String,
+    /// Its seat.
+    to: Value,
+    /// Its custody.
+    custody: IgnoredAny,
+    /// When it was taken on, where it was.
+    taken_on: Option<u64>,
+    /// Its history.
+    history: History,
+}
+
+/// The fields of a task of the case `Working`, each named.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[expect(
+    dead_code,
+    reason = "each field the spelling holds is named, read or skipped"
+)]
+struct WorkingFields {
+    /// Its id.
+    id: String,
+    /// Its envelope.
+    envelope: Envelope,
+    /// Its message.
+    message: String,
+    /// Its seat.
+    to: Value,
+    /// Its custody.
+    custody: IgnoredAny,
+    /// When it was taken on.
+    taken_on: u64,
+    /// Its history.
+    history: History,
+}
+
+/// The fields of a task of the case `Closed`, each named.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[expect(
+    dead_code,
+    reason = "each field the spelling holds is named, read or skipped"
+)]
+struct ClosedFields {
+    /// Its id.
+    id: String,
+    /// Its envelope.
+    envelope: Envelope,
+    /// Its message.
+    message: String,
+    /// Its seat.
+    to: Value,
+    /// When it ended.
+    ended: u64,
+    /// How it ended.
+    ending: Value,
+    /// Where the plane set it aside, where it did.
+    aside: Option<IgnoredAny>,
+    /// Its history.
+    history: History,
+}
+
+/// What a scan reads of a task, of whichever case.
 struct Fields {
     /// Its id.
     id: String,
@@ -189,23 +294,31 @@ struct Fields {
     message: String,
     /// Its seat.
     to: Value,
-    /// When it was taken on.
-    #[serde(default)]
+    /// When it was taken on, where it was and it is open.
     taken_on: Option<u64>,
-    /// Where the plane set it aside.
-    #[serde(default)]
-    aside: Option<IgnoredAny>,
-    /// Its custody.
-    #[serde(default)]
-    custody: Option<IgnoredAny>,
-    /// When it ended.
-    #[serde(default)]
+    /// When it ended, where it has.
     ended: Option<u64>,
-    /// How it ended.
-    #[serde(default)]
+    /// How it ended, where it has.
     ending: Option<Value>,
     /// Its history.
     history: History,
+}
+
+/// Returns the fields a scan reads, from the fields every case holds and those of its own.
+fn common(
+    (id, envelope, message, to, history): (String, Envelope, String, Value, History),
+    (taken_on, ended, ending): (Option<u64>, Option<u64>, Option<Value>),
+) -> Fields {
+    Fields {
+        id,
+        envelope,
+        message,
+        to,
+        taken_on,
+        ended,
+        ending,
+        history,
+    }
 }
 
 /// A task's envelope, each field named, the three a scan keeps read.
@@ -331,9 +444,9 @@ struct Reply {
 }
 
 impl Cased {
-    /// Returns the task as a scan reads it, its position and whether it is unattended as the
-    /// kernel reads them of its case.
-    fn scanned(self) -> Option<Scanned> {
+    /// Returns what a scan reads of the task, its position, whether it is unattended and whether
+    /// it is open, as the kernel reads them of its case.
+    fn standing(self) -> (Fields, Position, bool, bool) {
         let asked = |fields: &Fields, own: Position| {
             if fields.history.pause.reply.is_some() {
                 Position::InputRequired
@@ -341,10 +454,21 @@ impl Cased {
                 own
             }
         };
-        let (fields, position, unattended, open) = match self {
-            Self::Gated(fields) => (fields, Position::Gated, false, true),
-            Self::Waiting(fields) => {
-                let position = if fields.aside.is_some() {
+        match self {
+            Self::Gated(f) => {
+                let fields = common(
+                    (f.id, f.envelope, f.message, f.to, f.history),
+                    (None, None, None),
+                );
+                (fields, Position::Gated, false, true)
+            }
+            Self::Waiting(f) => {
+                let aside = f.aside.is_some();
+                let fields = common(
+                    (f.id, f.envelope, f.message, f.to, f.history),
+                    (f.taken_on, None, None),
+                );
+                let position = if aside {
                     Position::SetAside
                 } else {
                     asked(&fields, Position::Waiting)
@@ -352,17 +476,37 @@ impl Cased {
                 let unattended = fields.taken_on.is_none();
                 (fields, position, unattended, true)
             }
-            Self::Taken(fields) => {
+            Self::Taken(f) => {
+                let fields = common(
+                    (f.id, f.envelope, f.message, f.to, f.history),
+                    (f.taken_on, None, None),
+                );
                 let position = asked(&fields, Position::Taken);
                 let unattended = fields.taken_on.is_none();
                 (fields, position, unattended, true)
             }
-            Self::Working(fields) => {
+            Self::Working(f) => {
+                let fields = common(
+                    (f.id, f.envelope, f.message, f.to, f.history),
+                    (Some(f.taken_on), None, None),
+                );
                 let position = asked(&fields, Position::Working);
                 (fields, position, false, true)
             }
-            Self::Closed(fields) => (fields, Position::Closed, false, false),
-        };
+            Self::Closed(f) => {
+                let fields = common(
+                    (f.id, f.envelope, f.message, f.to, f.history),
+                    (None, Some(f.ended), Some(f.ending)),
+                );
+                (fields, Position::Closed, false, false)
+            }
+        }
+    }
+
+    /// Returns the task as a scan reads it, its position and whether it is unattended as the
+    /// kernel reads them of its case; none where a field it reads is not as it expects.
+    fn scanned(self) -> Option<Scanned> {
+        let (fields, position, unattended, open) = self.standing();
         let mut sender = None;
         for (label, party) in &fields.envelope.parties {
             if label == "Creditor" {

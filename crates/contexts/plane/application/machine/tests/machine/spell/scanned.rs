@@ -355,3 +355,53 @@ fn a_field_the_scan_does_not_name_makes_it_unsure() {
         assert!(spell::scanned_entry(grown.as_bytes()).is_err(), "{place}");
     }
 }
+
+/// A task given a field of another case is a row the scan is not sure of, so the whole reader
+/// decides it, whichever case it is and whichever field it is given.
+///
+/// Scenario: one task of each case, in the current spelling; each given, one at a time, each field
+/// another case holds and it does not: `ended`, `ending`, `aside`, `custody` or `taken_on`.
+///
+/// Expected behavior:
+/// - none is read the lean way;
+/// - each is read by the scan as the whole reader reads it.
+#[test]
+fn a_task_given_another_case_s_field_goes_to_the_whole_reader() {
+    let mut cases: Vec<serde_json::Value> = Vec::new();
+    for found in tasks() {
+        let line: serde_json::Value = serde_json::from_slice(&written(found)).unwrap();
+        let named =
+            |value: &serde_json::Value| value["task"].as_object().unwrap().keys().next().cloned();
+        if !cases.iter().any(|kept| named(kept) == named(&line)) {
+            cases.push(line);
+        }
+    }
+    let fields = |line: &serde_json::Value| {
+        let (case, fields) = line["task"].as_object().unwrap().iter().next().unwrap();
+        (case.clone(), fields.as_object().unwrap().clone())
+    };
+    let mut given = 0;
+
+    for one in &cases {
+        let (case, own) = fields(one);
+        for other in &cases {
+            for (field, value) in fields(other).1 {
+                if own.contains_key(&field) {
+                    continue;
+                }
+                let mut grown = one.clone();
+                grown["task"][&case][&field] = value;
+                let row = grown.to_string();
+                assert_eq!(spell::scan_only(row.as_bytes()), None, "{case} {field}");
+                assert_eq!(
+                    spell::scanned(row.as_bytes()),
+                    whole(row.as_bytes()),
+                    "{case} {field}"
+                );
+                given += 1;
+            }
+        }
+    }
+    assert_eq!(cases.len(), 5);
+    assert!(given >= 10, "{given}");
+}
