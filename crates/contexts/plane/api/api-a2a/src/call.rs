@@ -155,7 +155,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                             let operation = other.ok_or(Refused::NoMethod(request.method));
                             let came = self.operated(&head, (&agent, &caller), operation, &params);
                             let came = came.await;
-                            let used = came.is_ok().then_some(&caller.named);
+                            let used = (came.is_ok().then_some(&caller.named)).zip(other);
                             let answer = jsonrpc::answered(&request.id, came).map(Body::from);
                             echoed(answer, used)
                         }
@@ -176,9 +176,10 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         (self.streamed(&head, at, operation, &named, Binding::Rest)).await
                     }
                     operation => {
+                        let used = operation.as_ref().ok().copied();
                         let came = self.operated(&head, (&agent, &caller), operation, &named);
                         let came = came.await;
-                        let used = came.is_ok().then_some(&caller.named);
+                        let used = (came.is_ok().then_some(&caller.named)).zip(used);
                         echoed(rest::answered(came).map(Body::from), used)
                     }
                 }
@@ -310,10 +311,11 @@ impl<M: Speak> Serving<M> {
     }
 }
 
-/// Returns `answer` saying in its `A2A-Extensions` the extensions `used` names, where its operation
-/// was answered and not refused: an answer refused is the same whatever the call named.
-pub(crate) fn echoed<B>(mut answer: Response<B>, used: Option<&Named>) -> Response<B> {
-    let echo = used.and_then(Named::echo);
+/// Returns `answer` saying in its `A2A-Extensions` the extensions `used` names that its operation
+/// carries, where it was answered and not refused: an answer refused is the same whatever the call
+/// named.
+pub(crate) fn echoed<B>(mut answer: Response<B>, used: Option<(&Named, Operation)>) -> Response<B> {
+    let echo = used.and_then(|(named, operation)| named.echo(operation));
     if let Some(value) = echo.and_then(|echo| hyper::header::HeaderValue::from_str(&echo).ok()) {
         answer.headers_mut().insert(extension::HEADER, value);
     }

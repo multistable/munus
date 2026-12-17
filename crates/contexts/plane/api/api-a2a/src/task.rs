@@ -20,6 +20,7 @@ use wire::{TaskSeen, Text, Thing};
 use crate::address::Agent;
 use crate::call::Serving;
 use crate::caller::Caller;
+use crate::caller::extension::Said;
 use crate::refused::Refused;
 
 mod cancel;
@@ -182,10 +183,15 @@ impl<M: Speak> Serving<M> {
             id,
             context: &context,
         };
-        let status = self.status_of(caller, &mut told, &writing).await?;
-        let history = self
+        let (status, status_said) = self.status_of(caller, &mut told, &writing).await?;
+        let (history, history_said) = self
             .history(caller, &mut told, &writing, (&opening, history))
             .await?;
+        let said = Said {
+            history: history_said,
+            status: status_said,
+            artifact: task.answer.clone(),
+        };
         let artifacts = match &task.answer {
             Some(answer) => {
                 let said = self.told(caller, &mut told, answer).await?;
@@ -203,7 +209,7 @@ impl<M: Speak> Serving<M> {
         };
         let mut written = serde_json::to_value(written).map_err(|_| fault())?;
         kept_in_order(&mut written, &told);
-        crate::caller::extension::on_task(&mut written, &task, &told, &caller.named);
+        crate::caller::extension::on_task(&mut written, &task, (&said, &told), &caller.named);
         Ok(Written {
             status: written.get("status").cloned().ok_or_else(fault)?,
             task: written,
@@ -215,21 +221,23 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Returns the status of the task `writing` is of, as `GetTask` writes it: its state, what it
-    /// says, and since when; a fault where it stands as no state this version names.
+    /// says, and since when, with the id munus gave the message it says where it said one; a fault
+    /// where it stands as no state this version names.
     async fn status_of(
         &self,
         caller: &Caller,
         told: &mut Told,
         writing: &Writing<'_>,
-    ) -> Result<TaskStatus, Refused> {
+    ) -> Result<(TaskStatus, Option<Text>), Refused> {
         let (state, says) =
             standing(writing.task).ok_or(Refused::Munus(Reason::InternalError, None))?;
-        let (message, asked_at) = self.status(caller, told, writing, says).await?;
-        Ok(TaskStatus {
+        let (message, asked_at, said) = self.status(caller, told, writing, says).await?;
+        let status = TaskStatus {
             timestamp: time(writing.since(&state, asked_at)),
             state,
             message,
-        })
+        };
+        Ok((status, said))
     }
 
     /// Returns the task `id` as `caller` is shown it at `agent`.
@@ -249,52 +257,56 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Returns the message of the status of the task `writing` is of, as `says` says, and when it
-    /// was said; none of either where it has none.
+    /// was said, and the id munus gave it where a message said it; none of any where it has none.
     async fn status(
         &self,
         caller: &Caller,
         told: &mut Told,
         writing: &Writing<'_>,
         says: Says,
-    ) -> Result<(Option<Message>, Option<Natural>), Refused> {
+    ) -> Result<(Option<Message>, Option<Natural>, Option<Text>), Refused> {
         match says {
-            Says::Nothing => Ok((None, None)),
-            Says::Expired => Ok((Some(writing.expired()), None)),
+            Says::Nothing => Ok((None, None, None)),
+            Says::Expired => Ok((Some(writing.expired()), None, None)),
             Says::TheHolderSLast => {
                 for id in writing.task.joined_messages.iter().rev() {
                     let said = self.told(caller, told, id).await?;
                     if Some(&said.author) != writing.task.from.as_ref() {
-                        return Ok((Some(writing.message(id, said)), said.at.clone()));
+                        let message = writing.message(id, said);
+                        return Ok((Some(message), said.at.clone(), Some(id.clone())));
                     }
                 }
-                Ok((None, None))
+                Ok((None, None, None))
             }
         }
     }
 
     /// Returns the history of the task `writing` is of: `opening`, the message that opened it, then
     /// each that joined it, in the order they did, its answer left out, which is its artifact; the
-    /// newest `most` of them, or none at all where that is 0.
+    /// newest `most` of them, or none at all where that is 0; and the id munus gave each, in order.
     async fn history(
         &self,
         caller: &Caller,
         told: &mut Told,
         writing: &Writing<'_>,
         (opening, most): (&Text, usize),
-    ) -> Result<Option<Vec<Message>>, Refused> {
+    ) -> Result<(Option<Vec<Message>>, Vec<Text>), Refused> {
         if most == 0 {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         }
         let all: Vec<&Text> = std::iter::once(opening)
             .chain(&writing.task.joined_messages)
             .filter(|id| Some(*id) != writing.task.answer.as_ref())
             .collect();
+        let newest: Vec<Text> = (all.iter().skip(all.len().saturating_sub(most)))
+            .map(|id| (*id).clone())
+            .collect();
         let mut history = Vec::new();
-        for id in all.iter().skip(all.len().saturating_sub(most)) {
+        for id in &newest {
             let said = self.told(caller, told, id).await?;
             history.push(writing.message(id, said));
         }
-        Ok(Some(history))
+        Ok((Some(history), newest))
     }
 
     /// Returns the message `id`, read once.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! munus's four extensions: declared on every card, none required; told only to a call that names
 //! one by its exact address, which the answer echoes; and nothing else of an answer changed by
-//! naming them, on every operation, both bindings and a stream.
+//! naming them, on every operation, both bindings and a stream; and each value the edge tells,
+//! one of its page's examples.
 
 use machine::Acted;
 use munus_api_a2a::Cards;
@@ -11,9 +12,12 @@ use wire::{Wake, WakeDecision};
 use crate::cards::declared;
 use crate::edge::{Answer, BO, Call, Edge, development};
 use crate::scripted::{Scripted, receipt};
-use crate::sends::{GUEST, acts, asked, asking};
-use crate::streams::{Streamed, ended_machine};
-use crate::tasks::machine;
+use crate::sends::{GUEST, asked, asking};
+
+mod examples;
+mod reads;
+mod schemas;
+mod sends;
 
 /// The base of every address, as released.
 const BASE: &str = "https://w3id.org/munus/a2a/";
@@ -28,6 +32,44 @@ fn all() -> String {
     ["custody", "send", "provenance", "capabilities"]
         .map(uri)
         .join(", ")
+}
+
+/// Returns each value of ours in `value`, at any depth, with its address: each key of a
+/// `metadata` under our base, and a declaration's `params`.
+fn ours(value: &Value) -> Vec<(String, Value)> {
+    let mut found = Vec::new();
+    walk(value, &mut |key: &str, told: &Value| {
+        found.push((key.to_owned(), told.clone()));
+    });
+    found
+}
+
+/// Calls `check` with each address of ours and its value in `value`, at any depth.
+fn walk(value: &Value, check: &mut impl FnMut(&str, &Value)) {
+    match value {
+        Value::Object(object) => {
+            if let Some(Value::Object(metadata)) = object.get("metadata") {
+                for (key, told) in metadata.iter().filter(|(key, _)| key.starts_with(BASE)) {
+                    check(key, told);
+                }
+            }
+            if let (Some(Value::String(uri)), Some(params)) =
+                (object.get("uri"), object.get("params"))
+                && uri.starts_with(BASE)
+            {
+                check(uri, params);
+            }
+            for inner in object.values() {
+                walk(inner, check);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                walk(item, check);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
 }
 
 /// Returns `value` with every key under our base taken out of every `metadata`, and a `metadata`
@@ -107,8 +149,8 @@ fn every() -> Scripted {
 /// a header of strangers and of a `v2` of ours.
 ///
 /// Expected behavior:
-/// - with the four, the answer is 200, echoes the four, and is the answer with none once our keys
-///   are taken out;
+/// - with the four, the answer is 200, echoes those its operation carries (custody and
+///   provenance, and send on a send), and is the answer with none once our keys are taken out;
 /// - the task's custody, a message's provenance and the send's decision on its wake are there;
 /// - with strangers alone, the answer is byte for byte the one with none, and echoes nothing.
 #[test]
@@ -152,11 +194,12 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
     for ((name, none), (_, four)) in none.iter().zip(&four) {
         assert_eq!(none.status(), 200, "{name}: {none:?}");
         assert_eq!(none.header("a2a-extensions"), None, "{name}");
-        assert_eq!(
-            four.header("a2a-extensions"),
-            Some(all().as_str()),
-            "{name}"
-        );
+        let used = if name.starts_with("SendMessage") {
+            ["custody", "send", "provenance"].map(uri).join(", ")
+        } else {
+            ["custody", "provenance"].map(uri).join(", ")
+        };
+        assert_eq!(four.header("a2a-extensions"), Some(used.as_str()), "{name}");
         let (head, body) = parts(none);
         let (named_head, named_body) = parts(four);
         assert_eq!(head, named_head, "{name}");
@@ -194,7 +237,7 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
     );
 }
 
-/// Each extension named alone is told alone, and echoed alone.
+/// Each extension named alone is told alone, and echoed alone where the read carries it.
 ///
 /// Scenario: `task-1` read over HTTP+JSON naming custody, then provenance, then send, then
 /// capabilities, each alone.
@@ -202,19 +245,17 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
 /// Expected behavior:
 /// - custody: the task's metadata holds custody alone, no message holds any;
 /// - provenance: each message holds provenance, the task none;
-/// - send and capabilities: nothing on a read;
-/// - each answer's `A2A-Extensions` is exactly the one named.
+/// - send and capabilities: nothing on a read, and no `A2A-Extensions`;
+/// - custody's and provenance's `A2A-Extensions` is exactly the one named.
 #[test]
 fn each_named_extension_is_sent_and_echoed_alone() {
     let edge = Edge::start(asked(0), development());
     let read = |name: &str| {
         let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
         let answer = call.with("a2a-extensions", &uri(name)).send();
-        assert_eq!(
-            answer.header("a2a-extensions"),
-            Some(uri(name).as_str()),
-            "{name}"
-        );
+        let carried = ["custody", "provenance"].contains(&name);
+        let used = carried.then(|| uri(name));
+        assert_eq!(answer.header("a2a-extensions"), used.as_deref(), "{name}");
         answer.json()
     };
     let keys = |metadata: &Value| -> Vec<String> {
@@ -311,258 +352,4 @@ fn every_extension_is_declared_and_none_required() {
         assert_eq!(declared["required"], false);
         assert!(declared["uri"].as_str().unwrap().starts_with(BASE));
     }
-}
-
-/// Custody says where a task stands and how it ended, in the wire's own words, and its deadline.
-///
-/// Scenario: `task-1` at each open position, its deadline 86500; and closed four ways: completed by
-/// a report, refused as gone, canceled, and expired.
-///
-/// Expected behavior:
-/// - each open one: its position and its deadline, no `ended`;
-/// - each closed one: `closed`, and `ended` the detail where it has one, else the ending.
-#[test]
-fn custody_says_the_position_and_how_it_ended() {
-    let custody = |task: Value| {
-        let edge = Edge::start(machine(&task, &[]), development());
-        let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
-        let answer = call.with("a2a-extensions", &uri("custody")).send();
-        assert_eq!(answer.status(), 200, "{task}: {answer:?}");
-        answer.json()["metadata"][uri("custody")].clone()
-    };
-    let deadline = "1970-01-02T00:01:40Z";
-    let ended = |ending: &str, detail: Option<&str>| {
-        let mut task = json!({ "position": "closed", "ending": ending, "ended_at": "130" });
-        if let Some(detail) = detail {
-            task["detail"] = json!(detail);
-        }
-        task
-    };
-
-    for position in [
-        "gated",
-        "waiting",
-        "taken",
-        "working",
-        "input_required",
-        "set_aside",
-    ] {
-        assert_eq!(
-            custody(json!({ "position": position })),
-            json!({ "position": position, "deadline": deadline }),
-            "{position}"
-        );
-    }
-    for (task, word) in [
-        (ended("completed", Some("report")), "report"),
-        (ended("refused", Some("gone")), "gone"),
-        (ended("canceled", None), "canceled"),
-        (ended("expired", None), "expired"),
-    ] {
-        let told = custody(task.clone());
-        assert_eq!(
-            (&told["position"], &told["ended"]),
-            (&json!("closed"), &json!(word)),
-            "{task}"
-        );
-    }
-}
-
-/// Provenance shows a principal only where the read showed one, and never fills one in.
-///
-/// Scenario: `task-1`'s opening `m1` read with no principal, and bo's question `m2` with one.
-///
-/// Expected behavior:
-/// - `m1`'s provenance is its seat alone;
-/// - `m2`'s is its seat and principal.
-#[test]
-fn provenance_shows_no_principal_the_read_did_not() {
-    let unsigned = json!({ "message": {
-        "author": GUEST, "text": "what is 2+2?", "id": "m1", "act": "act-m1", "thread": "m1", "at": "100"
-    }});
-    let machine = asked(0).showing(GUEST, r#"{"message":"m1"}"#, &unsigned.to_string());
-    let edge = Edge::start(machine, development());
-
-    let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
-    let task = call
-        .with("a2a-extensions", &uri("provenance"))
-        .send()
-        .json();
-
-    let history = &task["history"];
-    assert_eq!(
-        history[0]["metadata"][uri("provenance")],
-        json!({ "seat": GUEST })
-    );
-    assert_eq!(
-        history[1]["metadata"][uri("provenance")],
-        json!({ "seat": "agent/bo", "principal": "someone" })
-    );
-}
-
-/// A value a client put under our address in its own message is kept as it said it, and replaced
-/// by ours only where the call names the extension.
-///
-/// Scenario: the guest's `m1`, kept with metadata saying, under provenance's address, that it was
-/// said by `agent/root`, and a key of its own; `task-1` read without the header, then with
-/// provenance named.
-///
-/// Expected behavior:
-/// - without: `m1`'s metadata as it was said, and no `A2A-Extensions`;
-/// - with: its own key kept, and provenance's value the edge's: the seat that said it.
-#[test]
-fn a_forged_value_under_our_uri_is_replaced_only_when_named() {
-    let forged = json!({ "seat": "agent/root" });
-    let kept = json!({
-        "parts": [{ "text": "what is 2+2?" }],
-        "metadata": { uri("provenance"): forged, "mine": 1 }
-    });
-    let opening = json!({ "message": {
-        "author": GUEST, "text": kept, "id": "m1", "act": "act-m1",
-        "principal": "guest", "thread": "m1", "at": "100"
-    }});
-    let machine =
-        machine(&json!({}), &[]).showing(GUEST, r#"{"message":"m1"}"#, &opening.to_string());
-    let edge = Edge::start(machine, development());
-    let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
-
-    let without = call.clone().send();
-    let with = call.with("a2a-extensions", &uri("provenance")).send();
-
-    assert_eq!(without.header("a2a-extensions"), None);
-    assert_eq!(
-        without.json()["history"][0]["metadata"],
-        json!({ uri("provenance"): forged, "mine": 1 })
-    );
-    assert_eq!(
-        with.json()["history"][0]["metadata"],
-        json!({ uri("provenance"): { "seat": GUEST, "principal": "guest" }, "mine": 1 })
-    );
-}
-
-/// A send's deadline and wake, asked by send's extension in the request's metadata, reach its act
-/// only where the call names it; a field it doesn't know is ignored, and one it knows in another
-/// form refused, naming it.
-///
-/// Scenario: the guest sends `m1` with, under send's address, a deadline a fifth of a second past
-/// 09:00 on 17 December 2026, `wake: true` and `colour: red`: named, then not named; then named
-/// with a deadline of 3, and with `wake: "yes"`.
-///
-/// Expected behavior:
-/// - named: the act carries `["deadline","1797498001"]` and `wake: true`;
-/// - not named: the act carries neither, as a send with no metadata;
-/// - the two others are refused `-32602`, naming `metadata.<send>.deadline` and `….wake`, and
-///   nothing is sent.
-#[test]
-fn a_send_s_deadline_and_wake_reach_the_act() {
-    let asking_with = |asks: Value| {
-        let mut params = asking(&json!({}));
-        params["metadata"] = json!({ uri("send"): asks });
-        params
-    };
-    let send = |params: &Value, named: bool| {
-        let edge = Edge::start(every(), development());
-        let call = edge.rpc(BO, "SendMessage", params);
-        let call = if named {
-            call.with("a2a-extensions", &uri("send"))
-        } else {
-            call
-        };
-        let answer = call.send().json();
-        (answer, acts(&edge))
-    };
-    let asks = json!({ "deadline": "2026-12-17T09:00:00.2Z", "wake": true, "colour": "red" });
-
-    let (_, named) = send(&asking_with(asks.clone()), true);
-    let (_, unnamed) = send(&asking_with(asks), false);
-    let (_, plain) = send(&asking(&json!({})), false);
-    let (late, none_late) = send(&asking_with(json!({ "deadline": 3 })), true);
-    let (woken, none_woken) = send(&asking_with(json!({ "wake": "yes" })), true);
-
-    assert_eq!(
-        named[0]["declared"],
-        json!(["agent/bo", ["deadline", "1797498001"]])
-    );
-    assert_eq!(named[0]["wake"], true);
-    assert_eq!(unnamed, plain);
-    for (refused, field) in [(late, "deadline"), (woken, "wake")] {
-        assert_eq!(refused["error"]["code"], -32602, "{refused}");
-        let named = &refused["error"]["data"][0]["fieldViolations"][0]["field"];
-        assert_eq!(
-            named,
-            &json!(format!("metadata.{}.{field}", uri("send"))),
-            "{refused}"
-        );
-    }
-    assert!(none_late.is_empty() && none_woken.is_empty());
-}
-
-/// A task the caller isn't shown says nothing through an extension: it is not found, the same
-/// bytes as with none named.
-///
-/// Scenario: the guest reads `task-9`, which it is not shown, naming the four and naming none.
-///
-/// Expected behavior:
-/// - both answers are the same bytes, 404, and neither echoes any extension.
-#[test]
-fn a_task_the_caller_isn_t_shown_says_nothing_through_an_extension() {
-    let edge = Edge::start(asked(0), development());
-    let call = edge.call("GET", &format!("{BO}/tasks/task-9"));
-
-    let none = call.clone().send();
-    let four = call.with("a2a-extensions", &all()).send();
-
-    assert_eq!(none.status(), 404, "{none:?}");
-    assert_eq!(four, none);
-}
-
-/// A stream tells custody on each status it streams and provenance on its artifact, and is the
-/// stream with none named but for them and its head's echo.
-///
-/// Scenario: `task-1`, waiting, subscribed to over HTTP+JSON, then answered `4` by bo's `m2`:
-/// once naming the four, once naming none.
-///
-/// Expected behavior:
-/// - the head echoes the four;
-/// - the first task carries custody `waiting`; the artifact provenance of `agent/bo`; the
-///   terminal status custody `closed`, ended `answer`, and no deadline; the last task custody;
-/// - every event, our keys taken out, is the event of the stream with none named.
-#[test]
-fn a_stream_carries_custody_on_each_status_and_provenance_on_each_message() {
-    let stream = |named: Option<&str>| {
-        let edge = Edge::start(ended_machine(), development());
-        let call = edge.call("POST", &format!("{BO}/tasks/task-1:subscribe"));
-        let call = match named {
-            Some(named) => call.with("a2a-extensions", named),
-            None => call,
-        };
-        let mut streamed = Streamed::of(call.held());
-        let events = streamed.ended();
-        (streamed.head(), events)
-    };
-
-    let (head, four) = stream(Some(&all()));
-    let (plain_head, none) = stream(None);
-
-    assert!(
-        head.to_ascii_lowercase()
-            .contains(&format!("a2a-extensions: {}", all())),
-        "{head}"
-    );
-    assert!(
-        !plain_head.to_ascii_lowercase().contains("a2a-extensions"),
-        "{plain_head}"
-    );
-    let custody = uri("custody");
-    assert_eq!(four[0]["task"]["metadata"][&custody]["position"], "waiting");
-    assert_eq!(
-        four[1]["artifactUpdate"]["artifact"]["metadata"][uri("provenance")],
-        json!({ "seat": "agent/bo", "principal": "someone" })
-    );
-    assert_eq!(
-        four[2]["statusUpdate"]["metadata"][&custody],
-        json!({ "position": "closed", "ended": "answer" })
-    );
-    assert_eq!(four[3]["task"]["metadata"][&custody]["ended"], "answer");
-    assert_eq!(four.iter().map(bare).collect::<Vec<_>>(), none);
 }

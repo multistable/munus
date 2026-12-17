@@ -31,7 +31,7 @@ use super::{context, counted};
 use crate::address::Agent;
 use crate::call::Serving;
 use crate::caller::Caller;
-use crate::caller::extension::{Asks, asks, on_sent};
+use crate::caller::extension::{Asks, DEADLINE, asks, on_sent};
 use crate::card::accepts;
 use crate::operation::Operation;
 use crate::parts::{accepted, content};
@@ -166,6 +166,10 @@ impl<M: Speak> Serving<M> {
         let answering = answering(named)?;
         let asks = asks(named, &caller.named)
             .map_err(|(field, form)| Refused::InvalidParameters(field, form.to_owned()))?;
+        if asks.deadline.is_some() && message.get("taskId").is_some_and(|task| !task.is_null()) {
+            let why = "none, on a message that joins a task, which has no deadline of its own: the task's stands";
+            return Err(Refused::InvalidParameters(DEADLINE, why.to_owned()));
+        }
         if message.get("role") != Some(&json!("ROLE_USER")) {
             return Err(invalid("message.role", "a client's message is `ROLE_USER`"));
         }
@@ -325,12 +329,9 @@ fn sending(
         About::Named(named) => vec![json!(seat), json!(["context", named.as_str()])],
     };
     if let Some(deadline) = asks.deadline {
-        // In the order of the pairs' names: after `about` and `context`, before `joins`.
-        let at = (act.declared.iter())
-            .position(|pair| pair.get(0).and_then(Value::as_str) == Some("joins"))
-            .unwrap_or(act.declared.len());
-        act.declared
-            .insert(at, json!(["deadline", deadline.to_string()]));
+        // After `about` and `context`, in the order of the pairs' names; a send that joins was
+        // refused one.
+        act.declared.push(json!(["deadline", deadline.to_string()]));
     }
     act.wake = asks.wake;
     act.content = Some(content);

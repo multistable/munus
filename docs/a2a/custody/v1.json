@@ -1,24 +1,28 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://w3id.org/munus/a2a/custody/v1.json",
-  "title": "custody/v1: where a task stands, at a task's or a status update's metadata",
   "type": "object",
   "properties": {
     "position": {
       "type": "string",
-      "description": "Where the task stands: gated, waiting, taken, working, input_required, set_aside or closed; open to more."
+      "description": "Where the task stands: `gated`, `waiting`, `taken`, `working`, `input_required`, `set_aside` or `closed`; open to more."
     },
-    "ended": {
+    "ending": {
       "type": "string",
-      "description": "How it ended, where it has: the detail where munus gives one (answer, report, attention, declined, failed, gone, at_the_close, ...), else the ending (completed, refused, canceled, expired); open to more."
+      "description": "How it ended, where it has: `completed`, `refused`, `canceled` or `expired`; open to more."
+    },
+    "detail": {
+      "type": "string",
+      "description": "The detail of how it ended, only beside an ending, where munus gives one: `answer`, `report`, `attention`, `declined`, `failed`, `gone` or `at_the_close`; open to more."
     },
     "deadline": {
       "type": "string",
-      "format": "date-time",
-      "description": "When the task expires if it has not ended, where the read gives it; never on a status update."
+      "description": "When the task expires if it has not ended, as RFC 3339 writes an instant, where the read gives it; never on a status update.",
+      "format": "date-time"
     }
   },
   "required": [
     "position"
-  ]
+  ],
+  "title": "custody/v1",
+  "description": "Where a task stands in munus, how it ended and its deadline, at a task's or a status update's metadata.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

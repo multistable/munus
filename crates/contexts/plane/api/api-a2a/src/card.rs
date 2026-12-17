@@ -79,10 +79,12 @@ fn extensions(seen: &CardSeen, facing: &Facing) -> Vec<AgentExtension> {
             description: Some(extension.description().to_owned()),
             required: Some(false),
             params: match (extension, facing.cards) {
-                (Extension::Capabilities, Cards::LetIn) => Some(HashMap::from([
-                    ("wakeable".to_owned(), seen.waking.wakeable.into()),
-                    ("arrivalsWake".to_owned(), seen.waking.arrivals_wake.into()),
-                ])),
+                (Extension::Capabilities, Cards::LetIn) => {
+                    let params = crate::caller::extension::capabilities(seen.waking);
+                    params
+                        .as_object()
+                        .map(|params| params.clone().into_iter().collect())
+                }
                 (Extension::Capabilities, Cards::Anyone)
                 | (Extension::Custody | Extension::Send | Extension::Provenance, _) => None,
             },

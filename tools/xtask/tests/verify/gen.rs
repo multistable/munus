@@ -5,6 +5,8 @@
 //! among them. Each case under `cases/gen/` was recorded on a scratch git
 //! repository, as `known.rs` reads them; the rest run on the fake machine.
 
+mod examples;
+
 use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, exits, heads, run, tool_lines};

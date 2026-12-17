@@ -1,50 +1,60 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://w3id.org/munus/a2a/send/v1.json",
-  "title": "send/v1: a send's deadline and wake, at the request's metadata; the decision on the wake, at the answer's",
+  "title": "send/v1",
+  "description": "A send's deadline and wake, at the request's metadata; what was decided of the wake, at the answer's.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/SendAsks"
+    },
+    {
+      "$ref": "#/$defs/SendAnswer"
+    }
+  ],
   "$defs": {
-    "request": {
+    "SendAsks": {
       "type": "object",
       "properties": {
         "deadline": {
           "type": "string",
-          "format": "date-time",
-          "description": "When the task the send opens expires, rounded up to the second."
+          "description": "When the task the send opens expires, as RFC 3339 writes an instant, rounded up to the second; refused on a send that joins a task.",
+          "format": "date-time"
         },
         "wake": {
           "type": "boolean",
           "description": "Whether the send asks that its agent be woken."
         }
-      }
+      },
+      "description": "What a send asks, at its request's metadata."
     },
-    "answer": {
+    "SendAnswer": {
       "type": "object",
       "properties": {
         "wake": {
-          "type": "object",
-          "properties": {
-            "decision": {
-              "type": "string",
-              "description": "What was decided of the wake: granted, folded, deferred or at_the_pass; open to more."
-            },
-            "why": {
-              "type": "string",
-              "description": "Why, where munus says."
-            }
-          },
-          "required": [
-            "decision"
-          ]
+          "$ref": "#/$defs/Decided",
+          "description": "The decision on the wake the send asked for, or its agent's arrival would make."
         }
-      }
-    }
-  },
-  "anyOf": [
-    {
-      "$ref": "#/$defs/request"
+      },
+      "required": [
+        "wake"
+      ],
+      "description": "What was decided of a send's wake, at its answer's metadata."
     },
-    {
-      "$ref": "#/$defs/answer"
+    "Decided": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "description": "What was decided: `granted`, `folded`, `deferred` or `at_the_pass`; open to more."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, where munus says: `fold`, `guard`, `share` or `card`; open to more."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "description": "A decision on a wake."
     }
-  ]
+  }
 }

@@ -3,13 +3,20 @@
 //! page, from `munus_api_a2a::schemas`: the edge's generator, which `cargo xtask gen` runs.
 //!
 //! An extension's address is for ever, and a change its readers can't read takes a new one
-//! (A2A 1.0, §4.6.3). So with `--base <folder>` it judges each schema against its copy there: a
-//! property the base has must still be there, of the same type, and a key the base requires must
-//! still be required; anything else may grow. A break is `break <path>: <how>`. With no argument it
-//! writes each stale schema; with `--check` it writes nothing. It prints one line for each file it
+//! (A2A 1.0, §4.6.3). So each schema is judged by the wire's own rules for its released schemas
+//! (`crates/wire/tests/wire/compat.rs`): with no argument it writes a stale schema only where a
+//! reader of the committed one can read it, and refuses otherwise; with `--check` it writes
+//! nothing; with `--base <folder>` it judges each file as it stands against its copy there. A
+//! break is `break <path>: <how>`. It prints one line for each file it
 //! wrote or found, `wrote <path>`, `stale <path>` or `break <path>: <how>`, each path from the
 //! folder it runs in, and exits 1 when it printed `stale` or `break`. A command line it does not
 //! take, or a file it cannot read, is one line on standard error and exit 2.
+
+// The wire's rules name the wire by its published name, which this crate imports as `wire`.
+extern crate wire as munus_wire;
+
+#[path = "../../../../../wire/tests/wire/compat.rs"]
+mod compat;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -68,36 +75,34 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
         let relative = format!("{name}/v1.json");
         let path = docs.join(&relative);
         let text = format!("{}\n", serde_json::to_string_pretty(&schema)?);
-        match &mode {
+        let (was, now) = match &mode {
             Mode::Base(base) => {
                 let Some(was) = committed(&base.join("docs/a2a").join(&relative))? else {
                     continue;
                 };
-                let was: Value = serde_json::from_str(&was)?;
-                let tree: Value = match committed(&path)? {
-                    Some(tree) => serde_json::from_str(&tree)?,
-                    None => Value::Null,
-                };
-                if let Some(how) = broken(&was, &tree, "") {
-                    lines.push(format!("break {}: {how}", shown(&path)));
-                    failed = true;
-                }
+                (Some(was), committed(&path)?.unwrap_or_default())
             }
-            Mode::Check | Mode::Write => {
-                if committed(&path)?.as_ref() == Some(&text) {
-                    continue;
-                }
-                if matches!(mode, Mode::Check) {
-                    lines.push(format!("stale {}", shown(&path)));
-                    failed = true;
-                } else {
-                    if let Some(folder) = path.parent() {
-                        std::fs::create_dir_all(folder)?;
-                    }
-                    std::fs::write(&path, text)?;
-                    lines.push(format!("wrote {}", shown(&path)));
-                }
+            Mode::Check | Mode::Write => (committed(&path)?, text.clone()),
+        };
+        if let Some(was) = &was {
+            let now: Value = serde_json::from_str(&now).unwrap_or(Value::Null);
+            let breaks = compat::breaks(&serde_json::from_str(was)?, &now);
+            if !breaks.is_empty() {
+                lines.push(format!("break {}: {}", shown(&path), breaks.join("; ")));
+                failed = true;
+                continue;
             }
+        }
+        if matches!(mode, Mode::Base(_)) || was.as_ref() == Some(&text) {
+            continue;
+        }
+        if matches!(mode, Mode::Check) {
+            lines.push(format!("stale {}", shown(&path)));
+            failed = true;
+        } else {
+            std::fs::create_dir_all(path.parent().unwrap_or(&docs))?;
+            std::fs::write(&path, text)?;
+            lines.push(format!("wrote {}", shown(&path)));
         }
     }
     Ok(if failed {
@@ -105,45 +110,6 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
     } else {
         ExitCode::SUCCESS
     })
-}
-
-/// Returns how `now` breaks a reader of `was`, at `at`, where it does: a property gone or of
-/// another type, or a key no longer required, at any depth.
-fn broken(was: &Value, now: &Value, at: &str) -> Option<String> {
-    if was.get("type") != now.get("type") {
-        return Some(format!(
-            "`{at}` is no longer of the type {}",
-            was.get("type")?
-        ));
-    }
-    let required = |schema: &Value| -> Vec<Value> {
-        (schema.get("required").and_then(Value::as_array))
-            .cloned()
-            .unwrap_or_default()
-    };
-    if let Some(gone) = required(was)
-        .into_iter()
-        .find(|key| !required(now).contains(key))
-    {
-        return Some(format!("`{at}` no longer requires {gone}"));
-    }
-    for group in ["properties", "$defs"] {
-        let Some(was) = was.get(group).and_then(Value::as_object) else {
-            continue;
-        };
-        for (key, was) in was {
-            let deeper = format!("{at}/{key}");
-            match now.get(group).and_then(|now| now.get(key)) {
-                Some(now) => {
-                    if let Some(how) = broken(was, now, &deeper) {
-                        return Some(how);
-                    }
-                }
-                None => return Some(format!("`{deeper}` is gone")),
-            }
-        }
-    }
-    None
 }
 
 // jscpd:ignore-start: each generator is a program of its own, and `cargo xtask gen` gives every one the same command line, which each reads alike
