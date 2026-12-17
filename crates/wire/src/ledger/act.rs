@@ -240,7 +240,7 @@ impl Act {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`] when `declared` or the content holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`] when `declared` or the content holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///
@@ -269,7 +269,7 @@ impl Act {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`] when `declared` or the content holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`] when `declared` or the content holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///
