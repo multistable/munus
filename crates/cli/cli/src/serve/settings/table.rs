@@ -270,7 +270,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: Some("7118"),
         variable: "MUNUS_A2A_PORT",
         line: Line::None,
-        about: "The port A2A is served on, at `listen.address`, and never the API's. In development it is the one after `listen.port` where none is given, `7118` after `7117`, and one the system chooses where `listen.port` is `0` or has none after it; `server.ready` gives it.",
+        about: "The port A2A is served on, at `listen.address`, and never the API's. In development it is the one after `listen.port` where none is given, `7118` after `7117`, and one the system chooses where `listen.port` is `0` or has none after it, or where the one after it is taken; `server.ready` gives it. Where a setting names it, or in production, a port that is taken stops the start, `port_taken`.",
     },
     Setting {
         path: "a2a.public_url",

@@ -8,7 +8,8 @@
 //!
 //! Each group of the port that the suite holds is a module, with its clauses, its closed sum
 //! (such as [`ledger::Clause`]), one function that runs a clause by its member, and one that
-//! runs every clause of the group into a [`Run`]:
+//! runs every clause of the group into a [`Run`]; and every group but the anchor's and
+//! durability's is one member of [`Group`], which [`every_group`] runs by it:
 //!
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
@@ -70,3 +71,58 @@ mod said;
 pub use factory::Factory;
 pub use faults::{Faults, Point};
 pub use ran::{Broken, Ran, Run};
+
+use store::{Beside, Courier, Followers, Ledger, Operator};
+
+/// A group of the suite that a store of the ledger's ports runs; the anchor's and durability's
+/// run on other factories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    /// A step: [`ledger`].
+    Ledger,
+    /// What a step carries: [`ledger::carried`].
+    Carried,
+    /// A measure over live facts: [`ledger::counted`].
+    Counted,
+    /// The turns a step and a pull keep: [`ledger::turns`].
+    Turns,
+    /// What takes no revision: [`beside`].
+    Beside,
+    /// The courier: [`courier`].
+    Courier,
+    /// Followers: [`followers`].
+    Followers,
+    /// The operator: [`operator`].
+    Operator,
+}
+
+impl Group {
+    /// Every group, in the order the suite's table names them.
+    pub const ALL: &'static [Self] = &[
+        Self::Ledger,
+        Self::Carried,
+        Self::Counted,
+        Self::Turns,
+        Self::Beside,
+        Self::Courier,
+        Self::Followers,
+        Self::Operator,
+    ];
+}
+
+/// Runs every clause of `group` on the stores the factory makes, as the group's own `every` does.
+pub async fn every_group<F: Factory>(group: Group, factory: &F) -> Run
+where
+    F::Opened: Ledger + Beside + Courier + Followers + Operator,
+{
+    match group {
+        Group::Ledger => ledger::every(factory).await,
+        Group::Carried => ledger::carried::every(factory).await,
+        Group::Counted => ledger::counted::every(factory).await,
+        Group::Turns => ledger::turns::every(factory).await,
+        Group::Beside => beside::every(factory).await,
+        Group::Courier => courier::every(factory).await,
+        Group::Followers => followers::every(factory).await,
+        Group::Operator => operator::every(factory).await,
+    }
+}
