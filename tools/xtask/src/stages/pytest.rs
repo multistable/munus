@@ -10,7 +10,8 @@
 //! models are generated from the wire's schemas there, and its tests call
 //! the program built from them, which [`program`] builds and names to it. An
 //! example under `examples/` runs as a client does, and also when the change
-//! touches `docs/`, since its suite runs what the page that shows it says.
+//! touches `docs/`, since its suite runs what the page that shows it says, or
+//! another example, since that page runs the examples one after another.
 //!
 //! A suite that skips or deselects a test fails its stage, whatever skipped
 //! it: the count that pytest's last line gives of what ran is held against
@@ -186,7 +187,9 @@ impl Stage for Pytest {
     fn decide(&self, context: &Context) -> Decision {
         let touched = context.change.touches(&format!("{}/", self.model))
             || (program::runs_the_program(&self.model) && context.change.touches("crates/"))
-            || (self.model.starts_with(&format!("{EXAMPLES}/")) && context.change.touches("docs/"));
+            || (self.model.starts_with(&format!("{EXAMPLES}/"))
+                && (context.change.touches("docs/")
+                    || context.change.touches(&format!("{EXAMPLES}/"))));
         if touched {
             Decision::Run
         } else {

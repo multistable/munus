@@ -2,7 +2,8 @@
 //! When a client's suite under `sdk/` runs: for a change under its own folder, as a model's does,
 //! and for a change under `crates/`, whose wire's schemas its models are generated from and whose
 //! program its tests call; a model's suite does not run for `crates/`. An example's suite under
-//! `examples/` runs as a client's does, and also for a change under `docs/`, whose page it runs.
+//! `examples/` runs as a client's does, and also for a change under `docs/`, whose page it runs,
+//! or under another example, which that page runs before or after it.
 
 use xtask::changed::{self, Base};
 use xtask::context::Context;
@@ -52,16 +53,17 @@ fn a_client_s_suite_runs_for_its_folder_and_for_the_crates_and_a_model_s_for_its
     assert_eq!(model, [false, false, true].map(Some));
 }
 
-/// An example's suite runs for its own folder, for `crates/` and for `docs/`; a client's not for
-/// `docs/`.
+/// An example's suite runs for its own folder, for `crates/`, for `docs/` and for another
+/// example's folder; a client's not for `docs/` nor for an example.
 ///
 /// Scenario: in git, a change of one path, which is what varies: a file of the example
-/// `examples/a2a-client`, a file of the A2A edge under `crates/`, the page `docs/a2a.md`, or a
-/// file of the site; the stages of `examples/a2a-client` and of `sdk/python` decide whether each
-/// runs.
+/// `examples/a2a-client`, a file of the A2A edge under `crates/`, the page `docs/a2a.md`, a file
+/// of the site, or a file of the example `examples/a2a-agent`; the stages of
+/// `examples/a2a-client` and of `sdk/python` decide whether each runs.
 ///
 /// Expected behavior:
-/// - the example's suite runs for its own file, the edge's and the page, and not for the site's;
+/// - the example's suite runs for its own file, the edge's, the page and the other example's,
+///   and not for the site's;
 /// - the client's suite runs for the edge's file alone of these.
 #[test]
 fn an_example_s_suite_runs_for_its_folder_the_crates_and_the_docs() {
@@ -70,6 +72,7 @@ fn an_example_s_suite_runs_for_its_folder_the_crates_and_the_docs() {
         "M\0crates/contexts/plane/api/api-a2a/src/card.rs\0",
         "M\0docs/a2a.md\0",
         "M\0site/package.json\0",
+        "M\0examples/a2a-agent/agent.py\0",
     ];
 
     let example: Vec<Option<bool>> = changes
@@ -81,6 +84,6 @@ fn an_example_s_suite_runs_for_its_folder_the_crates_and_the_docs() {
         .map(|path| runs("sdk/python", path))
         .collect();
 
-    assert_eq!(example, [true, true, true, false].map(Some));
-    assert_eq!(client, [false, true, false, false].map(Some));
+    assert_eq!(example, [true, true, true, false, true].map(Some));
+    assert_eq!(client, [false, true, false, false, false].map(Some));
 }
