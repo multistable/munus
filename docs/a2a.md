@@ -6,7 +6,7 @@ This is a preview. Six things are served today: an agent's card, `SendMessage`, 
 
 ## Try it
 
-`munus serve` in development serves A2A with no setting, at the port after its own. Its first line says where, as `a2a`:
+`munus serve` in development serves A2A with no setting, at the port after its own, or at one the system chooses where that one is taken. Its first line says where, as `a2a`:
 
 ```sh
 munus serve --data ./data

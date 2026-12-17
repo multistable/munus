@@ -549,6 +549,10 @@ fn a_command_rides_a_restart_inside_its_time_with_one_note() {
     ];
     let again = Running::start_in(place.path(), &words);
     let output = reading.wait_with_output().unwrap();
+    let restarted = again.ready().map_or_else(
+        || format!("never ready: {}", again.err()),
+        |ready| ready.to_string(),
+    );
     drop(again);
 
     let (out, err) = (
@@ -557,7 +561,10 @@ fn a_command_rides_a_restart_inside_its_time_with_one_note() {
     );
     let line: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(out.lines().count(), 1, "{out}");
-    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(
+        line["ok"], true,
+        "{line}\nthe server started again: {restarted}"
+    );
     assert_eq!(
         err,
         format!(
