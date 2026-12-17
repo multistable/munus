@@ -6,7 +6,7 @@ This is a preview. Six things are served today: an agent's card, `SendMessage`, 
 
 ## Try it
 
-`munus serve` in development serves A2A with no setting, at the port after its own. Its first line says where, as `a2a`:
+`munus serve` in development serves A2A with no setting, at the port after its own, or at one the system chooses where that one is taken. Its first line says where, as `a2a`:
 
 ```sh
 munus serve --data ./data
@@ -180,7 +180,7 @@ A field that does not read is refused `InvalidParams`, naming it.
 
 - **A token** holds the place of the last task given, its status time and its id, and a SHA-256 digest of that place with the caller, the agent and the filters. The digest finds a token that was damaged, or made for another caller, another agent or other filters: each is refused `InvalidParams`, in the same words. It protects nobody's tasks: every page is read with the caller's own rights, so a token anyone writes by hand lists only that caller's own tasks. `pageSize` and `historyLength` may change from one page to the next.
 - **While tasks change:** a page is the tasks after the token's place, and a task's status time only grows. So a task that changes between two pages moves ahead of the place and is not listed again in that pass, a task that does not change is listed once, and a task opened after the first page is not listed in that pass; the next pass from the first page shows them all. `totalSize` is counted at each call.
-- **What a page costs:** each page reads every task the caller has sent, then filters and sorts them, since munus's store keeps a caller's tasks in the order of their ids and A2A orders them by their status time; then it reads the page's own tasks with their messages, in a few reads. So a page costs by the tasks its caller has sent, about 20 µs of CPU a task on the embedded store, and not by the space or by other callers' tasks: about 25 ms at 1,000 tasks, and about 220 ms at 10,000, where a filter by `contextId`, which reads each task's opening message too, takes about 35 and 350 ms. A caller that keeps many thousands of tasks pays it on each page.
+- **What a page costs:** each page reads every task the caller has sent, then filters and sorts them, since munus's store keeps a caller's tasks in the order of their ids and A2A orders them by their status time; then it reads the page's own tasks with their messages, in a few reads. Each task is read only as far as the list needs, never whole. So a page costs by the tasks its caller has sent, about 10 µs of CPU a task on the embedded store, and not by the space or by other callers' tasks: about 15 ms at 1,000 tasks, and about 100 ms at 10,000, where a filter by `contextId`, which reads each task's opening message and its entry too, takes about 17 and 160 ms. A caller that keeps many thousands of tasks pays it on each page.
 
 ## Errors
 

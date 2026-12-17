@@ -237,7 +237,14 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     let beside = match start.a2a() {
         Some(a2a) => {
             let address = Address::new(*start.address().ip(), a2a.port);
-            Some((a2a, listened(&runtime, address, bind, Unstarted::TakenA2a)?))
+            let bound = match listened(&runtime, address, bind, Unstarted::TakenA2a) {
+                Err(Error::Unstarted(Unstarted::TakenA2a)) if a2a.gives_way => {
+                    let anywhere = Address::new(*start.address().ip(), 0);
+                    listened(&runtime, anywhere, bind, Unstarted::TakenA2a)?
+                }
+                bound => bound?,
+            };
+            Some((a2a, bound))
         }
         None => None,
     };
