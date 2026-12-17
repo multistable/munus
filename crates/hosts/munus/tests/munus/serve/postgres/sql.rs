@@ -68,8 +68,9 @@ impl Database {
         said.extend(until_ready(&mut stream));
         stream.write_all(&framed(Some(b'X'), &[])).unwrap();
         assert!(
-            !said.contains(&b'E'),
-            "the server refused `{statements}`, or the tests' user's password was asked"
+            said.is_empty(),
+            "the server refused `{statements}`: {}",
+            said.join("; ")
         );
     }
 }
@@ -83,10 +84,11 @@ fn framed(kind: Option<u8>, body: &[u8]) -> Vec<u8> {
     message
 }
 
-/// Reads the server's messages until it says it is ready for a query, and returns their types: an
-/// error among them as `E`, and a request for a password as `E` too, since the tests give none.
-fn until_ready(stream: &mut TcpStream) -> Vec<u8> {
-    let mut kinds = Vec::new();
+/// Reads the server's messages until it says it is ready for a query, and returns the errors among
+/// them in the server's own words, its severity, code and message; a request for a password is one
+/// too, since the tests give none.
+fn until_ready(stream: &mut TcpStream) -> Vec<String> {
+    let mut errors = Vec::new();
     loop {
         let mut head = [0_u8; 5];
         stream.read_exact(&mut head).unwrap();
@@ -94,9 +96,26 @@ fn until_ready(stream: &mut TcpStream) -> Vec<u8> {
         let mut body = vec![0_u8; usize::try_from(u32::from_be_bytes(length)).unwrap() - 4];
         stream.read_exact(&mut body).unwrap();
         let asked_password = kind == b'R' && body.first_chunk() != Some(&[0, 0, 0, 0]);
-        kinds.push(if asked_password { b'E' } else { kind });
-        if kind == b'Z' || asked_password {
-            return kinds;
+        if asked_password {
+            errors.push("the tests' user's password was asked".to_owned());
+            return errors;
+        }
+        if kind == b'E' {
+            errors.push(worded(&body));
+        }
+        if kind == b'Z' {
+            return errors;
         }
     }
+}
+
+/// Returns an error's severity, code and message, as the server words them in its fields, each a
+/// letter then its text ending in a nul.
+fn worded(body: &[u8]) -> String {
+    let field = |letter: u8| {
+        body.split(|byte| *byte == 0)
+            .find(|field| field.first() == Some(&letter))
+            .map_or_default(|field| String::from_utf8_lossy(&field[1..]).into_owned())
+    };
+    format!("{} {}: {}", field(b'S'), field(b'C'), field(b'M'))
 }

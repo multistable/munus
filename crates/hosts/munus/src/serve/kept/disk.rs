@@ -9,6 +9,7 @@ use std::io;
 use std::path::Path;
 
 use anchor_file::FileAnchor;
+use cli::{Ahead, AheadOf};
 use store::Anchor;
 use store_embedded::File;
 
@@ -20,8 +21,12 @@ use super::{Locked, Place};
 pub enum Unopened {
     /// The volume, or this user's quota on it, has no room for what the step writes.
     Full,
-    /// The file is at another version or format than the one this program reads.
+    /// The file is at another version or format than the one this program reads, and not a
+    /// later release's.
     Version,
+    /// The file is at a version a later release wrote: what it is, the version it is at and the
+    /// newest this program reads.
+    Ahead(Ahead),
     /// Any other cause the crate names: a file it cannot read, a setting not taken, a store or an
     /// anchor it could not reach.
     Other,
@@ -154,18 +159,28 @@ pub(super) const fn anchored(unopened: &anchor_file::Unopened) -> Unopened {
         | anchor_file::Unopened::Anchor(store::Error::Unusable(store::Cause::Full(_))) => {
             Unopened::Full
         }
+        anchor_file::Unopened::Version { holds, reads } if *holds > *reads => {
+            Unopened::Ahead(Ahead {
+                of: AheadOf::Anchor,
+                holds: Some(*holds),
+                reads: *reads,
+            })
+        }
         anchor_file::Unopened::Version { .. } => Unopened::Version,
         anchor_file::Unopened::Anchor(_) => Unopened::Other,
     }
 }
 
 /// Returns why the store's file was not made or opened, as its crate names it.
-pub(super) const fn stored(unopened: &store_embedded::Unopened) -> Unopened {
+pub(super) fn stored(unopened: &store_embedded::Unopened) -> Unopened {
     match unopened {
         store_embedded::Unopened::Full
         | store_embedded::Unopened::Store(store::Error::Unusable(store::Cause::Full(_))) => {
             Unopened::Full
         }
+        store_embedded::Unopened::Version { holds, reads } if *holds > *reads => Unopened::Ahead(
+            super::super::postgres::ahead(AheadOf::Schema, *holds, *reads),
+        ),
         store_embedded::Unopened::Version { .. } => Unopened::Version,
         store_embedded::Unopened::Setting { .. } | store_embedded::Unopened::Store(_) => {
             Unopened::Other

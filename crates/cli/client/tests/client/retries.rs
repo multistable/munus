@@ -268,13 +268,14 @@ fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
 fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let telling = std::sync::Arc::clone(&told);
-    let soon = client(crate::scripted::nobody())
+    let nobody = crate::scripted::nobody();
+    let soon = client(nobody.address())
         .deadline(Duration::from_secs(5))
         .refused_within(Duration::from_millis(300))
         .telling(std::sync::Arc::new(move |within| {
             telling.lock().unwrap().push(within);
         }));
-    let late = client(crate::scripted::nobody()).deadline(Duration::from_millis(400));
+    let late = client(nobody.address()).deadline(Duration::from_millis(400));
 
     let begun = std::time::Instant::now();
     let failure = soon.read(&space(), &read()).unwrap_err();
@@ -299,8 +300,9 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
 
 /// A server that listens again inside the stated time is reached, as one started again is.
 ///
-/// Scenario: an address where nothing listens for 500 ms, then a scripted server there that
-/// answers a read with nothing seen; a client that ends refusals after 5 s reads the task `t1`.
+/// Scenario: an address where nothing listens for 500 ms, its port held, then a scripted server
+/// there that answers a read with nothing seen; a client that ends refusals after 5 s reads the
+/// task `t1`.
 ///
 /// Expected behavior:
 /// - the read is answered, nothing seen, and the server heard it.
@@ -310,9 +312,12 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
     reason = "the gap before a server listens again is real time, as a restart's is"
 )]
 fn a_server_listening_again_inside_the_time_is_reached() {
-    let address = crate::scripted::nobody();
+    let nobody = crate::scripted::nobody();
+    let address = nobody.address();
     let starting = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(500));
+        // The port is held until the server binds it, so that no other test's server is given it.
+        drop(nobody);
         Scripted::start_at(
             address,
             vec![Step::Answer(200, r#"{"nothing":{}}"#.to_owned())],
@@ -339,15 +344,17 @@ enum Before {
     Dropped,
 }
 
-/// What a server on `address` says to each call until `after` has passed since it started, as
-/// `before` says; then that nothing is seen. Each connection is one request.
+/// Starts a server on a port the system chooses, which says to each call what `before` says until
+/// `after` has passed since it started, then that nothing is seen; returns its address. Each
+/// connection is one request.
 #[expect(
     clippy::disallowed_methods,
     reason = "the server's answers change after a span of real time, as a drain's do"
 )]
-fn changing(address: std::net::SocketAddr, after: Duration, before: Before) {
+fn changing(after: Duration, before: Before) -> std::net::SocketAddr {
     use std::io::{Read as _, Write as _};
-    let listener = std::net::TcpListener::bind(address).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
     let begun = std::time::Instant::now();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -381,6 +388,7 @@ fn changing(address: std::net::SocketAddr, after: Duration, before: Before) {
             );
         }
     });
+    address
 }
 
 /// A call whose caller states a short time for refused connections keeps its whole deadline for
@@ -396,8 +404,7 @@ fn changing(address: std::net::SocketAddr, after: Duration, before: Before) {
 #[test]
 fn a_short_time_for_refusals_leaves_busy_and_dropped_calls_their_deadline() {
     for before in [Before::Busy, Before::Dropped] {
-        let address = crate::scripted::nobody();
-        changing(address, Duration::from_millis(800), before);
+        let address = changing(Duration::from_millis(800), before);
         let client = client(address)
             .backoff(Duration::from_millis(20), Duration::from_millis(40))
             .deadline(Duration::from_secs(5))
@@ -429,7 +436,8 @@ fn a_short_time_for_refusals_leaves_busy_and_dropped_calls_their_deadline() {
     reason = "the test measures when a real refused connection's call ends"
 )]
 fn refused_connections_end_a_call_at_its_stated_time_not_a_pause_later() {
-    let client = client(crate::scripted::nobody())
+    let nobody = crate::scripted::nobody();
+    let client = client(nobody.address())
         .backoff(Duration::from_secs(60), Duration::from_secs(60))
         .deadline(Duration::from_secs(120))
         .refused_within(Duration::from_millis(300));
