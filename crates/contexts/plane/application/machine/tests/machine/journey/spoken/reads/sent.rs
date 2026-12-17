@@ -277,6 +277,71 @@ fn several_tasks_with_their_messages_read_as_one_each() {
     }
 }
 
+/// Brings `world` to the tasks of [`the_tasks_sent_are_those_a_read_of_each_shows`]'s scenario,
+/// and returns how many tasks it opened.
+fn brought(world: &World) -> usize {
+    let mut sends: Vec<(&str, &str, serde_json::Value)> =
+        (0..7).map(|_| ("ana", "bo", json!([]))).collect();
+    sends[4].2 = json!([["deadline", "100"]]);
+    sends.extend([
+        ("ana", "dee", json!([])),
+        ("cy", "bo", json!([])),
+        ("bo", "ana", json!([])),
+        ("cy", "bo", json!([])),
+    ]);
+    for (n, (by, to, pairs)) in sends.iter().enumerate() {
+        let line = says(by, to, &format!("s{n}"), pairs, &format!("hello {n}"));
+        lands(world, by, &line);
+    }
+    let on = |by: &str, act: &str, task: &str, more: &str| {
+        format!(
+            r#"{{"id":"{act}-{task}","act":"{act}","as":{{"seat":"agent/{by}"}},"declared":[["task","{task}"]]{more}}}"#
+        )
+    };
+    for task in ["task-2", "task-3", "task-6", "task-7"] {
+        lands(world, "bo", &on("bo", "take", task, ""));
+    }
+    lands(
+        world,
+        "bo",
+        &on("bo", "answer", "task-3", r#","content":"done""#),
+    );
+    let about = json!([["about", ["task", "task-6"]], ["reply_by", "10000"]]);
+    lands(world, "bo", &says("bo", "ana", "ask-6", &about, "which?"));
+    lands(world, "bo", &on("bo", "release", "task-7", ""));
+    lands(world, "ana", &on("ana", "cancel", "task-4", ""));
+    lands(world, "dee", &on("dee", "take", "task-8", ""));
+    world.at(200);
+    world.react().unwrap();
+    sends.len()
+}
+
+/// Where each of ana's tasks at bo stands, read by id, from the first: its position and ending.
+const STANDING: [[Option<&str>; 2]; 7] = [
+    [Some("waiting"), None],
+    [Some("taken"), None],
+    [Some("closed"), Some("completed")],
+    [Some("closed"), Some("canceled")],
+    [Some("closed"), Some("expired")],
+    [Some("input_required"), None],
+    [Some("waiting"), None],
+];
+
+/// The position and ending of each of `tasks`, as ana's read of it by id shows it.
+fn standing(world: &World, tasks: &[String]) -> Vec<serde_json::Value> {
+    (tasks.iter())
+        .map(|task| {
+            let one = read("ana", &json!({"task": task}));
+            let Ok(Seen::Task(seen)) = answered(Speak::viewed(&world.machine, &who("ana"), &one))
+            else {
+                panic!("{task}");
+            };
+            let seen = serde_json::to_value(&seen).unwrap();
+            json!([seen["position"], seen["ending"]])
+        })
+        .collect()
+}
+
 /// The tasks sent are those a read of each task by id shows its reader among the tasks it sent to
 /// that seat, and none else, at every position and ending: the read keeps a task by its sender and
 /// receiver and asks the kernel of the reader once, which holds only while the kernel shows a seat
@@ -298,40 +363,8 @@ fn several_tasks_with_their_messages_read_as_one_each() {
 #[test]
 fn the_tasks_sent_are_those_a_read_of_each_shows() {
     let world = world("sent-agrees");
-    let mut sends: Vec<(&str, &str, serde_json::Value)> =
-        (0..7).map(|_| ("ana", "bo", json!([]))).collect();
-    sends[4].2 = json!([["deadline", "100"]]);
-    sends.extend([
-        ("ana", "dee", json!([])),
-        ("cy", "bo", json!([])),
-        ("bo", "ana", json!([])),
-        ("cy", "bo", json!([])),
-    ]);
-    for (n, (by, to, pairs)) in sends.iter().enumerate() {
-        let line = says(by, to, &format!("s{n}"), pairs, &format!("hello {n}"));
-        lands(&world, by, &line);
-    }
-    let on = |by: &str, act: &str, task: &str, more: &str| {
-        format!(
-            r#"{{"id":"{act}-{task}","act":"{act}","as":{{"seat":"agent/{by}"}},"declared":[["task","{task}"]]{more}}}"#
-        )
-    };
-    for task in ["task-2", "task-3", "task-6", "task-7"] {
-        lands(&world, "bo", &on("bo", "take", task, ""));
-    }
-    lands(
-        &world,
-        "bo",
-        &on("bo", "answer", "task-3", r#","content":"done""#),
-    );
-    let about = json!([["about", ["task", "task-6"]], ["reply_by", "10000"]]);
-    lands(&world, "bo", &says("bo", "ana", "ask-6", &about, "which?"));
-    lands(&world, "bo", &on("bo", "release", "task-7", ""));
-    lands(&world, "ana", &on("ana", "cancel", "task-4", ""));
-    lands(&world, "dee", &on("dee", "take", "task-8", ""));
-    world.at(200);
-    world.react().unwrap();
-    let tasks: Vec<String> = (1..=sends.len()).map(|n| format!("task-{n}")).collect();
+    let count = brought(&world);
+    let tasks: Vec<String> = (1..=count).map(|n| format!("task-{n}")).collect();
     let mut shown_to_each = Vec::new();
 
     for (by, seat) in [("ana", "ana"), ("cy", "cy"), ("bo", "bo"), ("eve", "ana")] {
@@ -346,7 +379,7 @@ fn the_tasks_sent_are_those_a_read_of_each_shows() {
             let mut listed: Vec<String> = (sent_read.unwrap().tasks.iter())
                 .map(|sent| sent.id.as_str().to_owned())
                 .collect();
-            listed.sort_by_key(|id| id.len());
+            listed.sort_by_key(String::len);
             let shown: Vec<String> = (tasks.iter())
                 .filter(|task| {
                     let one = read(seat, &json!({"task": task}));
@@ -369,30 +402,5 @@ fn the_tasks_sent_are_those_a_read_of_each_shows() {
     assert_eq!(shown_to_each[1], named(&["task-8"]));
     assert_eq!(shown_to_each[2], named(&["task-9", "task-11"]));
     assert!(shown_to_each[6..].iter().all(Vec::is_empty));
-    let read_of = |task: &str| {
-        let one = read("ana", &json!({"task": task}));
-        let Ok(Seen::Task(seen)) = answered(Speak::viewed(&world.machine, &who("ana"), &one))
-        else {
-            panic!("{task}");
-        };
-        serde_json::to_value(&seen).unwrap()
-    };
-    let standing: Vec<serde_json::Value> = (anas.iter())
-        .map(|task| {
-            let seen = read_of(task);
-            json!([seen["position"], seen["ending"]])
-        })
-        .collect();
-    assert_eq!(
-        standing,
-        [
-            json!(["waiting", null]),
-            json!(["taken", null]),
-            json!(["closed", "completed"]),
-            json!(["closed", "canceled"]),
-            json!(["closed", "expired"]),
-            json!(["input_required", null]),
-            json!(["waiting", null]),
-        ]
-    );
+    assert_eq!(standing(&world, &anas), STANDING.map(|pair| json!(pair)));
 }
