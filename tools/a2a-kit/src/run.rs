@@ -436,9 +436,9 @@ fn started(server: &mut Child) -> Result<(String, String), String> {
     Ok((text("api")?, text("token")?))
 }
 
-/// Runs `command`, and returns the words of how it failed, where it did.
 /// Pulls `image`, up to three tries in all, five seconds apart; an image Docker holds is not
-/// pulled, since one pinned by its digest cannot have changed.
+/// pulled, since one pinned by its digest cannot have changed. A failed try is tried again
+/// whatever Docker's error, which goes to standard error and is not read here.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pause between two tries of a pull, in a run that waits on Docker throughout"
@@ -467,6 +467,7 @@ fn pulled(image: &str) -> Result<(), String> {
     }
 }
 
+/// Runs `command`, and returns the words of how it failed, where it did.
 fn ran(command: &mut Command) -> Result<(), String> {
     let status = command
         .status()
