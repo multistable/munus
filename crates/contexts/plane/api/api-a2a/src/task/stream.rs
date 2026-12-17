@@ -42,7 +42,7 @@ use crate::address::Agent;
 use crate::answer::{self, Body, Frames};
 use crate::call::{Binding, Serving, echoed};
 use crate::caller::Caller;
-use crate::extension::{self, Extension, on_sent};
+use crate::caller::extension::{self, Extension, on_sent};
 use crate::operation::Operation;
 use crate::refused::Refused;
 use crate::version;

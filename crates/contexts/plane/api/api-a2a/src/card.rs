@@ -14,7 +14,7 @@ use a2a::{
 use wire::{CardSeen, Skill, Text};
 
 use crate::address::Agent;
-use crate::extension::Extension;
+use crate::caller::extension::Extension;
 use crate::facing::{Cards, Facing};
 
 /// What a card says of a version its runtime does not give.

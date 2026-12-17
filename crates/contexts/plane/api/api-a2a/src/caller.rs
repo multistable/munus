@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use wire::Text;
 
-use crate::extension::Named;
+pub(crate) mod extension;
+
+use extension::Named;
 
 /// Which seat each principal acts as, as the host's settings say.
 ///
