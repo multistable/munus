@@ -20,12 +20,15 @@ use crate::{Agent, Failed, Presenting};
 /// The time each call to the agent is given.
 const WITHIN: Duration = Duration::from_secs(30);
 
-/// What the log says of the agent at start: its name, and the binding it is called in.
+/// What the front says of the agent at start: its name and the binding it is called in, in the
+/// log; and what its card says of it, stated at munus as the card of the front's registration.
 pub(crate) struct Card {
     /// The agent's name, as its card gives it.
     pub(crate) name: String,
     /// The binding, as A2A names it.
     pub(crate) binding: String,
+    /// What its card says of it, in munus's words.
+    pub(crate) purpose: wire::Purpose,
 }
 
 /// Returns the policy a front's calls are held to: the ranges of `allow`, and each address the
@@ -76,7 +79,7 @@ async fn resolved<R: Resolve>(url: &str, resolver: &R) -> Result<Vec<SocketAddr>
     Ok(found)
 }
 
-/// Returns the agent `start` fronts, at the interface its card names, and what the log says of
+/// Returns the agent `start` fronts, at the interface its card names, and what the front says of
 /// it: the card read once through a secured egress under [`policy`], the interface's addresses
 /// each checked against it, and the credential's header chosen.
 ///
@@ -84,19 +87,27 @@ async fn resolved<R: Resolve>(url: &str, resolver: &R) -> Result<Vec<SocketAddr>
 ///
 /// `agent_unfit`, as its `why` says.
 pub(crate) async fn agent(start: &Fronting) -> Result<(Agent, Card), Box<Refusal>> {
-    let (agent, name, binding) = reached(
+    let (agent, card, binding) = reached(
         &start.card,
         &start.allow,
         start.agent_token.clone(),
         egress::System,
     )
     .await?;
-    Ok((agent, Card { name, binding }))
+    let purpose = card::purpose(&card);
+    Ok((
+        agent,
+        Card {
+            name: card.name,
+            binding,
+            purpose,
+        },
+    ))
 }
 
 /// Returns the agent whose card is at `card`, as a front's start reads it, its addresses resolved by
-/// `resolver`, with the agent's name and its binding, its credential read from `token` at each
-/// call where the card asks for one; a card that asks for none needs no `token`.
+/// `resolver`, with its card and its binding, its credential read from `token` at each call where
+/// the card asks for one; a card that asks for none needs no `token`.
 ///
 /// # Errors
 ///
@@ -106,7 +117,7 @@ pub async fn reached<R: Resolve>(
     allow: &[String],
     token: Option<PathBuf>,
     resolver: R,
-) -> Result<(Agent<R>, String, String), Box<Refusal>> {
+) -> Result<(Agent<R>, a2a::AgentCard, String), Box<Refusal>> {
     let policy = policy(card, allow, &resolver).await?;
     let named: Vec<&str> = allow.iter().map(String::as_str).collect();
     let allowed = Policy::read(&named).map_err(|unread| unfit("address", &unread.0))?;
@@ -149,7 +160,7 @@ pub async fn reached<R: Resolve>(
             read: Arc::new(move || read_token(&token)),
         });
     }
-    Ok((agent, card.name, binding))
+    Ok((agent, card, binding))
 }
 
 /// Whether `url` is `http` to `address` that is not loopback and that no range of `allowed`, the

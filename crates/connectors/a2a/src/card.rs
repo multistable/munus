@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An agent's card and what it says of how to call the agent: the interface chosen, the first of
 //! its `supportedInterfaces` in a binding this client speaks at `1.0` (§8.3: "The first entry ...
-//! represents the preferred interface"); and the header its credential goes in, as the card's
-//! first security requirement names it (§7.3; §4.5: HTTP's bearer, or an API key in a header).
+//! represents the preferred interface"); the header its credential goes in, as the card's first
+//! security requirement names it (§7.3; §4.5: HTTP's bearer, or an API key in a header); and what
+//! it says of its agent, in munus's words, which a front states as its own card at munus.
 
 use std::time::Duration;
 
-use a2a::{AgentCard, SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC};
+use a2a::{
+    AgentCard, AgentSkill, SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
+};
 use egress::{Egress, Resolve};
+use wire::{Purpose, Skill, Text};
 
 use crate::Failed;
 
@@ -168,4 +172,46 @@ pub fn presented(card: &AgentCard) -> Result<Option<(String, Bearer)>, Unfit> {
         };
         (name, bearer)
     }))
+}
+
+/// Returns what `card` says of its agent in munus's words, as a front states it at munus for
+/// whoever reads the address's card: its name, its description as the summary, its version, its
+/// skills, and the media types it reads and gives by default. A text it leaves empty is left
+/// unsaid, and a skill with no id is left out; a skill's own media types, which munus's card has
+/// no place for, are left out too.
+#[must_use]
+pub fn purpose(card: &AgentCard) -> Purpose {
+    let mut purpose = Purpose::default();
+    purpose.name = Text::new(&card.name).ok();
+    purpose.summary = Text::new(&card.description).ok();
+    purpose.version = Text::new(&card.version).ok();
+    purpose.skills = card.skills.iter().filter_map(skill).collect();
+    purpose.accepts = texts(&card.default_input_modes);
+    purpose.gives = texts(&card.default_output_modes);
+    purpose
+}
+
+/// Returns `said`, a skill of an agent's card, in munus's words: its id, its description as the
+/// summary, else its name, else its id; its name where it is not its id; its tags and its
+/// examples. None where it has no id.
+fn skill(said: &AgentSkill) -> Option<Skill> {
+    let id = Text::new(&said.id).ok()?;
+    let summary = [&said.description, &said.name]
+        .into_iter()
+        .find_map(|text| Text::new(text).ok())
+        .unwrap_or_else(|| id.clone());
+    let mut skill = Skill::new(id, summary);
+    skill.name = Text::new(&said.name)
+        .ok()
+        .filter(|name| name.as_str() != said.id);
+    skill.tags = texts(&said.tags);
+    skill.examples = texts(said.examples.as_deref().unwrap_or_default());
+    Some(skill)
+}
+
+/// Returns the texts of `said` that are not empty.
+fn texts(said: &[String]) -> Vec<Text> {
+    said.iter()
+        .filter_map(|text| Text::new(text).ok())
+        .collect()
 }

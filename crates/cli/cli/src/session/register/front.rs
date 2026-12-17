@@ -77,6 +77,9 @@ pub struct Fronting {
     pub key: String,
     /// The seat it attends.
     pub seat: String,
+    /// The registration its seat was taken under, whose card it states: what the agent's card
+    /// says, read at start.
+    pub hold: String,
     /// The space it serves in.
     pub space: String,
     /// The file it keeps which of the agent's tasks answers which of munus's in.
@@ -248,12 +251,12 @@ fn result() -> Value {
             "front": {
                 "type": "object",
                 "properties": {
-                    "card": text, "key": text, "seat": text, "server": text, "space": text,
-                    "state": text, "agent_token": text,
+                    "card": text, "key": text, "seat": text, "hold": text, "server": text,
+                    "space": text, "state": text, "agent_token": text,
                     "allow": { "type": "array", "items": text },
                     "at_once": { "type": "integer" }
                 },
-                "required": ["card", "key", "seat", "server", "space", "state", "allow", "at_once"],
+                "required": ["card", "key", "seat", "hold", "server", "space", "state", "allow", "at_once"],
                 "additionalProperties": false
             }
         },
@@ -306,6 +309,7 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         "card": text("card"),
         "key": shown.get("key"),
         "seat": shown.get("seat"),
+        "hold": shown.get("hold"),
         "server": shown.get("server"),
         "space": shown.get("space"),
         "state": state.to_string_lossy(),
@@ -348,6 +352,7 @@ pub(crate) fn started(answered: &Answered, world: &World) -> Result<Option<Front
         card: text("card")?,
         key: text("key")?,
         seat: text("seat")?,
+        hold: text("hold")?,
         space: text("space")?,
         state: PathBuf::from(text("state")?),
         agent_token: (start.get("agent_token").and_then(Value::as_str)).map(PathBuf::from),

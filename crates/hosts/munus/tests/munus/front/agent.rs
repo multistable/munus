@@ -213,7 +213,8 @@ fn served(stream: TcpStream, held: &Mutex<Held>, port: u16, keeps: Ids) {
     drop(stream.write_all(answer.as_bytes()));
 }
 
-/// The agent's card: JSON-RPC at 1.0 on `/rpc`, asking what `asks` says.
+/// The agent's card: JSON-RPC at 1.0 on `/rpc`, one skill, media types of its own, asking what
+/// `asks` says.
 fn card(name: &str, port: u16, asks: Asks) -> Value {
     let mut card = json!({
         "name": name,
@@ -223,9 +224,12 @@ fn card(name: &str, port: u16, asks: Asks) -> Value {
             { "url": format!("http://127.0.0.1:{port}/rpc"), "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }
         ],
         "capabilities": {},
-        "defaultInputModes": ["text/plain"],
-        "defaultOutputModes": ["text/plain"],
-        "skills": [],
+        "defaultInputModes": ["text/plain", "text/markdown"],
+        "defaultOutputModes": ["text/markdown"],
+        "skills": [{
+            "id": "translate", "name": "Translate", "description": "Translates a text into English.",
+            "tags": ["language"], "examples": ["translate 'bonjour'"]
+        }],
         "securitySchemes": { "bearer": { "httpAuthSecurityScheme": { "scheme": "Bearer" } } },
         "securityRequirements": [{ "schemes": { "bearer": { "list": [] } } }]
     });

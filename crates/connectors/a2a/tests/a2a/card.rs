@@ -168,3 +168,53 @@ fn the_credential_goes_in_the_header_its_first_requirement_names() {
     );
     assert_eq!(ungiven, Err(Unfit::NoCredential));
 }
+
+/// What a card says of its agent is said in munus's words, as a front states it at munus: what it
+/// leaves empty is left unsaid, and a skill with no id is left out.
+///
+/// Scenario: a card with a name, a description, a version, two media types in and one out, and
+/// three skills: one whole, its name not its id; one with no description, its name its id; one
+/// with no id. Then a card whose description and version are empty.
+///
+/// Expected behavior:
+/// - the name, the summary, the version and the media types are the card's;
+/// - the first skill keeps its summary, name, tag and example; the second takes its name as its
+///   summary and has no name of its own; the third is left out;
+/// - the second card says no summary and no version.
+#[test]
+fn an_agent_s_card_is_said_in_munus_s_words() {
+    let mut said = card(&[("http://127.0.0.1:1/a2a", "JSONRPC", "1.0")], &json!({}));
+    said.description = "Translates.".to_owned();
+    said.default_input_modes = vec!["text/plain".to_owned(), "text/markdown".to_owned()];
+    said.default_output_modes = vec!["text/markdown".to_owned()];
+    said.skills = serde_json::from_value(json!([
+        { "id": "translate", "name": "Translate", "description": "Translates a text.",
+          "tags": ["language"], "examples": ["translate 'bonjour'"] },
+        { "id": "spell", "name": "spell", "description": "", "tags": [] },
+        { "id": "", "name": "Nothing", "description": "No id.", "tags": [] }
+    ]))
+    .unwrap();
+    let mut empty = said.clone();
+    empty.description = String::new();
+    empty.version = String::new();
+
+    let purpose = serde_json::to_value(card::purpose(&said)).unwrap();
+    let unsaid = serde_json::to_value(card::purpose(&empty)).unwrap();
+
+    assert_eq!(
+        purpose,
+        json!({
+            "name": "translator", "summary": "Translates.", "version": "1",
+            "skills": [
+                { "id": "translate", "summary": "Translates a text.", "name": "Translate",
+                  "tags": ["language"], "examples": ["translate 'bonjour'"] },
+                { "id": "spell", "summary": "spell" }
+            ],
+            "accepts": ["text/plain", "text/markdown"], "gives": ["text/markdown"]
+        })
+    );
+    assert_eq!(
+        (&unsaid["summary"], &unsaid["version"]),
+        (&json!(null), &json!(null))
+    );
+}

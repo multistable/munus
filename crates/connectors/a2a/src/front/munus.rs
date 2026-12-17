@@ -11,8 +11,8 @@ use cli::front::Fronting;
 use client::{Class, Failure};
 use serde_json::{Value, json};
 use wire::{
-    Act, ActName, AgentSeat, MadeAs, Open, Position, Pull, Read, Reason, Receipt, Seen, Signal,
-    Signalled, Text, Thing, Waited,
+    Act, ActName, AgentSeat, Card, MadeAs, Open, Position, Pull, Purpose, Read, Reason, Receipt,
+    Seen, Signal, Signalled, Text, Thing, Waited,
 };
 
 /// How a call to munus came to nothing.
@@ -123,6 +123,18 @@ impl Munus {
         Ok((kept.shown.into_iter())
             .find(|shown| shown.task.as_str() == task)
             .map(|shown| shown.message))
+    }
+
+    /// States `purpose` as the card of the registration `hold`, in place of the card before it:
+    /// reached as a card that says nothing else, never woken.
+    pub(crate) async fn card(&self, hold: &str, purpose: Purpose) -> Result<(), Missed> {
+        let hold = Text::new(hold).map_err(|fault| Missed::Unmade(fault.to_string()))?;
+        let mut card = Card::new(hold, None);
+        card.purpose = purpose;
+        let signal = Signal::Card(card);
+        self.called(move |client, space| client.signal(space, &signal))
+            .await
+            .map(|_| ())
     }
 
     /// Reads `of` as the seat, and returns what is seen.

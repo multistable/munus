@@ -4,7 +4,8 @@
 //! At start it reads the agent's card, once, at the URL its operator gave, through an `egress`
 //! that allows the public addresses and those that URL's host resolved to then, beside the
 //! ranges of `--allow`; it chooses the card's interface ([`crate::card::interface`]) and the header
-//! the agent's credential goes in, read from its file at each call. Then it waits on its seat, a
+//! the agent's credential goes in, read from its file at each call; and states what the card says
+//! of the agent as its registration's card at munus (`stated`). Then it waits on its seat, a
 //! held call that munus answers once a task waits there, takes each task that waits, up to its
 //! bound at once, and carries each to the agent and back (`carry`). It calls nothing else: the
 //! card's URL and the interface the card names, each call checked again by `egress`, no redirect
@@ -17,6 +18,7 @@ mod munus;
 mod said;
 mod start;
 mod state;
+mod stated;
 mod take;
 
 use std::collections::BTreeSet;
@@ -212,6 +214,9 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         run: started()?,
         made: std::sync::atomic::AtomicU64::new(0),
     });
+    stated::stated(&front, card.purpose)
+        .await
+        .map_err(Error::Unfronted)?;
     log.event(&Event::FrontReady(FrontReady {
         card: card.name,
         binding: card.binding,

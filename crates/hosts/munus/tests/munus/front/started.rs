@@ -85,3 +85,49 @@ fn a_card_that_asks_a_credential_is_refused_without_one_naming_the_option() {
             .all(|heard| heard.line.starts_with("GET"))
     );
 }
+
+/// The fronted address's card, as an A2A client reads it, is what the agent's card says of the
+/// agent, read at start: a change to the agent's card after start shows at the next start.
+///
+/// Scenario: an agent `Translator`, whose card has a description, a version, a skill and media
+/// types of its own; `munus front` for it at `agent/bo`; the card of `/a2a/dev/agent/bo` read
+/// over A2A; the agent renamed `Someone else`; ana's message answered; the card read again.
+///
+/// Expected behavior:
+/// - both reads give the agent's name, description, version, skill (its id, name, description,
+///   tag and example) and media types, not the address's own;
+/// - the second still names `Translator`.
+#[test]
+fn the_fronted_address_s_card_is_the_agent_s_as_read_at_start() {
+    let place = Place::made("stated");
+    let agent = Agent::start(Ids::Forgotten);
+    let front = place.front(&agent, &[]);
+    front.ready();
+    let path = "/a2a/dev/agent/bo/.well-known/agent-card.json";
+
+    let (status, first) = crate::a2a::got(&place.running, path);
+    agent.rename("Someone else");
+    let task = place.send("ana", "s1", &json!("bonjour"), &[]);
+    let (_, answer) = place.ended("ana", &task);
+    let (_, second) = crate::a2a::got(&place.running, path);
+
+    assert_eq!(status, 200, "{first}");
+    let said = |card: &Value| {
+        json!({
+            "name": card["name"], "description": card["description"],
+            "version": card["version"], "skills": card["skills"],
+            "in": card["defaultInputModes"], "out": card["defaultOutputModes"]
+        })
+    };
+    let agent_s = json!({
+        "name": "Translator", "description": "Translates.", "version": "1.0.0",
+        "skills": [{
+            "id": "translate", "name": "Translate", "description": "Translates a text into English.",
+            "tags": ["language"], "examples": ["translate 'bonjour'"]
+        }],
+        "in": ["text/plain", "text/markdown"], "out": ["text/markdown"]
+    });
+    assert_eq!(said(&first), agent_s);
+    assert_eq!(answer, Some(json!("done: bonjour")));
+    assert_eq!(said(&second), agent_s);
+}
