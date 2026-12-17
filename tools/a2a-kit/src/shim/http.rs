@@ -88,9 +88,15 @@ impl Message {
         closes(&String::from_utf8_lossy(&self.head))
     }
 
-    /// Returns the request as munus is sent it: the kit's head with the token's line after it, and
-    /// the kit's body, or `renamed` in its place, its length or chunks with it.
-    pub(super) fn forwarded(&self, token: &str, renamed: Option<&[u8]>) -> Vec<u8> {
+    /// Returns the request as munus is sent it: the kit's head with the token's line after it, and,
+    /// where `extensions` is given, a line `A2A-Extensions` of it before the token's; and the kit's
+    /// body, or `renamed` in its place, its length or chunks with it.
+    pub(super) fn forwarded(
+        &self,
+        token: &str,
+        extensions: Option<&str>,
+        renamed: Option<&[u8]>,
+    ) -> Vec<u8> {
         let text = String::from_utf8_lossy(&self.head).into_owned();
         let mut out = match renamed {
             Some(body) if header(&text, "content-length").is_some() => {
@@ -98,6 +104,9 @@ impl Message {
             }
             _ => self.head.clone(),
         };
+        if let Some(extensions) = extensions {
+            out.extend_from_slice(format!("a2a-extensions: {extensions}\r\n").as_bytes());
+        }
         out.extend_from_slice(format!("authorization: Bearer {token}\r\n\r\n").as_bytes());
         match renamed {
             None => out.extend_from_slice(&self.sent),
