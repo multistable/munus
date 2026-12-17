@@ -423,7 +423,10 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
             unattended,
             gated,
             vacant: _,
-        } => Seen::Seat(SeatSeen::new(count(*unattended)?, count(*gated)?)),
+        } => Seen::Seat(SeatSeen::new(
+            seat::count(*unattended)?,
+            seat::count(*gated)?,
+        )),
         Shown::Head(served) => Seen::Head(HeadSeen::new(
             served.iter().map(given).collect::<Result<_, _>>()?,
         )),
@@ -491,11 +494,4 @@ fn given(served: &Given) -> Result<Served, Failed> {
     let fact = Text::new(&served.fact.0)
         .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", served.fact.0)))?;
     Ok(Served::new(word, fact))
-}
-
-/// Returns a count of a seat's tasks as the wire writes it.
-fn count(count: i64) -> Result<Natural, Failed> {
-    u64::try_from(count)
-        .map(Natural::from)
-        .map_err(|_| Failed::Fault(format!("a seat counts {count} tasks")))
 }
