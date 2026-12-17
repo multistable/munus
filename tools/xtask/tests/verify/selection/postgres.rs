@@ -69,13 +69,17 @@ fn changed_in(path: &str, package: (&str, &str)) -> Fake {
 /// The store's root, a file of the change.
 const STORE: &str = "crates/contexts/plane/infrastructure/store-postgres/src/lib.rs";
 
-/// Docker's command lines when all goes well, in order.
+/// The image the stage starts, by its pin.
+const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:abc";
+
+/// Docker's command lines when all goes well, in order: the image is held, so not pulled.
 fn started() -> Vec<String> {
     vec![
+        format!("docker image inspect --format {{{{.Id}}}} {IMAGE}"),
         format!(
             "docker run --detach --rm --name {NAME} --publish 127.0.0.1::5432 --env \
              POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=munus --env POSTGRES_DB=munus \
-             --tmpfs /var/lib/postgresql/data public.ecr.aws/docker/library/postgres:16.15@sha256:abc"
+             --tmpfs /var/lib/postgresql/data {IMAGE}"
         ),
         format!("docker port {NAME} 5432/tcp"),
         format!(
@@ -308,5 +312,94 @@ fn a_test_of_the_store_timed_again_alone_runs_on_the_same_throwaway_postgres() {
     assert_eq!(
         fake.lines("docker rm"),
         [format!("docker rm --force {NAME}")]
+    );
+}
+
+/// Returns Docker's answer of a pull that failed, printing `error` on standard error.
+fn refused(error: &str) -> Answer {
+    Answer::Exits(1, String::new(), error.to_owned())
+}
+
+/// What a dropped pull prints: more than one line, the cause on the first.
+const DROPPED: &str = "Error response from daemon: Head \"https://public.ecr.aws/v2/\": EOF\n\
+                       while pulling the image's index\n";
+
+/// An image Docker does not hold is pulled as a step of its own, and a dropped pull is tried
+/// again.
+///
+/// Scenario: the change touches the store on Postgres; Docker holds no such image, and its pull
+/// fails twice as a mirror drops it, then succeeds.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - Docker is asked whether it holds the image, pulls it three times, then starts it.
+#[test]
+fn a_dropped_pull_is_tried_again_before_the_container_starts() {
+    let fake = changed(STORE)
+        .answering("docker image inspect", refused("Error: No such image\n"))
+        .answering_in_turn("docker pull", vec![refused(DROPPED), refused(DROPPED)]);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    let pull = format!("docker pull --quiet {IMAGE}");
+    let lines = fake.lines("docker");
+    assert_eq!(lines[1..4], [pull.clone(), pull.clone(), pull]);
+    assert!(lines[4].starts_with("docker run"), "{lines:?}");
+}
+
+/// A pull that never succeeds fails the stage after three tries, quoting Docker's error whole.
+///
+/// Scenario: the change touches the store on Postgres; Docker holds no such image, and every
+/// pull fails with an error of two lines.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2, and no container is started;
+/// - the image is pulled three times;
+/// - the failure says so, and quotes both lines of Docker's error.
+#[test]
+fn a_pull_that_never_succeeds_fails_after_three_tries_with_docker_s_whole_error() {
+    let fake = changed(STORE)
+        .answering("docker image inspect", refused("Error: No such image\n"))
+        .answering("docker pull", refused(DROPPED));
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(fake.lines("docker pull").len(), 3);
+    assert!(!fake.ran("docker run"));
+    let said = tool_lines(&run.err).join("\n");
+    assert!(said.contains("failed in 3 of 3 tries."), "{said}");
+    assert!(
+        said.contains("EOF while pulling the image's index"),
+        "{said}"
+    );
+}
+
+/// A pull Docker's words say no try can mend fails at its first try.
+///
+/// Scenario: the change touches the store on Postgres; Docker holds no such image, and the
+/// registry answers that it holds no such digest.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2;
+/// - the image is pulled once, and the failure says no other try mends it.
+#[test]
+fn a_pull_of_a_digest_the_registry_lacks_fails_at_its_first_try() {
+    let fake = changed(STORE)
+        .answering("docker image inspect", refused("Error: No such image\n"))
+        .answering(
+            "docker pull",
+            refused("Error response from daemon: manifest unknown\n"),
+        );
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(fake.lines("docker pull").len(), 1);
+    let said = tool_lines(&run.err).join("\n");
+    assert!(
+        said.contains("failed in 1 of 3 tries, which no other try mends."),
+        "{said}"
     );
 }

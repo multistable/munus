@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two faults that no line of a leaf provokes, held once, here: a fault
 //! of the program, which prints `internal_error`, and a write that fails;
-//! and the census's own reading of a line.
+//! the note of a refusal that a leaf met, which names that leaf; and the
+//! census's own reading of a line.
 
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt as _;
 
-use munus_cli::{Colour, Ran, Settings, Streams, SystemClock, Tree};
+use munus_cli::serve::{Asked, Migrated, Migrating, Postgres};
+use munus_cli::{
+    Ahead, AheadOf, Colour, Ran, Settings, Streams, SystemClock, SystemPlane, SystemRandom, Tree,
+    World,
+};
 use serde_json::{Map, Value, json};
 
 use crate::census::words_of;
+use crate::config::fresh;
 use crate::planted::{Failed, planted, with};
 
 /// Meets a fault of the program.
@@ -73,6 +80,93 @@ fn a_fault_of_the_program_prints_internal_error_and_exits_one() -> Result<(), Fa
     assert_eq!(
         (status, &line["command"], line.get("args")),
         (1, &json!("munus"), None)
+    );
+    Ok(())
+}
+
+/// A composition that refuses every migration as of a store a later release wrote, its spelling 7
+/// where this release reads 6.
+struct Ahead7;
+
+impl Migrating for Ahead7 {
+    fn migrate(&self, _: &Postgres, _: Asked) -> Result<Migrated, munus_cli::Error> {
+        Err(munus_cli::Error::Ahead(Ahead {
+            of: AheadOf::Spelling,
+            holds: Some(7),
+            reads: 6,
+        }))
+    }
+}
+
+/// The composition the refused migration's world holds.
+static AHEAD: Ahead7 = Ahead7;
+
+/// The note of a refusal that a leaf met names that leaf: a migration's says `munus migrate` was
+/// refused, and a start's still says `munus serve` did not start.
+///
+/// Scenario: the outermost writer, `cli::run`, on the program's tree in a world that holds a
+/// composition of the test's own, which refuses every migration as of a store a later release
+/// wrote, its spelling 7 where this release reads 6; in a folder whose `munus.toml` keeps a store
+/// on Postgres. Two lines: `munus --config munus.toml migrate`, its option before the leaf; and
+/// `munus serve --data <data>`, a directory of the mode `0700` whose file `token`, of the mode
+/// `0600`, holds no token.
+///
+/// Expected behavior:
+/// - the migration exits 1 with one line, its command `migrate` and its reason `store_ahead`;
+/// - its standard error is asserted whole, one note: `` `munus migrate` was refused``, then the
+///   store's spelling, this release's, and what to do;
+/// - the start exits 1, and its standard error is asserted whole, one note: `` `munus serve` did
+///   not start``, then what the start met in the token's file.
+#[test]
+fn a_refusal_s_note_names_the_command_that_was_refused() -> Result<(), Failed> {
+    let folder = fresh("faults-ahead")?;
+    let data = folder.join("kept");
+    std::fs::write(
+        folder.join("munus.toml"),
+        format!(
+            "[store]\nkind = \"postgres\"\ndata = \"{}\"\nurl = \"postgresql://munus@db.example:5432/munus\"\n",
+            data.display()
+        ),
+    )?;
+    std::fs::create_dir_all(&data)?;
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700))?;
+    std::fs::write(data.join("token"), "secret\n")?;
+    std::fs::set_permissions(data.join("token"), std::fs::Permissions::from_mode(0o600))?;
+    let world = World::new(
+        |_| None,
+        Some(folder.clone()),
+        SystemRandom,
+        SystemPlane::trying(std::num::NonZeroU32::MIN),
+    )
+    .serving(&AHEAD);
+    let tree = munus_cli::tree_in(world)?;
+
+    let (status, out, err) = written(Ok(&tree), &["--config", "munus.toml", "migrate"]);
+    let line: Value = serde_json::from_str(out.trim_end())?;
+    let data = data
+        .to_str()
+        .ok_or("a path of the build's folder in UTF-8")?;
+    let (started, _, unstarted) = written(Ok(&tree), &["serve", "--data", data]);
+
+    assert_eq!(
+        (
+            status,
+            out.matches('\n').count(),
+            &line["command"],
+            &line["error"]["reason"]
+        ),
+        (1, 1, &json!("migrate"), &json!("store_ahead"))
+    );
+    assert_eq!(
+        err,
+        "note: `munus migrate` was refused: a later release of munus wrote this store, its spelling 7, where this release reads 6 and before: leave the store as it is, and start that release again or restore a copy taken before the upgrade.\n"
+    );
+    assert_eq!(
+        (started, unstarted.as_str()),
+        (
+            1,
+            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n"
+        )
     );
     Ok(())
 }
