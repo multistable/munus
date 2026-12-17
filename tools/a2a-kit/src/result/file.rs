@@ -102,18 +102,44 @@ pub fn differs(written: &str, committed: &str) -> Vec<String> {
     if written == committed {
         return Vec::new();
     }
-    let (ours, theirs): (Vec<&str>, Vec<&str>) =
-        (written.lines().collect(), committed.lines().collect());
-    let mut found: Vec<String> = theirs
+    // Each table by its header, the head before the first one under "".
+    let tables = |text: &str| {
+        let mut tables: Vec<(String, Vec<String>)> = vec![(String::new(), Vec::new())];
+        for line in text.lines() {
+            if line.starts_with('[') {
+                tables.push((line.to_owned(), Vec::new()));
+            } else if let Some((_, lines)) = tables.last_mut() {
+                lines.push(line.to_owned());
+            }
+        }
+        tables
+    };
+    let (ours, theirs) = (tables(written), tables(committed));
+    let find = |all: &[(String, Vec<String>)], header: &str| {
+        all.iter()
+            .find(|(name, _)| name == header)
+            .map(|(_, lines)| lines.clone())
+    };
+    let mut found = Vec::new();
+    for (header, lines) in &theirs {
+        match find(&ours, header) {
+            None => found.push(format!("-{header}")),
+            Some(run) => {
+                for line in lines.iter().filter(|line| !run.contains(line)) {
+                    found.push(format!("{header} -{line}"));
+                }
+                for line in run.iter().filter(|line| !lines.contains(line)) {
+                    found.push(format!("{header} +{line}"));
+                }
+            }
+        }
+    }
+    for (header, _) in ours
         .iter()
-        .filter(|line| !ours.contains(line))
-        .map(|line| format!("-{line}"))
-        .chain(
-            ours.iter()
-                .filter(|line| !theirs.contains(line))
-                .map(|line| format!("+{line}")),
-        )
-        .collect();
+        .filter(|(header, _)| find(&theirs, header).is_none())
+    {
+        found.push(format!("+{header}"));
+    }
     if found.is_empty() {
         found.push("the same lines, in another order or with other line endings".to_owned());
     }
@@ -188,11 +214,14 @@ mod tests {
         assert_eq!(differs(ours, ours), Vec::<String>::new());
         assert_eq!(
             differs(ours, &ours.replace("t::a", "t::b")),
-            ["-why=\"t::b\"", "+why=\"t::a\""]
+            ["[A-1] -why=\"t::b\"", "[A-1] +why=\"t::a\""]
         );
         assert_eq!(
             differs(ours, &ours.replace("\"pass\"", "\"doesn't apply\"")),
-            ["-jsonrpc=\"doesn't apply\"", "+jsonrpc=\"pass\""]
+            [
+                "[A-1] -jsonrpc=\"doesn't apply\"",
+                "[A-1] +jsonrpc=\"pass\""
+            ]
         );
     }
 
