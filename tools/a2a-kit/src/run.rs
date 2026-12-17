@@ -81,12 +81,11 @@ pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), Strin
     }
     let folder = folder.canonicalize().map_err(|error| error.to_string())?;
     let repo = repo.canonicalize().map_err(|error| error.to_string())?;
-    // Each image is pulled first, by its digest, so a registry's failure is a tool's, said so.
+    // Each image is pulled first, by its digest, so a registry's failure is a tool's, said so;
+    // a pull a mirror drops is tried again, up to three tries in all, and Docker's own error is
+    // on standard error each time.
     for image in [BUILDER, KIT] {
-        ran(Command::new("docker")
-            .args(["pull", "--quiet", image])
-            .stdout(Stdio::null()))
-        .map_err(|error| tool(&format!("the pull of `{image}`"))(error))?;
+        pulled(image).map_err(|error| tool(&format!("the pull of `{image}`"))(error))?;
     }
     built(&repo, &folder, &user, munus).map_err(tool("the build in its container"))?;
     if let Some(munus) = munus {
@@ -435,6 +434,37 @@ fn started(server: &mut Child) -> Result<(String, String), String> {
             .ok_or(format!("the ready line holds no `{key}`: {ready}"))
     };
     Ok((text("api")?, text("token")?))
+}
+
+/// Pulls `image`, up to three tries in all, five seconds apart; an image Docker holds is not
+/// pulled, since one pinned by its digest cannot have changed. A failed try is tried again
+/// whatever Docker's error, which goes to standard error and is not read here.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pause between two tries of a pull, in a run that waits on Docker throughout"
+)]
+fn pulled(image: &str) -> Result<(), String> {
+    let held = Command::new("docker")
+        .args(["image", "inspect", "--format", "{{.Id}}", image])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if held.is_ok_and(|status| status.success()) {
+        return Ok(());
+    }
+    let mut tries = 1;
+    loop {
+        let pull = ran(Command::new("docker")
+            .args(["pull", "--quiet", image])
+            .stdout(Stdio::null()));
+        match pull {
+            Err(_) if tries < 3 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
+            ended => return ended.map_err(|error| format!("{error}, after {tries} tries")),
+        }
+    }
 }
 
 /// Runs `command`, and returns the words of how it failed, where it did.

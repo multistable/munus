@@ -40,6 +40,8 @@ pub struct Fake {
     vars: Vec<(String, String)>,
     /// Every program it was asked to start, whole.
     started: Mutex<Vec<Invocation>>,
+    /// Answers given once each, in turn, before the table, to a command line holding the key.
+    turns: Mutex<Vec<(String, Answer)>>,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -210,12 +212,22 @@ impl Fake {
             clock: fixed_instant(),
             vars: Vec::new(),
             started: Mutex::new(Vec::new()),
+            turns: Mutex::new(Vec::new()),
         }
     }
 
     /// The same machine, answering `answer` to every command line holding `key`.
     pub fn answering(mut self, key: &str, answer: Answer) -> Self {
         self.answers.insert(0, (key.to_owned(), answer));
+        self
+    }
+
+    /// The same machine, answering each of `answers` once, in turn, to a command line holding
+    /// `key`, and then as its table says.
+    pub fn answering_in_turn(self, key: &str, answers: Vec<Answer>) -> Self {
+        if let Ok(mut turns) = self.turns.lock() {
+            turns.extend(answers.into_iter().map(|answer| (key.to_owned(), answer)));
+        }
         self
     }
 
@@ -296,11 +308,19 @@ impl System for Fake {
         if let Ok(mut started) = self.started.lock() {
             started.push(invocation.clone());
         }
-        let answer = self
-            .answers
-            .iter()
-            .find(|(key, _)| line.contains(key.as_str()));
-        match answer.map(|(_, answer)| answer.clone()) {
+        let turn = self.turns.lock().ok().and_then(|mut turns| {
+            let at = turns
+                .iter()
+                .position(|(key, _)| line.contains(key.as_str()))?;
+            Some(turns.remove(at).1)
+        });
+        let answer = turn.or_else(|| {
+            self.answers
+                .iter()
+                .find(|(key, _)| line.contains(key.as_str()))
+                .map(|(_, answer)| answer.clone())
+        });
+        match answer {
             Some(Answer::Exits(code, stdout, stderr)) => Ok(Output {
                 code: Some(code),
                 stdout,
