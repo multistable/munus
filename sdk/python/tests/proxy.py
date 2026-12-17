@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 
 
 class Proxy:
@@ -13,7 +14,7 @@ class Proxy:
     the first `lose` calls, closing the connection with no answer; where `passing` is set, it
     first answers that many calls, then loses the next `lose`; where `instead` is set, it answers
     that, a whole HTTP answer, to each call it would lose. It keeps every body it passed,
-    and the bearer token each call came with; where `token` is given, it passes each call on with
+    when each call came, by the monotonic clock, and the bearer token each call came with; where `token` is given, it passes each call on with
     that token in its place, so that the server takes a token it did not issue."""
 
     def __init__(self, server: str, lose: int, token: str | None = None) -> None:
@@ -24,6 +25,7 @@ class Proxy:
         self.instead = b""
         self.token = token
         self.bodies: list[bytes] = []
+        self.times: list[float] = []
         self.tokens: list[str] = []
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
@@ -40,6 +42,7 @@ class Proxy:
                 request = self.read(caller)
                 if request is None:
                     continue
+                self.times.append(time.monotonic())
                 self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
                 request = self.bearing(request)
                 with socket.create_connection(self.target) as upstream:

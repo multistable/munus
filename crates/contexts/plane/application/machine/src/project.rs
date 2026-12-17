@@ -50,6 +50,15 @@ pub(crate) struct Readers {
 }
 
 impl Readers {
+    /// Returns the holds each chain it found reads by: its registration and its binding, where
+    /// it has one, whose end ends its reader's sight (§8.3).
+    pub(crate) fn holds(&self) -> impl Iterator<Item = Id> + '_ {
+        (self.chains.values().flatten()).flat_map(|chain| {
+            std::iter::once(chain.registration.id.clone())
+                .chain(chain.binding.as_ref().map(|binding| binding.id.clone()))
+        })
+    }
+
     /// Returns whether every reader `self` found is as `before` found it, so that a projection
     /// decided at either head shows an unchanged fact alike.
     pub(crate) fn as_before(&self, before: &Self) -> bool {

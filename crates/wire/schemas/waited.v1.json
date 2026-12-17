@@ -3,21 +3,21 @@
   "properties": {
     "waited": {
       "$ref": "#/$defs/OpenWaitedName",
-      "description": "The answer: `ended`, `asked`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
+      "description": "The answer: `ended`, `asked`, `waiting`, `changed`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names."
     },
     "seen": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Seen"
       },
-      "description": "What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; nothing, for `nothing`."
+      "description": "What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; the seat; nothing, for `nothing`."
     }
   },
   "required": [
     "waited",
     "seen"
   ],
-  "description": "What a wait answers, once what it names has ended, asked where it waits for that too, or its deadline has passed (§1.3): `ended`, `asked`, `not_ended` or `nothing`, with what the waiter sees.",
+  "description": "What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, the task it names changed where it waits for that, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `changed`, `not_ended` or `nothing`, with what the waiter sees.",
   "if": {
     "properties": {
       "waited": {
@@ -61,6 +61,16 @@
           "type": "string",
           "const": "asked",
           "description": "What it names asks a question."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "A task waits at the seat it names."
+        },
+        {
+          "type": "string",
+          "const": "changed",
+          "description": "The task it names changed past what the wait names."
         },
         {
           "type": "string",
@@ -516,7 +526,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Its open tasks that the plane has, waiting for a holder to take them, by their ids, in the order of the seat's head: what a runtime takes before it pulls new work (§4.5, §4.6).",
+          "description": "Its open tasks that the plane has, waiting for a holder to take them, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head. What a runtime takes before it pulls new work (§4.5, §4.6).",
           "default": []
         }
       },

@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, pending, ready};
 use std::sync::Mutex;
 
-use machine::{Acted, Failed, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
+use machine::{
+    Acted, Awaited, Failed, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent,
+};
 use serde_json::json;
 use wire::{Act, CardSeen, MadeAs, NothingSeen, Read, Receipt, Refusal, Seen, Signal, Text, Thing};
 use wire::{MessageSeen, Natural, Open, Position, Until, Waited};
@@ -357,7 +359,7 @@ impl Speak for Scripted {
         principal: &Text,
         read: &Read,
         (seconds, until): (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
         let length = seconds.map_or_else(|| "none".to_owned(), |seconds| seconds.to_string());
         let line = serde_json::to_string(read).unwrap();
         let asked = self.ask(
@@ -377,7 +379,7 @@ impl Speak for Scripted {
             if held {
                 pending::<()>().await;
             }
-            answer
+            answer.map(Awaited::Answered)
         }
     }
 

@@ -21,6 +21,7 @@
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
 mod again;
+mod followers;
 mod shared;
 mod twist;
 
@@ -30,13 +31,13 @@ pub use twist::{Fed, Twist};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Commit, Contents, Counted, Courier, Due, Error, Feed, Followers, Keep, Kept,
-    Ledger, Read, SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
+    Begun, Beside, By, Commit, Contents, Counted, Courier, Due, Error, Keep, Kept, Ledger, Read,
+    SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
 };
 
 /// Where the other writer comes in.
@@ -98,6 +99,8 @@ pub struct Moving<S> {
     pages: AtomicUsize,
     /// The reads made at a head.
     reads: AtomicUsize,
+    /// The reads of a seat's head, what it was ever served.
+    heads: AtomicUsize,
     /// What the feed and the time answer a follower.
     feeding: Feeding,
     /// The reads of its time.
@@ -132,6 +135,7 @@ impl<S> Moving<S> {
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
+            heads: AtomicUsize::new(0),
             feeding: Feeding {
                 pages: AtomicUsize::new(0),
                 short: AtomicUsize::new(0),
@@ -171,6 +175,11 @@ impl<S> Moving<S> {
     /// Fails the next `calls` calls of the time, unavailable, as a store that does not answer.
     pub fn fail_times(&self, calls: usize) {
         self.feeding.failing.store(calls, Ordering::SeqCst);
+    }
+
+    /// Returns how many times a seat's head, what it was ever served, has been read.
+    pub fn heads(&self) -> usize {
+        self.heads.load(Ordering::SeqCst)
     }
 
     /// Returns how many reads at a head it has passed through.
@@ -271,6 +280,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         seat: &Seat,
     ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
         self.reach(Call::Read);
+        self.heads.fetch_add(1, Ordering::SeqCst);
         self.store.served(space, seat)
     }
 
@@ -443,50 +453,6 @@ impl<S: Beside> Beside for Moving<S> {
 
     fn last_able(&self, space: &Space) -> impl Future<Output = Result<Option<Time>, Error>> + Send {
         self.store.last_able(space)
-    }
-}
-
-impl<S: Followers + Sync> Followers for Moving<S> {
-    fn feed(
-        &self,
-        space: &Space,
-        after: Bookmark,
-        limit: usize,
-    ) -> impl Future<Output = Result<Feed, Error>> + Send {
-        self.feeding.pages.fetch_add(1, Ordering::SeqCst);
-        let too_old = taken(&self.feeding.too_old);
-        let limit = match self.feeding.short.load(Ordering::SeqCst) {
-            0 => limit,
-            short => limit.min(short),
-        };
-        let fed = self.store.feed(space, after, limit);
-        async move {
-            if too_old {
-                return Ok(Feed::TooOld);
-            }
-            let mut page = fed.await?;
-            self.twist.fed(&mut page);
-            Ok(page)
-        }
-    }
-
-    /// Saves nothing: the machine's follower keeps its place in memory alone.
-    fn save(
-        &self,
-        _follower: &Name,
-        _space: &Space,
-        _at: Bookmark,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        std::future::ready(Err(Error::NotBuilt))
-    }
-
-    /// Reads nothing: the machine's follower saves no cursor.
-    fn cursor(
-        &self,
-        _follower: &Name,
-        _space: &Space,
-    ) -> impl Future<Output = Result<Option<Bookmark>, Error>> + Send {
-        std::future::ready(Err(Error::NotBuilt))
     }
 }
 

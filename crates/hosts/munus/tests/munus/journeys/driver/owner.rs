@@ -7,6 +7,7 @@
 //! carries them; through a running munus, through the client.
 
 use kit::{Agent, Answer, Driver, Said};
+use machine::Awaited;
 use serde_json::{Value, json};
 use wire::{Seen, Text, Waited};
 
@@ -51,8 +52,11 @@ impl AsOwner for InProcess {
     fn waited(&self, of: &Value) -> Answer<Waited> {
         let read = owner_read(of);
         match self.opened() {
-            Ok(opened) => answered(opened.machine.waited(&owner(), &read, Some(0)))
-                .map_or_else(failed, Answer::Done),
+            Ok(opened) => match answered(opened.machine.waited(&owner(), &read, Some(0))) {
+                Ok(Awaited::Answered(waited)) => Answer::Done(waited),
+                Ok(Awaited::Refused(refusal)) => Answer::Failed(format!("refused: {refusal:?}")),
+                Err(failure) => failed(failure),
+            },
             Err(answer) => answer,
         }
     }

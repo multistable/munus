@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification"]
+text = "The kernel specification says what else a wait may ask than the ending of what it names (§1.3): on a task, to be served once the task has a question open, whoever asked it, or once it changes past what its waiter has seen; on a message, once each task it opened has ended or has a question open; and, naming the seat its waiter attends, once a task waits there for a holder. Each is marked `[awaits the model]`, as the signal `wait` was: the reference model does not run it, and no conformance claim covers it."

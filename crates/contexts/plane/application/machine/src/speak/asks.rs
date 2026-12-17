@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Act, CardSeen, Natural, NothingSeen, Read, Seen, Signal, Text, Until, Waited};
+use wire::{Act, CardSeen, Natural, NothingSeen, Position, Read, Seen, Signal, Text, Until};
 
-use super::{Acted, Heard, Naming, TaskWithMessages, TasksSent};
+use super::{Acted, Awaited, Heard, Naming, TaskWithMessages, TasksSent};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -97,7 +97,23 @@ pub trait Speak: Send + Sync {
         principal: &Text,
         read: &Read,
         waiting: (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send;
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send;
+
+    /// Waits on the task `read` names, which its waiter sees, until it changes past `past`: the
+    /// messages that had joined it and the position its waiter saw, with the wait's seconds, as
+    /// [`Machine::changed_since`] does. An adapter's test that answers no such wait leaves it not
+    /// built.
+    fn changed_since(
+        &self,
+        principal: &Text,
+        read: &Read,
+        past: (usize, Position, Option<u64>),
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
+        let _ = (principal, read, past);
+        std::future::ready(Err(Failed::NotBuilt(
+            "a wait for a task's change".to_owned(),
+        )))
+    }
 
     /// Reads the card of the address `seat`, as [`Machine::carded`] does: for whoever the adapter
     /// lets in, since a caller that only asks what an address is for may act as no seat.
@@ -180,8 +196,17 @@ where
         principal: &Text,
         read: &Read,
         waiting: (Option<u64>, Until),
-    ) -> impl Future<Output = Result<Waited, Failed>> + Send {
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
         Self::waited_until(self, principal, read, waiting)
+    }
+
+    fn changed_since(
+        &self,
+        principal: &Text,
+        read: &Read,
+        past: (usize, Position, Option<u64>),
+    ) -> impl Future<Output = Result<Awaited, Failed>> + Send {
+        Self::changed_since(self, principal, read, past)
     }
 
     fn carded(&self, seat: &Text) -> impl Future<Output = Result<Option<CardSeen>, Failed>> + Send {

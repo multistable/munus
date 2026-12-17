@@ -110,7 +110,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::UnknownSpace => "The server serves no space of this name.",
         Reason::NotBuilt => "The plane has not built what the call asks for.",
         Reason::Unavailable => call::UNAVAILABLE_MESSAGE,
-        Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
+        Reason::Busy => {
+            "The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one."
+        }
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }

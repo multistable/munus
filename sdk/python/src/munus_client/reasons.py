@@ -237,8 +237,8 @@ REASONS: dict[str, Reason] = {
     "busy": Reason(
         "busy",
         "transient",
-        "The server holds as many waits as it takes, so it did not hold this one.",
-        "Wait again after a pause; the answer's `Retry-After` gives one in seconds.",
+        "The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one.",
+        "Wait again after the seconds the answer's `Retry-After` gives: one where the server is full, and what is left of its drain where it is stopping, so that the server that serves next holds the wait.",
         (),
     ),
     "built_in": Reason(
@@ -914,7 +914,7 @@ class Unavailable(Refused):
 
 
 class Busy(Refused):
-    """`busy`: The server holds as many waits as it takes, so it did not hold this one."""
+    """`busy`: The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one."""
 
     reason = "busy"
 

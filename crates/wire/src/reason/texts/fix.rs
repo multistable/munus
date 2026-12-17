@@ -79,7 +79,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Make the same call again, unchanged, after a pause: an act sent again under its id is answered as it was recorded."
         }
         Reason::Busy => {
-            "Wait again after a pause; the answer's `Retry-After` gives one in seconds."
+            "Wait again after the seconds the answer's `Retry-After` gives: one where the server is full, and what is left of its drain where it is stopping, so that the server that serves next holds the wait."
         }
         Reason::NotCustodian => {
             "Give the act up. Where it is a `send` that may only join a task, send it again only as one of that task's two seats, to the other."

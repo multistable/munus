@@ -24,6 +24,8 @@ pub enum Step {
     Drop,
     /// Answers with the status and the body once the test releases it.
     Held(u16, String),
+    /// Answers with the status and the body, asking for a pause of these seconds by `Retry-After`.
+    Paused(u16, String, u64),
     /// Never answers, and keeps the connection until the client closes it.
     Silent,
     /// Answers 200 with the receipt the plane makes of the act it heard: the body read as the
@@ -154,6 +156,10 @@ fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<
     let mut stream = stream;
     match step {
         Step::Answer(status, body) => answer(&mut stream, *status, body),
+        Step::Paused(status, body, seconds) => {
+            let asked = format!("retry-after: {seconds}\r\n");
+            answered(&mut stream, *status, body, &asked);
+        }
         Step::Drop => stream.shutdown(Shutdown::Both).unwrap(),
         Step::Held(status, body) => {
             released.lock().unwrap().recv().unwrap();
@@ -201,13 +207,18 @@ fn read(reader: &mut BufReader<TcpStream>) -> Heard {
 
 /// Writes an answer of `status` carrying `body`, and closes the connection.
 fn answer(stream: &mut TcpStream, status: u16, body: &str) {
+    answered(stream, status, body, "");
+}
+
+/// Writes the answer of `status` carrying `body`, with the header lines `more` beside its own.
+fn answered(stream: &mut TcpStream, status: u16, body: &str, more: &str) {
     let kind = if (400..600).contains(&status) {
         "application/problem+json"
     } else {
         "application/json"
     };
     let head = format!(
-        "HTTP/1.1 {status} Scripted\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nmunus-mode: development\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 {status} Scripted\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nmunus-mode: development\r\n{more}connection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes()).unwrap();

@@ -17,9 +17,12 @@
 //! (`speak/cards.rs`), so it is shown whatever its read is made as; a read of a set, which the wire's `Seen` names no word for in this version, stops as not
 //! built before anything is read, and so does a wait on one. A wait on a message is answered each
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
-//! a read of the task does.
+//! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
+//! there for a holder, and refused `not_holder` to a principal that does not attend the seat
+//! (`speak/reads/seat.rs`).
 
 mod changes;
+mod seat;
 mod sent;
 mod task;
 mod with_messages;
@@ -32,10 +35,11 @@ use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
 use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::seats::Seat;
 use kernel::shape::turn::{Item as Word, Served as Given};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    HeadSeen, HoldSeen, Item, MadeAs, Natural, SeatSeen, Seen, Served, Text, Thing, Waited,
+    HeadSeen, HoldSeen, Item, MadeAs, Natural, Refusal, SeatSeen, Seen, Served, Text, Thing, Waited,
 };
 
 use super::forms;
@@ -72,28 +76,17 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .to_owned(),
             ));
         }
-        let seat = if let Named::Seat(seat) = &of {
-            Some(seat.clone())
-        } else {
-            None
-        };
-        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
-        let shown = self.sight(&acting, &reading).await;
-        let seen = match shown {
-            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
+        let (acting, reading, seat) = seated(&self.setting.space, principal, read, of)?;
+        if let Some(seat) = seat {
+            let now = self.seat_now(&acting, &reading, &seat, Order::Head).await?;
+            return Ok(now.map(Seen::Seat));
+        }
+        match self.sight(&acting, &reading).await {
+            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
             shown => {
                 let (shown, told) = shown?;
-                self.worded(&acting, &shown, told.as_ref()).await?
+                self.worded(&acting, &shown, told.as_ref()).await
             }
-        };
-        match (seen, seat) {
-            (Some(Seen::Seat(counted)), Some(seat)) => {
-                let waiting = self
-                    .waiting(&acting, &reading.of(Named::Head(seat)))
-                    .await?;
-                Ok(Some(Seen::Seat(counted.waiting(waiting))))
-            }
-            (seen, _) => Ok(seen),
         }
     }
 
@@ -143,27 +136,40 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(each)
     }
 
-    /// Returns the ids of the open tasks that the plane has at the seat whose head `head` reads,
-    /// waiting for a holder: each task served to the head, once, at its first place, whose
-    /// position its reader reads as `waiting` (§4.5, §4.6). A task its reader may not see is left
-    /// out, as a read of it answers nothing.
-    async fn waiting(&self, acting: &Principal, head: &Reading) -> Result<Vec<Text>, Failed> {
-        let served = match self.sight(acting, head).await {
-            Ok((Shown::Head(served), _)) => served,
-            Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
-            Ok(_) => return Ok(Vec::new()),
-            Err(failed) => return Err(failed),
-        };
-        let mut waiting: Vec<Text> = Vec::new();
-        for task in served.iter().filter(|served| served.word == Word::Task) {
-            let id = Text::new(&task.fact.0).map_err(|error| {
-                Failed::Fault(format!("a task's id `{}`: {error}", task.fact.0))
-            })?;
-            if waiting.contains(&id) {
-                continue;
+    /// Returns the ids of the open tasks waiting for a holder at `seat`, which `reading` reads:
+    /// each waiting under the seat's region to be handed, not set aside, whose position its reader
+    /// reads as `waiting` (§4.5, §4.6, §8.4), one not shown left out; so it costs by what waits
+    /// there, not by what was ever served. Named in `order`: the head's costs a read of the head.
+    async fn waiting(
+        &self,
+        acting: &Principal,
+        (reading, seat): (&Reading, &Seat),
+        order: Order,
+    ) -> Result<Vec<Text>, Failed> {
+        let mut under = self.waiting_under(seat).await?;
+        if order == Order::Head {
+            let head = reading.of(Named::Head(seat.clone()));
+            let served = match self.sight(acting, &head).await {
+                Ok((Shown::Head(served), _)) => served,
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
+                Ok(_) => return Ok(Vec::new()),
+                Err(failed) => return Err(failed),
+            };
+            let mut first = Vec::with_capacity(under.len());
+            for given in served.iter().filter(|given| given.word == Word::Task) {
+                if under.contains(&given.fact) && !first.contains(&given.fact) {
+                    first.push(given.fact.clone());
+                }
             }
+            under = first;
+        } else {
+            under.sort();
+            under.dedup();
+        }
+        let mut waiting: Vec<Text> = Vec::with_capacity(under.len());
+        for task in under {
             let position = match self
-                .sight(acting, &head.of(Named::Task(task.fact.clone())))
+                .sight(acting, &reading.of(Named::Task(task.clone())))
                 .await
             {
                 Ok((Shown::Task { position, .. }, _)) => Some(position),
@@ -172,7 +178,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 Err(failed) => return Err(failed),
             };
             if position == Some(Stands::Waiting) {
-                waiting.push(id);
+                waiting.push(Text::new(&task.0).map_err(|error| {
+                    Failed::Fault(format!("a task's id `{}`: {error}", task.0))
+                })?);
             }
         }
         Ok(waiting)
@@ -190,7 +198,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         principal: &Text,
         read: &wire::Read,
         seconds: Option<u64>,
-    ) -> Result<Waited, Failed> {
+    ) -> Result<Awaited, Failed> {
         (self.waited_until(principal, read, (seconds, wire::Until::Ended))).await
     }
 
@@ -208,7 +216,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         principal: &Text,
         read: &wire::Read,
         (seconds, until): (Option<u64>, wire::Until),
-    ) -> Result<Waited, Failed> {
+    ) -> Result<Awaited, Failed> {
         let until = if until == wire::Until::Asked {
             wait::Until::Asked
         } else {
@@ -220,19 +228,41 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 "a wait on a set: the wire's `Seen` names no set in this version".to_owned(),
             ));
         }
-        let (acting, reading) = reading(&self.setting.space, principal, read, of)?;
+        let (acting, reading, seat) = seated(&self.setting.space, principal, read, of)?;
+        if let Some(seat) = seat {
+            return self.seat_waited(&acting, (&reading, &seat), seconds).await;
+        }
         let made = match reading {
             Reading::Seat(read) => wait::Waiter::Seat(read),
             Reading::Owner(read) => wait::Waiter::Owner(read),
         };
         let waited = (self.wait_by(&acting, &made, (seconds.map(Time), until))).await?;
-        Ok(match waited {
+        Ok(Awaited::Answered(match waited {
             wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen).await?),
             wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, &seen).await?),
             wait::Waited::NotEnded(seen) => Waited::NotEnded(self.each(&acting, &seen).await?),
             wait::Waited::Nothing => Waited::Nothing,
-        })
+        }))
     }
+}
+
+/// What the machine answers a wait the wire carried, in the wire's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Awaited {
+    /// Its answer.
+    Answered(Waited),
+    /// The plane refused it: a wait on a seat its waiter does not attend, refused `not_holder` as
+    /// an act made as that seat is.
+    Refused(Box<Refusal>),
+}
+
+/// The order a seat's `waiting` names its tasks in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    /// The order the seat's head was served them in, as a read of the seat names them.
+    Head,
+    /// The order of their ids, as a wait on the seat names them, which reads no head.
+    Ids,
 }
 
 /// How a read the wire carries is made: as a seat its reader attends, or as the scope's owner.
@@ -251,6 +281,26 @@ impl Reading {
             Self::Owner(read) => Self::Owner(OwnerRead { of, ..read.clone() }),
         }
     }
+}
+
+/// Returns what [`reading`] returns, and the seat that `of` names, where it names one.
+///
+/// # Errors
+///
+/// As [`reading`].
+fn seated(
+    space: &Space,
+    principal: &Text,
+    read: &wire::Read,
+    of: Named,
+) -> Result<(Principal, Reading, Option<Seat>), Failed> {
+    let seat = if let Named::Seat(seat) = &of {
+        Some(seat.clone())
+    } else {
+        None
+    };
+    let (acting, reading) = reading(space, principal, read, of)?;
+    Ok((acting, reading, seat))
 }
 
 /// Says that `read` names no capacity.
@@ -373,7 +423,10 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
             unattended,
             gated,
             vacant: _,
-        } => Seen::Seat(SeatSeen::new(count(*unattended)?, count(*gated)?)),
+        } => Seen::Seat(SeatSeen::new(
+            seat::count(*unattended)?,
+            seat::count(*gated)?,
+        )),
         Shown::Head(served) => Seen::Head(HeadSeen::new(
             served.iter().map(given).collect::<Result<_, _>>()?,
         )),
@@ -441,11 +494,4 @@ fn given(served: &Given) -> Result<Served, Failed> {
     let fact = Text::new(&served.fact.0)
         .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", served.fact.0)))?;
     Ok(Served::new(word, fact))
-}
-
-/// Returns a count of a seat's tasks as the wire writes it.
-fn count(count: i64) -> Result<Natural, Failed> {
-    u64::try_from(count)
-        .map(Natural::from)
-        .map_err(|_| Failed::Fault(format!("a seat counts {count} tasks")))
 }

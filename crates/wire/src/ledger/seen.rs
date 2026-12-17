@@ -122,7 +122,7 @@ pub struct SeatSeen {
     pub unattended: Natural,
     /// How many of its tasks wait at a cap.
     pub gated: Natural,
-    /// Its open tasks that the plane has, waiting for a holder to take them, by their ids, in the order of the seat's head: what a runtime takes before it pulls new work (§4.5, §4.6).
+    /// Its open tasks that the plane has, waiting for a holder to take them, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head. What a runtime takes before it pulls new work (§4.5, §4.6).
     #[serde(default)]
     pub waiting: Vec<Text>,
 }

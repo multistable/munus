@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client", "munus-client (Python)"]
+text = "Both clients wait what a `Retry-After` asks before they try a call again: an answer `busy` is tried again no sooner than its pause, a second where the server is full and what is left of its drain where it is stopping, where each client had paused by its own doubling alone, which the Python client caps at a second. A pause asked past the call's deadline is not waited: the call fails at once, as at the deadline. The CLI calls through the Rust client, and waits so too."

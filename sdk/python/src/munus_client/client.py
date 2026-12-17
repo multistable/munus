@@ -19,6 +19,10 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure.
 
+An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
+that: a second where the server is full, what is left of its drain where it is stopping. A pause
+asked past the call's deadline is not waited: the call fails at once, as at the deadline.
+
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
 deadline. A wait is a read held by the server until what it names has ended or its seconds have
 passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
@@ -64,6 +68,12 @@ ACCEPTED = "application/json, application/problem+json"
 
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
+
+
+def _seconds(retry_after: str) -> float:
+    """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
+    or is written otherwise, as a date."""
+    return float(retry_after) if retry_after.isdigit() else 0.0
 
 
 class WaitedWithAnswer(Waited):
@@ -192,8 +202,9 @@ class Client:
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
+            asked = 0.0
             try:
-                status, problem, answer = self._attempt("acts", retry.body)
+                status, problem, answer, asked = self._attempt("acts", retry.body)
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
@@ -220,9 +231,10 @@ class Client:
                     landed, why = True, f"`{reason}`"
                 else:
                     landed, why = True, f"an answer of status {status} that is not a receipt"
-            if time.monotonic() + pause > ends:
+            waited = max(pause, asked)
+            if time.monotonic() + waited > ends:
                 raise Unsure(retry, why)
-            time.sleep(pause)
+            time.sleep(waited)
             pause = min(pause * 2, self.longest)
 
     def send(
@@ -465,7 +477,8 @@ class Client:
     ) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
-        `not_ended` or `nothing`, with what the waiter sees. Where `until` is `asked`, it waits
+        `not_ended` or `nothing`, with what the waiter sees. Where `of` is the waiter's own seat,
+        it waits until a task waits there for a holder, and answers that `waiting` (`wait_seat`). Where `until` is `asked`, it waits
         until `of` has ended or asks the waiter a question, a task `input_required`, or for a
         message each task it opened ended or asking and one asking, and answers that `asked`. And,
         where it sees one task and an
@@ -500,6 +513,28 @@ class Client:
         `text` what it says (`wait`)."""
         return self.wait(as_, {"task": task}, seconds=seconds, until=until)
 
+    def wait_seat(self, seat: str, *, seconds: int | None = None) -> WaitedWithAnswer:
+        """Waits, made as `seat`, on that seat until a task waits there for a holder, or `seconds`
+        have passed, the server's 60 where none are given: answers `waiting`, or `not_ended`, with
+        the seat as it then stands, its `waiting` the tasks a runtime takes before it pulls new
+        work. A waiter that does not attend the seat is refused `not_holder`, as an act made as it
+        is (`wait`)."""
+        return self.wait(seat, {"seat": seat}, seconds=seconds)
+
+    def wait_changed(
+        self, seat: str, task: str, *, joined: int, position: str, seconds: int | None = None
+    ) -> WaitedWithAnswer:
+        """Waits, made as `seat`, until the task `task` changes past what the seat saw: `joined`
+        messages joined to it, read in `position`. Whoever sees the task may wait so, its holder
+        for the reply to a question it asked. Answers `changed` where a
+        message joined it past those, a reply among them, or it reads in another position;
+        `ended` where it ended; `not_ended` once `seconds` pass. It answers at once where the task
+        already changed, so a reply that came between two waits is never lost."""
+        given = ([] if seconds is None else [f"seconds={seconds}"]) + ["until=changed", f"joined={joined}", f"position={position}"]
+        hold = WAIT if seconds is None else seconds
+        waited: WaitedWithAnswer = self._call(f"waits?{'&'.join(given)}", {"as": made_as(seat), "of": {"task": task}}, hold=hold)
+        return waited
+
     # Turns.
 
     def turn(self, seat: str, *, name: str | None = None, carry: list[str] | None = None) -> Turn:
@@ -524,8 +559,9 @@ class Client:
         pause = self.pause
         ends = time.monotonic() + self.deadline + hold
         while True:
+            asked = 0.0
             try:
-                status, problem, answer = self._attempt(route, body, hold=hold)
+                status, problem, answer, asked = self._attempt(route, body, hold=hold)
             except _NoAnswer as missing:
                 why = missing.why
             else:
@@ -544,14 +580,16 @@ class Client:
                     raise refusal(problem)
                 else:
                     why = f"`{problem.get('reason')}`"
-            if time.monotonic() + pause > ends:
+            waited = max(pause, asked)
+            if time.monotonic() + waited > ends:
                 raise Unreachable(why)
-            time.sleep(pause)
+            time.sleep(waited)
             pause = min(pause * 2, self.longest)
 
-    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any]:
-        """One attempt, given the client's timeout and `hold`: its status, and the problem or the
-        answer it carries."""
+    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any, float]:
+        """One attempt, given the client's timeout and `hold`: its status, the problem or the
+        answer it carries, and the seconds its `Retry-After` asks the client to pause before the
+        next, none where it asks none."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
             "authorization": f"Bearer {self.token()}",
@@ -575,12 +613,13 @@ class Client:
         finally:
             connection.close()
         kind = response.getheader("content-type", "")
+        asked = _seconds(response.getheader("retry-after", ""))
         try:
             value = json.loads(answered) if answered else None
         except ValueError:
-            return response.status, None, None
+            return response.status, None, None, asked
         if kind.startswith("application/problem+json") and isinstance(value, dict):
             if value.get("status") == response.status:
-                return response.status, value, None
-            return response.status, None, value
-        return response.status, None, value
+                return response.status, value, None, asked
+            return response.status, None, value, asked
+        return response.status, None, value, asked
