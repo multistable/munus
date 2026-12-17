@@ -101,6 +101,14 @@ impl Place {
         self.front_at(agent, more, self.port())
     }
 
+    /// Starts `munus front` for `agent` at the seat `agent/bo`, its state kept at `state`.
+    pub fn front_keeping(&self, agent: &Agent, state: &str) -> Front {
+        let mut words = Self::line(agent, self.port());
+        words.pop();
+        words.extend([state, "--agent-token", "agent.token"].map(str::to_owned));
+        self.spawned(&words)
+    }
+
     /// Starts `munus front` for `agent` at the seat `agent/bo`, naming no `--agent-token`.
     pub fn front_without_token(&self, agent: &Agent) -> Front {
         self.spawned(&Self::line(agent, self.port()))
@@ -213,6 +221,26 @@ impl Place {
     /// Waits until `task`, as `who` reads it, is at `position`; returns whether it came.
     pub fn reads(&self, who: &str, task: &str, position: &str) -> bool {
         eventually(CARRIED, || self.task(who, task)["position"] == position)
+    }
+
+    /// The registration `bo`'s session is kept under.
+    pub fn registration(&self) -> String {
+        let mut each = vec![self.at("state")];
+        while let Some(at) = each.pop() {
+            for entry in std::fs::read_dir(&at).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    each.push(path);
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let kept: Value = serde_json::from_str(&text).unwrap_or_default();
+                if let Some(hold) = kept["hold"].as_str() {
+                    return hold.to_owned();
+                }
+            }
+        }
+        panic!("no session is kept")
     }
 
     /// What each message that joined `task` says, in order, as `who` reads them.

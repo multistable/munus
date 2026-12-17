@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use wire::{Refusal, Text};
 
 /// What the file holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +91,21 @@ impl State {
             .and_then(|()| std::fs::rename(&draft, &self.path));
         written.map_err(|error| format!("the state file could not be written: {error}"))
     }
+}
+
+/// Returns the refusal of a start whose state file at `path` holds another thing, or cannot be read
+/// or written.
+pub(super) fn unusable(path: &Path) -> Refusal {
+    let takes = "the path of a file that a front wrote, or where this user can write one";
+    let named = (
+        Text::new("state"),
+        Text::new(&path.to_string_lossy()),
+        Text::new(takes),
+    );
+    let (Ok(option), Ok(value), Ok(takes)) = named else {
+        return Refusal::data_unusable();
+    };
+    Refusal::invalid_value(&option, &value, &takes)
 }
 
 #[cfg(test)]

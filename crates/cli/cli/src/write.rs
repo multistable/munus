@@ -260,8 +260,8 @@ fn served(
 /// A log's stream, with its colour.
 type Out = (Box<dyn Write + Send>, Colour);
 
-/// What a note of a start of `front` that cannot front its agent says before what it met.
-const UNFRONTED: &str = "`munus front` did not start";
+/// What a note of a front that is refused says before what it met, at its start or while it ran.
+const UNFRONTED: &str = "`munus front` was refused";
 
 /// Returns what writes the note that a command tries again after the server's address refused
 /// its connection: once, on standard error, as `note: <sentence>`, so that neither a person nor

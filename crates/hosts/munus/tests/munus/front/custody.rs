@@ -223,3 +223,50 @@ fn a_cancel_is_tried_once_at_an_agent_out_of_reach() {
     assert!(working && failed && canceled, "{written}");
     assert_eq!(agent.called("CancelTask").len(), 1, "{written}");
 }
+
+/// A front whose registration is released under it has no seat to attend, and ends, saying so once:
+/// what it carried waits at munus for whoever takes the seat.
+///
+/// Scenario: ana sends `slow`; once it reads `working`, the registration the front's session is kept
+/// under is released by hand; then the front starts again, and the agent is told to finish.
+///
+/// Expected behavior:
+/// - the front exits with a class other than 0, its last line munus's refusal, `not_holder`, and
+///   writes no `front.stopped`;
+/// - the next start ends the task answered `done: slow`, the agent sent one message.
+#[test]
+fn a_front_whose_seat_is_no_longer_its_own_ends() {
+    let place = Place::made("seat-gone");
+    let agent = Agent::start(Ids::Forgotten);
+    let mut front = place.front(&agent, &[]);
+    front.ready();
+    let task = place.send("ana", "g1", &json!("slow"), &[]);
+    let working = place.reads("ana", &task, "working");
+
+    place.acted(
+        "bo",
+        ("release", "g2"),
+        &json!(["hold", place.registration()]),
+    );
+    let status = front.exited(Duration::from_secs(10));
+    let written = front.out.text();
+    let again = place.front(&agent, &[]);
+    again.ready();
+    agent.finish();
+    let (ended, answer) = place.ended("ana", &task);
+
+    assert!(working, "{written}");
+    let code = status.and_then(|status| status.code());
+    assert!(code.is_some_and(|code| code != 0), "{code:?} {written}");
+    let last: Value = serde_json::from_str(written.lines().last().unwrap()).unwrap();
+    assert_eq!(last["error"]["reason"], "not_holder", "{written}");
+    assert_eq!(written.matches("not_holder").count(), 1, "{written}");
+    assert!(!written.contains("front.stopped"), "{written}");
+    assert_eq!(
+        answer,
+        Some(json!("done: slow")),
+        "{ended} {}",
+        again.written()
+    );
+    assert_eq!(agent.sends().len(), 1, "{}", again.written());
+}

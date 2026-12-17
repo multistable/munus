@@ -239,3 +239,39 @@ fn a_munus_gone_before_the_card_is_stated_is_said_once_and_waited_for() {
     assert_eq!(front.err.text(), note);
     assert_eq!(front.out.text().lines().count(), 1, "{}", front.out.text());
 }
+
+/// A state file that cannot be kept ends the start before it serves, the refusal naming `--state`:
+/// found once a task is at the agent, it would leave the next start to send the task again.
+///
+/// Scenario: `munus front` with `--state` in a folder that is not there; then with `--state` naming
+/// the file of the agent's credential, which no front wrote.
+///
+/// Expected behavior:
+/// - each exits with a class other than 0, its one line a refusal of the value of `state`, its note
+///   saying that the front was refused, and writes no `front.ready`;
+/// - the file named is as it was.
+#[test]
+fn a_state_file_that_cannot_be_kept_ends_the_start_before_it_serves() {
+    let place = Place::made("unkept");
+    let agent = Agent::start(Ids::Forgotten);
+    let kept = std::fs::read_to_string(place.at("agent.token")).unwrap();
+
+    let ended = ["nowhere/front.state", "agent.token"].map(|state| {
+        let mut front = place.front_keeping(&agent, state);
+        let status = front.exited(Duration::from_secs(20));
+        let code = status.and_then(|status| status.code());
+        (code, front.out.text(), front.err.text())
+    });
+
+    let note = "note: `munus front` was refused: An option's value is not of the type that the \
+                option takes.\n";
+    for (code, written, noted) in ended {
+        let line: Value = serde_json::from_str(written.trim()).unwrap_or_default();
+        assert!(code.is_some_and(|code| code != 0), "{code:?} {written}");
+        assert_eq!(line["error"]["reason"], "invalid_value", "{written}");
+        assert_eq!(line["error"]["details"]["option"], "state", "{written}");
+        assert_eq!(noted, note);
+    }
+    let now = std::fs::read_to_string(place.at("agent.token")).unwrap();
+    assert_eq!(now, kept);
+}

@@ -225,8 +225,11 @@ fn backoff(asked: Duration, tries: u32) -> Duration {
 async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result<Why, Error> {
     let start = Arc::new(start);
     let (agent, card) = start::agent(&start).await.map_err(Error::Unfronted)?;
+    // Written once as it stands, so that a start whose file cannot be kept is refused here, not
+    // once a task is at the agent and nothing says so to the next start.
     let state = State::open(&start.state)
-        .map_err(|_| Error::Unfronted(Box::new(wire::Refusal::data_unusable())))?;
+        .and_then(|state| state.change(|_| {}).map(|()| state))
+        .map_err(|_| Error::Unfronted(Box::new(state::unusable(&start.state))))?;
     let (stop, stopped) = watch::channel(None);
     let front = Arc::new(Fronted {
         munus: Munus::new(Arc::clone(&start)),
@@ -377,6 +380,8 @@ async fn attend(front: Arc<Fronted>) -> Why {
                 tries = tries.saturating_add(1);
                 let _ = front.away(pause, tries).await;
             }
+            // The seat is no longer this front's: released, ended or another's. No wait mends it.
+            Err(Missed::Refused(refusal)) if says(&refusal) == Says::NotHeld => front.end(refusal),
             Err(Missed::Refused(refusal)) => {
                 front.untaken("the seat", "its wait", &refusal);
                 let _ = front.paused(Duration::from_secs(1)).await;

@@ -84,8 +84,8 @@ pub enum Error {
     /// The plane answered an act in a form the leaf does not read: a receipt with no fact, or a
     /// call the client could not make.
     Plane,
-    /// A start of `front` that cannot front its agent, refused as this refusal says,
-    /// `agent_unfit` or a refusal of its session's.
+    /// A front that is refused, at its start or while it ran, as this refusal says: `agent_unfit`,
+    /// `invalid_value` of a state file it cannot keep, or a refusal of its session's.
     Unfronted(Box<wire::Refusal>),
 }
 
@@ -213,11 +213,10 @@ impl fmt::Display for Error {
             Self::Plane => {
                 formatter.write_str("the plane answered an act in a form that the leaf does not read")
             }
-            Self::Unfronted(refusal) => write!(
-                formatter,
-                "the agent cannot be fronted: {}",
-                refusal.message()
-            ),
+            Self::Unfronted(refusal) => {
+                let message = refusal.message().to_string();
+                formatter.write_str(message.trim_end_matches('.'))
+            }
         }
     }
 }
