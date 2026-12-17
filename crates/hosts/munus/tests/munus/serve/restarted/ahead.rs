@@ -136,7 +136,7 @@ fn a_store_whose_newest_entry_a_later_release_wrote_is_refused_and_left_as_it_wa
         err.contains("a later release of munus wrote this store"),
         "{err}"
     );
-    assert!(kept(&folder) == before);
+    assert_eq!(kept(&folder), before);
 }
 
 /// A store a later release only pulled from, which left an open turn in its spelling and no
@@ -172,7 +172,7 @@ fn a_store_whose_open_turn_alone_a_later_release_wrote_is_refused() {
         0
     );
     is_ahead(&refusal, ("spelling", "7", "6"));
-    assert!(kept(&folder) == before);
+    assert_eq!(kept(&folder), before);
 }
 
 /// A store at a later schema version is refused `store_ahead`, and left as it was.
@@ -194,7 +194,7 @@ fn a_store_at_a_later_schema_version_is_refused_and_left_as_it_was() {
     let (refusal, _) = refused(&folder);
 
     is_ahead(&refusal, ("schema", "14", "13"));
-    assert!(kept(&folder) == before);
+    assert_eq!(kept(&folder), before);
 }
 
 /// The same store, as this build left it, starts as before: entries in earlier spellings, a turn
