@@ -2,12 +2,11 @@
 //! The answers about turns (§4.5, §4.6, §10), each a read of the store's turns at the
 //! conversation's head, read back from their spelling: a turn by its key; the turns that fetched a
 //! task since it was last offered again, after the place of the entry the kernel names for it
-//! (`admit::pull::offered_again`); and the turn a registration has open at a seat, which the
-//! machine narrows from the registration's turns open as kept by the kernel's own predicates
-//! (`seats::region::covers`, `saying::turn::open`), and stops at where the composing would be a
-//! rule of its own. And a registration's two cursors at a seat: taken through, which no signal
-//! reports, and shown through, the position the machine kept of the last cursor (`signal`), at the
-//! generation of the head it is read at.
+//! (`admit::pull::offered_again`); and a turn a registration has open at a seat, one of them where
+//! it has several, which the machine narrows from the registration's turns open as kept by the
+//! kernel's own predicates (`seats::region::covers`, `saying::turn::open`). And a registration's
+//! two cursors at a seat: taken through, which no signal reports, and shown through, the position
+//! the machine kept of the last cursor (`signal`), at the generation of the head it is read at.
 
 use kernel::admit::pull;
 use kernel::saying::{task, turn};
@@ -22,7 +21,7 @@ use kernel::shape::turn::{Cursor, Turn};
 use store::{Anchor, Beside, Ledger, TurnBy};
 
 use crate::converse::{Asking, Halt};
-use crate::machine::{Failed, Machine};
+use crate::machine::Machine;
 use crate::spell;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -96,9 +95,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
     }
 
-    /// Answers the turn a registration has open at a seat (§4.6, §10): of its turns open as kept,
-    /// the one at the incarnation its live hold holds, within its hour, where that hold covers the
-    /// seat; none where there is none. Several stop as not built: the kernel's question names one.
+    /// Answers a turn a registration has open at a seat (§4.6, §10): of its turns open as kept,
+    /// one at the incarnation its live hold holds, within its hour, where that hold covers the
+    /// seat; none where there is none. Any of several answers: what is asked is whether one is
+    /// open, and the turn an act names is read by its key (`turn`).
     pub(super) async fn open_turn(
         &self,
         asking: &mut Asking<'_>,
@@ -114,7 +114,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Some(Hold::Live(live)) if covers(&live.region, seat) => Some(live),
             Some(Hold::Live(_) | Hold::Ended(_)) | None => None,
         };
-        let mut open = Vec::new();
+        let mut open = None;
         if let Some(live) = live {
             let turns = self
                 .turns(asking, TurnBy::Open(registration.clone()))
@@ -122,17 +122,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             open = (turns.iter())
                 .filter(|kept| turn::open(kept, asking.now))
                 .map(turn::key)
-                .filter(|(_, incarnation, _)| *incarnation == live.generation)
-                .map(|(_, _, name)| name)
-                .collect();
+                .find(|(_, incarnation, _)| *incarnation == live.generation)
+                .map(|(_, _, name)| name);
         }
-        if open.len() > 1 {
-            return Err(Halt::Failed(Failed::NotBuilt(
-                "the machine names no one turn of a registration with several open at a seat"
-                    .to_owned(),
-            )));
-        }
-        known.put::<kind::OpenTurn>(key.clone(), open.pop());
+        known.put::<kind::OpenTurn>(key.clone(), open);
         Ok(())
     }
 
