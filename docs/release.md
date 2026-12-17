@@ -246,7 +246,7 @@ A release that adds no name costs the maintainer one touch of the key. `main` mu
 
 Before the dry run, see whether A2A's conformance kit has moved: `git ls-remote https://github.com/a2aproject/a2a-tck refs/heads/main` against `COMMIT` in `tools/a2a-kit/src/run.rs`. If it has, the release does not wait on it: a later pull request moves `COMMIT` and `DIGEST`, runs `cargo xtask a2a-kit --write`, and carries the result's diff for review.
 
-1. **The dry run.** A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo multistable/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
+1. **The dry run.** A pull request bumps the version (above), and adds the release's line to the table of [a store across releases](store.md#a-store-across-releases): its spelling and each store's schema version. A release that raises the spelling needs nothing more than that line: its starts mark the store, and an earlier release refuses it. Once it is on `main`, start the workflow from `main` with `publish` unticked, `gh workflow run release.yml --repo multistable/munus --ref main -f publish=false`, and read it as below: every job green, the publishing jobs and `verify` skipped, and `review` saying that the environment is a gate. Its artefacts are kept 14 days.
 2. **The maintainer's one signing command.** At a terminal, from a checkout whose `origin/main` is fetched, for a key in a Mac's Secure Enclave:
 
    ```sh

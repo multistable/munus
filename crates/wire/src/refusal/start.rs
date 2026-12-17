@@ -83,6 +83,25 @@ impl Refusal {
         Self::new(Reason::StoreUnopened, &[])
     }
 
+    /// Returns the refusal of a start, or of a command that opens a store, on a store that a
+    /// later release wrote: what is ahead (`of`), the version or the spelling the store is at
+    /// (`holds`) and the newest this release reads (`reads`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::store_ahead(&Text::new("spelling")?, &Text::new("7")?, &Text::new("6")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["holds"], "7");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn store_ahead(of: &Text, holds: &Text, reads: &Text) -> Self {
+        Self::new(Reason::StoreAhead, &[of, holds, reads])
+    }
+
     /// Returns the refusal of a start whose data directory's volume, or this user's quota on it,
     /// has no room left; it declares no key.
     ///
