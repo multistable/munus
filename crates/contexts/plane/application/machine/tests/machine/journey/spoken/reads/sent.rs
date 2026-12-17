@@ -404,3 +404,32 @@ fn the_tasks_sent_are_those_a_read_of_each_shows() {
     assert!(shown_to_each[6..].iter().all(Vec::is_empty));
     assert_eq!(standing(&world, &anas), STANDING.map(|pair| json!(pair)));
 }
+
+/// The tasks sent are read by the start of their ids among the facts that name the reader, and
+/// never by a read of the reader's whole party, which holds its messages and holds besides.
+///
+/// Scenario: ana sends bo three tasks, and reads the tasks she sent to bo, naming their
+/// conversations.
+///
+/// Expected behavior:
+/// - her three are read, and no read of a whole party is made for them.
+#[test]
+fn the_tasks_sent_are_read_without_a_whole_party() {
+    let world = world("sent-no-party");
+    for n in 0..3 {
+        let line = says(
+            "ana",
+            "bo",
+            &format!("s{n}"),
+            &json!([]),
+            &format!("hello {n}"),
+        );
+        lands(&world, "ana", &line);
+    }
+    let before = world.machine.store().whole_parties_read();
+
+    let read = sent(&world, "ana", "bo").unwrap();
+
+    let whole = world.machine.store().whole_parties_read() - before;
+    assert_eq!((read.tasks.len(), whole), (3, 0));
+}
