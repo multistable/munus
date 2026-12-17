@@ -212,7 +212,7 @@ What each release reads and writes, and so which number in a refusal's `holds` n
 | 0.1.0-alpha.2 | 1 | 12 | 5 | no |
 | 0.1.0-alpha.3 | 3 | 13 | 6 | no |
 | 0.1.0-alpha.4 | 4 | 13 | 7 | no |
-| the next release | 6 | 13 | 7 | yes |
+| 0.1.0-alpha.5 | 6 | 13 | 7 | yes |
 
 Each release reads every spelling and schema below its own. Whoever cuts a release adds its line here, as [the release's steps](release.md) say.
 
