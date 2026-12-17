@@ -53,7 +53,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else."
         }
         Reason::NotHolder => {
-            "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
+            "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
         }
         Reason::Unauthenticated => {
             "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
@@ -68,7 +68,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Make the call again with the method that the answer's `Allow` header names."
         }
         Reason::TooLarge => {
-            "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead."
+            "Send a body of at most `bound` bytes; put a long content where its reader can fetch it, and send its address instead."
         }
         Reason::Malformed => "Correct the call where `said` points, then send it again.",
         Reason::UnknownSpace => "Call the space that the server's `server.ready` line names.",
@@ -186,5 +186,6 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::NoCredential => reach::NO_CREDENTIAL_FIX,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_FIX,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_FIX,
+        Reason::StoreAhead => start::STORE_AHEAD_FIX,
     }
 }

@@ -2,7 +2,7 @@
 
 The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.
 
-Its code is `generic`: a refusal that no other code describes. A command that gives it ends with exit class 1, generic.
+Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 
@@ -14,7 +14,11 @@ Start again naming another port in the setting that `setting` names, `listen.por
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `setting` | The path of the setting that names the port, `listen.port` or `a2a.port`: a text, carried where the start names the setting, as every start of `munus serve` does. |
 
 ## See also
 

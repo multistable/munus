@@ -19,6 +19,7 @@ mod first;
 mod fourth;
 mod hands;
 mod kind;
+mod scanned;
 mod second;
 mod third;
 mod values;

@@ -336,6 +336,8 @@ result:
                   pattern: ^[^/]+/.+$
                 public_cards:
                   type: boolean
+                port_gives_way:
+                  type: boolean
               required:
                 - port
                 - callers
@@ -390,6 +392,10 @@ result:
         fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.
       -
         code: generic
+        reason: store_ahead
+        fix: Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.
+      -
+        code: generic
         reason: store_untrusted
         fix: Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.
       -
@@ -399,7 +405,7 @@ result:
       -
         code: generic
         reason: database_refused
-        fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.
+        fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.
       -
         code: generic
         reason: anchor_unmatched

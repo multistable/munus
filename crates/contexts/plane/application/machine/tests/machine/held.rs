@@ -31,7 +31,8 @@ use crate::space::{World, agent, declare, lines, register, send, space, take};
 ///
 /// Expected behavior:
 /// - the pass lands, and the tasks among what it moves are `task-1` and then `task-2`;
-/// - each is with the plane again, waiting at `agent/bo`.
+/// - each is with the plane again, waiting at `agent/bo`;
+/// - the pass reads no seat's whole party: the tasks in hand are read by the start of a task's id.
 #[test]
 fn the_tasks_a_lapse_returns_come_in_the_order_of_their_ids() {
     let (mut world, registrations) = registered("two in hand", &["bo", "ana"]);
@@ -44,7 +45,9 @@ fn the_tasks_a_lapse_returns_come_in_the_order_of_their_ids() {
     kept(beat(&world, "ana", &registrations[1]));
 
     world.at(120);
+    let before = world.machine.store().whole_parties_read();
     let came = world.react();
+    let whole = world.machine.store().whole_parties_read() - before;
 
     let Ok(Pass::Landed { reacted, .. }) = came else {
         panic!("the pass did not land: {came:?}");
@@ -68,6 +71,7 @@ fn the_tasks_a_lapse_returns_come_in_the_order_of_their_ids() {
         returned,
         [("task-1".to_owned(), true), ("task-2".to_owned(), true)]
     );
+    assert_eq!(whole, 0);
 }
 
 /// The seat `edit/<point>` of the space.

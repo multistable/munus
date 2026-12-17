@@ -35,12 +35,13 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(120) {
 
 /// The reasons a migration of a store on Postgres is refused with, for what the store found, and
 /// for another migration that held the lock past the time this one waits for it, which the same
-/// migration made again may pass: the leaf lists them all, and states no line for them, since no
+/// migration made again may pass, and a store a later release wrote: the leaf lists them all, and states no line for them, since no
 /// line the command tree runs reaches a database.
-const UNPROVOKED: [Reason; 3] = [
+const UNPROVOKED: [Reason; 4] = [
     Reason::StoreUntrusted,
     Reason::DatabaseRefused,
     Reason::SchemaLocked,
+    Reason::StoreAhead,
 ];
 
 /// Returns the leaf `migrate`, with how it reads its words and runs.

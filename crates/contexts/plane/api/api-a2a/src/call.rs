@@ -276,9 +276,10 @@ impl<M: Speak> Serving<M> {
             Operation::SendStreamingMessage | Operation::SubscribeToTask => {
                 Err(Refused::Munus(Reason::InternalError, None))
             }
-            unserved @ (Operation::ListTasks
-            | Operation::GetExtendedAgentCard
-            | Operation::PushNotifications) => Err(Refused::Unserved(unserved)),
+            Operation::ListTasks => self.listed(agent, caller, named).await,
+            unserved @ (Operation::GetExtendedAgentCard | Operation::PushNotifications) => {
+                Err(Refused::Unserved(unserved))
+            }
         }
     }
 

@@ -39,16 +39,16 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`foreign_host`](reasons/foreign_host.md) | `usage` | The call named a host other than `127.0.0.1` or `localhost`. |
 | [`full`](reasons/full.md) | `refused` | The take would take a place at a seat whose places are all held. |
 | [`gated`](reasons/gated.md) | `refused` | The act is on a task that waits at a cap. |
-| [`hops`](reasons/hops.md) | `refused` | The send would open a task deeper in a chain of sends than the line on hops allows. |
+| [`hops`](reasons/hops.md) | `refused` | The send would open a task deeper in a chain of sends than the guard on hops allows. |
 | [`id_conflict`](reasons/id_conflict.md) | `refused` | Another act of the author is recorded under the act's id. |
 | [`internal_error`](reasons/internal_error.md) | `generic` | The program met a fault of its own, and what was asked may or may not have been done. |
 | [`invalid_setting`](reasons/invalid_setting.md) | `usage` | A setting's value is not one that the setting takes. |
 | [`invalid_usage`](reasons/invalid_usage.md) | `usage` | The command was called in a form that it does not take. |
 | [`invalid_value`](reasons/invalid_value.md) | `usage` | An option's value is not of the type that the option takes. |
-| [`key_unusable`](reasons/key_unusable.md) | `generic` | No session can be kept at the key that the worktree's name gives: the file system holds no file of that name. |
+| [`key_unusable`](reasons/key_unusable.md) | `generic` | No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be. |
 | [`keys_unavailable`](reasons/keys_unavailable.md) | `transient` | The keys of the token's issuer could not be read, so the server could not check the call's token. |
-| [`limit_chartered`](reasons/limit_chartered.md) | `refused` | The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it. |
-| [`limit_refused`](reasons/limit_refused.md) | `generic` | A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start. |
+| [`limit_chartered`](reasons/limit_chartered.md) | `refused` | The guard's line ([§6.7](spec/kernel.md#67-the-default-guards)) is set by the server's settings, `charter.limits`, which alone change it. |
+| [`limit_refused`](reasons/limit_refused.md) | `generic` | A guard's line ([§6.7](spec/kernel.md#67-the-default-guards)) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start. |
 | [`line_below_one`](reasons/line_below_one.md) | `invalid_input` | The send's line asks for fewer than one copy to close its set. |
 | [`line_over_one_copy`](reasons/line_over_one_copy.md) | `invalid_input` | The send states a line over a single task. |
 | [`line_past_copies`](reasons/line_past_copies.md) | `invalid_input` | The send's line asks for more tasks than the send opens. |
@@ -73,11 +73,11 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`not_eligible`](reasons/not_eligible.md) | `refused` | The role does not admit the principal that would take its seat. |
 | [`not_fetched`](reasons/not_fetched.md) | `refused` | The send names a parent that its turn did not fetch. |
 | [`not_held`](reasons/not_held.md) | `refused` | The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing. |
-| [`not_holder`](reasons/not_holder.md) | `refused` | The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds. |
+| [`not_holder`](reasons/not_holder.md) | `refused` | The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`. |
 | [`not_owed`](reasons/not_owed.md) | `refused` | The principal did not send the task that the act would cancel. |
 | [`not_running`](reasons/not_running.md) | `generic` | No server answers at the address that the session names. |
 | [`not_set_aside`](reasons/not_set_aside.md) | `refused` | The act would offer again a task that is not set aside. |
-| [`nothing_to_wait_on`](reasons/nothing_to_wait_on.md) | `not_found` | The id that the wait names names no task that the session sees, and no message it sees that opened one. |
+| [`nothing_to_wait_on`](reasons/nothing_to_wait_on.md) | `not_found` | The wait's id names no task that the session sees, and no message it sees that opened one. |
 | [`one_copy_each`](reasons/one_copy_each.md) | `refused` | The take would give one principal a second copy of what was said at one seat. |
 | [`over_budget`](reasons/over_budget.md) | `refused` | The send would give more than is left of the budget it draws on. |
 | [`overrun`](reasons/overrun.md) | `refused` | The send would draw on a budget that has been passed. |
@@ -89,15 +89,16 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`reason_class`](reasons/reason_class.md) | `invalid_input` | The refusal of the task states a reason of no class. |
 | [`repeat`](reasons/repeat.md) | `refused` | A message would repeat one from the same seat to the same address that is still unattended. |
 | [`revoked`](reasons/revoked.md) | `refused` | The take's principal is revoked in the space. |
-| [`schema_locked`](reasons/schema_locked.md) | `transient` | Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing. |
-| [`schema_unmigrated`](reasons/schema_unmigrated.md) | `generic` | The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward. |
+| [`schema_locked`](reasons/schema_locked.md) | `transient` | Another migration holds the schema's lock, so this one changed nothing. |
+| [`schema_unmigrated`](reasons/schema_unmigrated.md) | `generic` | The store's schema holds no store yet, or one older than this `munus` reads. |
 | [`selection_cap`](reasons/selection_cap.md) | `refused` | The selection names more seats than the line on selections allows. |
 | [`selection_repeats`](reasons/selection_repeats.md) | `invalid_input` | The selection names a seat more than once. |
 | [`settings_refused`](reasons/settings_refused.md) | `generic` | The start's settings hold a value that its mode does not serve, or that no setting takes. |
 | [`share`](reasons/share.md) | `refused` | The send would pass its principal's share of the cap of gated tasks at an address it names. |
+| [`store_ahead`](reasons/store_ahead.md) | `generic` | A later release of munus has written this store, in a form this one does not read. |
 | [`store_unopened`](reasons/store_unopened.md) | `generic` | The start could not open the store or the anchor that its data directory keeps, or make its space there. |
-| [`store_untrusted`](reasons/store_untrusted.md) | `generic` | The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names. |
-| [`superseded`](reasons/superseded.md) | `refused` | The take presents an incarnation of its registration that a new start has replaced. |
+| [`store_untrusted`](reasons/store_untrusted.md) | `generic` | The start cannot trust the store's server as the store's address asks. |
+| [`superseded`](reasons/superseded.md) | `refused` | A newer start of the same registration has replaced the runtime that made the take. |
 | [`taken`](reasons/taken.md) | `refused` | The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at. |
 | [`timed_out`](reasons/timed_out.md) | `transient` | The command did not finish within the time that its leaf allows. |
 | [`token_refused`](reasons/token_refused.md) | `unauthenticated` | The server did not take the call's token as one that an issuer it trusts made for it. |

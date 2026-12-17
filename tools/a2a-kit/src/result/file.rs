@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The result's file: written by TOML's writer, an id of the kit's form alone; read for its
-//! `not yet` list and its words, which a run is held to.
+//! words, which a run is held to.
 
 use std::collections::BTreeMap;
 
-use super::{BINDINGS, NotYet, Result};
+use super::{BINDINGS, Result};
 
 /// Returns whether `id` is in the kit's own form: upper-case words of letters and `_`, then `-`
 /// and digits or upper-case letters, a lower-case letter at its end at most, as `CORE-MULTI-001a`.
@@ -63,6 +63,13 @@ pub fn written(result: &Result, header: &str) -> std::result::Result<String, Str
             .and_then(|()| out.close_table_header())
             .and_then(|()| out.newline())
             .and_then(|()| {
+                let level = words.first().map_or("", |word| word.level.as_str());
+                out.key("level")?;
+                out.keyval_sep()?;
+                out.value(level)?;
+                out.newline()
+            })
+            .and_then(|()| {
                 BINDINGS
                     .iter()
                     .zip(words)
@@ -87,147 +94,134 @@ pub fn written(result: &Result, header: &str) -> std::result::Result<String, Str
     Ok(out)
 }
 
-/// Returns the words the committed file holds, by requirement, each binding's in `BINDINGS`'
-/// order.
-///
-/// # Errors
-///
-/// The words of a file that is no TOML, or not the file's shape.
-pub fn committed(text: &str) -> std::result::Result<BTreeMap<String, Vec<String>>, String> {
-    use toml::de::{DeTable, DeValue};
-    let document =
-        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
-    let mut held = BTreeMap::new();
-    for (id, row) in document.get_ref() {
-        let DeValue::Table(row) = row.get_ref() else {
-            return Err(format!(
-                "`{}` of the result's file is no table",
-                id.get_ref()
-            ));
-        };
-        let words = BINDINGS
-            .iter()
-            .map(
-                |(_, binding)| match row.get(*binding).map(toml::Spanned::get_ref) {
-                    Some(DeValue::String(word)) => word.to_string(),
-                    _ => String::new(),
-                },
-            )
-            .collect();
-        held.insert(id.get_ref().to_string(), words);
-    }
-    Ok(held)
-}
-
-/// Returns the `not yet` list of the committed file `text`: each requirement and binding it reads
-/// `not yet`, by exact id, with the row's reason.
-///
-/// # Errors
-///
-/// The words of a file that is no TOML, or a `not yet` row with no reason.
-pub fn not_yet(text: &str) -> std::result::Result<NotYet, String> {
-    use toml::de::{DeTable, DeValue};
-    let document =
-        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
-    let mut list = NotYet::new();
-    for (id, row) in document.get_ref() {
-        let DeValue::Table(row) = row.get_ref() else {
-            continue;
-        };
-        let why = match row.get("why").map(toml::Spanned::get_ref) {
-            Some(DeValue::String(why)) => why.to_string(),
-            _ => String::new(),
-        };
-        for (_, binding) in BINDINGS {
-            if let Some(DeValue::String(word)) = row.get(binding).map(toml::Spanned::get_ref)
-                && word == "not yet"
-            {
-                if why.is_empty() {
-                    return Err(format!("`{}` reads `not yet` with no reason", id.get_ref()));
-                }
-                list.insert((id.get_ref().to_string(), binding.to_owned()), why.clone());
-            }
-        }
-    }
-    Ok(list)
-}
-
-/// Returns each row and binding where the run's `result` departs from the committed file `held`
-/// in a way only a change of the file may make: a word other than `pass` the file does not hold.
-/// A case that now passes where the file holds another word only shrinks the file, and passes.
+/// Returns where `written`, the file a run would write, and `committed`, the file as it is
+/// committed, differ, line by line: each line of one that the other lacks, marked `-` where it is
+/// the committed file's and `+` where it is the run's. None where the two are the same bytes.
 #[must_use]
-pub fn unheld(result: &Result, held: &BTreeMap<String, Vec<String>>) -> Vec<String> {
-    let mut found = Vec::new();
-    for (id, words) in result {
-        for (at, ((_, binding), word)) in BINDINGS.iter().zip(words).enumerate() {
-            let filed = held.get(id).and_then(|row| row.get(at)).map(String::as_str);
-            if word.word != "pass" && word.word != "fail" && filed != Some(word.word.as_str()) {
-                found.push(format!(
-                    "{id} {binding}: `{}`, which the committed file does not hold (it holds {})",
-                    word.word,
-                    filed.map_or_else(|| "nothing".to_owned(), |filed| format!("`{filed}`"))
-                ));
+pub fn differs(written: &str, committed: &str) -> Vec<String> {
+    if written == committed {
+        return Vec::new();
+    }
+    // Each table by its header, the head before the first one under "".
+    let tables = |text: &str| {
+        let mut tables: Vec<(String, Vec<String>)> = vec![(String::new(), Vec::new())];
+        for line in text.lines() {
+            if line.starts_with('[') {
+                tables.push((line.to_owned(), Vec::new()));
+            } else if let Some((_, lines)) = tables.last_mut() {
+                lines.push(line.to_owned());
             }
         }
+        tables
+    };
+    let (ours, theirs) = (tables(written), tables(committed));
+    let find = |all: &[(String, Vec<String>)], header: &str| {
+        all.iter()
+            .find(|(name, _)| name == header)
+            .map(|(_, lines)| lines.clone())
+    };
+    let mut found = Vec::new();
+    for (header, lines) in &theirs {
+        match find(&ours, header) {
+            None => found.push(format!("-{header}")),
+            Some(run) => {
+                for line in lines.iter().filter(|line| !run.contains(line)) {
+                    found.push(format!("{header} -{line}"));
+                }
+                for line in run.iter().filter(|line| !lines.contains(line)) {
+                    found.push(format!("{header} +{line}"));
+                }
+            }
+        }
+    }
+    for (header, _) in ours
+        .iter()
+        .filter(|(header, _)| find(&theirs, header).is_none())
+    {
+        found.push(format!("+{header}"));
+    }
+    if found.is_empty() {
+        found.push("the same lines, in another order or with other line endings".to_owned());
     }
     found
 }
 
+/// Returns the sentence `docs/a2a.md` says of the MUSTs, from the committed file `text`: how many
+/// of the kit's requirements are MUSTs, and, over both bindings, how many words of each kind they
+/// read. A test holds the page to it, so the page's claim never outlives the file.
+///
+/// # Errors
+///
+/// The words of a file that is no TOML.
+pub fn claim(text: &str) -> std::result::Result<String, String> {
+    use toml::de::{DeTable, DeValue};
+    let document =
+        DeTable::parse(text).map_err(|error| format!("the result's file is no TOML: {error}"))?;
+    let (mut musts, mut counts) = (0, BTreeMap::<String, usize>::new());
+    for row in document.get_ref().values() {
+        let DeValue::Table(row) = row.get_ref() else {
+            continue;
+        };
+        if !matches!(row.get("level").map(toml::Spanned::get_ref), Some(DeValue::String(level)) if level == "MUST")
+        {
+            continue;
+        }
+        musts += 1;
+        for (_, binding) in BINDINGS {
+            if let Some(DeValue::String(word)) = row.get(binding).map(toml::Spanned::get_ref) {
+                *counts.entry(word.to_string()).or_default() += 1;
+            }
+        }
+    }
+    let words = [
+        "pass",
+        "departure",
+        "doesn't apply",
+        "not tested by the kit",
+        "fail",
+    ]
+    .iter()
+    .map(|word| format!("{} {word}", counts.get(*word).copied().unwrap_or_default()))
+    .collect::<Vec<_>>()
+    .join(", ");
+    Ok(format!(
+        "Of the kit's {musts} MUST requirements, each judged on both bindings ({} in all): {words}.",
+        musts * BINDINGS.len()
+    ))
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use serde_json::json;
 
-    use super::super::tests::{case, listed};
-    use super::super::{NotYet, read};
-    use super::{kit_id, not_yet, unheld, written};
+    use super::super::read;
+    use super::super::tests::case;
+    use super::{differs, kit_id, written};
 
-    /// The `not yet` list is the committed file's, by exact id and binding, with its reason.
+    /// The run's file and the committed one are held whole: any line apart is shown, and the
+    /// same bytes are none.
     ///
-    /// Scenario: a file with one row `not yet` on both bindings, one `pass`, and one `not yet`
-    /// with no reason.
-    ///
-    /// Expected behavior:
-    /// - the first two read into a list of the first row alone, with its reason;
-    /// - the third is refused.
-    #[test]
-    fn the_not_yet_list_is_the_file_s_by_exact_id() {
-        let file = "[CORE-LIST-001]\njsonrpc = \"not yet\"\nhttp_json = \"not yet\"\nwhy = \"task lists aren't served yet\"\n\n[CORE-SEND-001]\njsonrpc = \"pass\"\nhttp_json = \"pass\"\n";
-
-        assert_eq!(not_yet(file), Ok(listed(&["CORE-LIST-001"])));
-        assert!(not_yet("[CORE-LIST-002]\njsonrpc = \"not yet\"\n").is_err());
-    }
-
-    /// A word other than `pass` that the committed file does not hold fails the run, and a case
-    /// that now passes only shrinks the file.
-    ///
-    /// Scenario: a run where one case passes, one reads `doesn't apply` and one `not tested by the
-    /// kit`, held to a file that holds `doesn't apply` for the first, nothing for the second, and
-    /// `not tested by the kit` for the third.
+    /// Scenario: a file; the same file; one whose `why` names another test; one whose word moved
+    /// from `pass`.
     ///
     /// Expected behavior:
-    /// - the second alone is named, on both bindings, as not in the file.
+    /// - the same file differs in nothing;
+    /// - each other shows its line, as the committed file has it and as the run would write it.
     #[test]
-    fn a_word_the_file_does_not_hold_fails_and_a_pass_only_shrinks_it() {
-        let report = json!({ "per_requirement": {
-            "CORE-SEND-001": case("PASS"),
-            "PUSH-GET-001": case("SKIPPED"),
-            "CARD-SIGN-001": { "status": "MANUAL", "transports": {} }
-        }});
-        let result = read(&report, &NotYet::new()).unwrap_or_default();
-        let both = |word: &str| vec![word.to_owned(), word.to_owned()];
-        let held = BTreeMap::from([
-            ("CORE-SEND-001".to_owned(), both("doesn't apply")),
-            ("CARD-SIGN-001".to_owned(), both("not tested by the kit")),
-        ]);
+    fn the_run_s_file_and_the_committed_one_are_held_whole() {
+        let ours = "[A-1]\nlevel=\"MUST\"\njsonrpc=\"pass\"\nwhy=\"t::a\"\n";
 
-        let found = unheld(&result, &held);
-
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert!(
-            found.iter().all(|line| line.starts_with("PUSH-GET-001")),
-            "{found:?}"
+        assert_eq!(differs(ours, ours), Vec::<String>::new());
+        assert_eq!(
+            differs(ours, &ours.replace("t::a", "t::b")),
+            ["[A-1] -why=\"t::b\"", "[A-1] +why=\"t::a\""]
+        );
+        assert_eq!(
+            differs(ours, &ours.replace("\"pass\"", "\"doesn't apply\"")),
+            [
+                "[A-1] -jsonrpc=\"doesn't apply\"",
+                "[A-1] +jsonrpc=\"pass\""
+            ]
         );
     }
 
@@ -248,6 +242,30 @@ mod tests {
             assert!(!kit_id(id), "{id}");
         }
         let report = json!({ "per_requirement": { "X\"]-1": case("PASS") } });
-        assert!(written(&read(&report, &NotYet::new()).unwrap_or_default(), "").is_err());
+        assert!(
+            written(
+                &read(&report, &super::super::skips::Skips::new()).unwrap_or_default(),
+                ""
+            )
+            .is_err()
+        );
+    }
+
+    /// The page's sentence on the MUSTs is the committed file's, word for word.
+    ///
+    /// Scenario: `docs/a2a.md` and `docs/a2a-kit.toml` as committed.
+    ///
+    /// Expected behavior:
+    /// - the page holds the sentence [`super::claim`] makes of the file.
+    #[test]
+    fn the_page_s_claim_is_the_file_s() {
+        let file = include_str!("../../../../docs/a2a-kit.toml");
+        let page = include_str!("../../../../docs/a2a.md");
+        let claim = super::claim(file).unwrap_or_default();
+
+        assert!(
+            page.contains(&claim),
+            "docs/a2a.md must say, under Conformance: {claim}"
+        );
     }
 }

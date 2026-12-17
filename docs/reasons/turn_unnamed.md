@@ -2,11 +2,11 @@
 
 The send states no turn while its registration has a turn open at the seat.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A send made as a seat at which its registration has pulled a turn that is still open says nothing of its turn: it must name the turn, or state `turn` as `none` (§10).
+A send made as a seat at which its registration has pulled a turn that is still open says nothing of its turn: it must name the turn, or state `turn` as `none` ([§10](../spec/kernel.md#10-security)).
 
 ## What to do
 

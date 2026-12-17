@@ -133,7 +133,10 @@
       "message": "Another act of the author is recorded under the act's id.",
       "causes": "The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed.",
       "fix": "Make each act under an id of its own, and send a retry exactly as the act was first sent.",
-      "details": {}
+      "details": {},
+      "also": {
+        "recorded": "The id of the fact that the act recorded under the id opened or holds, as its receipt named it: a text, always carried, or null where that act opened and holds nothing."
+      }
     },
     {
       "name": "pair",
@@ -162,16 +165,16 @@
     {
       "name": "not_holder",
       "code": "refused",
-      "message": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds.",
-      "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease; the act was made as `owner` by another principal, or by the owner where only a seat makes it, as a `send`; the hold was released or ran out before the act; or the seat, the hold or the task was mistyped, and names another's.",
-      "fix": "Read the seat the act is made as, as that seat. If that shows nothing and the seat is your own, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
+      "message": "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.",
+      "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease. The act was made as `owner` by another principal, or by the owner where only a seat may make it, as a `send`. The hold was released or ran out before the act. The task the act would take is at neither the seat nor one it holds. Or the seat, the hold or the task was mistyped, and names another's.",
+      "fix": "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
       "details": {}
     },
     {
       "name": "not_custodian",
       "code": "refused",
       "message": "The principal does not have the task in custody as the seat the act is made as.",
-      "causes": "The task has ended, as by a `cancel` or its deadline; it was released, or the hold it was taken under ended, and it is another's to act on since; another principal took it, or the same one as another seat; it is at a seat that the act's seat neither is nor holds; a `refuse` came before its take, at a seat that parties hold; a `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or is to another seat than the other of the two; or its id was mistyped, and names another's.",
+      "causes": "The task has ended, as by a `cancel` or its deadline. It was released, or the hold it was taken under ended, and another may have taken it since. Another principal took it, or the same principal as another seat. It is at a seat that the act's seat neither is nor holds. A `refuse` came before its take, at a seat that parties hold. A `send` that may only join it is made as neither of its two seats, the one that sent it and the one it is at, or to another seat than the other of the two. Or its id was mistyped, and names another's.",
       "fix": "Give the act up. Where it is a `send` that may only join a task, send it again only as one of that task's two seats, to the other.",
       "details": {}
     },
@@ -195,7 +198,7 @@
       "name": "not_held",
       "code": "refused",
       "message": "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-      "causes": "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
+      "causes": "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped.",
       "fix": "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
       "details": {}
     },
@@ -237,7 +240,7 @@
       "name": "wrong_method",
       "code": "usage",
       "message": "The route takes no call of this method.",
-      "causes": "The call was a `GET` of a route that takes `POST`, or of another method than the route takes.",
+      "causes": "The call used a method that the route does not take, such as a `GET` of a route that takes `POST`.",
       "fix": "Make the call again with the method that the answer's `Allow` header names.",
       "details": {
         "method": "The method of the call, as it came."
@@ -248,7 +251,7 @@
       "code": "invalid_input",
       "message": "The call's body is longer than the server takes.",
       "causes": "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.",
-      "fix": "Send a body of at most `bound` bytes; for a long content, send where its reader can fetch it instead.",
+      "fix": "Send a body of at most `bound` bytes; put a long content where its reader can fetch it, and send its address instead.",
       "details": {
         "bound": "The most bytes that the server takes in a call's body."
       }
@@ -313,13 +316,16 @@
       "message": "The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names.",
       "causes": "Another program listens at that port on that address, another `munus serve` among them, as at 7117 when no `--port` is given, or at the port after it, where development serves A2A.",
       "fix": "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.",
-      "details": {}
+      "details": {},
+      "also": {
+        "setting": "The path of the setting that names the port, `listen.port` or `a2a.port`: a text, carried where the start names the setting, as every start of `munus serve` does."
+      }
     },
     {
       "name": "data_unusable",
       "code": "generic",
       "message": "The start cannot serve the data directory that `--data` names, as the directory stands.",
-      "causes": "`--data` names something that is not a directory; group or others may write to the directory, or another user owns it; its `token` is a link, no regular file, another user's, open to group or others, unreadable to this user, or holds no token; the directory cannot be written, or its volume keeps no hard links; or the start is on the system's clock, and the directory keeps a time ahead of that clock, as one served with `--clock held` may.",
+      "causes": "`--data` names something that is not a directory. Group or others may write to the directory, or another user owns it. Its `token` is a link or not a regular file, belongs to another user, is open to group or others, cannot be read by this user, or holds no token. The directory cannot be written, or its volume keeps no hard links. Or the start runs on the system's clock while the directory keeps a time ahead of it, as a directory served with `--clock held` may.",
       "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes.",
       "details": {}
     },
@@ -343,7 +349,7 @@
       "name": "no_session",
       "code": "not_found",
       "message": "No session is kept at the command's key, so it knows no server or seat to call.",
-      "causes": "The command runs in another worktree than its session's, whose name is the key where `MUNUS_KEY` is unset, or under another `MUNUS_KEY` than the session's start set; no session's start has run for this agent; or the session's file was removed.",
+      "causes": "Where `MUNUS_KEY` is unset, the key is the worktree's name, and the command runs in another worktree than the session's. Or `MUNUS_KEY` differs from the one the session's start set. Or no session's start has run for this agent, or the session's file was removed.",
       "fix": "Run the same command again in the session's own worktree, with `MUNUS_KEY` as its start set it; if no session is kept there either, give the act up and tell the person who runs the session.",
       "details": {
         "key": "The key that the command looked for a session at: `MUNUS_KEY`, or the worktree's name where it is unset."
@@ -362,7 +368,7 @@
     {
       "name": "nothing_to_wait_on",
       "code": "not_found",
-      "message": "The id that the wait names names no task that the session sees, and no message it sees that opened one.",
+      "message": "The wait's id names no task that the session sees, and no message it sees that opened one.",
       "causes": "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).",
       "fix": "Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.",
       "details": {
@@ -392,7 +398,7 @@
     {
       "name": "key_unusable",
       "code": "generic",
-      "message": "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name.",
+      "message": "No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be.",
       "causes": "`MUNUS_KEY` is unset, so the key is the worktree's name, and that name spells a file's name past what the file system holds: many capitals, or many letters beyond ASCII, each written in three characters.",
       "fix": "Give the act up, and tell the person who runs the session that no session can be kept at the key that its worktree's name gives.",
       "details": {
@@ -403,7 +409,7 @@
       "name": "closed",
       "code": "refused",
       "message": "What the act is on has ended.",
-      "causes": "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, cancelled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.",
+      "causes": "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, canceled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.",
       "fix": "Give the act up: what it names has ended, and no act on it lands. Read it where how it ended matters, as a task a take found answered. A `send` about it without `joins` opens a new task.",
       "details": {}
     },
@@ -412,7 +418,7 @@
       "code": "refused",
       "message": "The role does not admit the principal that would take its seat.",
       "causes": "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).",
-      "fix": "Give the act up, and tell the person who runs munus; the space's owner names everyone, an implicit declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
+      "fix": "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
       "details": {}
     },
     {
@@ -421,7 +427,10 @@
       "message": "The act names a role, or a seat of one, that the space does not declare.",
       "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
       "fix": "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
-      "details": {}
+      "details": {},
+      "also": {
+        "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near."
+      }
     },
     {
       "name": "no_power",
@@ -444,7 +453,7 @@
     {
       "name": "limit_chartered",
       "code": "refused",
-      "message": "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.",
+      "message": "The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it.",
       "causes": "The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.",
       "fix": "Give the act up, and tell the person who runs munus the value the line needs: they change it in `charter.limits` of the server's settings and start the server again, which applies it before it listens.",
       "details": {
@@ -455,7 +464,7 @@
       "name": "settings_refused",
       "code": "generic",
       "message": "The start's settings hold a value that its mode does not serve, or that no setting takes.",
-      "causes": "The settings file that `--config` names is missing, unreadable, past its cap of 1 MiB or no TOML, or holds a key that no setting names; a value in it, or in a `MUNUS_*` variable, is not of the kind its setting takes; a store in a directory names no `store.data`, or a store in memory names one; a development server is asked to listen on another address than `127.0.0.1`; a production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states; `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or one that holds a user or a password; with `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names; `doors.token` names a file this server cannot read, or one that holds no token; or a production start is given a setting of A2A without `a2a.public_url`, or A2A the API's own port.",
+      "causes": "The settings file that `--config` names is missing, unreadable, over its cap of 1 MiB or not TOML, or holds a key that no setting names. A value, in it or in a `MUNUS_*` variable, is not of the kind its setting takes. A store in a directory names no `store.data`, or a store in memory names one. A development server is asked to listen on another address than `127.0.0.1`. A production start is given what development alone serves: a held clock, the store in memory, or development's identity, whose principal each call states. `oidc` names no issuer, or development's identity names one; two issuers share a prefix or an `iss`; or an issuer's keys are at an address in neither `https` nor `http` on `127.0.0.1` or `localhost`, or at one that holds a user or a password. With `oidc`, the owner is no principal `<prefix>:<sub>` that an issuer's token names. `doors.token` names a file this server cannot read, or one that holds no token. Or a production start sets A2A without `a2a.public_url`, or gives A2A the API's own port.",
       "fix": "Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.",
       "details": {
         "setting": "The refused setting's path, as `listen.address`, or `config` for the file that `--config` names.",
@@ -478,8 +487,8 @@
       "name": "token_refused",
       "code": "unauthenticated",
       "message": "The server did not take the call's token as one that an issuer it trusts made for it.",
-      "causes": "The call carries no `Bearer` token, or one that is no JWS (`form`); its header names another algorithm than RS256 and ES256, or its `kid` names a key of the other kind (`algorithm`); its claims lack `iss`, `sub`, `aud`, `exp` or `iat`, or hold an `org`, `principal_kind` or `run` that is no text or an empty one, or a platform's names no `principal_kind` of `user`, `operator` and `agent`, or another than its `sub` is written under (`claims`); its `iss` names no issuer of the server's settings (`issuer`), or its `kid` no key that the issuer publishes, or one it began to publish within the last minute, since the server reads an issuer's keys at most once a minute (`key`); its signature is not that key's (`signature`); its `aud` is not the audience the settings require of that issuer (`audience`); it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds (`expired`, `early`, `issued`); a platform's `org` is not the organisation the settings require of that issuer (`org`); an agent's asserts no `run`, or a person's or an operator's asserts one (`run`); or the call states another principal in `munus-principal` than its token's (`principal`).",
-      "fix": "Call again with a trusted issuer's new token, of the audience and organisation its settings name, an agent's with its run, as `authorization: Bearer <token>`, stating no other principal; for `key`, wait a minute: keys are read once a minute.",
+      "causes": "The detail `check` names the check that failed. `form`: the call carries no `Bearer` token, or one that is not a JWS. `algorithm`: its header names an algorithm other than RS256 or ES256, or its `kid` names a key of the other kind. `claims`: it lacks `iss`, `sub`, `aud`, `exp` or `iat`; an `org`, `principal_kind` or `run` is not text or is empty; or a platform's token names no `principal_kind` of `user`, `operator` or `agent`, or one other than its `sub` is written under. `issuer`: its `iss` names no issuer of the server's settings. `key`: its `kid` names no key that the issuer publishes, or one first published within the last minute, since the server reads an issuer's keys at most once a minute. `signature`: its signature is not that key's. `audience`: its `aud` is not the audience the settings require of that issuer. `expired`, `early` and `issued`: it has expired, is not valid yet, or was issued ahead of the server's clock, past a leeway of 30 seconds. `org`: a platform's `org` is not the organisation the settings require of that issuer. `run`: an agent's token asserts no `run`, or a person's or an operator's asserts one. `principal`: the call states another principal in `munus-principal` than its token's.",
+      "fix": "Get a new token from an issuer the server trusts, for the audience and organisation its settings name, naming an agent's run. Send it as `authorization: Bearer <token>`, stating no other principal. Where `check` is `key`, wait a minute first.",
       "details": {
         "check": "The check the token failed: `form`, `algorithm`, `claims`, `issuer`, `key`, `signature`, `audience`, `expired`, `early`, `issued`, `org`, `run` or `principal`."
       }
@@ -497,15 +506,15 @@
     {
       "name": "superseded",
       "code": "refused",
-      "message": "The take presents an incarnation of its registration that a new start has replaced.",
-      "causes": "A take of its seat by a principal's runtime presents an incarnation of its registration that a new start has since replaced: the new start fenced every runtime of that incarnation, this one among them, and a fenced runtime must not come back under the live incarnation (§3.3, the same principal supersedes itself).",
+      "message": "A newer start of the same registration has replaced the runtime that made the take.",
+      "causes": "The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.",
       "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
       "details": {}
     },
     {
       "name": "store_untrusted",
       "code": "generic",
-      "message": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names.",
+      "message": "The start cannot trust the store's server as the store's address asks.",
       "causes": "The address names an `sslmode` other than `verify-full` or `disable`, `verify-full` with no `sslrootcert`, `sslrootcert=system`, or `sslrootcert` with no `sslmode` or with `disable`; it names TLS in the form `key=value`, where the store reads TLS in the form `postgresql://…?sslmode=…` alone; the bundle that `sslrootcert` names is missing, unreadable or holds no certificate; the server was started without TLS; or its certificate was issued by a CA the bundle does not hold, for another host than the address names, or is outside the time it is valid in.",
       "fix": "Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.",
       "details": {
@@ -515,8 +524,8 @@
     {
       "name": "schema_unmigrated",
       "code": "generic",
-      "message": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward.",
-      "causes": "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed.",
+      "message": "The store's schema holds no store yet, or one older than this `munus` reads.",
+      "causes": "The server is started on a schema that `munus migrate` has not made, as a new database's, or one made by hand; or on a store that a release before this one made, which `munus migrate` has not moved forward since this release was installed. A server never migrates its store; `munus migrate` does.",
       "fix": "Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.",
       "details": {
         "holds": "The version of the store the schema holds, or `none` where it holds no store.",
@@ -526,7 +535,7 @@
     {
       "name": "schema_locked",
       "code": "transient",
-      "message": "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing.",
+      "message": "Another migration holds the schema's lock, so this one changed nothing.",
       "causes": "Two runs of `munus migrate` on the same schema overlap, as when two releases' jobs start at once, or one starts while another still moves a large store; or a migration was killed while a statement of it was in flight, and its lock is let go only once that statement ends, when the server ends its session.",
       "fix": "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.",
       "details": {
@@ -538,8 +547,8 @@
       "name": "database_refused",
       "code": "generic",
       "message": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
-      "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward, a newer one among them, which the store never moves back.",
-      "fix": "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.",
+      "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.",
+      "fix": "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
       "details": {
         "cause": "What the store found, in words: the server, its settings, the schema, the user's rights or the password."
       }
@@ -569,7 +578,7 @@
     {
       "name": "limit_refused",
       "code": "generic",
-      "message": "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
+      "message": "A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
       "causes": "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.",
       "fix": "Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.",
       "details": {
@@ -596,7 +605,7 @@
     {
       "name": "hops",
       "code": "refused",
-      "message": "The send would open a task deeper in a chain of sends than the line on hops allows.",
+      "message": "The send would open a task deeper in a chain of sends than the guard on hops allows.",
       "causes": "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.",
       "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.",
       "details": {}
@@ -671,7 +680,10 @@
       "message": "The take would take a place at a seat whose places are all held.",
       "causes": "Every place of the seat is held: another principal's registration holds the seat, or a prefix over it, or the seat has as many holds as its role allows. The refusal's `holders` names who holds them, as the role's `listed` lets the taker read (§3.3).",
       "fix": "Give the take up, and tell the person who runs munus who holds the seat; take it again only once a holder releases it or its hold ends.",
-      "details": {}
+      "details": {},
+      "also": {
+        "holders": "Who holds the seat's places, as the role's `listed` lets the taker read: a list of texts, each a principal for a registration or the agent's seat its taker acted as for a binding, always carried."
+      }
     },
     {
       "name": "gated",
@@ -719,7 +731,10 @@
       "message": "The act names a capacity, a hold or a grant, that has ended or is not its author's.",
       "causes": "The capacity the act is made in has ended, names nothing, or is not held by its author at the seat it acts as; a grant made in the capacity of a grant whose grantee is not its author is refused so too (§2, §8.1). The refusal's `nearest` names the capacities its author holds there, nearest first, and is empty where none is near.",
       "fix": "Give the act up, and tell the person who runs munus the capacity it named. Never make the act again in a capacity `nearest` lists: a near one is a guess, and acting in it uses power never given.",
-      "details": {}
+      "details": {},
+      "also": {
+        "nearest": "The capacities its author holds at the seat it acts as, nearest the one named first: a list of texts, always carried, and empty where none is near."
+      }
     },
     {
       "name": "no_such_fact",
@@ -910,6 +925,18 @@
       "fix": "Where `source` names a command, sign in again through it; where it is `MUNUS_TOKEN`, set a new credential there. Then call again; if refused again, tell whoever runs the server which issuer made the credential.",
       "details": {
         "source": "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential."
+      }
+    },
+    {
+      "name": "store_ahead",
+      "code": "generic",
+      "message": "A later release of munus has written this store, in a form this one does not read.",
+      "causes": "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.",
+      "fix": "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
+      "details": {
+        "of": "What a later release wrote ahead of this one: `schema`, the store's tables; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote in them.",
+        "holds": "The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes.",
+        "reads": "The newest version or spelling this release reads, as a whole number."
       }
     }
   ]

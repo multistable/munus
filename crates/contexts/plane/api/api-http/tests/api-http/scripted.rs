@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Awaited, Failed, Heard, Speak, TaskWithMessages};
+use machine::{Acted, Awaited, Failed, Heard, Speak, TaskWithMessages, TasksSent};
 use tokio::sync::Notify;
 use wire::{Act, CardSeen, Natural, Position, Read, Refusal, Seen, Signal, Text, Until, Waited};
 
@@ -245,6 +245,36 @@ impl Speak for Scripted {
         self.ask("task_with_messages", principal, &BTreeMap::new(), value);
         ready(Err(Failed::NotBuilt(
             "the API reads no task with its messages".to_owned(),
+        )))
+    }
+
+    fn tasks_with_messages(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (ids, newest): (&[Text], usize),
+    ) -> impl Future<Output = Result<Vec<Option<TaskWithMessages>>, Failed>> + Send {
+        let value = format!(
+            "{} {} newest {newest}",
+            serde_json::to_string(read).unwrap(),
+            ids.len()
+        );
+        self.ask("tasks_with_messages", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the HTTP API reads no tasks with their messages".to_owned(),
+        )))
+    }
+
+    fn tasks_sent(
+        &self,
+        principal: &Text,
+        read: &Read,
+        _: machine::Naming,
+    ) -> impl Future<Output = Result<TasksSent, Failed>> + Send {
+        let value = serde_json::to_string(read).unwrap();
+        self.ask("tasks_sent", principal, &BTreeMap::new(), value);
+        ready(Err(Failed::NotBuilt(
+            "the HTTP API reads no tasks sent".to_owned(),
         )))
     }
 

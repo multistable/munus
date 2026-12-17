@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A2A served by the built program, beside the API, in `sends`, a message sent over it, and in
 //! `streams`, a task's changes streamed: a task in each state a call can bring it to,
-//! as a client of A2A reads it; a port that is taken; one signal that drains both ports; and production, which serves it
+//! as a client of A2A reads it; a port that is taken, refused where a setting named it and giving way
+//! where none did; one signal that drains both ports; and production, which serves it
 //! only where its address is named.
 
 use std::io::{Read as _, Write as _};
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use wire::{Read, Signal};
 
 mod drains;
+pub mod lists;
 pub mod sends;
 pub mod streams;
 
@@ -248,6 +250,36 @@ fn a_port_of_a2a_s_that_is_taken_is_refused_by_its_setting() {
         note.contains("serves A2A on") && note.contains("`a2a.port`"),
         "{note}"
     );
+}
+
+/// In development a port of A2A's that no setting named, and that another program holds, gives way
+/// to one the system chooses, so that a port nobody asked for never stops a server.
+///
+/// Scenario: the built program started in development at a free port, the port after it held by
+/// the test, and no setting naming A2A's.
+///
+/// Expected behavior:
+/// - it is ready, its A2A at a port of its own, neither its API's nor the one held.
+#[test]
+fn a_port_of_a2a_s_no_setting_named_gives_way_where_it_is_taken() {
+    let (port, held) = (0..100)
+        .find_map(|_| {
+            let free = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
+            let port = free.local_addr().ok()?.port();
+            let held = std::net::TcpListener::bind(("127.0.0.1", port.checked_add(1)?)).ok()?;
+            drop(free);
+            Some((port, held))
+        })
+        .unwrap();
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+
+    let running = Running::start_with(&folder, &["--port", &port.to_string()], &[]);
+    let ready = running.ready();
+
+    let ready = ready.unwrap_or_else(|| panic!("not ready: {}", running.err()));
+    let a2a = a2a(&running).port();
+    assert_ne!(a2a, port, "{ready}");
+    assert_ne!(a2a, held.local_addr().unwrap().port(), "{ready}");
 }
 
 /// One signal drains both ports: a call in flight on A2A's is answered, and then neither takes a

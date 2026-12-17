@@ -155,7 +155,7 @@ fn child_held(opened: Opened, holds: Holds) -> bool {
 }
 
 /// Drives a future on the current thread to its end, parking the thread until it is woken.
-fn drive<F: Future>(future: F) -> F::Output {
+pub(crate) fn drive<F: Future>(future: F) -> F::Output {
     let mut future = pin!(future);
     let waker = Waker::from(Arc::new(Unpark(thread::current())));
     let mut context = Context::from_waker(&waker);

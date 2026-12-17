@@ -2,11 +2,11 @@
 
 The act states a budget, and opens no task to carry it.
 
-Its code is `invalid_input`: the input does not have the shape the command takes. A command that gives it ends with exit class 6, invalid input.
+Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
 ## Causes
 
-An `ask` or a joined message states a budget: neither opens a task, and only the tasks a send opens carry a budget (§1.5).
+An `ask` or a joined message states a budget: neither opens a task, and only the tasks a send opens carry a budget ([§1.5](../spec/kernel.md#15-meters)).
 
 ## What to do
 

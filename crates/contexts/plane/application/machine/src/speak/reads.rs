@@ -23,9 +23,11 @@
 
 mod changes;
 mod seat;
+mod sent;
 mod task;
 mod with_messages;
 
+pub use sent::{Naming, SentTask, TasksSent};
 pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;

@@ -131,7 +131,7 @@ pub(super) fn task_seen(task: &Task, position: Stands) -> Result<TaskSeen, Faile
 }
 
 /// Returns how a task ended, and its detail where it has one, in the wire's words (§4.5).
-const fn ended(ending: Ended) -> (Ending, Option<Detail>) {
+pub(super) const fn ended(ending: Ended) -> (Ending, Option<Detail>) {
     match ending {
         Ended::Completed(By::Answer) => (Ending::Completed, Some(Detail::Answer)),
         Ended::Completed(By::Report) => (Ending::Completed, Some(Detail::Report)),

@@ -33,7 +33,7 @@ fn the_texts_of_not_held_are_these_words() {
         (refusal.message(), Reason::NotHeld.causes(), refusal.fix()),
         (
             "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-            "The task was never taken; it has ended, as by a `cancel` since an earlier pull whose answer was lost; it was released, or the hold it was taken under ended; the plane set it aside, telling the puller nothing, at an earlier pull that named it once three turns in a row, by default, had fetched it and ended unfinished; another has it, or the puller took it as another seat; it is at another seat than the one pulled at; or its id was mistyped.",
+            "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped.",
             "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
         )
     );
