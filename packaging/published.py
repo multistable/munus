@@ -139,7 +139,13 @@ def crates(folder: Path, ask=fetch, versions=crate_versions) -> None:
         crate = folder / f"{name}-{release}.crate"
         if not crate.is_file():
             continue
-        held = crates_held(ask(crates_index(name)), name, release)
+        # A crate crates.io does not hold at all is made only by a person's
+        # credential, at a placeholder `0.0.0` (docs/release.md, "A name no
+        # release has published yet"): trusted publishing needs a crate that exists.
+        index = ask(crates_index(name))
+        if not index.strip():
+            sys.exit(f"published.py: crates.io holds no crate `{name}`: a person publishes it first at the placeholder 0.0.0, holding no code, and sets its trusted publisher, as docs/release.md says; then run this job again.")
+        held = crates_held(index, name, release)
         if decide(held, sha256(crate), f"`{name}` {release}") == "publish":
             print(f"-p {name}")
 
@@ -239,7 +245,8 @@ def path_cases() -> None:
         ours = hashlib.sha256(b"crate").hexdigest()
         versions = lambda: {"munus-wire": "1.0.0"}  # noqa: E731
         for when, answer, wanted in [
-            ("crates.io holds nothing", "", "-p munus-wire"),
+            ("crates.io holds no such crate", "", "exit"),
+            ("crates.io holds the placeholder alone", json.dumps({"vers": "0.0.0", "cksum": "0" * 64}), "-p munus-wire"),
             ("crates.io holds the same digest", json.dumps({"vers": "1.0.0", "cksum": ours}), ""),
             ("crates.io holds other bytes", json.dumps({"vers": "1.0.0", "cksum": "0" * 64}), "stop"),
         ]:

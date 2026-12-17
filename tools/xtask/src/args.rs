@@ -96,6 +96,9 @@ pub enum Command {
     A2aKit {
         /// Whether to write the result's file rather than hold the run to it.
         file: a2a_kit::File,
+        /// A Linux program of munus built already, such as a release's, to run the kit against
+        /// in place of one built from the workspace: `--munus <path>`.
+        munus: Option<String>,
     },
 }
 
