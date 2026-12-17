@@ -19,7 +19,7 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::card::Binding;
+use crate::binding::Binding;
 
 /// Why a call to an agent came to no answer of its operation.
 #[derive(Clone, Debug, PartialEq, Eq)]

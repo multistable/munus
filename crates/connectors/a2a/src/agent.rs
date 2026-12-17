@@ -25,7 +25,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::card::{Bearer, Binding, Header, Interface, VERSION};
+use crate::binding::Binding;
+use crate::card::{Bearer, Header, Interface, VERSION};
 use crate::failed::{Asked, Credential, Failed, ForGood, On, read, written};
 
 /// What of a task's id, or of a tenant, is written as it is in a path: the unreserved characters

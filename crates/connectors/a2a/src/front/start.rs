@@ -14,7 +14,8 @@ use cli::front::Fronting;
 use egress::{Caps, Egress, Policy, Resolve, Trust};
 use wire::{Refusal, Text};
 
-use crate::card::{self, Binding, Unfit};
+use crate::binding::Binding;
+use crate::card::{self, Unfit};
 use crate::{Agent, Failed, Presenting};
 
 /// The time a read or a cancel of a task is given, and the read of the card; a message is given as

@@ -16,6 +16,7 @@ use a2a::{
 use egress::{Egress, Resolve};
 use wire::{Purpose, Skill, Text};
 
+use crate::binding::Binding;
 use crate::failed::{self, Asked, Failed, On};
 
 /// The version of A2A this client speaks, in the interface it calls and in `A2A-Version`.
@@ -28,15 +29,6 @@ pub enum Bearer {
     Said,
     /// It does not: an API key, as it is.
     Bare,
-}
-
-/// The binding an interface is called in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Binding {
-    /// JSON-RPC 2.0, every call a `POST` to the interface's URL (§9).
-    JsonRpc,
-    /// HTTP+JSON, each operation at a path of its own under the interface's URL (§11).
-    Rest,
 }
 
 /// The interface an agent is called at.
