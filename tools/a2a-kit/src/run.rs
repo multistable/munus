@@ -14,6 +14,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::channel;
 
 use serde_json::Value;
 
@@ -23,7 +24,7 @@ use crate::shim::Shim;
 
 mod watch;
 
-use watch::{NO_CARD, Served, removed};
+use watch::{Heard, NO_CARD, START, Served, first_line, pause, removed, while_it_runs};
 
 /// The kit's commit, which the run holds to.
 pub const COMMIT: &str = "5e6f37c2d38eb3d7684686243c34d365c83df49b";
@@ -112,10 +113,12 @@ fn served(folder: &Path, user: &str, run: &str) -> Result<(), Ending> {
     let server = format!("{run}-munus");
     let log = folder.join(LOG);
     let words = std::fs::File::create(&log).map_err(machine)?;
-    // Each container runs under an init and is removed when it ends: an interrupt reaches it
-    // through its `docker run`, and the run removes it by name on every other end.
+    // Each container runs under an init and is removed when it ends: Ctrl-C reaches it through its
+    // `docker run`, and the run removes it by name on every ending of its own. A signal to this
+    // process alone is neither. munus's has an input, whose end tells it that the kit has ended.
     let server_run = Command::new("docker")
-        .args(["run", "--rm", "--init", "--name", &server, "--user", user])
+        .args(["run", "--rm", "--init", "--interactive"])
+        .args(["--name", &server, "--user", user])
         .args(["--network", "none"])
         .args([
             "--volume",
@@ -127,6 +130,7 @@ fn served(folder: &Path, user: &str, run: &str) -> Result<(), Ending> {
             "serve",
             "/run/a2a-kit/munus",
         ])
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(words)
         .spawn();
@@ -139,7 +143,8 @@ fn served(folder: &Path, user: &str, run: &str) -> Result<(), Ending> {
     let came = munus.running(&server).and_then(|()| {
         let url = format!("http://127.0.0.1:{PORT}");
         let script = format!(
-            "i=0; until curl -fsS -o /dev/null {url}/.well-known/agent-card.json; do i=$((i+1)); [ $i -ge 240 ] && exit {NO_CARD}; sleep 0.5; done; exec /kit/.venv/bin/python run_tck.py --sut-host {url} --transport jsonrpc,http_json -v"
+            "end=$(($(date +%s)+{})); until curl -fsS --max-time 5 -o /dev/null {url}/.well-known/agent-card.json; do [ $(date +%s) -ge $end ] && exit {NO_CARD}; sleep 0.5; done; exec /kit/.venv/bin/python run_tck.py --sut-host {url} --transport jsonrpc,http_json -v",
+            START.as_secs()
         );
         let kit_name = format!("{run}-kit");
         let mut command = kit(folder, user, ":ro");
@@ -259,8 +264,8 @@ fn fetch(into: &Path) -> Result<(), Ending> {
 }
 
 /// Serves, in munus's container, a munus that `munus` starts with the run's settings, the agent
-/// beside it, and the shim before it on [`PORT`] of the container's loopback, until the container
-/// is stopped.
+/// beside it, and the shim before it on [`PORT`] of the container's loopback, until this process's
+/// input ends, which says that the kit has. munus's own process is watched throughout.
 ///
 /// # Errors
 ///
@@ -277,6 +282,7 @@ pub fn serve(munus: &Path) -> Result<(), Ending> {
         .env("MUNUS_A2A_PORT", a2a_port.to_string())
         .env("MUNUS_A2A_ROOT", crate::agent::SEAT)
         .env("MUNUS_A2A_PUBLIC_CARDS", "true")
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|error| Ending::Unserved(format!("munus did not start: {error}")))?;
@@ -284,20 +290,35 @@ pub fn serve(munus: &Path) -> Result<(), Ending> {
         let a2a = SocketAddr::from(([127, 0, 0, 1], a2a_port));
         let shim = Shim::new(a2a, &token);
         std::thread::spawn(move || shim.serve(&shim_listener));
-        let mut agent = Agent::new(&api, &token)?;
-        agent.register()?;
-        agent.serve(&Arc::new(AtomicBool::new(false)))
+        let (says, heard) = channel();
+        let kit = says.clone();
+        std::thread::spawn(move || says.send(Heard::Agent(answering(&api, &token))));
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            kit.send(Heard::KitEnded)
+        });
+        while_it_runs(&mut pause, &mut || ended(&mut server), &mut || {
+            heard.try_recv().ok()
+        })
     });
-    // Where munus ended, that is what happened, whatever the agent met of it.
-    let came = match (came, server.try_wait()) {
-        (Err(Ending::Stopped(_) | Ending::NoResult(_)), Ok(Some(status))) => Err(Ending::Stopped(
-            format!("munus ended during the run, {status}"),
-        )),
-        (came, _) => came,
-    };
     let _ = server.kill();
     let _ = server.wait();
     came
+}
+
+/// Answers the kit's scenarios, as the agent of the munus whose API is at `api`, until it fails.
+fn answering(api: &str, token: &str) -> Result<(), Ending> {
+    let mut agent = Agent::new(api, token)?;
+    agent.register()?;
+    agent.serve(&Arc::new(AtomicBool::new(false)))
+}
+
+/// Returns how `server`, munus's process, ended, where it has.
+fn ended(server: &mut Child) -> Option<String> {
+    match server.try_wait() {
+        Ok(status) => status.map(|status| status.to_string()),
+        Err(error) => Some(error.to_string()),
+    }
 }
 
 /// Returns a port of 127.0.0.1 that no one listens on now, for munus's A2A: its ready line names
@@ -312,18 +333,21 @@ fn free() -> Result<u16, String> {
 }
 
 /// Reads `server`'s first line, `server.ready`, and returns its API's address and its token; its
-/// later lines are drained. A `server` that ends with no line is waited for, and its exit said.
+/// later lines are drained. A `server` that ends first is said to have, and its exit.
 fn started(server: &mut Child) -> Result<(String, String), Ending> {
     let stdout = (server.stdout.take())
         .ok_or_else(|| Ending::Machine("munus's output could not be read".to_owned()))?;
-    let mut lines = BufReader::new(stdout).lines();
-    let Some(first) = lines.next().and_then(Result::ok) else {
-        let status = server.wait().map_err(machine)?;
-        return Err(Ending::Unserved(format!(
-            "munus ended before it served, {status}"
-        )));
-    };
-    std::thread::spawn(move || lines.for_each(drop));
+    let (says, said) = channel();
+    std::thread::spawn(move || {
+        let mut lines = BufReader::new(stdout).lines();
+        if let Some(Ok(first)) = lines.next() {
+            let _ = says.send(first);
+        }
+        lines.for_each(drop);
+    });
+    let first = first_line(&mut pause, &mut || ended(server), &mut || {
+        said.try_recv().ok()
+    })?;
     ready(&first)
 }
 

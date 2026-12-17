@@ -75,7 +75,7 @@ pub fn run(
 /// Returns what came of a run of the tool that left `output`: by its exit, nothing where it is
 /// clean, a finding at the result's file for 1, and a failed tool for any other, each with the
 /// words and the fix of the tool's last line. A tool that wrote no such line, as one that did not
-/// compile, failed, with what it last said.
+/// compile or that a signal ended, failed, with that signal and what it last said.
 fn judged(output: &Output) -> Outcome {
     if output.succeeded() {
         return Outcome::default();
@@ -91,10 +91,28 @@ fn judged(output: &Output) -> Outcome {
             fix,
         )]),
         (Some((what, fix)), _) => Outcome::failed(ToolFailure::new("a2a-kit", what, fix)),
-        (None, _) => Outcome::failed(ToolFailure::new(
-            "a2a-kit",
-            &format!("It did not say how it ended: {}", output.last_words()),
-            "Read its lines above, and mend what stopped it: a compile error is the change's",
-        )),
+        (None, _) => {
+            let (how, fix) = output.signal.map_or_else(
+                || {
+                    (
+                        "It did not say how it ended".to_owned(),
+                        "Read its lines above, and mend what stopped it: a compile error is the change's",
+                    )
+                },
+                |signal| {
+                    (
+                        format!("The signal {signal} ended it before it said how it ended"),
+                        "Run it again: a signal comes from whoever stopped it, or from a machine that ran out of memory",
+                    )
+                },
+            );
+            let last = output.last_words();
+            let what = if last.is_empty() {
+                how
+            } else {
+                format!("{how}: {last}")
+            };
+            Outcome::failed(ToolFailure::new("a2a-kit", &what, fix))
+        }
     }
 }

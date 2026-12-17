@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the run waits for, munus's container watched the while: that it starts, and that the kit
-//! ends. Each look asks first whether munus's container has ended, so that a munus that is gone is
-//! said at once, by its own last words, and the kit never runs on against nothing.
+//! What the run waits for, munus watched the while, on both sides of its container: inside, that
+//! munus says it is ready, and that the kit ends; outside, that the container starts, and that the
+//! kit ends. Each look asks first whether munus, or its container, has ended, and what came is
+//! believed only once that is asked again, so that a munus that is gone is said within moments, by
+//! its own last words, and no report is read of a run that it did not outlive.
 
+use std::io::{Read, Write};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::ending::Ending;
@@ -14,8 +17,59 @@ use crate::ending::Ending;
 /// the run has no result. A whole run takes about three minutes.
 const LIMIT: u32 = 15;
 
+/// The longest munus may take to say that it is ready, and the kit's script to be given its card.
+pub const START: Duration = Duration::from_mins(2);
+
+/// How long one look of munus's container at munus's own process is from the next.
+const LOOK: Duration = Duration::from_millis(100);
+
 /// The exit of the kit's script where no card was served: none of pytest's own, nor Docker's.
 pub const NO_CARD: i32 = 64;
+
+/// What munus's container hears while the kit runs.
+pub enum Heard {
+    /// How the agent that answers the kit's scenarios ended.
+    Agent(Result<(), Ending>),
+    /// The run closed the container's input: the kit has ended.
+    KitEnded,
+}
+
+/// Waits for munus's first line, which `said` gives, for at most [`START`]; `ended` says how
+/// munus's process ended, where it has.
+///
+/// # Errors
+///
+/// That munus ended before it served, or said nothing in that time.
+pub fn first_line(
+    pause: &mut dyn FnMut(Duration),
+    ended: &mut dyn FnMut() -> Option<String>,
+    said: &mut dyn FnMut() -> Option<String>,
+) -> Result<String, Ending> {
+    let looks = u32::try_from(START.as_millis() / LOOK.as_millis()).unwrap_or(u32::MAX);
+    let mut gone =
+        || ended().map(|how| Ending::Unserved(format!("munus ended before it served, {how}")));
+    until(looks, &mut || pause(LOOK), &mut gone, said)?.ok_or(Ending::NoCard)
+}
+
+/// Waits, while the kit runs, until something is `heard`: that the kit has ended, or how the agent
+/// did; `ended` says how munus's process ended, where it has. The run sets the limit, not this.
+///
+/// # Errors
+///
+/// How munus ended, where it did, whatever was heard of it; else how the agent did.
+pub fn while_it_runs(
+    pause: &mut dyn FnMut(Duration),
+    ended: &mut dyn FnMut() -> Option<String>,
+    heard: &mut dyn FnMut() -> Option<Heard>,
+) -> Result<(), Ending> {
+    let mut gone =
+        || ended().map(|how| Ending::Stopped(format!("munus ended during the run, {how}")));
+    let came = until(u32::MAX, &mut || pause(LOOK), &mut gone, heard);
+    match outlived(came, &mut || gone().map_or(Ok(()), Err))? {
+        Some(Heard::Agent(came)) => came,
+        Some(Heard::KitEnded) | None => Ok(()),
+    }
+}
 
 /// munus's container, as the run started it: its `docker run`, and the log that holds its words.
 pub struct Served<'a> {
@@ -30,12 +84,15 @@ impl Served<'_> {
     fn ended(&mut self) -> Option<Ending> {
         match self.child.try_wait() {
             Ok(None) => None,
-            Ok(Some(status)) => {
-                let log = std::fs::read_to_string(self.log).unwrap_or_default();
-                Some(Ending::told(status.code(), &status.to_string(), &log))
-            }
+            Ok(Some(status)) => Some(self.told(status)),
             Err(error) => Some(Ending::Machine(error.to_string())),
         }
+    }
+
+    /// Returns what the container said as it ended with `status`.
+    fn told(&self, status: ExitStatus) -> Ending {
+        let log = std::fs::read_to_string(self.log).unwrap_or_default();
+        Ending::told(status.code(), &status.to_string(), &log)
     }
 
     /// Waits, for a minute at most, until the container `name` runs: the kit's container joins its
@@ -65,46 +122,49 @@ impl Served<'_> {
         })
     }
 
+    /// Asks munus's container, once the kit has ended, whether munus still ran: its input is
+    /// closed, at which it looks at munus once more and ends, by its exit.
+    fn asked(&mut self) -> Result<(), Ending> {
+        drop(self.child.stdin.take());
+        let ended = until(
+            120,
+            &mut || pause(Duration::from_millis(250)),
+            &mut || None,
+            &mut || self.child.try_wait().transpose(),
+        )?;
+        match ended {
+            Some(Ok(status)) if status.success() => Ok(()),
+            Some(Ok(status)) => Err(self.told(status)),
+            Some(Err(error)) => Err(Ending::Machine(error.to_string())),
+            None => Err(Ending::Machine(
+                "munus's container did not say, within half a minute of the kit's end, whether munus still ran"
+                    .to_owned(),
+            )),
+        }
+    }
+
     /// Runs the kit's `command`, its container named `name`, its lines passed on to standard error
     /// as they come, for at most [`LIMIT`] minutes: past it the container is removed, and the case
-    /// that was running is named.
+    /// that was running is named. Then asks whether munus still ran.
     ///
     /// # Errors
     ///
-    /// How munus's container ended, where it did; that the kit did not start; that no card was
-    /// served; or that the limit passed.
+    /// How munus or its container ended, where either did; that the kit did not start; that no
+    /// card was served; or that the limit passed.
     #[expect(
         clippy::disallowed_methods,
         reason = "OUT-001: the kit's own lines, as they come"
     )]
     pub fn kit(&mut self, command: &mut Command, name: &str) -> Result<(), Ending> {
-        use std::io::Write as _;
         let mut child = command.stdout(Stdio::piped()).spawn().map_err(|error| {
             Ending::Machine(format!("the kit's container did not start: {error}"))
         })?;
         let stdout = child.stdout.take();
-        let running = Arc::new(std::sync::Mutex::new(String::new()));
+        let running = Arc::new(Mutex::new(String::new()));
         let seen = Arc::clone(&running);
-        // pytest names a case when it starts and ends the line when it has run: the line not yet
-        // ended is the case running.
         let reader = std::thread::spawn(move || {
-            use std::io::Read as _;
-            let Some(mut stdout) = stdout else {
-                return;
-            };
-            let mut buffer = [0_u8; 4096];
-            while let Ok(read) = stdout.read(&mut buffer) {
-                let Some(came) = buffer.get(..read).filter(|came| !came.is_empty()) else {
-                    break;
-                };
-                let _ = std::io::stderr().write_all(came);
-                let mut line = seen
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                line.push_str(&String::from_utf8_lossy(came));
-                if let Some(end) = line.rfind('\n') {
-                    line.drain(..=end);
-                }
+            if let Some(mut stdout) = stdout {
+                passed_on(&mut stdout, &mut std::io::stderr(), &seen);
             }
         });
         let came = until(
@@ -116,7 +176,7 @@ impl Served<'_> {
         removed(name);
         let _ = child.wait();
         let _ = reader.join();
-        match came? {
+        match outlived(came, &mut || self.asked())? {
             // The kit's own exit tells only that a case failed; the report, read next, says which.
             Some(Ok(status)) if status.code() == Some(NO_CARD) => Err(Ending::NoCard),
             Some(Ok(_)) => Ok(()),
@@ -124,7 +184,7 @@ impl Served<'_> {
             None => {
                 let line = running
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .unwrap_or_else(PoisonError::into_inner)
                     .clone();
                 Err(Ending::NoResult(format!(
                     "the kit ran past its limit of {LIMIT} minutes, and was stopped in the case `{}`",
@@ -142,6 +202,41 @@ pub fn removed(name: &str) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+/// Passes what comes `from` the kit on `to` the run's own lines as it comes, and keeps in
+/// `running` the line not yet ended. pytest names a case when it starts and ends the line when it
+/// has run, so that line is the case running; where the kit is stopped within it, it is ended
+/// here, since the tool's own last line is found by how it opens.
+fn passed_on(from: &mut dyn Read, to: &mut dyn Write, running: &Mutex<String>) {
+    let mut buffer = [0_u8; 4096];
+    let mut unfinished = false;
+    while let Ok(read) = from.read(&mut buffer) {
+        let Some(came) = buffer.get(..read).filter(|came| !came.is_empty()) else {
+            break;
+        };
+        let _ = to.write_all(came);
+        unfinished = !came.ends_with(b"\n");
+        let mut line = running.lock().unwrap_or_else(PoisonError::into_inner);
+        line.push_str(&String::from_utf8_lossy(came));
+        if let Some(end) = line.rfind('\n') {
+            line.drain(..=end);
+        }
+    }
+    if unfinished {
+        let _ = to.write_all(b"\n");
+    }
+}
+
+/// Returns what a wait came to, `came`, once munus is `asked` after: one that did not outlive the
+/// wait is what happened, whatever came. A wait that ended in an ending has asked already.
+fn outlived<T>(
+    came: Result<Option<T>, Ending>,
+    asked: &mut dyn FnMut() -> Result<(), Ending>,
+) -> Result<Option<T>, Ending> {
+    let came = came?;
+    asked()?;
+    Ok(came)
 }
 
 /// Looks, `looks` times at most and with a `pause` after each, whether munus's container has
@@ -165,18 +260,21 @@ fn until<T>(
     Ok(None)
 }
 
-/// Waits `long` between two looks.
+/// Waits `long` between two looks: what every wait here is given but a test's.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the pause between two looks at a container, which has no bell"
+    reason = "the pause between two looks at a container or a process, which has no bell"
 )]
-fn pause(long: Duration) {
+pub fn pause(long: Duration) {
     std::thread::sleep(long);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Ending, until};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use super::{Ending, Heard, first_line, outlived, passed_on, until, while_it_runs};
 
     /// Returns what came of looking `looks` times at a container that ends at the look `ends`, and
     /// at what is waited for, which comes at the look `comes`; and how many pauses that took.
@@ -221,5 +319,156 @@ mod tests {
         assert_eq!(looked(240, (Some(2), Some(2))), (ended(), 1));
         assert_eq!(looked(240, (None, Some(2))), (Ok(Some(2)), 1));
         assert_eq!(looked(240, (None, None)), (Ok(None), 240));
+    }
+
+    /// munus's own process is watched while the agent works, and is asked about once more before
+    /// the kit's end is believed, so that a munus that ends during the run is what is said.
+    ///
+    /// Scenario: five runs, each by the look at which munus ends and the one at which something is
+    /// heard: munus ends at the third look while the agent, which tries again, says nothing until
+    /// the ninth; munus ends as the agent loses it; munus ends between the look at it and the word
+    /// that the kit has ended; the kit ends with munus running; and the agent fails with munus
+    /// running.
+    ///
+    /// Expected behavior:
+    /// - the first is a munus that ended, by its exit, after two pauses of a tenth of a second;
+    /// - the second and the third are too, whatever was heard;
+    /// - the fourth is a run that ended well;
+    /// - the fifth is the agent's own ending.
+    #[test]
+    fn a_munus_that_ends_during_the_run_is_what_is_said() {
+        let lost = || Heard::Agent(Err(Ending::Stopped("the agent lost munus".to_owned())));
+        let ran = |ends: Option<u32>, (at, word): (u32, fn() -> Heard)| {
+            let (mut paused, mut asked, mut looked) = (Duration::ZERO, 0, 0);
+            let came = while_it_runs(
+                &mut |long| paused += long,
+                &mut || {
+                    asked += 1;
+                    ends.is_some_and(|ends| asked >= ends)
+                        .then(|| "signal: 9 (SIGKILL)".to_owned())
+                },
+                &mut || {
+                    looked += 1;
+                    (looked == at).then(word)
+                },
+            );
+            (came, paused)
+        };
+        let gone = || {
+            Err(Ending::Stopped(
+                "munus ended during the run, signal: 9 (SIGKILL)".to_owned(),
+            ))
+        };
+
+        assert_eq!(
+            ran(Some(3), (9, lost)),
+            (gone(), Duration::from_millis(200))
+        );
+        assert_eq!(ran(Some(2), (1, lost)).0, gone());
+        assert_eq!(ran(Some(2), (1, || Heard::KitEnded)).0, gone());
+        assert_eq!(ran(None, (1, || Heard::KitEnded)).0, Ok(()));
+        assert_eq!(
+            ran(None, (1, lost)).0,
+            Err(Ending::Stopped("the agent lost munus".to_owned()))
+        );
+    }
+
+    /// The run asks whether munus still ran before it makes anything of the kit's end.
+    ///
+    /// Scenario: the kit ended, and munus's container then says that munus had ended; the kit
+    /// ended, and it says that munus ran; the kit passed its limit, and munus ran; and a wait that
+    /// the container's own end had stopped.
+    ///
+    /// Expected behavior:
+    /// - the first is a munus that ended;
+    /// - the second and the third are what the wait came to;
+    /// - the fourth is what stopped it, and nothing is asked again.
+    #[test]
+    fn the_kit_s_end_is_believed_once_munus_is_asked_about() {
+        let gone = || Ending::Stopped("munus ended during the run, exit status: 1".to_owned());
+
+        assert_eq!(
+            outlived(Ok(Some(1)), &mut || Err(gone())),
+            Err::<Option<i32>, _>(gone())
+        );
+        assert_eq!(outlived(Ok(Some(1)), &mut || Ok(())), Ok(Some(1)));
+        assert_eq!(outlived(Ok(None::<i32>), &mut || Ok(())), Ok(None));
+        assert_eq!(
+            outlived(Err::<Option<i32>, _>(gone()), &mut || Err(Ending::NoCard)),
+            Err(gone())
+        );
+    }
+
+    /// A munus that never says it is ready has served no card, once two minutes have passed.
+    ///
+    /// Scenario: a munus that runs and says nothing; one that ends at the second look, having said
+    /// nothing; and one that says its first line at the second look.
+    ///
+    /// Expected behavior:
+    /// - the first is a munus that served no card, after pauses of two minutes in all;
+    /// - the second is a munus that ended before it served, by its exit;
+    /// - the third gives the line.
+    #[test]
+    fn a_munus_that_is_never_ready_has_served_no_card() {
+        let start = |ends: Option<u32>, says: Option<u32>| {
+            let (mut paused, mut asked, mut looked) = (Duration::ZERO, 0, 0);
+            let came = first_line(
+                &mut |long| paused += long,
+                &mut || {
+                    asked += 1;
+                    (ends == Some(asked)).then(|| "exit status: 1".to_owned())
+                },
+                &mut || {
+                    looked += 1;
+                    (says == Some(looked)).then(|| "ready".to_owned())
+                },
+            );
+            (came, paused)
+        };
+
+        assert_eq!(
+            start(None, None),
+            (Err(Ending::NoCard), Duration::from_mins(2))
+        );
+        assert_eq!(
+            start(Some(2), None).0,
+            Err(Ending::Unserved(
+                "munus ended before it served, exit status: 1".to_owned()
+            ))
+        );
+        assert_eq!(start(None, Some(2)).0, Ok("ready".to_owned()));
+    }
+
+    /// The kit's lines are passed on as they came, and one that the kit was stopped within is
+    /// ended, so that what the tool says next opens a line of its own.
+    ///
+    /// Scenario: the lines of a kit that ended by itself; and those of one stopped in a case, whose
+    /// name pytest writes before it runs it and ends the line of after.
+    ///
+    /// Expected behavior:
+    /// - the first are passed on byte for byte, and no case is kept as running;
+    /// - the second are too, with one line's end after them, and the case is kept.
+    #[test]
+    fn a_line_the_kit_left_unfinished_is_ended() {
+        let passed = |said: &str| {
+            let (mut to, running) = (Vec::new(), Mutex::new(String::new()));
+            passed_on(&mut said.as_bytes(), &mut to, &running);
+            (
+                String::from_utf8(to).unwrap(),
+                running.into_inner().unwrap(),
+            )
+        };
+
+        assert_eq!(
+            passed("test_a PASSED\n"),
+            ("test_a PASSED\n".to_owned(), String::new())
+        );
+        assert_eq!(
+            passed("test_a PASSED\ntest_b[jsonrpc] "),
+            (
+                "test_a PASSED\ntest_b[jsonrpc] \n".to_owned(),
+                "test_b[jsonrpc] ".to_owned()
+            )
+        );
     }
 }

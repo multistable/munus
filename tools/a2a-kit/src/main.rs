@@ -141,20 +141,12 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     .and_then(|()| write!(out, "{}", result::table(&result)))
     .and_then(|()| writeln!(out, "result: {}", result::counted(&result)));
     printed.map_err(machine)?;
-    // A case skipped for a reason of the kit's own leaves the run with no result: not a word,
-    // and no fault of munus. It is run again; the file is never written from such a run.
-    let unknown = result::reads(&result, result::NO_RESULT);
-    let failed = result::reads(&result, "fail");
-    if !unknown.is_empty() {
-        return Err(Ending::NoResult(format!(
-            "the kit skipped {} case(s) for a reason that is neither the card's nor a known one, beside {} that failed, and no file is written from such a run: {}",
-            unknown.len(),
-            failed.len(),
-            unknown.join("; ")
-        )));
-    }
-    if !failed.is_empty() {
-        return Err(Ending::Failed(failed));
+    // The file is never written from a run in which a case failed or was skipped unexplained.
+    if let Some(ending) = Ending::judged(
+        result::reads(&result, "fail"),
+        result::reads(&result, result::NO_RESULT),
+    ) {
+        return Err(ending);
     }
     let written = result::written(&result, HEADER).map_err(Ending::NoReport)?;
     if write == Writing::File {

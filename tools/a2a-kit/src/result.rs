@@ -11,7 +11,8 @@
 //! which no file may hold.
 //!
 //! A case that the report ties to no requirement has a word of its own beside them, the kit's:
-//! `passed`, or `skipped` where a list of ours explains it. So none of the kit's cases is silent.
+//! `passed`, or `skipped` where a list of ours explains it. A case tied to a requirement is in
+//! that requirement's word, so one skipped beside another that passed is not named.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -71,6 +72,9 @@ pub struct Result {
 /// known one: no word of the result, and a run that holds one has no result.
 pub const NO_RESULT: &str = "no result";
 
+/// Why a requirement reads `fail` that the kit did not fail: nothing is known to prove it.
+pub const UNTESTED: &str = "the kit does not test it, and no test of ours is named";
+
 /// Returns the start of `id` that a list names, and its reason, where one does.
 fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
     list.iter()
@@ -115,12 +119,7 @@ fn word(
     }
     let untested = || {
         ours(id, binding).map_or_else(
-            || {
-                made(
-                    "fail",
-                    "the kit does not test it, and no test of ours is named",
-                )
-            },
+            || made("fail", UNTESTED),
             |ours| made("not tested by the kit", ours),
         )
     };

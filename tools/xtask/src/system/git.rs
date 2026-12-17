@@ -136,6 +136,7 @@ mod tests {
             asked: vec!["log".to_owned(), "x..HEAD".to_owned()],
             left: Ok(Output {
                 code: Some(128),
+                signal: None,
                 stdout: String::new(),
                 stderr: stderr.to_owned(),
             }),

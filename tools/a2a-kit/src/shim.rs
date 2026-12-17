@@ -93,15 +93,14 @@ impl Shim {
             upstream.set_read_timeout(Some(CALL))?;
             upstream.write_all(&request.forwarded(&self.token, renamed.as_deref()))?;
             let mut answered = BufReader::new(upstream);
-            let Some(head) = read_head(&mut answered).inspect_err(|_| late(&start))? else {
+            let Some(head) = read_head(&mut answered).inspect_err(|error| cut(&start, error))?
+            else {
                 return Ok(());
             };
+            // An error here may be the kit's side, which hung up: the time alone is munus's.
             let open = answer(&head, &mut answered, &mut stream).inspect_err(|error| {
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) {
-                    late(&start);
+                if late(error) {
+                    cut(&start, error);
                 }
             })?;
             if !open || request.closes() {
@@ -296,20 +295,34 @@ fn credential(head: &[u8]) -> Option<String> {
         .map(|name| (*name).to_owned())
 }
 
-/// Says a call, of the request line `start`, passed its deadline, [`CALL`], and was cut.
+/// Returns whether `error` is that a call passed its deadline, [`CALL`].
+fn late(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    )
+}
+
+/// Says that a call, of the request line `start`, had no whole answer, for `error`.
 #[expect(
     clippy::disallowed_methods,
     reason = "OUT-001: the word of a call the shim cuts, which the run's log keeps"
 )]
-fn late(start: &str) {
-    let _ = writeln!(
-        std::io::stderr(),
-        "{OPENS}`{start}`{CUT} {} s, and was cut",
-        CALL.as_secs()
-    );
+fn cut(start: &str, error: &std::io::Error) {
+    let _ = writeln!(std::io::stderr(), "{OPENS}{}", unanswered(start, error));
 }
 
-/// Returns the line of each call the shim cut, its [`late`]'s, in `log`.
+/// Returns the words of a call, of the request line `start`, whose answer ended in `error`: the
+/// time, where that ran out, and else what the error was.
+fn unanswered(start: &str, error: &std::io::Error) -> String {
+    if late(error) {
+        format!("`{start}`{CUT} {} s, and was cut", CALL.as_secs())
+    } else {
+        format!("`{start}` lost munus's answer: {error}")
+    }
+}
+
+/// Returns the line of each call in `log` that the shim cut because its time ran out.
 pub fn cuts(log: &str) -> Vec<&str> {
     (log.lines().filter_map(|line| line.strip_prefix(OPENS)))
         .filter(|line| line.contains(CUT))
@@ -380,7 +393,9 @@ pub fn restored(body: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{credential, renamed, restored, with_length};
+    use std::io::{Error, ErrorKind};
+
+    use super::{OPENS, credential, cuts, renamed, restored, unanswered, with_length};
 
     /// The kit's id, sent twice with two texts, becomes two ids that keep its prefix, over both
     /// bindings, every other byte of each body the kit's; and each answer gives the kit's own id
@@ -422,6 +437,30 @@ mod tests {
             br#"{"a":"tck-complete-task-1", "b":"tck-complete-task-1", "c":"~shimx"}"#.to_vec();
         back.push(0xff);
         assert_eq!(restored(&answer), back);
+    }
+
+    /// A call that had no whole answer is said to have run out of time only where it did.
+    ///
+    /// Scenario: a call whose deadline passed, by each error a system gives for that, and one whose
+    /// connection munus's end reset; then the log that holds a line of each.
+    ///
+    /// Expected behavior:
+    /// - the first says the 60 seconds, for either error;
+    /// - the second says what the error was, and no time;
+    /// - the log's calls that were cut are the first alone.
+    #[test]
+    fn a_call_is_said_to_be_cut_only_where_its_time_ran_out() {
+        let said = |kind: ErrorKind| unanswered("POST /", &Error::new(kind, "reset by peer"));
+        let cut = "`POST /` had no answer from munus for 60 s, and was cut";
+
+        assert_eq!(said(ErrorKind::WouldBlock), cut);
+        assert_eq!(said(ErrorKind::TimedOut), cut);
+        let reset = said(ErrorKind::ConnectionReset);
+        assert_eq!(reset, "`POST /` lost munus's answer: reset by peer");
+        assert_eq!(
+            cuts(&format!("munus: up\n{OPENS}{reset}\n{OPENS}{cut}\n")),
+            [cut]
+        );
     }
 
     /// A head's length is changed in place, and a credential of the kit's own is found.

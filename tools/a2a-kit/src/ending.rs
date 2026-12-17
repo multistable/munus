@@ -11,6 +11,8 @@ use std::fmt;
 
 use client::{Class, Transport};
 
+use crate::result::UNTESTED;
+
 /// What the tool's every line of its own opens with, by which they are found among others'.
 pub const OPENS: &str = "a2a-kit: ";
 
@@ -48,8 +50,12 @@ pub enum Ending {
     NoReport(String),
     /// Too little came in time, or for a reason not known, for the run to say anything of munus.
     NoResult(String),
-    /// The word of each of these is `fail`.
-    Failed(Vec<String>),
+    /// The word of each of the first is `fail`, the kit having failed one at least; each of the
+    /// second the kit skipped for a reason that nothing explains.
+    Failed(Vec<String>, Vec<String>),
+    /// The kit tests none of the first, and no test of ours is named for it; each of the second it
+    /// skipped for a reason that nothing explains.
+    Untested(Vec<String>, Vec<String>),
     /// The run's result is not what this file holds, at each of these lines.
     Apart(String, Vec<String>),
     /// What munus's container said as it ended: its own exit, what happened, and its fix.
@@ -57,6 +63,23 @@ pub enum Ending {
 }
 
 impl Ending {
+    /// Returns the ending of a run whose kit ended, by what reads `fail` in its result, `failed`,
+    /// and what it `skipped` for a reason that nothing explains, each with its reason; none where
+    /// there is neither. A finding outranks a run with no result, so a skip is the ending only
+    /// where nothing failed, and is named beside what did.
+    #[must_use]
+    pub fn judged(failed: Vec<String>, skipped: Vec<String>) -> Option<Self> {
+        if failed.iter().any(|one| !one.ends_with(UNTESTED)) {
+            Some(Self::Failed(failed, skipped))
+        } else if !failed.is_empty() {
+            Some(Self::Untested(failed, skipped))
+        } else if !skipped.is_empty() {
+            Some(Self::NoResult(unexplained(&skipped)))
+        } else {
+            None
+        }
+    }
+
     /// Returns the ending of a run whose agent munus failed, by a failure of `class` that says
     /// `said`: no result where munus gave no whole answer in the call's time, and else munus's to
     /// mend.
@@ -122,7 +145,8 @@ impl Ending {
             Self::Unserved(_)
             | Self::Stopped(_)
             | Self::NoCard
-            | Self::Failed(_)
+            | Self::Failed(..)
+            | Self::Untested(..)
             | Self::Apart(..) => 1,
             Self::Usage
             | Self::NoRuntime
@@ -141,7 +165,9 @@ impl Ending {
     #[must_use]
     pub fn fix(&self) -> &str {
         match self {
-            Self::Usage => "Run `cargo xtask a2a-kit`, which gives the tool its words",
+            Self::Usage => {
+                "Run `cargo xtask a2a-kit`, which gives the tool its words, with `--write` or with `--munus <path>` and never both: the file is written from the workspace's own munus"
+            }
             Self::NoRuntime => {
                 "Install Docker (https://docs.docker.com/get-docker/) or another runtime that answers to `docker`, start it, and run again"
             }
@@ -162,7 +188,7 @@ impl Ending {
                 "Mend what munus's last words say; its whole log is `munus.log` in the run's folder, `target/xtask/a2a-kit`"
             }
             Self::NoCard => {
-                "Mend what serves the card of the agent that `MUNUS_A2A_ROOT` names at the root, on the port `MUNUS_A2A_PORT` gives"
+                "Where munus never said that it is ready, start the same program with `munus serve`, and mend what keeps it; else mend what serves the card of the agent that `MUNUS_A2A_ROOT` names at the root, on the port `MUNUS_A2A_PORT` gives"
             }
             Self::Credential(_) => {
                 "Carry the kit's own credential in `tools/a2a-kit/src/shim.rs`, or take the one it was given out of its environment"
@@ -171,10 +197,13 @@ impl Ending {
                 "Read the kit's own lines above: the kit failed, and says nothing of munus"
             }
             Self::NoResult(_) => {
-                "Run it again. Where it has no result a second time, run it on the same machine from a checkout of `main`: a result there says that this munus is slow, which is the change's to mend, and none there says that the machine is. A skip whose reason is not the time is explained in `tools/a2a-kit/src/result/lists.rs`"
+                "Run it again, since an answer may have come late. Where answers come late again, run it on the same machine from a commit whose run had a result, `main`'s for a change and the last release's for a release: a result there says that this munus is slow, which is the change's to mend, and none there says that the machine is. A skip that comes back with the same answer from munus is munus's to mend; only one that munus is right to cause is explained, in `tools/a2a-kit/src/result/lists.rs`"
             }
-            Self::Failed(_) => {
+            Self::Failed(..) => {
                 "Mend munus: the kit's lines above say what each case sent and what it read"
+            }
+            Self::Untested(..) => {
+                "Name the test of ours that proves each, or why it does not apply, in `OURS` of `tools/a2a-kit/src/result/lists.rs`"
             }
             Self::Apart(..) => {
                 "Where the change is meant, run `cargo xtask a2a-kit --write`, which writes the file; its diff is judged in the pull request"
@@ -212,9 +241,20 @@ impl fmt::Display for Ending {
             ),
             Self::NoReport(words) => write!(formatter, "the kit wrote no report: {words}"),
             Self::NoResult(words) => write!(formatter, "the run has no result: {words}"),
-            Self::Failed(cases) => {
-                write!(formatter, "{} failed: {}", cases.len(), cases.join("; "))
-            }
+            Self::Failed(cases, skipped) => write!(
+                formatter,
+                "{} failed: {}{}",
+                cases.len(),
+                cases.join("; "),
+                beside(skipped)
+            ),
+            Self::Untested(cases, skipped) => write!(
+                formatter,
+                "{} proved by no test: {}{}",
+                cases.len(),
+                cases.join("; "),
+                beside(skipped)
+            ),
             Self::Apart(file, lines) => {
                 let shown: Vec<&str> = lines.iter().take(40).map(String::as_str).collect();
                 write!(
@@ -229,11 +269,29 @@ impl fmt::Display for Ending {
     }
 }
 
+/// Returns the words of the cases the kit `skipped` for a reason that nothing explains.
+fn unexplained(skipped: &[String]) -> String {
+    format!(
+        "the kit skipped {} case(s) for a reason that is neither the card's nor a known one: {}",
+        skipped.len(),
+        skipped.join("; ")
+    )
+}
+
+/// Returns the same, as it follows what failed, or nothing where the kit `skipped` none such.
+fn beside(skipped: &[String]) -> String {
+    if skipped.is_empty() {
+        String::new()
+    } else {
+        format!("; and beside them {}", unexplained(skipped))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use client::{Class, Transport};
 
-    use super::Ending;
+    use super::{Ending, UNTESTED};
 
     /// Returns every ending, one of each kind, but the one munus's container tells.
     fn every() -> Vec<Ending> {
@@ -251,7 +309,8 @@ mod tests {
             Ending::Credential(words()),
             Ending::NoReport(words()),
             Ending::NoResult(words()),
-            Ending::Failed(vec![words()]),
+            Ending::Failed(vec![words()], vec![words()]),
+            Ending::Untested(vec![words()], vec![words()]),
             Ending::Apart(words(), vec![words()]),
         ]
     }
@@ -263,9 +322,11 @@ mod tests {
     ///
     /// Expected behavior:
     /// - a munus that ended before it served or during the run, that served no card, a case that
-    ///   failed and a result apart from the file exit 1, and each other exits 2;
+    ///   failed, a requirement with no test and a result apart from the file exit 1, and each
+    ///   other exits 2;
     /// - no two have one fix;
-    /// - `--write` is in the fix of the result apart from the file, and in no other's;
+    /// - `--write` is in the fix of the result apart from the file, and of words the tool does not
+    ///   take, and in no other's;
     /// - each is written as one line: `a2a-kit: `, its words, ` — fix: ` and its fix.
     #[test]
     fn each_ending_has_its_exit_and_its_fix() {
@@ -285,7 +346,8 @@ mod tests {
                 &Ending::Unserved("w".to_owned()),
                 &Ending::Stopped("w".to_owned()),
                 &Ending::NoCard,
-                &Ending::Failed(vec!["w".to_owned()]),
+                &Ending::Failed(vec!["w".to_owned()], vec!["w".to_owned()]),
+                &Ending::Untested(vec!["w".to_owned()], vec!["w".to_owned()]),
                 &Ending::Apart("w".to_owned(), vec!["w".to_owned()]),
             ]
         );
@@ -296,7 +358,10 @@ mod tests {
         assert_eq!(fixes.len(), endings.len());
         assert_eq!(
             written,
-            [&Ending::Apart("w".to_owned(), vec!["w".to_owned()])]
+            [
+                &Ending::Usage,
+                &Ending::Apart("w".to_owned(), vec!["w".to_owned()])
+            ]
         );
         for one in &endings {
             let line = one.to_string();
@@ -307,6 +372,55 @@ mod tests {
             );
             assert_eq!(fix, one.fix());
         }
+    }
+
+    /// A finding outranks a run with no result: what failed is the ending, and what the kit skipped
+    /// unexplained is named beside it.
+    ///
+    /// Scenario: five results, by what reads `fail` and what was skipped for a reason that nothing
+    /// explains: a case the kit failed and a skip; a requirement with no test, the kit's or ours,
+    /// and a skip; a case the kit failed, beside a requirement with no test; a skip alone; and
+    /// neither.
+    ///
+    /// Expected behavior:
+    /// - the first is a finding of munus's that names the case, then the skip;
+    /// - the second is a finding whose fix is our list, and names both too;
+    /// - the third is a finding of munus's that names both;
+    /// - the fourth has no result, and the fifth no ending.
+    #[test]
+    fn what_failed_outranks_what_was_skipped_unexplained() {
+        let failed = || "CORE-SEND-001 jsonrpc: the kit's test failed".to_owned();
+        let untested = || format!("NEW-001 jsonrpc: {UNTESTED}");
+        let skipped = || "STREAM-SUB-001 jsonrpc: munus answered 500".to_owned();
+        let said = |failed: Vec<String>, skipped: Vec<String>| {
+            Ending::judged(failed, skipped).map_or_default(|ending| {
+                (ending.exit(), ending.to_string(), ending.fix().to_owned())
+            })
+        };
+
+        let (exit, line, fix) = said(vec![failed()], vec![skipped()]);
+        assert_eq!(exit, 1);
+        assert!(line.starts_with("a2a-kit: 1 failed: CORE-SEND-001 jsonrpc: the kit's test failed; and beside them the kit skipped 1 case(s) for a reason that is neither the card's nor a known one: STREAM-SUB-001 jsonrpc: munus answered 500 — fix: "), "{line}");
+        assert!(fix.starts_with("Mend munus"), "{fix}");
+
+        let (exit, line, fix) = said(vec![untested()], vec![skipped()]);
+        assert_eq!(exit, 1);
+        assert!(
+            line.contains("NEW-001") && line.contains("STREAM-SUB-001"),
+            "{line}"
+        );
+        assert!(fix.contains("`OURS`"), "{fix}");
+
+        let both = vec![failed(), untested()];
+        assert_eq!(
+            Ending::judged(both.clone(), Vec::new()),
+            Some(Ending::Failed(both, Vec::new()))
+        );
+        assert!(matches!(
+            Ending::judged(Vec::new(), vec![skipped()]),
+            Some(Ending::NoResult(words)) if words.ends_with(&skipped())
+        ));
+        assert_eq!(Ending::judged(Vec::new(), Vec::new()), None);
     }
 
     /// A munus that gave its agent no whole answer in a call's time leaves the run with no result,
@@ -343,13 +457,14 @@ mod tests {
     /// Scenario: the log of a container whose munus wrote six lines and ended, and the tool beside
     /// it one line of a call cut and its ending, at the exit 1; then the log of a container that
     /// Docker did not start, at the exit 125; then the first log at the exit 137, as of a container
-    /// that was killed.
+    /// that was killed; then the log of one whose agent was answered late, at the exit 2.
     ///
     /// Expected behavior:
     /// - the first is the ending the tool said, its exit and its fix kept, and munus's last five
     ///   lines after what happened;
     /// - the second is this machine's failure, with Docker's words;
-    /// - the third is this machine's failure too.
+    /// - the third is this machine's failure too;
+    /// - the fourth is a run with no result, at the exit 2, and no finding.
     #[test]
     fn what_munus_s_container_said_is_the_run_s_ending() {
         let munus = "one\ntwo\nthree\nfour\nfive\nthe store cannot be opened\n";
@@ -371,6 +486,15 @@ mod tests {
             )
         );
         assert_eq!(told.exit(), 1);
+        let late = Ending::NoResult("late".to_owned());
+        assert_eq!(
+            Ending::told(Some(2), "exit status: 2", &format!("{late}\n")),
+            Ending::Told(
+                2,
+                "the run has no result: late".to_owned(),
+                late.fix().to_owned()
+            )
+        );
         assert_eq!(
             docker,
             Ending::Machine(
@@ -399,7 +523,7 @@ mod tests {
     fn a_run_with_no_result_names_each_call_the_shim_cut() {
         let cuts = ["`POST /` had no answer from munus for 60 s, and was cut"];
         let late = "late; `POST /` had no answer from munus for 60 s, and was cut".to_owned();
-        let failed = Ending::Failed(vec!["CORE-SEND-001 jsonrpc".to_owned()]);
+        let failed = Ending::Failed(vec!["CORE-SEND-001 jsonrpc".to_owned()], Vec::new());
 
         assert_eq!(
             Ending::NoResult("late".to_owned()).slowed(&cuts),
