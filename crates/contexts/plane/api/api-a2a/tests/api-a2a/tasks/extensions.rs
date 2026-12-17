@@ -251,7 +251,8 @@ fn each_named_extension_is_sent_and_echoed_alone() {
 ///
 /// Scenario: `task-1` read naming `custody/v2`, and naming custody's address in capitals.
 ///
-/// Expected behavior: both answers are the answer naming nothing, with no `A2A-Extensions`.
+/// Expected behavior:
+/// - both answers are the answer naming nothing, with no `A2A-Extensions`.
 #[test]
 fn a_version_munus_lacks_is_ignored_and_none_falls_back() {
     let edge = Edge::start(asked(0), development());
@@ -371,7 +372,9 @@ fn custody_says_the_position_and_how_it_ended() {
 ///
 /// Scenario: `task-1`'s opening `m1` read with no principal, and bo's question `m2` with one.
 ///
-/// Expected behavior: `m1`'s provenance is its seat alone; `m2`'s its seat and principal.
+/// Expected behavior:
+/// - `m1`'s provenance is its seat alone;
+/// - `m2`'s is its seat and principal.
 #[test]
 fn provenance_shows_no_principal_the_read_did_not() {
     let unsigned = json!({ "message": {
@@ -499,7 +502,8 @@ fn a_send_s_deadline_and_wake_reach_the_act() {
 ///
 /// Scenario: the guest reads `task-9`, which it is not shown, naming the four and naming none.
 ///
-/// Expected behavior: both answers are the same bytes, 404, and neither echoes any extension.
+/// Expected behavior:
+/// - both answers are the same bytes, 404, and neither echoes any extension.
 #[test]
 fn a_task_the_caller_isn_t_shown_says_nothing_through_an_extension() {
     let edge = Edge::start(asked(0), development());

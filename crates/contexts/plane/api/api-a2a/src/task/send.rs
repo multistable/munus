@@ -164,7 +164,8 @@ impl<M: Speak> Serving<M> {
         let message = (named.get("message").and_then(Value::as_object))
             .ok_or_else(|| invalid("message", "it is the message sent, an object"))?;
         let answering = answering(named)?;
-        let asks = asks(named, &caller.named)?;
+        let asks = asks(named, &caller.named)
+            .map_err(|(field, form)| Refused::InvalidParameters(field, form.to_owned()))?;
         if message.get("role") != Some(&json!("ROLE_USER")) {
             return Err(invalid("message.role", "a client's message is `ROLE_USER`"));
         }

@@ -53,9 +53,9 @@ fn main() -> ExitCode {
 /// Does what the command line asks, puts each line to print in `lines`, and returns the exit.
 fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mode = mode(&std::env::args().skip(1).collect::<Vec<_>>())?;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../..")
-        .canonicalize()?;
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../docs/a2a");
+    std::fs::create_dir_all(&docs)?;
+    let docs = docs.canonicalize()?;
     let here = std::env::current_dir()?.canonicalize()?;
     let shown = |path: &Path| {
         path.strip_prefix(&here)
@@ -65,12 +65,12 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
     };
     let mut failed = false;
     for (name, schema) in munus_api_a2a::schemas() {
-        let relative = format!("docs/a2a/{name}/v1.json");
-        let path = root.join(&relative);
+        let relative = format!("{name}/v1.json");
+        let path = docs.join(&relative);
         let text = format!("{}\n", serde_json::to_string_pretty(&schema)?);
         match &mode {
             Mode::Base(base) => {
-                let Some(was) = committed(&base.join(&relative))? else {
+                let Some(was) = committed(&base.join("docs/a2a").join(&relative))? else {
                     continue;
                 };
                 let was: Value = serde_json::from_str(&was)?;

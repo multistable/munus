@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use hyper::http::request::Parts;
 use serde_json::{Map, Value, json};
-use wire::{MessageSeen, TaskSeen, Text, Wake};
+use wire::{MessageSeen, Natural, TaskSeen, Text, Wake};
 
 /// The header a call names its extensions in, and an answer those it used (A2A 1.0, §3.2.6).
 pub(crate) const HEADER: &str = "a2a-extensions";
@@ -157,11 +157,17 @@ pub(crate) fn custody(task: &TaskSeen) -> Value {
     if let Some(ended) = ended {
         custody.insert("ended".to_owned(), ended);
     }
-    let at = task.deadline.clone();
-    if let Some(at) = crate::task::instant(at) {
+    if let Some(at) = task.deadline.as_ref().and_then(instant) {
         custody.insert("deadline".to_owned(), at);
     }
     Value::Object(custody)
+}
+
+/// Returns `at`, in the ledger's seconds, as A2A's types write a time; none where it is past what
+/// they hold.
+fn instant(at: &Natural) -> Option<Value> {
+    let at = chrono::DateTime::from_timestamp(i64::try_from(at.get()).ok()?, 0)?;
+    serde_json::to_value(at).ok()
 }
 
 /// Returns `provenance/v1` of `said`: its seat, and its principal where the read showed it.
@@ -259,13 +265,11 @@ const WAKE: &str = concat!("metadata.", address!("send"), ".wake");
 ///
 /// # Errors
 ///
-/// [`crate::refused::Refused::InvalidParameters`], naming the field, where a field it knows is not
-/// in its form.
+/// The field, and the form it is in, where a field it knows is not in its form.
 pub(crate) fn asks(
     params: &Map<String, Value>,
     named: &Named,
-) -> Result<Asks, crate::refused::Refused> {
-    use crate::refused::Refused;
+) -> Result<Asks, (&'static str, &'static str)> {
     if !named.has(Extension::Send) {
         return Ok(Asks::default());
     }
@@ -276,29 +280,20 @@ pub(crate) fn asks(
     let Some(given) = given else {
         return Ok(Asks::default());
     };
-    let given = given.as_object().ok_or_else(|| {
-        Refused::InvalidParameters(
-            concat!("metadata.", address!("send")),
-            "it is an object".to_owned(),
-        )
-    })?;
+    let given =
+        (given.as_object()).ok_or((concat!("metadata.", address!("send")), "it is an object"))?;
     let deadline = match given.get("deadline") {
         None | Some(Value::Null) => None,
-        Some(at) => Some(seconds(at).ok_or_else(|| {
-            Refused::InvalidParameters(
-                DEADLINE,
-                "it is an instant, as RFC 3339 writes one, past 1970".to_owned(),
-            )
-        })?),
+        Some(at) => Some(seconds(at).ok_or((
+            DEADLINE,
+            "it is an instant, as RFC 3339 writes one, past 1970",
+        ))?),
     };
     let wake = match given.get("wake") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(wake)) => *wake,
         Some(_) => {
-            return Err(Refused::InvalidParameters(
-                WAKE,
-                "it is true or false".to_owned(),
-            ));
+            return Err((WAKE, "it is true or false"));
         }
     };
     Ok(Asks { deadline, wake })

@@ -17,8 +17,6 @@ mod conforms;
 #[cfg(test)]
 mod edge;
 #[cfg(test)]
-mod extensions;
-#[cfg(test)]
 mod gated;
 #[cfg(test)]
 mod held;

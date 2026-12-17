@@ -31,8 +31,8 @@ mod stream;
 mod writing;
 
 use state::{Says, standing};
+pub(crate) use writing::context;
 use writing::{Writing, artifact, kept_in_order, time};
-pub(crate) use writing::{context, instant};
 
 /// How many messages of its history a task carries where the call names no number.
 const HISTORY: usize = 50;

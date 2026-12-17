@@ -328,6 +328,7 @@ mod tests {
             [
                 "munus-wire schemas",
                 "munus-wire reasons",
+                "munus-api-a2a",
                 "munus-cli",
                 "replay",
                 "xtask hubs",
