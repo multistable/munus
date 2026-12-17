@@ -42,9 +42,9 @@ pub(super) const SCHEMA_LOCKED_FIX: &str = "Run the same migration again once th
 /// What `database_refused` says.
 pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.";
 /// The usual causes of `database_refused`.
-pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward, a newer one among them, which the store never moves back.";
+pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.";
 /// What `database_refused` asks.
-pub(super) const DATABASE_REFUSED_FIX: &str = "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server; serve a newer store with a newer `munus`.";
+pub(super) const DATABASE_REFUSED_FIX: &str = "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.";
 /// What `settings_refused` says.
 pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
     "The start's settings hold a value that its mode does not serve, or that no setting takes.";
@@ -70,3 +70,11 @@ pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's dat
 pub(super) const ANCHOR_UNMATCHED: &str = "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.";
 /// What `anchor_unmatched` asks.
 pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.";
+
+/// What `store_ahead` says.
+pub(super) const STORE_AHEAD_MESSAGE: &str =
+    "A later release of munus has written this store, in a form this one does not read.";
+/// The usual causes of `store_ahead`.
+pub(super) const STORE_AHEAD: &str = "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.";
+/// What `store_ahead` asks.
+pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.";

@@ -13,10 +13,12 @@ use std::fmt;
 
 use wire::Refusal;
 
+mod ahead;
 mod charter;
 mod database;
 mod unstarted;
 
+pub use ahead::{Ahead, AheadOf};
 pub use charter::{Uncharted, Unlimited};
 pub use database::Database;
 pub use unstarted::Unstarted;
@@ -63,6 +65,8 @@ pub enum Error {
     /// A store on Postgres refused a start or a migration, for what the store found in its
     /// database, which the message says in the store's words.
     Database(Database),
+    /// A store that a later release wrote, refused `store_ahead` wherever it is opened.
+    Ahead(Ahead),
     /// A role of the start's `charter.roles` could not be made to stand, as the message says.
     Charter(Uncharted),
     /// A line of the start's `charter.limits` could not be made to stand, as the message says.
@@ -187,6 +191,7 @@ impl fmt::Display for Error {
             Self::Kept(why) => write!(formatter, "{why}"),
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Database(why) => write!(formatter, "{why}"),
+            Self::Ahead(ahead) => write!(formatter, "{ahead}"),
             Self::Charter(why) => write!(formatter, "{why}"),
             Self::Limit(why) => write!(formatter, "{why}"),
             Self::Unmigrated => formatter.write_str(
@@ -254,6 +259,7 @@ impl Error {
                 Some(Refusal::store_unopened())
             }
             Self::Database(why) => why.refusal(),
+            Self::Ahead(ahead) => ahead.refusal().ok(),
             Self::Charter(why) => why.refusal(),
             Self::Limit(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)

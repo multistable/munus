@@ -130,7 +130,7 @@ impl Problem {
     pub const MEDIA_TYPE: &'static str = "application/problem+json";
 
     /// Where the page of each reason is: the page of a reason is here, then its name, then `.md`.
-    pub const PAGES: &'static str = "https://github.com/raufer/munus/blob/main/docs/reasons/";
+    pub const PAGES: &'static str = "https://github.com/multistable/munus/blob/main/docs/reasons/";
 
     /// Returns the problem that carries `refusal` in an HTTP answer of the status `status`, with the guard `rule` that refused, where one did; its `type` is the page of the refusal's reason.
     ///

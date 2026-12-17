@@ -187,6 +187,7 @@ const fn named(unopened: Unopened) -> Error {
     Error::Unstarted(match unopened {
         Unopened::Full => Unstarted::Full,
         Unopened::Version => Unstarted::Version,
+        Unopened::Ahead(ahead) => return Error::Ahead(ahead),
         Unopened::Other => Unstarted::Unopened,
     })
 }

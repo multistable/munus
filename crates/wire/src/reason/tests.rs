@@ -167,6 +167,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::NoCredential => Refusal::no_credential(),
         Reason::CredentialUnusable => Refusal::credential_unusable(&text("s"), &text("w")),
         Reason::CredentialRefused => Refusal::credential_refused(&text("s")),
+        Reason::StoreAhead => Refusal::store_ahead(&text("schema"), &text("14"), &text("13")),
     }
 }
 
@@ -261,7 +262,7 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `no_session` the code `not_found`, `not_running` the code `generic`,
 ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
 ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
-///   `superseded` the code `refused`.
+///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -374,6 +375,7 @@ fn each_reason_has_its_one_code() {
             ("no_credential", Code::Usage),
             ("credential_unusable", Code::Generic),
             ("credential_refused", Code::Unauthenticated),
+            ("store_ahead", Code::Generic),
         ]
     );
 }
