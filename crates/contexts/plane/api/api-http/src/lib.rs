@@ -15,7 +15,7 @@
 //! - `/v1/spaces/{space}/waits?seconds=<n>`: a `wire::Read` held until what it names has ended or
 //!   its seconds have passed, 60 where it gives none, 0 answered at once, past 300 `malformed`,
 //!   answered `wire::Waited`; a caller that leaves lets its wait go, and so does a stop; with
-//!   `until=changed&joined=<n>&position=<position>`, a wait on a task its caller holds, held until
+//!   `until=changed&joined=<n>&position=<position>`, a wait on a task its caller sees, held until
 //!   a message joins it past `n` or it reads in another position, answered `changed`;
 //! - `/v1/clock`, where the clock is held ([`HeldClock`]): a `wire::Advance`, answered
 //!   `wire::Advanced` once the courier's loop has passed at the time the clock holds;

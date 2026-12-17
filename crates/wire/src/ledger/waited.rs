@@ -17,10 +17,11 @@ use crate::{Open, Seen, Unknown, expect};
 /// A wait names a task, a message or a set, and is held until it has
 /// ended, or, waiting [`Until::Asked`], until it has ended or asks its
 /// waiter a question; or, waiting until it changes, a task its waiter
-/// holds, and is held until a message joins it past those its waiter has,
-/// it moves from the position its waiter saw, or it ends, answered
-/// `changed`, or `ended` where it ended; or the seat its waiter is, and is
-/// held until a task waits there for a holder. What is seen is the task
+/// sees, as its holder does for a reply, and is held until a message joins
+/// it past those its waiter has, it moves from the position its waiter saw,
+/// or it ends, answered `changed`, or `ended` where it ended; or the seat
+/// its waiter is, and is held until a task waits there for a holder. What
+/// is seen is the task
 /// itself, or the seat; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
 /// message has no ending of its own (§4.1, §4.7). What is seen of a set is
@@ -57,9 +58,9 @@ pub enum Waited {
     /// A task waits for a holder at the seat it names, the waiter's own: the seat as the waiter
     /// sees it, its `waiting` those tasks, read at one head.
     Waiting(Vec<Seen>),
-    /// A task its waiter holds changed past what the wait names, where it waits for that: a message
+    /// The task it names changed past what its waiter saw of it, where it waits for that: a message
     /// joined it past those its waiter has, or it reads in another position than the one its
-    /// waiter saw, and it has not ended: the task as its waiter sees it.
+    /// waiter saw, and it has not ended: the task as its waiter, who need not hold it, sees it.
     Changed(Vec<Seen>),
     /// Its deadline passed first: what the waiter sees of it as it stands. Its caller waits again.
     NotEnded(Vec<Seen>),

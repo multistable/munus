@@ -344,7 +344,7 @@ fn kept_on_a_full_volume(_: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// A start whose volume is full is refused `volume_full` through the outermost writer, its fix
-/// another volume or space freed there, and its note what the start met.
+/// another volume or space freed there, and its note the leaf that was refused and what it met.
 ///
 /// Scenario: the program's tree with one more leaf, `full`, whose run keeps a token as a start
 /// does, through a file system whose volume has no room when the draft is made (`ENOSPC`); the
@@ -354,8 +354,8 @@ fn kept_on_a_full_volume(_: &Tree, args: Map<String, Value>) -> Ran {
 /// - it exits with the class 1;
 /// - its line is, asserted whole, the refusal `volume_full` with the code `generic`, its
 ///   message, no details, its fix, and one next action, `munus full --help`;
-/// - its note, asserted whole, says that the start did not start, since the volume or the quota
-///   is full, and the change.
+/// - its note, asserted whole, says that `munus full`, the leaf that kept the token, was refused,
+///   since the volume or the quota is full, and the change.
 #[test]
 fn a_start_whose_volume_is_full_is_refused_volume_full_through_the_writer() -> Result<(), Failed> {
     fresh("serve-full-run")?;
@@ -393,7 +393,7 @@ fn a_start_whose_volume_is_full_is_refused_volume_full_through_the_writer() -> R
     );
     assert_eq!(
         String::from_utf8(err)?,
-        "note: `munus serve` did not start: the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume.\n"
+        "note: `munus full` was refused: the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume.\n"
     );
     Ok(())
 }

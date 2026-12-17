@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A wait that names what it waits for: until what it reads ends or asks its waiter, or, for a
-//! task its waiter holds, until it changes past what its waiter saw.
+//! task, until it changes past what its waiter saw.
 
 use std::time::Duration;
 
@@ -32,8 +32,9 @@ impl Client {
         self.held(space, read, seconds, asked)
     }
 
-    /// Waits, as its holder, on the task `read` names until it changes past what its caller saw:
-    /// `joined` messages joined to it and the position `position`. Answered `changed` where a
+    /// Waits on the task `read` names until it changes past what its caller saw: `joined` messages
+    /// joined to it and the position `position`. Whoever sees the task may wait so, its holder for
+    /// the reply to a question it asked. Answered `changed` where a
     /// message joined it past those or it reads in another position, `ended` where it ended, or
     /// `not_ended` once `seconds` pass; at once where it already changed, so that a reply that
     /// came between two waits is never lost.

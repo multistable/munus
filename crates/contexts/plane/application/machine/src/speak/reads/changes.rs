@@ -64,8 +64,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Waits, as its holder, on the task `read` names until it changes past what its waiter saw:
-    /// `joined` messages joined to it, and the position `seen`. Answered at once where it already
+    /// Waits on the task `read` names until it changes past what its waiter saw: `joined` messages
+    /// joined to it, and the position `seen`. Whoever is shown the task may wait so, its holder or
+    /// not, since a read of it tells as much. Answered at once where it already
     /// has: `ended` where it has ended, `changed` where any other count of messages joined it or it
     /// reads in another position; else held as [`Machine::task_changes`] holds, and answered so once it
     /// changes, or `not_ended` once `seconds` pass, at most the ceiling of a wait, the machine's

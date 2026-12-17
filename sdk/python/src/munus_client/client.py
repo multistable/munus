@@ -524,8 +524,9 @@ class Client:
     def wait_changed(
         self, seat: str, task: str, *, joined: int, position: str, seconds: int | None = None
     ) -> WaitedWithAnswer:
-        """Waits, made as `seat`, the task's holder, until the task `task` changes past what the
-        holder saw: `joined` messages joined to it, read in `position`. Answers `changed` where a
+        """Waits, made as `seat`, until the task `task` changes past what the seat saw: `joined`
+        messages joined to it, read in `position`. Whoever sees the task may wait so, its holder
+        for the reply to a question it asked. Answers `changed` where a
         message joined it past those, a reply among them, or it reads in another position;
         `ended` where it ended; `not_ended` once `seconds` pass. It answers at once where the task
         already changed, so a reply that came between two waits is never lost."""

@@ -62,8 +62,8 @@ pub enum Under {
 }
 
 /// Returns what an act meets of §10's table before its turn is read, from what it `said` of its
-/// turn, the parent it `named`, and the turn its registration has `open` at the seat it acts as,
-/// where it has one, in the table's order.
+/// turn, the parent it `named`, and a turn its registration has `open` at the seat it acts as,
+/// where it has any, in the table's order. Which of several is open is not read.
 ///
 /// # Errors
 ///
