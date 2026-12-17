@@ -24,9 +24,11 @@
 //! An egress calls `http` alone unless it is secured: the doors' egress is never, so a bell is
 //! rung in `http` alone, as before.
 //!
-//! What the crate caps ([`Caps`]): the time to connect, the size of the answer's body, and the
-//! calls made at once by one `Egress`; and the whole call, resolution and the wait for a slot
-//! among it, by the time each call is given. It carries no policy of its own: the host says
+//! What the crate caps ([`Caps`]): the time to connect, the handshake of `https` among it, the size
+//! of the answer's body, and the calls made at once by one `Egress`; and the whole call,
+//! resolution and the wait for a slot among it, by the time each call is given. A call given long
+//! keeps its connection: one that is quiet is probed, so that it is not dropped for its quiet, and
+//! its loss is noticed. The crate carries no policy of its own: the host says
 //! which of the addresses that are not public it may call. What it refuses whatever the policy
 //! says are the addresses of a cloud's metadata services, where an instance's credentials are
 //! served.
@@ -41,8 +43,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hyper::Method;
+use socket2::{SockRef, TcpKeepalive};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout_at};
 use tokio_rustls::TlsConnector;
 
 use call::Scheme;
@@ -50,10 +54,14 @@ pub use policy::{Policy, Unread};
 pub use resolve::{Resolve, Resolving, System};
 pub use tls::{Trust, Untrustworthy};
 
+/// How long a connection may be quiet before it is probed, and between probes: under the shortest
+/// time after which a network between commonly drops a quiet one, 350 seconds.
+const QUIET: Duration = Duration::from_secs(60);
+
 /// The caps an [`Egress`] holds every call to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caps {
-    /// The longest a connection is waited for.
+    /// The longest a connection is waited for, with its handshake over `https`.
     pub connect: Duration,
     /// The largest body of an answer, in bytes.
     pub largest: usize,
@@ -234,14 +242,17 @@ impl<R: Resolve> Egress<R> {
         if target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address.ip()) {
             return Err(Unanswered::Unencrypted(address.ip()));
         }
-        let stream = tokio::time::timeout(self.caps.connect, TcpStream::connect(address))
-            .await
-            .map_err(|_| Unanswered::TimedOut)?
+        let late = |_| Unanswered::TimedOut;
+        let by = Instant::now() + self.caps.connect;
+        let stream = (timeout_at(by, TcpStream::connect(address)).await)
+            .map_err(late)?
             .map_err(|_| Unanswered::Unreached)?;
+        kept_alive(&stream)?;
         let largest = self.caps.largest;
         match (&self.tls, target.scheme) {
             (Some(connector), Scheme::Https) => {
-                let stream = tls::handshake(connector, &target.host, stream).await?;
+                let handshake = tls::handshake(connector, &target.host, stream);
+                let stream = timeout_at(by, handshake).await.map_err(late)??;
                 call::exchange(stream, &target, request, largest).await
             }
             (_, Scheme::Http) | (None, Scheme::Https) => {
@@ -264,5 +275,46 @@ impl<R: Resolve> Egress<R> {
             .find(|address| self.policy.allows(address.ip())))
         .copied()
         .ok_or(Unanswered::Forbidden(first.ip()))
+    }
+}
+
+/// Has `stream` probed while it is quiet, after [`QUIET`] and each [`QUIET`] more, so that a call
+/// given long neither loses its connection to a network that drops a quiet one, nor waits on a
+/// server that is gone.
+///
+/// # Errors
+///
+/// [`Unanswered::Unreached`] where the connection is already gone.
+fn kept_alive(stream: &TcpStream) -> Result<(), Unanswered> {
+    let probes = TcpKeepalive::new().with_time(QUIET).with_interval(QUIET);
+    (SockRef::from(stream).set_tcp_keepalive(&probes)).map_err(|_| Unanswered::Unreached)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SockRef, TcpStream, kept_alive};
+
+    /// A connection of a call is probed while it is quiet.
+    ///
+    /// Scenario: a connection to a listener on 127.0.0.1, as a call makes it.
+    ///
+    /// Expected behavior:
+    /// - it is not probed as it is made, and is once kept alive.
+    #[test]
+    fn a_quiet_connection_is_probed() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let (made, kept) = runtime.unwrap().block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let stream = TcpStream::connect(listener.local_addr().unwrap())
+                .await
+                .unwrap();
+            let made = SockRef::from(&stream).keepalive().unwrap();
+            kept_alive(&stream).unwrap();
+            (made, SockRef::from(&stream).keepalive().unwrap())
+        });
+
+        assert_eq!((made, kept), (false, true));
     }
 }

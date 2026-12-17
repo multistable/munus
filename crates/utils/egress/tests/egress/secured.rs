@@ -150,6 +150,34 @@ fn https_is_called_once_secured_and_its_certificate_checked_against_the_trust() 
     assert_eq!(said, "the bundle holds no certificate");
 }
 
+/// A server that takes the connection and never shakes hands ends the call at the cap on the time
+/// to connect, however long the call is given.
+///
+/// Scenario: a listener on 127.0.0.1 that never reads, got over `https` by a secured egress whose
+/// time to connect is a fifth of a second, the call given an hour.
+///
+/// Expected behavior:
+/// - timed out, within the three seconds the test waits.
+#[test]
+fn a_handshake_never_made_ends_at_the_cap_on_connecting() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}/", listener.local_addr().unwrap());
+    let caps = Caps {
+        connect: Duration::from_millis(200),
+        ..Caps::STANDARD
+    };
+    let egress = (Egress::new(Policy::read(&["127.0.0.1"]).unwrap(), caps))
+        .secured(&Trust::Bundle(authority().pem().into_bytes()))
+        .unwrap();
+
+    let answered = run(async {
+        let call = egress.get(&url, &[], Duration::from_secs(3_600));
+        tokio::time::timeout(WITHIN, call).await
+    });
+
+    assert_eq!(answered, Ok(Err(Unanswered::TimedOut)));
+}
+
 /// A secured egress calls `http` only to an address in a range its policy names, and a public
 /// address over `https` alone; a `GET` carries its line and no body.
 ///
