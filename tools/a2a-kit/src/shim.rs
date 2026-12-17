@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::ending::{Ending, OPENS};
+
 mod http;
 
 use http::{Message, chunk, chunked, closes, header, read_head, with_length};
@@ -37,6 +39,9 @@ pub const PACE: Duration = Duration::from_millis(1_100);
 /// The longest munus may be silent within one call's answer: past it the call is cut, and the
 /// kit's case fails, where it would wait for ever.
 pub const CALL: Duration = Duration::from_mins(1);
+
+/// What the line of a call that [`CALL`] cut says after the call.
+const CUT: &str = " had no answer from munus for";
 
 /// The shim: where it forwards, the token it adds, and its count of messages.
 pub struct Shim {
@@ -299,9 +304,16 @@ fn credential(head: &[u8]) -> Option<String> {
 fn late(start: &str) {
     let _ = writeln!(
         std::io::stderr(),
-        "a2a-kit: `{start}` had no answer from munus for {} s, and was cut",
+        "{OPENS}`{start}`{CUT} {} s, and was cut",
         CALL.as_secs()
     );
+}
+
+/// Returns the line of each call the shim cut, its [`late`]'s, in `log`.
+pub fn cuts(log: &str) -> Vec<&str> {
+    (log.lines().filter_map(|line| line.strip_prefix(OPENS)))
+        .filter(|line| line.contains(CUT))
+        .collect()
 }
 
 /// Says the run stops, as the kit sent a credential of its own, and ends the process.
@@ -310,11 +322,9 @@ fn late(start: &str) {
     reason = "OUT-001: the one word of a run the shim stops, which the run shows from the container's log"
 )]
 fn stopped(name: &str) {
-    let _ = writeln!(
-        std::io::stderr(),
-        "a2a-kit: the kit sent a credential of its own, `{name}`, which the shim never forwards: the run stops"
-    );
-    std::process::exit(3);
+    let ending = Ending::Credential(name.to_owned());
+    let _ = writeln!(std::io::stderr(), "{ending}");
+    std::process::exit(i32::from(ending.exit()));
 }
 
 /// Why the shim stops serving a connection.

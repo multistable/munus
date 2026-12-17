@@ -12,6 +12,8 @@ use xtask::system::System;
 
 use crate::fake::{Answer, Fake, MANIFEST, exits, heads, manifest, metadata, run, tool_lines};
 
+mod a2a_kit;
+
 /// `verify` on a clean tree exits zero and prints no finding.
 ///
 /// Scenario: the fake machine stands outside a git repository, so every stage

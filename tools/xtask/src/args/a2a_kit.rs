@@ -6,9 +6,9 @@
 //! container runtime the run is refused, on a laptop and in CI alike.
 
 use crate::Context;
-use crate::finding::{Code, Finding, Outcome, ToolFailure};
+use crate::finding::{Code, FIX, Finding, Outcome, ToolFailure};
 use crate::stage::tool::cargo;
-use crate::system::System;
+use crate::system::{Output, System};
 
 /// The result's file, from the root.
 pub const FILE: &str = "docs/a2a-kit.toml";
@@ -31,12 +31,6 @@ pub fn run(
     file: File,
     munus: Option<&str>,
 ) -> (Vec<String>, Outcome) {
-    let failed = |message: &str, fix: &str| {
-        (
-            Vec::new(),
-            Outcome::failed(ToolFailure::new("a2a-kit", message, fix)),
-        )
-    };
     let folder = context.target.join("xtask").join("a2a-kit");
     let (folder, repo) = (
         folder.to_string_lossy().into_owned(),
@@ -55,92 +49,52 @@ pub fn run(
     if let Some(munus) = munus {
         words.extend(["--munus", munus]);
     }
-    let ran = system.run(&tool(&words));
-    match ran {
+    match system.run(&tool(&words)) {
         Ok(output) => {
-            let lines = output.stdout.lines().map(str::to_owned).collect();
-            if output.succeeded() {
-                (lines, Outcome::default())
+            // A clean run's lines are its result's; any other's are read for why, the kit's own,
+            // cargo's and Docker's among them, which the tool passes on to its standard error.
+            let passed_on = if output.succeeded() {
+                ""
             } else {
-                // The tool's own words are its last line; the kit's lines stand above them.
-                let words = (output.stderr.lines().rev())
-                    .find_map(|line| line.strip_prefix("a2a-kit: "))
-                    .unwrap_or_else(|| output.stderr.trim())
-                    .to_owned();
-                let outcome = judged(&words);
-                (lines, outcome)
-            }
+                output.stderr.as_str()
+            };
+            let lines = passed_on.lines().chain(output.stdout.lines());
+            (lines.map(str::to_owned).collect(), judged(&output))
         }
-        Err(_) => failed(
-            "`a2a-kit run` did not start.",
-            "Run `cargo build -p a2a-kit`",
+        Err(error) => (
+            Vec::new(),
+            Outcome::failed(ToolFailure::new(
+                "a2a-kit",
+                &error.sentence("cargo"),
+                "Install the toolchain that `rust-toolchain.toml` names, and run it again",
+            )),
         ),
     }
 }
 
-/// Returns what came of a run of the kit that ended with `words`, its last line: a tool's failure
-/// and a run with no result are the tool's to report, and anything else is a finding of munus's,
-/// at the result's file.
-fn judged(words: &str) -> Outcome {
-    // A tool's failure, and a run with no result, are the tool's; a word `fail`, or a
-    // result apart from the file, is a finding of munus's, at the file.
-    if words.starts_with("a tool failed, not munus:") {
-        Outcome::failed(ToolFailure::new(
-            "a2a-kit",
-            words,
-            "A tool failed, not munus: a registry, the kit's archive or the package index. Run it again once that tool answers; nothing of munus is to mend",
-        ))
-    } else if words.starts_with("the run has no result:") {
-        Outcome::failed(ToolFailure::new(
-            "a2a-kit",
-            words,
-            "Run `cargo xtask a2a-kit` again: a slow machine skips what a quick one runs, and the run says nothing of munus",
-        ))
-    } else if words.starts_with("the kit runs only in a container") {
-        Outcome::failed(ToolFailure::new(
-            "a2a-kit",
-            words,
-            "Install a container runtime that answers to `docker`, and run it again",
-        ))
-    } else {
-        Outcome::found(vec![Finding::new(
+/// Returns what came of a run of the tool that left `output`: by its exit, nothing where it is
+/// clean, a finding at the result's file for 1, and a failed tool for any other, each with the
+/// words and the fix of the tool's last line. A tool that wrote no such line, as one that did not
+/// compile, failed, with what it last said.
+fn judged(output: &Output) -> Outcome {
+    if output.succeeded() {
+        return Outcome::default();
+    }
+    let said = (output.stderr.lines().rev())
+        .find_map(|line| line.strip_prefix("a2a-kit: ")?.split_once(FIX));
+    match (said, output.code) {
+        (Some((what, fix)), Some(1)) => Outcome::found(vec![Finding::new(
             Code::foreign("a2a-kit"),
             FILE,
             1,
-            words,
-            "A word `fail` is munus's to mend; a result that is only new is `cargo xtask a2a-kit --write`, its diff judged in the pull request",
-        )])
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::judged;
-
-    /// A failed tool and a run with no result are the tool's, and a word `fail` is a finding.
-    ///
-    /// Scenario: the last words of a registry's failure, of a run with no result, of no container
-    /// runtime, and of a word `fail`.
-    ///
-    /// Expected behavior:
-    /// - the first three are failed tools, with no finding;
-    /// - the last is one finding at `docs/a2a-kit.toml`, and no failed tool.
-    #[test]
-    fn a_failed_tool_is_the_tool_s_and_a_fail_is_a_finding() {
-        for words in [
-            "a tool failed, not munus: the pull of `x`: refused",
-            "the run has no result: the kit skipped 1 case(s)",
-            "the kit runs only in a container, and no container runtime answers",
-        ] {
-            let outcome = judged(words);
-            assert_eq!(
-                (outcome.findings.len(), outcome.failures.len()),
-                (0, 1),
-                "{words}"
-            );
-        }
-        let outcome = judged("1 failed: CORE-SEND-001 jsonrpc: the kit's test failed");
-        assert_eq!((outcome.findings.len(), outcome.failures.len()), (1, 0));
-        assert_eq!(outcome.findings[0].path, "docs/a2a-kit.toml");
+            what,
+            fix,
+        )]),
+        (Some((what, fix)), _) => Outcome::failed(ToolFailure::new("a2a-kit", what, fix)),
+        (None, _) => Outcome::failed(ToolFailure::new(
+            "a2a-kit",
+            &format!("It did not say how it ended: {}", output.last_words()),
+            "Read its lines above, and mend what stopped it: a compile error is the change's",
+        )),
     }
 }

@@ -18,7 +18,12 @@ use std::sync::atomic::AtomicBool;
 use serde_json::Value;
 
 use crate::agent::Agent;
+use crate::ending::Ending;
 use crate::shim::Shim;
+
+mod watch;
+
+use watch::{NO_CARD, Served, removed};
 
 /// The kit's commit, which the run holds to.
 pub const COMMIT: &str = "5e6f37c2d38eb3d7684686243c34d365c83df49b";
@@ -41,18 +46,11 @@ pub const BUILDER: &str = "public.ecr.aws/docker/library/rust:1.100.0-slim-bookw
 /// with the compiler the kit's `grpcio` builds with.
 pub const KIT: &str = "ghcr.io/astral-sh/uv:0.13.6-trixie@sha256:f09daa206efebee043d8e39ce5d71af377600e596fd22d504f7542a0886edc65";
 
-/// The longest the kit's run may take: past it, a case waits on what never comes, and the run
-/// fails. A whole run takes about three minutes.
-const LIMIT: std::time::Duration = std::time::Duration::from_mins(15);
+/// munus's log, in the run's folder: munus's own words and those of the tool beside it.
+pub const LOG: &str = "munus.log";
 
 /// The port the shim listens on, on the loopback of munus's container, which the kit's shares.
 pub const PORT: u16 = 8080;
-
-/// What the words of a failure begin with where a tool failed and not munus.
-pub const TOOL: &str = "a tool failed, not munus:";
-
-/// The refusal where no container runtime answers.
-const NO_RUNTIME: &str = "the kit runs only in a container, and no container runtime answers `docker version`: install Docker (https://docs.docker.com/get-docker/) or another runtime that answers to `docker`, start it, and run again; the kit never runs on this machine itself";
 
 /// The roles the run's space declares: the agent's, and A2A's callers'.
 const ROLES: &str = r#"[{"name":"agent","match":"exact","lease":"none","scope":"key","eligible":"any"},{"name":"a2a","match":"exact","lease":"none","scope":"key","eligible":"any"}]"#;
@@ -65,49 +63,55 @@ pub const LIMITS: &str = r#"{"rate":"10000/1h","burst":"10000/1m","limit for a p
 ///
 /// # Errors
 ///
-/// The words of a refusal where no container runtime answers, or of a step that failed: a step
-/// that is a tool's, not munus's (the build, the kit's fetch and install, a container's start),
-/// says so first, [`TOOL`], since a registry or the package index failing is read differently
-/// from munus failing.
-pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), String> {
+/// How the run ended, where no container runtime answers, a step failed, or munus ended before
+/// the kit did.
+pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), Ending> {
     ran(Command::new("docker")
         .args(["version", "--format", "{{.Server.Version}}"])
         .stdout(Stdio::null())
         .stderr(Stdio::null()))
-    .map_err(|_| NO_RUNTIME.to_owned())?;
-    let user = user()?;
+    .map_err(|_| Ending::NoRuntime)?;
+    let user = user().map_err(Ending::Machine)?;
     for part in ["kit", "cache", "linux", "cargo"] {
-        std::fs::create_dir_all(folder.join(part)).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(folder.join(part)).map_err(machine)?;
     }
-    let folder = folder.canonicalize().map_err(|error| error.to_string())?;
-    let repo = repo.canonicalize().map_err(|error| error.to_string())?;
-    // Each image is pulled first, by its digest, so a registry's failure is a tool's, said so;
+    let folder = folder.canonicalize().map_err(machine)?;
+    let repo = repo.canonicalize().map_err(machine)?;
+    // Each image is pulled first, by its digest, so a registry's failure is said to be one;
     // a pull a mirror drops is tried again, up to three tries in all, and Docker's own error is
     // on standard error each time.
     for image in [BUILDER, KIT] {
-        pulled(image).map_err(|error| tool(&format!("the pull of `{image}`"))(error))?;
+        pulled(image)
+            .map_err(|error| Ending::Service(format!("the pull of `{image}` failed: {error}")))?;
     }
-    built(&repo, &folder, &user, munus).map_err(tool("the build in its container"))?;
+    built(&repo, &folder, &user, munus)
+        .map_err(|error| Ending::Build(format!("the build in its container failed: {error}")))?;
     if let Some(munus) = munus {
         // A release's own program, in place of one built here: the kit judges what is shipped.
         // A new file, never one written over: cargo's own output may be a hard link to it.
         let placed = folder.join("linux/debug/munus");
         let _ = std::fs::remove_file(&placed);
-        std::fs::copy(munus, &placed).map_err(|error| format!("`{}`: {error}", munus.display()))?;
+        std::fs::copy(munus, &placed)
+            .map_err(|error| Ending::Machine(format!("`{}`: {error}", munus.display())))?;
     }
-    fetch(&folder).map_err(tool("the kit's fetch"))?;
+    fetch(&folder)?;
     // The kit's dependencies, by its lock's hashes: the one step that reaches the package index.
     ran(kit(&folder, &user, "").args([KIT, "uv", "sync", "--frozen", "--python", PYTHON]))
-        .map_err(tool("the kit's install from the package index"))?;
+        .map_err(|error| {
+            Ending::Service(format!(
+                "the kit's install from the package index failed: {error}"
+            ))
+        })?;
     served(&folder, &user, &format!("a2a-kit-{}", std::process::id()))
 }
 
 /// Runs munus's container, named for `run`, with no network but its own loopback, and the kit's
 /// beside it, sharing that loopback; returns what came of the kit's run. Both containers are
 /// removed, whatever came.
-fn served(folder: &Path, user: &str, run: &str) -> Result<(), String> {
+fn served(folder: &Path, user: &str, run: &str) -> Result<(), Ending> {
     let server = format!("{run}-munus");
-    let log = std::fs::File::create(folder.join("munus.log")).map_err(|error| error.to_string())?;
+    let log = folder.join(LOG);
+    let words = std::fs::File::create(&log).map_err(machine)?;
     // Each container runs under an init and is removed when it ends: an interrupt reaches it
     // through its `docker run`, and the run removes it by name on every other end.
     let server_run = Command::new("docker")
@@ -124,57 +128,29 @@ fn served(folder: &Path, user: &str, run: &str) -> Result<(), String> {
             "/run/a2a-kit/munus",
         ])
         .stdout(Stdio::null())
-        .stderr(log)
-        .spawn()
-        .map_err(|error| format!("munus's container did not start: {error}"));
-    server_run.and_then(|mut serving| {
-        running(&server)?;
+        .stderr(words)
+        .spawn();
+    let mut serving = server_run
+        .map_err(|error| Ending::Machine(format!("munus's container did not start: {error}")))?;
+    let mut munus = Served {
+        child: &mut serving,
+        log: &log,
+    };
+    let came = munus.running(&server).and_then(|()| {
         let url = format!("http://127.0.0.1:{PORT}");
         let script = format!(
-            "i=0; until curl -fsS -o /dev/null {url}/.well-known/agent-card.json; do i=$((i+1)); [ $i -ge 240 ] && exit 3; sleep 0.5; done; exec /kit/.venv/bin/python run_tck.py --sut-host {url} --transport jsonrpc,http_json -v"
+            "i=0; until curl -fsS -o /dev/null {url}/.well-known/agent-card.json; do i=$((i+1)); [ $i -ge 240 ] && exit {NO_CARD}; sleep 0.5; done; exec /kit/.venv/bin/python run_tck.py --sut-host {url} --transport jsonrpc,http_json -v"
         );
         let kit_name = format!("{run}-kit");
         let mut command = kit(folder, user, ":ro");
         command
             .args(["--name", &kit_name, "--env", "PYTHONUNBUFFERED=1"])
             .args(["--network", &format!("container:{server}"), KIT, "sh", "-c", &script]);
-        let came = timed(&mut command, &kit_name);
-        let _ = Command::new("docker")
-            .args(["rm", "--force", &kit_name])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let came = came.and_then(|()| ended(&mut serving, &folder.join("munus.log")));
-        let _ = Command::new("docker")
-            .args(["rm", "--force", &server])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = serving.wait();
-        came
-    })
-}
-
-/// Waits, for a minute at most, until the container `name` runs: the kit's container joins its
-/// loopback, which only a running container has.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a short pause between two looks at the container's state"
-)]
-fn running(name: &str) -> Result<(), String> {
-    for _ in 0..240 {
-        let state = Command::new("docker")
-            .args(["inspect", "--format", "{{.State.Running}}", name])
-            .output()
-            .map_err(|error| error.to_string())?;
-        if String::from_utf8_lossy(&state.stdout).trim() == "true" {
-            return Ok(());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    Err(format!(
-        "munus's container, `{name}`, did not start within a minute"
-    ))
+        munus.kit(&mut command, &kit_name)
+    });
+    removed(&server);
+    let _ = serving.wait();
+    came
 }
 
 /// Returns the command of a container of the kit: its archive and its cache mounted, the cache
@@ -230,96 +206,9 @@ fn built(repo: &Path, folder: &Path, user: &str, munus: Option<&Path>) -> Result
         .args(packages))
 }
 
-/// Returns, once the kit has run, whether munus's container, `serving`, still runs: it ends only
-/// where the run must stop, as when the kit sends a credential of its own, and the last words of
-/// its `log` are the run's.
-fn ended(serving: &mut Child, log: &Path) -> Result<(), String> {
-    if matches!(serving.try_wait(), Ok(None)) {
-        return Ok(());
-    }
-    let words = std::fs::read_to_string(log).unwrap_or_default();
-    let last: Vec<&str> = words.lines().rev().take(5).collect();
-    Err(format!(
-        "munus's container ended during the run, which stops it: {}",
-        last.into_iter().rev().collect::<Vec<_>>().join(" ")
-    ))
-}
-
-/// Runs the kit's `command`, its container named `name`, its lines passed on to standard error as
-/// they come, for at most [`LIMIT`]: past it the container is removed, and the run fails naming
-/// the case that was running.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "OUT-001 and the kit's limit: the kit's own lines as they come, and the time it has run"
-)]
-fn timed(command: &mut Command, name: &str) -> Result<(), String> {
-    use std::io::Write as _;
-    let mut child = command
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("the kit's container did not start: {error}"))?;
-    let stdout = child.stdout.take().ok_or("the kit gave no output")?;
-    let running = Arc::new(std::sync::Mutex::new(String::new()));
-    let seen = Arc::clone(&running);
-    // pytest names a case when it starts and ends the line when it has run: the line not yet
-    // ended is the case running.
-    let reader = std::thread::spawn(move || {
-        use std::io::Read as _;
-        let mut stdout = stdout;
-        let mut buffer = [0_u8; 4096];
-        while let Ok(read) = stdout.read(&mut buffer) {
-            let Some(came) = buffer.get(..read).filter(|came| !came.is_empty()) else {
-                break;
-            };
-            let _ = std::io::stderr().write_all(came);
-            let mut line = seen
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            line.push_str(&String::from_utf8_lossy(came));
-            if let Some(end) = line.rfind('\n') {
-                line.drain(..=end);
-            }
-        }
-    });
-    let start = std::time::Instant::now();
-    let came = loop {
-        match child.try_wait() {
-            // The kit's own exit tells only that a case failed; the report, read next, says which.
-            Ok(Some(_)) => break Ok(()),
-            Ok(None) if start.elapsed() < LIMIT => {
-                std::thread::sleep(std::time::Duration::from_secs(1));
-            }
-            Ok(None) => {
-                let line = running
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clone();
-                let case = line
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("none named")
-                    .to_owned();
-                let _ = Command::new("docker")
-                    .args(["rm", "--force", name])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-                break Err(format!(
-                    "the kit ran past its limit of {} minutes, and was stopped in the case `{case}`",
-                    LIMIT.as_secs() / 60
-                ));
-            }
-            Err(error) => break Err(error.to_string()),
-        }
-    };
-    let _ = child.wait();
-    let _ = reader.join();
-    came
-}
-
-/// Returns what makes a step's failure words a tool's, naming the step `step`.
-fn tool(step: &str) -> impl Fn(String) -> String + '_ {
-    move |error| format!("{TOOL} {step}: {error}")
+/// Returns the failure `error` of a step on this machine.
+fn machine(error: impl std::fmt::Display) -> Ending {
+    Ending::Machine(error.to_string())
 }
 
 /// Returns this machine's user and group, as `<uid>:<gid>`, so the containers write what this user owns.
@@ -339,15 +228,16 @@ fn user() -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// The words of a fetch that failed, or of an archive of another digest.
-fn fetch(into: &Path) -> Result<(), String> {
+/// That the fetch failed, or that the archive has another digest.
+fn fetch(into: &Path) -> Result<(), Ending> {
     let archive = into.join("kit.tar.gz");
     let url = format!("{ARCHIVE}/{COMMIT}.tar.gz");
     ran(Command::new("curl")
         .args(["-fsSL", "-o"])
         .arg(&archive)
-        .arg(&url))?;
-    let bytes = std::fs::read(&archive).map_err(|error| error.to_string())?;
+        .arg(&url))
+    .map_err(|error| Ending::Service(format!("the kit's fetch failed: {error}")))?;
+    let bytes = std::fs::read(&archive).map_err(machine)?;
     let digest = hmac_sha256::Hash::hash(&bytes)
         .iter()
         .fold(String::new(), |mut digest, byte| {
@@ -355,18 +245,17 @@ fn fetch(into: &Path) -> Result<(), String> {
             digest
         });
     if digest != DIGEST {
-        return Err(format!(
-            "the kit's archive at {COMMIT} has the digest {digest}, not the pinned {DIGEST}: a change of the pin is a change of `tools/a2a-kit/src/run.rs` in a pull request, with the result's diff"
-        ));
+        return Err(Ending::Digest(digest));
     }
     let kit = into.join("kit");
     let _ = std::fs::remove_dir_all(&kit);
-    std::fs::create_dir_all(&kit).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&kit).map_err(machine)?;
     ran(Command::new("tar")
         .args(["-xzf"])
         .arg(&archive)
         .args(["--strip-components=1", "-C"])
         .arg(&kit))
+    .map_err(Ending::Machine)
 }
 
 /// Serves, in munus's container, a munus that `munus` starts with the run's settings, the agent
@@ -375,11 +264,11 @@ fn fetch(into: &Path) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// The words of what could not start, or of the agent's end.
-pub fn serve(munus: &Path) -> Result<(), String> {
-    let shim_listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT)))
-        .map_err(|error| error.to_string())?;
-    let a2a_port = free()?;
+/// What could not start, or how munus or the agent ended.
+pub fn serve(munus: &Path) -> Result<(), Ending> {
+    let shim_listener =
+        TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT))).map_err(machine)?;
+    let a2a_port = free().map_err(Ending::Machine)?;
     let mut server = Command::new(munus)
         .args(["serve", "--port", "0", "--data", "/tmp/munus"])
         .env("MUNUS_CHARTER_ROLES", ROLES)
@@ -390,7 +279,7 @@ pub fn serve(munus: &Path) -> Result<(), String> {
         .env("MUNUS_A2A_PUBLIC_CARDS", "true")
         .stdout(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("munus did not start: {error}"))?;
+        .map_err(|error| Ending::Unserved(format!("munus did not start: {error}")))?;
     let came = started(&mut server).and_then(|(api, token)| {
         let a2a = SocketAddr::from(([127, 0, 0, 1], a2a_port));
         let shim = Shim::new(a2a, &token);
@@ -399,6 +288,13 @@ pub fn serve(munus: &Path) -> Result<(), String> {
         agent.register()?;
         agent.serve(&Arc::new(AtomicBool::new(false)))
     });
+    // Where munus ended, that is what happened, whatever the agent met of it.
+    let came = match (came, server.try_wait()) {
+        (Err(Ending::Stopped(_) | Ending::NoResult(_)), Ok(Some(status))) => Err(Ending::Stopped(
+            format!("munus ended during the run, {status}"),
+        )),
+        (came, _) => came,
+    };
     let _ = server.kill();
     let _ = server.wait();
     came
@@ -416,24 +312,30 @@ fn free() -> Result<u16, String> {
 }
 
 /// Reads `server`'s first line, `server.ready`, and returns its API's address and its token; its
-/// later lines are drained.
-fn started(server: &mut Child) -> Result<(String, String), String> {
-    let stdout = server.stdout.take().ok_or("munus gave no output")?;
+/// later lines are drained. A `server` that ends with no line is waited for, and its exit said.
+fn started(server: &mut Child) -> Result<(String, String), Ending> {
+    let stdout = (server.stdout.take())
+        .ok_or_else(|| Ending::Machine("munus's output could not be read".to_owned()))?;
     let mut lines = BufReader::new(stdout).lines();
-    let ready: Value = lines
-        .next()
-        .and_then(Result::ok)
-        .and_then(|line| serde_json::from_str(&line).ok())
-        .ok_or("munus wrote no ready line")?;
-    std::thread::spawn(move || lines.for_each(drop));
-    let text = |key: &str| {
-        ready
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .ok_or(format!("the ready line holds no `{key}`: {ready}"))
+    let Some(first) = lines.next().and_then(Result::ok) else {
+        let status = server.wait().map_err(machine)?;
+        return Err(Ending::Unserved(format!(
+            "munus ended before it served, {status}"
+        )));
     };
-    Ok((text("api")?, text("token")?))
+    std::thread::spawn(move || lines.for_each(drop));
+    ready(&first)
+}
+
+/// Returns the API's address and the token that `line`, munus's first, gives as its ready line.
+fn ready(line: &str) -> Result<(String, String), Ending> {
+    let said: Value = serde_json::from_str(line).unwrap_or_default();
+    let text = |key: &str| said.get(key).and_then(Value::as_str).map(str::to_owned);
+    text("api").zip(text("token")).ok_or_else(|| {
+        Ending::Unserved(
+            "munus's first line is not its ready line, with its `api` and its `token`".to_owned(),
+        )
+    })
 }
 
 /// Pulls `image`, up to three tries in all, five seconds apart; an image Docker holds is not
@@ -476,5 +378,34 @@ fn ran(command: &mut Command) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("{command:?} ended {status}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Ending, ready};
+
+    /// munus's first line is read as its ready line, and any other is said to be none, unrepeated.
+    ///
+    /// Scenario: a first line that gives the API's address and the token; one with no token; and
+    /// one that is no JSON, as a program that is not munus writes.
+    ///
+    /// Expected behavior:
+    /// - the first gives both;
+    /// - each other is a munus that did not serve, in words that repeat none of the line, since a
+    ///   ready line holds a token.
+    #[test]
+    fn a_first_line_that_is_not_the_ready_line_is_said_and_not_repeated() {
+        let given = r#"{"event":"server.ready","api":"http://127.0.0.1:1","token":"dev_1"}"#;
+        let unserved = Err(Ending::Unserved(
+            "munus's first line is not its ready line, with its `api` and its `token`".to_owned(),
+        ));
+
+        assert_eq!(
+            ready(given),
+            Ok(("http://127.0.0.1:1".to_owned(), "dev_1".to_owned()))
+        );
+        assert_eq!(ready(r#"{"event":"server.ready","api":"a"}"#), unserved);
+        assert_eq!(ready("hello"), unserved);
     }
 }
