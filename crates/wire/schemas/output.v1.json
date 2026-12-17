@@ -2871,7 +2871,7 @@
         {
           "type": "string",
           "const": "not_holder",
-          "description": "The principal does not attend the seat the act is made as, or may not make the act as `owner`; or the hold the act names has ended, or is not that seat's; or the task the act would take is neither at that seat nor at one that seat holds."
+          "description": "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`."
         },
         {
           "type": "string",
@@ -2986,7 +2986,7 @@
         {
           "type": "string",
           "const": "nothing_to_wait_on",
-          "description": "The id that the wait names names no task that the session sees, and no message it sees that opened one."
+          "description": "The wait's id names no task that the session sees, and no message it sees that opened one."
         },
         {
           "type": "string",
@@ -3001,7 +3001,7 @@
         {
           "type": "string",
           "const": "key_unusable",
-          "description": "No session can be kept at the key that the worktree's name gives: the file system holds no file of that name."
+          "description": "No session can be kept at the key that the worktree's name gives: spelt as a file's name, it is longer than a file's name may be."
         },
         {
           "type": "string",
@@ -3031,7 +3031,7 @@
         {
           "type": "string",
           "const": "limit_chartered",
-          "description": "The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it."
+          "description": "The guard's line (§6.7) is set by the server's settings, `charter.limits`, which alone change it."
         },
         {
           "type": "string",
@@ -3056,22 +3056,22 @@
         {
           "type": "string",
           "const": "superseded",
-          "description": "The take presents an incarnation of its registration that a new start has replaced."
+          "description": "A newer start of the same registration has replaced the runtime that made the take."
         },
         {
           "type": "string",
           "const": "store_untrusted",
-          "description": "The start cannot trust the store's server as the store's address asks: the address names TLS the store does not speak, its CA bundle cannot be read, the server speaks no TLS, or its certificate does not verify against that bundle for the host the address names."
+          "description": "The start cannot trust the store's server as the store's address asks."
         },
         {
           "type": "string",
           "const": "schema_unmigrated",
-          "description": "The store's schema holds no store yet, or one at an older version than this `munus` reads, and a server never migrates it: `munus migrate` makes the store or moves it forward."
+          "description": "The store's schema holds no store yet, or one older than this `munus` reads."
         },
         {
           "type": "string",
           "const": "schema_locked",
-          "description": "Another migration holds the schema's lock: this one waited `waited` seconds for it, and changed nothing."
+          "description": "Another migration holds the schema's lock, so this one changed nothing."
         },
         {
           "type": "string",
@@ -3091,7 +3091,7 @@
         {
           "type": "string",
           "const": "limit_refused",
-          "description": "A line of §6.7 that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."
+          "description": "A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start."
         },
         {
           "type": "string",
@@ -3106,7 +3106,7 @@
         {
           "type": "string",
           "const": "hops",
-          "description": "The send would open a task deeper in a chain of sends than the line on hops allows."
+          "description": "The send would open a task deeper in a chain of sends than the guard on hops allows."
         },
         {
           "type": "string",

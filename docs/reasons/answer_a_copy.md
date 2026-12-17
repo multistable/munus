@@ -2,11 +2,11 @@
 
 The answer names a set of copies, which no answer completes.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-An `answer` names a set that a send of several copies opened, not an ask: a set of copies has no expected set, and each copy ends as a task does (§4.7).
+An `answer` names a set that a send of several copies opened, not an ask: a set of copies has no expected set, and each copy ends as a task does ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

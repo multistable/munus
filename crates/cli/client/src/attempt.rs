@@ -9,6 +9,8 @@
 //! a problem that says another status than the line it came under is not the
 //! shape, since one of the two is wrong and neither says which.
 
+use std::io::ErrorKind;
+
 use hyper::body::{Body as _, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HOST, HeaderName, HeaderValue};
 use hyper::{Method, Request, StatusCode};
@@ -73,7 +75,8 @@ fn unsent<E>(_: E) -> Class {
 ///
 /// # Errors
 ///
-/// [`Transport::Unreached`] when no connection is made, and
+/// [`Transport::Refused`] when the server's address refused the connection,
+/// [`Transport::Unreached`] when no connection is made for another cause, and
 /// [`Transport::Dropped`] when it closes before the whole answer came.
 pub(crate) async fn exchange(
     server: &Server,
@@ -82,7 +85,13 @@ pub(crate) async fn exchange(
     let dropped = |_| Class::Transport(Transport::Dropped);
     let stream = TcpStream::connect(server.authority())
         .await
-        .map_err(|_| Class::Transport(Transport::Unreached))?;
+        .map_err(|error| {
+            if error.kind() == ErrorKind::ConnectionRefused {
+                Class::Transport(Transport::Refused)
+            } else {
+                Class::Transport(Transport::Unreached)
+            }
+        })?;
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
         .await
         .map_err(dropped)?;

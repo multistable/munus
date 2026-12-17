@@ -2,11 +2,11 @@
 
 The act would cancel or amend one copy of a set under a line.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
-A `cancel` or an `amend` names one copy of a send of several under a line: a copy is never canceled or amended alone, whether it is open or has closed, and only the set's root is (§4.7).
+A `cancel` or an `amend` names one copy of a send of several under a line: a copy is never canceled or amended alone, whether it is open or has closed, and only the set's root is ([§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

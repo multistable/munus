@@ -2,7 +2,7 @@
 
 A setting's value is not one that the setting takes.
 
-Its code is `usage`: the command was called in a form it does not take. A command that gives it ends with exit class 2, usage.
+Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
 ## Causes
 

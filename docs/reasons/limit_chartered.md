@@ -1,8 +1,8 @@
 # limit_chartered
 
-The line of §6.7 is set by the server's settings, `charter.limits`, which alone change it.
+The guard's line ([§6.7](../spec/kernel.md#67-the-default-guards)) is set by the server's settings, `charter.limits`, which alone change it.
 
-Its code is `refused`: the plane's state or one of its rules refused the act. A command that gives it ends with exit class 4, refused by state or rule.
+Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
 ## Causes
 
@@ -18,7 +18,7 @@ A refusal for this reason carries these keys in its `details`:
 
 | Key | What it holds |
 |---|---|
-| `line` | The line of §6.7 the act sets, which the server's `charter.limits` sets. |
+| `line` | The line of [§6.7](../spec/kernel.md#67-the-default-guards) the act sets, which the server's `charter.limits` sets. |
 
 ## See also
 

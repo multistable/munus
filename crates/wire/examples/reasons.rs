@@ -20,6 +20,9 @@ use std::process::ExitCode;
 
 use munus_wire::Reason;
 
+#[path = "../tests/wire/schemas/pages.rs"]
+mod pages;
+
 // jscpd:ignore-start: each generator is a program of its own, and `cargo xtask gen` gives every one the same command line, which each reads alike
 /// What the command line asks for.
 enum Mode {
@@ -70,11 +73,18 @@ fn run(lines: &mut Vec<String>) -> Result<ExitCode, Box<dyn std::error::Error>> 
             .replace('\\', "/")
     };
     let folder = docs.join("reasons");
-    let mut wanted: BTreeMap<PathBuf, String> = Reason::ALL
-        .iter()
-        .map(|reason| (folder.join(format!("{}.md", reason.name())), reason.page()))
-        .collect();
-    wanted.insert(docs.join("reasons.md"), Reason::index());
+    let anchors = pages::anchors(&std::fs::read_to_string(docs.join("spec/kernel.md"))?);
+    let mut wanted: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for reason in Reason::ALL {
+        wanted.insert(
+            folder.join(format!("{}.md", reason.name())),
+            pages::page(*reason, &anchors, "../spec/kernel.md")?,
+        );
+    }
+    wanted.insert(
+        docs.join("reasons.md"),
+        pages::index(&anchors, "spec/kernel.md")?,
+    );
     let mut stray = Vec::new();
     match std::fs::read_dir(&folder) {
         Ok(entries) => {
