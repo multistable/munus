@@ -4,7 +4,8 @@
 //! failure; what a call is made as; the retries, the literal retry of an act left unsure, and a
 //! wait held, answered and dropped; the verdict on an act, over all its attempts; the receipt the
 //! plane makes of an act whatever it carries; the literal retry as a value that a later client
-//! sends; and a call past the bound on a body, withheld.
+//! sends; and a call past the bound on a body, withheld. The address at which nothing listens,
+//! which the tests of a refused connection call, holds its port while they do.
 
 #[cfg(test)]
 mod bound;
@@ -14,6 +15,8 @@ mod failures;
 mod given;
 #[cfg(test)]
 mod made_as;
+#[cfg(test)]
+mod nobody;
 #[cfg(test)]
 mod receipts;
 #[cfg(test)]
