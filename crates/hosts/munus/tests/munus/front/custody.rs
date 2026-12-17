@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The agent is asked for a piece of work once: whatever munus refuses or fails of the front's
+//! words, and whoever takes the task from the front at munus, no message reaches the agent twice.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::agent::{Agent, Ids};
+use super::place::{CARRIED, Place, eventually};
+use super::proxy::Proxy;
+
+/// Words munus refuses cost a task those words alone: past its limit of messages the front still
+/// ends each task the agent failed, without the agent's word, and has no work done again.
+///
+/// Scenario: `--at-once 1`; ana and cy send six tasks each that the agent fails with words at
+/// once, so that the front owes twelve messages within the minute in which munus takes ten.
+///
+/// Expected behavior:
+/// - each task ends refused `failed`;
+/// - ten have the agent's word, and two have none;
+/// - the agent was sent twelve messages, one for each.
+#[test]
+fn a_word_munus_refuses_is_dropped_and_its_task_ended_without_it() {
+    let place = Place::made("burst");
+    let agent = Agent::start(Ids::Forgotten);
+    let front = place.front(&agent, &["--at-once", "1"]);
+    front.ready();
+
+    let sent: Vec<(&str, String)> = (0..12)
+        .map(|number| {
+            let who = if number % 2 == 0 { "ana" } else { "cy" };
+            let says = json!(format!("break {number}"));
+            (who, place.send(who, &format!("a{number}"), &says, &[]))
+        })
+        .collect();
+    let ended: Vec<(String, Value)> = (sent.iter())
+        .map(|(who, task)| {
+            let (how, words, _) = place.refused(who, task);
+            (how, words)
+        })
+        .collect();
+
+    let written = front.written();
+    assert!(
+        ended.iter().all(|(how, _)| how == "refused failed"),
+        "{ended:?} {written}"
+    );
+    let worded = ended.iter().filter(|(_, words)| words == "it broke");
+    assert_eq!(worded.count(), 10, "{ended:?} {written}");
+    assert_eq!(ended.iter().filter(|(_, words)| words.is_null()).count(), 2);
+    assert_eq!(agent.sends().len(), 12, "{written}");
+}
+
+/// An act munus fails at is made again, the same act, until munus takes it: an agent that has
+/// answered, or failed, is not asked again for what munus could not keep.
+///
+/// Scenario: for munus's `answer` and its `refuse`, each behind a proxy that answers the front's
+/// first such act 500, `internal_error`: ana sends `purge`, which the agent answers at once, or
+/// `break`, which it fails at once.
+///
+/// Expected behavior:
+/// - the task ends answered, or refused `failed`;
+/// - the front made the act twice, under one id; the agent was sent one message.
+#[test]
+fn an_act_munus_fails_at_is_made_again_under_its_id() {
+    std::thread::scope(|scope| {
+        for (act, text, comes) in [
+            ("answer", "purge", "completed answer"),
+            ("refuse", "break", "refused failed"),
+        ] {
+            scope.spawn(move || {
+                let place = Place::made(&format!("failing-{act}"));
+                let agent = Agent::start(Ids::Forgotten);
+                let proxy = Proxy::failing_at(place.running.address().port(), act);
+                let front = place.front_at(&agent, &[], proxy.port.to_string());
+                front.ready();
+
+                let task = place.send("ana", "b1", &json!(text), &[]);
+                let (how, _, _) = place.refused("ana", &task);
+
+                assert_eq!(how, comes, "{}", front.written());
+                let ids = proxy.ids(act);
+                assert!(
+                    matches!(ids.as_slice(), [first, second] if first == second),
+                    "{ids:?}"
+                );
+                assert_eq!(agent.sends().len(), 1);
+            });
+        }
+    });
+}
+
+/// A task released at munus under the front, by a person or at the end of its hold, waits there
+/// again: the front that carries it takes it again and goes on with the task it has at the agent,
+/// at work or with its question open.
+///
+/// Scenario: ana sends `slow`, or `ask`; once it reads `working`, or `input_required`, `bo` releases
+/// it at the seat by hand; ana replies `warm` to the question, until when the task waits for her
+/// and for no holder; once the front has taken it again, the agent is told to finish.
+///
+/// Expected behavior:
+/// - the task ends answered `done: slow`, or `done: ask warm`;
+/// - the agent was sent each of ana's messages once, and the question reached her once.
+#[test]
+fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
+    std::thread::scope(|scope| {
+        for (text, position, answers, (joins, sends)) in [
+            ("slow", "working", "done: slow", (1, 1)),
+            ("ask", "input_required", "done: ask warm", (3, 2)),
+        ] {
+            scope.spawn(move || {
+                let place = Place::made(&format!("released-{text}"));
+                let agent = Agent::start(Ids::Forgotten);
+                let proxy = Proxy::passing(place.running.address().port());
+                let front = place.front_at(&agent, &[], proxy.port.to_string());
+                front.ready();
+                let task = place.send("ana", "c1", &json!(text), &[]);
+                let came = place.reads("ana", &task, position);
+
+                place.acted("bo", ("release", "c2"), &json!(["task", task]));
+                if text == "ask" {
+                    let about = [json!(["about", ["task", task]])];
+                    place.send("ana", "c3", &json!("warm"), &about);
+                }
+                let again = eventually(CARRIED, || proxy.ids("take").len() >= 2);
+                agent.finish();
+                let (ended, answer) = place.ended("ana", &task);
+
+                let written = front.written();
+                assert!(came && again, "{written}");
+                assert_eq!(answer, Some(json!(answers)), "{ended} {written}");
+                let joined = ended["joined_messages"].as_array().unwrap().len();
+                assert_eq!(joined, joins, "{ended} {written}");
+                assert_eq!(agent.sends().len(), sends, "{written}");
+            });
+        }
+    });
+}
+
+/// A task released at munus while no front ran is gone on with by the next start, which has the
+/// agent's task in its state file.
+///
+/// Scenario: ana sends `slow`; once it reads `working`, the front is killed; `bo` releases the task
+/// by hand, so that it waits; the front starts again; the agent is told to finish.
+///
+/// Expected behavior:
+/// - the task read `waiting` between the two;
+/// - it ends answered `done: slow`; the agent was sent one message.
+#[test]
+fn a_task_released_between_two_starts_is_not_sent_again() {
+    let place = Place::made("released-between");
+    let agent = Agent::start(Ids::Forgotten);
+    let mut front = place.front(&agent, &[]);
+    front.ready();
+    let task = place.send("ana", "d1", &json!("slow"), &[]);
+    let working = place.reads("ana", &task, "working");
+
+    front.killed();
+    place.acted("bo", ("release", "d2"), &json!(["task", task]));
+    let waiting = place.reads("ana", &task, "waiting");
+    let front = place.front(&agent, &[]);
+    front.ready();
+    agent.finish();
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(working && waiting, "{written}");
+    assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
+    assert_eq!(agent.sends().len(), 1, "{written}");
+}
+
+/// A task that waits at the seat and that munus lets the front not take makes it wait, not spin:
+/// the seat's wait is answered at once for as long as the task is there.
+///
+/// Scenario: ana sends `bonjour`, munus behind a proxy that refuses each take of the front's; from
+/// the first take on, a second and a half.
+///
+/// Expected behavior:
+/// - the front asked at most three times, and at least twice.
+#[test]
+fn a_task_the_front_may_not_take_is_asked_for_a_second_apart() {
+    let place = Place::made("untakeable");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::refusing_takes(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+
+    place.send("ana", "e1", &json!("bonjour"), &[]);
+    let first = eventually(CARRIED, || !proxy.ids("take").is_empty());
+    let _passed = eventually(Duration::from_millis(1_500), || false);
+
+    let asked = proxy.ids("take").len();
+    assert!(first, "{}", front.written());
+    assert!((2..=3).contains(&asked), "{asked} {}", front.written());
+    assert_eq!(agent.sends().len(), 0);
+}
+
+/// A cancel reaches an agent whose reads fail: it is tried once, wherever the agent is, since
+/// nothing else tells the agent to stop.
+///
+/// Scenario: ana sends `slow`; once it reads `working`, the agent answers each read of a task 503;
+/// once it has answered one so, ana cancels the task.
+///
+/// Expected behavior:
+/// - the agent is asked once to cancel its task.
+#[test]
+fn a_cancel_is_tried_once_at_an_agent_out_of_reach() {
+    let place = Place::made("cancel-out-of-reach");
+    let agent = Agent::start(Ids::Forgotten);
+    let front = place.front(&agent, &[]);
+    front.ready();
+    let task = place.send("ana", "f1", &json!("slow"), &[]);
+    let working = place.reads("ana", &task, "working");
+
+    agent.ails();
+    let failed = eventually(CARRIED, || front.written().contains("503"));
+    place.acted("ana", ("cancel", "f2"), &json!(["task", task]));
+    let canceled = eventually(CARRIED, || !agent.called("CancelTask").is_empty());
+    let _passed = eventually(Duration::from_millis(300), || false);
+
+    let written = front.written();
+    assert!(working && failed && canceled, "{written}");
+    assert_eq!(agent.called("CancelTask").len(), 1, "{written}");
+}

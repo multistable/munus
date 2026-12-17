@@ -30,50 +30,14 @@ pub(crate) struct Sent {
     pub(crate) task: String,
     /// The agent's context.
     pub(crate) context: String,
-    /// How many questions the front has put on the munus task for the agent, so that each act
-    /// it makes there has an id of its own.
-    #[serde(default)]
-    pub(crate) asked: usize,
+    /// The turn the munus task was pulled in last, which the front's messages on it name.
+    pub(crate) turn: String,
     /// The munus task's joined messages already handled, by id: each sent on to the agent once,
-    /// or the front's own, never sent.
-    #[serde(default)]
+    /// refused by it for good, or the front's own, never sent.
     pub(crate) relayed: Vec<String>,
-    /// The id of the agent's message last put to the sender as a question, so that it is put
-    /// once.
-    #[serde(default)]
-    pub(crate) question: Option<String>,
-}
-
-/// Whether the front still holds a task, or gave it back to munus.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Holding {
-    /// It holds it still.
-    Held,
-    /// It gave it back: the task is no longer the front's.
-    GivenBack,
-}
-
-impl Kept {
-    /// Keeps `sent` for `task` as sent on to the agent, where the front did not give it back
-    /// meanwhile (`given`): a task given back is no longer the front's, and is not kept again.
-    pub(crate) fn sent_on(&mut self, task: &str, sent: Sent, holding: Holding) {
-        if holding == Holding::Held {
-            self.tasks.insert(task.to_owned(), sent);
-        }
-    }
-
-    /// Keeps `sent` for `task` in place of what it held, where it holds `task` still and the front
-    /// did not give it back meanwhile (`holding`): a carry still running never writes back a task
-    /// given back or forgotten.
-    pub(crate) fn kept_on(&mut self, task: &str, sent: Sent, holding: Holding) {
-        if let Some(entry) = self
-            .tasks
-            .get_mut(task)
-            .filter(|_| holding == Holding::Held)
-        {
-            *entry = sent;
-        }
-    }
+    /// What tells the agent's words last put to the sender from others of its, so that they are
+    /// put once.
+    pub(crate) put: Option<String>,
 }
 
 /// The file and what it holds, changed by one writer at a time.
@@ -109,7 +73,8 @@ impl State {
     }
 
     /// Changes what it holds by `change`, and writes it whole: to a draft, then renamed over the
-    /// file.
+    /// file. The change stands for this start where the file could not be written: only a later
+    /// start goes without it.
     ///
     /// # Errors
     ///
@@ -117,46 +82,53 @@ impl State {
     pub(crate) fn change(&self, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
         let mut kept =
             (self.kept.lock()).map_err(|_| "the state's lock was poisoned".to_owned())?;
-        let mut next = kept.clone();
-        change(&mut next);
-        let text = serde_json::to_vec(&next).map_err(|said| said.to_string())?;
+        change(&mut kept);
+        let text = serde_json::to_vec(&*kept).map_err(|said| said.to_string())?;
         let draft = self.path.with_extension("draft");
         let written = std::fs::File::create(&draft)
             .and_then(|mut file| file.write_all(&text).and_then(|()| file.sync_all()))
             .and_then(|()| std::fs::rename(&draft, &self.path));
-        written.map_err(|error| format!("the state file could not be written: {error}"))?;
-        *kept = next;
-        Ok(())
+        written.map_err(|error| format!("the state file could not be written: {error}"))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Holding, Kept, Sent};
+    use super::{Sent, State};
 
-    /// A carry still running never writes back a task the front gave back or forgot: a change
-    /// after it is kept only for a task the file holds and the front still holds.
+    /// A change that could not be written stands for the start that made it, so that a disk with
+    /// no room costs no task its carry; a later start reads the file as it was.
     ///
-    /// Scenario: `t1` given back, then a carry keeps it as sent on and as changed; `t2` forgotten,
-    /// then a carry keeps it as changed; `t3` held, kept as sent on, then as changed.
+    /// Scenario: a state in a folder of the test's own; `t1` kept; the folder removed, then `t2`
+    /// kept.
     ///
     /// Expected behavior:
-    /// - the file holds `t3` alone, as changed last.
+    /// - the first is written and read back; the second says the file could not be written, and
+    ///   the state holds both.
     #[test]
-    fn a_task_given_back_or_forgotten_is_never_written_back() {
-        let mut kept = Kept::default();
-        let asked = Sent {
-            asked: 1,
-            ..Sent::default()
+    fn a_change_that_could_not_be_written_stands_for_its_start() {
+        let folder = std::env::temp_dir().join(format!("munus-front-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("front.state");
+        let state = State::open(&path).unwrap();
+        let keep = |task: &str| {
+            let task = task.to_owned();
+            state.change(|kept| {
+                kept.tasks.insert(task, Sent::default());
+            })
         };
 
-        kept.sent_on("t1", Sent::default(), Holding::GivenBack);
-        kept.kept_on("t1", asked.clone(), Holding::GivenBack);
-        kept.kept_on("t2", asked.clone(), Holding::Held);
-        kept.sent_on("t3", Sent::default(), Holding::Held);
-        kept.kept_on("t3", asked.clone(), Holding::Held);
+        let written = keep("t1");
+        let read = State::open(&path).unwrap().kept();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let unwritten = keep("t2");
 
-        assert_eq!(kept.tasks.keys().collect::<Vec<_>>(), ["t3"]);
-        assert_eq!(kept.tasks.get("t3"), Some(&asked));
+        assert_eq!(written, Ok(()));
+        assert_eq!(read.tasks.keys().collect::<Vec<_>>(), ["t1"]);
+        assert!(
+            unwritten.is_err_and(|said| said.contains("could not be written")),
+            "the second change was written"
+        );
+        assert_eq!(state.kept().tasks.len(), 2);
     }
 }

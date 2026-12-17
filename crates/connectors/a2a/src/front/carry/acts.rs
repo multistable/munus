@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The carry's acts at munus. Each has an id of its own, made from the task and what it says, so
+//! that one made again, after no answer or after a restart, is the same act. One munus fails at is
+//! made again until munus answers it. One it refuses since the task is not held here is read
+//! against the task as it stands: munus has its end, which ends the carry; or the task waits at
+//! munus again, released there or its hold ended, and is taken again and gone on with. And one it
+//! refuses for good is dropped: the task ends without the word, and is never released, so that the
+//! agent is not asked for the work again.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use wire::{ActName, MessageSeen, Open, Position, Reason, Refusal, Seen, TaskSeen, Text, Thing};
+
+use super::super::munus::{HELD, Missed, Says, says, task_pair};
+use super::super::take::{Took, took};
+use super::super::{Fronted, backoff, said};
+use super::becomes::{End, untaken};
+use super::{Carry, Stop};
+
+/// What munus did with an act it answered: it took it, or refused it as it stands.
+type Done<T> = Result<T, Box<Refusal>>;
+
+/// Makes `call` to munus until munus answers it, waiting what it asks between: a held call cut at a
+/// drain or at its credential's end is made again, as is one munus failed at, never a failure.
+pub(super) async fn again<T, F: Future<Output = Result<T, Missed>>>(
+    front: &Fronted,
+    call: impl Fn() -> F,
+) -> Result<Done<T>, Stop> {
+    let mut tries = 0_u32;
+    loop {
+        let pause = match call().await {
+            Ok(answer) => {
+                front.back();
+                return Ok(Ok(answer));
+            }
+            // munus failed at it, as at any 5xx, though it answered.
+            Err(Missed::Refused(refusal)) if unbuilt(&refusal) => Duration::ZERO,
+            Err(Missed::Refused(refusal)) => {
+                front.back();
+                return Ok(Err(refusal));
+            }
+            Err(Missed::Ended(refusal)) => {
+                front.end(refusal);
+                return Err(Stop::FrontEnds);
+            }
+            Err(Missed::Later(pause)) => pause,
+            Err(Missed::Unmade(why)) => {
+                front.fault(&why);
+                Duration::ZERO
+            }
+        };
+        tries = tries.saturating_add(1);
+        (front.away(pause, tries).await).map_err(|_| Stop::FrontEnds)?;
+    }
+}
+
+/// Whether `refusal` says that munus has not built what the act meets.
+fn unbuilt(refusal: &Refusal) -> bool {
+    *refusal.reason() == Open::Known(Reason::NotBuilt)
+}
+
+impl Carry<'_> {
+    /// Makes `call` on the task at munus, as [`again`]; refused since the task is not held here, it
+    /// takes the task again and makes the call once more, the same. Whether it waits for a holder its
+    /// take says: a task with a question open reads so whether or not it waits.
+    async fn munus<T, F: Future<Output = Result<T, Missed>>>(
+        &self,
+        call: impl Fn() -> F,
+    ) -> Result<Done<T>, Stop> {
+        let mut taken = false;
+        loop {
+            match again(self.front, &call).await? {
+                Err(refusal) if says(&refusal) == Says::NotHeld => {
+                    self.seen().await?;
+                    if taken {
+                        return Err(Stop::Lost);
+                    }
+                    self.take().await?;
+                    taken = true;
+                }
+                answered => return Ok(answered),
+            }
+        }
+    }
+
+    /// Returns the task as munus has it.
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Closed`] where it has ended; [`Stop::Lost`] where it waits for nobody here: set
+    /// aside, at a cap, or not the front's to read.
+    async fn seen(&self) -> Result<TaskSeen, Stop> {
+        let front = self.front;
+        let of = Text::new(self.task).map_err(|_| Stop::Lost)?;
+        let read = again(front, || front.munus.read(Thing::Task(of.clone()))).await?;
+        let Ok(Some(Seen::Task(seen))) = read else {
+            return Err(Stop::Lost);
+        };
+        if seen.ending.is_some() {
+            return Err(Stop::Closed);
+        }
+        match seen.position {
+            Open::Known(Position::Closed) => Err(Stop::Closed),
+            Open::Known(Position::SetAside | Position::Gated) => Err(Stop::Lost),
+            Open::Known(_) | Open::Unknown(_) => Ok(seen),
+        }
+    }
+
+    /// Returns the task as munus has it, held here: taken again where it waits for a holder.
+    ///
+    /// # Errors
+    ///
+    /// As [`Carry::seen`], and [`Stop::Lost`] where it waits still.
+    pub(super) async fn held(&self) -> Result<TaskSeen, Stop> {
+        let seen = self.seen().await?;
+        if seen.position != Open::Known(Position::Waiting) {
+            return Ok(seen);
+        }
+        self.take().await?;
+        let seen = self.seen().await?;
+        if seen.position == Open::Known(Position::Waiting) {
+            return Err(Stop::Lost);
+        }
+        Ok(seen)
+    }
+
+    /// Takes the task at the seat again. One the seat's own wait took meanwhile is refused here, and
+    /// held all the same; one another holds is refused too, as the next act on it says.
+    async fn take(&self) -> Result<(), Stop> {
+        match took(self.front, self.task).await {
+            Took::Taken | Took::NotOurs => Ok(()),
+            Took::Unknown => Err(Stop::FrontEnds),
+        }
+    }
+
+    /// Pulls the task in a turn of its own, so that each task held at the agent is shown and ended
+    /// apart and each message on it names its turn, and returns the message the pull shows. The
+    /// turn is new at each pull: one that has ended takes no other.
+    pub(super) async fn pulled(&mut self) -> Result<Done<Option<MessageSeen>>, Stop> {
+        self.sent.turn = self.front.decided(self.task, "turn");
+        let (front, turn) = (self.front, &self.sent.turn);
+        self.munus(|| front.munus.pulled(turn, self.task)).await
+    }
+
+    /// Makes the act `name` on the task, under `id`.
+    async fn act(
+        &self,
+        (name, id): (ActName, &str),
+        declared: &[Value],
+        content: Option<&Value>,
+    ) -> Result<Done<()>, Stop> {
+        let front = self.front;
+        let made = self
+            .munus(|| (front.munus).act((name, id), declared.to_vec(), content.cloned()))
+            .await?;
+        Ok(made.map(|_| ()))
+    }
+
+    /// Reports the task, which takes it on: the agent has it.
+    pub(super) async fn report(&self) -> Result<(), Stop> {
+        // A task released and taken again is reported anew, so each report is an act of its own.
+        let id = self.front.decided(self.task, "report");
+        let act = (ActName::Report, id.as_str());
+        if let Err(refusal) = self.act(act, &[task_pair(self.task)], None).await? {
+            self.front.untaken(self.task, "its report", &refusal);
+        }
+        Ok(())
+    }
+
+    /// Says `content` to the sender of the task, `seen`, about it, with `more` declared, under an id
+    /// made from the task, `of` and what is said: the same words of the same `of` are one act. The
+    /// turn it names is the task's; where that is over, the task is pulled in another.
+    pub(super) async fn say(
+        &mut self,
+        seen: &TaskSeen,
+        (of, content): (&str, &Value),
+        more: Option<Value>,
+    ) -> Result<Done<()>, Stop> {
+        let to = (seen.from.as_ref()).map_or_default(|from| from.as_str().to_owned());
+        let what = json!([of, self.sent.relayed.len(), content]).to_string();
+        let digest = said::opaque(&self.front.start.space, (self.task, &what));
+        let id = format!("front-{}-send-{digest}", self.task);
+        let mut turned = false;
+        loop {
+            let mut declared = vec![json!(to), json!(["about", ["task", self.task]])];
+            declared.extend(more.clone());
+            declared.push(json!(["turn", self.sent.turn]));
+            match self
+                .act((ActName::Send, &id), &declared, Some(content))
+                .await?
+            {
+                Err(refusal) if says(&refusal) == Says::NoTurn && !turned => {
+                    let _shown = self.pulled().await?;
+                    self.keep(None);
+                    turned = true;
+                }
+                answered => return Ok(answered),
+            }
+        }
+    }
+
+    /// Waits on the task as its holder, for at most `pause`, until it changes past what `seen` has.
+    pub(super) async fn waited(&self, seen: &TaskSeen, pause: Duration) -> Result<(), Stop> {
+        let position = match seen.position {
+            Open::Known(position) => position,
+            Open::Unknown(_) => Position::Working,
+        };
+        let joined = seen.joined_messages.len();
+        let seconds = u16::try_from(pause.as_secs().max(1)).unwrap_or(HELD);
+        let front = self.front;
+        let waited = self
+            .munus(|| front.munus.changed(self.task, (joined, position), seconds))
+            .await?;
+        if let Err(refusal) = waited {
+            front.untaken(self.task, "its wait", &refusal);
+            (front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+        }
+        Ok(())
+    }
+
+    /// Makes the task's `end` at munus, and forgets it: the agent's answer, or its refusal with
+    /// the last word said before it. An answer munus does not take makes the task refused, with
+    /// words that say so; a last word it does not take is dropped. The refusal itself is made
+    /// until munus takes it, since nothing else would end the task but its deadline.
+    pub(super) async fn end(&mut self, end: End) -> Result<(), Stop> {
+        let on = [task_pair(self.task)];
+        let (reason, word) = match end {
+            End::Answers(content) => {
+                let id = format!("front-{}-answer", self.task);
+                let act = (ActName::Answer, id.as_str());
+                match self.act(act, &on, Some(&content)).await? {
+                    Ok(()) => {
+                        self.forget().await;
+                        return Ok(());
+                    }
+                    Err(refusal) => {
+                        self.front
+                            .untaken(self.task, "the agent's answer", &refusal);
+                        ("failed", Some(json!(untaken("its answer", &refusal))))
+                    }
+                }
+            }
+            End::Refuses(reason, word) => (reason, word),
+        };
+        if let Some(word) = word {
+            let seen = self.held().await?;
+            if let Err(refusal) = self.say(&seen, ("word", &word), None).await? {
+                self.front.untaken(self.task, "its last word", &refusal);
+            }
+        }
+        let id = format!("front-{}-refuse", self.task);
+        let declared = [json!(["reason", reason]), task_pair(self.task)];
+        let mut tries = 0_u32;
+        while let Err(refusal) = self.act((ActName::Refuse, &id), &declared, None).await? {
+            if tries == 0 {
+                self.front.untaken(self.task, "its refusal", &refusal);
+            }
+            tries = tries.saturating_add(1);
+            let pause = backoff(Duration::ZERO, tries);
+            (self.front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+            self.held().await?;
+        }
+        self.forget().await;
+        Ok(())
+    }
+
+    /// Forgets the task in the state file, and ends its turn at munus, so that the seat holds no
+    /// turn it is done with, whoever made the task's end.
+    pub(super) async fn forget(&self) {
+        let written = self.front.state.change(|state| {
+            state.tasks.remove(self.task);
+        });
+        self.front.kept(self.task, written);
+        if self.sent.turn.is_empty() {
+            return;
+        }
+        let front = self.front;
+        let id = front.decided(self.task, "attend");
+        let turn = [json!(self.sent.turn)];
+        let act = (ActName::Attend, id.as_str());
+        let _attended = again(front, || front.munus.act(act, turn.to_vec(), None)).await;
+    }
+}

@@ -53,13 +53,20 @@ pub enum ForGood {
     Unreadable {
         /// What it should be, in words, as `a task`.
         wanted: &'static str,
-        /// The line its reader stopped at, from 1; 0 where it read it to its end.
-        line: usize,
-        /// The column there.
-        column: usize,
+        /// Where its reader stopped, none where it read it to its end and found none.
+        at: Option<Place>,
     },
     /// The interface's URL is not one that is called.
     Uncallable,
+}
+
+/// A place in an answer: its line and its column, each from 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The line.
+    pub line: usize,
+    /// The column.
+    pub column: usize,
 }
 
 /// What names an agent's refusal: never a text of the agent's.
@@ -126,14 +133,12 @@ impl fmt::Display for ForGood {
         match self {
             Self::Refused { named, .. } => write!(formatter, "refused: {named}"),
             Self::TooLarge => formatter.write_str("the agent's answer is too large"),
-            Self::Unreadable {
-                wanted,
-                line,
-                column,
-            } => write!(
-                formatter,
-                "the agent's answer is not {wanted}: line {line}, column {column}"
-            ),
+            Self::Unreadable { wanted, at } => {
+                write!(formatter, "the agent's answer is not {wanted}")?;
+                at.map_or(Ok(()), |Place { line, column }| {
+                    write!(formatter, ": line {line}, column {column}")
+                })
+            }
             Self::Uncallable => formatter.write_str("the agent's URL is not one that is called"),
         }
     }
@@ -219,8 +224,10 @@ pub(crate) fn read<T: DeserializeOwned>(asked: Asked, answer: &Answer) -> Result
     let unreadable = |fault: &serde_json::Error| {
         Failed::ForGood(ForGood::Unreadable {
             wanted: asked.wanted,
-            line: fault.line(),
-            column: fault.column(),
+            at: (fault.line() > 0).then(|| Place {
+                line: fault.line(),
+                column: fault.column(),
+            }),
         })
     };
     match asked.binding {
@@ -236,8 +243,7 @@ pub(crate) fn read<T: DeserializeOwned>(asked: Asked, answer: &Answer) -> Result
                 Envelope { error: Some(_), .. } => Err(refused(asked, answer)),
                 Envelope { .. } => Err(Failed::ForGood(ForGood::Unreadable {
                     wanted: asked.wanted,
-                    line: 0,
-                    column: 0,
+                    at: None,
                 })),
             }
         }

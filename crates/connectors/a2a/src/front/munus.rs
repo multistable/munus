@@ -8,26 +8,56 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cli::front::Fronting;
-use client::{Class, Failure};
+use client::{Class, Failure, Withheld};
 use serde_json::{Value, json};
 use wire::{
-    Act, ActName, AgentSeat, Card, MadeAs, Open, Position, Pull, Purpose, Read, Reason, Receipt,
-    Seen, Signal, Signalled, Text, Thing, Waited,
+    Act, ActName, AgentSeat, BODY_BOUND, Card, MadeAs, Open, Position, Pull, Purpose, Read, Reason,
+    Receipt, Refusal, Seen, Signal, Signalled, Text, Thing, Waited,
 };
 
 /// How a call to munus came to nothing.
 #[derive(Debug)]
 pub(crate) enum Missed {
-    /// munus refused it, for this reason, with what munus said: final for the act.
-    Refused(Reason, String),
-    /// No answer came, or munus asked to be called later: the call may be made again after this
-    /// long.
+    /// munus refused it, or would have, as this says: the same call would come to the same now.
+    Refused(Box<Refusal>),
+    /// No answer came, munus failed at the call (a 5xx), or it asked to be called later: the call
+    /// may be made again, under its same id, after this long.
     Later(Duration),
     /// The front could not make the call: its session, in words.
     Unmade(String),
     /// munus did not take the session's credential, or none could be got: what no wait mends,
     /// as munus or the session refused it.
-    Ended(Box<wire::Refusal>),
+    Ended(Box<Refusal>),
+}
+
+/// What a refusal of munus's says of an act on a task the front carries, or of a wait on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Says {
+    /// The task, or the seat, is not held here now: it ended, waits for a holder again, or is
+    /// another's.
+    NotHeld,
+    /// The turn the act names is no longer one of the seat's.
+    NoTurn,
+    /// A limit that passes with time holds the message back.
+    Limited,
+    /// Anything else: the same act would be refused again.
+    ForGood,
+}
+
+/// Returns what `refusal` says.
+pub(crate) const fn says(refusal: &Refusal) -> Says {
+    match refusal.reason() {
+        Open::Known(
+            Reason::Closed
+            | Reason::NotHolder
+            | Reason::NotCustodian
+            | Reason::NotHeld
+            | Reason::Superseded,
+        ) => Says::NotHeld,
+        Open::Known(Reason::TurnEnded | Reason::NoSuchTurn) => Says::NoTurn,
+        Open::Known(Reason::Burst | Reason::Rate | Reason::Pair) => Says::Limited,
+        Open::Known(_) | Open::Unknown(_) => Says::ForGood,
+    }
 }
 
 /// What munus did with a card the front stated.
@@ -36,7 +66,7 @@ pub(crate) enum Carded {
     /// It kept it.
     Kept,
     /// It refused it, for good: its refusal, whole.
-    Refused(Box<wire::Refusal>),
+    Refused(Box<Refusal>),
     /// Nothing answered: it may be stated again.
     Unanswered,
 }
@@ -209,24 +239,110 @@ pub(crate) fn task_pair(task: &str) -> Value {
     json!(["task", task])
 }
 
-/// Returns how `failure` missed: a refusal with its reason, a held call cut or refused `busy` as
-/// a call to make again after what it says, or none in reach, again after a second.
+/// Returns how `failure` missed: a refusal, or an act the client withheld as one munus refuses, as
+/// final; a call munus failed at or refused `busy`, or that no answer came to, as one to make again
+/// after a second.
 fn missed(failure: &Failure) -> Missed {
+    let later = Missed::Later(Duration::from_secs(1));
     match failure.class() {
+        // The client has waited what each `Retry-After` asked already, and come to the end of its
+        // attempts: the front comes again after a second more.
         Class::Refused(problem) => match problem.refusal().reason() {
-            // The client has waited what each `Retry-After` asked already, and come to the end
-            // of its attempts: the front comes again after a second more.
-            Open::Known(Reason::Busy | Reason::Unavailable) | Open::Unknown(_) => {
-                Missed::Later(Duration::from_secs(1))
+            // Its caller knows what it means of the call it made: of a take, that the seat holds
+            // the task already.
+            Open::Known(Reason::NotBuilt) => Missed::Refused(Box::new(problem.refusal().clone())),
+            Open::Known(Reason::Busy | Reason::Unavailable) => later,
+            Open::Known(_) | Open::Unknown(_) if problem.status() >= 500 => later,
+            Open::Known(_) | Open::Unknown(_) => {
+                Missed::Refused(Box::new(problem.refusal().clone()))
             }
-            Open::Known(reason) => Missed::Refused(
-                *reason,
-                serde_json::Value::Object(problem.refusal().details().clone()).to_string(),
-            ),
         },
-        Class::Unauthenticated => Missed::Ended(Box::new(wire::Refusal::unauthenticated())),
-        Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => {
-            Missed::Later(Duration::from_secs(1))
+        Class::Unauthenticated => Missed::Ended(Box::new(Refusal::unauthenticated())),
+        Class::Transport(_) | Class::NotTheShape { .. } => later,
+        Class::Withheld(withheld) => withheld_as(withheld),
+    }
+}
+
+/// Returns how a call the client `withheld` missed: an act munus would refuse as refused; one the
+/// front never makes as not made.
+fn withheld_as(withheld: &Withheld) -> Missed {
+    let refused = |text: &str, refusal: fn(&Text) -> Refusal| {
+        Text::new(text).map_or_else(
+            |fault| Missed::Unmade(fault.to_string()),
+            |text| Missed::Refused(Box::new(refusal(&text))),
+        )
+    };
+    match withheld {
+        Withheld::TooLarge => refused(&BODY_BOUND.to_string(), Refusal::too_large),
+        Withheld::Unreadable { .. } => refused("the act", Refusal::malformed),
+        Withheld::AnotherServer | Withheld::AnotherPrincipal | Withheld::TooLong => {
+            Missed::Unmade(withheld.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use client::Withheld;
+    use wire::{Reason, Refusal, Text};
+
+    use super::{Missed, Says, says, withheld_as};
+
+    /// Each refusal of an act says one of four things of it, and one munus's program does not know
+    /// is for good, never one to wait out.
+    ///
+    /// Scenario: the refusals `closed`, `not_holder`, `turn_ended`, `burst` and `malformed`.
+    ///
+    /// Expected behavior:
+    /// - not held, not held, no turn, limited, for good.
+    #[test]
+    fn a_refusal_says_whether_the_act_may_be_made_again() {
+        let said = [
+            Refusal::closed(),
+            Refusal::not_holder(),
+            Refusal::turn_ended(),
+            Refusal::burst(),
+            Refusal::malformed(&Text::new("the act").unwrap()),
+        ];
+
+        assert_eq!(
+            said.each_ref().map(says),
+            [
+                Says::NotHeld,
+                Says::NotHeld,
+                Says::NoTurn,
+                Says::Limited,
+                Says::ForGood
+            ]
+        );
+    }
+
+    /// An act the client withholds, since munus would refuse it, is refused: waiting mends neither
+    /// its size nor its shape.
+    ///
+    /// Scenario: an act withheld as too large; one withheld as unreadable.
+    ///
+    /// Expected behavior:
+    /// - refused `too_large`; refused `malformed`.
+    #[test]
+    fn an_act_withheld_is_refused_never_made_again() {
+        let unreadable = Withheld::Unreadable {
+            said: "a whole number past the wire's".to_owned(),
+        };
+
+        let reasons = [Withheld::TooLarge, unreadable].map(|withheld| {
+            let Missed::Refused(refusal) = withheld_as(&withheld) else {
+                panic!("{withheld:?} is not refused");
+            };
+            refusal.reason().clone()
+        });
+
+        assert_eq!(
+            reasons,
+            [
+                wire::Open::Known(Reason::TooLarge),
+                wire::Open::Known(Reason::Malformed)
+            ]
+        );
     }
 }

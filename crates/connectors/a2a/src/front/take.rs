@@ -1,24 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A take of a task at the seat, asked again under its one id until munus says, so that a take
-//! munus made and could not answer is never left with nobody on it.
+//! munus made and could not answer is never left with nobody on it; and each pass over the tasks
+//! that wait there.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use wire::ActName;
 
-use super::Fronted;
 use super::munus::{Missed, task_pair};
+use super::{Fronted, Held, launch};
+
+/// How long a pass that took nothing waits before the next: the seat's wait is answered at once
+/// while a task waits there, one the front may not take among them.
+const BETWEEN: Duration = Duration::from_secs(1);
 
 /// What a take came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Took {
     /// munus took it for the seat: the task is the front's to carry.
     Taken,
-    /// munus refused it, as another holder's or ended: never the front's.
+    /// munus refused it: as ended, as another holder's, or as one the seat holds already, which
+    /// munus answers `not_built`, a carry and the seat's wait having asked for it at once.
     NotOurs,
     /// The front stopped before munus said: what the take may have done is given back with the
     /// rest the front holds.
     Unknown,
+}
+
+/// Takes each of `tasks`, which wait at the seat, while fewer than the front's bound are `held`, and
+/// carries each it took. One it carries already waits at munus again, released there or its hold
+/// ended: it is taken again under the carry it has, which goes on with the same task at the agent.
+/// A pass that took nothing waits a moment, so that no task it may not take makes it spin.
+pub(super) async fn pass(front: &Arc<Fronted>, held: &Held, tasks: Vec<String>) {
+    let mut taken = false;
+    for task in tasks {
+        let carried = held.has(&task);
+        // A stop takes nothing more: what it holds is given back as it stands.
+        if front.stopping() {
+            return;
+        }
+        if !carried && held.full(front.start.at_once) {
+            continue;
+        }
+        // The task counts against the bound while its take is unknown, so that nothing is taken
+        // past it.
+        held.add(&task);
+        match took(front, &task).await {
+            Took::Taken if carried => taken = true,
+            Took::Taken => {
+                taken = true;
+                launch(front, held, task);
+            }
+            Took::NotOurs if carried => {}
+            Took::NotOurs => held.remove(&task),
+            // Left among those held: the stop that follows gives it back.
+            Took::Unknown => {}
+        }
+    }
+    if !taken {
+        let _stopped = front.paused(BETWEEN).await;
+    }
 }
 
 /// Takes `task` at the seat. A take whose answer never came, munus having committed it or not, is
@@ -28,6 +70,10 @@ pub(super) async fn took(front: &Fronted, task: &str) -> Took {
     let id = front.decided(task, "take");
     let mut tries = 0_u32;
     loop {
+        // What a stopping front gives back, no carry still running takes again.
+        if front.stopping() {
+            return Took::Unknown;
+        }
         let made = (front.munus)
             .act((ActName::Take, &id), vec![task_pair(task)], None)
             .await;
@@ -98,19 +144,21 @@ mod tests {
     /// A take is the front's only once munus said so, never the front's where munus refused it,
     /// and not known where no answer came: then it is asked again, never taken as not taken.
     ///
-    /// Scenario: a take answered; refused `not_holder`; with no answer; with the front's session
-    /// not made; and where munus refused the front's credential.
+    /// Scenario: a take answered; refused `not_holder`; refused `not_built`, as one the seat holds
+    /// already is; with no answer; with the front's session not made; and where munus refused the
+    /// front's credential.
     ///
     /// Expected behavior:
-    /// - taken; not the front's; unknown, unknown, unknown.
+    /// - taken; not the front's to launch, twice; unknown, unknown, unknown.
     #[test]
     fn a_take_with_no_answer_is_not_known_and_asked_again() {
+        let held = wire::Text::new("a take of a task its taker holds already").unwrap();
         let came = [
             taking(&Ok::<(), Missed>(())),
-            taking::<()>(&Err(Missed::Refused(
-                wire::Reason::NotHolder,
-                String::new(),
-            ))),
+            taking::<()>(&Err(Missed::Refused(Box::new(wire::Refusal::not_holder())))),
+            taking::<()>(&Err(Missed::Refused(Box::new(wire::Refusal::not_built(
+                &held,
+            ))))),
             taking::<()>(&Err(Missed::Later(Duration::ZERO))),
             taking::<()>(&Err(Missed::Unmade(String::new()))),
             taking::<()>(&Err(Missed::Ended(Box::new(
@@ -122,6 +170,7 @@ mod tests {
             came,
             [
                 Took::Taken,
+                Took::NotOurs,
                 Took::NotOurs,
                 Took::Unknown,
                 Took::Unknown,

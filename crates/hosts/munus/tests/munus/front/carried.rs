@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a carry comes to beyond the journey: two senders of one act id each answered their own,
-//! and no task left with nobody acting on it, the agent having forgotten it or answered in no
-//! shape the front reads.
+//! What a carry comes to beyond the journey: two senders of one act id each answered their own, a
+//! munus that goes away lived through, and a take it never answered carried once.
 
 use std::time::Duration;
 
@@ -35,148 +34,6 @@ fn two_senders_of_one_act_id_are_each_answered_their_own() {
     assert_eq!(agent.tasks(), 2, "{}", front.written());
     assert_eq!(ana_answer, Some(json!("done: bonjour")));
     assert_eq!(cy_answer, Some(json!("done: hola")));
-}
-
-/// What the sender of a refused task reads: the task, and the words of its last joined message.
-fn refused_with(place: &Place, who: &str, task: &str) -> (Value, Value) {
-    let (ended, _) = place.ended(who, task);
-    let joined = ended["joined_messages"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    let last = joined
-        .last()
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let words = if last.is_empty() {
-        Value::Null
-    } else {
-        place.said(who, &last)
-    };
-    (ended, words)
-}
-
-/// An agent that restarts and forgets a task in flight leaves no task with nobody acting on it:
-/// the front refuses it `failed`, saying the agent no longer knows it and may have done part of
-/// it, sends nothing again, and forgets it in its state file.
-///
-/// Scenario: ana sends `vanish`, a task the agent forgets at its first read, as one that
-/// restarted between the message and the read.
-///
-/// Expected behavior:
-/// - the task ends refused `failed`, its last word saying the agent no longer knows it;
-/// - the agent was sent one message; the state file no longer names the task.
-#[test]
-fn a_task_the_agent_forgets_in_flight_is_refused_at_once() {
-    let place = Place::made("forgot-flight");
-    let agent = Agent::start(Ids::Forgotten);
-    let front = place.front(&agent, &[]);
-    front.ready();
-    let task = place.send("ana", "f1", &json!("vanish"), &[]);
-
-    let (ended, words) = refused_with(&place, "ana", &task);
-
-    let written = front.written();
-    assert_eq!(
-        (&ended["ending"], &ended["detail"]),
-        (&json!("refused"), &json!("failed")),
-        "{ended} {written}"
-    );
-    assert!(
-        words
-            .as_str()
-            .is_some_and(|said| said.contains("no longer knows")),
-        "{words}"
-    );
-    let sent = (agent.calls().iter())
-        .filter(|(method, _)| method == "SendMessage")
-        .count();
-    assert_eq!(sent, 1);
-    // The entry goes once the refusal is made, after the sender can read it.
-    let forgotten = eventually(CARRIED, || {
-        !std::fs::read_to_string(place.at("front.state"))
-            .unwrap_or_default()
-            .contains(&task)
-    });
-    assert!(forgotten, "the forgotten task stayed in the state file");
-}
-
-/// A reply to a question the agent has forgotten is refused as a task it forgot is: the sender
-/// is told at once, never left waiting on `working`.
-///
-/// Scenario: ana sends `ask`, and the agent's question reaches her; the agent forgets every task;
-/// ana replies `warm`.
-///
-/// Expected behavior:
-/// - the task ends refused `failed`, its last word saying the agent no longer knows it.
-#[test]
-fn a_reply_to_a_question_the_agent_forgot_is_refused_at_once() {
-    let place = Place::made("forgot-question");
-    let agent = Agent::start(Ids::Forgotten);
-    let front = place.front(&agent, &[]);
-    front.ready();
-    let task = place.send("ana", "g1", &json!("ask"), &[]);
-    let asked = eventually(CARRIED, || {
-        place.task("ana", &task)["position"] == "input_required"
-    });
-
-    agent.forget();
-    place.send(
-        "ana",
-        "g2",
-        &json!("warm"),
-        &[json!(["about", ["task", task]])],
-    );
-    let (ended, words) = refused_with(&place, "ana", &task);
-
-    let written = front.written();
-    assert!(asked, "{written}");
-    assert_eq!(
-        (&ended["ending"], &ended["detail"]),
-        (&json!("refused"), &json!("failed")),
-        "{ended} {written}"
-    );
-    assert!(
-        words
-            .as_str()
-            .is_some_and(|said| said.contains("no longer knows")),
-        "{words}"
-    );
-}
-
-/// An answer of the agent's that the front cannot read is no outage that a wait mends: the task
-/// is refused `failed` at once, with words its sender can act on, and the log says why.
-///
-/// Scenario: ana sends `garble`, which the agent answers in neither a task's nor a message's
-/// shape.
-///
-/// Expected behavior:
-/// - the task ends refused `failed`, its last word saying the front could not carry it;
-/// - the front is still running.
-#[test]
-fn an_answer_the_front_cannot_read_is_refused_at_once() {
-    let place = Place::made("garbled");
-    let agent = Agent::start(Ids::Forgotten);
-    let mut front = place.front(&agent, &[]);
-    front.ready();
-
-    let task = place.send("ana", "h1", &json!("garble"), &[]);
-    let (ended, words) = refused_with(&place, "ana", &task);
-
-    let written = front.written();
-    assert_eq!(
-        (&ended["ending"], &ended["detail"]),
-        (&json!("refused"), &json!("failed")),
-        "{ended} {written}"
-    );
-    assert!(
-        words
-            .as_str()
-            .is_some_and(|said| said.contains("could not carry")),
-        "{words}"
-    );
-    assert!(front.child.try_wait().unwrap().is_none(), "{written}");
 }
 
 /// A munus that goes away for longer than one call tries is lived through: the front keeps its
@@ -280,14 +137,11 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
         proxy.withheld.load(std::sync::atomic::Ordering::SeqCst),
         "{written}"
     );
-    let takes = proxy.takes.lock().unwrap().clone();
+    let takes = proxy.ids("take");
     assert!(
         takes.len() >= 2 && takes.iter().all(|id| *id == takes[0]),
         "{takes:?} {written}"
     );
     assert_eq!(answer, Some(json!("done: bonjour")), "{written}");
-    let sent = (agent.calls().iter())
-        .filter(|(method, _)| method == "SendMessage")
-        .count();
-    assert_eq!(sent, 1);
+    assert_eq!(agent.sends().len(), 1);
 }

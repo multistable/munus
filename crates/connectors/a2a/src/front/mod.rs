@@ -22,6 +22,8 @@ mod stated;
 mod take;
 
 use std::collections::BTreeSet;
+use std::fmt::Display;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -29,13 +31,12 @@ use cli::front::{Front, Fronting};
 use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use cli::{Error, Noting};
 use tokio::sync::{Notify, watch};
-use wire::Reason;
+use wire::{Open, Refusal};
 
 use self::give::{Given, carried_out, chosen, give_back};
-use self::munus::{Missed, Munus};
+use self::munus::{Missed, Munus, Says, says};
 use self::state::State;
-use self::take::{Took, took};
-use crate::{Agent, Failed};
+use crate::Agent;
 
 pub use start::{policy, reached};
 
@@ -78,17 +79,17 @@ pub(crate) struct Fronted {
     /// Whether a signal has stopped the front, and which.
     stopped: watch::Receiver<Option<Why>>,
     /// Whether munus is out of reach now, so that the log says it once, not at each try.
-    away: std::sync::atomic::AtomicBool,
+    away: AtomicBool,
+    /// Whether the state file could not be written last, so that the log says it once too.
+    unwritten: AtomicBool,
     /// What stops the front, sent by a signal or by what no wait mends.
     stop: watch::Sender<Option<Why>>,
     /// What no wait mends, which ends the command with this refusal, where it came.
-    ended: Mutex<Option<Box<wire::Refusal>>>,
-    /// The tasks it gave back to munus.
-    given_back: Mutex<BTreeSet<String>>,
+    ended: Mutex<Option<Box<Refusal>>>,
     /// What tells this start's acts from another's: its time and its process.
     run: String,
     /// How many takes and releases it has made.
-    made: std::sync::atomic::AtomicU64,
+    made: AtomicU64,
 }
 
 impl Fronted {
@@ -113,7 +114,6 @@ impl Fronted {
     ///
     /// That the front stopped.
     pub(crate) async fn away(&self, asked: Duration, tries: u32) -> Result<(), String> {
-        use std::sync::atomic::Ordering;
         if !self.away.swap(true, Ordering::SeqCst) {
             self.fail(
                 Failure::Unsure,
@@ -125,56 +125,78 @@ impl Fronted {
 
     /// Ends the front on what no wait mends, `refusal`: it gives back every task it holds, and
     /// writes that one refusal in place of `front.stopped`. The first such refusal stands.
-    pub(crate) fn end(&self, refusal: Box<wire::Refusal>) {
+    pub(crate) fn end(&self, refusal: Box<Refusal>) {
         if let Ok(mut ended) = self.ended.lock() {
             ended.get_or_insert(refusal);
         }
         let _ = self.stop.send(Some(Why::Terminated));
     }
 
-    /// Whether the front is ending on what no wait mends.
-    fn ending(&self) -> bool {
-        self.ended.lock().is_ok_and(|ended| ended.is_some())
+    /// Whether the front stops, by a signal or on what no wait mends.
+    pub(crate) fn stopping(&self) -> bool {
+        self.stopped.borrow().is_some()
     }
 
-    /// Notes that `task` was given back to munus, so that no carry still running keeps it in the
-    /// state file again.
-    fn given(&self, task: &str) {
-        if let Ok(mut given) = self.given_back.lock() {
-            given.insert(task.to_owned());
+    /// Returns what its stop gives back.
+    fn giving(&self) -> Given {
+        let ending = (self.ended.lock().ok()).and_then(|ended| ended.as_deref().map(says));
+        match ending {
+            None => Given::Unsent,
+            Some(Says::NotHeld) => Given::Nothing,
+            Some(Says::NoTurn | Says::Limited | Says::ForGood) => Given::Every,
         }
     }
 
-    /// Returns the id of a new `word` act on `task`: a take or a release is a new decision each
-    /// time, so its id is this start's and counted, never one an earlier start or decision used,
-    /// which munus would answer as that act, made again, and do nothing.
+    /// Returns the id of a new `word` act on `task`, or of a new turn: a take, a release, a report
+    /// or a turn is a new one each time, so its id is this start's and counted, never one an
+    /// earlier start or decision used, which munus would answer as that act, made again, and do
+    /// nothing.
     pub(crate) fn decided(&self, task: &str, word: &str) -> String {
-        let made = self.made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let made = self.made.fetch_add(1, Ordering::SeqCst);
         format!("front-{task}-{word}-{}-{made}", self.run)
-    }
-
-    /// Whether the front holds `task` still, or gave it back to munus.
-    pub(crate) fn holding(&self, task: &str) -> state::Holding {
-        if self
-            .given_back
-            .lock()
-            .is_ok_and(|given| given.contains(task))
-        {
-            state::Holding::GivenBack
-        } else {
-            state::Holding::Held
-        }
     }
 
     /// Notes that munus answered, so that the next time it is out of reach is said again.
     pub(crate) fn back(&self) {
-        self.away.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.away.store(false, Ordering::SeqCst);
     }
 
-    /// Tells the log that a call to the agent for `task` failed: the task and the failure, as
-    /// [`Failed`] names it, never what the agent said.
-    pub(crate) fn told(&self, task: &str, failed: &Failed) {
+    /// Tells the log that a call to the agent for `task` failed: the task and the failure as it
+    /// names itself, never what the agent said.
+    pub(crate) fn told(&self, task: &str, failed: &impl Display) {
         self.fail(Failure::Refused, &format!("{task}: {failed}"));
+    }
+
+    /// Tells the log that munus did not take `what` of `task`: the reason of its `refusal` alone.
+    pub(crate) fn untaken(&self, task: &str, what: &str, refusal: &Refusal) {
+        let reason = word(refusal);
+        self.fail(
+            Failure::Refused,
+            &format!("{task}: munus did not take {what}: {reason}"),
+        );
+    }
+
+    /// Tells the log once, until a write passes, that what is kept of `task` was not `written`: the
+    /// front goes on, and a start after this one may send the agent a message again.
+    pub(crate) fn kept(&self, task: &str, written: Result<(), String>) {
+        match written {
+            Ok(()) => self.unwritten.store(false, Ordering::SeqCst),
+            Err(why) => {
+                if !self.unwritten.swap(true, Ordering::SeqCst) {
+                    self.fault(&format!("{task}: {why}"));
+                }
+            }
+        }
+    }
+
+    /// Writes `front.failed` for a fault, with `note`.
+    pub(crate) fn fault(&self, note: &str) {
+        self.fail(Failure::Fault, note);
+    }
+
+    /// Writes `front.failed` for what the front cannot be sure of, with `note`.
+    pub(crate) fn unsure(&self, note: &str) {
+        self.fail(Failure::Unsure, note);
     }
 
     /// Writes `front.failed` with `note`, ids and states only.
@@ -213,12 +235,12 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result
         state,
         log: Arc::clone(&log),
         stopped,
-        away: std::sync::atomic::AtomicBool::new(false),
+        away: AtomicBool::new(false),
+        unwritten: AtomicBool::new(false),
         stop: stop.clone(),
         ended: Mutex::new(None),
-        given_back: Mutex::new(BTreeSet::new()),
         run: started()?,
-        made: std::sync::atomic::AtomicU64::new(0),
+        made: AtomicU64::new(0),
     });
     stated::stated(&front, card.purpose, noting)
         .await
@@ -277,43 +299,72 @@ async fn signalled(stop: watch::Sender<Option<Why>>) {
     }
 }
 
+/// The tasks the front holds at the agent, and what is told as one leaves them.
+#[derive(Clone, Default)]
+struct Held {
+    /// The tasks.
+    tasks: Arc<Mutex<BTreeSet<String>>>,
+    /// Told as one leaves.
+    room: Arc<Notify>,
+}
+
+impl Held {
+    /// Whether `task` is among them.
+    fn has(&self, task: &str) -> bool {
+        self.tasks.lock().is_ok_and(|held| held.contains(task))
+    }
+
+    /// Whether they are as many as `at_once`, or more.
+    fn full(&self, at_once: u16) -> bool {
+        self.tasks.lock().map_or_default(|held| held.len()) >= usize::from(at_once)
+    }
+
+    /// Adds `task`.
+    fn add(&self, task: &str) {
+        if let Ok(mut held) = self.tasks.lock() {
+            held.insert(task.to_owned());
+        }
+    }
+
+    /// Takes `task` out.
+    fn remove(&self, task: &str) {
+        if let Ok(mut held) = self.tasks.lock() {
+            held.remove(task);
+        }
+    }
+}
+
 /// Attends the seat until a signal stops the front: carries again each task the state file names,
 /// then waits on the seat and takes each task that waits there while fewer than its bound are
 /// held at the agent. Returns the signal; the tasks it took and never sent on are released.
 async fn attend(front: Arc<Fronted>) -> Why {
-    let held: Arc<Mutex<BTreeSet<String>>> = Arc::default();
-    let room = Arc::new(Notify::new());
+    let held = Held::default();
     let mut stopped = front.stopped.clone();
     let mut tries = 0_u32;
     for task in front.state.kept().tasks.into_keys() {
-        launch(&front, &held, &room, task);
+        launch(&front, &held, task);
     }
     // A task the seat holds that the state file does not name is this front's already: it is
     // carried again with no take, which munus would refuse as held.
     for task in forgotten(&front).await {
-        if !is_held(&held, &task) {
-            launch(&front, &held, &room, task);
+        if !held.has(&task) {
+            launch(&front, &held, task);
         }
     }
     loop {
         if let Some(why) = *stopped.borrow() {
             // A stop gives back what it never sent on, within a few seconds: a munus out of
             // reach then keeps those tasks until they are taken back.
-            let given = if front.ending() {
-                Given::Every
-            } else {
-                Given::Unsent
-            };
-            let tasks = held
-                .lock()
-                .map_or_default(|held| chosen(&held, &front.state.kept(), given));
+            let giving = front.giving();
+            let tasks = (held.tasks.lock())
+                .map_or_default(|held| chosen(&held, &front.state.kept(), giving));
             give_back(&front, tasks).await;
             return why;
         }
-        let full = count(&held) >= usize::from(front.start.at_once);
+        let full = held.full(front.start.at_once);
         let waited = tokio::select! {
             _ = stopped.wait_for(Option::is_some) => continue,
-            () = room.notified(), if full => continue,
+            () = held.room.notified(), if full => continue,
             waited = front.munus.waiting(), if !full => waited,
         };
         if waited.is_ok() {
@@ -321,48 +372,18 @@ async fn attend(front: Arc<Fronted>) -> Why {
             front.back();
         }
         match waited {
-            Ok(tasks) => {
-                for task in tasks {
-                    // A stop takes nothing more: what it holds is given back as it stands.
-                    if stopped.borrow().is_some()
-                        || count(&held) >= usize::from(front.start.at_once)
-                    {
-                        break;
-                    }
-                    if is_held(&held, &task) {
-                        continue;
-                    }
-                    // The task counts against the bound while its take is unknown, so that nothing
-                    // is taken past it.
-                    if let Ok(mut held) = held.lock() {
-                        held.insert(task.clone());
-                    }
-                    match took(&front, &task).await {
-                        Took::Taken => launch(&front, &held, &room, task),
-                        Took::NotOurs => {
-                            if let Ok(mut held) = held.lock() {
-                                held.remove(&task);
-                            }
-                        }
-                        // Left among those held: the stop that follows gives it back.
-                        Took::Unknown => {}
-                    }
-                }
-            }
+            Ok(tasks) => take::pass(&front, &held, tasks).await,
             Err(Missed::Later(pause)) => {
                 tries = tries.saturating_add(1);
                 let _ = front.away(pause, tries).await;
             }
-            Err(Missed::Refused(reason, _)) => {
-                front.fail(
-                    Failure::Refused,
-                    &format!("the seat's wait: {}", word(reason)),
-                );
+            Err(Missed::Refused(refusal)) => {
+                front.untaken("the seat", "its wait", &refusal);
                 let _ = front.paused(Duration::from_secs(1)).await;
             }
             Err(Missed::Ended(refusal)) => front.end(refusal),
             Err(Missed::Unmade(why)) => {
-                front.fail(Failure::Fault, &format!("the seat's wait: {why}"));
+                front.fault(&format!("the seat's wait: {why}"));
                 let _ = front.paused(Duration::from_secs(1)).await;
             }
         }
@@ -425,39 +446,23 @@ async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
     }
 }
 
-/// Carries `task` on a task of its own, held among `held` until it ends, `room` told then.
-fn launch(
-    front: &Arc<Fronted>,
-    held: &Arc<Mutex<BTreeSet<String>>>,
-    room: &Arc<Notify>,
-    task: String,
-) {
-    if let Ok(mut held) = held.lock() {
-        held.insert(task.clone());
-    }
-    let (front, held, room) = (Arc::clone(front), Arc::clone(held), Arc::clone(room));
+/// Carries `task` on a task of its own, held among `held` until it ends, its `room` told then.
+fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
+    held.add(&task);
+    let (front, held) = (Arc::clone(front), held.clone());
     tokio::spawn(async move {
         let carried = carry::carry(Arc::clone(&front), task.clone()).await;
-        if let Ok(mut held) = held.lock() {
-            carried_out(&mut held, &task, &carried);
+        if let Ok(mut held) = held.tasks.lock() {
+            carried_out(&mut held, &task, carried);
         }
-        room.notify_one();
+        held.room.notify_one();
     });
 }
 
-/// How many tasks are held at the agent.
-fn count(held: &Mutex<BTreeSet<String>>) -> usize {
-    held.lock().map_or_default(|held| held.len())
-}
-
-/// Whether `task` is held at the agent.
-fn is_held(held: &Mutex<BTreeSet<String>>, task: &str) -> bool {
-    held.lock().is_ok_and(|held| held.contains(task))
-}
-
-/// Returns `reason`'s word.
-fn word(reason: Reason) -> String {
-    (serde_json::to_value(reason).ok())
-        .and_then(|word| word.as_str().map(str::to_owned))
-        .unwrap_or_default()
+/// Returns the word of `refusal`'s reason.
+fn word(refusal: &Refusal) -> String {
+    match refusal.reason() {
+        Open::Known(reason) => reason.name().to_owned(),
+        Open::Unknown(word) => word.as_str().to_owned(),
+    }
 }

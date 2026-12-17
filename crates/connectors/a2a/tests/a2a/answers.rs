@@ -162,38 +162,46 @@ fn a_404_says_a_task_is_unknown_only_to_a_call_that_names_one() {
 /// An answer in no shape is refused for good, and what is said of it names the shape wanted and
 /// where its reader stopped, over both bindings, never a word of the agent's.
 ///
-/// Scenario: a read of `t-1` answered, over each binding, a task whose status says the marked
-/// words `jane doe 4711`, on its second line; the words of each failure, and its debug form; then
-/// an answer of JSON-RPC with neither a result nor an error.
+/// Scenario: a read of `t-1`, and a message, each answered over each binding a task whose status
+/// says the marked words `jane doe 4711`, on its second line; the words of each failure, and its
+/// debug form; then an answer of JSON-RPC with neither a result nor an error.
 ///
 /// Expected behavior:
-/// - each says `not a task`, line 2, and neither it nor its debug form holds the marked words;
+/// - each says what it is not, `a task` or `a task or a message`, and line 2, and neither it nor its
+///   debug form holds the marked words;
 /// - the last is unreadable too, at no place.
 #[test]
 fn an_unreadable_answer_is_named_by_its_shape_and_place_alone() {
     let task = "{\"id\":\"t-1\",\"contextId\":\"c-1\",\n\"status\":\"jane doe 4711\"}";
-    let bare = Scripted::answering(vec![(200, task.to_owned())]);
-    let wrapped = Scripted::answering(vec![(
-        200,
-        format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{task}}}"),
-    )]);
+    let wrapped = |result: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{result}}}");
+    let sent = format!("{{\"task\":{task}}}");
+    let answering =
+        |first: String, second: String| Scripted::answering(vec![(200, first), (200, second)]);
+    let agents = [
+        (answering(task.to_owned(), sent.clone()), Binding::Rest),
+        (answering(wrapped(task), wrapped(&sent)), Binding::JsonRpc),
+    ];
 
-    let failed = [(bare, Binding::Rest), (wrapped, Binding::JsonRpc)].map(|(agent, binding)| {
-        run(agent.agent("/a2a", binding, None).task("t-1", None)).unwrap_err()
+    let failed = agents.map(|(scripted, binding)| {
+        let agent = scripted.agent("/a2a", binding, None);
+        let read = run(agent.task("t-1", None)).unwrap_err();
+        (read, run(agent.send(hello())).unwrap_err())
     });
     let neither = read_as(Binding::JsonRpc, 200, &json!({ "jsonrpc": "2.0", "id": 1 }));
 
-    for failed in failed {
-        let said = failed.to_string();
-        assert!(said.contains("not a task: line 2, column"), "{said}");
-        assert!(!format!("{said} {failed:?}").contains("jane"), "{failed:?}");
+    for (read, sent) in failed {
+        for (failed, wanted) in [(read, "a task"), (sent, "a task or a message")] {
+            let said = failed.to_string();
+            let placed = format!("not {wanted}: line 2, column");
+            assert!(said.contains(&placed), "{said}");
+            assert!(!format!("{said} {failed:?}").contains("jane"), "{failed:?}");
+        }
     }
     assert_eq!(
         neither,
         Failed::ForGood(ForGood::Unreadable {
             wanted: "a task",
-            line: 0,
-            column: 0
+            at: None
         })
     );
 }

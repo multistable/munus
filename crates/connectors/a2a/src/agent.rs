@@ -21,12 +21,12 @@ use a2a::{
 };
 use egress::{Egress, Resolve, System};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::card::{Bearer, Binding, Header, Interface, VERSION};
-use crate::failed::{Asked, Credential, Failed, On, read, written};
+use crate::failed::{Asked, Credential, Failed, ForGood, On, read, written};
 
 /// What of a task's id, or of a tenant, is written as it is in a path: the unreserved characters
 /// of RFC 3986.
@@ -97,8 +97,9 @@ impl<R: Resolve> Agent<R> {
     ///
     /// A [`Failed`] where it came to no answer of that shape.
     pub async fn send(&self, message: Message) -> Result<SendMessageResponse, Failed> {
+        let wanted = "a task or a message";
         let on = (message.task_id.as_ref()).map_or(On::Nothing, |_| On::ATask);
-        let asked = self.asked(on, "a task or a message");
+        let asked = self.asked(on, wanted);
         let request = SendMessageRequest {
             message,
             configuration: Some(SendMessageConfiguration {
@@ -110,12 +111,20 @@ impl<R: Resolve> Agent<R> {
             metadata: None,
             tenant: self.interface.tenant.clone(),
         };
-        let within = AS_LONG_AS_WANTED;
-        match self.interface.binding {
-            Binding::JsonRpc => self.rpc("SendMessage", &request, (asked, within)).await,
-            Binding::Rest => {
-                (self.rest(Rest::Post("/message:send", &request), (asked, within))).await
-            }
+        let how = (asked, AS_LONG_AS_WANTED);
+        let answered: Answered = match self.interface.binding {
+            Binding::JsonRpc => self.rpc("SendMessage", &request, how).await?,
+            Binding::Rest => (self.rest(Rest::Post("/message:send", &request), how)).await?,
+        };
+        match answered {
+            Answered {
+                task: Some(task), ..
+            } => Ok(SendMessageResponse::Task(task)),
+            Answered {
+                message: Some(message),
+                ..
+            } => Ok(SendMessageResponse::Message(message)),
+            Answered { .. } => Err(Failed::ForGood(ForGood::Unreadable { wanted, at: None })),
         }
     }
 
@@ -272,6 +281,18 @@ impl Presenting {
         };
         Some(self.headers.iter().map(said).collect())
     }
+}
+
+/// The answer to a message, read where it stands, so that a fault in it keeps its place: the
+/// crate's own reader tells where no task or message is at fault, and not where in it.
+#[derive(Deserialize)]
+struct Answered {
+    /// The task the message opened or joined.
+    #[serde(default)]
+    task: Option<Task>,
+    /// The message that answers it.
+    #[serde(default)]
+    message: Option<Message>,
 }
 
 /// A call over HTTP+JSON: a `GET` of a path, or a `POST` of a body to one.

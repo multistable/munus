@@ -21,4 +21,4 @@ pub mod front;
 pub use a2a;
 pub use agent::{Agent, Presenting};
 pub use card::{Bearer, Binding, Header, Interface, Unfit};
-pub use failed::{Away, Credential, Failed, ForGood, Named};
+pub use failed::{Away, Credential, Failed, ForGood, Named, Place};

@@ -4,7 +4,9 @@
 //! front's connection with no answer, and refuses connections for a while, as a munus that
 //! restarts just after it committed would. Started to misname cards, it names in each card it
 //! passes on a registration that is not there, so that munus refuses the card. Started to go at
-//! the card, it drops the first card it hears and is gone until the test brings it back.
+//! the card, it drops the first card it hears and is gone until the test brings it back. Started to
+//! fail at an act, it answers the front's first of that name itself, as a munus that failed does,
+//! and does not pass it on; started to refuse takes, it answers each of the front's takes so.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -13,14 +15,16 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use wire::{Problem, Refusal};
+
 /// The proxy, until the test ends.
 pub struct Proxy {
     /// The port the front calls.
     pub port: u16,
     /// Whether the first take was passed on and its answer withheld.
     pub withheld: Arc<AtomicBool>,
-    /// The id of each take it passed on, in order.
-    pub takes: Arc<Mutex<Vec<String>>>,
+    /// Each act of the front's it heard, in order: its name and its id.
+    acts: Arc<Mutex<Vec<(String, String)>>>,
     /// What ends the time it refuses connections, before its time.
     back: Sender<()>,
 }
@@ -28,6 +32,8 @@ pub struct Proxy {
 /// What the proxy changes of the calls it passes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Passes {
+    /// Nothing, the first take's answer too.
+    Everything,
     /// Nothing.
     AsTheyCame,
     /// A card's registration, named as one that is not there.
@@ -36,6 +42,10 @@ enum Passes {
     CardsRefusedAnew,
     /// Not the first card: its connection is closed, and the proxy refuses connections.
     GoneAtTheCard,
+    /// Not the first act of this name: it is answered 500, `internal_error`.
+    FailingAt(&'static str),
+    /// No take: each is answered 409, `not_holder`.
+    NoTakes,
 }
 
 impl Proxy {
@@ -63,6 +73,31 @@ impl Proxy {
         Self::started(upstream, Duration::from_secs(60), Passes::GoneAtTheCard)
     }
 
+    /// Starts the proxy in front of munus at `upstream`, which answers the front's first act named
+    /// `act` 500, `internal_error`, as a munus that failed at it does.
+    pub fn failing_at(upstream: u16, act: &'static str) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::FailingAt(act))
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which passes every call on.
+    pub fn passing(upstream: u16) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::Everything)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which refuses each take of the front's,
+    /// `not_holder`, so that the task stays waiting at munus.
+    pub fn refusing_takes(upstream: u16) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::NoTakes)
+    }
+
+    /// The ids of the front's acts named `name` that it heard, in order.
+    pub fn ids(&self, name: &str) -> Vec<String> {
+        (self.acts.lock().unwrap().iter())
+            .filter(|(named, _)| named == name)
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+
     /// Has the proxy listen again, where it refuses connections.
     pub fn back(&self) {
         self.back.send(()).unwrap();
@@ -76,12 +111,12 @@ impl Proxy {
         listener.set_nonblocking(true).unwrap();
         let withheld = Arc::new(AtomicBool::new(false));
         let going_dark = Arc::new(AtomicBool::new(false));
-        let takes = Arc::new(Mutex::new(Vec::new()));
+        let acts = Arc::new(Mutex::new(Vec::new()));
         let (back, until) = channel::<()>();
         let (seen, dark_now, heard) = (
             Arc::clone(&withheld),
             Arc::clone(&going_dark),
-            Arc::clone(&takes),
+            Arc::clone(&acts),
         );
         std::thread::spawn(move || {
             let mut listener = listener;
@@ -114,26 +149,31 @@ impl Proxy {
         Self {
             port,
             withheld,
-            takes,
+            acts,
             back,
         }
     }
 }
 
 /// Passes the call on `stream` to munus at `upstream` and its answer back; the first take it
-/// hears, `seen` not yet set, each take's id told to `heard`, it passes on and answers nothing, closing the connection, and sets
-/// `dark_now` so that the proxy refuses connections for a while.
+/// hears, `seen` not yet set, it passes on and answers nothing, closing the connection, and sets
+/// `dark_now` so that the proxy refuses connections for a while. Each act of the front's is told to
+/// `heard`.
 fn handled(
     stream: TcpStream,
     (upstream, passes): (u16, Passes),
     (seen, dark_now): (&AtomicBool, &AtomicBool),
-    heard: &Mutex<Vec<String>>,
+    heard: &Mutex<Vec<(String, String)>>,
 ) {
     let Some(request) = read_request(&stream) else {
         return;
     };
     let request = match passes {
-        Passes::AsTheyCame | Passes::GoneAtTheCard => request,
+        Passes::Everything
+        | Passes::AsTheyCame
+        | Passes::GoneAtTheCard
+        | Passes::FailingAt(_)
+        | Passes::NoTakes => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
     let card = passes == Passes::GoneAtTheCard && request.contains(r#"{"card":{"#);
@@ -141,22 +181,39 @@ fn handled(
         gone(stream, dark_now);
         return;
     }
-    // The front's takes alone, by their ids: its start's registration is a take too.
+    // The front's acts alone, by their ids: its start's registration is a take too.
     let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
-    let id = serde_json::from_str::<serde_json::Value>(body)
-        .ok()
-        .and_then(|act| act["id"].as_str().map(str::to_owned))
-        .filter(|id| id.starts_with("front-"));
-    let take = request.contains(r#""act":"take""#) && id.is_some();
-    if take {
-        heard.lock().unwrap().extend(id);
+    let act: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let (name, id) = (act["act"].as_str(), act["id"].as_str());
+    let mut take = false;
+    if let (Some(name), Some(id)) = (name, id.filter(|id| id.starts_with("front-"))) {
+        let mut heard = heard.lock().unwrap();
+        heard.push((name.to_owned(), id.to_owned()));
+        let first = heard.iter().filter(|(named, _)| named == name).count() == 1;
+        let refusal = if passes == Passes::NoTakes && name == "take" {
+            Some((409, Refusal::not_holder()))
+        } else {
+            matches!(passes, Passes::FailingAt(at) if at == name && first)
+                .then(|| (500, Refusal::internal_error()))
+        };
+        if let Some((status, refusal)) = refusal {
+            let mut stream = stream;
+            drop(stream.write_all(refused(status, refusal).as_bytes()));
+            return;
+        }
+        take = name == "take" && passes == Passes::AsTheyCame;
     }
     let answer = forwarded(upstream, &request).map(|answer| match passes {
         // As long as the reason it stands for, so that the answer's length still holds.
         Passes::CardsRefusedAnew => String::from_utf8_lossy(&answer)
             .replace("not_holder", "not_minted")
             .into_bytes(),
-        Passes::AsTheyCame | Passes::CardsMisnamed | Passes::GoneAtTheCard => answer,
+        Passes::AsTheyCame
+        | Passes::Everything
+        | Passes::CardsMisnamed
+        | Passes::GoneAtTheCard
+        | Passes::FailingAt(_)
+        | Passes::NoTakes => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {
         gone(stream, dark_now);
@@ -166,6 +223,17 @@ fn handled(
     if let Some(answer) = answer {
         drop(stream.write_all(&answer));
     }
+}
+
+/// The answer of a munus that refuses, `refusal`, with the status `status`.
+fn refused(status: u16, refusal: Refusal) -> String {
+    let problem = Problem::new(refusal, status, None).unwrap();
+    let body = serde_json::to_string(&problem).unwrap();
+    format!(
+        "HTTP/1.1 {status} Refused\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        Problem::MEDIA_TYPE,
+        body.len()
+    )
 }
 
 /// Has the proxy refuse connections, then closes `stream`, so that the front's next try meets a

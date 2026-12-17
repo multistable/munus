@@ -14,7 +14,7 @@ use client::Client;
 use serde_json::{Value, json};
 use wire::{MadeAs, Read, Seen, Text, Thing, Waited};
 
-use super::agent::Agent;
+use super::agent::{Agent, Binding, Ids};
 use crate::serve::running::{RULE, Running, Stream, act, dev, registration};
 
 /// The agent's credential, which the operator keeps in a file.
@@ -191,6 +191,35 @@ impl Place {
         (Value::Null, None)
     }
 
+    /// Waits as `who` until `task` has ended, and returns how, as `refused failed`, with the words
+    /// of the last message that joined it, `null` where none did, and the task.
+    pub fn refused(&self, who: &str, task: &str) -> (String, Value, Value) {
+        let (ended, _) = self.ended(who, task);
+        let word = |field: &str| ended[field].as_str().unwrap_or_default().to_owned();
+        let last = (ended["joined_messages"].as_array()).and_then(|joined| joined.last()?.as_str());
+        let words = last.map_or(Value::Null, |id| self.said(who, id));
+        let how = format!("{} {}", word("ending"), word("detail"));
+        (how, words, ended)
+    }
+
+    /// Makes the act `name` as `who`, at its seat, under the act's id `id`, with `declared`.
+    pub fn acted(&self, who: &str, (name, id): (&str, &str), declared: &Value) {
+        let line = json!({ "id": id, "act": name, "as": { "seat": format!("agent/{who}") }, "declared": [declared] });
+        (self.running.client(who))
+            .act(&dev(), &act(&line.to_string()))
+            .unwrap();
+    }
+
+    /// Waits until `task`, as `who` reads it, is at `position`; returns whether it came.
+    pub fn reads(&self, who: &str, task: &str, position: &str) -> bool {
+        eventually(CARRIED, || self.task(who, task)["position"] == position)
+    }
+
+    /// What the front's state file says, empty where there is none.
+    pub fn kept(&self) -> String {
+        std::fs::read_to_string(self.at("front.state")).unwrap_or_default()
+    }
+
     /// Returns what the message `id` says, as `who` reads it.
     pub fn said(&self, who: &str, id: &str) -> Value {
         let read = Read::new(
@@ -248,6 +277,21 @@ impl Drop for Place {
     fn drop(&mut self) {
         let _removed = std::fs::remove_dir_all(&self.path);
     }
+}
+
+/// Runs `scenario` against an agent over each binding, both at once, each in a place of its own
+/// named after `name`: what the front does is the same over both.
+pub fn on_both(name: &str, scenario: impl Fn(&Place, &Agent) + Sync) {
+    std::thread::scope(|scope| {
+        for binding in Binding::BOTH {
+            let scenario = &scenario;
+            scope.spawn(move || {
+                let folder = binding.path().trim_start_matches('/');
+                let place = Place::made(&format!("{name}-{folder}"));
+                scenario(&place, &Agent::speaking(binding, Ids::Forgotten));
+            });
+        }
+    });
 }
 
 /// A running `munus front`, killed when dropped.
