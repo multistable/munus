@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The edge as one value, [`Server`], made of what its host gives it, what stands around it among
-//! that ([`facing`]), and its run, over `listen::run`; and the bounds it holds callers to,
-//! [`BOUNDS`].
+//! The edge as one value, [`Server`], made of what its host gives it, and its run, over
+//! `listen::run`; and the bounds it holds callers to, [`BOUNDS`].
 
 use std::fmt;
 use std::future::Future;
@@ -15,10 +14,7 @@ use machine::{Identity, Speak};
 use tokio::net::TcpListener;
 
 use crate::call::Serving;
-
-pub(crate) mod facing;
-
-use facing::{Facing, Hosts, Told};
+use crate::facing::{Facing, Hosts, Told};
 
 /// The bounds the edge holds its callers to, each chosen so:
 ///
