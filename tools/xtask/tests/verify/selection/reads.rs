@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 54] = [
+const TREE_READS: [(&str, &str); 65] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -189,6 +189,42 @@ const TREE_READS: [(&str, &str); 54] = [
     ("munus-kernel", "crates/cli/cli/tests/cli/spec.rs"),
     ("munus-cli", "crates/cli/client/tests/client/scripted.rs"),
     (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/bindings.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/callers.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/cancels.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/conforms.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/hidden.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/sends.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/streams.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/tasks.rs",
+    ),
+    (
+        "a2a-kit",
+        "crates/contexts/plane/api/api-a2a/tests/api-a2a/types.rs",
+    ),
+    (
         "munus-store-embedded",
         "crates/contexts/plane/application/machine/tests/machine/spell/spelling-1.txt",
     ),
@@ -205,6 +241,8 @@ const TREE_READS: [(&str, &str); 54] = [
     ("xtask", "crates/map.toml"),
     ("xtask", "deny.toml"),
     ("munus-wire", "docs"),
+    ("a2a-kit", "docs/a2a-kit.toml"),
+    ("a2a-kit", "docs/a2a.md"),
     ("xtask", "docs/review.md"),
     ("munus-cli", "docs/spec/kernel.md"),
     ("munus-kernel", "docs/spec/kernel.md"),

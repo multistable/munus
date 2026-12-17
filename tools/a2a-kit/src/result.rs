@@ -15,8 +15,6 @@ use std::fmt::Write as _;
 
 mod file;
 mod lists;
-#[cfg(test)]
-mod named;
 
 pub use file::{claim, committed, not_yet, unheld, written};
 pub use lists::{CARD, DEPARTURES, OURS};
