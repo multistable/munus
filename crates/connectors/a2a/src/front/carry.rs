@@ -13,6 +13,9 @@ use a2a::{Message, SendMessageResponse, Task, TaskState};
 use serde_json::{Value, json};
 use wire::{ActName, Open, Position, Seen, Thing, Waited};
 
+mod settle;
+
+use self::settle::Halt;
 use super::Fronted;
 use super::munus::{HELD, Missed, task_pair};
 use super::said;
@@ -24,13 +27,17 @@ const FIRST: Duration = Duration::from_secs(1);
 /// The longest wait between them.
 const LONGEST: Duration = Duration::from_secs(30);
 
-/// How a carried task ended at the front.
-#[derive(Debug)]
+/// How a carried task ended at the front: a closed sum, so that no carry ends with its task left
+/// with nobody acting on it. Tried again is no end: a carry waits and tries while the front runs.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Carried {
-    /// munus has its end: answered, refused, or ended there.
+    /// The front made the task's end at munus: answered, or refused with words its sender can act
+    /// on, the agent's or the front's own where the carry failed in a way no other case foresees.
     Ended,
-    /// The front gave it up, as this says: it stays held until the front stops.
-    Failed(String),
+    /// munus says the task is no longer held here: ended, canceled or given back; forgotten.
+    Gone,
+    /// The front ends on what no wait mends, and gives back this task with what it holds.
+    FrontEnds(String),
 }
 
 /// What the agent's task, or a message it answered with, becomes at munus.
@@ -49,12 +56,12 @@ enum Become {
 pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
     match carried(&front, &task).await {
         Ok(()) => Carried::Ended,
-        Err(why) => Carried::Failed(why),
+        Err(halt) => settle::settled(&front, task, halt).await,
     }
 }
 
 /// Carries `task`, as [`carry`] says.
-async fn carried(front: &Fronted, task: &str) -> Result<(), String> {
+async fn carried(front: &Fronted, task: &str) -> Result<(), Halt> {
     let kept = front.state.kept();
     let sent = match kept.tasks.get(task) {
         Some(sent) => sent.clone(),
@@ -68,13 +75,12 @@ async fn carried(front: &Fronted, task: &str) -> Result<(), String> {
 
 /// Pulls `task`, sends its message to the agent, and keeps what the agent answered; none where the
 /// agent answered at once with a message, which is then munus's answer.
-async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, String> {
+async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, Halt> {
     let turn = turn(task);
     let message = again(front, || front.munus.pulled(&turn, task))
         .await?
-        .ok_or_else(|| format!("{task}: its pull showed no message"))?;
-    let act = (message.act.as_ref().or(message.id.as_ref()))
-        .map_or_else(|| task.to_owned(), |act| act.as_str().to_owned());
+        .ok_or_else(|| Halt::Unforeseen(format!("{task}: its pull showed no message")))?;
+    let act = said::said_by(&message, task);
     let thread = message
         .thread
         .as_ref()
@@ -83,7 +89,7 @@ async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, String> {
         .as_ref()
         .and_then(|thread| front.state.kept().threads.get(thread).cloned());
     let said_there = message.text.as_ref().map(|text| text.value().clone());
-    let id = said::opaque(&front.start.space, &act);
+    let id = said::opaque(&front.start.space, (&act.0, &act.1));
     let sending = said::message(id, said_there.as_ref(), (context, None));
     let answered = reach(front, task, || front.agent.send(sending.clone())).await?;
     let agent_task = match answered {
@@ -101,8 +107,12 @@ async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, String> {
         question: None,
     };
     let kept = sent.clone();
+    let given = front.was_given(task);
     front.state.change(|state| {
-        state.tasks.insert(task.to_owned(), kept.clone());
+        // A task given back meanwhile is no longer the front's: it is not kept again.
+        if !given {
+            state.tasks.insert(task.to_owned(), kept.clone());
+        }
         if let Some(thread) = thread {
             state.threads.insert(thread, kept.context);
         }
@@ -111,7 +121,7 @@ async fn sent_on(front: &Fronted, task: &str) -> Result<Option<Sent>, String> {
 }
 
 /// Follows the agent's task for `task` until munus has its end.
-async fn follow(front: &Fronted, task: &str, mut sent: Sent) -> Result<(), String> {
+async fn follow(front: &Fronted, task: &str, mut sent: Sent) -> Result<(), Halt> {
     let mut pause = FIRST;
     let mut reported = false;
     loop {
@@ -132,10 +142,9 @@ async fn follow(front: &Fronted, task: &str, mut sent: Sent) -> Result<(), Strin
         }
         // munus's end, a cancel or an expiry, is heard by a wait as the task's holder, which
         // holds no longer than the pause before the agent's task is read again.
-        if let Some(ended) = ended_at_munus(front, task, pause).await? {
+        if ended_at_munus(front, task, pause).await?.is_some() {
             front.agent.cancel(&sent.task).await.ok();
-            forget(front, task)?;
-            return Ok(ended);
+            return Err(Halt::Gone);
         }
         let _relayed = relay(front, task, &mut sent).await?;
         pause = (pause * 2).min(LONGEST);
@@ -150,7 +159,7 @@ async fn asked(
     task: &str,
     mut sent: Sent,
     (question, said_by): (Value, Option<String>),
-) -> Result<Sent, String> {
+) -> Result<Sent, Halt> {
     let seen = task_seen(front, task).await?;
     let to = seen
         .from
@@ -188,8 +197,7 @@ async fn asked(
         .await?;
         if !matches!(waited, Waited::Changed(_) | Waited::NotEnded(_)) {
             front.agent.cancel(&sent.task).await.ok();
-            forget(front, task)?;
-            return Err(format!("{task}: ended at munus while the agent asked"));
+            return Err(Halt::Gone);
         }
         let (relayed, read) = relay(front, task, &mut sent).await?;
         if relayed > 0 || read.position != Open::Known(Position::InputRequired) {
@@ -209,7 +217,7 @@ async fn relay(
     front: &Fronted,
     task: &str,
     sent: &mut Sent,
-) -> Result<(usize, wire::TaskSeen), String> {
+) -> Result<(usize, wire::TaskSeen), Halt> {
     let seen = task_seen(front, task).await?;
     let mut count = 0;
     for id in &seen.joined_messages {
@@ -220,11 +228,13 @@ async fn relay(
         let of = text(id)?;
         let read = again(front, || front.munus.read(Thing::Message(of.clone()))).await?;
         let Some(Seen::Message(message)) = read else {
-            return Err(format!("{task}: its message {id} could not be read"));
+            return Err(Halt::Unforeseen(format!(
+                "{task}: its message {id} could not be read"
+            )));
         };
         if message.author.as_str() != front.start.seat {
-            let act = message.act.as_ref().map_or(id, |act| act.as_str());
-            let opaque = said::opaque(&front.start.space, act);
+            let act = said::said_by(&message, id);
+            let opaque = said::opaque(&front.start.space, (&act.0, &act.1));
             let content = message.text.as_ref().map(|text| text.value().clone());
             let on = (Some(sent.context.clone()), Some(sent.task.clone()));
             let sending = said::message(opaque, content.as_ref(), on);
@@ -238,16 +248,21 @@ async fn relay(
 }
 
 /// Keeps `sent` for `task` in the state file.
-fn keep(front: &Fronted, task: &str, sent: &Sent) -> Result<(), String> {
+fn keep(front: &Fronted, task: &str, sent: &Sent) -> Result<(), Halt> {
     let kept = sent.clone();
+    let given = front.was_given(task);
     front.state.change(|state| {
-        state.tasks.insert(task.to_owned(), kept);
-    })
+        // A task given back, or forgotten, meanwhile is not written back.
+        if let Some(entry) = state.tasks.get_mut(task).filter(|_| !given) {
+            *entry = kept;
+        }
+    })?;
+    Ok(())
 }
 
 /// Returns a text of an id munus gave.
-fn text(id: &str) -> Result<wire::Text, String> {
-    wire::Text::new(id).map_err(|fault| fault.to_string())
+fn text(id: &str) -> Result<wire::Text, Halt> {
+    wire::Text::new(id).map_err(|fault| Halt::Unforeseen(fault.to_string()))
 }
 
 /// Returns the first task of `sight`.
@@ -262,21 +277,17 @@ fn first_task(sight: &[Seen]) -> Option<wire::TaskSeen> {
 }
 
 /// Returns `task` as its holder reads it now.
-async fn task_seen(front: &Fronted, task: &str) -> Result<wire::TaskSeen, String> {
+async fn task_seen(front: &Fronted, task: &str) -> Result<wire::TaskSeen, Halt> {
     let of = text(task)?;
     let read = again(front, || front.munus.read(Thing::Task(of.clone()))).await?;
     read.as_ref()
         .and_then(|seen| first_task(std::slice::from_ref(seen)))
-        .ok_or_else(|| format!("{task}: munus shows no such task"))
+        .ok_or(Halt::Gone)
 }
 
 /// Waits on `task` as its holder for at most `pause`: none where it has not ended, else that it
 /// ended.
-async fn ended_at_munus(
-    front: &Fronted,
-    task: &str,
-    pause: Duration,
-) -> Result<Option<()>, String> {
+async fn ended_at_munus(front: &Fronted, task: &str, pause: Duration) -> Result<Option<()>, Halt> {
     let seen = task_seen(front, task).await?;
     if seen.ending.is_some() {
         return Ok(Some(()));
@@ -325,7 +336,7 @@ fn becomes(task: &Task) -> Option<Become> {
 }
 
 /// Makes `task`'s end at munus as `ended` says, and forgets it.
-async fn end(front: &Fronted, task: &str, ended: Become) -> Result<(), String> {
+async fn end(front: &Fronted, task: &str, ended: Become) -> Result<(), Halt> {
     match ended {
         Become::Working | Become::Asks(..) => return Ok(()),
         Become::Answers(content) => {
@@ -368,10 +379,11 @@ fn turn(task: &str) -> String {
 }
 
 /// Forgets `task` in the state file.
-fn forget(front: &Fronted, task: &str) -> Result<(), String> {
+fn forget(front: &Fronted, task: &str) -> Result<(), Halt> {
     front.state.change(|state| {
         state.tasks.remove(task);
-    })
+    })?;
+    Ok(())
 }
 
 /// Makes the act `name` on `task`, under an id of its own made from the task and the act, so that
@@ -382,7 +394,7 @@ async fn act(
     name: ActName,
     declared: Vec<Value>,
     content: Option<Value>,
-) -> Result<(), String> {
+) -> Result<(), Halt> {
     let word = serde_json::to_value(name)
         .ok()
         .and_then(|word| word.as_str().map(str::to_owned))
@@ -401,9 +413,9 @@ async fn act(
     })
     .await;
     match made {
-        Ok(_) => Ok(()),
-        Err(why) if why.contains("closed") => Ok(()),
-        Err(why) => Err(format!("{task}: its {word}: {why}")),
+        // An act munus refuses as made already, on a task closed by it, counts as made.
+        Ok(_) | Err(Halt::Refused(wire::Reason::Closed, _)) => Ok(()),
+        Err(halt) => Err(halt),
     }
 }
 
@@ -412,7 +424,7 @@ async fn act(
 async fn again<T, F: std::future::Future<Output = Result<T, Missed>>>(
     front: &Fronted,
     call: impl Fn() -> F,
-) -> Result<T, String> {
+) -> Result<T, Halt> {
     let mut tries = 0_u32;
     loop {
         match call().await {
@@ -422,18 +434,16 @@ async fn again<T, F: std::future::Future<Output = Result<T, Missed>>>(
             }
             Err(Missed::Later(pause)) => {
                 tries = tries.saturating_add(1);
-                front.away(pause, tries).await?;
+                front
+                    .away(pause, tries)
+                    .await
+                    .map_err(|_| Halt::FrontEnds)?;
             }
-            Err(Missed::Refused(reason, said)) => {
-                let word = serde_json::to_value(reason)
-                    .ok()
-                    .and_then(|word| word.as_str().map(str::to_owned));
-                return Err(format!("refused {}: {said}", word.unwrap_or_default()));
-            }
-            Err(Missed::Unmade(why)) => return Err(why),
+            Err(Missed::Refused(reason, said)) => return Err(Halt::Refused(reason, said)),
+            Err(Missed::Unmade(why)) => return Err(Halt::Unforeseen(why)),
             Err(Missed::Ended(refusal)) => {
                 front.end(refusal);
-                return Err("the front ends: munus did not take its credential".to_owned());
+                return Err(Halt::FrontEnds);
             }
         }
     }
@@ -445,21 +455,26 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
     front: &Fronted,
     task: &str,
     call: impl Fn() -> F,
-) -> Result<T, String> {
+) -> Result<T, Halt> {
     let mut pause = FIRST;
     let mut refused = false;
     loop {
         match call().await {
             Ok(answer) => return Ok(answer),
             Err(crate::Failed::Rejected { code, .. }) if code == TASK_NOT_FOUND => {
-                return Err(format!("{task}: the agent knows no such task"));
+                return Err(Halt::Forgotten);
+            }
+            // An answer in no shape the front reads is no outage that a wait mends.
+            Err(crate::Failed::NotTheShape(said)) => {
+                return Err(Halt::Unforeseen(format!(
+                    "{task}: the agent's answer: {said}"
+                )));
             }
             Err(failed) => {
-                if let Some(refusal) = super::ending::unmendable(&failed, &mut refused, front) {
+                let file = front.start.agent_token.to_string_lossy();
+                if let Some(refusal) = super::ending::unmendable(&failed, &mut refused, &file) {
                     front.end(refusal);
-                    return Err(format!(
-                        "{task}: the front ends: what the agent refused needs a person"
-                    ));
+                    return Err(Halt::FrontEnds);
                 }
                 if refused {
                     // The credential was refused once: its file is read again at the next call,
@@ -468,9 +483,7 @@ async fn reach<T, F: std::future::Future<Output = Result<T, crate::Failed>>>(
                 }
                 front.told(task, &failed);
                 if ended_at_munus(front, task, pause).await?.is_some() {
-                    return Err(format!(
-                        "{task}: ended at munus while the agent was out of reach"
-                    ));
+                    return Err(Halt::Gone);
                 }
                 pause = (pause * 2).min(LONGEST);
             }

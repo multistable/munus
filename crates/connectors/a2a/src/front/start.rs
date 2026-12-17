@@ -28,7 +28,9 @@ pub(crate) struct Card {
 
 /// Returns the policy a front's calls are held to: the ranges of `allow`, and each address the
 /// host of `card`, the card's URL, resolves to now by `resolver`, since its operator named that
-/// host. A host that later resolves elsewhere is held to the policy at each call, as any other.
+/// host: over `https`, every one; over `http`, the loopback ones alone, which never leave the
+/// machine, so that the agent's credential goes in clear to no other address that `allow` does not
+/// name. A host that later resolves elsewhere is held to the policy at each call, as any other.
 ///
 /// # Errors
 ///
@@ -40,8 +42,11 @@ pub async fn policy<R: Resolve>(
     resolver: &R,
 ) -> Result<Policy, Box<Refusal>> {
     let mut ranges: Vec<String> = allow.to_vec();
+    let plain = card.starts_with("http://");
     for address in resolved(card, resolver).await? {
-        ranges.push(address.ip().to_string());
+        if !plain || address.ip().is_loopback() {
+            ranges.push(address.ip().to_string());
+        }
     }
     let named: Vec<&str> = ranges.iter().map(String::as_str).collect();
     Policy::read(&named).map_err(|unread| unfit("address", &unread.0))
@@ -97,13 +102,17 @@ pub async fn reached<R: Resolve>(
     resolver: R,
 ) -> Result<(Agent<R>, String, String), Box<Refusal>> {
     let policy = policy(card, allow, &resolver).await?;
+    let named: Vec<&str> = allow.iter().map(String::as_str).collect();
+    let allowed = Policy::read(&named).map_err(|unread| unfit("address", &unread.0))?;
     let egress = Egress::resolving(policy.clone(), Caps::STANDARD, resolver)
         .secured(&Trust::Platform)
         .map_err(|_| unfit("unreached", "the platform's roots"))?;
     let read = card::read(&egress, card, WITHIN).await;
     let at = card;
     let card = read.map_err(|failed| match failed {
-        Failed::Unreached(Unanswered::Forbidden(address)) => unfit("address", &address.to_string()),
+        Failed::Unreached(Unanswered::Forbidden(address) | Unanswered::Unencrypted(address)) => {
+            unfit("address", &address.to_string())
+        }
         Failed::Unreached(_)
         | Failed::Refused { .. }
         | Failed::Rejected { .. }
@@ -112,7 +121,7 @@ pub async fn reached<R: Resolve>(
     })?;
     let interface = card::interface(&card).map_err(|why| unfitted(&why))?;
     for address in resolved(&interface.url, egress.resolver()).await? {
-        if !policy.allows(address.ip()) || refused_plain(&interface.url, address.ip(), &policy) {
+        if !policy.allows(address.ip()) || refused_plain(&interface.url, address.ip(), &allowed) {
             return Err(unfit("address", &address.ip().to_string()));
         }
     }
@@ -136,10 +145,11 @@ pub async fn reached<R: Resolve>(
     Ok((agent, card.name, binding))
 }
 
-/// Whether `url` is `http` to `address` outside every range `policy` names: a public address is
-/// called over `https` alone.
-fn refused_plain(url: &str, address: IpAddr, policy: &Policy) -> bool {
-    url.starts_with("http://") && !policy.names(address)
+/// Whether `url` is `http` to `address` that is not loopback and that no range of `allowed`, the
+/// operator's `--allow`, names: over `http`, the agent's credential goes in clear, so only to the
+/// machine itself or where the operator said so.
+fn refused_plain(url: &str, address: IpAddr, allowed: &Policy) -> bool {
+    url.starts_with("http://") && !address.is_loopback() && !allowed.names(address)
 }
 
 /// Returns the agent's credential, read from `file` now: its first line, the white space round

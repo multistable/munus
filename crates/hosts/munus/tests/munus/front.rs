@@ -7,6 +7,7 @@
 //! agent out of reach keeps its task; no credential is written anywhere.
 
 mod agent;
+mod carried;
 mod place;
 
 use std::sync::atomic::Ordering;
@@ -118,7 +119,8 @@ fn a_question_and_its_reply_go_through_the_agent_s_same_task() {
 /// Expected behavior:
 /// - the first ends refused `declined`, the second refused `failed`, each with the agent's word
 ///   among its messages;
-/// - the third ends canceled, and the agent was asked `CancelTask` of its task.
+/// - the third ends canceled, the agent was asked `CancelTask` of its task, and the state file no
+///   longer names it.
 #[test]
 fn a_refusal_and_a_cancel_each_way() {
     let place = Place::made("refusals");
@@ -164,6 +166,12 @@ fn a_refusal_and_a_cancel_each_way() {
     assert!(working, "{}", place.task("ana", &slow));
     assert!(canceled, "{:?}", agent.calls());
     assert_eq!(place.task("ana", &slow)["ending"], "canceled");
+    let forgotten = eventually(CARRIED, || {
+        !std::fs::read_to_string(place.at("front.state"))
+            .unwrap_or_default()
+            .contains(&slow)
+    });
+    assert!(forgotten, "the canceled task stayed in the state file");
 }
 
 /// A front killed while the agent works, and started again with its state file, answers once:
@@ -485,47 +493,6 @@ fn at_its_bound_the_front_leaves_the_next_task_waiting_at_munus() {
     assert!(question && !handed && waiting, "{}", front.written());
     assert_eq!(answer, Some(json!("done: ask warm")));
     assert!(taken, "{}", front.written());
-}
-
-/// A munus that goes away for longer than one call tries is lived through: the front keeps its
-/// state, says once that munus is out of reach, tries again with a pause that has a ceiling, and
-/// picks up its waits, on its seat and on the open question's task, where it left them.
-///
-/// Scenario: ana sends `ask`, and the agent's question reaches her; munus is killed, and started
-/// again on its port and data two seconds later, four times as long as a call of the front tries a
-/// refused connection; then ana replies to the question, and sends `bonjour`.
-///
-/// Expected behavior:
-/// - the question's task ends answered `done: ask warm`, the new task `done: bonjour`;
-/// - the front said munus was out of reach exactly once, and is still running.
-#[test]
-fn a_munus_away_for_longer_than_a_call_tries_is_lived_through() {
-    let mut place = Place::made("away");
-    let agent = Agent::start(Ids::Forgotten);
-    let mut front = place.front(&agent, &[]);
-    front.ready();
-    let asked = place.send("ana", "w1", &json!("ask"), &[]);
-    let question = eventually(CARRIED, || {
-        place.task("ana", &asked)["position"] == "input_required"
-    });
-
-    place.restarted(Duration::from_secs(2));
-    place.send(
-        "ana",
-        "w2",
-        &json!("warm"),
-        &[json!(["about", ["task", asked]])],
-    );
-    let (_, replied) = place.ended("ana", &asked);
-    let fresh = place.send("ana", "w3", &json!("bonjour"), &[]);
-    let (_, answered) = place.ended("ana", &fresh);
-
-    let written = front.written();
-    assert!(question, "{written}");
-    assert_eq!(replied, Some(json!("done: ask warm")), "{written}");
-    assert_eq!(answered, Some(json!("done: bonjour")), "{written}");
-    assert_eq!(written.matches("out of reach").count(), 1, "{written}");
-    assert!(front.child.try_wait().unwrap().is_none(), "{written}");
 }
 
 /// A message that joins between the agent's question and its reply is sent on as itself, and the

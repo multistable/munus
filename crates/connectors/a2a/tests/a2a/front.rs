@@ -106,6 +106,38 @@ fn a_card_that_points_inside_is_refused() {
     assert_eq!(metadata.details()["named"], "169.254.169.254");
 }
 
+/// A card over plain `http` on a public address is refused at start, naming the address, before
+/// anything is sent there: the agent's credential goes in clear to the machine's own loopback
+/// alone, or where `--allow` says.
+///
+/// Scenario: a card at `http://public.test/card.json`, `public.test` resolved to 93.184.216.34;
+/// started with no `--allow`.
+///
+/// Expected behavior:
+/// - `agent_unfit`, `address`, naming 93.184.216.34, within two seconds.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "that nothing waited on a public address is a matter of time"
+)]
+fn a_card_over_plain_http_on_a_public_address_is_refused() {
+    let resolver = Scripting::default();
+    resolver.set("public.test", vec!["93.184.216.34"]);
+    let file = token("plain");
+
+    let began = std::time::Instant::now();
+    let refused = run(reached("http://public.test/card.json", &[], file, resolver))
+        .err()
+        .unwrap();
+    let took = began.elapsed();
+
+    assert_eq!(
+        (&refused.details()["why"], &refused.details()["named"]),
+        (&json!("address"), &json!("93.184.216.34"))
+    );
+    assert!(took < Duration::from_secs(2), "{took:?}");
+}
+
 /// The interface's host resolving to another address after start is refused at the call, since
 /// each call is checked again: the start allowed the addresses it resolved to then, not the host.
 ///

@@ -12,6 +12,7 @@
 
 mod carry;
 mod ending;
+mod give;
 mod munus;
 mod said;
 mod start;
@@ -27,7 +28,7 @@ use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use tokio::sync::{Notify, watch};
 use wire::{ActName, Reason};
 
-use self::carry::Carried;
+use self::give::{Given, RELEASE_WITHIN, carried_out, chosen, give_back};
 use self::munus::{Missed, Munus, task_pair};
 use self::state::State;
 use crate::{Agent, Failed};
@@ -73,6 +74,8 @@ pub(crate) struct Fronted {
     stop: watch::Sender<Option<Why>>,
     /// What no wait mends, which ends the command with this refusal, where it came.
     ended: Mutex<Option<Box<wire::Refusal>>>,
+    /// The tasks it gave back to munus.
+    given_back: Mutex<BTreeSet<String>>,
 }
 
 impl Fronted {
@@ -122,6 +125,21 @@ impl Fronted {
         self.ended.lock().is_ok_and(|ended| ended.is_some())
     }
 
+    /// Notes that `task` was given back to munus, so that no carry still running keeps it in the
+    /// state file again.
+    fn given(&self, task: &str) {
+        if let Ok(mut given) = self.given_back.lock() {
+            given.insert(task.to_owned());
+        }
+    }
+
+    /// Whether `task` was given back to munus by this front.
+    pub(crate) fn was_given(&self, task: &str) -> bool {
+        self.given_back
+            .lock()
+            .is_ok_and(|given| given.contains(task))
+    }
+
     /// Notes that munus answered, so that the next time it is out of reach is said again.
     pub(crate) fn back(&self) {
         self.away.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -169,6 +187,7 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>) -> Result<Why, Error> {
         away: std::sync::atomic::AtomicBool::new(false),
         stop: stop.clone(),
         ended: Mutex::new(None),
+        given_back: Mutex::new(BTreeSet::new()),
     });
     log.event(&Event::FrontReady(FrontReady {
         card: card.name,
@@ -235,9 +254,10 @@ async fn attend(front: Arc<Fronted>) -> Why {
             } else {
                 Given::Unsent
             };
-            let _given =
-                tokio::time::timeout(Duration::from_secs(3), release_unsent(&front, &held, given))
-                    .await;
+            let tasks = held
+                .lock()
+                .map_or_default(|held| chosen(&held, &front.state.kept(), given));
+            give_back(&front, tasks, RELEASE_WITHIN).await;
             return why;
         }
         let full = count(&held) >= usize::from(front.start.at_once);
@@ -352,59 +372,11 @@ fn launch(
     let (front, held, room) = (Arc::clone(front), Arc::clone(held), Arc::clone(room));
     tokio::spawn(async move {
         let carried = carry::carry(Arc::clone(&front), task.clone()).await;
-        if let Carried::Failed(why) = carried {
-            front.fail(Failure::Fault, &why);
-        }
-        // A carry that ended the front keeps its task among those held, so that the stop gives
-        // it back: its end is set before the stop is sent, so the stop never finds it gone.
-        if !front.ending()
-            && let Ok(mut held) = held.lock()
-        {
-            held.remove(&task);
+        if let Ok(mut held) = held.lock() {
+            carried_out(&mut held, &task, &carried);
         }
         room.notify_one();
     });
-}
-
-/// Releases each task among `held` that the state file does not name: taken, and never sent on
-/// to the agent, so that another runtime may take it; or, where the front ends on what no wait
-/// mends, every task it holds, each forgotten in the state file, so that none sits at it to its
-/// deadline.
-async fn release_unsent(front: &Fronted, held: &Mutex<BTreeSet<String>>, given: Given) {
-    let kept = front.state.kept();
-    let tasks: Vec<String> = held.lock().map_or_default(|held| {
-        (held.iter())
-            .filter(|task| given == Given::Every || !kept.tasks.contains_key(*task))
-            .cloned()
-            .collect()
-    });
-    for task in tasks {
-        let id = format!("front-{task}-release");
-        let released = (front.munus)
-            .act((ActName::Release, &id), vec![task_pair(&task)], None)
-            .await;
-        if released.is_ok() {
-            let _forgotten = front.state.change(|state| {
-                state.tasks.remove(&task);
-            });
-        } else {
-            // munus refused the release or did not answer it: the task stays held by the seat
-            // until munus gives it back at its hold's end, and the log says which.
-            front.fail(
-                Failure::Unsure,
-                &format!("{task}: not given back; munus gives it back when the seat's hold ends"),
-            );
-        }
-    }
-}
-
-/// What a stop gives back of the tasks the front holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Given {
-    /// Those never sent on to the agent: a signal's stop.
-    Unsent,
-    /// Every one: an end on what no wait mends.
-    Every,
 }
 
 /// How many tasks are held at the agent.

@@ -140,6 +140,14 @@ impl Agent {
         self.held.lock().unwrap().takes = Some(credential.to_owned());
     }
 
+    /// Forgets every task and message id, as an agent that keeps them in memory and restarts:
+    /// a call on a task it held is answered `TaskNotFoundError`.
+    pub fn forget(&self) {
+        let mut held = self.held.lock().unwrap();
+        held.tasks.clear();
+        held.ids.clear();
+    }
+
     /// Renames the agent, as its card says from now on.
     pub fn rename(&self, name: &str) {
         name.clone_into(&mut self.held.lock().unwrap().name);
@@ -166,8 +174,14 @@ fn served(stream: TcpStream, held: &Mutex<Held>, port: u16, keeps: Ids) {
         card(&name, port)
     } else {
         let mut held = held.lock().unwrap();
-        let result = answer(&mut held, &heard.body, keeps);
-        json!({ "jsonrpc": "2.0", "id": heard.body["id"], "result": result })
+        match answer(&mut held, &heard.body, keeps) {
+            Some(result) => json!({ "jsonrpc": "2.0", "id": heard.body["id"], "result": result }),
+            None => json!({
+                "jsonrpc": "2.0",
+                "id": heard.body["id"],
+                "error": { "code": -32_001, "message": "Task not found" }
+            }),
+        }
     };
     let body = body.to_string();
     let answer = format!(
@@ -196,27 +210,35 @@ fn card(name: &str, port: u16) -> Value {
     })
 }
 
-/// Returns the result of the call `body` names.
-fn answer(held: &mut Held, body: &Value, keeps: Ids) -> Value {
+/// Returns the result of the call `body` names; none, for `TaskNotFoundError`, where it names a
+/// task the agent does not hold.
+fn answer(held: &mut Held, body: &Value, keeps: Ids) -> Option<Value> {
     let params = &body["params"];
+    let known = |held: &Held, id: &str| held.tasks.contains_key(id);
     match body["method"].as_str().unwrap_or_default() {
-        "SendMessage" => sent(held, &params["message"], keeps),
+        "SendMessage" => {
+            let on = params["message"]["taskId"].as_str().map(str::to_owned);
+            if on.is_some_and(|task| !known(held, &task)) {
+                return None;
+            }
+            if params["message"]["parts"][0]["text"] == "garble" {
+                return Some(json!({ "neither": "a task nor a message" }));
+            }
+            Some(sent(held, &params["message"], keeps))
+        }
         "GetTask" => {
             let id = params["id"].as_str().unwrap_or_default().to_owned();
-            if let Some(kept) = held.tasks.get_mut(&id) {
-                kept.reads += 1;
-                moved(kept);
-            }
-            task(held, &id)
+            let kept = held.tasks.get_mut(&id)?;
+            kept.reads += 1;
+            moved(kept);
+            Some(task(held, &id))
         }
         "CancelTask" => {
             let id = params["id"].as_str().unwrap_or_default().to_owned();
-            if let Some(kept) = held.tasks.get_mut(&id) {
-                kept.state = "TASK_STATE_CANCELED";
-            }
-            task(held, &id)
+            held.tasks.get_mut(&id)?.state = "TASK_STATE_CANCELED";
+            Some(task(held, &id))
         }
-        _ => json!(null),
+        _ => Some(json!(null)),
     }
 }
 

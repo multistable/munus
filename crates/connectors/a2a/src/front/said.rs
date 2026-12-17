@@ -52,11 +52,12 @@ pub(crate) fn message(
     message
 }
 
-/// Returns the id a munus message is sent to the agent under: a UUID derived from the space and
-/// munus's id of the act that said it, so that the same act gives the same id, and nothing of
-/// munus can be read from it.
-pub(crate) fn opaque(space: &str, act: &str) -> String {
-    let said = format!("{space}\u{0}{act}");
+/// Returns the id a munus message is sent to the agent under: a UUID derived from the space, the
+/// principal munus records as the act's author and the act's id, which is unique only for its
+/// author, so that the same act gives the same id, two authors' acts of one id two ids, and
+/// nothing of munus can be read from it.
+pub(crate) fn opaque(space: &str, (author, act): (&str, &str)) -> String {
+    let said = format!("{space}\u{0}{author}\u{0}{act}");
     let digest = hmac_sha256::HMAC::mac(said.as_bytes(), b"munus front: a message's id");
     let mut bytes = [0_u8; 16];
     for (to, from) in bytes.iter_mut().zip(digest.iter()) {
@@ -84,6 +85,18 @@ pub(crate) fn opaque(space: &str, act: &str) -> String {
     )
 }
 
+/// Returns whose act said `message`, and the act's id: the principal munus records and the id its
+/// client made, which is unique only for that principal; or, where the envelope is not shown,
+/// munus's own id of the message, `fallback` where it names none, which is unique in the space.
+pub(crate) fn said_by(message: &wire::MessageSeen, fallback: &str) -> (String, String) {
+    if let (Some(principal), Some(act)) = (&message.principal, &message.act) {
+        (principal.as_str().to_owned(), act.as_str().to_owned())
+    } else {
+        let id = message.id.as_ref().map_or(fallback, |id| id.as_str());
+        (String::new(), id.to_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use a2a::Part;
@@ -91,25 +104,28 @@ mod tests {
 
     use super::{content, opaque, parts};
 
-    /// The same act gives the same id, another act another, and the id is a UUID that says
-    /// nothing of munus.
+    /// The same act gives the same id; another act, the same act's id by another author, or in
+    /// another space, another; and the id is a UUID that says nothing of munus.
     ///
-    /// Scenario: the id of `act-1` in `work` twice, of `act-2` in `work`, and of `act-1` in `home`.
+    /// Scenario: the id of ana's `act-1` in `work` twice, of ana's `act-2` in `work`, of cy's
+    /// `act-1` in `work`, and of ana's `act-1` in `home`.
     ///
     /// Expected behavior:
-    /// - the first two are equal, the other two differ from it and from each other;
+    /// - the first two are equal, each of the others differs from it and from one another;
     /// - each is 36 characters, its version digit `8`, and holds neither the space nor the act.
     #[test]
     fn the_same_act_gives_the_same_opaque_id() {
-        let one = opaque("work", "act-1");
-        let again = opaque("work", "act-1");
-        let other = opaque("work", "act-2");
-        let elsewhere = opaque("home", "act-1");
+        let one = opaque("work", ("ana", "act-1"));
+        let again = opaque("work", ("ana", "act-1"));
+        let other = opaque("work", ("ana", "act-2"));
+        let another_author = opaque("work", ("cy", "act-1"));
+        let elsewhere = opaque("home", ("ana", "act-1"));
 
         assert_eq!(one, again);
-        assert_ne!(one, other);
-        assert_ne!(one, elsewhere);
-        assert_ne!(other, elsewhere);
+        let all = [&one, &other, &another_author, &elsewhere];
+        for (at, id) in all.iter().enumerate() {
+            assert!(all.iter().skip(at + 1).all(|next| next != id), "{all:?}");
+        }
         assert_eq!(one.len(), 36);
         assert_eq!(one.chars().nth(14), Some('8'));
         assert!(!one.contains("work") && !one.contains("act"));
