@@ -43,30 +43,30 @@ impl Booked {
 /// Books a port the system chooses, held until the program has bound it, so that no other socket
 /// takes it first.
 pub fn booked() -> Booked {
-    booking(0, false)
+    booking(0, Asks::Reuse)
 }
 
 /// Books `port`, a [`sharing`] listener's, beside it, holding the port while that listener goes
 /// and another comes back there.
 pub fn booked_beside(port: u16) -> Booked {
-    booking(port, true)
+    booking(port, Asks::Share)
 }
 
 /// Returns a listener at `port` of `127.0.0.1`, `0` for one the system chooses, which shares its
 /// port with a booking beside it, so that it may go and come back while the port is no other's.
 pub fn sharing(port: u16) -> TcpListener {
-    let socket = reusing(true);
+    let socket = reusing(Asks::Share);
     socket.bind(&loopback(port)).unwrap();
     socket.listen(128).unwrap();
     socket.into()
 }
 
-/// Returns the booking of `port`, `0` for one the system chooses: a stream bound there, sharing
-/// the port where `shared`, then connected to a listener of its own that never accepts it, made
-/// first, so that on a system that hands ports out in order the port after the booking's is free.
-fn booking(port: u16, shared: bool) -> Booked {
+/// Returns the booking of `port`, `0` for one the system chooses: a stream bound there, asking
+/// what `asks` says, then connected to a listener of its own that never accepts it, made first, so
+/// that on a system that hands ports out in order the port after the booking's is free.
+fn booking(port: u16, asks: Asks) -> Booked {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let socket = reusing(shared);
+    let socket = reusing(asks);
     socket.bind(&loopback(port)).unwrap();
     socket
         .connect(&listener.local_addr().unwrap().into())
@@ -78,12 +78,22 @@ fn booking(port: u16, shared: bool) -> Booked {
     }
 }
 
-/// Returns a stream's socket that asks to reuse an address in use, as the program's listener
-/// does, and, where `shared`, to share a port in use, as a door's listener and its booking do.
-fn reusing(shared: bool) -> Socket {
+/// What a socket of the tests' asks of a port in use.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    /// To reuse an address in use, as the program's listener does, so that it binds beside a
+    /// booking.
+    Reuse,
+    /// To share the port too, as a door's listener and its booking do, so that each binds beside
+    /// the other.
+    Share,
+}
+
+/// Returns a stream's socket that asks of a port in use what `asks` says.
+fn reusing(asks: Asks) -> Socket {
     let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
     socket.set_reuse_address(true).unwrap();
-    if shared {
+    if asks == Asks::Share {
         socket.set_reuse_port(true).unwrap();
     }
     socket
