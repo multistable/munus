@@ -137,11 +137,11 @@ fn no_version_and_an_empty_one_are_read_as_0_3_and_refused() {
 /// What the edge does not serve says so, by A2A's own error, on both bindings, and asks the machine
 /// nothing.
 ///
-/// Scenario: each other operation of A2A over both bindings: a list, the extended card, and the four
-/// on push notifications.
+/// Scenario: each other operation of A2A over both bindings: the extended card, and the four on push
+/// notifications.
 ///
 /// Expected behavior:
-/// - each of the first two is `UNSUPPORTED_OPERATION`, and each of the four
+/// - the first is `UNSUPPORTED_OPERATION`, and each of the four
 ///   `PUSH_NOTIFICATION_NOT_SUPPORTED`, 400 over HTTP+JSON and in a 200 over JSON-RPC;
 /// - the machine is asked nothing.
 #[test]
@@ -149,7 +149,6 @@ fn what_is_not_served_says_so_on_both_bindings() {
     let edge = edge();
     let configs = "/tasks/task-1/pushNotificationConfigs";
     let rest = [
-        ("GET", "/tasks".to_owned()),
         ("GET", "/extendedAgentCard".to_owned()),
         ("POST", configs.to_owned()),
         ("GET", format!("{configs}/c1")),
@@ -157,7 +156,6 @@ fn what_is_not_served_says_so_on_both_bindings() {
         ("DELETE", format!("{configs}/c1")),
     ];
     let rpc = [
-        "ListTasks",
         "GetExtendedAgentCard",
         "CreateTaskPushNotificationConfig",
         "GetTaskPushNotificationConfig",
@@ -193,8 +191,8 @@ fn what_is_not_served_says_so_on_both_bindings() {
             .map(|reason| (status, reason.clone()))
             .collect()
     };
-    assert_eq!(rest.to_vec(), due(400, 2, 6));
-    assert_eq!(rpc.to_vec(), due(200, 2, 6));
+    assert_eq!(rest.to_vec(), due(400, 1, 5));
+    assert_eq!(rpc.to_vec(), due(200, 1, 5));
     assert_eq!(edge.machine.asked(), []);
 }
 

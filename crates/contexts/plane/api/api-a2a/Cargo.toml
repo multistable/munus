@@ -27,7 +27,7 @@ a2a-lf = "=0.4.3"
 # The time of a task's status, which A2A's types hold as chrono's.
 chrono = { version = "0.4.45", default-features = false }
 # A card's `ETag`, the SHA-256 of its bytes: it is needed at each read of a
-# card, of a few kilobytes.
+# card, of a few kilobytes; and the digest of a list's page token.
 hmac-sha256 = { version = "1.1.15", default-features = false }
 # A call is accepted, held to its bounds and its body read by `listen`, and
 # answered here, in hyper's types.
