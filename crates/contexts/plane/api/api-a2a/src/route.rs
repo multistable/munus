@@ -65,8 +65,9 @@ pub(crate) enum Route {
 ///
 /// # Errors
 ///
-/// [`Refused::NoAgent`] where the path can be no agent's; [`Refused::NoMethod`] where no operation
-/// is at it; and [`Refused::WrongMethod`], naming the one it takes, where `method` is another.
+/// [`Refused::NoAgent`] where the path can be no agent's; [`Refused::NoOperation`] where no
+/// operation is at it, as where a key's `/` is not escaped; and [`Refused::WrongMethod`], naming
+/// the one it takes, where `method` is another.
 pub(crate) fn route(method: &Method, path: &str) -> Result<Route, Refused> {
     let segments: Vec<&str> = path.strip_prefix('/').unwrap_or(path).split('/').collect();
     if segments == CARD {
@@ -83,7 +84,7 @@ pub(crate) fn route(method: &Method, path: &str) -> Result<Route, Refused> {
         return taking(method, &[Method::POST], Route::JsonRpc(agent));
     }
     let (operation, task, methods) =
-        operation(rest).ok_or_else(|| Refused::NoMethod(path.to_owned()))?;
+        operation(rest).ok_or_else(|| Refused::NoOperation(path.to_owned()))?;
     taking(method, methods, Route::Rest(agent, operation, task))
 }
 
@@ -142,8 +143,9 @@ fn taking(method: &Method, taken: &[Method], route: Route) -> Result<Route, Refu
 mod tests {
     use hyper::Method;
 
-    use super::{PATHS, Route, route};
-    use crate::refused::Refused;
+    use super::{CARD, PATHS, Route, route};
+    use crate::address::Agent;
+    use crate::refused::{Kind, Refused};
 
     /// Each path of the table is routed to its operation by each method it names, and refused by
     /// another, so that the page says what the router takes.
@@ -181,5 +183,47 @@ mod tests {
                 Err(Refused::WrongMethod(_))
             ));
         }
+    }
+
+    /// A key whose `/` is written as it is makes a path one segment too long for the agent it
+    /// names, which is refused saying how to write it; written `%2F`, it is the agent's.
+    ///
+    /// Scenario: a JSON-RPC post and a read of the card at the address `agent/team/ana` of the
+    /// space `dev`, its key's `/` as it is; then both with that `/` written `%2F`.
+    ///
+    /// Expected behavior:
+    /// - the first two are refused as no operation at their path, A2A's `MethodNotFound`, which
+    ///   HTTP answers 404, saying that a key's `/` is written `%2F`;
+    /// - escaped, the post is JSON-RPC at the agent `agent/team/ana`, and the read its card.
+    #[test]
+    fn a_key_s_slash_as_it_is_is_refused_saying_how_to_write_it() {
+        let card = format!("/{}", CARD.join("/"));
+        let team_ana = Agent::read("dev", "agent", "team%2Fana").unwrap();
+
+        let unescaped = [
+            route(&Method::POST, "/a2a/dev/agent/team/ana"),
+            route(&Method::GET, &format!("/a2a/dev/agent/team/ana{card}")),
+        ];
+        let escaped = [
+            route(&Method::POST, "/a2a/dev/agent/team%2Fana"),
+            route(&Method::GET, &format!("/a2a/dev/agent/team%2Fana{card}")),
+        ];
+
+        for refused in unescaped {
+            let Err(refused @ Refused::NoOperation(_)) = refused else {
+                panic!("not refused as no operation: {refused:?}");
+            };
+            let error = refused.error();
+            assert_eq!(error.kind, Kind::MethodNotFound);
+            assert!(
+                error.message.contains("written `%2F`"),
+                "{}",
+                error.message
+            );
+        }
+        assert_eq!(
+            escaped,
+            [Ok(Route::JsonRpc(team_ana.clone())), Ok(Route::Card(team_ana))]
+        );
     }
 }

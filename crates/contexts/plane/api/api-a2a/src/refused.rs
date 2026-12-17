@@ -33,8 +33,11 @@ const SAID: usize = 512;
 pub(crate) enum Refused {
     /// Its path can be no agent's.
     NoAgent,
-    /// No operation is at its path, or JSON-RPC calls none so: the path or the name, as it came.
+    /// JSON-RPC calls no operation so: the name, as it came.
     NoMethod(String),
+    /// No operation is at its path, under an agent's URL: the path, as it came. A key's `/` written
+    /// as it is comes here, the path then one segment too long for the agent it names.
+    NoOperation(String),
     /// Its path takes another method, each it takes named.
     WrongMethod(String),
     /// It speaks another version of A2A, or states none.
@@ -88,6 +91,10 @@ impl Refused {
             Self::NoMethod(named) => (
                 Kind::MethodNotFound,
                 format!("A2A 1.0 has no operation `{}`. Call one that its specification names.", cut(named)),
+            ),
+            Self::NoOperation(path) => (
+                Kind::MethodNotFound,
+                format!("No operation of A2A 1.0 is at `{}`. Under an agent's URL, `/a2a/<space>/<role>/<key>`, are its card and the operations' paths alone; its key is one segment, a `/` in it written `%2F`, as `/a2a/<space>/agent/team%2Fana` for the key `team/ana`.", cut(path)),
             ),
             Self::WrongMethod(taken) => (
                 Kind::WrongMethod,
@@ -177,6 +184,7 @@ impl Refused {
             }
             Self::NoAgent
             | Self::NoMethod(_)
+            | Self::NoOperation(_)
             | Self::WrongMethod(_)
             | Self::Version
             | Self::Unseated
