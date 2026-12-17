@@ -603,7 +603,8 @@ fn an_agent_that_refuses_its_credential_ends_the_front_and_gives_back_its_task()
         (&json!("agent_unfit"), &json!("credential")),
         "{written}"
     );
-    assert_eq!(place.task("ana", &task)["position"], "waiting");
+    let given = place.task("ana", &task);
+    assert_eq!(given["position"], "waiting", "{given} {written}");
 }
 
 /// munus refusing the session's credential ends the command too, after giving back what it holds:

@@ -117,6 +117,11 @@ impl Fronted {
         let _ = self.stop.send(Some(Why::Terminated));
     }
 
+    /// Whether the front is ending on what no wait mends.
+    fn ending(&self) -> bool {
+        self.ended.lock().is_ok_and(|ended| ended.is_some())
+    }
+
     /// Notes that munus answered, so that the next time it is out of reach is said again.
     pub(crate) fn back(&self) {
         self.away.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -225,7 +230,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
         if let Some(why) = *stopped.borrow() {
             // A stop gives back what it never sent on, within a few seconds: a munus out of
             // reach then keeps those tasks until they are taken back.
-            let given = if front.ended.lock().is_ok_and(|ended| ended.is_some()) {
+            let given = if front.ending() {
                 Given::Every
             } else {
                 Given::Unsent
@@ -248,7 +253,10 @@ async fn attend(front: Arc<Fronted>) -> Why {
         match waited {
             Ok(tasks) => {
                 for task in tasks {
-                    if count(&held) >= usize::from(front.start.at_once) {
+                    // A stop takes nothing more: what it holds is given back as it stands.
+                    if stopped.borrow().is_some()
+                        || count(&held) >= usize::from(front.start.at_once)
+                    {
                         break;
                     }
                     if is_held(&held, &task) {
@@ -347,7 +355,11 @@ fn launch(
         if let Carried::Failed(why) = carried {
             front.fail(Failure::Fault, &why);
         }
-        if let Ok(mut held) = held.lock() {
+        // A carry that ended the front keeps its task among those held, so that the stop gives
+        // it back: its end is set before the stop is sent, so the stop never finds it gone.
+        if !front.ending()
+            && let Ok(mut held) = held.lock()
+        {
             held.remove(&task);
         }
         room.notify_one();
@@ -375,6 +387,13 @@ async fn release_unsent(front: &Fronted, held: &Mutex<BTreeSet<String>>, given: 
             let _forgotten = front.state.change(|state| {
                 state.tasks.remove(&task);
             });
+        } else {
+            // munus refused the release or did not answer it: the task stays held by the seat
+            // until munus gives it back at its hold's end, and the log says which.
+            front.fail(
+                Failure::Unsure,
+                &format!("{task}: not given back; munus gives it back when the seat's hold ends"),
+            );
         }
     }
 }
