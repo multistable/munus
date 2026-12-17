@@ -94,8 +94,7 @@ pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), Strin
         // A new file, never one written over: cargo's own output may be a hard link to it.
         let placed = folder.join("linux/debug/munus");
         let _ = std::fs::remove_file(&placed);
-        std::fs::copy(munus, &placed)
-            .map_err(|error| format!("`{}`: {error}", munus.display()))?;
+        std::fs::copy(munus, &placed).map_err(|error| format!("`{}`: {error}", munus.display()))?;
     }
     fetch(&folder).map_err(tool("the kit's fetch"))?;
     // The kit's dependencies, by its lock's hashes: the one step that reaches the package index.
