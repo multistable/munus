@@ -8,9 +8,10 @@ use std::time::Duration;
 /// The bounds a server holds every caller to.
 ///
 /// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API
-/// needs, so that no caller holds the others up for longer than a bound, nor makes the server hold
-/// what it sends: callers that take every connection and send nothing still hold them for
-/// `head_time`.
+/// needs, so that a caller that stops sending, or stops reading, holds its place for no longer than
+/// a bound, nor makes the server hold what it sends: callers that take every connection and send
+/// nothing still hold them for `head_time`. An answer that fits the systems' buffers gives its place
+/// back, read or not, and one that is still read holds it while it is.
 ///
 /// # Examples
 ///
@@ -131,5 +132,30 @@ pub(crate) fn cut(text: &str, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((end, _)) => format!("{}{MARK}", text.get(..end).unwrap_or_default()),
         None => text.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::Bounds;
+
+    /// The bound on a stall is a head's time, 10 s, and the listener is given it, so that a caller
+    /// that stops reading its answer holds its place no longer than one that stops sending its head.
+    ///
+    /// Scenario: the standard bounds, and those of them the listener holds its callers to.
+    ///
+    /// Expected behavior:
+    /// - the standard bound on a stall is the bound on a head's time, 10 s;
+    /// - the listener's bound on a stall is that same 10 s.
+    #[test]
+    fn the_bound_on_a_stall_is_a_head_s_time_and_the_listener_s() {
+        let standard = Bounds::STANDARD;
+
+        let listening = standard.listening();
+
+        assert_eq!(standard.stall_time, standard.head_time);
+        assert_eq!(listening.stall_time, Duration::from_secs(10));
     }
 }

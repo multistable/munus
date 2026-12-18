@@ -68,7 +68,8 @@ class NotTheShape(MunusError):
 
 
 class Unreachable(MunusError):
-    """A read or a signal that came to no whole answer by the client's deadline: why."""
+    """A read or a signal that came to no whole answer by the client's deadline, or at once from a
+    host whose name has no address or to which no route leads: why."""
 
 
 class DoorRefused(MunusError):

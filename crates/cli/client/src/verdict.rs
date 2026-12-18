@@ -32,8 +32,22 @@ impl Landed {
             }
             Class::Refused(_)
             | Class::Unauthenticated
-            | Class::Transport(Transport::Unsent | Transport::Unreached | Transport::Refused)
+            | Class::Transport(
+                Transport::Unsent
+                | Transport::Unreached
+                | Transport::Refused
+                | Transport::Nowhere
+                | Transport::Unconnected,
+            )
             | Class::Withheld(_) => self,
+        }
+    }
+
+    /// Returns `failure`, saying that an attempt of its call may have landed where one may have.
+    fn told(self, failure: Failure) -> Failure {
+        match self {
+            Self::Maybe => failure.maybe_landed(),
+            Self::No => failure,
         }
     }
 
@@ -60,10 +74,16 @@ impl Ended {
     /// Returns the failure of the act that `retry` holds, whose call ended so: with that retry where the act is left unsure, and without one where it is sure.
     pub(crate) fn of_act(self, retry: &Retry) -> Failure {
         if self.landed.unsure(&self.class) {
-            Failure::unsure(self.class, retry)
+            self.landed.told(Failure::unsure(self.class, retry))
         } else {
             Failure::of(self.class)
         }
+    }
+
+    /// Returns the failure of a call that is no act, whose call ended so: no retry, and whether an
+    /// attempt of it may have landed.
+    pub(crate) fn of_call(self) -> Failure {
+        self.landed.told(Failure::of(self.class))
     }
 }
 

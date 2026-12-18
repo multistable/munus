@@ -2,8 +2,9 @@
 """The bearer token read from the caller's callable at every attempt: an act sent again after a
 lost answer carries the token read for that attempt, and a call answered 401 reads the token again
 and is sent once more, a second 401 raising `Unauthenticated`. A token past `LONGEST_TOKEN` is
-refused before anything is sent, as the command line refuses it. And what the client says of a
-token or a server it cannot use, which never holds any of it."""
+refused before anything is sent, as the command line refuses it, or leaves an act unsure once an
+attempt may have landed. And what the client says of a token or a server it cannot use, which
+never holds any of it."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from collections.abc import Callable
 import pytest
 from proxy import Proxy
 
-from munus_client import LONGEST_TOKEN, Client, Unauthenticated
+from munus_client import LONGEST_TOKEN, Client, Unauthenticated, Unsure
 
 PLANTED = "planted"
 """The secret a test writes into a server's URL, kept out of the literal, where a scanner would
@@ -146,6 +147,34 @@ def test_a_token_past_the_longest_is_refused_before_anything_is_sent(server, sea
     assert len(proxy.bodies) == passed
     assert "tt" not in str(raised.value)
     assert server.unattended(to) == "0"
+
+
+def test_a_token_past_the_longest_after_a_lost_answer_leaves_the_act_unsure(server, seats):
+    """Once an attempt may have landed, a token past `LONGEST_TOKEN` bytes leaves the act unsure,
+    with its retry, and never refused as though nothing was sent.
+
+    Scenario: ana's issuer mints `minted-1`, then a token a byte past `LONGEST_TOKEN`; she sends bo
+    a task through a proxy that loses the first answer, and that passes each call on with the
+    server's own token.
+
+    Expected behavior:
+    - the send raises `Unsure` with the act's retry, naming the bound and nothing of the token;
+    - the proxy passed one call alone;
+    - the act landed once: one task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=1, token=server.token)
+    minted = issuer(["minted-1", "q" * (LONGEST_TOKEN + 1)])
+    try:
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, minted, principal=ana).send(from_, to, "status?")
+    finally:
+        proxy.close()
+
+    assert raised.value.retry.id and str(LONGEST_TOKEN) in str(raised.value)
+    assert "qq" not in said(raised.value)
+    assert len(proxy.bodies) == 1
+    assert server.unattended(to) == "1"
 
 
 def test_a_token_read_from_a_file_is_sent_without_its_newline(server, seats):
