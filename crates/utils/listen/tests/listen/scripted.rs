@@ -2,16 +2,20 @@
 //! A listener on a port of the loopback address, whose calls a script answers by their path; and
 //! calls written byte for byte on a connection of their own, with each answer read whole.
 
+use std::convert::Infallible;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::task::{Context, Poll, ready};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use hyper::body::Incoming;
+use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::{Request, Response, StatusCode};
 use munus_listen::{Answers, Bounds, Came, Cut, Phases, Stop, read_off, run, whole};
+use socket2::{Domain, Socket, Type};
 use tokio::runtime::Runtime;
 use tokio::sync::{Notify, oneshot};
 
@@ -19,20 +23,82 @@ use tokio::sync::{Notify, oneshot};
 const ANSWERED: Duration = Duration::from_secs(3);
 
 /// The bounds a test holds its listener to: a body of 1 KiB, a quarter of a second to send a head
-/// or a body, eight connections, and a second for a drain's calls in flight to end.
+/// or a body, or for an answer to wait to be read, eight connections, and a second for a drain's
+/// calls in flight to end.
 pub const QUICK: Bounds = Bounds {
     body: 1_024,
     head: 16_384,
     headers: 32,
     head_time: Duration::from_millis(250),
     body_time: Duration::from_millis(250),
+    stall_time: Duration::from_millis(250),
     connections: 8,
     drain_time: Duration::from_secs(1),
 };
 
+/// How many bytes a caller asks its system to hold for it unread: few, whatever the system would
+/// give a connection, so that [`LONG`] is past what any holds.
+const UNREAD: usize = 128 * 1_024;
+
+/// How many bytes the script's long answer says: more than the system holds of an answer nobody
+/// reads, at both ends of a connection of the loopback address: [`UNREAD`] at the caller's, and at
+/// the listener's 4 MiB at most on Linux, less on macOS.
+pub const LONG: usize = 16 * 1_024 * 1_024;
+
+/// What an answer says: a text; and `two` after it, once the test lets it go, where it streams.
+pub struct Said {
+    /// The text, until it is said.
+    first: Option<String>,
+    /// What lets `two` go, until it is said, where the answer streams.
+    second: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+}
+
+impl Said {
+    /// Returns an answer of `text`, and of `two` once `let_go` is told, where it is given.
+    fn new(text: String, let_go: Option<Arc<Notify>>) -> Self {
+        let second = let_go.map(|let_go| {
+            Box::pin(async move { let_go.notified().await })
+                as Pin<Box<dyn Future<Output = ()> + Send>>
+        });
+        Self {
+            first: Some(text),
+            second,
+        }
+    }
+}
+
+impl Body for Said {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        if let Some(text) = self.first.take() {
+            return Poll::Ready(Some(Ok(Frame::data(text.into()))));
+        }
+        let Some(second) = &mut self.second else {
+            return Poll::Ready(None);
+        };
+        ready!(second.as_mut().poll(context));
+        self.second = None;
+        Poll::Ready(Some(Ok(Frame::data("two".into()))))
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        match (&self.first, &self.second) {
+            (Some(text), None) => SizeHint::with_exact(text.len() as u64),
+            (None, None) => SizeHint::with_exact(0),
+            (_, Some(_)) => SizeHint::default(),
+        }
+    }
+}
+
 /// The script: a call to `/whole` is answered how many bytes its body is, or 413 where it is over
-/// its bound; one to `/off`, 400, its body read off; one to `/phase`, the listener's phase; and one
-/// to `/held`, once the test lets it go.
+/// its bound; one to `/off`, 400, its body read off; one to `/phase`, the listener's phase; one to
+/// `/held`, once the test lets it go; one to `/long`, [`LONG`] bytes; and one to `/stream`, `one` at
+/// once, and `two` once the test lets it go.
 struct Script {
     /// The bounds it reads a body within.
     bounds: Bounds,
@@ -45,9 +111,9 @@ struct Script {
 }
 
 impl Answers for Script {
-    type Body = String;
+    type Body = Said;
 
-    async fn answer(&self, request: Request<Incoming>) -> Result<Response<String>, Cut> {
+    async fn answer(&self, request: Request<Incoming>) -> Result<Response<Said>, Cut> {
         let (head, body) = request.into_parts();
         let (status, said) = match head.uri.path() {
             "/whole" => match whole(&head, body, &self.bounds).await? {
@@ -63,9 +129,12 @@ impl Answers for Script {
                 self.let_go.notified().await;
                 (StatusCode::OK, "let go".to_owned())
             }
+            "/long" => (StatusCode::OK, "a".repeat(LONG)),
+            "/stream" => (StatusCode::OK, "one".to_owned()),
             _ => (StatusCode::OK, format!("{:?}", self.phases.now())),
         };
-        let mut answer = Response::new(said);
+        let more = (head.uri.path() == "/stream").then(|| Arc::clone(&self.let_go));
+        let mut answer = Response::new(Said::new(said, more));
         *answer.status_mut() = status;
         Ok(answer)
     }
@@ -160,7 +229,10 @@ impl Listening {
 
     /// Returns a connection on which `bytes` are written, and nothing read yet.
     pub fn opened(&self, bytes: &[u8]) -> TcpStream {
-        let mut stream = TcpStream::connect(self.address).unwrap();
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        socket.set_recv_buffer_size(UNREAD).unwrap();
+        socket.connect(&self.address.into()).unwrap();
+        let mut stream = TcpStream::from(socket);
         stream.set_read_timeout(Some(ANSWERED)).unwrap();
         stream.write_all(bytes).unwrap();
         stream

@@ -3,8 +3,10 @@
 //! prefix and whose holds have no lease, a runtime's one registration covering every key under
 //! its seat, its door ringing a task at any of them, before it opened and after; a replica that
 //! presents the live incarnation, which it reads from its registration, joining it; a new start
-//! fencing the former; and a role that admits the principals it names alone (§3.2).
+//! fencing the former; a release that gives back what the registration held, and its seat; and a
+//! role that admits the principals it names alone (§3.2).
 
+use kernel::saying::task::{self, Position};
 use kernel::seats::door::Replying;
 use kernel::shape::hand::Reply;
 use kernel::shape::ledger::Id;
@@ -216,33 +218,82 @@ fn a_replica_joins_the_live_incarnation_and_a_new_start_fences_the_former() {
     assert_eq!(incarnation(&hold), 2);
 }
 
-/// A release of a registration of a prefix stops as not built, and writes nothing: the machine
-/// reads no tasks in hand under a hold of more seats than one, which its end returns to their
-/// seats.
+/// A release of a registration of a prefix returns each task in hand under it to the key it was
+/// sent to, closes its door, and leaves its seat to another principal, whose door is then rung
+/// every task that waits there.
 ///
-/// Scenario: in the space above, the runtime takes `review/cases`, then releases it (§3.3,
-/// rule 4).
+/// Holds `nothing-lost`.
+///
+/// Scenario: in the space above, ana sends a task to `review/cases/case-1` and one to
+/// `review/cases/case-2`; the runtime takes `review/cases`, opens its door, three hands at once,
+/// and answers each bell `taken`, so that it has both in hand; it releases its registration, and ana sends a third, to
+/// `review/cases/case-3`; the courier passes. Then bo takes `review/cases` and opens a door there,
+/// and the courier passes until nothing is rung (§3.3, rules 4 and 5; §4.4; §8.4).
 ///
 /// Expected behavior:
-/// - the release stops as not built, naming the question the machine does not answer, `Sourced`;
-/// - the hold still reads live.
+/// - both tasks read as taken while the runtime has them, and the release lands;
+/// - each task then reads as waiting at the key it was sent to, its holder none, and the runtime's
+///   hold as ended;
+/// - the released door is rung none of the three;
+/// - bo's take opens a hold of his own, and his door is rung all three, in the order sent.
 #[test]
-fn a_release_of_a_registration_of_a_prefix_is_not_built() {
+fn a_release_of_a_registration_of_a_prefix_gives_back_what_it_held_at_each_key() {
     let world = declared("regions-released");
+    let tasks = [("a2", "case-1"), ("a3", "case-2")].map(|(id, key)| {
+        let task = opened(&world, "ana", &send(id, key));
+        (task, format!("review/cases/{key}"))
+    });
     let hold = opened(&world, "runtime", &take("r1", None));
+    let door = |hold: &str| {
+        format!(
+            r#"{{"door":{{"registration":"{hold}","url":"http://door.example/bell","at_once":"3"}}}}"#
+        )
+    };
+    signalled(&world, "runtime", &door(&hold)).unwrap();
+    let first = rung(&world);
+    for task in &first {
+        let replying = Replying {
+            door: Id(hold.clone()),
+            hand: hand(&world, &hold, task),
+            task: Id(task.clone()),
+            answer: Some(Reply::Taken),
+        };
+        answered(world.machine.reply(&replying)).unwrap();
+    }
+    let position = |task: &str| match world.read(
+        "ana",
+        crate::space::agent("ana"),
+        kernel::project::Thing::Task(Id(task.to_owned())),
+    ) {
+        Ok(kernel::project::Seen::Task { task, .. }) => {
+            (task::position(&task), task::to(&task).point.0.clone())
+        }
+        other => panic!("{task}: {other:?}"),
+    };
+    let in_hand = [&tasks[0].0, &tasks[1].0].map(|task| position(task).0);
     let release = format!(
         r#"{{"id":"r2","act":"release","as":{{"seat":"review/cases"}},"declared":[["hold","{hold}"]]}}"#
     );
 
     let released = spoken(&world, "runtime", &release);
+    let third = opened(&world, "ana", &send("a4", "case-3"));
+    let back = [&tasks[0].0, &tasks[1].0].map(|task| position(task));
+    let after = rung(&world);
+    let anew = opened(&world, "bo", &take("b1", None));
+    signalled(&world, "bo", &door(&anew)).unwrap();
+    let again = rung(&world);
 
+    assert_eq!(first, [tasks[0].0.clone(), tasks[1].0.clone()]);
+    assert_eq!(in_hand, [Position::Taken; 2]);
+    assert!(matches!(released, Ok(Acted::Receipt(_))), "{released:?}");
     assert_eq!(
-        released,
-        Err(Failed::NotBuilt(
-            "the machine answers no question `Sourced`".to_owned()
-        ))
+        back,
+        ["cases/case-1", "cases/case-2"].map(|key| (Position::Waiting, key.to_owned()))
     );
-    assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if seen_hold.live));
+    assert!(matches!(seen(&world, &hold), Ok(Some(Seen::Hold(seen_hold))) if !seen_hold.live));
+    assert_eq!(after, Vec::<String>::new());
+    assert_ne!(anew, hold);
+    assert_eq!(again, [tasks[0].0.clone(), tasks[1].0.clone(), third]);
 }
 
 /// A role whose rule names principals admits each of them, and no other: each one's registration

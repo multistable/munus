@@ -18,6 +18,8 @@ use super::blocked::sent;
 use super::doors::at;
 use crate::space::{World, send};
 
+mod ended;
+
 /// One task sent by ana to each of `keys` keys under `agent/run`, in order.
 fn one_at_each(world: &mut World, keys: usize) -> Vec<Id> {
     (0..keys)

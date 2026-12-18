@@ -290,21 +290,20 @@ fn one_step_s_nudge_reaches_both_the_follower_and_the_loop() {
 /// Each time round, the loop passes each space once, its calls read on from where each stopped,
 /// though the items a space's pass holds stand both before and after where the first call stopped.
 ///
-/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
-/// commit, and its task
-/// is due at 8; `work`'s task is due at 5; and as many spaces as fill a call of the loop with
-/// `play` (`courier::SPACES` less one) each hold one registration whose term ends it at 3; the
-/// loop runs over every space's machine, from 10, on the tests' seam (§8.2).
+/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// due at 8; `work`'s task is due at 7; and as many spaces as fill a call of the loop with
+/// `play` (`courier::SPACES` less one) each hold one registration, taken at 3, whose term ends it at
+/// 6; the loop runs over every space's machine, from 10, on the tests' seam (§8.2).
 ///
 /// Expected behavior:
 /// - the loop reports two calls, and then waits;
-/// - the first passes as many spaces as a call holds, `play` first, holding its holds and landing
+/// - the first passes as many spaces as a call holds, `play` first, holding the two and landing
 ///   the rest, and stops short of the list's end;
 /// - the second lands `work` alone, and reads past `play`'s task;
 /// - each space is passed once.
 #[test]
 fn each_time_round_the_loop_passes_each_space_once() {
-    let (mut world, play) = two_at("each once", Play::Stuck, 5, 8);
+    let (mut world, play) = two_at("each once", Play::Stuck, 7, 8);
     let others: Vec<Machine<Store, Shared>> = (1..SPACES)
         .map(|n| registered(&mut world, &format!("s{n:02}")))
         .collect();
@@ -344,12 +343,12 @@ fn each_time_round_the_loop_passes_each_space_once() {
 /// for what falls due after the time it began, not for what the space's pass still holds: a held
 /// fact is never passed again in a loop of its own.
 ///
-/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
-/// commit, and its task is due at 8; `work`'s task is due at 5; the loop runs over the two from 4
+/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// due at 8; `work`'s task is due at 5; the loop runs over the two spaces from 4
 /// on the tests' seam; then the clock moves to 5 (§8.2).
 ///
 /// Expected behavior:
-/// - at 4 the loop passes `play` once, holding its holds, and waits, though they stay due;
+/// - at 4 the loop passes `play` once, holding the two, and waits, though they stay due;
 /// - at 5 it lands `work` and passes `play` once more, holding them again.
 #[test]
 fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_comes_after() {
@@ -378,13 +377,12 @@ fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_come
 /// A space whose pass holds an item due exactly at the time a round began is passed once, and the
 /// loop waits for what falls due after that time rather than going round again at once.
 ///
-/// Scenario: `play` holds two holds of a prefix ending at 3, whose ends the machine does not
-/// commit, and its task is due at 8; `work`'s task is due at 5; the loop runs over the two from 3,
-/// the time `play`'s holds fall due, on the tests' seam; then the clock moves to 4, and to 5
+/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// due at 8; `work`'s task is due at 5; the loop runs over the two spaces from 3, on the tests' seam; then the clock moves to 4, and to 5
 /// (§8.2).
 ///
 /// Expected behavior:
-/// - at 3 the loop passes `play` once, holding its holds, and waits, though they are due at the
+/// - at 3 the loop passes `play` once, holding the two, and waits, though they are due at the
 ///   time the round began;
 /// - at 4 it waits, passing nothing;
 /// - at 5 it lands `work` and passes `play` once more, holding them again.

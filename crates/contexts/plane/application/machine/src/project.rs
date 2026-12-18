@@ -259,14 +259,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let shown: Vec<&Seen> = (ended.iter())
             .filter_map(|end| match end {
                 Ended::Gave(seen) => Some(seen),
-                Ended::Stopped(..) => None,
+                Ended::Stopped(_) => None,
             })
             .collect();
         let mut said = self.said_each(&shown, asking).await?.into_iter();
         let each = (ended.into_iter())
             .map(|end| match end {
                 Ended::Gave(seen) => Ok((seen, said.next().flatten())),
-                Ended::Stopped(what, _) => Err(what),
+                Ended::Stopped(what) => Err(what),
             })
             .collect();
         Ok((each, readers))

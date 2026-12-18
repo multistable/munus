@@ -73,6 +73,8 @@ A hand with no reply runs out at its wait, and the plane records `unknown`. That
 
 The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
 
+A pull takes nothing. The task is the runtime's once munus has recorded its `taken`, some milliseconds after the runtime sent it, so a pull that comes before is refused `not_held` and fetches nothing. The runtime still has the task: it makes the same pull again. One that takes the task before it answers the bell never meets this, since its take lands first. A take after the `taken` was recorded is answered `not_built`, the task being the runtime's already.
+
 ## A wake's call
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
@@ -85,7 +87,7 @@ A wake is called only at the door of the registration that serves its address wh
 - the serving registration's card says it may not be woken, or it gave none;
 - the registrations of a second principal serve the address too, a pool.
 
-A held wake is called once what held it has passed, but a wake called before it was held ends with its fold, held or not. In the server, a registration of a role matched by prefix cannot end yet, so under such a role a wake held at its first call stays held past its fold: for good where it is held as a pool's, and, where the serving registration's card says it may not be woken or it gave none, until the registration that serves the address has a card that says it may.
+A held wake is called once what held it has passed, but a wake called before it was held ends with its fold, held or not. One held as a pool's is called once the registrations of one principal alone serve the address, the others released; and one held for the serving registration's card, once the registration that serves the address has a card that says it may be woken. Until then a wake held at its first call stays held, past its fold too.
 
 A send owes a wake where it asks for one, or where a card at its address says arrivals wake it. A message that joins a task owes one the same way, at the seat it is sent to, under the card there: the task's seat for a message from its sender, the sender's for one from its holder. Its wake is decided as it is admitted, as a send's is, and its receipt says what was decided; the task keeps it beside its send's, each named by what arrived, the task or the message, and each called and ended on its own. An `answer` owes no wake, whatever the sender's card says: munus decides a wake for a send alone, as the reference model does, though the specification calls an answer a joined message that also discharges (§4.3), and says that a card that declares arrivals wake it is woken by each. munus does not build a wake owed at an address of a selection, by a send of several copies, or at a pool where a card says it may be woken, and such a send is refused as not built. So:
 
