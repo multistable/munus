@@ -218,13 +218,15 @@ pub fn checks(
     let Some(acting) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(refused("not_holder", None));
     };
+    let acting = acting.under(made.under.as_ref());
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
     let fallen = match sight {
         Some(fallen) => fallen,
         None => lent::due(&acting, lent.as_ref(), now, round)?,
     };
-    let Some(acting) = acting.standing(|id| fallen.ended(id)) else {
-        return Ok(fallen.carried(refused("not_holder", None)));
+    let acting = match acting.standing(|id| fallen.ended(id)) {
+        Ok(acting) => acting,
+        Err(code) => return Ok(fallen.carried(refused(code, None))),
     };
     let lent = lent.filter(|lent| match lent {
         InCapacity::Held {

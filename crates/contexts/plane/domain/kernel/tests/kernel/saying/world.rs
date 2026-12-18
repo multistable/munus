@@ -123,6 +123,7 @@ impl World {
             space: space(),
             seat,
             capacity: None,
+            under: None,
             id: Id(format!("act-{}", self.acts)),
             digest: Digest(format!("act-{}'s", self.acts)),
             stated,

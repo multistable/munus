@@ -394,8 +394,8 @@ REASONS: dict[str, Reason] = {
     "superseded": Reason(
         "superseded",
         "refused",
-        "A newer start of the same registration has replaced the runtime that made the take.",
-        "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+        "A newer start of the same registration has replaced the runtime that made the act.",
+        "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.",
         (),
     ),
     "store_untrusted": Reason(
@@ -1056,7 +1056,7 @@ class KeysUnavailable(Refused):
 
 
 class Superseded(Refused):
-    """`superseded`: A newer start of the same registration has replaced the runtime that made the take."""
+    """`superseded`: A newer start of the same registration has replaced the runtime that made the act."""
 
     reason = "superseded"
 

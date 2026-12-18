@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision, Time};
+use crate::shape::ledger::{Amount, Generation, Id, Name, Outcome, Revision, Time};
 use crate::shape::parties::Party;
 use crate::shape::rules::Bound;
 use crate::shape::seats::{Holder, Seat};
@@ -65,6 +65,9 @@ pub struct Receipt {
     pub outcome: Option<Outcome>,
     /// What the plane decided of the wake its send owed, where it owed one (§8.4, rule 7).
     pub wake: Option<Decision>,
+    /// For a take of a seat, the incarnation of the hold it began or joined (§3.3); none for any
+    /// other act, and for a retry once that hold has ended or started again since.
+    pub incarnation: Option<Generation>,
 }
 
 /// What a receipt says of the wake a send owed (§8.4, rule 7; §13): decided at its admission, or,

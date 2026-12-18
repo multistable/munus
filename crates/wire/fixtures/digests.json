@@ -157,6 +157,12 @@
       "hashed": "{\"act\":{\"act\":\"rule\",\"as\":\"owner\",\"declared\":[\"agent\"]}}",
       "digest": "sha256:a0ce2fa0558ef1101125b94de1a0e87aea20e1ce7c97559fbe690818dbbb5aab",
       "content_digest": null
+    },
+    {
+      "act": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[],\"under\":{\"hold\":\"hold-1\",\"incarnation\":\"2\"}}",
+      "hashed": "{\"act\":{\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[]}}",
+      "digest": "sha256:7330b5df137e255748be8f0cb02befb6572640ccff3cbcb4a6b086e287c9ce9c",
+      "content_digest": null
     }
   ]
 }

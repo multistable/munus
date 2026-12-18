@@ -35,7 +35,9 @@ pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
 pub use register::front;
-pub(crate) use register::{ROLE, UNPROVOKED as UNPROVOKED_TAKE, reaching, registered, seated};
+pub(crate) use register::{
+    ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
+};
 pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;
 

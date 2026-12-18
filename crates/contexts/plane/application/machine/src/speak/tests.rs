@@ -23,6 +23,7 @@ fn named(line: &str, id: &str, outcome: Outcome) -> (Vec<Fact>, Option<Open<ActO
         refers: Referred::One(Id(id.to_owned())),
         outcome: Some(outcome),
         wake: None,
+        incarnation: None,
     };
     let receipt = receipt(&act, &made, Some(&answered)).unwrap();
     (receipt.opened, receipt.outcome)

@@ -23,6 +23,24 @@ pub(super) fn kept_answer(place: &Place, port: &str, task: &str) -> String {
     id.to_owned()
 }
 
+/// Keeps in `bo`'s session's file a take of `task` that was never sent, made under its start, as a
+/// lost answer leaves it, and returns its id.
+pub(super) fn kept_take(place: &Place, port: &str, task: &str) -> String {
+    let id = "445566778899aabbccddeeff00112233";
+    let mut act = Act::new(
+        Text::new(id).unwrap(),
+        ActName::Take,
+        MadeAs::Seat(Text::new("agent/bo").unwrap()),
+    );
+    act.declared = vec![json!(["task", task])];
+    let sessions = cli::session::Sessions::of(&place.path().join("state"));
+    act.under = sessions.read("bo").unwrap().unwrap().under(&act.made_as);
+    assert!(act.under.is_some(), "a take under its start");
+    let says = json!({ "args": { "task": task }, "leaf": "take" });
+    keeps(place, port, "bo", &act, &says.to_string());
+    id.to_owned()
+}
+
 /// Keeps `act`, which says `says`, in the file of `who`'s session, as a lost reply leaves it.
 fn keeps(place: &Place, port: &str, who: &str, act: &Act, says: &str) {
     let server = format!("http://127.0.0.1:{port}").parse().unwrap();

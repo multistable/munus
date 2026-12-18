@@ -138,6 +138,7 @@ pub fn made(who: &str, seat: Option<Seat>, id: &str, stated: Stated) -> Made {
         space: space(),
         seat,
         capacity: None,
+        under: None,
         id: Id(id.to_owned()),
         digest: Digest(format!("{id}'s")),
         stated,

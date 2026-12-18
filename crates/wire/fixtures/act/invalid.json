@@ -133,5 +133,10 @@
     "example": "[\"a1\",\"attend\",\"agent/bo\",[]]",
     "because": "An act is an object, never a list of its fields by position.",
     "rust": "expected an act, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[],\"under\":{\"incarnation\":\"2\"}}",
+    "because": "An act that says what it is made under names the hold, since each hold of a seat counts its own incarnations.",
+    "rust": "missing field `hold`"
   }
 ]

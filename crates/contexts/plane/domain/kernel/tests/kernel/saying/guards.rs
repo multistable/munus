@@ -110,6 +110,7 @@ fn an_act_on_a_task_in_a_capacity_it_names_stops_as_not_built() {
         space: space(),
         seat: Some(seat("agent", "bo")),
         capacity: Some(Capacity::Seat(seat("review", "space"))),
+        under: None,
         id: Id("in-capacity".to_owned()),
         digest: Digest("in-capacity's".to_owned()),
         stated: Stated::Take(Taking::Task(one())),
