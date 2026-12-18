@@ -63,9 +63,10 @@ const fn refused(refusal: Refusal) -> Acted {
     }
 }
 
-/// The incarnation that bo's take of his seat under the id `id` is answered with.
-fn taken(world: &World, id: &str) -> Option<u64> {
-    match bo(world, (id, "take"), r#""agent/bo""#, "") {
+/// The incarnation that bo's take of his seat under the id `id`, stating `more` after it, is
+/// answered with.
+fn taken(world: &World, id: &str, more: &str) -> Option<u64> {
+    match bo(world, (id, "take"), &format!(r#""agent/bo"{more}"#), "") {
         Ok(Acted::Receipt(receipt)) => receipt.incarnation.map(|at| at.get()),
         other => panic!("bo's take `{id}`: {other:?}"),
     }
@@ -93,7 +94,7 @@ fn every_act_of_a_replaced_runtime_is_refused_superseded_and_changes_nothing() {
     }
     let asked = r#""agent/ana""#;
     assert!(bo(&world, ("s0", "send"), asked, r#","content":"and yours?""#).is_ok());
-    assert_eq!(taken(&world, "n2"), Some(2));
+    assert_eq!(taken(&world, "n2", ""), Some(2));
     world
         .pull("bo", agent("bo"), "turn-2", &["task-5"])
         .unwrap();
@@ -154,7 +155,7 @@ fn an_act_under_a_hold_its_author_does_not_attend_by_is_refused_not_holder() {
     let mut world = fleet("under-another", 1);
     sent(&mut world, 2);
     assert!(bo(&world, ("r1", "release"), r#"["hold","hold-2"]"#, "").is_ok());
-    let live = taken(&world, "n2").unwrap();
+    let live = taken(&world, "n2", "").unwrap();
     let task = |id: &str, task: &str, more: &str| {
         bo(&world, (id, "take"), &format!(r#"["task","{task}"]"#), more)
     };
@@ -185,7 +186,7 @@ fn a_retry_of_a_replaced_runtime_s_act_is_answered_as_it_was_recorded() {
     let take = |more: &str| bo(&world, ("t1", "take"), r#"["task","task-1"]"#, more);
 
     let first = take(&under("hold-2", 1));
-    assert_eq!(taken(&world, "n2"), Some(2));
+    assert_eq!(taken(&world, "n2", ""), Some(2));
     let before = world.ledger().len();
     let again = [under("hold-2", 1), under("hold-2", 2), String::new()].map(|more| take(&more));
 
@@ -213,20 +214,17 @@ fn a_retry_of_a_replaced_runtime_s_act_is_answered_as_it_was_recorded() {
 fn a_take_s_receipt_says_its_incarnation_until_a_newer_start_replaces_it() {
     let world = fleet("under-receipts", 1);
     let several = fleet("under-receipts-several", 2);
-    let joined = || match bo(
-        &world,
-        ("j1", "take"),
-        r#""agent/bo",["incarnation","2"]"#,
-        "",
-    ) {
-        Ok(Acted::Receipt(receipt)) => receipt.incarnation.map(|at| at.get()),
-        other => panic!("the replica's take: {other:?}"),
-    };
+    let joined = || taken(&world, "j1", r#",["incarnation","2"]"#);
 
-    let live = [taken(&world, "n2"), taken(&world, "n2"), joined(), joined()];
-    let later = taken(&world, "n3");
-    let since = [taken(&world, "n2"), joined(), taken(&world, "n3")];
-    let of_several = [taken(&several, "n2"), taken(&several, "n2")];
+    let live = [
+        taken(&world, "n2", ""),
+        taken(&world, "n2", ""),
+        joined(),
+        joined(),
+    ];
+    let later = taken(&world, "n3", "");
+    let since = [taken(&world, "n2", ""), joined(), taken(&world, "n3", "")];
+    let of_several = [taken(&several, "n2", ""), taken(&several, "n2", "")];
 
     assert_eq!(live, [Some(2); 4]);
     assert_eq!(later, Some(3));

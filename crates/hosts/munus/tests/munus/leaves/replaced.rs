@@ -54,11 +54,7 @@ fn the_acts_of_a_replaced_session_are_refused_and_the_newer_one_goes_on() {
     let waited = fleet.ran("ana", &["wait", &first, "--seconds", "5"]);
 
     assert_eq!(before, json!([[first, "status?"]]));
-    assert_eq!(
-        hold,
-        fleet.hold.as_str(),
-        "a new start keeps its registration"
-    );
+    assert_eq!(hold, fleet.hold.as_str(), "the same registration");
     for line in &refused {
         assert_eq!(line["error"]["reason"], "superseded", "{line}");
         assert_eq!(line["fix"], wire::Reason::Superseded.fix(), "{line}");

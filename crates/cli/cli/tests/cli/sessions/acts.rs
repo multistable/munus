@@ -446,10 +446,8 @@ fn an_act_left_unsure_goes_on_under_its_session_s_new_start() -> Result<(), Fail
     let given = given(&place)?;
     assert_eq!(given[0]["under"], under("hold-0"));
     let retried: Value = serde_json::from_str(&place.plane.again()[0])?;
-    assert_eq!(
-        (&retried["id"], &again["result"]["id"]),
-        (&json!(id), &json!(id))
-    );
+    let ids = (&retried["id"], &again["result"]["id"]);
+    assert_eq!(ids, (&json!(id), &json!(id)));
     assert_eq!(retried["under"], under("hold-1"));
     assert_eq!(given.last().ok_or("a send")?.get("under"), None);
     Ok(())

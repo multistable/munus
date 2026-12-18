@@ -28,20 +28,16 @@ fn a_newer_start_at_the_front_s_seat_ends_it() {
     let held = place.send("ana", "n1", &json!("slow"), &[]);
     let working = place.reads("ana", &held, "working");
 
-    (place.running.client("bo"))
-        .act(&dev(), &registration("bo"))
-        .unwrap();
+    let newer = place.running.client("bo");
+    newer.act(&dev(), &registration("bo")).unwrap();
     let later = place.send("ana", "n2", &json!("bonjour"), &[]);
     let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
     let status = front.exited(Duration::from_secs(5));
     let written = front.written();
 
     assert!(working && ended, "{written}");
-    assert_eq!(
-        status.and_then(|status| status.code()),
-        Some(4),
-        "{written}"
-    );
+    let code = status.and_then(|status| status.code());
+    assert_eq!(code, Some(4), "{written}");
     let last: Value =
         serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
     assert_eq!(last["error"]["reason"], "superseded", "{written}");
