@@ -114,9 +114,8 @@ struct Carry<'a> {
 }
 
 /// Carries the munus task `task`, which the front holds, until munus has its end: from where the
-/// state file left it, where it names the task. `lost` is told as the carry stops as lost, before
-/// it ends the task's turn.
-pub(crate) async fn carry(front: Arc<Fronted>, task: String, lost: impl FnOnce()) -> Carried {
+/// state file left it, where it names the task.
+pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
     let kept = front.state.kept().tasks.remove(&task);
     // Named with no task of the agent's, the task was settled at once: answered, or refused
     // `failed` as each task whose message the agent refused is, with the words kept, or with none
@@ -151,7 +150,6 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String, lost: impl FnOnce()
         // What is kept of it stays: handed the task again, the front goes on with the same task
         // at the agent, in another turn.
         Err(Stop::Lost) => {
-            lost();
             front.unsure(&format!("{task}: munus no longer holds it for this front"));
             carry.attended().await;
             Carried::Lost

@@ -437,8 +437,7 @@ fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
     let (front, held) = (Arc::clone(front), held.clone());
     tokio::spawn(async move {
         loop {
-            let lost = || held.lost(&task);
-            let carried = carry::carry(Arc::clone(&front), task.clone(), lost).await;
+            let carried = carry::carry(Arc::clone(&front), task.clone()).await;
             if !held.out(&task, carried) {
                 break;
             }
