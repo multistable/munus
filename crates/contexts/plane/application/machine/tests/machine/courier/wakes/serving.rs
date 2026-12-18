@@ -5,9 +5,10 @@
 //! held at every call; and the wake is called only at the door of the registration that serves its
 //! address at the call, where that registration's own card says it may be woken.
 
-use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
+use kernel::acts::{Releasing, Stated};
 use kernel::seats::declare::Declaration;
+use kernel::seats::end::Release;
 use kernel::shape::ledger::Id;
 use kernel::shape::machine::Decision;
 use kernel::shape::seats::{Places, Waking};
@@ -195,6 +196,48 @@ fn a_wake_called_once_is_held_as_a_pool_s_at_its_next_call_once_a_second_princip
     assert_eq!(first, [Some(1)]);
     assert!(again.calls().is_empty(), "{:?}", again.calls());
     assert_eq!(held, [(task, pool)]);
+}
+
+/// A wake held as a pool's is called once the second principal's registration has ended: the hold
+/// lasts as long as what made it, and a registration of a prefix ends at its release.
+///
+/// Scenario: the role `agent` matched by prefix, of two places; the runtime registers `agent/run`,
+/// its card saying it is woken when asked, and opens its door; ana asks a wake at `agent/run/k0`;
+/// another principal registers `agent/run/k0`, and the courier passes at 0; that principal releases
+/// its registration at 5, and the courier passes (§3.3, rule 4; §3.4; §8.4, rule 7).
+///
+/// Expected behavior:
+/// - the pass at 0 holds the task, and calls nothing;
+/// - the release lands;
+/// - the pass at 5 holds nothing, and records call 1.
+#[test]
+fn a_wake_held_as_a_pool_s_is_called_once_the_second_registration_is_released() {
+    let mut world = World::new("wakes-pool-ended", waking());
+    world.act("owner", None, shared()).unwrap();
+    world.act("ana", None, by_prefix("ana")).unwrap();
+    let run = registered(world.act("runtime", None, by_prefix("run")));
+    carded(&world, "runtime", &run);
+    opened(&world, "runtime", &run);
+    let (task, _) = asked(&mut world, at("run/k0"), "wake me");
+    let key = registered(world.act("other", None, by_prefix("run/k0")));
+    world.at(0);
+    let pool = world.react().unwrap();
+
+    world.at(5);
+    let release = Stated::Release(Releasing::Hold(Release { hold: key }));
+    let released = world.act("other", Some(at("run/k0")), release);
+    let then = calls(&world, &[5]);
+    let after = world.react().unwrap();
+
+    let held: Vec<&Id> = pool.held().iter().map(|held| &held.fact).collect();
+    assert_eq!(held, [&task]);
+    assert!(pool.calls().is_empty(), "{:?}", pool.calls());
+    assert!(
+        matches!(released, Ok(Admission::Landed { .. })),
+        "{released:?}"
+    );
+    assert_eq!(then, [Some(1)]);
+    assert!(after.held().is_empty(), "{:?}", after.held());
 }
 
 /// A wake is called at the door of the registration that serves its address at the call only where

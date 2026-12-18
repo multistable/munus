@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "POST /v1/spaces/{space}/acts"]
+text = "A registration of a role matched by prefix, `review/cases` say, ends at its holder's `release`, which was refused `not_built`, so that a seat the wrong principal took was lost to the right one for good: every task it had in hand waits again at its own seat, its door is rung no more, and another principal takes the seat. Such a hold ends at its lease and its term too, and a wake held because the registrations of two principals served its address is called once one of them is released."
