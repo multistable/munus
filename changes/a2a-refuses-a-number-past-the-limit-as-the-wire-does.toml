@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "fixed"
 breaks = false
-surfaces = ["a2a"]
-text = "A message sent over A2A whose data or metadata holds a whole number of 64 bits past ±9007199254740991 is refused `InvalidParams`, munus's `malformed`, with what the wire's reader says of that number in `said`, as munus's HTTP API refuses it; it was refused `UnsupportedOperationError`, `not_built`, in words about the forms of a send, which told the client nothing it could mend."
+surfaces = ["a2a", "munus-wire"]
+text = "A message sent over A2A whose data or metadata holds a whole number of 64 bits past ±9007199254740991 is refused `InvalidParams`, munus's `malformed`, with what the wire's reader says of that number in `said`, as munus's HTTP API refuses it; it was refused `UnsupportedOperationError`, `not_built`, in words about the forms of a send, which told the client nothing it could mend. The wire's `Content::read` makes a content as its reader reads one, refusing such a number in the reader's words, so that a door that makes a content of another form judges it as the reader does."

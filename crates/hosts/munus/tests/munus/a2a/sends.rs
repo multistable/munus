@@ -3,8 +3,7 @@
 //! its first send; a retry under one message id, one task; a seat whose registration was released,
 //! taken again at the next send; a new caller's first sends in flight together, each landing; a
 //! message's own metadata, which the agent reads and the history gives back; and a whole number
-//! past the limit in a message's data or its metadata, which the digest alone judges, refused as
-//! the wire's reader refuses it.
+//! past the limit in a message's data or its metadata, which the wire's reader refuses at the edge.
 
 use std::io::Write as _;
 use std::net::{SocketAddr, TcpStream};
@@ -234,10 +233,10 @@ fn a_message_s_metadata_reaches_its_agent_and_comes_back() {
     );
 }
 
-/// At A2A's door the digest alone judges a whole number past ±9007199254740991, which no reader
-/// refuses there: a message that holds one, in its data or its metadata, is refused as the wire's
-/// reader refuses it, A2A's error for a request that is malformed, naming the number, and opens
-/// nothing; one within the limit opens a task.
+/// At A2A's door the wire's reader judges a whole number past ±9007199254740991, as at munus's
+/// HTTP API: a message that holds one, in its data or its metadata, is refused as the reader
+/// refuses it, A2A's error for a request that is malformed, naming the number, and opens nothing;
+/// one within the limit opens a task.
 ///
 /// Scenario: `munus serve` in development, where the owner declared `agent` and `a2a`, and bo
 /// registered; ana sends bo over JSON-RPC, answered at once, a message whose one part is data that
@@ -251,7 +250,7 @@ fn a_message_s_metadata_reaches_its_agent_and_comes_back() {
 /// - the third is answered a task, submitted;
 /// - ana's tasks are that one task alone.
 #[test]
-fn at_a2a_s_door_the_digest_alone_judges_a_whole_number_past_the_limit() {
+fn at_a2a_s_door_the_wire_s_reader_refuses_a_whole_number_past_the_limit() {
     let running = Running::start(&["--port", "0"]);
     for rule in [RULE, GUESTS] {
         running.client("owner").act(&dev(), &act(rule)).unwrap();

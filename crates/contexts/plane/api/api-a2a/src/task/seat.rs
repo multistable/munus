@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use machine::{Acted, Speak};
-use serde_json::{Value, json};
+use serde_json::json;
 use wire::{Act, ActName, MadeAs, Open, Reason, Text, Thing};
 
 use crate::call::Serving;
@@ -80,23 +80,12 @@ fn reason(acted: &Acted) -> Option<Reason> {
 }
 
 /// Returns the refusal of `acted`, an act of `operation` that the plane refused: for a task that
-/// has ended, as `operation` answers one; else the plane's reason, with what the wire's reader
-/// said of the act where the refusal says it, as `malformed`'s `said` does.
+/// has ended, as `operation` answers one; else the plane's reason.
 pub(crate) fn refused(acted: &Acted, operation: Operation) -> Refused {
     match reason(acted) {
         Some(Reason::Closed) => Refused::Ended(operation),
-        Some(reason) => Refused::Munus(reason, said(acted)),
+        Some(reason) => Refused::Munus(reason, None),
         None => fault(),
-    }
-}
-
-/// Returns what the wire's reader said of the act `acted` refused, where its refusal says it.
-fn said(acted: &Acted) -> Option<String> {
-    match acted {
-        Acted::Refused { refusal, .. } => (refusal.details().get("said"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        Acted::Receipt(_) => None,
     }
 }
 

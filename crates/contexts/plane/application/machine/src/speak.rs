@@ -10,10 +10,9 @@
 //! registration in its taker's own name, which the kernel makes as no seat and records under the
 //! seat taken (`Made::key`); a take of a seat made as another seat is made as that seat, and one
 //! made as the owner stops, a registration saying the seat it takes. What each act states is read
-//! from its `declared` (`speak/forms.rs`), unless the wire's reader would refuse the act, as it is
-//! then refused (`speak/malformed.rs`). An act this version does not know, one the machine does not
-//! read from the wire, a form of one it reads that it does not, and an act that names a capacity
-//! or states a generation stop as not built before the plane reads them, writing nothing.
+//! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
+//! not read from the wire, a form of one it reads that it does not, and an act that names a
+//! capacity or states a generation stop as not built before the plane reads them, writing nothing.
 //!
 //! A refusal of an act is answered once the plane has counted it and committed what fell due on its
 //! author's own facts on its way, such as the end of a hold of its author's whose term ran out
@@ -35,7 +34,6 @@ mod cards;
 mod charter;
 mod forms;
 mod limits;
-mod malformed;
 mod message;
 mod reads;
 mod signals;
@@ -71,7 +69,7 @@ pub enum Acted {
     Receipt(Receipt),
     /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
     /// refused, by its name in §6.7, where one did; or the host's settings did, `chartered`, a
-    /// `rule` of a role they declare, by no guard; or the wire's reader would, `malformed`.
+    /// `rule` of a role they declare, by no guard.
     Refused {
         /// The refusal.
         refusal: Refusal,
@@ -98,9 +96,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         asserted: &BTreeMap<String, String>,
         act: &Act,
     ) -> Result<Acted, Failed> {
-        if let Some(refused) = malformed::refused(act) {
-            return Ok(refused);
-        }
         let made = made(&self.setting.space, principal, act)?;
         let content = match &act.content {
             Some(content) => serde_json::to_vec(content)

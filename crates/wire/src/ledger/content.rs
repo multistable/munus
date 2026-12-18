@@ -56,6 +56,32 @@ impl Content {
         Self(value)
     }
 
+    /// Returns the content that holds `value`, as the wire's reader reads a content: one that holds
+    /// a whole number of 64 bits past ±9007199254740991 as a JSON number is refused, in the
+    /// reader's own words, which name that number. A door that makes a content of what it read in
+    /// another form reads it here, before any digest is taken of it.
+    ///
+    /// # Errors
+    ///
+    /// What the reader says of `value`, where it holds a whole number of 64 bits past
+    /// ±9007199254740991 as a JSON number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::Content;
+    /// use serde_json::json;
+    ///
+    /// assert_eq!(Content::read(json!([9_007_199_254_740_991_u64])), Ok(Content::new(json!([9_007_199_254_740_991_u64]))));
+    /// let said = "the number `-9007199254740992` is a whole number past ±9007199254740991, which travels as a string";
+    /// assert_eq!(Content::read(json!({ "count": -9_007_199_254_740_992_i64 })), Err(said.to_owned()));
+    /// assert_eq!(serde_json::from_value::<Content>(json!(-9_007_199_254_740_992_i64)).map_err(|error| error.to_string()), Err(said.to_owned()));
+    /// ```
+    pub fn read(value: Value) -> Result<Self, String> {
+        check_numbers(&value)?;
+        Ok(Self(value))
+    }
+
     /// Returns the value the content holds.
     ///
     /// # Examples
@@ -107,9 +133,7 @@ impl Content {
 
 impl<'de> Deserialize<'de> for Content {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = Value::deserialize(deserializer)?;
-        check_numbers(&value).map_err(D::Error::custom)?;
-        Ok(Self(value))
+        Self::read(Value::deserialize(deserializer)?).map_err(D::Error::custom)
     }
 }
 
