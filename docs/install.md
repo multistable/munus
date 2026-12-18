@@ -156,5 +156,5 @@ The server makes each line stand as the space's owner at every start, before it 
 ## Not in this release
 
 - No hooks: the program does not yet start, or follow, a session from an agent's own tool; that comes in a later release.
-- No production store: a production server lets a call in by an issuer's token alone, as [the settings](settings.md) say, but keeps what it serves in a data directory, as development does.
+- No second server beside the first: a production server keeps what it serves in a data directory or on Postgres, as [the settings](settings.md) say, and [the chart](chart.md) runs one.
 - No Windows build.
