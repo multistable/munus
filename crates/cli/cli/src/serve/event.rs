@@ -28,11 +28,13 @@ mod charter;
 mod failed;
 mod front;
 mod landed;
+mod why;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
+pub use why::Why;
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -318,32 +320,6 @@ impl Ready {
         start.identity().written(value);
         if !start.charter().is_empty() {
             value.insert("charter".to_owned(), json!(start.charter().digest()));
-        }
-    }
-}
-
-/// Why a server stopped.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Why::Interrupted.name(), "interrupted");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
-    /// It was interrupted, as by `SIGINT`.
-    Interrupted,
-    /// It was asked to end, as by `SIGTERM`.
-    Terminated,
-}
-
-impl Why {
-    /// Returns the reason's name, as `server.stopped` says it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Interrupted => "interrupted",
-            Self::Terminated => "terminated",
         }
     }
 }
