@@ -110,7 +110,7 @@ pub enum Stream {
 ///
 /// ```
 /// let settings = munus_cli::Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| "loud".into()));
-/// assert_eq!(settings.form().unwrap_err().value, "loud");
+/// assert_eq!(settings.form().unwrap_err().value, "a text of 4 characters");
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {

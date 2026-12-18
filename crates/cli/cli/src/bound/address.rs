@@ -16,7 +16,7 @@ pub const NO_URL: &str = "a text that is no URL";
 /// # Examples
 ///
 /// ```
-/// use munus_cli::address::origin;
+/// use munus_cli::bound::address::origin;
 ///
 /// assert_eq!(origin("http://h:1/a?token=t").as_deref(), Some("http://h:1"));
 /// assert_eq!(origin("http://me:p@ss@h/a").as_deref(), Some("http://(hidden)@h"));
@@ -33,7 +33,7 @@ pub fn origin(text: &str) -> Option<String> {
 /// # Examples
 ///
 /// ```
-/// use munus_cli::address::redacted;
+/// use munus_cli::bound::address::redacted;
 ///
 /// assert_eq!(redacted("https://h/keys").as_deref(), Some("https://h/keys"));
 /// let hidden = redacted("https://me:p@h/keys?token=t");

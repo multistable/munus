@@ -30,8 +30,7 @@ use client::Server;
 use toml::de::{DeTable, DeValue};
 use wire::{Refusal, Text};
 
-use crate::address;
-use crate::bound::{ARGUMENT, cut};
+use crate::bound::{ARGUMENT, address, cut};
 use form::{Form, OUTPUT};
 
 pub(crate) mod credential;

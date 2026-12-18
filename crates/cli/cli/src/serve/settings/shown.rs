@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use super::kind::Kind;
 use super::{Settings, within};
-use crate::address;
+use crate::bound::address;
 
 /// What a path to a secret's file is shown as where no file is there: the secret itself may have
 /// been written in its place. It says why, so that whoever misspelt the path, or reads another
