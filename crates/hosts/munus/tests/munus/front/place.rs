@@ -381,22 +381,29 @@ impl Front {
         format!("{}{}", self.out.text(), self.err.text())
     }
 
-    /// Returns how it ended, looking every 50 ms for `within`; none where it runs still.
+    /// Returns how it ended, looking every 50 ms for `within`, its streams read to their end; none
+    /// where it runs still.
     pub fn exited(&mut self, within: Duration) -> Option<std::process::ExitStatus> {
         let (_pace, paced) = channel::<()>();
+        let mut status = self.child.try_wait().ok().flatten();
         for _ in 0..(within.as_millis() / 50) {
-            if let Some(status) = self.child.try_wait().ok().flatten() {
-                return Some(status);
+            if status.is_some() {
+                break;
             }
             let _paused = paced.recv_timeout(Duration::from_millis(50));
+            status = self.child.try_wait().ok().flatten();
         }
-        self.child.try_wait().ok().flatten()
+        if status.is_some() {
+            self.read_whole();
+        }
+        status
     }
 
-    /// Kills it, as a crash would.
+    /// Kills it, as a crash would, and reads its streams to their end.
     pub fn killed(&mut self) {
         let _killed = self.child.kill();
         let _waited = self.child.wait();
+        self.read_whole();
     }
 
     /// Stops it with `SIGTERM`, and returns what it wrote then.
@@ -410,7 +417,15 @@ impl Front {
             Duration::from_secs(10),
         );
         let _waited = self.child.wait();
+        self.read_whole();
         self.written()
+    }
+
+    /// Reads its streams to their end, now that it ended: what [`Front::written`] gives after is
+    /// all it wrote, never what the copy of its streams had reached as it ended.
+    fn read_whole(&self) {
+        let _out = self.out.whole();
+        let _err = self.err.whole();
     }
 }
 
