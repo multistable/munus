@@ -172,7 +172,7 @@ fn shown() -> Value {
                     "file": file,
                     "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
                     "space": held(text.clone(), "The space a session's start reaches where `--space` names none, none where none is named: the server's default, `dev`."),
-                    "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`, or the program of the profile's `credential` command; never the credential."),
+                    "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`; the program of the profile's `credential` command; or `credential` where the command's first word names no program, as it may be the credential itself; never the credential."),
                     "credential_wait": held(json!({ "type": "integer", "minimum": 1, "maximum": 600 }), "The most seconds the profile's `credential` command runs before it is killed, with every program it started, and the line refused."),
                     "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
                 },
@@ -206,7 +206,8 @@ fn showing(tree: &Tree, args: Map<String, Value>) -> Ran {
         Ok(profile) => profile,
         Err(unread) => return answer::helped(SHOW, Some(args), unread.refusal()?),
     };
-    let result = json!({ "config": settings.shown(), "profile": profiled(&profile) });
+    let shown = settings.shown(tree.world().directory());
+    let result = json!({ "config": shown, "profile": profiled(&profile) });
     Ok((Outcome::Result { args, result }, Vec::new()))
 }
 
@@ -230,11 +231,7 @@ fn profiled(profile: &Profile) -> Value {
         held(json!(server.to_string()), *origin)
     });
     let credential = profile.source().map_or_else(none, |(source, origin)| {
-        let named = match source {
-            profile::Source::Variable => profile::TOKEN,
-            profile::Source::Command(words) => words.first().map_or("", String::as_str),
-        };
-        held(json!(named), *origin)
+        held(json!(source.shown()), *origin)
     });
     let space = (profile.space()).map_or_else(none, |(space, origin)| held(json!(space), *origin));
     let (wait, waited) = profile.wait();

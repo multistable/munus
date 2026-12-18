@@ -360,7 +360,7 @@ fn a_card_that_changes_after_start_is_read_once() {
 }
 
 /// A start whose agent's credential file is missing is refused `agent_unfit`, `credential`,
-/// before its seat is taken, naming the file and never a secret.
+/// before its seat is taken, naming the option and never a secret.
 ///
 /// Scenario: `munus front` with `--agent-token` naming a file that is not there.
 ///
