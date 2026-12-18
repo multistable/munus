@@ -11,6 +11,8 @@ use xtask::system::{Invocation, Lock, Output, RunError, System};
 
 #[path = "fake/chart.rs"]
 pub mod chart;
+#[path = "fake/copies.rs"]
+pub mod copies;
 #[path = "fake/release.rs"]
 pub mod release;
 
@@ -47,16 +49,7 @@ pub struct Fake {
     /// Answers given before the table to a command line holding the key that runs in the folder.
     within: Vec<(PathBuf, String, Answer)>,
     /// The copies of files it was asked for.
-    copies: Copies,
-}
-
-/// The copies of files a fake machine was asked for.
-#[derive(Default)]
-struct Copies {
-    /// Each copy: the folder, and the files named.
-    asked: Mutex<Vec<(PathBuf, Vec<String>)>>,
-    /// Why it makes no copy; none where it makes each.
-    refused: Option<String>,
+    copies: copies::Copies,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -229,7 +222,7 @@ impl Fake {
             started: Mutex::new(Vec::new()),
             turns: Mutex::new(Vec::new()),
             within: Vec::new(),
-            copies: Copies::default(),
+            copies: copies::Copies::default(),
         }
     }
 
@@ -254,20 +247,6 @@ impl Fake {
         self.within
             .push((PathBuf::from(folder), key.to_owned(), answer));
         self
-    }
-
-    /// The same machine, which makes no copy of files, for the reason given.
-    pub fn copying_none(mut self, why: &str) -> Self {
-        self.copies.refused = Some(why.to_owned());
-        self
-    }
-
-    /// Every copy it was asked for: the folder, and the files named, in order.
-    pub fn copied(&self) -> Vec<(PathBuf, Vec<String>)> {
-        self.copies
-            .asked
-            .lock()
-            .map_or_else(|_| Vec::new(), |asked| asked.clone())
     }
 
     /// The folder each program whose command line holds `key` ran in, in order.
@@ -427,10 +406,7 @@ impl System for Fake {
     }
 
     fn copy(&self, _root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
-        if let Ok(mut asked) = self.copies.asked.lock() {
-            asked.push((folder.to_path_buf(), files.to_vec()));
-        }
-        (self.copies.refused.clone()).map_or_else(|| Ok(Lock::default()), Err)
+        self.copies.ask(files, folder)
     }
 
     fn var(&self, name: &str) -> Option<String> {

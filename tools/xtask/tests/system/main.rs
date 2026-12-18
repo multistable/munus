@@ -4,29 +4,28 @@
 //! files, each in a folder of its own under the build folder.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use xtask::system::{OsSystem, System};
 
 /// A tree and the folder its files are copied to, each empty, for the test
 /// `name`.
-fn places(name: &str) -> (PathBuf, PathBuf) {
+fn places(name: &str) -> io::Result<(PathBuf, PathBuf)> {
     let own = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("system-{name}"));
     let _ = fs::remove_dir_all(&own);
     let tree = own.join("tree");
-    fs::create_dir_all(&tree).unwrap();
-    (tree, own.join("copy"))
+    fs::create_dir_all(&tree)?;
+    Ok((tree, own.join("copy")))
 }
 
 /// Writes each of `files` into `folder`, its path as its text.
-fn written(folder: &Path, files: &[&str]) {
-    for file in files {
-        OsSystem.write(&folder.join(file), file).unwrap();
-    }
+fn written(folder: &Path, files: &[&str]) -> Result<(), String> {
+    (files.iter()).try_for_each(|file| OsSystem.write(&folder.join(file), file))
 }
 
 /// Every file under `folder` by its path from it, with its text, in order.
-fn held(folder: &Path) -> Vec<(String, String)> {
+fn held(folder: &Path) -> io::Result<Vec<(String, String)>> {
     let mut found = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(at) = pending.pop() {
@@ -34,14 +33,14 @@ fn held(folder: &Path) -> Vec<(String, String)> {
             if entry.is_dir() {
                 pending.push(entry);
             } else {
-                let path = entry.strip_prefix(folder).unwrap();
-                let text = fs::read_to_string(&entry).unwrap();
+                let path = entry.strip_prefix(folder).map_err(io::Error::other)?;
+                let text = fs::read_to_string(&entry)?;
                 found.push((path.to_string_lossy().into_owned(), text));
             }
         }
     }
     found.sort();
-    found
+    Ok(found)
 }
 
 /// The names given, as a stage lists them.
@@ -63,11 +62,11 @@ fn named(files: &[&str]) -> Vec<String> {
 ///   file that is gone.
 #[test]
 fn a_copy_holds_the_files_named_and_nothing_else() {
-    let (tree, copy) = places("named");
-    written(&tree, &["a.rs", "docs/b.md", "site/node_modules/p/c.js"]);
+    let (tree, copy) = places("named").unwrap();
+    written(&tree, &["a.rs", "docs/b.md", "site/node_modules/p/c.js"]).unwrap();
     std::os::unix::fs::symlink("docs", tree.join("linked")).unwrap();
     std::os::unix::fs::symlink("a.rs", tree.join("linked.rs")).unwrap();
-    written(&copy, &["docs/old.md"]);
+    written(&copy, &["docs/old.md"]).unwrap();
 
     let made = OsSystem.copy(
         &tree,
@@ -77,7 +76,7 @@ fn a_copy_holds_the_files_named_and_nothing_else() {
 
     assert!(made.is_ok(), "{made:?}");
     assert_eq!(
-        held(&copy),
+        held(&copy).unwrap(),
         [("a.rs", "a.rs"), ("docs/b.md", "docs/b.md")]
             .map(|(path, text)| (path.to_owned(), text.to_owned()))
     );
@@ -93,8 +92,8 @@ fn a_copy_holds_the_files_named_and_nothing_else() {
 /// - the lock is another's while the value lives, and free once it is dropped.
 #[test]
 fn a_copy_is_held_until_it_is_let_go() {
-    let (tree, copy) = places("locked");
-    written(&tree, &["a.rs"]);
+    let (tree, copy) = places("locked").unwrap();
+    written(&tree, &["a.rs"]).unwrap();
 
     let kept = OsSystem.copy(&tree, &named(&["a.rs"]), &copy).unwrap();
     let during = OsSystem.lock(&copy.with_added_extension("lock")).unwrap();
