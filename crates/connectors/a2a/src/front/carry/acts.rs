@@ -152,14 +152,18 @@ impl Carry<'_> {
     }
 
     /// Returns the task as munus has it, held here as [`Carry::held`] has it, and taken on: the
-    /// agent has it, so it is reported where the seat has not taken it on yet.
+    /// agent has it, so it is reported where the seat has not taken it on yet. One released and
+    /// taken again between its report and the read after it reads taken once more, and is reported
+    /// again: no wait is held on a task that only the front's own report would change.
     pub(super) async fn taken_on(&self) -> Result<TaskSeen, Stop> {
-        let seen = self.held().await?;
-        if seen.position != Open::Known(Position::Taken) {
-            return Ok(seen);
+        loop {
+            let seen = self.held().await?;
+            let taken = seen.position == Open::Known(Position::Taken);
+            if !taken || self.unreported.load(Ordering::SeqCst) {
+                return Ok(seen);
+            }
+            self.report().await?;
         }
-        self.report().await?;
-        self.held().await
     }
 
     /// Reports the task. A report munus refuses is not made again: the task goes on without it.
