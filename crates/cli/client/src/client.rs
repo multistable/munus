@@ -74,12 +74,18 @@ impl Client {
     /// The longest a wait is, in seconds: five minutes. A caller that has more to wait for waits again.
     pub const LONGEST_WAIT: u16 = failure::LONGEST_WAIT;
 
+    /// The longest token a client calls with, in bytes: 8 KiB, far past any issuer's. A call
+    /// carries it in one header, and a server reads a call's head, its line and headers together,
+    /// into 16 KiB, past which it answers 431 and reads nothing of the call: 8 KiB leaves the rest
+    /// for the call's own headers and a proxy's.
+    pub const LONGEST_TOKEN: usize = failure::LONGEST_TOKEN;
+
     /// Returns a client of `server`, a [`Server`] or the address of one, that calls with the development token `token`, as `principal`; seated nowhere, and timed and tried again as [`Client::attempts`], [`Client::backoff`], [`Client::deadline`] and [`Client::answer_within`] say by default.
     ///
     /// # Errors
     ///
     /// [`Unsendable`] when the token or the principal holds a character that a
-    /// header cannot carry.
+    /// header cannot carry, or the token is longer than [`Client::LONGEST_TOKEN`].
     ///
     /// # Examples
     ///
@@ -107,7 +113,8 @@ impl Client {
     /// # Errors
     ///
     /// [`Unsendable::Token`] when the token holds a character that a header
-    /// cannot carry.
+    /// cannot carry, and [`Unsendable::LongToken`] when it is longer than
+    /// [`Client::LONGEST_TOKEN`].
     ///
     /// # Examples
     ///
@@ -126,6 +133,9 @@ impl Client {
     /// Returns the client of `server` that calls with `token`, stating `principal` where it is
     /// given.
     fn made(server: Server, token: &str, principal: Option<&Text>) -> Result<Self, Unsendable> {
+        if token.len() > Self::LONGEST_TOKEN {
+            return Err(Unsendable::LongToken);
+        }
         let mut authorization =
             HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unsendable::Token)?;
         authorization.set_sensitive(true);
