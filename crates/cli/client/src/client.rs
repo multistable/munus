@@ -382,11 +382,16 @@ impl Client {
                 landed,
             })?;
         let stated = &self.stated;
-        let attempt = |left| {
+        let Retries {
+            connect, answer, ..
+        } = self.retries;
+        let attempt = |left: Duration| {
             let path = path(left);
+            let within = (connect, answer.saturating_add(left));
             async move {
                 let request = stated.request(&path, body.to_owned())?;
-                let (status, asked, answer) = attempt::exchange(&stated.server, request).await?;
+                let (status, asked, answer) =
+                    attempt::exchange(&stated.server, request, within).await?;
                 attempt::answered(status, &answer).map_err(|class| Missed { class, asked })
             }
         };

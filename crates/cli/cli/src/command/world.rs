@@ -85,7 +85,7 @@ impl Unanswered {
                 refused(problem.refusal())
             }
             (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(Transport::Unreached | Transport::Refused), true) => Self::Unreached,
+            (Class::Transport(transport), true) if unreached(*transport) => Self::Unreached,
             (
                 Class::Refused(_)
                 | Class::Transport(_)
@@ -116,14 +116,24 @@ impl Unanswered {
         match failure.class() {
             Class::Refused(problem) => refused(problem.refusal()),
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
-            Class::Transport(Transport::Unreached | Transport::Refused) => Self::Unreached,
-            Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
-                Self::Unsure
-            }
+            Class::Transport(transport) if unreached(*transport) => Self::Unreached,
+            Class::Transport(_) => Self::Unsure,
             class @ (Class::NotTheShape { .. } | Class::Withheld(_)) => {
                 Self::Fault(format!("{class:?}"))
             }
         }
+    }
+}
+
+/// Says whether a call that failed for `transport` made no connection to the server: its address
+/// refused it, none was made within the time to connect, its host cannot be reached, or none was
+/// made for another cause; and not where the call was never sent, or no whole answer came.
+const fn unreached(transport: Transport) -> bool {
+    match transport {
+        Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => {
+            true
+        }
+        Transport::Unsent | Transport::Dropped | Transport::Late => false,
     }
 }
 

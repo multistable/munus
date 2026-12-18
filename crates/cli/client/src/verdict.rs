@@ -32,7 +32,13 @@ impl Landed {
             }
             Class::Refused(_)
             | Class::Unauthenticated
-            | Class::Transport(Transport::Unsent | Transport::Unreached | Transport::Refused)
+            | Class::Transport(
+                Transport::Unsent
+                | Transport::Unreached
+                | Transport::Refused
+                | Transport::Nowhere
+                | Transport::Unconnected,
+            )
             | Class::Withheld(_) => self,
         }
     }

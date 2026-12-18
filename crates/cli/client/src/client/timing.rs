@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How a client times a call and tries it again: its attempts, its pauses, its deadline, the time
-//! an answer takes, how long refused connections go on, and whom it tells that it tries again.
+//! a connection and an answer take, how long connections that fail go on, and whom it tells that
+//! it tries again.
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -72,11 +73,11 @@ impl Client {
         self
     }
 
-    /// Returns the client ending a call once refused connections in a row have gone on for
-    /// `time` from the first of them, where its deadline has not ended it first; by default only
-    /// the deadline does, so that a caller that runs for long rides through a server's restart. A
-    /// command a person or an agent waits on states a short time, so that a server that is gone is
-    /// told soon.
+    /// Returns the client ending a call once connections refused, or not made within the time to
+    /// connect, have gone on in a row for `time` from the first of them, where its deadline has not
+    /// ended it first; by default only the deadline does, so that a caller that runs for long rides
+    /// through a server's restart. A command a person or an agent waits on states a short time, so
+    /// that a server that is gone is told soon. A host that cannot be reached is never tried again.
     ///
     /// # Examples
     ///
@@ -97,7 +98,7 @@ impl Client {
     }
 
     /// Returns the client telling `told`, once a call, the first time it tries again after a
-    /// refused connection, how long it goes on trying; by default it tells nobody.
+    /// connection refused or not made, how long it goes on trying; by default it tells nobody.
     ///
     /// # Examples
     ///
@@ -117,7 +118,30 @@ impl Client {
         self
     }
 
-    /// Returns the client waiting `time` for an attempt's whole answer, and a wait's the seconds it asks for longer; by default 10 s.
+    /// Returns the client waiting `time` for each attempt's connection to be made, apart from the
+    /// time its answer takes and from the call's deadline; by default 10 s. An address that answers
+    /// no attempt cannot be told from a slow one, so the call fails
+    /// [`Unconnected`](crate::Transport::Unconnected) once that time passes, never late.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::time::Duration;
+    /// use munus_client::Client;
+    /// use wire::Text;
+    ///
+    /// let server = SocketAddr::from(([127, 0, 0, 1], 7117));
+    /// let prompt = Client::new(server, "dev_0123", &Text::new("ana")?)?.connect_within(Duration::from_secs(2));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn connect_within(mut self, time: Duration) -> Self {
+        self.retries.connect = time;
+        self
+    }
+
+    /// Returns the client waiting `time` for an attempt's whole answer once its connection is made, and a wait's the seconds it asks for longer; by default 10 s.
     ///
     /// # Examples
     ///

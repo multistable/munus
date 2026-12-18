@@ -17,14 +17,15 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
   may have landed, else unsure;
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
-  doubles, until it is sure or the client's deadline passes, unsure.
+  doubles, until it is sure or the client's deadline passes, unsure;
+- a host whose name has no address, or to which no route leads: unsure at once, never sent again.
 
 An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
 that: a second where the server is full, what is left of its drain where it is stopping. A pause
 asked past the call's deadline is not waited: the call fails at once, as at the deadline.
 
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
-deadline. A wait is a read held by the server until what it names has ended or its seconds have
+deadline, or at once from a host that cannot be reached. A wait is a read held by the server until what it names has ended or its seconds have
 passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
 and gives it beside the ending (`WaitedWithAnswer`).
@@ -44,8 +45,10 @@ later process, sent again is not this client's to know: the turn counts as ended
 
 from __future__ import annotations
 
+import errno
 import http.client
 import json
+import socket
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -113,12 +116,29 @@ def _eligible(eligible: Literal["any"] | Sequence[str] | None) -> str | list[str
 
 
 class _NoAnswer(Exception):
-    """No whole answer came: `sent` where the request may have reached the server."""
+    """No whole answer came: `sent` where the request may have reached the server, and `nowhere`
+    where the server's host cannot be reached, which is never tried again."""
 
-    def __init__(self, why: str, sent: bool) -> None:
+    def __init__(self, why: str, sent: bool, nowhere: bool = False) -> None:
         super().__init__(why)
         self.why = why
         self.sent = sent
+        self.nowhere = nowhere
+
+
+#: What a lookup says of a name that has no address; a name server's "try again" is not among it.
+_NO_ADDRESS = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
+
+#: What an attempt to connect says where no route leads to the host.
+_NO_ROUTE = {errno.EHOSTUNREACH, errno.ENETUNREACH}
+
+
+def _nowhere(error: OSError) -> bool:
+    """Whether `error`, of an attempt to connect, says that the host cannot be reached: its name
+    has no address, or no route leads to it."""
+    if isinstance(error, socket.gaierror):
+        return error.errno in _NO_ADDRESS
+    return error.errno in _NO_ROUTE
 
 
 class Client:
@@ -126,7 +146,9 @@ class Client:
 
     `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
     at every attempt; `principal` is stated in development, and left out where the token says who
-    calls. `timeout` bounds one attempt, and `deadline` every attempt of one call.
+    calls. `timeout` bounds one attempt's connection, and its answer beside what a wait holds;
+    `deadline` bounds every attempt of one call. A host whose name has no address, or to which no
+    route leads, is said at once.
     """
 
     def __init__(
@@ -208,6 +230,8 @@ class Client:
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
+                if missing.nowhere:
+                    raise Unsure(retry, why) from None
             else:
                 if status == 200 and isinstance(answer, dict) and problem is None:
                     if answer.get("id") == retry.id and answer.get("digest") == retry.digest:
@@ -564,6 +588,8 @@ class Client:
             try:
                 status, problem, answer, asked = self._attempt(route, body, hold=hold)
             except _NoAnswer as missing:
+                if missing.nowhere:
+                    raise Unreachable(missing.why) from None
                 why = missing.why
             else:
                 if status == 200 and problem is None and answer is not None:
@@ -599,12 +625,16 @@ class Client:
         }
         if self.principal is not None:
             headers["munus-principal"] = self.principal
-        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout + hold)
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
         try:
             try:
                 connection.connect()
+            except TimeoutError as error:
+                raise _NoAnswer(f"no connection within {self.timeout:g} s", sent=False) from error
             except OSError as error:
-                raise _NoAnswer(f"no connection: {error}", sent=False) from error
+                raise _NoAnswer(f"no connection: {error}", sent=False, nowhere=_nowhere(error)) from error
+            if connection.sock is not None:
+                connection.sock.settimeout(self.timeout + hold)
             try:
                 connection.request("POST", path, body=body, headers=headers)
                 response = connection.getresponse()

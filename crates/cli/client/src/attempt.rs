@@ -9,7 +9,7 @@
 //! a problem that says another status than the line it came under is not the
 //! shape, since one of the two is wrong and neither says which.
 
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::time::Duration;
 
 use hyper::body::{Body as _, Incoming};
@@ -74,41 +74,74 @@ fn unsent<E>(_: E) -> Class {
     Class::Transport(Transport::Unsent)
 }
 
-/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is.
+/// What the system's resolver says, as std's error of a lookup carries it, of a name that has no
+/// address: `EAI_NONAME` and `EAI_NODATA` in the words of macOS and the BSDs, of glibc and of musl,
+/// in lower case. No error of a lookup carries its code, so its words tell it; a name server's
+/// "try again", `EAI_AGAIN`, is none of them, and a lookup that fails in words not here is tried
+/// again, as every lookup was.
+const NO_ADDRESS: [&str; 5] = [
+    "nodename nor servname provided, or not known",
+    "no address associated with nodename",
+    "name or service not known",
+    "no address associated with hostname",
+    "name does not resolve",
+];
+
+/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is, within `connect`; the answer is awaited for `answer` once the connection is made.
 ///
 /// # Errors
 ///
-/// [`Transport::Refused`] when the server's address refused the connection,
-/// [`Transport::Unreached`] when no connection is made for another cause, and
-/// [`Transport::Dropped`] when it closes before the whole answer came.
+/// [`Transport::Unconnected`] when no connection is made within `connect`, and the class
+/// [`unconnected`] gives when an attempt to connect fails; [`Transport::Late`] when the whole
+/// answer does not come within `answer`, and [`Transport::Dropped`] when the connection closes
+/// before it came.
 pub(crate) async fn exchange(
     server: &Server,
     request: Request<String>,
+    (connect, answer): (Duration, Duration),
 ) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class> {
-    let dropped = |_| Class::Transport(Transport::Dropped);
-    let stream = TcpStream::connect(server.authority())
+    let stream = tokio::time::timeout(connect, TcpStream::connect(server.authority()))
         .await
-        .map_err(|error| {
-            if error.kind() == ErrorKind::ConnectionRefused {
-                Class::Transport(Transport::Refused)
-            } else {
-                Class::Transport(Transport::Unreached)
-            }
-        })?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-        .await
-        .map_err(dropped)?;
-    // The connection moves the bytes while the answer is awaited; it ends with
-    // the call's runtime, so it is never awaited itself.
-    drop(tokio::spawn(connection));
-    let answer = sender.send_request(request).await.map_err(dropped)?;
-    let status = answer.status();
-    let asked = (answer.headers().get(RETRY_AFTER))
-        .and_then(|value| value.to_str().ok())
-        .and_then(|seconds| seconds.parse().ok())
-        .map(Duration::from_secs);
-    let body = whole(answer.into_body()).await.map_err(dropped)?;
-    Ok((status, asked, body))
+        .map_err(|_| Class::Transport(Transport::Unconnected))?
+        .map_err(|error| Class::Transport(unconnected(&error)))?;
+    let answered = async {
+        let dropped = |_| Class::Transport(Transport::Dropped);
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+            .await
+            .map_err(dropped)?;
+        // The connection moves the bytes while the answer is awaited; it ends with
+        // the call's runtime, so it is never awaited itself.
+        drop(tokio::spawn(connection));
+        let answer = sender.send_request(request).await.map_err(dropped)?;
+        let status = answer.status();
+        let asked = (answer.headers().get(RETRY_AFTER))
+            .and_then(|value| value.to_str().ok())
+            .and_then(|seconds| seconds.parse().ok())
+            .map(Duration::from_secs);
+        let body = whole(answer.into_body()).await.map_err(dropped)?;
+        Ok((status, asked, body))
+    };
+    (tokio::time::timeout(answer, answered).await).map_err(|_| Class::Transport(Transport::Late))?
+}
+
+/// Returns how an attempt to connect that failed with `error` failed: [`Transport::Refused`] where
+/// the address refused it; [`Transport::Nowhere`] where no route leads to the host, or its name
+/// has no address; and [`Transport::Unreached`] for any other cause, a name server's "try again"
+/// among them.
+pub(crate) fn unconnected(error: &io::Error) -> Transport {
+    let kind = error.kind();
+    let said = error.to_string().to_lowercase();
+    if kind == ErrorKind::ConnectionRefused {
+        Transport::Refused
+    } else if matches!(
+        kind,
+        ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable
+    ) || NO_ADDRESS.iter().any(|words| said.contains(words))
+    {
+        Transport::Nowhere
+    } else {
+        Transport::Unreached
+    }
 }
 
 /// Returns every byte of `body`, its trailers left out.
@@ -155,5 +188,57 @@ pub(crate) fn answered<T: DeserializeOwned>(status: StatusCode, body: &[u8]) -> 
         Err(not_the_shape(
             "the API answers 200, or a problem from 400 to 599".to_owned(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::unconnected;
+    use crate::failure::Transport;
+
+    /// An attempt to connect that failed says why: refused, nowhere to reach, or unreached for now.
+    ///
+    /// Scenario: the errors the system gives an attempt to connect: a refusal; no route to the
+    /// host, and none to its network; a lookup of a name that has no address, in the words of
+    /// macOS, glibc and musl; a name server's "try again", in those of glibc and musl; and a time
+    /// out.
+    ///
+    /// Expected behavior:
+    /// - the refusal is `Refused`;
+    /// - no route, and a name with no address, in each system's words, are `Nowhere`;
+    /// - "try again" and the time out are `Unreached`, which is tried again.
+    #[test]
+    fn an_attempt_to_connect_that_failed_says_why() {
+        let lookup =
+            |said: &str| Error::other(format!("failed to lookup address information: {said}"));
+        let cases = [
+            (
+                Error::from(ErrorKind::ConnectionRefused),
+                Transport::Refused,
+            ),
+            (Error::from(ErrorKind::HostUnreachable), Transport::Nowhere),
+            (
+                Error::from(ErrorKind::NetworkUnreachable),
+                Transport::Nowhere,
+            ),
+            (
+                lookup("nodename nor servname provided, or not known"),
+                Transport::Nowhere,
+            ),
+            (lookup("Name or service not known"), Transport::Nowhere),
+            (lookup("Name does not resolve"), Transport::Nowhere),
+            (
+                lookup("Temporary failure in name resolution"),
+                Transport::Unreached,
+            ),
+            (lookup("Try again"), Transport::Unreached),
+            (Error::from(ErrorKind::TimedOut), Transport::Unreached),
+        ];
+
+        for (error, transport) in cases {
+            assert_eq!(unconnected(&error), transport, "{error}");
+        }
     }
 }

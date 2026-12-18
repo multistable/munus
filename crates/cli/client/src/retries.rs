@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a call is tried again: a refused connection for as long as the caller lets refusals in a
-//! row go on, and on no answer, or on a refusal whose code says the same call may succeed later, after a pause that doubles, drawn at random under it, until its attempts or its deadline run out.
+//! How a call is tried again: a connection refused, or not made within the time to connect, for as
+//! long as the caller lets such failures in a row go on; never a host that cannot be reached; and
+//! on no answer, or on a refusal whose code says the same call may succeed later, after a pause that doubles, drawn at random under it, until its attempts or its deadline run out.
 //!
 //! Every attempt sends the same bytes, so an act is tried again under its id,
 //! and the server answers a retry as the act was recorded. A refusal of any
@@ -35,20 +36,25 @@ pub(crate) struct Retries {
     pub(crate) most: Duration,
     /// How long after its first attempt a call is cut, beyond what it holds.
     pub(crate) deadline: Duration,
-    /// How long an attempt waits for its whole answer, beyond what it holds.
+    /// How long an attempt waits for its connection to be made.
+    pub(crate) connect: Duration,
+    /// How long an attempt waits for its whole answer once its connection is made, beyond what it
+    /// holds.
     pub(crate) answer: Duration,
-    /// How long refused connections in a row are tried again, from the first of them, before the
-    /// call ends; within the deadline, which bounds it too.
+    /// How long connections refused, or not made within the time to connect, are tried again in a
+    /// row, from the first of them, before the call ends; within the deadline, which bounds it too.
     pub(crate) refused: Duration,
 }
 
 impl Retries {
-    /// Attempts until the deadline, after 100 ms doubling to 2 s, within 30 s; an answer within 10 s.
+    /// Attempts until the deadline, after 100 ms doubling to 2 s, within 30 s; a connection
+    /// within 10 s, and an answer within 10 s.
     pub(crate) const DEFAULT: Self = Self {
         attempts: NonZeroU32::MAX,
         first: Duration::from_millis(100),
         most: Duration::from_secs(2),
         deadline: Duration::from_secs(30),
+        connect: Duration::from_secs(10),
         answer: Duration::from_secs(10),
         refused: Duration::MAX,
     };
@@ -75,8 +81,8 @@ impl From<Class> for Missed {
 /// `held` is how long the call holds the server, which every time is given
 /// beyond its own: the deadline the whole of it, and each attempt what is left
 /// of it, which `attempt` is called with. `landed` is what was known of an act
-/// before the call. `told` is told once, the first time the call is tried again after a refused
-/// connection, how long it goes on trying.
+/// before the call. `told` is told once, the first time the call is tried again after a connection
+/// refused or not made, how long it goes on trying.
 pub(crate) async fn tried<T, F, A, E>(
     retries: &Retries,
     held: Duration,
@@ -98,8 +104,9 @@ where
             standing = None;
             let now = Instant::now();
             let left = left(held, now.duration_since(*begun.get_or_insert(now)));
-            let timed =
-                tokio::time::timeout(retries.answer.saturating_add(left), attempt(left)).await;
+            // The attempt times its connection and its answer; this bounds the whole of it.
+            let whole = (retries.connect.saturating_add(retries.answer)).saturating_add(left);
+            let timed = tokio::time::timeout(whole, attempt(left)).await;
             let Missed {
                 class: failed,
                 asked,
@@ -113,7 +120,7 @@ where
             if !worth_again(&failed) || made >= retries.attempts.get() {
                 return Err(failed);
             }
-            if failed == Class::Transport(Transport::Refused) {
+            if let Class::Transport(Transport::Refused | Transport::Unconnected) = failed {
                 let since = *refusing.get_or_insert(now);
                 if Instant::now().duration_since(since) >= retries.refused {
                     return Err(failed);
@@ -169,10 +176,11 @@ fn left(held: Duration, elapsed: Duration) -> Duration {
     Duration::from_secs(held.saturating_sub(elapsed).as_secs())
 }
 
-/// Says whether the same call may succeed later: no answer came, or the server refused it with the code `transient`.
+/// Says whether the same call may succeed later: no answer came, but from a host that cannot be
+/// reached, or the server refused it with the code `transient`.
 fn worth_again(class: &Class) -> bool {
     match class {
-        Class::Transport(_) => true,
+        Class::Transport(transport) => *transport != Transport::Nowhere,
         Class::Refused(problem) => problem.refusal().code() == Code::Transient,
         Class::Unauthenticated | Class::NotTheShape { .. } | Class::Withheld(_) => false,
     }
@@ -291,6 +299,45 @@ mod tests {
                 "{before:?}, then {first:?}"
             );
         }
+    }
+
+    /// A host that cannot be reached is said at once: its call is never tried again.
+    ///
+    /// Scenario: a call whose attempts each find the server's host nowhere to reach, under the
+    /// default retries, as many attempts as its deadline allows, and no pause between them.
+    ///
+    /// Expected behavior:
+    /// - the call ends `Nowhere` after one attempt.
+    #[test]
+    fn a_host_that_cannot_be_reached_is_said_at_once() {
+        let at_once = Retries {
+            first: Duration::ZERO,
+            ..Retries::DEFAULT
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let made = Cell::new(0);
+
+        let ended: Result<(), Ended> = runtime.block_on(tried(
+            &at_once,
+            Duration::ZERO,
+            Landed::No,
+            (
+                |_| {
+                    made.set(made.get() + 1);
+                    std::future::ready(Err(Class::Transport(Transport::Nowhere)))
+                },
+                None,
+            ),
+        ));
+
+        assert_eq!(
+            ended.map_err(|ended| ended.class),
+            Err(Class::Transport(Transport::Nowhere))
+        );
+        assert_eq!(made.get(), 1);
     }
 
     /// A pause is drawn under a cap that doubles from the first and stops at the most.

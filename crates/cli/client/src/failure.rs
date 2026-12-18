@@ -153,12 +153,18 @@ pub enum Class {
 pub enum Transport {
     /// The call was not sent: its request could not be made, or the client could not start.
     Unsent,
-    /// No connection was made to the server, for another cause than its refusal: its host did not
-    /// resolve, or the attempt to connect failed or did not end.
+    /// No connection was made to the server, for another cause than those below: a name server
+    /// asked to be asked again, or the attempt to connect failed otherwise.
     Unreached,
     /// The server's address refused the connection: nothing listens there now, as while a server
     /// is stopped, or before one that is being started again listens.
     Refused,
+    /// No connection can be made to the server's host, which is never tried again: its name has no
+    /// address, or no route leads to it.
+    Nowhere,
+    /// No connection was made within the time to connect: nothing answered the attempt, as at an
+    /// address that drops what it is sent, which cannot be told from a slow one.
+    Unconnected,
     /// The connection closed before the whole answer came.
     Dropped,
     /// The whole answer did not come within the call's time.
@@ -174,6 +180,10 @@ impl Transport {
             }
             Self::Unreached => "No connection was made to the server.",
             Self::Refused => "The server's address refused the connection: nothing listens there.",
+            Self::Nowhere => {
+                "The server's host cannot be reached: its name has no address, or no route leads to it."
+            }
+            Self::Unconnected => "No connection was made to the server within the time to connect.",
             Self::Dropped => "The connection closed before the whole answer came.",
             Self::Late => "The whole answer did not come within the call's time.",
         }
