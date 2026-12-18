@@ -35,6 +35,9 @@ use form::{Form, OUTPUT};
 
 pub(crate) mod credential;
 pub(crate) mod form;
+mod source;
+
+pub use source::{CREDENTIAL, Source, TOKEN};
 
 /// The variable that names the profile's file.
 pub const PROFILE: &str = "MUNUS_PROFILE";
@@ -45,15 +48,6 @@ pub const SERVER: &str = "MUNUS_SERVER";
 /// The variable that names the space a session's start reaches, as a server's start reads it for
 /// the space it serves.
 pub const SPACE: &str = "MUNUS_SPACE";
-
-/// The variable that holds a served munus's credential itself, which nothing prints.
-pub const TOKEN: &str = "MUNUS_TOKEN";
-
-/// The profile's key that names the command that prints a credential.
-pub const CREDENTIAL: &str = "credential";
-
-/// The folders a program is looked for in by its name where `PATH` is unset, as the system does.
-const FOLDERS: &str = "/usr/bin:/bin";
 
 /// The longest profile read, in bytes: far past any profile of three keys.
 const LONGEST: u64 = 1 << 16;
@@ -138,51 +132,6 @@ pub enum Read {
     Read,
     /// No file is there, which is no profile.
     Absent,
-}
-
-/// Where a served munus's credential comes from: `MUNUS_TOKEN`, or the profile's command.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// `MUNUS_TOKEN`, set and not empty.
-    Variable,
-    /// The command the profile's `credential` names.
-    Command {
-        /// Its words: its program, then its arguments.
-        words: Vec<String>,
-        /// Whether its first word names a program: a file by its path, or by its name in a folder of
-        /// `PATH`.
-        found: bool,
-    },
-}
-
-impl Source {
-    /// Returns the command of `words`, its program looked for as the system does that starts it: by
-    /// its path, or by its name in the folders of `path`, what `PATH` holds, or of [`FOLDERS`] where
-    /// it is unset.
-    fn command(words: Vec<String>, path: Option<OsString>) -> Self {
-        let found = words.first().is_some_and(|program| {
-            if program.contains('/') {
-                return Path::new(program).is_file();
-            }
-            let folders = path.unwrap_or_else(|| FOLDERS.into());
-            std::env::split_paths(&folders).any(|folder| folder.join(program).is_file())
-        });
-        Self::Command { words, found }
-    }
-
-    /// Returns what it is shown as, in a refusal or by `config show`: `MUNUS_TOKEN`; the command's
-    /// program; or the profile's key, [`CREDENTIAL`], where the command's first word names no
-    /// program, as that word may be the credential itself, written there by mistake.
-    #[must_use]
-    pub fn shown(&self) -> &str {
-        match self {
-            Self::Variable => TOKEN,
-            Self::Command { words, found: true } => {
-                words.first().map_or(CREDENTIAL, String::as_str)
-            }
-            Self::Command { found: false, .. } => CREDENTIAL,
-        }
-    }
 }
 
 /// The profile, as one command reads it: each value with where it came from, and no credential.
