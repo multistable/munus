@@ -15,6 +15,7 @@ use kernel::shape::task::Task;
 use store::{Anchor, Beside, By, Ledger};
 
 use super::as_hold;
+use super::doors::tasks_in;
 use crate::converse::{Asking, Halt};
 use crate::machine::{Failed, Machine};
 
@@ -124,8 +125,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
     /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
     /// hold of one seat they are among the facts that name that seat, each kept where its custody
-    /// names the hold, read by the start of a task's id, so that none of the seat's messages or holds
-    /// is read; an id that names no hold has nothing in hand under it. For a hold of more
+    /// names the hold ([`Machine::in_hand_at`]), so that none of the seat's messages, holds or ended
+    /// tasks is read; an id that names no hold has nothing in hand under it. For a hold of more
     /// seats than one, which no index finds the tasks of, the question is left unanswered, and says
     /// so: an act that does not need it is decided as it would be without it, and one that does
     /// stops as not built, naming it.
@@ -145,19 +146,28 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return Ok(false);
             }
         };
-        let tasks = By::PartyBegins {
-            party: Party::Seat(seat),
-            start: TASKS.to_owned(),
-        };
-        let facts = self.facts(asking, tasks).await?;
-        let mut in_hand: Vec<Task> = (facts.iter())
-            .filter_map(task::of)
-            .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
-            .cloned()
-            .collect();
+        let mut in_hand = self.in_hand_at(asking, &seat).await?;
+        in_hand.retain(|found| task::custody(found).is_some_and(|custody| custody.source == *id));
         in_hand.sort_by(|one, other| task::id(one).cmp(task::id(other)));
         known.put::<kind::Sourced>(id.clone(), in_hand);
         Ok(true)
+    }
+
+    /// The tasks a holder has in hand among those that name `seat`, whoever holds each: one owed to
+    /// the seat, and one it sent. The store gives back every task that names the seat, by the start
+    /// of a task's id, the ended ones too, and only those in hand are read (`tasks_in`).
+    pub(crate) async fn in_hand_at(
+        &self,
+        asking: &mut Asking<'_>,
+        seat: &Seat,
+    ) -> Result<Vec<Task>, Halt> {
+        let tasks = By::PartyBegins {
+            party: Party::Seat(seat.clone()),
+            start: TASKS.to_owned(),
+        };
+        let rows = self.rows(asking, tasks).await?;
+        let facts = tasks_in(&rows, |case| matches!(case, "Taken" | "Working"))?;
+        Ok(facts.iter().filter_map(task::of).cloned().collect())
     }
 
     /// The holds among the facts a read of the space by `by` finds, in the order it finds them.

@@ -182,8 +182,7 @@ fn a_drain_answers_a_seat_s_wait_and_holds_no_new_one() {
     running.killed();
 
     assert!(answered.starts_with("HTTP/1.1 200 OK"), "{answered}");
-    let nothing_waits =
-        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;
+    let nothing_waits = r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}]}"#;
     assert!(answered.ends_with(nothing_waits), "{answered}");
     assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
     assert!(refused.contains(r#""reason":"busy""#), "{refused}");
