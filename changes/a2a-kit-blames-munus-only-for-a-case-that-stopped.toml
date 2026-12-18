@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["tools/a2a-kit", "cargo xtask a2a-kit"]
-text = "`cargo xtask a2a-kit` says that a requirement's case stopped before it recorded it, and that munus is to mend, only where the run holds that case on the binding, skipped or failed; a requirement the kit runs on another binding alone, with no case on this one, reads as one the kit does not test, whose fix is to name a test of ours."

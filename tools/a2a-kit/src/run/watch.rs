@@ -14,6 +14,10 @@ use std::time::Duration;
 
 use crate::ending::Ending;
 
+mod exits;
+
+pub use exits::Exits;
+
 /// The longest the kit's run may take, in minutes: past it, a case waits on what never comes, and
 /// the run has no result. A whole run takes about three minutes.
 const LIMIT: u32 = 15;
@@ -26,23 +30,6 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// The exit of the kit's script where no card was served: none of pytest's own, nor Docker's.
 pub const NO_CARD: i32 = 64;
-
-/// A process whose end the run looks for: munus's own, which `serve` started.
-pub trait Exits {
-    /// Returns how it ended, where it has.
-    fn exited(&mut self) -> Option<String>;
-}
-
-/// munus's own process, as `serve` started it. No test starts one: a unit test names no process
-/// (`TEST-002`), and the tool has no library through which a test of `tests/` could reach this.
-impl Exits for Child {
-    fn exited(&mut self) -> Option<String> {
-        match self.try_wait() {
-            Ok(status) => status.map(|status| status.to_string()),
-            Err(error) => Some(error.to_string()),
-        }
-    }
-}
 
 /// Watches `server`, munus's process, while the kit runs, a `pause` between two looks, until
 /// something is `heard`: what `serve` does once munus is ready.
