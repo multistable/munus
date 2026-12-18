@@ -338,8 +338,8 @@ class Client:
         """Takes `seat` as its principal's registration, made as that seat, presenting the live
         `incarnation` where a replica joins it (§3.3). Each act this client then makes as the seat,
         or as one under it, says the start it is made under: once a newer start has replaced it,
-        each is refused, raising `Superseded`, and its runtime stops."""
-        self._under.pop(seat, None)
+        each is refused, raising `Superseded`, and its runtime stops. A take that fails leaves
+        the client acting under the start it had."""
         declared: list[Any] = [seat]
         if incarnation is not None:
             declared.append(["incarnation", str(incarnation)])
@@ -565,10 +565,11 @@ class Client:
 
     def _act(self, word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
         """The act `word`, made as `as_`, stating `declared`, with its content where it has one, and
-        the hold it is made under, where this client registered that seat or one above it."""
+        the hold it is made under, where this client registered that seat or one above it and the
+        act is no take of a seat, which presents its incarnation itself."""
         act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
         above = [seat for seat in self._under if f"{as_}/".startswith(f"{seat}/")]
-        if above:
+        if above and not (word == "take" and as_ in declared):
             act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 

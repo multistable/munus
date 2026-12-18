@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act made as a seat that two registrations of its principal cover, the region of a prefix
 //! and the seat itself: it brings both up to date, in the order of their takes, and is made as
-//! that seat while either survives (§2; §3.1; §8.1, step 4).
+//! that seat while either survives (§2; §3.1; §8.1, step 4); and one that says a hold it is made
+//! under, of the two (§3.3, rule 3).
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::acts::{Made, Stated, Taking, Under};
 use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::take::Take;
-use munus_kernel::shape::ledger::{Id, Time};
-use munus_kernel::shape::parties::Author;
+use munus_kernel::shape::ledger::{Digest, Generation, Id, Time};
+use munus_kernel::shape::parties::{Author, Credential};
 use munus_kernel::shape::seats::{Eligible, Match, Places};
 
 use crate::saying::acts::send;
 use crate::saying::world::World;
-use crate::talk::{declaration, live_hold, name, principal, seat};
+use crate::talk::{declaration, live_hold, name, principal, seat, space};
 
 /// Returns a take of the seat `role/point`.
 fn seat_take(role: &str, point: &str) -> Stated {
@@ -140,4 +141,50 @@ fn an_act_brings_every_registration_that_covers_its_seat_and_is_made_while_one_s
             assert!(!live(&one) && !live(&two), "{named}, {first} first");
         }
     }
+}
+
+/// An act under a hold that ran out on its way is refused `not_holder`, though another of its
+/// principal's registrations covers its seat and survives; and one under a hold at another
+/// incarnation than it says, older or newer, as after a restore, `superseded`.
+///
+/// Scenario: as `registered`, um registers `desk/front` at 0 and `desk/front/a` at 30, each at
+/// incarnation 1; at 60, the first run out at 50; um sends `x` to `agent/pi` as `desk/front/a`,
+/// under the first at 1, and under the second at 0, at 2 and at 1, each on its own copy of the
+/// space (§3.3, rule 3; §8.1, step 4).
+///
+/// Expected behavior:
+/// - refused `not_holder`, `superseded` and `superseded`, then admitted.
+#[test]
+fn an_act_under_a_hold_that_ran_out_or_at_another_incarnation_is_refused() {
+    let (world, one, two) = registered("front", "front/a");
+    let sent = |hold: &Id, at: u64| {
+        let mut later = world.clone();
+        later.now = Time(60);
+        let under = Under {
+            hold: hold.clone(),
+            incarnation: Some(Generation(at)),
+        };
+        let made = Made {
+            credential: Credential("um".to_owned()),
+            space: space(),
+            seat: Some(seat("desk", "front/a")),
+            capacity: None,
+            under: Some(under),
+            id: Id("u1".to_owned()),
+            digest: Digest("u1's".to_owned()),
+            stated: Stated::Send(send(&seat("agent", "pi"), Vec::new())),
+        };
+        match later.decided(&made) {
+            Ok(Ok(_)) => "admitted".to_owned(),
+            Ok(Err(refusal)) => refusal.code.0,
+            Err(what) => format!("{what:?}"),
+        }
+    };
+
+    let answers = [sent(&one, 1), sent(&two, 0), sent(&two, 2), sent(&two, 1)];
+
+    assert_eq!(
+        answers,
+        ["not_holder", "superseded", "superseded", "admitted"]
+    );
 }

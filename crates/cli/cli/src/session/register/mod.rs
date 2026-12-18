@@ -444,6 +444,14 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
     Ok(json!({ "register": shown }))
 }
 
+/// Returns the incarnation that the session kept at `key` in `world` holds `hold` at, as its
+/// start was answered; none where it keeps none, or holds another hold.
+pub(crate) fn incarnation(world: &World, key: &str, hold: &str) -> Option<u64> {
+    let sessions = Sessions::at(&state_directory(world)?).ok()?;
+    let session = sessions.read(key).ok()??;
+    (session.hold.as_deref() == Some(hold)).then_some(session.incarnation)?
+}
+
 /// Returns a client of the server the session at `key` registered at, seated at its seat, with its
 /// space: its credential read or got at this call, never kept.
 ///

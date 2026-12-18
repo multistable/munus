@@ -102,15 +102,17 @@ impl Session {
     /// Returns the hold that an act made as `made_as` says it is made under, by which munus refuses
     /// the session's acts once a newer start has replaced it (§3.3, rule 3): the session's, for an
     /// act made as its seat or as one under it, which a registration of a prefix covers too; none
-    /// for an act made as any other, and while a start's answer is lost, which may have replaced
-    /// it.
+    /// for an act made as any other, and while the answer of a start anew is lost, which may have
+    /// replaced it. A start that presents an incarnation changes neither hold nor incarnation.
     #[must_use]
     pub fn under(&self, made_as: &MadeAs) -> Option<Under> {
         let MadeAs::Seat(seat) = made_as else {
             return None;
         };
         let rest = seat.as_str().strip_prefix(&self.seat)?;
-        let starting = self.unsure.iter().any(|kept| kept.start.is_some());
+        let anew = |kept: &Kept| (kept.start.as_ref()).and_then(Self::read);
+        let starting =
+            (self.unsure.iter()).any(|kept| anew(kept).is_some_and(|begun| begun.inherits));
         if starting || !(rest.is_empty() || rest.starts_with('/')) {
             return None;
         }

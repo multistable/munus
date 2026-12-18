@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import uuid
 
-from munus_client import Client, digest
-from munus_client.reasons import Closed, NotBuilt, NotEligible, Superseded, TurnEnded
+from munus_client import Client, Unsure, digest
+from munus_client.reasons import Closed, Full, NotBuilt, NotEligible, Superseded, TurnEnded
 
 import pytest
+from proxy import Proxy
 
 
 def registered(server, name: str) -> tuple[Client, str]:
@@ -323,6 +324,56 @@ def test_a_replaced_client_s_acts_are_refused_and_the_newer_one_goes_on(server):
 
     assert second.read_task(seat, task)["task"]["ending"] is not None
     assert back["opened"][0]["kind"] == "task", back
+
+
+def test_a_client_whose_renewal_fails_still_says_its_start(server):
+    """A client whose renewal fails, its answer lost or refused, still says the start it acts
+    under, so that once a newer start has replaced it each of its acts is refused.
+
+    Scenario: ana sends bo a task, and bo takes it; a replica of bo's joins presenting incarnation
+    1, through a proxy, then renews the same way while the proxy loses every answer; another client
+    of bo's starts anew; bo renews presenting incarnation 1; then bo and the replica each answer.
+
+    Expected behavior:
+    - the lost renewal raises `Unsure`, and bo's `Superseded`;
+    - each answer after raises `Superseded`.
+    """
+    _, _, first, seat, task = sent(server)
+    first.take(seat, task)
+    proxy = Proxy(server.api, lose=0)
+    replica = Client(proxy.url, lambda: server.token, principal=first.principal, deadline=1.0, pause=0.01)
+    try:
+        replica.register(seat, incarnation=1)
+        proxy.lose = 1_000
+        with pytest.raises(Unsure):
+            replica.register(seat, incarnation=1)
+        proxy.lose = 0
+        server.client(first.principal).register(seat)
+        with pytest.raises(Superseded):
+            first.register(seat, incarnation=1)
+        for client in (first, replica):
+            with pytest.raises(Superseded):
+                client.answer(seat, task, "late")
+    finally:
+        proxy.close()
+
+
+def test_a_take_of_a_seat_under_one_registered_says_no_start(server):
+    """A take of a seat says no start it is made under, though its client registered a seat above
+    it: it is judged as any take, and the seat that registration covers is full.
+
+    Scenario: a runtime registers `review/cases-…`, whose role matches by prefix; then a seat under
+    it.
+
+    Expected behavior:
+    - the second take raises `Full`.
+    """
+    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    seat = f"review/cases-{uuid.uuid4().hex[:8]}"
+    runtime.register(seat)
+
+    with pytest.raises(Full):
+        runtime.register(f"{seat}/c1")
 
 
 def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_replaces_them(server):

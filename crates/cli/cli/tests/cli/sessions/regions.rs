@@ -329,3 +329,29 @@ fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
     }
     Ok(())
 }
+
+/// Each leaf that makes an act a runtime makes about its work says in its description that munus
+/// may refuse it `superseded`, which it relays (§3.3, rule 3).
+///
+/// Scenario: `munus describe` of `send`, `take`, `answer`, `report`, `refuse`, `release`,
+/// `cancel`, `attend`, `again` and `pull`.
+///
+/// Expected behavior:
+/// - each lists `superseded` among its refusals.
+#[test]
+fn each_leaf_of_a_runtime_s_act_lists_superseded() -> Result<(), Failed> {
+    let place = Place::new("lists-superseded")?;
+    let tree = place.tree(&[])?;
+    let leaves = [
+        "send", "take", "answer", "report", "refuse", "release", "cancel", "attend", "again",
+        "pull",
+    ];
+
+    for leaf in leaves {
+        let line = answered(&tree, &["describe", leaf])?;
+        let errors = (line["result"]["leaf"]["errors"].as_array()).ok_or("its refusals")?;
+        let lists = errors.iter().any(|error| error["reason"] == "superseded");
+        assert!(lists, "{leaf}: {line}");
+    }
+    Ok(())
+}

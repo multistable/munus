@@ -86,8 +86,8 @@ pub struct Fronting {
     /// The registration its seat was taken under, whose card it states: what the agent's card
     /// says, read at start.
     pub hold: String,
-    /// The incarnation of it the start was answered with, which each of its acts says it is made
-    /// under; none where munus says none.
+    /// The incarnation of it the start was answered with, as its session keeps it, which each of
+    /// its acts says it is made under; none where munus said none.
     pub incarnation: Option<Natural>,
     /// The server its seat was taken at, munus's, as a note names it.
     pub server: String,
@@ -265,7 +265,7 @@ fn result() -> Value {
             "front": {
                 "type": "object",
                 "properties": {
-                    "card": text, "key": text, "seat": text, "hold": text, "incarnation": text, "server": text,
+                    "card": text, "key": text, "seat": text, "hold": text, "server": text,
                     "space": text, "state": text, "agent_token": text,
                     "allow": { "type": "array", "items": text },
                     "at_once": { "type": "integer" }
@@ -333,7 +333,6 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     if let Some(fields) = front.as_object_mut() {
         fields
             .extend(token.map(|token| ("agent_token".to_owned(), json!(token.to_string_lossy()))));
-        fields.extend((shown.get("incarnation")).map(|at| ("incarnation".to_owned(), at.clone())));
     }
     Ok(json!({ "front": front }))
 }
@@ -364,13 +363,13 @@ pub(crate) fn started(answered: &Answered, world: &World) -> Result<Option<Front
     let at_once = (start.get("at_once").and_then(Value::as_u64))
         .and_then(|n| u16::try_from(n).ok())
         .ok_or(Error::Json)?;
+    let (key, hold) = (text("key")?, text("hold")?);
     Ok(Some(Fronting {
         card: text("card")?,
-        key: text("key")?,
+        incarnation: session::incarnation(world, &key, &hold).map(Natural::from),
+        key,
         seat: text("seat")?,
-        hold: text("hold")?,
-        incarnation: (start.get("incarnation"))
-            .and_then(|at| serde_json::from_value(at.clone()).ok()),
+        hold,
         server: text("server")?,
         space: text("space")?,
         state: PathBuf::from(text("state")?),
