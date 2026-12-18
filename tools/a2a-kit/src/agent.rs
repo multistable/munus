@@ -11,6 +11,8 @@ use client::{Client, Server};
 use serde_json::{Value, json};
 use wire::{Act, AgentSeat, MadeAs, Pull, Read, Seen, Signal, Signalled, Text, Thing};
 
+use crate::ending::Ending;
+
 /// The seat the agent takes, whose card the kit reads.
 pub const SEAT: &str = "agent/kit";
 
@@ -122,13 +124,14 @@ impl Agent {
     ///
     /// # Errors
     ///
-    /// The words of what could not be made.
-    pub fn new(api: &str, token: &str) -> Result<Self, String> {
-        let server: Server = api.parse().map_err(|error| format!("{error:?}"))?;
+    /// What could not be made.
+    pub fn new(api: &str, token: &str) -> Result<Self, Ending> {
+        let server: Server =
+            (api.parse()).map_err(|error| Ending::Machine(format!("{error:?}")))?;
         let principal = text("kit")?;
         let seat = text(SEAT)?;
         let client = Client::new(server, token, &principal)
-            .map_err(|error| format!("{error:?}"))?
+            .map_err(|error| Ending::Machine(format!("{error:?}")))?
             .seated(AgentSeat::new(seat.clone()));
         Ok(Self {
             client,
@@ -142,8 +145,8 @@ impl Agent {
     ///
     /// # Errors
     ///
-    /// The words of the refusal or the failure.
-    pub fn register(&mut self) -> Result<(), String> {
+    /// How munus refused the act or failed it.
+    pub fn register(&mut self) -> Result<(), Ending> {
         let seat = self.seat.as_str().to_owned();
         self.act(&json!({ "act": "take", "as": { "seat": seat }, "declared": [seat] }))
     }
@@ -153,8 +156,8 @@ impl Agent {
     ///
     /// # Errors
     ///
-    /// The words of the first call that failed.
-    pub fn serve(&mut self, stop: &AtomicBool) -> Result<(), String> {
+    /// How munus failed the first read of the seat that it failed.
+    pub fn serve(&mut self, stop: &AtomicBool) -> Result<(), Ending> {
         let mut turns = 0_u64;
         let mut asked: BTreeMap<String, usize> = BTreeMap::new();
         let mut long: Vec<(String, Instant, Value)> = Vec::new();
@@ -233,7 +236,7 @@ impl Agent {
     }
 
     /// Returns the tasks waiting at the seat.
-    fn waiting(&self) -> Result<Vec<String>, String> {
+    fn waiting(&self) -> Result<Vec<String>, Ending> {
         let read = Read::new(
             MadeAs::Seat(self.seat.clone()),
             Thing::Seat(self.seat.clone()),
@@ -241,7 +244,7 @@ impl Agent {
         let seen = self
             .client
             .read(&self.space, &read)
-            .map_err(|failure| format!("{failure:?}"))?;
+            .map_err(|failure| Ending::failing(failure.class(), &failure))?;
         if let Seen::Seat(seat) = seen {
             Ok(seat
                 .waiting
@@ -249,13 +252,15 @@ impl Agent {
                 .map(|task| task.as_str().to_owned())
                 .collect())
         } else {
-            Err(format!("a read of the seat answered {seen:?}"))
+            Err(Ending::Stopped(format!(
+                "a read of the agent's seat answered {seen:?}"
+            )))
         }
     }
 
     /// Returns how many messages joined `task`, and whether it has ended; none where the seat is
     /// not shown it.
-    fn task(&self, task: &str) -> Result<Option<(usize, bool)>, String> {
+    fn task(&self, task: &str) -> Result<Option<(usize, bool)>, Ending> {
         let read = Read::new(MadeAs::Seat(self.seat.clone()), Thing::Task(text(task)?));
         match self.client.read(&self.space, &read) {
             Ok(Seen::Task(seen)) => Ok(Some((seen.joined_messages.len(), seen.ending.is_some()))),
@@ -264,7 +269,7 @@ impl Agent {
     }
 
     /// Makes `step` on `task`, whose message `author` said at `at`.
-    fn on(&mut self, task: &str, step: &Move, (author, at): (&str, u64)) -> Result<(), String> {
+    fn on(&mut self, task: &str, step: &Move, (author, at): (&str, u64)) -> Result<(), Ending> {
         let seat = self.seat.as_str().to_owned();
         let line = match step {
             Move::Answer(content) => {
@@ -291,17 +296,18 @@ impl Agent {
     }
 
     /// Makes the act `line` states, under an id of the agent's own.
-    fn act(&mut self, line: &Value) -> Result<(), String> {
+    fn act(&mut self, line: &Value) -> Result<(), Ending> {
         self.made += 1;
         let mut line = line.clone();
         if let Some(object) = line.as_object_mut() {
             object.insert("id".to_owned(), json!(format!("kit-act-{}", self.made)));
         }
-        let act: Act = serde_json::from_value(line).map_err(|error| error.to_string())?;
+        let act: Act =
+            serde_json::from_value(line).map_err(|error| Ending::Machine(error.to_string()))?;
         self.client
             .act(&self.space, &act)
             .map(|_| ())
-            .map_err(|failure| format!("{failure:?}"))
+            .map_err(|failure| Ending::failing(failure.class(), &failure))
     }
 }
 
@@ -324,8 +330,8 @@ fn now() -> Instant {
 }
 
 /// Returns `words` as a text of the wire.
-fn text(words: &str) -> Result<Text, String> {
-    Text::new(words).map_err(|error| error.to_string())
+fn text(words: &str) -> Result<Text, Ending> {
+    Text::new(words).map_err(|error| Ending::Machine(error.to_string()))
 }
 
 #[cfg(test)]
