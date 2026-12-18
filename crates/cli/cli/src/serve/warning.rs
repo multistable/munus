@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A warning of munus's output ([`Warning`]): what a command says of settings it passes that may
-//! not do what their author meant, with what to change, if anything. A warning changes nothing
-//! that is admitted. `config check` gives the settings' warnings under `config.warnings`, and each
-//! later warning, of any command, takes the same three fields, so a reader reads them all alike.
+//! A warning of `config check` ([`Warning`]): what it says of settings it passes that may not do
+//! what their author meant, with what to change, if anything. A warning changes nothing that is
+//! admitted. `config check` gives them as a list, `config.warnings`; the `warning` of the start's
+//! line, `server.ready`, stays a text of its own.
 //!
 //! The settings give one kind today ([`of`]): an issuer named with no `org`, whose tokens are taken
 //! as a workload's, so that the checks a platform's tokens meet are not made of them.
@@ -19,18 +19,18 @@ use super::settings::{Issuer, Settings};
 /// use munus_cli::serve::Warning;
 ///
 /// let warning = Warning {
-///     setting: "identity.issuers[0] (prefix eks)".to_owned(),
-///     says: "It names no `org`.".to_owned(),
+///     setting: "identity.issuers".to_owned(),
+///     says: "The issuer at place 0, of the prefix `eks`, names no `org`.".to_owned(),
 ///     fix: "Nothing is needed for a workload's tokens.".to_owned(),
 /// };
-/// assert_eq!(warning.value()["setting"], "identity.issuers[0] (prefix eks)");
+/// assert_eq!(warning.value()["setting"], "identity.issuers");
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning {
-    /// The setting it is of, by its path; one of a list also by its place, counted from 0, and the
-    /// value that names it.
+    /// The setting it is of, by its path, as `settings_refused` and `config show` name it.
     pub setting: String,
-    /// What it says of the setting.
+    /// What it says of the setting; of one of a list, which one, by its place, counted from 0, and
+    /// the value that names it.
     pub says: String,
     /// What to change, if anything, and when nothing is needed.
     pub fix: String,
@@ -53,8 +53,8 @@ impl Warning {
             "items": {
                 "type": "object",
                 "properties": {
-                    "setting": text("The setting it is of, by its path; one of a list also by its place, counted from 0, and the value that names it."),
-                    "says": text("What it says of the setting."),
+                    "setting": text("The setting it is of, by its path, as `settings_refused` and `config show` name it."),
+                    "says": text("What it says of the setting; of one of a list, which one, by its place, counted from 0, and the value that names it."),
                     "fix": text("What to change, if anything, and when nothing is needed.")
                 },
                 "required": ["setting", "says", "fix"]
@@ -77,10 +77,11 @@ pub fn of(settings: &Settings) -> Vec<Warning> {
 fn unchecked(place: usize, issuer: &Issuer) -> Warning {
     let [org, kind, run] = Issuer::UNCHECKED;
     Warning {
-        setting: format!("identity.issuers[{place}] (prefix {})", issuer.prefix),
+        setting: "identity.issuers".to_owned(),
         says: format!(
-            "The issuer names no `org`, so its tokens are taken as a workload's, which assert nothing: `{org}`, `{kind}` and `{run}` are not checked."
+            "The issuer at place {place}, of the prefix `{}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `{org}` and `{kind}` are not checked, and `{run}` is neither checked nor asserted, so a guard that counts by `{run}` counts all of its runs as one.",
+            issuer.prefix
         ),
-        fix: "If its tokens are a person's, an operator's or a run's, add `org`, the organisation they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.".to_owned(),
+        fix: "If its tokens are a person's, an operator's or a run's, add `org`, the space's organisation, which they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.".to_owned(),
     }
 }

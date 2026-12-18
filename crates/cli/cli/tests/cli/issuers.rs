@@ -445,9 +445,10 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
 ///
 /// Expected behavior:
 /// - the first passes, its `config` asserted whole: the mode `production`, `passed`, and two
-///   warnings, `identity.issuers[0] (prefix pl)` then `identity.issuers[2] (prefix eks)`, each
-///   saying that `org`, `principal_kind` and `run` are not checked, and its fix to add `org` for a
-///   person's, an operator's or a run's tokens, nothing for a workload's;
+///   warnings of the setting `identity.issuers`, of the issuer at place 0, `pl`, then at place 2,
+///   `eks`, each saying that `org` and `principal_kind` are not checked and `run` neither checked
+///   nor asserted, and its fix to add `org`, the space's organisation, for a person's, an
+///   operator's or a run's tokens, nothing for a workload's;
 /// - the second passes, its `config` the mode and `passed` alone, with no `warnings`.
 #[test]
 fn config_check_warns_of_each_issuer_named_with_no_org_and_of_none_with_one() -> Result<(), Failed>
@@ -464,11 +465,11 @@ fn config_check_warns_of_each_issuer_named_with_no_org_and_of_none_with_one() ->
     let three = checked("warned", format!("{wide}{PLATFORM}{MINTING}{CLUSTER}"))?;
     let minting = checked("minting", format!("{wide}{MINTING}").replace("pl:", "pf:"))?;
 
-    let warned = |setting: &str| {
+    let warned = |place: u8, prefix: &str| {
         json!({
-            "setting": setting,
-            "says": "The issuer names no `org`, so its tokens are taken as a workload's, which assert nothing: `org`, `principal_kind` and `run` are not checked.",
-            "fix": "If its tokens are a person's, an operator's or a run's, add `org`, the organisation they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.",
+            "setting": "identity.issuers",
+            "says": format!("The issuer at place {place}, of the prefix `{prefix}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `org` and `principal_kind` are not checked, and `run` is neither checked nor asserted, so a guard that counts by `run` counts all of its runs as one."),
+            "fix": "If its tokens are a person's, an operator's or a run's, add `org`, the space's organisation, which they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.",
         })
     };
     assert_eq!(
@@ -476,10 +477,7 @@ fn config_check_warns_of_each_issuer_named_with_no_org_and_of_none_with_one() ->
         json!({
             "mode": "production",
             "check": "passed",
-            "warnings": [
-                warned("identity.issuers[0] (prefix pl)"),
-                warned("identity.issuers[2] (prefix eks)"),
-            ],
+            "warnings": [warned(0, "pl"), warned(2, "eks")],
         }),
         "{three}"
     );

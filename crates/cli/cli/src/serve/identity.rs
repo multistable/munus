@@ -110,3 +110,44 @@ impl Identity {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Identity;
+    use crate::serve::Token;
+    use crate::serve::settings::Issuer;
+
+    /// The issuer of `prefix`, of the organisation `org` where it names one.
+    fn issuer(prefix: &str, org: Option<&str>) -> Issuer {
+        Issuer {
+            issuer: format!("https://{prefix}.example/auth"),
+            jwks: format!("https://{prefix}.example/auth/jwks.json"),
+            audience: "munus-dev".to_owned(),
+            prefix: prefix.to_owned(),
+            org: org.map(str::to_owned),
+        }
+    }
+
+    /// The start's log says, of the issuers an identity names, those named with no `org` alone, in
+    /// their order, and nothing of development's.
+    ///
+    /// Scenario: the identity of three issuers, `pl` with no `org`, `pf` of the organisation
+    /// `acme`, and `eks` with no `org`; and development's.
+    ///
+    /// Expected behavior:
+    /// - the first gives `pl` then `eks`, never `pf`;
+    /// - development's gives none.
+    #[test]
+    fn the_issuers_named_with_no_org_alone_go_unchecked() {
+        let issuers = Identity::Issuers(vec![
+            issuer("pl", None),
+            issuer("pf", Some("acme")),
+            issuer("eks", None),
+        ]);
+        let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
+        let development = Identity::Development(token);
+
+        assert_eq!(issuers.unchecked(), ["pl", "eks"]);
+        assert_eq!(development.unchecked(), Vec::<&str>::new());
+    }
+}
