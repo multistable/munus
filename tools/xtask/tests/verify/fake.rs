@@ -7,10 +7,12 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use xtask::finding::Exit;
-use xtask::system::{Invocation, Output, RunError, System};
+use xtask::system::{Invocation, Lock, Output, RunError, System};
 
 #[path = "fake/chart.rs"]
 pub mod chart;
+#[path = "fake/copies.rs"]
+pub mod copies;
 #[path = "fake/release.rs"]
 pub mod release;
 
@@ -44,6 +46,10 @@ pub struct Fake {
     started: Mutex<Vec<Invocation>>,
     /// Answers given once each, in turn, before the table, to a command line holding the key.
     turns: Mutex<Vec<(String, Answer)>>,
+    /// Answers given before the table to a command line holding the key that runs in the folder.
+    within: Vec<(PathBuf, String, Answer)>,
+    /// The copies of files it was asked for.
+    copies: copies::Copies,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -215,6 +221,8 @@ impl Fake {
             vars: Vec::new(),
             started: Mutex::new(Vec::new()),
             turns: Mutex::new(Vec::new()),
+            within: Vec::new(),
+            copies: copies::Copies::default(),
         }
     }
 
@@ -231,6 +239,27 @@ impl Fake {
             turns.extend(answers.into_iter().map(|answer| (key.to_owned(), answer)));
         }
         self
+    }
+
+    /// The same machine, answering `answer` to every command line holding `key` that runs in
+    /// `folder`.
+    pub fn answering_within(mut self, folder: &str, key: &str, answer: Answer) -> Self {
+        self.within
+            .push((PathBuf::from(folder), key.to_owned(), answer));
+        self
+    }
+
+    /// The folder each program whose command line holds `key` ran in, in order.
+    pub fn folders(&self, key: &str) -> Vec<PathBuf> {
+        self.started.lock().map_or_else(
+            |_| Vec::new(),
+            |started| {
+                (started.iter())
+                    .filter(|invocation| invocation.shown().contains(key))
+                    .map(|invocation| invocation.cwd.clone())
+                    .collect()
+            },
+        )
     }
 
     pub fn with_file(mut self, path: &str, text: &str) -> Self {
@@ -316,7 +345,12 @@ impl System for Fake {
                 .position(|(key, _)| line.contains(key.as_str()))?;
             Some(turns.remove(at).1)
         });
-        let answer = turn.or_else(|| {
+        let within = || {
+            (self.within.iter())
+                .find(|(folder, key, _)| *folder == invocation.cwd && line.contains(key.as_str()))
+                .map(|(_, _, answer)| answer.clone())
+        };
+        let answer = turn.or_else(within).or_else(|| {
             self.answers
                 .iter()
                 .find(|(key, _)| line.contains(key.as_str()))
@@ -369,6 +403,10 @@ impl System for Fake {
         entries.sort();
         entries.dedup();
         entries
+    }
+
+    fn copy(&self, _root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
+        self.copies.ask(files, folder)
     }
 
     fn var(&self, name: &str) -> Option<String> {

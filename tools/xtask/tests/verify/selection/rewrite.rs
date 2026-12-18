@@ -99,7 +99,12 @@ fn every_other_program_and_every_other_variable_pass_as_they_are() {
     let run = run("verify", &fake);
 
     assert_eq!(run.exit, Exit::Clean);
-    for stage in ["cargo fmt", "cargo clippy", "cargo doc", "reuse lint"] {
+    for stage in [
+        "cargo fmt",
+        "cargo clippy",
+        "cargo doc",
+        "reuse --root . lint",
+    ] {
         assert_eq!(
             fake.found(stage, "SNAPSHOTS"),
             [Some("overwrite".to_owned())],
