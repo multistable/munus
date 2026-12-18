@@ -55,8 +55,8 @@ fn faulty() -> Fake {
         .answering("cargo clippy", exits(101, CLIPPY))
         .answering("cargo doc", exits(101, RUSTDOC))
         .answering(
-            "reuse lint",
-            exits(1, "/r/tools/xtask/src/planted.rs: no license identifier\n"),
+            "reuse --root . lint",
+            exits(1, "tools/xtask/src/planted.rs: no license identifier\n"),
         )
         .answering("nextest run", exits(100, ""))
         .with_file("/r/target/nextest/verify/junit.xml", NEXTEST_REPORT)
