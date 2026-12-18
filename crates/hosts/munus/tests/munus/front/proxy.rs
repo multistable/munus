@@ -318,7 +318,10 @@ fn handled(
             .replace("not_holder", "not_minted")
             .into_bytes(),
         Passes::TakenRenamed if line.contains("/reads ") => String::from_utf8_lossy(&answer)
-            .replace(r#""position":"taken""#, &format!(r#""position":"{UNKNOWN}""#))
+            .replace(
+                r#""position":"taken""#,
+                &format!(r#""position":"{UNKNOWN}""#),
+            )
             .into_bytes(),
         Passes::AsTheyCame
         | Passes::Everything
