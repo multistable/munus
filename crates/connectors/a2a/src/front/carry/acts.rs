@@ -264,7 +264,7 @@ impl Carry<'_> {
                         self.front
                             .untaken(self.task, "the agent's answer", &refusal);
                         // Refused for good, it is not made again: a later carry makes the refusal.
-                        self.sent.settled = None;
+                        self.unsettled();
                         ("failed", Some(json!(untaken("its answer", &refusal))))
                     }
                 }
@@ -276,7 +276,7 @@ impl Carry<'_> {
             if let Err(refusal) = self.say(&seen, ("word", &word), None).await? {
                 self.front.untaken(self.task, "its last word", &refusal);
                 // Refused for good, it is not said again: a later carry makes the refusal alone.
-                self.sent.settled = None;
+                self.unsettled();
             }
         }
         // The reason is in the id, as what an act says is: a refusal of another reason, made after
@@ -291,6 +291,15 @@ impl Carry<'_> {
         }
         self.forget().await;
         Ok(())
+    }
+
+    /// Drops what the agent said as it settled the task at once, where it did, from the state file
+    /// too, since munus refused it for good. The task stays there, so that the agent is never sent
+    /// it again.
+    fn unsettled(&mut self) {
+        if self.sent.settled.take().is_some() {
+            self.left();
+        }
     }
 
     /// Forgets the task in the state file, and ends its turn at munus, whoever made its end.

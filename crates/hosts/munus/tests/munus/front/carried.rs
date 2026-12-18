@@ -332,6 +332,92 @@ fn a_task_taken_again_before_its_carry_hears_it_is_lost_is_carried_again() {
     assert_eq!(agent.sends().len(), 2, "{written}");
 }
 
+/// What the agent said at once is kept no longer than the task is open at munus: whoever ends the
+/// task, the front forgets it as it ends, while it goes on running.
+///
+/// Scenario: ana sends `talk`, whose answer munus refuses `not_holder`, as on a task another holds;
+/// in another place she sends `refuse`, whose refusal munus refuses for good, so that the front
+/// leaves the task to its deadline; each time the front's carry stops with what the agent said kept,
+/// and then ana cancels the task.
+///
+/// Expected behavior:
+/// - the state file holds what the agent said while the task is open;
+/// - it holds neither that nor the task once ana canceled it, with no other message to the seat;
+/// - the front still runs.
+#[test]
+fn what_the_agent_said_at_once_is_forgotten_once_the_task_ends_at_munus() {
+    let cases = [
+        ("talk", None, "said: talk", "no longer holds it"),
+        (
+            "refuse",
+            Some("refuse"),
+            "The agent refused",
+            "did not take its refusal",
+        ),
+    ];
+    for (says, unbuilt, words, stops) in cases {
+        let place = Place::made(&format!("forgotten-{says}"));
+        let agent = Agent::start(Ids::Forgotten);
+        let port = place.running.address().port();
+        let proxy = unbuilt.map_or_else(
+            || Proxy::passing(port),
+            |act| Proxy::not_building(port, act),
+        );
+        let mut front = place.front_at(&agent, &[], proxy.port.to_string());
+        front.ready();
+        proxy.switch("answer", Some(Switched::Refused));
+        let task = place.send("ana", "f1", &json!(says), &[]);
+        let stopped = eventually(CARRIED, || front.written().contains(stops));
+        let kept = place.kept();
+
+        place.acted("ana", ("cancel", "f2"), &json!(["task", task]));
+        let forgotten = eventually(Duration::from_secs(5), || !place.kept().contains(&task));
+
+        let (after, written) = (place.kept(), front.written());
+        assert!(stopped && kept.contains(words), "{kept} {written}");
+        assert!(forgotten && !after.contains(words), "{after} {written}");
+        assert!(front.child.try_wait().unwrap().is_none(), "{written}");
+    }
+}
+
+/// What the agent said at once and munus refused for good leaves the state file before the front
+/// goes on, and the task stays named there, so that the agent is never sent it again.
+///
+/// Scenario: ana sends `talk`, whose answer munus refuses for good, and the proxy holds the front's
+/// next act, the words that say so; in another place she sends `refuse`, whose words munus refuses
+/// for good, and the proxy holds the next act, the refusal.
+///
+/// Expected behavior:
+/// - while that act is held, the state file names the task and not what the agent said;
+/// - once it goes through, the task ends refused `failed`, and the agent was sent one message.
+#[test]
+fn what_the_agent_said_and_munus_refused_for_good_leaves_the_state_file() {
+    let cases = [
+        ("talk", "answer", "said: talk", "send"),
+        ("refuse", "send", "The agent refused", "refuse"),
+    ];
+    for (says, refused, words, next) in cases {
+        let place = Place::made(&format!("dropped-{says}"));
+        let agent = Agent::start(Ids::Forgotten);
+        let proxy = Proxy::not_building(place.running.address().port(), refused);
+        let front = place.front_at(&agent, &[], proxy.port.to_string());
+        front.ready();
+        proxy.switch(next, Some(Switched::Held));
+        let task = place.send("ana", "d1", &json!(says), &[]);
+        let held = eventually(CARRIED, || proxy.ids(next).len() == 1);
+        let kept = place.kept();
+
+        proxy.switch(next, None);
+        let (how, _, _) = place.refused("ana", &task);
+
+        let written = front.written();
+        assert!(held && kept.contains(&task), "{kept} {written}");
+        assert!(!kept.contains(words), "{kept} {written}");
+        assert_eq!(how, "refused failed", "{written}");
+        assert_eq!(agent.sends().len(), 1, "{written}");
+    }
+}
+
 /// A refusal munus took just before the front crashed ended the task: the next start, which reads
 /// the agent's task canceled since, makes no refusal of another reason over it, and forgets the task
 /// without a word in the log.

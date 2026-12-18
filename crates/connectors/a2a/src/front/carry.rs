@@ -21,10 +21,12 @@ use wire::{Seen, TaskSeen, Thing};
 
 mod acts;
 mod becomes;
+mod outlived;
 mod reach;
 
 use self::acts::again;
 use self::becomes::{Become, End, Waits, Wanted, becomes, unanswered, uncarried, unnamed, untaken};
+pub(super) use self::outlived::outlived;
 use self::reach::Final;
 use super::munus::{Says, says};
 use super::state::{Sent, Settled};
@@ -128,14 +130,7 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
             Some(Settled::Refused(words)) => End::Refuses("failed", Some(json!(words))),
             None => End::Refuses("failed", None),
         });
-    let mut carry = Carry {
-        front: &front,
-        task: &task,
-        sent: kept.unwrap_or_default(),
-        unreported: AtomicBool::new(false),
-        spoken: None,
-        held_back: None,
-    };
+    let mut carry = Carry::of(&front, &task, kept.unwrap_or_default());
     let carried = match settled {
         Some(end) => carry.end(end).await,
         None => carry.through().await,
@@ -162,7 +157,19 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
     }
 }
 
-impl Carry<'_> {
+impl<'a> Carry<'a> {
+    /// Returns the carry of `task` for `front` from `sent`, what is kept of it.
+    const fn of(front: &'a Fronted, task: &'a str, sent: Sent) -> Self {
+        Self {
+            front,
+            task,
+            sent,
+            unreported: AtomicBool::new(false),
+            spoken: None,
+            held_back: None,
+        }
+    }
+
     /// Carries the task to its end at munus.
     async fn through(&mut self) -> Result<(), Stop> {
         let end = match self.followed().await {
