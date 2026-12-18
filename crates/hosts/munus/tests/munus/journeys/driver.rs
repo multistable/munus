@@ -85,8 +85,7 @@ impl Anchor for Shared {
     }
 }
 
-/// The space the driver opened: the machine, the place that keeps its store, the anchor, and the
-/// clock.
+/// The space the driver opened: the machine, the place of its store, the anchor, and the clock.
 struct Opened {
     machine: Machine<Faults<Embedded<Hands>>, Shared>,
     /// The store in memory, kept while a machine's handle on it stands, and across a restart.
@@ -153,6 +152,7 @@ impl InProcess {
             space: space(),
             seat,
             capacity: None,
+            under: None,
             id: Id(id.to_owned()),
             digest: Digest(format!("{who}/{id}/{}", String::from_utf8_lossy(content))),
             stated,

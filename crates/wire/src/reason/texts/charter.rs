@@ -49,14 +49,14 @@ pub(super) const LIMIT_CHARTERED_FIX: &str = "Give the act up, and tell the pers
 
 /// The message of `superseded`.
 pub(super) const SUPERSEDED_MESSAGE: &str =
-    "A newer start of the same registration has replaced the runtime that made the take.";
+    "A newer start of the same registration has replaced the runtime that made the act.";
 
 /// The usual causes of `superseded`.
 pub(super) const SUPERSEDED: &str = "The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.";
 
 /// What to do about `superseded`: the replaced runtime stops for good, and nothing in it leads it
 /// back under the live incarnation.
-pub(super) const SUPERSEDED_FIX: &str = "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.";
+pub(super) const SUPERSEDED_FIX: &str = "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.";
 
 #[cfg(test)]
 mod tests {
@@ -129,25 +129,21 @@ mod tests {
         );
     }
 
-    /// `superseded`'s fix never leads the replaced runtime back: it gives the act up, tells the
-    /// person who runs munus, and names no command and no incarnation to present, since a
+    /// `superseded`'s fix never leads the replaced runtime back: it gives the act up, stops, tells
+    /// the person the runtime works for, and names no command and no incarnation to present, since a
     /// fenced runtime must not come back under the live incarnation (§3.3).
     ///
     /// Scenario: the fix of `superseded`.
     ///
     /// Expected behavior:
-    /// - it begins `Give the act up, and tell the person who runs munus`, and says the runtime
-    ///   must stop;
+    /// - it begins `Give the act up and stop`, and tells the person the runtime works for;
     /// - it quotes no command, and never says to read or present an incarnation, nor to register.
     #[test]
     fn superseded_s_fix_never_leads_the_replaced_runtime_back() {
         let fix = Reason::Superseded.fix();
 
-        assert!(
-            fix.starts_with("Give the act up, and tell the person who runs munus"),
-            "{fix}"
-        );
-        assert!(fix.contains("must stop"), "{fix}");
+        assert!(fix.starts_with("Give the act up and stop"), "{fix}");
+        assert!(fix.contains("Tell the person you work for"), "{fix}");
         for way_back in [
             "`",
             "munus register",

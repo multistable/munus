@@ -179,6 +179,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
         space: space(),
         seat: Some(seat("agent", "ana")),
         capacity: Some(Capacity::Seat(seat("team", "x"))),
+        under: None,
         id: Id(format!("act-{}", world.acts)),
         digest: Digest(format!("act-{}'s", world.acts)),
         stated: Stated::Send(Send {

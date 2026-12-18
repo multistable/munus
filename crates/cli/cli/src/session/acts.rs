@@ -38,9 +38,10 @@ pub(crate) const WORLDLY: [Reason; 5] = [
 /// The reasons that only a running server relays about any act, which no line that `cli::run`
 /// runs can provoke: among them a credential it did not take, a development server's token or a
 /// served munus's credential got again.
-pub(crate) const RELAYED: [Reason; 6] = [
+pub(crate) const RELAYED: [Reason; 7] = [
     Reason::IdConflict,
     Reason::NotHolder,
+    Reason::Superseded,
     Reason::Unauthenticated,
     Reason::UnknownSpace,
     Reason::NotBuilt,

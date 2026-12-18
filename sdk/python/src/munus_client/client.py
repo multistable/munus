@@ -213,6 +213,9 @@ class Client:
         #: Each act a turn watches, by id, until the turn forgets it: its receipt once `again` has
         #: answered one, none until then.
         self._watched: dict[str, Receipt | None] = {}
+        #: What the acts made as each seat this client registered say they are made under: the hold
+        #: and the incarnation its last start there was answered with.
+        self._under: dict[str, dict[str, str]] = {}
 
     # Acts.
 
@@ -232,9 +235,20 @@ class Client:
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         receipt = self._sent(retry)
+        self._begun(json.loads(retry.body), receipt)
         if retry.id in self._watched:
             self._watched[retry.id] = receipt
         return receipt
+
+    def _begun(self, act: dict[str, Any], receipt: Receipt) -> None:
+        """Keeps the hold that `receipt` says `act` began, where `act` takes the seat it is made
+        as: what this client's acts as that seat are made under from now on (`_act`)."""
+        seat = act["as"]["seat"] if isinstance(act.get("as"), dict) else None
+        if act["act"] != "take" or seat not in act.get("declared", []):
+            return
+        for opened in receipt.get("opened", [])[:1]:
+            at = {"incarnation": receipt["incarnation"]} if "incarnation" in receipt else {}
+            self._under[seat] = {"hold": opened["fact"], **at}
 
     def watch(self, id: str) -> None:
         """Keeps the receipt that `again` answers of the act `id` from now on, until `forget`: what
@@ -386,7 +400,10 @@ class Client:
 
     def register(self, seat: str, *, incarnation: int | None = None, id: str | None = None) -> Receipt:
         """Takes `seat` as its principal's registration, made as that seat, presenting the live
-        `incarnation` where a replica joins it (§3.3)."""
+        `incarnation` where a replica joins it (§3.3). Each act this client then makes as the seat,
+        or as one under it, says the start it is made under: once a newer start has replaced it,
+        each is refused, raising `Superseded`, and its runtime stops. A take that fails leaves
+        the client acting under the start it had."""
         declared: list[Any] = [seat]
         if incarnation is not None:
             declared.append(["incarnation", str(incarnation)])
@@ -610,10 +627,14 @@ class Client:
 
     # The calls.
 
-    @staticmethod
-    def _act(word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
-        """The act `word`, made as `as_`, stating `declared`, with its content where it has one."""
+    def _act(self, word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
+        """The act `word`, made as `as_`, stating `declared`, with its content where it has one, and
+        the hold it is made under, where this client registered that seat or one above it and the
+        act is no take of a seat, which presents its incarnation itself."""
         act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
+        above = [seat for seat in self._under if f"{as_}/".startswith(f"{seat}/")]
+        if above and not (word == "take" and as_ in declared):
+            act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 
     def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0) -> Any:

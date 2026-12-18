@@ -98,6 +98,7 @@ fn a_retry_under_its_id_answers_the_act_as_recorded_and_appends_nothing() {
             refers: Referred::One(Id("task-1".to_owned())),
             outcome: Some(Outcome::Admitted),
             wake: None,
+            incarnation: None,
         })
     );
     assert_eq!(again.entries().count(), 0);

@@ -102,6 +102,7 @@ fn an_addition_appends_its_members_to_the_expected_set_and_the_line_counts_over_
             refers: Referred::One(id("set-1")),
             outcome: None,
             wake: None,
+            incarnation: None,
         })
     );
     assert_eq!(

@@ -196,6 +196,10 @@ fn result() -> Value {
                         "type": "string"
                     },
                     "hold": { "type": "string" },
+                    "incarnation": {
+                        "description": "The incarnation of the hold the session acts under, which a replica presents to join it; none where the server says none.",
+                        "type": "string"
+                    },
                     "server": { "type": "string" },
                     "space": { "type": "string" }
                 },
@@ -358,6 +362,7 @@ impl Reached {
             reach,
             seat: seat.to_owned(),
             hold: None,
+            incarnation: None,
             worktree,
             session: (world.variable(super::key::SESSION))
                 .filter(|set| !set.is_empty())
@@ -428,14 +433,23 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
     let shown: Map<String, Value> = [("key", json!(begun.key)), ("seat", json!(begun.seat))]
         .into_iter()
         .chain(principal)
+        .chain([("hold", json!(hold))])
+        .chain((receipt.incarnation.as_ref()).map(|at| ("incarnation", json!(at))))
         .chain([
-            ("hold", json!(hold)),
             ("server", json!(begun.server)),
             ("space", json!(begun.space)),
         ])
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "register": shown }))
+}
+
+/// Returns the incarnation that the session kept at `key` in `world` holds `hold` at, as its
+/// start was answered; none where it keeps none, or holds another hold.
+pub(crate) fn incarnation(world: &World, key: &str, hold: &str) -> Option<u64> {
+    let sessions = Sessions::at(&state_directory(world)?).ok()?;
+    let session = sessions.read(key).ok()??;
+    (session.hold.as_deref() == Some(hold)).then_some(session.incarnation)?
 }
 
 /// Returns a client of the server the session at `key` registered at, seated at its seat, with its
