@@ -168,6 +168,7 @@ impl Logs for Log {
             | Event::CallFailed(_)
             | Event::CallerUnseated(_)
             | Event::FrontFailed(_)
+            | Event::FrontThrough(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);
                 self.shared.moved.notify_all();

@@ -3,7 +3,7 @@
 //! its first send; a retry under one message id, one task; a seat whose registration was released,
 //! taken again at the next send; a new caller's first sends in flight together, each landing; a
 //! message's own metadata, which the agent reads and the history gives back; and a whole number
-//! past the limit in a message's data, which the digest alone refuses.
+//! past the limit in a message's data or its metadata, which the wire's reader refuses at the edge.
 
 use std::io::Write as _;
 use std::net::{SocketAddr, TcpStream};
@@ -233,19 +233,24 @@ fn a_message_s_metadata_reaches_its_agent_and_comes_back() {
     );
 }
 
-/// At A2A's door the digest alone judges a whole number past ±9007199254740991, which no reader
-/// refuses there: a message whose data holds one opens nothing, and one within the limit a task.
+/// At A2A's door the wire's reader judges a whole number past ±9007199254740991, as at munus's
+/// HTTP API: a message that holds one, in its data or its metadata, is refused as the reader
+/// refuses it, A2A's error for a request that is malformed, naming the number, and opens nothing;
+/// one within the limit opens a task.
 ///
 /// Scenario: `munus serve` in development, where the owner declared `agent` and `a2a`, and bo
 /// registered; ana sends bo over JSON-RPC, answered at once, a message whose one part is data that
-/// holds 9007199254740992, then one whose data holds 9007199254740991; then lists her tasks.
+/// holds 9007199254740992, then one of a text whose metadata holds -9007199254740992, then one
+/// whose data holds 9007199254740991; then lists her tasks.
 ///
 /// Expected behavior:
-/// - the first is answered A2A's error for what munus has not built, with no task;
-/// - the second is answered a task, submitted;
+/// - each of the first two is answered A2A's error for invalid parameters, munus's `malformed`,
+///   with the wire's message and fix, and in `said` what the wire's reader says of its number,
+///   and no task;
+/// - the third is answered a task, submitted;
 /// - ana's tasks are that one task alone.
 #[test]
-fn at_a2a_s_door_the_digest_alone_judges_a_whole_number_past_the_limit() {
+fn at_a2a_s_door_the_wire_s_reader_refuses_a_whole_number_past_the_limit() {
     let running = Running::start(&["--port", "0"]);
     for rule in [RULE, GUESTS] {
         running.client("owner").act(&dev(), &act(rule)).unwrap();
@@ -254,10 +259,16 @@ fn at_a2a_s_door_the_digest_alone_judges_a_whole_number_past_the_limit() {
         .client("bo")
         .act(&dev(), &registration("bo"))
         .unwrap();
+    let sending = |message: Value| json!({ "message": message, "configuration": { "returnImmediately": true } });
     let holding = |id: &str, count: u64| {
-        let message = json!({ "messageId": id, "role": "ROLE_USER", "parts": [{ "data": { "count": count } }] });
-        json!({ "message": message, "configuration": { "returnImmediately": true } })
+        sending(
+            json!({ "messageId": id, "role": "ROLE_USER", "parts": [{ "data": { "count": count } }] }),
+        )
     };
+    let noting = sending(json!({
+        "messageId": "m2", "role": "ROLE_USER", "parts": [{ "text": "hi" }],
+        "metadata": { "count": -9_007_199_254_740_992_i64 }
+    }));
 
     let past = rpc(
         &running,
@@ -265,21 +276,33 @@ fn at_a2a_s_door_the_digest_alone_judges_a_whole_number_past_the_limit() {
         "SendMessage",
         &holding("m1", 9_007_199_254_740_992),
     );
+    let noted = rpc(&running, "ana", "SendMessage", &noting);
     let within = rpc(
         &running,
         "ana",
         "SendMessage",
-        &holding("m2", 9_007_199_254_740_991),
+        &holding("m3", 9_007_199_254_740_991),
     );
     let listed = rpc(&running, "ana", "ListTasks", &json!({}));
 
-    let error = &past["error"];
-    assert_eq!(
-        (&error["code"], &error["data"][0]["metadata"]["reason"]),
-        (&json!(-32004), &json!("not_built")),
-        "{past}"
-    );
-    assert_eq!(past.get("result"), None, "{past}");
+    let reason = wire::Reason::Malformed;
+    for (answer, number) in [(&past, "9007199254740992"), (&noted, "-9007199254740992")] {
+        let error = &answer["error"];
+        let said = format!(
+            "the number `{number}` is a whole number past ±9007199254740991, which travels as a string"
+        );
+        assert_eq!(
+            (&error["code"], &error["data"][0]["metadata"]),
+            (
+                &json!(-32602),
+                &json!({ "reason": "malformed", "said": said })
+            ),
+            "{answer}"
+        );
+        let words = format!("{} {}", reason.message(), reason.fix());
+        assert_eq!(error["message"], json!(words), "{answer}");
+        assert_eq!(answer.get("result"), None, "{answer}");
+    }
     let task = &within["result"]["task"];
     assert_eq!(task["status"]["state"], "TASK_STATE_SUBMITTED", "{within}");
     let ids = (listed["result"]["tasks"].as_array())

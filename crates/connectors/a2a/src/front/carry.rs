@@ -47,8 +47,12 @@ pub(crate) enum Carried {
     /// The front made the task's end at munus: answered, or refused with words its sender can act
     /// on, the agent's or the front's own.
     Ended,
-    /// The task is no longer the front's: munus has its end, or holds it for another.
+    /// The task is no longer the front's: munus has its end.
     Gone,
+    /// munus holds the task for another, set it aside, or has it wait for a holder the front could
+    /// not be: what is kept of it stays, so that the front, handed it again, goes on with the same
+    /// task at the agent.
+    Lost,
     /// munus takes no end of the task from the front: it stands until its deadline, and stays in
     /// the state file, so that the agent is not asked for it again.
     Left,
@@ -112,16 +116,25 @@ struct Carry<'a> {
 /// Carries the munus task `task`, which the front holds, until munus has its end: from where the
 /// state file left it, where it names the task.
 pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
-    let sent = (front.state.kept().tasks.remove(&task)).unwrap_or_default();
+    let kept = front.state.kept().tasks.remove(&task);
+    // Named with no task of the agent's, the task was settled at once, the agent answering or
+    // refusing its message, and refused `failed` as each such task is, a refusal munus did not take:
+    // that refusal is made again, and the agent is asked nothing.
+    let settled = kept.as_ref().is_some_and(|sent| sent.task.is_empty());
     let mut carry = Carry {
         front: &front,
         task: &task,
-        sent,
+        sent: kept.unwrap_or_default(),
         unreported: AtomicBool::new(false),
         spoken: None,
         held_back: None,
     };
-    match carry.through().await {
+    let carried = if settled {
+        carry.end(End::Refuses("failed", None)).await
+    } else {
+        carry.through().await
+    };
+    match carried {
         Ok(()) => Carried::Ended,
         Err(Stop::Closed) => {
             carry.cancel().await;
@@ -133,9 +146,12 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
         Err(Stop::Lost) => {
             front.unsure(&format!("{task}: munus no longer holds it for this front"));
             carry.attended().await;
-            Carried::Gone
+            Carried::Lost
         }
-        Err(Stop::Left) => Carried::Left,
+        Err(Stop::Left) => {
+            carry.left();
+            Carried::Left
+        }
         Err(Stop::FrontEnds) => Carried::FrontEnds,
     }
 }
@@ -405,6 +421,15 @@ impl Carry<'_> {
                 state.tasks.insert(self.task.to_owned(), self.sent.clone());
             }
             state.threads.extend(thread);
+        });
+        self.front.kept(self.task, written);
+    }
+
+    /// Keeps the task in the state file as it stands, where the agent has a task of it or not: munus
+    /// took no end of it, so a later start makes that end again, and never sends the task on.
+    fn left(&self) {
+        let written = self.front.state.change(|state| {
+            state.tasks.insert(self.task.to_owned(), self.sent.clone());
         });
         self.front.kept(self.task, written);
     }

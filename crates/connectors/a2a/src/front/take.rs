@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A take of a task at the seat, asked again under its one id until munus says, so that a take
-//! munus made and could not answer is never left with nobody on it; and each pass over the tasks
-//! that wait there.
+//! munus made and could not answer is never left with nobody on it.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use wire::ActName;
 
+use super::Fronted;
 use super::munus::{Missed, task_pair};
-use super::{Fronted, Held, launch};
-
-/// How long a pass that took nothing waits before the next: the seat's wait is answered at once
-/// while a task waits there, one the front may not take among them.
-const BETWEEN: Duration = Duration::from_secs(1);
 
 /// What a take came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,41 +20,6 @@ pub(super) enum Took {
     /// The front stopped before munus said: what the take may have done is given back with the
     /// rest the front holds.
     Unknown,
-}
-
-/// Takes each of `tasks`, which wait at the seat, while fewer than the front's bound are `held`, and
-/// carries each it took. One it carries already waits at munus again, released there or its hold
-/// ended: it is taken again under the carry it has, which goes on with the same task at the agent.
-/// A pass that took nothing waits a moment, so that no task it may not take makes it spin.
-pub(super) async fn pass(front: &Arc<Fronted>, held: &Held, tasks: Vec<String>) {
-    let mut taken = false;
-    for task in tasks {
-        let carried = held.has(&task);
-        // A stop takes nothing more: what it holds is given back as it stands.
-        if front.stopping() {
-            return;
-        }
-        if !carried && held.full(front.start.at_once) {
-            continue;
-        }
-        // The task counts against the bound while its take is unknown, so that nothing is taken
-        // past it.
-        held.add(&task);
-        match took(front, &task).await {
-            Took::Taken if carried => taken = true,
-            Took::Taken => {
-                taken = true;
-                launch(front, held, task);
-            }
-            Took::NotOurs if carried => {}
-            Took::NotOurs => held.remove(&task),
-            // Left among those held: the stop that follows gives it back.
-            Took::Unknown => {}
-        }
-    }
-    if !taken {
-        let _stopped = front.paused(BETWEEN).await;
-    }
 }
 
 /// Takes `task` at the seat. A take whose answer never came, munus having committed it or not, is
