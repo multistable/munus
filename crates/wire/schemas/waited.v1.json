@@ -535,7 +535,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Its open tasks in the custody of the registration the read is made as, by their ids, in the order of the seat's head: what a runtime that starts again holds still, whichever of its sessions took each, or its door, and pulls to be shown (§3.3, §4.4). None for a reader that does not attend the seat, and none where a wait on the seat names what waits, which reads no task held.",
+          "description": "Its open tasks in the custody of the registration the read is made as, by their ids, in the order of the seat's head: what a runtime that starts again holds still, whichever of its sessions took each, or its door, and pulls to be shown (§3.3, §4.4). A task taken while the seat is read may be in `waiting` too: whoever takes each task `waiting` passes over one it holds already, which a take answers as not built. None for a reader that does not attend the seat, and none where a wait on the seat names what waits, which reads no task held.",
           "default": []
         }
       },

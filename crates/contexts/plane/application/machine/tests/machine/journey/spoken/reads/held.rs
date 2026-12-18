@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a read of a seat says is held there (§3.3): the open tasks in the custody of the
 //! registration it is made as, in the order of the seat's head, still held after a new start at the
-//! seat, and gone from it once each is released or ends; and none to another who attends the seat,
-//! nor one another holds there.
+//! seat, and gone from it once each is released or ends; none to another who attends the seat, nor
+//! one another holds there, nor one the same principal holds by another registration; and a task
+//! taken while the seat is read is in `waiting`, in `held` or in both.
+
+use std::collections::BTreeMap;
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
 use kernel::shape::seats::Places;
 
 use super::{read, viewed};
-use crate::journey::spoken::spoken;
+use crate::journey::spoken::{act, spoken, who};
+use crate::moving::Point;
 use crate::showing::landed;
-use crate::space::{World, agent, declare_for, lines, register, send, take};
+use crate::space::{World, agent, answered, declare_for, lines, register, send, take};
 
 /// Returns the space of `name`, whose owner lets two hold a seat of `agent`, where bo and ana each
 /// hold theirs, and ana sent bo `count` tasks, `task-1` the first.
@@ -131,4 +135,74 @@ fn what_a_seat_read_names_as_held_is_in_the_order_of_the_seat_s_head() {
 
     let (_, held) = seen.split_once(r#""held":"#).unwrap();
     assert_eq!(held, r#"["task-2","task-9","task-10"]"#);
+}
+
+/// One principal's two registrations are each named what it holds itself: a read made as the one
+/// seat names nothing the other holds, though one principal reads both.
+///
+/// Scenario: bo holds `agent/bo` and `agent/cy`; ana sent `agent/bo` two tasks, and bo takes
+/// `task-1` as that seat; he reads `agent/bo` as `agent/bo`, then as `agent/cy`.
+///
+/// Expected behavior:
+/// - as `agent/bo`, `task-2` waits and `task-1` is held;
+/// - as `agent/cy`, nothing is held.
+#[test]
+fn a_seat_read_names_nothing_held_by_another_registration_of_its_reader() {
+    let mut world = sent("held-by-the-other", 2);
+    landed(world.act("bo", None, register("cy")));
+    made(&world, "bo", "b1", "take", r#"["task","task-1"]"#);
+
+    let own = at_bo(&world, "bo");
+    let other = viewed(&world, "bo", &read("cy", r#"{"seat":"agent/bo"}"#));
+
+    assert_eq!(own, r#"["task-2"],"held":["task-1"]"#);
+    assert_eq!(other, Ok(None));
+}
+
+/// A task that its runtime takes while a seat is read is named by the read, whenever the take
+/// comes in: in `waiting`, in `held`, or, where it comes between the two, in both.
+///
+/// Scenario: ana sent bo `task-1`, which waits; bo reads his seat with his own take of it, made
+/// through another machine on the same store, armed to come in before the first read of the store
+/// the seat's read makes, then, in a space of its own, before the second, and so on, until the
+/// read ends before the take comes in.
+///
+/// Expected behavior:
+/// - each read names the task at least once;
+/// - some name it as waiting alone, some as held alone, and some in both.
+#[test]
+fn a_task_taken_while_its_seat_is_read_is_never_missed() {
+    let mut named = Vec::new();
+    for before in 0.. {
+        let world = sent(&format!("held-raced-{before}"), 1);
+        let line =
+            r#"{"id":"b1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#;
+        let (other, (came, taken)) = (world.another(), std::sync::mpsc::channel());
+        world.machine.store().arm(Point::Read(before), move || {
+            let made = answered(other.act(&who("bo"), &BTreeMap::new(), &act(line)));
+            came.send(made.is_ok()).unwrap();
+        });
+        named.push(at_bo(&world, "bo"));
+        if taken.try_recv() != Ok(true) {
+            break;
+        }
+    }
+
+    let [waiting, held, both] = [
+        r#"["task-1"],"held":[]"#,
+        r#"[],"held":["task-1"]"#,
+        r#"["task-1"],"held":["task-1"]"#,
+    ];
+    assert!(
+        named
+            .iter()
+            .all(|seen| [waiting, held, both].contains(&seen.as_str())),
+        "{named:?}"
+    );
+    assert!(
+        [waiting, held, both]
+            .iter()
+            .all(|way| named.iter().any(|seen| seen == way)),
+        "{named:?}"
+    );
 }

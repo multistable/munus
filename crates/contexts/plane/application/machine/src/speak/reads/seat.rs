@@ -136,8 +136,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             let waiting = waiting.iter().map(named).collect::<Result<_, _>>()?;
             return Ok(Some(counted.waiting(waiting)));
         }
-        // What waits is read before what is held, so that a task its runtime takes between the two
-        // is in one of them, and the head after both, so that it has served each.
+        // What waits is read before what is held, so that a task its runtime takes while the seat is
+        // read is never missed: it is in one of them, or, taken between the two, in both, which the
+        // field's reader names once. The head is read after both, so that it has served each.
         let waiting = self.still_waiting(acting, reading, under).await?;
         let held = self.held_at(acting, reading, seat).await?;
         let served = self.served_to(acting, reading, seat).await?;
