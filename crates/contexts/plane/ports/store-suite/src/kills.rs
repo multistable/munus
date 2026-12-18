@@ -136,7 +136,8 @@ pub trait Child {
     fn said(&mut self) -> impl Future<Output = Result<Option<Word>, Error>> + Send;
 
     /// Spins `spins` times, ends the process with a signal it cannot catch, reads the rest of
-    /// what it said, and waits for it.
+    /// what it said, and waits for it and, where a server outlives it, for the server to end what
+    /// it sent, so that nothing of it lands once this returns.
     ///
     /// # Errors
     ///
