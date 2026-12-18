@@ -112,7 +112,7 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                 let entry = after(through.at(), one)?;
                 let joined = self.joined_by(&entry).await?;
                 let ended = self.ended_by(&entry).await?;
-                said(speak::landed(&entry, joined.as_ref(), &ended)?);
+                said(speak::landed::landed(&entry, joined.as_ref(), &ended)?);
                 through.moved(one.at);
             }
         }
