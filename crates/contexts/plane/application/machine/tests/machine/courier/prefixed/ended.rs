@@ -13,9 +13,9 @@ use kernel::shape::ledger::{Id, Time};
 use kernel::shape::seats::Places;
 use munus_machine::{Admission, Pass};
 
-use super::answered::{door_world, reply};
-use super::blocked::{opened, sent};
-use super::doors::{at, declared, register, registered};
+use super::super::answered::{door_world, reply};
+use super::super::blocked::{opened, sent};
+use super::super::doors::{at, declared, register, registered};
 use crate::space::{World, lines};
 
 /// How many keys the registration covers with a task at each: more than the rounds a decision is

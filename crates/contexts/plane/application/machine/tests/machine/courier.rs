@@ -32,7 +32,6 @@ mod answered;
 mod blocked;
 mod capped;
 mod doors;
-mod ended;
 mod left;
 mod many;
 mod prefixed;
