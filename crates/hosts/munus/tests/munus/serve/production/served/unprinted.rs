@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A secret written in the wrong place: where the command that prints it goes, where the file that
 //! holds it goes, or inside a server's address. What the program then prints names the setting, and
-//! never holds the secret.
+//! never holds the secret; nor does the line a server writes as it starts.
 
 use super::{Place, holds_none, leaf};
+use crate::serve::running::Running;
 
 /// A credential written in the profile where its command goes is in nothing the program prints,
 /// whatever it looks like: the refusal names the profile's setting and says that the first word
@@ -120,14 +121,17 @@ fn a_secret_written_where_its_file_goes_is_never_printed() {
 }
 
 /// A secret written in the address of an issuer's keys is in nothing the program prints: an address
-/// is shown with no user, no password and no query, and a text that is none is never shown.
+/// is shown with no user, no password, no query and no fragment, even where these hold an `@`, and a
+/// text that is none is never shown.
 ///
-/// Scenario: a text the run makes, as the password and in the query of one issuer's `jwks`, and as
-/// the whole `jwks` of another, both in `MUNUS_IDENTITY_ISSUERS`, to `munus config show`.
+/// Scenario: a text the run makes, as the password and in the query of one issuer's `jwks`; as the
+/// whole `jwks` of another; and after an email address, in the query of a third's, and in the
+/// fragment of a fourth's; all in `MUNUS_IDENTITY_ISSUERS`, to `munus config show`.
 ///
 /// Expected behavior:
 /// - the first `jwks` is shown `https://(hidden)@keys.example/k?(hidden)`, the second
-///   `(hidden: no URL)`, and the rest of each issuer as it was set;
+///   `(hidden: no URL)`, the third `https://keys.example/k?(hidden)`, the fourth
+///   `https://keys.example/k#(hidden)`, and the rest of each issuer as it was set;
 /// - the text is not in the output.
 #[test]
 fn a_secret_written_in_an_address_is_never_printed() {
@@ -141,6 +145,18 @@ fn a_secret_written_in_an_address_is_never_printed() {
             "prefix": "one",
         },
         { "issuer": "two", "jwks": &planted, "audience": "munus", "prefix": "two" },
+        {
+            "issuer": "three",
+            "jwks": format!("https://keys.example/k?client=me@corp.example&secret={planted}"),
+            "audience": "munus",
+            "prefix": "three",
+        },
+        {
+            "issuer": "four",
+            "jwks": format!("https://keys.example/k#me@corp.example&{planted}"),
+            "audience": "munus",
+            "prefix": "four",
+        },
     ])
     .to_string();
 
@@ -160,6 +176,18 @@ fn a_secret_written_in_an_address_is_never_printed() {
                 "prefix": "one",
             },
             { "issuer": "two", "jwks": "(hidden: no URL)", "audience": "munus", "prefix": "two" },
+            {
+                "issuer": "three",
+                "jwks": "https://keys.example/k?(hidden)",
+                "audience": "munus",
+                "prefix": "three",
+            },
+            {
+                "issuer": "four",
+                "jwks": "https://keys.example/k#(hidden)",
+                "audience": "munus",
+                "prefix": "four",
+            },
         ]),
         "{}",
         shown.line
@@ -168,15 +196,19 @@ fn a_secret_written_in_an_address_is_never_printed() {
 }
 
 /// A secret written as another setting of the command line is in nothing the program prints: the
-/// refusal says how long a text is, or gives an address's scheme, host and port alone.
+/// refusal says how long a text is, or gives an address's scheme, host and port, and says of what
+/// else it holds only that it is there.
 ///
 /// Scenario: a text the run makes, under `munus describe grant`, as `MUNUS_SERVER`; as the password
-/// of an address there, alone and after an `@` of its own; in the query of one; as the profile's
-/// `server`; as `MUNUS_OUTPUT`; as `MUNUS_PROFILE`; and, forty times over, as `MUNUS_SPACE`.
+/// of an address there, alone and after an `@` of its own; in the query of one, alone and after an
+/// email address; after one in a fragment; as a path; as a path with a query holding an `@` before
+/// it; as the profile's `server`; as `MUNUS_OUTPUT`; as `MUNUS_PROFILE`; and, forty times over, as
+/// `MUNUS_SPACE`.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_setting`, its value what it is in words, or the address's scheme, host
-///   and port, `(hidden)` before them where it held a password;
+///   and port, `(hidden)` before them where it held a password, and after them in place of a path
+///   that is not `/` alone, of a query and of a fragment;
 /// - the text is in no output.
 #[test]
 fn a_secret_written_as_another_setting_is_never_printed() {
@@ -201,7 +233,27 @@ fn a_secret_written_as_another_setting_is_never_printed() {
         (
             "MUNUS_SERVER",
             format!("http://127.0.0.1:1/?t={planted}"),
-            "http://127.0.0.1:1".to_owned(),
+            "http://127.0.0.1:1/?(hidden)".to_owned(),
+        ),
+        (
+            "MUNUS_SERVER",
+            format!("http://127.0.0.1:1/?user=me@corp.example&token={planted}"),
+            "http://127.0.0.1:1/?(hidden)".to_owned(),
+        ),
+        (
+            "MUNUS_SERVER",
+            format!("http://127.0.0.1:1#me@corp.example&{planted}"),
+            "http://127.0.0.1:1#(hidden)".to_owned(),
+        ),
+        (
+            "MUNUS_SERVER",
+            format!("http://127.0.0.1:1/{planted}"),
+            "http://127.0.0.1:1/(hidden)".to_owned(),
+        ),
+        (
+            "MUNUS_SERVER",
+            format!("http://127.0.0.1:1/x?a=b@{planted}"),
+            "http://127.0.0.1:1/(hidden)?(hidden)".to_owned(),
         ),
         ("MUNUS_OUTPUT", planted.clone(), length(&planted)),
         (
@@ -229,4 +281,42 @@ fn a_secret_written_as_another_setting_is_never_printed() {
         assert_eq!(error["details"]["value"], *shown, "{}", said.line);
         holds_none(&[&said.streams], &[&planted]);
     }
+}
+
+/// A secret written in an issuer's addresses is not in the line a server writes as it starts, which
+/// gives them as `config show` does.
+///
+/// Scenario: a text the run makes, as the password in the `issuer` of a production server's one
+/// issuer, and in the query of its `jwks`; the server started on those settings.
+///
+/// Expected behavior:
+/// - `server.ready` gives the issuer `https://(hidden)@platform.example/auth`, its `jwks`
+///   `http://127.0.0.1:1/auth/jwks.json?(hidden)`, and its audience and prefix as they were set;
+/// - the text is in nothing the server printed.
+#[test]
+fn a_secret_written_in_an_issuer_s_address_is_not_in_the_start_s_line() {
+    let place = Place::made("unprinted-start");
+    let planted = format!("planted{}", std::process::id());
+    let data = place.path().join("data");
+    let text = format!(
+        "mode = \"production\"\nowner = \"pl:operator:7\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://me:{planted}@platform.example/auth\"\njwks = \"http://127.0.0.1:1/auth/jwks.json?t={planted}\"\naudience = \"munus-dev\"\nprefix = \"pl\"\n",
+        data.display()
+    );
+    std::fs::write(place.path().join("munus.toml"), text).unwrap();
+
+    let running = Running::start_in(place.path(), &["--config", "munus.toml"]);
+    let ready = running.ready().unwrap();
+
+    assert_eq!(ready["event"], "server.ready", "{ready}");
+    assert_eq!(
+        ready["issuers"],
+        serde_json::json!([{
+            "issuer": "https://(hidden)@platform.example/auth",
+            "jwks": "http://127.0.0.1:1/auth/jwks.json?(hidden)",
+            "audience": "munus-dev",
+            "prefix": "pl",
+        }]),
+        "{ready}"
+    );
+    holds_none(&[&ready.to_string(), &running.err()], &[&planted]);
 }

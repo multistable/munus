@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An address a person typed, as the program shows it back: never the user and the password before
-//! its host, nor its query, any of which may hold a credential. Every refusal and every `config
-//! show` that repeats a URL shows it through here; the address of a database is
-//! `postgres_address`'s.
+//! its host, nor its query or its fragment, any of which may hold a credential. Every refusal,
+//! every `config show` and the start's line that repeat a URL show it through here; the address of
+//! a database is `postgres_address`'s.
 
 use postgres_address::HIDDEN;
 
@@ -11,20 +11,30 @@ use postgres_address::HIDDEN;
 pub const NO_URL: &str = "a text that is no URL";
 
 /// Returns the scheme, the host and the port of `text`, as it writes them, with [`HIDDEN`] in place
-/// of a user and a password; none where `text` is no URL with a host.
+/// of a user and a password, and of each part that follows them: its path, but `/` alone, and its
+/// query or its fragment. It says that such a part was there, never what it held. None where
+/// `text` is no URL with a host.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_cli::bound::address::origin;
+/// use munus_cli::bound::address::outlined;
 ///
-/// assert_eq!(origin("http://h:1/a?token=t").as_deref(), Some("http://h:1"));
-/// assert_eq!(origin("http://me:p@ss@h/a").as_deref(), Some("http://(hidden)@h"));
-/// assert_eq!(origin("a-token"), None);
+/// assert_eq!(outlined("http://h:1/").as_deref(), Some("http://h:1/"));
+/// assert_eq!(outlined("http://h:1/v1").as_deref(), Some("http://h:1/(hidden)"));
+/// assert_eq!(outlined("http://me:p@ss@h/?t=t").as_deref(), Some("http://(hidden)@h/?(hidden)"));
+/// assert_eq!(outlined("http://h:1#t").as_deref(), Some("http://h:1#(hidden)"));
+/// assert_eq!(outlined("a-token"), None);
 /// ```
 #[must_use]
-pub fn origin(text: &str) -> Option<String> {
-    parted(text).map(|(origin, _)| origin)
+pub fn outlined(text: &str) -> Option<String> {
+    let (origin, after) = parted(text)?;
+    let (path, rest) = tailed(&after);
+    let path = match path {
+        "" | "/" => path.to_owned(),
+        _ => format!("/{HIDDEN}"),
+    };
+    Some(format!("{origin}{path}{rest}"))
 }
 
 /// Returns `text` as it is, but with [`HIDDEN`] in place of a user and a password, and of a query
@@ -38,30 +48,43 @@ pub fn origin(text: &str) -> Option<String> {
 /// assert_eq!(redacted("https://h/keys").as_deref(), Some("https://h/keys"));
 /// let hidden = redacted("https://me:p@h/keys?token=t");
 /// assert_eq!(hidden.as_deref(), Some("https://(hidden)@h/keys?(hidden)"));
+/// let hidden = redacted("https://h/keys?me@corp.example&token=t");
+/// assert_eq!(hidden.as_deref(), Some("https://h/keys?(hidden)"));
 /// ```
 #[must_use]
 pub fn redacted(text: &str) -> Option<String> {
     let (origin, after) = parted(text)?;
-    Some(match after.split_once(['?', '#']) {
-        Some((path, _)) => format!("{origin}{path}?{HIDDEN}"),
-        None => format!("{origin}{after}"),
-    })
+    let (path, rest) = tailed(&after);
+    Some(format!("{origin}{path}{rest}"))
 }
 
-/// Returns `text` in two: its scheme, host and port, as [`origin`] says, and all that follows them.
-/// What stands before its last `@` is hidden, wherever that is, since a password may hold any
-/// character, a `/` and an `@` among them.
-fn parted(text: &str) -> Option<(String, &str)> {
+/// Returns `text` in two: its scheme, host and port, as [`outlined`] says, and all that follows
+/// them. What stands before the last `@` ahead of its query and its fragment is hidden, since a
+/// password may hold any character, a `/` and an `@` among them; an `@` in a query or a fragment
+/// is theirs.
+fn parted(text: &str) -> Option<(String, String)> {
     let (scheme, rest) = text.split_once("://")?;
-    let (user, rest) = match rest.rsplit_once('@') {
-        Some((_, rest)) => (format!("{HIDDEN}@"), rest),
-        None => (String::new(), rest),
+    let (before, tail) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+    let (user, before) = match before.rsplit_once('@') {
+        Some((_, before)) => (format!("{HIDDEN}@"), before),
+        None => (String::new(), before),
     };
+    let rest = format!("{before}{tail}");
     let url = url::Url::parse(&format!("{scheme}://{rest}")).ok()?;
     if !url.has_host() {
         return None;
     }
-    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
-    let (host, after) = rest.split_at(end);
-    Some((format!("{scheme}://{user}{host}"), after))
+    let (host, after) = rest.split_at(rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len()));
+    Some((format!("{scheme}://{user}{host}"), after.to_owned()))
+}
+
+/// Returns what follows a URL's host in two: its path, and its query or its fragment, which may
+/// hold a credential, as its first character and [`HIDDEN`]; nothing where it has neither.
+fn tailed(after: &str) -> (&str, String) {
+    let (path, tail) = after.split_at(after.find(['?', '#']).unwrap_or(after.len()));
+    let tail = tail
+        .chars()
+        .next()
+        .map_or_else(String::new, |mark| format!("{mark}{HIDDEN}"));
+    (path, tail)
 }

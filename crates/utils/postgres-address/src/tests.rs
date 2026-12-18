@@ -160,8 +160,8 @@ fn an_address_read_is_written_again_for_the_driver() {
 /// Every credential is redacted from what a person reads, whether or not the address reads.
 ///
 /// Scenario: a password in the user's part; the key `PassWord` beside another; `pass%77ord`; the
-/// form `key=value`; an address with no password; and a text that is no address but names a
-/// password.
+/// form `key=value`; the key of a client's key's password, `SSLpassword`, in both forms; an address
+/// with no password; and a text that is no address but names a password.
 ///
 /// Expected behavior:
 /// - each password is `(hidden)`, the rest of each address as it was;
@@ -174,6 +174,8 @@ fn every_credential_is_redacted_whether_or_not_the_address_reads() {
         redacted(&format!("{AT}?PassWord={secret}&application_name=x")),
         redacted(&format!("{AT}?pass%77ord={secret}")),
         redacted(&format!("host=db password='{secret}'")),
+        redacted(&format!("{AT}?SSLpassword={secret}")),
+        redacted(&format!("host=db sslpassword={secret}")),
         redacted(AT),
         redacted(&format!("not an address, password {secret}")),
     ];
@@ -185,6 +187,8 @@ fn every_credential_is_redacted_whether_or_not_the_address_reads() {
             format!("{AT}?PassWord={HIDDEN}&application_name=x"),
             format!("{AT}?pass%77ord={HIDDEN}"),
             format!("host=db password={HIDDEN}"),
+            format!("{AT}?SSLpassword={HIDDEN}"),
+            format!("host=db sslpassword={HIDDEN}"),
             AT.to_owned(),
             HIDDEN.to_owned(),
         ]

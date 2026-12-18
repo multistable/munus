@@ -51,8 +51,9 @@ impl Settings {
 }
 
 /// Returns `value` with each URL in it, at any depth, as [`address::redacted`] gives it, and
-/// [`NO_ADDRESS`] for a `jwks` that is none.
-fn addressed(value: &Value) -> Value {
+/// [`NO_ADDRESS`] for a `jwks` that is none: as `config show` gives a setting, and the start's line
+/// the issuers.
+pub(in crate::serve) fn addressed(value: &Value) -> Value {
     match value {
         Value::String(text) => address::redacted(text).map_or_else(|| value.clone(), Value::from),
         Value::Array(values) => values.iter().map(addressed).collect(),

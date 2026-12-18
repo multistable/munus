@@ -263,7 +263,7 @@ impl Profile {
 pub fn served(setting: &str, value: &str) -> Result<Server, Unread> {
     value.parse::<Server>().map_err(|_| Unread {
         setting: setting.to_owned(),
-        value: address::origin(value).unwrap_or_else(|| address::NO_URL.to_owned()),
+        value: address::outlined(value).unwrap_or_else(|| address::NO_URL.to_owned()),
         expected: URL.to_owned(),
     })
 }
@@ -293,7 +293,7 @@ fn named() -> String {
 
 /// Returns what a refusal says of a text that was set: how long it is, never the text, as a
 /// credential may have been written there by mistake.
-fn told(text: &str) -> String {
+pub(crate) fn told(text: &str) -> String {
     match text.chars().count() {
         0 => "an empty text".to_owned(),
         1 => "a text of 1 character".to_owned(),

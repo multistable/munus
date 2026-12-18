@@ -41,6 +41,7 @@ use wire::{Refusal, Text};
 
 pub use charter::{Charter, Eligible, Role};
 pub use issuers::Issuer;
+pub(super) use shown::addressed;
 pub use table::{
     CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
 };
