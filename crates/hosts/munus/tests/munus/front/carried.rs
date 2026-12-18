@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a carry comes to beyond the journey: two senders of one act id each answered their own, a
 //! munus that goes away lived through, a take it never answered carried once, a report it refuses
-//! gone on without, a refusal it never answered found made, a question gone on with after its state
-//! file was lost, and a munus too old for the front, which ends it.
+//! gone on without, a position it names that the front does not know read a pause apart, a refusal
+//! it never answered found made, a question gone on with after its state file was lost, and a munus
+//! too old for the front, which ends it.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -173,6 +174,37 @@ fn a_report_munus_refuses_is_made_once_and_the_task_goes_on() {
     assert!(asked, "{written}");
     assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
     assert_eq!(proxy.ids("report").len(), 1, "{written}");
+}
+
+/// A task munus names in a position this build does not know is read a pause apart, never waited on:
+/// a wait that named another position would be answered at once, and the carry would read the
+/// agent again and again with no pause.
+///
+/// Scenario: behind a proxy that says the position `taken` in each read as one no build knows, ana
+/// sends `slow`; once the agent has it, it is told to finish.
+///
+/// Expected behavior:
+/// - the task ends answered `done: slow`;
+/// - the front made no wait on it.
+#[test]
+fn a_task_in_a_position_this_build_does_not_know_is_read_a_pause_apart() {
+    let place = Place::made("unknown-position");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::renaming_taken(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    let task = place.send("ana", "p1", &json!("slow"), &[]);
+    let sent = eventually(CARRIED, || agent.sends().len() == 1);
+
+    agent.finish();
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(sent, "{written}");
+    assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
+    let waits = proxy.ids("wait");
+    let read = agent.called("GetTask").len();
+    assert!(waits.is_empty(), "{waits:?}, the agent read {read} times: {written}");
 }
 
 /// A refusal munus took just before the front crashed ended the task: the next start, which reads

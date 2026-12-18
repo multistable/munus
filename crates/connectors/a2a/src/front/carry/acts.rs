@@ -217,11 +217,13 @@ impl Carry<'_> {
     }
 
     /// Waits on the task as its holder, for at most `pause`, until it changes past what `seen` has,
-    /// and returns the pause after it, as [`grown`] has it.
+    /// and returns the pause after it, as [`grown`] has it. A task in a position this build does not
+    /// know is not waited on, since a wait names the position it waits past, and one that named
+    /// another would be answered at once: the carry pauses in its place.
     pub(super) async fn waited(&self, seen: &TaskSeen, pause: Duration) -> Result<Duration, Stop> {
-        let position = match seen.position {
-            Open::Known(position) => position,
-            Open::Unknown(_) => Position::Working,
+        let Open::Known(position) = seen.position else {
+            (self.front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+            return Ok(grown(pause, &Waited::Nothing));
         };
         let joined = seen.joined_messages.len();
         let seconds = u16::try_from(pause.as_secs().max(1)).unwrap_or(HELD);
