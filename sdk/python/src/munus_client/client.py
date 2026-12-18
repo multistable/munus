@@ -33,7 +33,8 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh; in development the principal is stated in `munus-principal`, which the server believes
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent; in
+development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
@@ -69,6 +70,11 @@ ACCEPTED = "application/json, application/problem+json"
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
 
+#: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
+#: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
+#: this is refused before anything is sent, so that an act is never left unsure by it.
+LONGEST_TOKEN = 8 * 1024
+
 
 def _seconds(retry_after: str) -> float:
     """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
@@ -96,11 +102,13 @@ def _address(server: str) -> tuple[str, int]:
 
 def _bearer(token: str) -> str:
     """What `authorization` says with `token`, the white space round it left out, as a file that
-    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, saying why
-    and nothing of the token."""
+    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, or one
+    past `LONGEST_TOKEN` bytes, which a server answers 431, saying why and nothing of the token."""
     token = token.strip()
     if not all("!" <= character <= "~" for character in token):
         raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")
+    if len(token) > LONGEST_TOKEN:
+        raise ValueError(f"the token is longer than the {LONGEST_TOKEN} bytes a call carries")
     return f"Bearer {token}"
 
 
