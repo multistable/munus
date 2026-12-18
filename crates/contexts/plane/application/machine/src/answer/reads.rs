@@ -47,9 +47,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(facts)
     }
 
-    /// Answers the facts due by `at` (§8.2), but those the courier's pass leaves out because it
-    /// holds them, and, from the same read, the doors whose hands ran out by then, whose rows it
-    /// finds beside them (`spell::door`): a pass reads its due list once.
+    /// Answers the facts due by `at` (§8.2) and, from the same read, the doors whose hands ran out
+    /// by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once.
     pub(super) async fn due(
         &self,
         asking: &mut Asking<'_>,
@@ -61,9 +60,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut doors = Vec::new();
         for row in &rows {
             match read_row(&row.written)? {
-                spell::door::Row::Fact(fact)
-                    if kernel::ledger::state::id(&fact)
-                        .is_some_and(|id| asking.left.contains(id)) => {}
                 spell::door::Row::Fact(fact) => facts.push(*fact),
                 spell::door::Row::Hands(registration, hands) => doors.push((registration, hands)),
                 spell::door::Row::Ended(_) => {}
