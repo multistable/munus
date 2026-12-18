@@ -166,7 +166,7 @@ pub const SETTINGS: [Setting; 28] = [
     },
     Setting {
         path: "store.password_file",
-        kind: Kind::File,
+        kind: Kind::SecretFile,
         default: None,
         production: None,
         variable: "MUNUS_STORE_PASSWORD_FILE",
@@ -238,7 +238,7 @@ pub const SETTINGS: [Setting; 28] = [
     },
     Setting {
         path: "doors.token",
-        kind: Kind::File,
+        kind: Kind::SecretFile,
         default: None,
         production: None,
         variable: "MUNUS_DOORS_TOKEN",

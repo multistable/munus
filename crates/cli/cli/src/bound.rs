@@ -4,6 +4,8 @@
 
 use serde_json::{Map, Value};
 
+pub mod address;
+
 /// The most words that a line holds after the program's name; a longer line
 /// is refused at once, before any search, so that the reader's work is
 /// bounded by `WORDS` times [`ARGUMENT`].

@@ -69,10 +69,11 @@ fn read_as_the_program(
 /// variable over it, or the default; and never a credential.
 ///
 /// Scenario: in a folder of its own, named by `XDG_CONFIG_HOME`, a profile naming the server
-/// `http://127.0.0.1:7117`, the space `kit`, the credential command `signer token --audience munus`, a wait of 5
-/// seconds for it and the form `human`; `munus config show` with that variable alone; then with
-/// `MUNUS_SERVER`, `MUNUS_SPACE=eng`, `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside it;
-/// then with no variable at all.
+/// `http://127.0.0.1:7117`, the space `kit`, the credential command `signer token --audience munus`,
+/// a wait of 5 seconds for it and the form `human`, and a program `signer` in a folder that `PATH`
+/// names; `munus config show` with those two variables alone; then with `MUNUS_SERVER`,
+/// `MUNUS_SPACE=eng`, `MUNUS_OUTPUT=json` and `MUNUS_TOKEN`, set to a text the run makes, beside
+/// them; then with no variable at all.
 ///
 /// Expected behavior:
 /// - with the file alone, its path, read, from the default place; the server, `kit`, `signer`, 5 and
@@ -92,9 +93,13 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
     let home = folder.to_string_lossy().into_owned();
     let planted = format!("planted-{}", std::process::id());
     let file = folder.join("munus").join("profile.toml");
+    let programs = folder.join("programs");
+    std::fs::create_dir_all(&programs)?;
+    std::fs::write(programs.join("signer"), "")?;
+    let programs = programs.to_string_lossy().into_owned();
 
     let filed = answered(
-        &tree(&folder, &[("XDG_CONFIG_HOME", &home)])?,
+        &tree(&folder, &[("XDG_CONFIG_HOME", &home), ("PATH", &programs)])?,
         &["config", "show"],
     )?;
     let over = answered(
@@ -102,6 +107,7 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
             &folder,
             &[
                 ("XDG_CONFIG_HOME", &home),
+                ("PATH", &programs),
                 ("MUNUS_SERVER", "http://127.0.0.1:9"),
                 ("MUNUS_SPACE", "eng"),
                 ("MUNUS_OUTPUT", "json"),
@@ -165,8 +171,8 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
 ///
 /// Expected behavior:
 /// - each is refused `invalid_setting`, naming the file's path and its key, the file's path,
-///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and the value as it was set, or the kind it is: for
-///   `credential`, its kind alone, `a text`;
+///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and what was set: a number as it is, a URL's scheme and
+///   host, and any other text in words alone, as `a text of 4 characters`;
 /// - the last answers in the readable form.
 #[test]
 fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<(), Failed> {
@@ -192,7 +198,7 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "output = \"loud\"\n",
             vec![],
             format!("{shown}: output"),
-            "loud".to_owned(),
+            "a text of 4 characters".to_owned(),
         ),
         (
             "credential = \"signer token\"\n",
@@ -217,13 +223,13 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "",
             vec![("MUNUS_PROFILE", &missing)],
             "MUNUS_PROFILE".to_owned(),
-            missing.clone(),
+            "a path to no file that this user can read".to_owned(),
         ),
         (
             "",
             vec![("MUNUS_SERVER", "127.0.0.1:7117")],
             "MUNUS_SERVER".to_owned(),
-            "127.0.0.1:7117".to_owned(),
+            "a text that is no URL".to_owned(),
         ),
     ];
 

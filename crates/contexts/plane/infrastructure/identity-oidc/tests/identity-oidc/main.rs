@@ -4,11 +4,14 @@
 //! `https://platform.example/auth`, its key set at an address of its own, `aud` `munus-dev`) and an EKS
 //! cluster's (RS256, `iss` an OIDC address, `sub` a service account's). Each check a token fails;
 //! the tokens a platform mints for the plane, a person's, an operator's and a run's, in its
-//! organisation; and the reads of an issuer's keys: their floor, their freshness, and the keys kept
-//! while a read fails.
+//! organisation; and the reads of an issuer's keys: their floor, their freshness, the keys kept
+//! while a read fails, and a read that hangs, which holds up no call that can be answered without
+//! it.
 
 #[cfg(test)]
 mod checks;
+#[cfg(test)]
+mod driven;
 #[cfg(test)]
 mod fixture;
 #[cfg(test)]

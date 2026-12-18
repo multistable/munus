@@ -464,11 +464,10 @@ mod tests {
     ///
     /// Expected behavior:
     /// - under `loud`, the output refuses `invalid_setting`, its details are asserted whole,
-    ///   the setting `MUNUS_OUTPUT`, the value `loud` and the expected `` `json` or `human` ``,
+    ///   the setting `MUNUS_OUTPUT`, the value in words and the expected `` `json` or `human` ``,
     ///   its `args` are the name `grant`, it offers no next action, and the form is the
     ///   readable one;
-    /// - under the long value, the value echoed in the details is 129 characters, the bound's
-    ///   128 and the `…` that cuts it;
+    /// - under the long value, the details give its length in words, and none of it;
     /// - under `human`, the form is the readable one;
     /// - under `json`, with `--human` given, the form is the readable one.
     #[test]
@@ -483,16 +482,18 @@ mod tests {
         assert_eq!(line["error"]["reason"], "invalid_setting");
         assert_eq!(
             line["error"]["details"],
-            json!({ "setting": "MUNUS_OUTPUT", "value": "loud", "expected": "`json` or `human`" })
+            json!({ "setting": "MUNUS_OUTPUT", "value": "a text of 4 characters", "expected": "`json` or `human`" })
         );
         assert_eq!(line["args"], json!({ "name": "grant" }));
         assert_eq!(line["next_actions"], json!([]));
         assert_eq!(form, Form::Human);
         let long = "x".repeat(300);
-        let cut = Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| long.clone().into()));
-        let (line, _) = output(&tree().unwrap(), &["describe"], &cut, &Patient);
-        let value = line["error"]["details"]["value"].as_str().unwrap();
-        assert_eq!((value.chars().count(), value.ends_with('…')), (129, true));
+        let longer = Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| long.clone().into()));
+        let (line, _) = output(&tree().unwrap(), &["describe"], &longer, &Patient);
+        assert_eq!(
+            line["error"]["details"]["value"],
+            "a text of 300 characters"
+        );
         let human = Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| "human".into()));
         assert_eq!(
             output(&tree().unwrap(), &["describe"], &human, &Patient).1,
