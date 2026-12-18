@@ -359,7 +359,7 @@
       "name": "not_running",
       "code": "generic",
       "message": "No server answers at the address that the session names.",
-      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.",
+      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.",
       "fix": "Give the act up, and tell the person who runs munus that no server answers at the session's address.",
       "details": {
         "server": "The address that the session names, at which no server answered."

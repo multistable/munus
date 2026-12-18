@@ -135,16 +135,18 @@ fn a_signal_a_read_and_a_wait_past_the_bound_are_each_withheld() {
     assert_eq!(server.rest(), []);
 }
 
-/// A token of the bound's bytes is sent whole, and a client of one a byte past it is refused at
-/// its making, as the command line refuses such a credential before it sends.
+/// A token of the bound's bytes, 8192, is sent whole, and a client of one a byte past it is
+/// refused at its making, as the command line refuses such a credential before it sends.
 ///
 /// Scenario: a scripted server that answers the act `a1` with its receipt; a client of a token of
 /// `Client::LONGEST_TOKEN` bytes, as `ana`, sends it; then a client of a token one byte longer is
 /// made, as `ana` and as an issuer's.
 ///
 /// Expected behavior:
+/// - the bound is 8192 bytes, so that no token the server reads is refused for its length;
 /// - the act is answered with its receipt, and the server heard the whole token after `Bearer`;
-/// - each longer one is refused `Unsendable::LongToken`, and nothing more is heard.
+/// - each longer one is refused `Unsendable::LongToken`, which says the bound, and nothing more is
+///   heard.
 #[test]
 fn a_token_of_the_bound_s_bytes_is_sent_and_a_client_of_one_past_it_is_refused() {
     let server = Scripted::start(vec![Step::Receipt]);
@@ -158,6 +160,7 @@ fn a_token_of_the_bound_s_bytes_is_sent_and_a_client_of_one_past_it_is_refused()
     let made = Client::new(server.address(), &longer, &principal()).map(|_| ());
     let issued = Client::issued(server.address(), &longer).map(|_| ());
 
+    assert_eq!(Client::LONGEST_TOKEN, 8192);
     assert_eq!(sent, Ok(receipt()));
     let authorization = heard
         .headers
@@ -171,5 +174,6 @@ fn a_token_of_the_bound_s_bytes_is_sent_and_a_client_of_one_past_it_is_refused()
         (made, issued),
         (Err(Unsendable::LongToken), Err(Unsendable::LongToken))
     );
+    assert!(Unsendable::LongToken.to_string().contains("8192 bytes"));
     assert_eq!(server.rest(), []);
 }
