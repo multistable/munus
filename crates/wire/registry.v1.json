@@ -115,7 +115,7 @@
       "fix": "Set the setting to one of the values that `expected` gives, or unset it.",
       "details": {
         "setting": "The setting, as it is named, such as `MUNUS_OUTPUT`.",
-        "value": "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds; any other text by its length.",
+        "value": "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where an `@` follows a `/`, a `\\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL; any other text by its length.",
         "expected": "The values that the setting takes."
       }
     },
@@ -506,9 +506,9 @@
     {
       "name": "superseded",
       "code": "refused",
-      "message": "A newer start of the same registration has replaced the runtime that made the take.",
+      "message": "A newer start of the same registration has replaced the runtime that made the act.",
       "causes": "The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.",
-      "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+      "fix": "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.",
       "details": {}
     },
     {

@@ -34,6 +34,7 @@ fn expected(by: &str, seat: Option<Seat>, line: &str, stated: Stated) -> Made {
         space: space(),
         seat,
         capacity: None,
+        under: None,
         id: Id(act.id.as_str().to_owned()),
         digest: Digest(act.digest().unwrap().as_str().to_owned()),
         stated,

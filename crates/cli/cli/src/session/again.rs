@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `again`: sends the act whose answer was lost, kept in the session's file under its
-//! id, again, byte for byte, through its literal retry: the server answers it as it was recorded,
+//! id, again, through its literal retry, its digest the same, and the start it is made under its
+//! session's latest where that session started anew since: the server answers it as it was recorded,
 //! or, where it never landed, decides it now. It prints the act's receipt, as the act's leaf would
 //! have; and a start that lands begins its session.
 
@@ -53,7 +54,7 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
 pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
-        Text::new("Sends an act whose answer was lost again, under its id, byte for byte.")?,
+        Text::new("Sends an act whose answer was lost again, under its id and its digest.")?,
         Text::new("munus again <id> [--owner <owner>]")?,
         Effect::Act,
         TIMEOUT,

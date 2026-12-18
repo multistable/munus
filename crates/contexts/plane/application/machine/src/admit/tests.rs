@@ -38,6 +38,7 @@ fn the_kernel_is_answered_the_attributes_the_seam_asserts_for_an_act() {
         space,
         seat: None,
         capacity: None,
+        under: None,
         id: Id("act-1".to_owned()),
         digest: Digest("act-1's".to_owned()),
         stated: Stated::Cancel(Canceling::Task(Id("task-1".to_owned()))),

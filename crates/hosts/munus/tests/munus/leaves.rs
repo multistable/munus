@@ -7,11 +7,13 @@
 //! its task ended, told so, in `leaves/late.rs`; and `again`, which sends a kept act byte for byte.
 //! Each leaf runs as a process of its own, with a state directory of the test's own and the key
 //! each session is kept at, as an agent runs it. What a session that starts again is shown of what
-//! its address still holds is in `leaves/started_again.rs`, and what a replica that joins another
-//! is, in `leaves/replicas.rs`.
+//! its address still holds is in `leaves/started_again.rs`, what a replica that joins another is,
+//! in `leaves/replicas.rs`, and what the acts of one that a newer start replaced are answered, in
+//! `leaves/replaced.rs`.
 
 mod kept;
 mod late;
+mod replaced;
 mod replicas;
 mod started_again;
 
@@ -82,14 +84,20 @@ fn served_at(place: &Place, port: u16) -> (Running, u16) {
 /// Runs the built program with `words`, as the session at `key` in `place`, and returns the one
 /// line it printed, read as JSON.
 fn leaf(place: &Place, key: &str, words: &[&str]) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_munus"))
-        .args(words)
-        .current_dir(place.path())
-        .env_clear()
-        .env("MUNUS_STATE_DIR", place.path().join("state"))
-        .env("MUNUS_KEY", key)
-        .output()
-        .unwrap();
+    leaf_named(place, key, None, words)
+}
+
+/// Runs the built program with `words`, as the session at `key` in `place`, named `session` in
+/// `MUNUS_SESSION` where one is given, and returns the one line it printed, read as JSON.
+fn leaf_named(place: &Place, key: &str, session: Option<&str>, words: &[&str]) -> Value {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_munus"));
+    command.args(words).current_dir(place.path()).env_clear();
+    command.env("MUNUS_STATE_DIR", place.path().join("state"));
+    command.env("MUNUS_KEY", key);
+    if let Some(session) = session {
+        command.env("MUNUS_SESSION", session);
+    }
+    let output = command.output().unwrap();
     let line = String::from_utf8_lossy(&output.stdout);
     serde_json::from_str(line.trim()).unwrap_or_else(|_| panic!("no line of JSON: {line}"))
 }

@@ -33,7 +33,7 @@ mod views;
 mod waited;
 
 pub use act::{
-    Act, LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES,
+    Act, LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, Under,
     line_form,
 };
 pub use content::Content;

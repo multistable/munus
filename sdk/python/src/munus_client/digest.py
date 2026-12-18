@@ -179,7 +179,7 @@ def of(act: dict[str, Any]) -> str:
     """The digest of `act`, an act as the wire spells it. Raises `Malformed` where the act holds a
     number that the wire's reader refuses, the one it names (`judged`)."""
     judged(act)
-    hashed = {key: value for key, value in act.items() if key not in ("id", "content", "wake")}
+    hashed = {key: value for key, value in act.items() if key not in ("id", "content", "wake", "under")}
     if "content" in act:
         hashed["content_digest"] = sha256(canonical({"content": act["content"]}))
     return sha256(canonical({"act": hashed}))

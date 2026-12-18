@@ -128,6 +128,7 @@ fn a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_it
             refers: Referred::One(Id("hold-1".to_owned())),
             outcome: None,
             wake: None,
+            incarnation: Some(Generation(1)),
         })
     );
 }

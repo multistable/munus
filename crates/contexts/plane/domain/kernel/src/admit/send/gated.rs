@@ -143,6 +143,7 @@ pub fn admitted_gated(
             refers: Referred::One(id),
             outcome: Some(Outcome::Gated),
             wake,
+            incarnation: None,
         }),
     );
     verdict.budgets = held;

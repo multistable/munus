@@ -455,6 +455,7 @@ fn a_send_in_a_binding_s_capacity_brings_its_chain_s_ends_in_the_order_of_their_
             space: space(),
             seat: Some(seat("agent", "bo")),
             capacity: Some(Capacity::Hold(binding.clone())),
+            under: None,
             id: Id(format!("act-{}", world.acts)),
             digest: Digest(format!("act-{}'s", world.acts)),
             stated: Stated::Send(send(&seat("review", "space"), Vec::new())),

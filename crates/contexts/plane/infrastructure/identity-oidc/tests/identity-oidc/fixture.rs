@@ -22,6 +22,8 @@ use identity::{Identified, Identity as _, Presented, Unidentified};
 use munus_identity_oidc::{Issuer, Oidc};
 use serde_json::{Value, json};
 
+use crate::driven::{LONGEST, within};
+
 /// The time the tests start at, in seconds since the Unix epoch.
 pub const START: u64 = 1_800_000_000;
 
@@ -438,11 +440,13 @@ impl Adapter {
     }
 
     /// Returns what it answers `presented`, once every read of keys it began has ended, so that a
-    /// read begun beside a call is counted before the test reads on.
+    /// read begun beside a call is counted before the test reads on; a call not answered within
+    /// [`LONGEST`] fails the test.
     fn answered(&self, presented: &Presented) -> Result<Identified, Unidentified> {
-        let identified = self.runtime.block_on(self.oidc.identify(presented));
+        let call = within(LONGEST, self.oidc.identify(presented));
+        let identified = self.runtime.block_on(call);
         assert!(self.settled(), "a read of keys has not ended");
-        identified
+        identified.unwrap_or_else(|| panic!("the adapter did not answer within {LONGEST:?}"))
     }
 
     /// Returns what it answers a call that carries `token` as `Bearer` and states no principal.

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Act", "OpenActName", "ActName", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant"]
+__all__ = ["Act", "OpenActName", "ActName", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant", "Under"]
 
 # An act, as its author's client sends it (§7, §8.1).
 Act = TypedDict(
@@ -20,6 +20,7 @@ Act = TypedDict(
         "declared": list[Any],
         "content": NotRequired[Any],
         "wake": NotRequired[bool],
+        "under": NotRequired["Under"],
     },
 )
 
@@ -54,5 +55,15 @@ CapacityGrant = TypedDict(
     "CapacityGrant",
     {
         "grant": str,
+    },
+)
+
+# The hold an act is made under, as its author's runtime knows it: the registration its take of the
+# seat was answered with, and that registration's incarnation (§3.3, rule 3).
+Under = TypedDict(
+    "Under",
+    {
+        "hold": str,
+        "incarnation": NotRequired[str],
     },
 )

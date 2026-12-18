@@ -140,6 +140,7 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
                 refers: Referred::One(Id("task-1".to_owned())),
                 outcome: Some(Outcome::Admitted),
                 wake: None,
+                incarnation: None,
             })
         )
     );

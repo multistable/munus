@@ -110,8 +110,8 @@ pub fn named<'a, 'r: 'a>(
     };
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
-    if task::standing(&attending, &fallen)?.is_none() {
-        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    if let Err(code) = task::standing(&attending, &fallen)? {
+        return Ok(Err(fallen.carried(refused(code, None))));
     }
     Ok(Ok(Named {
         attending,

@@ -302,6 +302,7 @@ pub(crate) fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
         refers,
         outcome,
         wake: None,
+        incarnation: None,
     }
 }
 

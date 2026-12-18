@@ -370,9 +370,9 @@ fn landed(
     heads: Vec<Served>,
     declares: Option<&Role>,
 ) -> Verdict {
-    let id = match &hold {
-        Hold::Live(live) => live.id.clone(),
-        Hold::Ended(ended) => ended.id.clone(),
+    let (id, incarnation) = match &hold {
+        Hold::Live(live) => (live.id.clone(), Some(live.generation)),
+        Hold::Ended(ended) => (ended.id.clone(), None),
     };
     let mut written = entry(made, author, stepped, now, &[&id]);
     let mut facts = vec![Fact::Hold(hold)];
@@ -391,6 +391,7 @@ fn landed(
             refers: Referred::One(id),
             outcome: None,
             wake: None,
+            incarnation,
         }),
     )
 }
@@ -446,7 +447,7 @@ fn attending(
     let Some(attending) = acting::made_as(principal, as_seat, found.as_ref(), holders)? else {
         return Ok(Err(refused("not_holder", None)));
     };
-    let Some(standing) = attending.standing(|id| fallen.ended(id)) else {
+    let Ok(standing) = attending.standing(|id| fallen.ended(id)) else {
         return Ok(Err(refused("not_holder", None)));
     };
     Ok(Ok(standing.author(&InCapacity::Alone)))
