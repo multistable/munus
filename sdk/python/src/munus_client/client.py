@@ -33,7 +33,8 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh; in development the principal is stated in `munus-principal`, which the server believes
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent; in
+development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
@@ -68,6 +69,11 @@ ACCEPTED = "application/json, application/problem+json"
 
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
+
+#: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
+#: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
+#: this is refused before anything is sent, so that an act is never left unsure by it.
+LONGEST_TOKEN = 8 * 1024
 
 
 def _seconds(retry_after: str) -> float:
@@ -592,8 +598,11 @@ class Client:
         answer it carries, and the seconds its `Retry-After` asks the client to pause before the
         next, none where it asks none."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
+        token = self.token()
+        if len(token.encode()) > LONGEST_TOKEN:
+            raise ValueError(f"a token is at most {LONGEST_TOKEN} bytes, and this one is longer: no call carries it")
         headers = {
-            "authorization": f"Bearer {self.token()}",
+            "authorization": f"Bearer {token}",
             "content-type": "application/json",
             "accept": ACCEPTED,
         }

@@ -30,11 +30,9 @@ use wire::{Refusal, Text};
 use super::{Source, TOKEN};
 use crate::bound::cut;
 
-/// The longest credential, in bytes, as `credential_unusable` says: 8 KiB, far past any issuer's.
-/// A call carries it in one header, and a server reads a call's head, its line and headers
-/// together, into 16 KiB: a credential of 8 KiB leaves the rest for the call's own headers and a
-/// proxy's, so that none is sent that a server must answer 431, which leaves an act unsure.
-const LONGEST: usize = 8 * 1024;
+/// The longest credential, in bytes, as `credential_unusable` says: the client's longest token,
+/// 8 KiB, so that none is sent that a server must answer 431, which leaves an act unsure.
+const LONGEST: usize = client::Client::LONGEST_TOKEN;
 
 /// The most bytes read from a command: a credential of [`LONGEST`] and the end of its line,
 /// `\r\n`; one more byte is more than a credential, and the command is ended there.
