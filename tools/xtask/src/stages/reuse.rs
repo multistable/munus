@@ -2,18 +2,16 @@
 //! The licence check: `reuse lint`, at the version pinned in this crate's
 //! manifest, run through `uvx` so that nothing is installed.
 //!
-//! It reads no build folder ([`covered`]). `reuse lint` reads every file
-//! that git does not ignore, and every file at all outside git. So where the
-//! build folder lies inside the tree and git does not leave it out, the
-//! stage names the files itself, those a checkout would hold, and gives them
-//! to `reuse lint-file`: in git, what git tracks or would track; outside git,
-//! the tree less the build folder. The folders that the stage `site` writes
-//! into the tree are left out as git leaves them out of a checkout, so that a
-//! run outside git gives a checkout's verdict.
+//! It reads a copy of the tree, never the tree itself, because `reuse` walks
+//! all of the folder it is given, whichever files it is asked about: it asks
+//! git once, at its start, what git ignores, and then reads every file of any
+//! folder that appeared since. A stage beside it, such as the portal's install
+//! in `site/`, would so put files under its walk, and one gone before it was
+//! read would stop it. No other stage writes into the copy, and it holds the
+//! files of a checkout ([`files`]), so the verdict is a checkout's in git and
+//! outside it.
 
-use std::path::Path;
-
-use crate::changed::untracked;
+use crate::changed::tracked;
 use crate::context::Context;
 use crate::doctor::package;
 use crate::finding::lints::Staged;
@@ -21,7 +19,10 @@ use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Kind, Stage};
 use crate::stages::site;
-use crate::system::{Invocation, Output, System};
+use crate::system::{Invocation, System};
+
+/// The variable that names git's own folder to every git that a program runs.
+const GIT_DIR: &str = "GIT_DIR";
 
 /// The licence check.
 #[derive(Clone, Copy, Debug)]
@@ -52,105 +53,55 @@ impl Stage for Reuse {
             "uv",
             &format!("Install `uv` {uv}, which brings `uvx`, and put it on `PATH`."),
         );
-        let package = package(version);
-        let mut args = vec!["--from", package.as_str(), "reuse"];
-        let covered = covered(context, system);
-        match &covered {
-            Covered::Whole => args.extend(["lint", "--lines"]),
-            Covered::Files(files) if files.is_empty() => return Outcome::default(),
-            Covered::Files(files) => {
-                args.extend(["lint-file", "--lines"]);
-                args.extend(files.iter().map(String::as_str));
-            }
-        }
-        let invocation = Invocation::new("uvx", &args, &context.root);
-        let output = match starter.launch(system, &invocation) {
-            Ok(output) => output,
-            Err(failed) => return failed,
+        let copy = context.scratch("reuse");
+        let held = match system.copy(&context.root, &files(context, system), &copy) {
+            Ok(held) => held,
+            Err(why) => return uncopied(&why),
         };
-        let all = findings(&output.stdout, &context.root);
-        let reported = all.len();
-        let ours: Vec<Finding> = all.into_iter().filter(|found| !written(found)).collect();
-        if ours.is_empty() && reported > 0 {
-            return Outcome::default();
+        let package = package(version);
+        let args = [
+            "--from", &package, "reuse", "--root", ".", "lint", "--lines",
+        ];
+        // The copy lies in the tree's own repository, whose git would answer for the tree, or fail
+        // in a folder it ignores: with no repository to ask, `reuse` reads every file of the copy.
+        let invocation = Invocation::new("uvx", &args, &copy)
+            .with_env(GIT_DIR, &copy.join(".git").to_string_lossy());
+        let launched = starter.launch(system, &invocation);
+        drop(held);
+        match launched {
+            Ok(output) => {
+                Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout))
+            }
+            Err(failed) => failed,
         }
-        Tool::new("reuse", "").judge(&invocation, &output, ours)
     }
 }
 
-/// Names what `reuse` is given to read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Covered {
-    /// The whole tree, which `reuse lint` walks itself: the build folder lies
-    /// outside the tree, or git leaves it out.
-    Whole,
-    /// These files, from the root, for `reuse lint-file`: the build folder
-    /// lies inside the tree, and nothing else would leave it out.
-    Files(Vec<String>),
-}
-
-/// Returns what `reuse` is to read so that it reads no build folder: the
-/// whole tree when the build folder lies outside it or git ignores it, and
-/// else the files a checkout would hold, less the build folder.
+/// Returns every file a checkout would hold, from the root: in git, what git
+/// tracks or would track; outside git, the tree less the build folder and the
+/// folders that the stage `site` writes.
 #[must_use]
-pub fn covered(context: &Context, system: &dyn System) -> Covered {
-    let Ok(inside) = context.target.strip_prefix(&context.root) else {
-        return Covered::Whole;
-    };
-    let build = format!("{}/", inside.to_string_lossy().replace('\\', "/"));
-    let asked = system.run(&git(context, &["check-ignore", "-q", &build]));
-    match asked.ok().and_then(|output| output.code) {
-        Some(0) => Covered::Whole,
-        Some(1) => Covered::Files(
-            tracked(context, system)
-                .unwrap_or_else(|| walked(context, system))
-                .into_iter()
-                .filter(|path| kept(path, &build))
-                .collect(),
-        ),
-        Some(_) | None => Covered::Files(
-            walked(context, system)
-                .into_iter()
-                .filter(|path| kept(path, &build))
-                .collect(),
-        ),
-    }
+pub fn files(context: &Context, system: &dyn System) -> Vec<String> {
+    let inside = context.target.strip_prefix(&context.root).ok();
+    let build = inside.map(|folder| format!("{}/", folder.to_string_lossy().replace('\\', "/")));
+    tracked(context, system)
+        .unwrap_or_else(|| walked(context, system))
+        .into_iter()
+        .filter(|path| kept(path, build.as_deref()))
+        .collect()
 }
 
-/// Whether a path is one `reuse` reads: under neither the build folder, nor
-/// a folder that the stage `site` writes, nor git's own.
-fn kept(path: &str, build: &str) -> bool {
-    !path.starts_with(build)
+/// Whether a path is one a checkout would hold: under neither the build folder,
+/// where the tree holds it, nor a folder that the stage `site` writes, nor
+/// git's own.
+fn kept(path: &str, build: Option<&str>) -> bool {
+    !build.is_some_and(|build| path.starts_with(build))
         && !site::WRITTEN.iter().any(|folder| path.starts_with(folder))
         && !path.split('/').any(|part| part == ".git")
 }
 
-/// Every file that git tracks or would track and that is on disk, from the
-/// root; `None` when git cannot say.
-fn tracked(context: &Context, system: &dyn System) -> Option<Vec<String>> {
-    let listed = |extra: &[&str]| {
-        let mut args = vec!["ls-files", "-z"];
-        args.extend_from_slice(extra);
-        system
-            .run(&git(context, &args))
-            .ok()
-            .filter(Output::succeeded)
-            .map(|output| untracked(&output.stdout))
-    };
-    let all = listed(&["--cached", "--others", "--exclude-standard"])?;
-    let deleted = listed(&["--deleted"])?;
-    let mut files: Vec<String> = all
-        .into_iter()
-        .filter(|file| !deleted.iter().any(|gone| gone.path == file.path))
-        .map(|file| file.path)
-        .collect();
-    files.sort();
-    files.dedup();
-    Some(files)
-}
-
 /// Every file under the root, from the root, found by walking it; a folder
-/// with nothing in it is listed as itself, which `reuse` reads as no file.
+/// with nothing in it is listed as itself, which a copy leaves out.
 fn walked(context: &Context, system: &dyn System) -> Vec<String> {
     let mut files = Vec::new();
     let mut pending = vec![context.root.clone()];
@@ -171,18 +122,15 @@ fn walked(context: &Context, system: &dyn System) -> Vec<String> {
     files
 }
 
-/// Returns an invocation of git at the root.
-fn git(context: &Context, args: &[&str]) -> Invocation {
-    Invocation::git(args, &context.root)
-}
-
-/// Whether a finding is about a file that the stage `site` wrote into the
-/// tree, which is none of ours: git's ignore rules keep it out of `reuse lint`
-/// in a checkout, and nothing does outside one.
-fn written(found: &Finding) -> bool {
-    site::WRITTEN
-        .iter()
-        .any(|folder| found.path.starts_with(folder))
+/// The failure of a tree that could not be copied.
+fn uncopied(why: &str) -> Outcome {
+    Outcome::failed(ToolFailure::new(
+        "xtask",
+        &format!(
+            "The files that `reuse` reads could not be copied under the target directory: {why}"
+        ),
+        "Make the target directory writable and each file of the tree readable, and run `cargo xtask verify` again.",
+    ))
 }
 
 /// The fix for a file with no licence. The tag is written in two parts, as
@@ -198,9 +146,10 @@ const COPYRIGHT_FIX: &str = concat!(
     "FileCopyrightText`."
 );
 
-/// Returns a finding for each line of `reuse lint --lines`: `path: reason`.
+/// Returns a finding for each line of `reuse --root . lint --lines`, which names
+/// each path from the root: `path: reason`.
 #[must_use]
-pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
+pub fn findings(stdout: &str) -> Vec<Finding> {
     stdout
         .lines()
         .filter_map(|line| line.split_once(": "))
@@ -214,7 +163,7 @@ pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
             };
             at_file(
                 Staged::Reuse,
-                &relative(path, root),
+                path,
                 &format!("`reuse lint` reports: {reason}"),
                 fix,
             )
@@ -225,7 +174,6 @@ pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use super::{COPYRIGHT_FIX, LICENCE_FIX, findings, kept, package};
-    use std::path::Path;
 
     /// Each line of `reuse lint`'s report is a finding.
     ///
@@ -242,12 +190,9 @@ mod tests {
     /// - the fix of a licence names the SPDX line of `Apache-2.0`.
     #[test]
     fn each_line_of_the_report_is_a_finding() {
-        let stdout = "/r/models/a.py: no license identifier\n/r/x.md: no copyright notice\n";
+        let stdout = "models/a.py: no license identifier\nx.md: no copyright notice\n";
 
-        let lines: Vec<String> = findings(stdout, Path::new("/r"))
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let lines: Vec<String> = findings(stdout).iter().map(ToString::to_string).collect();
 
         assert_eq!(
             lines,
@@ -280,11 +225,12 @@ mod tests {
     /// Scenario: the build folder `target/`, and paths under it, under the
     /// site's packages and its build cache, and under a folder of git's own;
     /// then a source of the wire, a page whose name begins with `target`, and
-    /// the site's manifest.
+    /// the site's manifest; and, where the build folder lies outside the tree,
+    /// a path under a folder of the tree's own named `target`.
     ///
     /// Expected behavior:
     /// - none of the first four is read;
-    /// - the last three are each read.
+    /// - the next three are each read, and so is the last.
     #[test]
     fn a_path_under_the_build_folder_the_site_s_output_or_git_s_own_is_not_read() {
         for path in [
@@ -293,10 +239,11 @@ mod tests {
             "site/.docusaurus/a.json",
             "crates/.git/HEAD",
         ] {
-            assert!(!kept(path, "target/"), "{path}");
+            assert!(!kept(path, Some("target/")), "{path}");
         }
         for path in ["crates/wire/src/lib.rs", "targets.md", "site/package.json"] {
-            assert!(kept(path, "target/"), "{path}");
+            assert!(kept(path, Some("target/")), "{path}");
         }
+        assert!(kept("target/a.md", None));
     }
 }

@@ -217,13 +217,14 @@ pub fn judged(context: &Context, system: &dyn System) -> Vec<String> {
             .filter(|changed| !changed.deleted)
             .map(|changed| changed.path.clone())
             .collect(),
-        Change::Unknown(_) => tracked(context, system),
+        Change::Unknown(_) => tracked(context, system).unwrap_or_default(),
     }
 }
 
-/// Every file that git tracks, or would track, at the root; none outside a
-/// git repository.
-fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
+/// Returns every file that git tracks, or would track, at the root, those
+/// deleted on disk among them; `None` outside a git repository.
+#[must_use]
+pub fn tracked(context: &Context, system: &dyn System) -> Option<Vec<String>> {
     let asked = [
         "ls-files",
         "-z",
@@ -231,14 +232,9 @@ fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
         "--others",
         "--exclude-standard",
     ];
-    ask_git(system, &asked, &context.root)
-        .ok()
-        .map_or_default(|output| {
-            untracked(&output.stdout)
-                .into_iter()
-                .map(|changed| changed.path)
-                .collect()
-        })
+    let output = ask_git(system, &asked, &context.root).ok()?;
+    let files = untracked(&output.stdout);
+    Some(files.into_iter().map(|changed| changed.path).collect())
 }
 
 /// Reads `git ls-files -z`: one path a field, none of them deleted.

@@ -8,8 +8,8 @@
 //! built site goes under `<target>/xtask/site`. The install and the build
 //! write `site/node_modules/` and `site/.docusaurus/` ([`WRITTEN`]), which
 //! `site/.gitignore` keeps out of the changed set; nothing else is written
-//! into the tree. Outside a git repository nothing keeps them out of `reuse
-//! lint`, so the licence check leaves them out itself.
+//! into the tree. Outside a git repository nothing keeps them out of it, so the
+//! licence check leaves them out itself.
 //!
 //! The toolchain is pinned in `site/package.json`, its one home, which pnpm
 //! enforces (`engine-strict`) and `cargo xtask doctor` checks.
