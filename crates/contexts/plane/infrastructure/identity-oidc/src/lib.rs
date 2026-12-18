@@ -106,6 +106,10 @@ pub struct Issuer {
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 /// The adapter: the issuers it trusts, each with its keys as last read, and its clock.
+///
+/// It reads keys only on the tokio runtime it is asked on: with none current, no read begins, a
+/// token is checked against the keys held, or refused as unavailable where none are, and the read
+/// counts as tried, so the next waits for the floor.
 pub struct Oidc {
     /// Each issuer, with its keys.
     trusted: Vec<(Issuer, Keys)>,
