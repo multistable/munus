@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A server of the built program whose standard output nobody reads: full before it starts or
-//! while it serves, it serves on, and a signal still ends it, its last lines left unwritten; and
-//! a start whose standard output is closed when `server.ready` is written is refused.
+//! while it serves, or with its reader gone, it serves on, and a signal still ends it, its last
+//! lines left unwritten; and a start whose standard output is closed when `server.ready` is written is refused.
 //!
 //! A stream is full when the system takes no byte more of it: the test writes to the server's
 //! end of a socket pair without waiting until a write would wait, then makes its writes wait
 //! again, as the server's own do.
 
-use std::io::{ErrorKind, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::SocketAddr;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -224,6 +224,47 @@ fn a_signal_ends_a_server_whose_output_nobody_reads() {
     assert!(sent);
     assert_eq!(status.and_then(|status| status.code()), Some(1));
     assert_eq!(err, "");
+}
+
+/// A server whose log's reader is gone lands each act as if the log were read, and a signal still
+/// ends it: the lines of the acts have nowhere to go, and no act waits on them.
+///
+/// Scenario: the built program in memory, its standard output a pipe. The test reads its ready line
+/// and closes the pipe's end; then the owner declares `agent`, ana and bo register, and ana sends bo
+/// ten messages, each call waited for [`PATIENT`]; and the server is sent `SIGTERM`.
+///
+/// Expected behavior:
+/// - each of the thirteen acts lands;
+/// - the process ends after the signal, exiting `1`, since `server.stopped` cannot be written, as
+///   its one note on standard error says, asserted whole.
+#[test]
+fn a_log_whose_reader_is_gone_holds_no_act_up() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    let mut server = Spawned::start(&["--port", "0"], writer);
+    let mut reader = BufReader::new(reader);
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    drop(reader);
+    let ready: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let called = |who: &str, act: &Act| {
+        let (api, token) = (ready["api"].as_str(), ready["token"].as_str());
+        client(api.unwrap(), token.unwrap(), who).act(&dev(), act)
+    };
+
+    let mut landed = vec![called("owner", &act(RULE))];
+    landed.extend(["ana", "bo"].map(|who| called(who, &registration(who))));
+    landed.extend((0..10).map(|number| called("ana", &sent("ana", number))));
+    let signalled = server.terminated();
+    let (status, err) = server.ended(PATIENT);
+
+    assert_eq!(landed.len(), 13);
+    assert!(landed.iter().all(Result::is_ok), "{landed:?}");
+    assert!(signalled);
+    assert_eq!(status.and_then(|status| status.code()), Some(1));
+    assert_eq!(
+        err,
+        "note: `munus` stopped on a fault of its own: a stream could not be written.\n"
+    );
 }
 
 /// A start whose standard output is closed when `server.ready` is written is refused: it exits

@@ -5,8 +5,10 @@
 //! no answer carries, so that the log is where a fault is read. A failure that
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
-//! (`log.dropped`); each count is a whole number of 64 bits, so it is written
-//! as a string, as the wire writes one.
+//! (`log.dropped`). What the ledger takes is said a line an entry
+//! (`act.landed`), and one for each task an entry ends (`task.ended`). Each
+//! count is a whole number of 64 bits, so it is written as a string, as the
+//! wire writes one.
 //!
 //! [`Event::NAMES`] is the one list of the names a reader of the log can
 //! meet. A line of the log is the wire's written form of the event's value,
@@ -25,10 +27,12 @@ use crate::Error;
 mod charter;
 mod failed;
 mod front;
+mod landed;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
+pub use landed::{ActLanded, TaskEnded};
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -85,6 +89,8 @@ pub enum Event {
     CourierHeld(Failed),
     /// A space's follower failed, and starts again: `follower.failed`.
     FollowerFailed(Failed),
+    /// What tells a space's log what lands failed, and goes on where it was: `teller.failed`.
+    TellerFailed(Failed),
     /// A bell the server never sent, refused before it left: the door's address refused by the
     /// policy, or the workload token's file unreadable: `bell.refused`.
     BellRefused(Failed),
@@ -97,6 +103,10 @@ pub enum Event {
     /// A call over A2A refused, since its principal has no address to act as: `caller.unseated`.
     /// Its answer names no setting, and its note here does.
     CallerUnseated(Failed),
+    /// The ledger took an act, or a reaction of the plane, which is kept: `act.landed`.
+    ActLanded(ActLanded),
+    /// An entry of the ledger ended a task: `task.ended`, after the entry's `act.landed`.
+    TaskEnded(TaskEnded),
     /// The log had no room for this many lines, told while its reader took none, and wrote
     /// them nowhere: `log.dropped`.
     Dropped(u64),
@@ -119,7 +129,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 17] = [
+    pub const NAMES: [&'static str; 20] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -127,10 +137,13 @@ impl Event {
         "courier.failed",
         "courier.held",
         "follower.failed",
+        "teller.failed",
         "bell.refused",
         "wake.refused",
         "call.failed",
         "caller.unseated",
+        "act.landed",
+        "task.ended",
         "log.dropped",
         "server.stopped",
         "front.ready",
@@ -150,10 +163,13 @@ impl Event {
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
+            Self::TellerFailed(_) => "teller.failed",
             Self::BellRefused(_) => "bell.refused",
             Self::WakeRefused(_) => "wake.refused",
             Self::CallFailed(_) => "call.failed",
             Self::CallerUnseated(_) => "caller.unseated",
+            Self::ActLanded(_) => "act.landed",
+            Self::TaskEnded(_) => "task.ended",
             Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
             Self::FrontReady(_) => "front.ready",
@@ -195,10 +211,13 @@ impl Event {
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
             | Self::FollowerFailed(failed)
+            | Self::TellerFailed(failed)
             | Self::BellRefused(failed)
             | Self::WakeRefused(failed)
             | Self::CallFailed(failed)
             | Self::CallerUnseated(failed) => failed.fields("space", &mut value),
+            Self::ActLanded(landed) => landed.fields(&mut value),
+            Self::TaskEnded(ended) => ended.fields(&mut value),
             Self::Dropped(lines) => {
                 value.insert("lines".to_owned(), json!(lines.to_string()));
             }
@@ -334,8 +353,9 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::{
-        Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit, LimitApplied,
-        Ready, Why,
+        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Why,
+        front::tests::fronted,
+        landed::tests::{ended, landed},
     };
     use crate::serve::{Serve, Token};
 
@@ -356,17 +376,18 @@ mod tests {
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
     /// which share the two names of a role's, lines of the charter the store's could not be read
     /// for, a courier's failure, what
-    /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
-    /// refused before it left, a call's failure, a caller with no address to act as, lines the log
-    /// dropped, a stop, a front ready, a front's failure, a front's act let through and a front's
-    /// stop.
+    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a wake's call
+    /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
+    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
+    /// let through and a front's stop.
     ///
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
-    ///   `call.failed`, `caller.unseated`, `log.dropped`, `server.stopped`, `front.ready`,
-    ///   `front.failed`, `front.through` and `front.stopped`, none twice.
+    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    ///   `bell.refused`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
+    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
+    ///   `front.through` and `front.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -395,18 +416,16 @@ mod tests {
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
+            Event::TellerFailed(failed("dev", Failure::Store, "unavailable")),
             Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::WakeRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
             Event::CallerUnseated(failed("dev", Failure::Refused, "`app:agent:7` has no seat")),
+            Event::ActLanded(landed()),
+            Event::TaskEnded(ended()),
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
-            Event::FrontReady(FrontReady {
-                card: "Translator".to_owned(),
-                binding: "JSONRPC".to_owned(),
-                seat: "agent/translator".to_owned(),
-                at_once: 4,
-            }),
+            Event::FrontReady(fronted()),
             Event::FrontFailed(failed(
                 "agent/translator",
                 Failure::Refused,
@@ -435,10 +454,13 @@ mod tests {
                 "courier.failed",
                 "courier.held",
                 "follower.failed",
+                "teller.failed",
                 "bell.refused",
                 "wake.refused",
                 "call.failed",
                 "caller.unseated",
+                "act.landed",
+                "task.ended",
                 "log.dropped",
                 "server.stopped",
                 "front.ready",
