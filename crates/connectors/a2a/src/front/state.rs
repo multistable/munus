@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The front's one file: for each munus task it sent on, the agent's task and context, or the
-//! answer the agent gave at once, in a message, until munus takes it; for each munus thread, the
-//! agent's own context, so that a conversation stays one at the agent and two senders who use one
-//! name never share one. It is written whole to a draft beside it and renamed over it, before the
-//! front first waits on the agent, so that a crash leaves the file before or after a change, never
-//! between. It holds no credential.
+//! The front's one file: for each munus task it sent on, the agent's task and context, or how the
+//! agent settled its message at once, an answer or a refusal, until munus takes that end; for each
+//! munus thread, the agent's own context, so that a conversation stays one at the agent and two
+//! senders who use one name never share one. It is written whole to a draft beside it and renamed
+//! over it, before the front first waits on the agent, so that a crash leaves the file before or
+//! after a change, never between. It holds no credential.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -44,9 +44,21 @@ pub(crate) struct Sent {
     /// What tells the agent's words last put to the sender from others of its, so that they are
     /// put once.
     pub(crate) put: Option<String>,
-    /// The agent's answer, where it answered the munus task's message at once, in a message, with
-    /// no task: the end a later carry makes; none where it refused it, which ends it `failed`.
-    pub(crate) answer: Option<Value>,
+    /// How the agent settled the munus task's message at once, keeping no task: the end a later
+    /// carry makes. None where the agent has a task, or where munus refused what it said for good,
+    /// which leaves the refusal `failed`, with no word.
+    pub(crate) settled: Option<Settled>,
+}
+
+/// How the agent settled a munus task's message at once, keeping no task of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Settled {
+    /// It answered in a message: what the answer says.
+    Answered(Value),
+    /// It refused the message for good, or answered it in no way the front takes: the words the
+    /// task's refusal, `failed`, says to its sender.
+    Refused(String),
 }
 
 /// The file and what it holds, changed by one writer at a time.

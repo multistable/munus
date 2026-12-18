@@ -264,7 +264,7 @@ impl Carry<'_> {
                         self.front
                             .untaken(self.task, "the agent's answer", &refusal);
                         // Refused for good, it is not made again: a later carry makes the refusal.
-                        self.sent.answer = None;
+                        self.sent.settled = None;
                         ("failed", Some(json!(untaken("its answer", &refusal))))
                     }
                 }
@@ -275,6 +275,8 @@ impl Carry<'_> {
             let seen = self.held().await?;
             if let Err(refusal) = self.say(&seen, ("word", &word), None).await? {
                 self.front.untaken(self.task, "its last word", &refusal);
+                // Refused for good, it is not said again: a later carry makes the refusal alone.
+                self.sent.settled = None;
             }
         }
         // The reason is in the id, as what an act says is: a refusal of another reason, made after
