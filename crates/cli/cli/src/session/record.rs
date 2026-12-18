@@ -3,8 +3,9 @@
 
 use std::path::PathBuf;
 
+use client::Retry;
 use serde_json::{Value, json};
-use wire::{MadeAs, Natural, Text, Under};
+use wire::{Act, MadeAs, Natural, Text, Under};
 
 use super::kept::Kept;
 
@@ -116,6 +117,24 @@ impl Session {
         let mut under = Under::new(Text::new(self.hold.as_ref()?).ok()?);
         under.incarnation = self.incarnation.map(Natural::from);
         Some(under)
+    }
+
+    /// Returns `kept` as this session sends it again, which a start anew at its key began: an act
+    /// that says a hold it is made under says this start's, which goes on with what the one before
+    /// it left unsure. Its id, its digest and what it says stay, since none holds the hold.
+    #[must_use]
+    pub fn goes_on(&self, mut kept: Kept) -> Kept {
+        if let Ok(mut act) = serde_json::from_str::<Act>(kept.retry.body())
+            && act.under.is_some()
+            && let Some(under) = self.under(&act.made_as)
+        {
+            act.under = Some(under);
+            let (server, principal) = (kept.retry.server(), kept.retry.principal());
+            if let Ok(retry) = Retry::of(server, principal, kept.retry.space(), &act) {
+                kept.retry = retry;
+            }
+        }
+        kept
     }
 
     /// Returns the file's JSON value.

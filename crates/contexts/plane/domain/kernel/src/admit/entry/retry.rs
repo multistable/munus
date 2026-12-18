@@ -251,11 +251,13 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
 /// it (§3.3), so that a retry never tells a runtime the incarnation that replaced its own; and none
 /// for a hold of a seat with several places, whose token says no start's revision (§3.3, rule 3).
 fn still(own: &Entry, hold: Option<&Hold>) -> Option<Generation> {
-    let Some(Hold::Live(live)) = hold else {
-        return None;
-    };
-    let began = (live.token.generation, live.token.revision?);
-    (began <= (own.generation, own.revision)).then_some(live.generation)
+    match hold {
+        Some(Hold::Live(live)) => {
+            let began = (live.token.generation, live.token.revision?);
+            (began <= (own.generation, own.revision)).then_some(live.generation)
+        }
+        Some(Hold::Ended(_)) | None => None,
+    }
 }
 
 /// Returns what a receipt says of the wake that what `of` names owed on `found`, where it owed one.

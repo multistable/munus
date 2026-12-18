@@ -11,7 +11,7 @@ use kernel::shape::seats::Places;
 use munus_machine::{Acted, Failed};
 use wire::Refusal;
 
-use super::spoken;
+use super::super::spoken;
 use crate::showing::landed;
 use crate::space::{World, agent, declare_for, lines, register, send};
 
@@ -56,11 +56,11 @@ fn under(hold: &str, incarnation: u64) -> String {
 }
 
 /// What an act refused as `refusal` is answered.
-fn refused(refusal: Refusal) -> Result<Acted, Failed> {
-    Ok(Acted::Refused {
+const fn refused(refusal: Refusal) -> Acted {
+    Acted::Refused {
         refusal,
         rule: None,
-    })
+    }
 }
 
 /// The incarnation that bo's take of his seat under the id `id` is answered with.
@@ -127,7 +127,7 @@ fn every_act_of_a_replaced_runtime_is_refused_superseded_and_changes_nothing() {
     let newer = made(2);
 
     for (answer, act) in former.iter().zip(&acts) {
-        assert_eq!(*answer, refused(Refusal::superseded()), "{act:?}");
+        assert_eq!(*answer, Ok(refused(Refusal::superseded())), "{act:?}");
     }
     assert_eq!(after, before);
     for (answer, act) in newer.iter().zip(&acts) {
@@ -164,7 +164,7 @@ fn an_act_under_a_hold_its_author_does_not_attend_by_is_refused_not_holder() {
     let own = task("own", "task-1", &under("hold-3", live));
     let alone = task("alone", "task-2", r#","under":{"hold":"hold-3"}"#);
 
-    assert_eq!(others, [(); 3].map(|()| refused(Refusal::not_holder())));
+    assert_eq!(others, [(); 3].map(|()| Ok(refused(Refusal::not_holder()))));
     assert!(matches!(own, Ok(Acted::Receipt(_))), "{own:?}");
     assert!(matches!(alone, Ok(Acted::Receipt(_))), "{alone:?}");
 }

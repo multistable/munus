@@ -4,7 +4,8 @@
 //! A sender of munus works with the agent as with any session: its message reaches the agent, the
 //! agent's answer is the task's, a question goes through the agent's same task, a refusal and a
 //! cancel go each way; a restart answers once; two senders never share a conversation there; an
-//! agent out of reach keeps its task; no credential is written anywhere.
+//! agent out of reach keeps its task; no credential is written anywhere; and a newer start at its
+//! seat ends it (`replaced`).
 
 mod agent;
 mod answered;
@@ -13,6 +14,7 @@ mod custody;
 mod kept;
 mod place;
 mod proxy;
+mod replaced;
 mod started;
 mod turns;
 mod words;
@@ -24,7 +26,7 @@ use serde_json::{Value, json};
 
 use self::agent::{Agent, Ids};
 use self::place::{AGENT_TOKEN, CARRIED, Place, counting, eventually};
-use crate::serve::running::{act, dev, registration};
+use crate::serve::running::{act, dev};
 
 /// A message reaches the agent and its answer the sender; a part's `url` is passed on and never
 /// fetched; the front's first line says the agent's name, its binding and its seat.
@@ -607,43 +609,4 @@ fn munus_refusing_the_front_s_credential_ends_it() {
             && (line["note"].as_str()).is_some_and(|note| note.starts_with(&ungiven))
     });
     assert!(said, "{written}");
-}
-
-/// A newer start at the front's seat ends the command at its next act: one refusal, `superseded`,
-/// and it takes no other task, and gives back none of those it held, which are the newer start's.
-///
-/// Scenario: the front runs, and holds the task of `ana`'s `slow`, which the agent works on until
-/// told; `bo` registers the front's seat anew; then `ana` sends the seat `bonjour`.
-///
-/// Expected behavior:
-/// - the front ends, its last line the refusal `superseded`, exit 4, as its class says;
-/// - the task it held reads `working` still, and the later one `waiting`.
-#[test]
-fn a_newer_start_at_the_front_s_seat_ends_it() {
-    let place = Place::made("replaced");
-    let agent = Agent::start(Ids::Forgotten);
-    let mut front = place.front(&agent, &[]);
-    front.ready();
-    let held = place.send("ana", "n1", &json!("slow"), &[]);
-    let working = place.reads("ana", &held, "working");
-
-    (place.running.client("bo"))
-        .act(&dev(), &registration("bo"))
-        .unwrap();
-    let later = place.send("ana", "n2", &json!("bonjour"), &[]);
-    let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
-    let status = front.exited(Duration::from_secs(5));
-    let written = front.written();
-
-    assert!(working && ended, "{written}");
-    assert_eq!(
-        status.and_then(|status| status.code()),
-        Some(4),
-        "{written}"
-    );
-    let last: Value =
-        serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
-    assert_eq!(last["error"]["reason"], "superseded", "{written}");
-    let left = [&held, &later].map(|task| place.task("ana", task)["position"].clone());
-    assert_eq!(left, ["working", "waiting"], "{written}");
 }

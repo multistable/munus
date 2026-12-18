@@ -8,9 +8,6 @@ use std::collections::BTreeMap;
 
 use client::Retry;
 use serde_json::{Map, Value, json};
-use wire::Act;
-
-use super::record::Session;
 
 /// An act whose answer was lost: its id, what it says, its literal retry, and, for a start, the
 /// session that its take begins once it lands.
@@ -49,24 +46,6 @@ impl Kept {
             retry: serde_json::from_value(value.get("retry")?.clone()).ok()?,
             start,
         })
-    }
-
-    /// Returns it as `session` sends it again, which a start anew at its key began: an act that
-    /// says a hold it is made under says the new start's, which goes on with what the one before
-    /// it left unsure. Its id, its digest and what it says stay, since none holds the hold.
-    #[must_use]
-    pub fn gone_on_by(mut self, session: &Session) -> Self {
-        if let Ok(mut act) = serde_json::from_str::<Act>(self.retry.body())
-            && act.under.is_some()
-            && let Some(under) = session.under(&act.made_as)
-        {
-            act.under = Some(under);
-            let (server, principal) = (self.retry.server(), self.retry.principal());
-            if let Ok(retry) = Retry::of(server, principal, self.retry.space(), &act) {
-                self.retry = retry;
-            }
-        }
-        self
     }
 }
 
