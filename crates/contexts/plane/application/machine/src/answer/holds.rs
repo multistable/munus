@@ -8,19 +8,23 @@ use kernel::saying::task;
 use kernel::seats::read;
 use kernel::seats::region::covers;
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Time};
 use kernel::shape::parties::{Capacity, Chain, Party, Principal};
 use kernel::shape::seats::{Hold, Holder, Live, Region, Seat};
 use kernel::shape::task::Task;
 use store::{Anchor, Beside, By, Ledger};
 
 use super::as_hold;
+use super::doors::tasks_in;
 use crate::converse::{Asking, Halt};
 use crate::machine::{Failed, Machine};
 
 /// The start of every hold's id: the plane makes a hold's id of its kind's word, `hold`, and its
 /// number (`answer::made`).
 const HELD: &str = "hold-";
+
+/// The last time there is: what falls due by it is every fact that falls due at all.
+const EVER: Time = Time(9_223_372_036_854_775_807);
 
 /// The start of every task's id: the plane makes a task's id of its kind's word, `task`, and its
 /// number (`answer::made`).
@@ -123,33 +127,36 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers the tasks a holder has in hand under a hold, whose custody's source it is, in the
     /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
     /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
-    /// hold of one seat they are among the facts that name that seat, each kept where its custody
-    /// names the hold, read by the start of a task's id, so that none of the seat's messages or holds
-    /// is read; an id that names no hold has nothing in hand under it. For a hold of more
-    /// seats than one, which no index finds the tasks of, the question is left unanswered, and says
-    /// so: an act that does not need it is decided as it would be without it, and one that does
-    /// stops as not built, naming it.
+    /// hold of one seat they are among the facts that name that seat, read by the start of a task's
+    /// id, so that none of the seat's messages or holds is read. A hold of more seats than one names
+    /// none of them, and no index finds a task in hand by its holder; but each has a deadline
+    /// (§5), so they are among the facts that fall due at some time, of which a task in another
+    /// position is not read back: what such a hold's end costs is what is open in the space, and
+    /// never what was closed there. Each is kept where its custody names the hold; an id that names
+    /// no hold has nothing in hand under it.
     pub(super) async fn sourced(
         &self,
         asking: &mut Asking<'_>,
         id: &Id,
         known: &mut Answers,
-    ) -> Result<bool, Halt> {
+    ) -> Result<(), Halt> {
         let Some(hold) = self.fact(asking, id).await?.and_then(as_hold) else {
             known.put::<kind::Sourced>(id.clone(), Vec::new());
-            return Ok(true);
+            return Ok(());
         };
-        let seat = match read::held(&hold).1 {
-            Region::Seat(seat) => seat.clone(),
+        let facts = match read::held(&hold).1 {
+            Region::Seat(seat) => {
+                let tasks = By::PartyBegins {
+                    party: Party::Seat(seat.clone()),
+                    start: TASKS.to_owned(),
+                };
+                self.facts(asking, tasks).await?
+            }
             Region::Prefix { .. } | Region::Interval { .. } | Region::All { .. } => {
-                return Ok(false);
+                let open = self.rows(asking, By::Due(EVER)).await?;
+                tasks_in(&open, |case| case == "Taken" || case == "Working")?
             }
         };
-        let tasks = By::PartyBegins {
-            party: Party::Seat(seat),
-            start: TASKS.to_owned(),
-        };
-        let facts = self.facts(asking, tasks).await?;
         let mut in_hand: Vec<Task> = (facts.iter())
             .filter_map(task::of)
             .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
@@ -157,7 +164,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         in_hand.sort_by(|one, other| task::id(one).cmp(task::id(other)));
         known.put::<kind::Sourced>(id.clone(), in_hand);
-        Ok(true)
+        Ok(())
     }
 
     /// The holds among the facts a read of the space by `by` finds, in the order it finds them.
