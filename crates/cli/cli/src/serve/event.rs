@@ -6,10 +6,9 @@
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
 //! (`log.dropped`). What the ledger takes is said a line an entry
-//! (`act.landed`), and a line for each task one ends (`task.ended`), with a
-//! digest in place of an id that a caller chose and no id the plane derived.
-//! Each count is a whole number of 64 bits, so it is written as a string, as
-//! the wire writes one.
+//! (`act.landed`), and one for each task an entry ends (`task.ended`). Each
+//! count is a whole number of 64 bits, so it is written as a string, as the
+//! wire writes one.
 //!
 //! [`Event::NAMES`] is the one list of the names a reader of the log can
 //! meet. A line of the log is the wire's written form of the event's value,
@@ -90,8 +89,7 @@ pub enum Event {
     CourierHeld(Failed),
     /// A space's follower failed, and starts again: `follower.failed`.
     FollowerFailed(Failed),
-    /// What tells the log what lands in a space failed, and starts again from the last line it
-    /// told: `teller.failed`.
+    /// What tells a space's log what lands failed, and goes on where it was: `teller.failed`.
     TellerFailed(Failed),
     /// A bell the server never sent, refused before it left: the door's address refused by the
     /// policy, or the workload token's file unreadable: `bell.refused`.
