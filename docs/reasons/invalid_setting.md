@@ -19,7 +19,7 @@ A refusal for this reason carries these keys in its `details`:
 | Key | What it holds |
 |---|---|
 | `setting` | The setting, as it is named, such as `MUNUS_OUTPUT`. |
-| `value` | The value, as it was set. |
+| `value` | What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds; any other text by its length. |
 | `expected` | The values that the setting takes. |
 
 ## See also

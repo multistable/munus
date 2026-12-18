@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cli::bound::address;
 use cli::front::Fronting;
 use egress::{Caps, Egress, Policy, Resolve, Trust};
 use wire::{Refusal, Text};
@@ -135,11 +136,12 @@ pub async fn reached<R: Resolve>(
         .secured(&Trust::Platform)
         .map_err(|_| unfit("unreached", "the platform's roots"))?;
     let read = card::read(&egress, card, WITHIN).await;
-    let at = card;
+    // Never a user, a password or a query in it, which may hold a credential.
+    let shown = address::redacted(card).unwrap_or_else(|| address::NO_URL.to_owned());
     let card = read.map_err(|failed| match failed {
         Failed::Barred(address) => unfit("address", &address.to_string()),
         Failed::Unknown | Failed::ForGood(_) | Failed::Credential(_) | Failed::Away(_) => {
-            unfit("unreached", at)
+            unfit("unreached", &shown)
         }
     })?;
     let interface = card::interface(&card).map_err(|why| unfitted(&why))?;
