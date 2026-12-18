@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reads of an issuer's keys: at its first token; again for a `kid` the keys lack, or once
-//! they are old, never twice within the floor; and the last keys kept while a read fails, until
-//! they are an hour old.
+//! they are old, never twice within the floor; the last keys kept while a read fails, until they
+//! are an hour old; and a read that hangs, which holds up only the calls that wait for it.
 
 use identity::{Check, Unidentified};
 use munus_identity_oidc::{FLOOR, FRESH, KEPT};
@@ -173,4 +173,110 @@ fn an_issuer_whose_keys_cannot_be_read_is_unavailable() {
         assert_eq!(adapter.identify(&token), unavailable, "{status}");
     }
     assert_eq!(platform.keys.reads(), 5);
+}
+
+/// A token whose key is held is answered at once, also once the keys are old: they are read again
+/// beside it, and a read that hangs holds it up no more than one that answers; while that read is
+/// in flight, no other begins.
+///
+/// Scenario: the platform's issuer, its token taken at the start; its set then holds each request
+/// unanswered; the token is read once the keys are old, and again a floor later, while the read
+/// begun beside the first still hangs; then the set answers.
+///
+/// Expected behavior:
+/// - both are taken within a second;
+/// - the keys are read once beside the first, and not beside the second.
+#[test]
+fn a_held_key_is_answered_at_once_while_its_keys_are_read() {
+    let platform = Fixture::platform();
+    let adapter = Adapter::over(&[&platform]);
+    let token = platform.token("operator:7");
+    assert_eq!(adapter.identify(&token), Ok(principal("pl:operator:7")));
+
+    platform.keys.hang();
+    adapter.at(FRESH);
+    let first = adapter.promptly(&token);
+    let hanging = adapter.until(|| platform.keys.reads() == 2);
+    adapter.at(FRESH + FLOOR);
+    let second = adapter.promptly(&token);
+    platform.keys.publish(&[platform.signer.jwk(&platform.kid)]);
+
+    assert_eq!(first, Some(Ok(principal("pl:operator:7"))));
+    assert!(hanging, "the keys were not read beside the first");
+    assert_eq!(second, Some(Ok(principal("pl:operator:7"))));
+    assert!(adapter.settled());
+    assert_eq!(platform.keys.reads(), 2);
+}
+
+/// Calls that wait for a read at once share it: ten tokens of a key the issuer has begun to sign
+/// with, asked at once while its set hangs, all wait for the one read, and are each taken once it
+/// answers.
+///
+/// Scenario: the platform's issuer, its token taken at the start; its set then holds each request
+/// unanswered; past the floor, ten tokens of a second key are asked at once; once the set has been
+/// read again, it answers with both keys.
+///
+/// Expected behavior:
+/// - while the set hangs, none of the ten is answered;
+/// - the set is read once for the ten;
+/// - each is taken.
+#[test]
+fn calls_that_wait_at_once_share_one_read() {
+    let platform = Fixture::platform();
+    let adapter = Adapter::over(&[&platform]);
+    let rotated = Signer::ec();
+    let second = signed(
+        &rotated,
+        &json!({ "alg": "ES256", "kid": "pl-key-2" }),
+        &platform.claims("operator:8"),
+    );
+    assert_eq!(
+        adapter.identify(&platform.token("operator:7")),
+        Ok(principal("pl:operator:7"))
+    );
+
+    platform.keys.hang();
+    adapter.at(FLOOR);
+    let calls = adapter.spawned(&vec![second; 10]);
+    let hanging = adapter.until(|| platform.keys.reads() == 2);
+    let waiting = calls.iter().filter(|call| !call.is_finished()).count();
+    platform
+        .keys
+        .publish(&[platform.signer.jwk(&platform.kid), rotated.jwk("pl-key-2")]);
+    let answers = adapter.answers(calls);
+
+    assert!(hanging, "the keys were not read again");
+    assert_eq!(waiting, 10);
+    assert_eq!(answers, vec![Some(Ok(principal("pl:operator:8"))); 10]);
+    assert!(adapter.settled());
+    assert_eq!(platform.keys.reads(), 2);
+}
+
+/// A read of one issuer's keys that hangs delays no call of another: the cluster's first token,
+/// whose keys must be read, is taken within a second while a call of the platform waits for its
+/// set, which hangs.
+///
+/// Scenario: the platform's issuer, whose set holds each request unanswered, and the cluster's;
+/// the platform's first token is asked, and once its set has been read, the cluster's first token.
+///
+/// Expected behavior:
+/// - the cluster's token is taken within a second;
+/// - the platform's call still waits.
+#[test]
+fn a_hanging_read_never_delays_another_issuer() {
+    let (platform, cluster) = (Fixture::platform(), Fixture::cluster());
+    let adapter = Adapter::over(&[&platform, &cluster]);
+    let workload = cluster.token("system:serviceaccount:runtime:registrar");
+
+    platform.keys.hang();
+    let waiting = adapter.spawned(&[platform.token("operator:7")]);
+    let hanging = adapter.until(|| platform.keys.reads() == 1);
+    let taken = adapter.promptly(&workload);
+
+    assert!(hanging, "the platform's keys were not read");
+    assert_eq!(
+        taken,
+        Some(Ok(principal("eks:system:serviceaccount:runtime:registrar")))
+    );
+    assert!(waiting.iter().all(|call| !call.is_finished()));
 }
