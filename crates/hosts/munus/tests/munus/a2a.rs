@@ -14,6 +14,7 @@ use wire::{Read, Signal};
 
 use crate::booked::booked;
 
+mod deadlines;
 mod drains;
 pub mod lists;
 pub mod sends;

@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "position": {
+      "type": "string",
+      "description": "Where the task stands: `gated`, `waiting`, `taken`, `working`, `input_required`, `set_aside` or `closed`; open to more."
+    },
+    "ending": {
+      "type": "string",
+      "description": "How it ended, where it has: `completed`, `refused`, `canceled` or `expired`; open to more."
+    },
+    "detail": {
+      "type": "string",
+      "description": "The detail of how it ended, only beside an ending, where munus gives one: `answer`, `report`, `attention`, `declined`, `failed`, `gone` or `at_the_close`; open to more."
+    },
+    "deadline": {
+      "type": "string",
+      "description": "When the task expires if it has not ended, as RFC 3339 writes an instant, where the read gives it; never on a status update.",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "position"
+  ],
+  "title": "custody/v1",
+  "description": "Where a task stands in munus, how it ended and its deadline, at a task's or a status update's metadata.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

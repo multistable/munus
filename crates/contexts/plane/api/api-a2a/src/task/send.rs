@@ -22,7 +22,7 @@ use machine::wait::CEILING;
 use machine::{Acted, Awaited, Speak};
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, ActOutcome, Content, FactKind, MadeAs, Open, Read, Receipt, Seen};
-use wire::{Reason, Until, Waited};
+use wire::{Reason, Until, Waited, Wake};
 use wire::{Text, Thing};
 
 use super::seat::refused;
@@ -30,6 +30,7 @@ use super::{context, counted};
 use crate::address::Agent;
 use crate::call::Serving;
 use crate::caller::Caller;
+use crate::caller::extension::{Asks, DEADLINE, asks, on_sent};
 use crate::card::accepts;
 use crate::operation::Operation;
 use crate::parts::{accepted, content};
@@ -84,6 +85,8 @@ pub(super) struct Posted {
     pub(super) holding: Option<Holding>,
     /// The length of the task's history its answer carries, as it was given.
     pub(super) history: Option<Value>,
+    /// What the send decided of a wake, where it decided one.
+    pub(super) wake: Option<Wake>,
 }
 
 impl<M: Speak> Serving<M> {
@@ -105,7 +108,10 @@ impl<M: Speak> Serving<M> {
             .posted(agent, caller, named, Holds::UnlessAtOnce)
             .await?;
         let task = match posted.sent {
-            Sent::Waiting(message) => return Ok(json!({ "message": message })),
+            Sent::Waiting(mut message) => {
+                on_sent(&mut message, posted.wake.as_ref(), &caller.named);
+                return Ok(json!({ "message": message }));
+            }
             Sent::Task(task) => task,
         };
         if posted.holding.is_some() {
@@ -121,7 +127,9 @@ impl<M: Speak> Serving<M> {
         if let Some(history) = posted.history {
             asked.insert("historyLength".to_owned(), history);
         }
-        Ok(json!({ "task": self.task(agent, caller, &asked).await? }))
+        let mut task = self.task(agent, caller, &asked).await?;
+        on_sent(&mut task, posted.wake.as_ref(), &caller.named);
+        Ok(json!({ "task": task }))
     }
 
     /// Makes the send of the message that `named` sends to `agent`, made by `caller`, holding a
@@ -147,6 +155,12 @@ impl<M: Speak> Serving<M> {
         let message = (named.get("message").and_then(Value::as_object))
             .ok_or_else(|| invalid("message", "it is the message sent, an object"))?;
         let answering = answering(named)?;
+        let asks = asks(named, &caller.named)
+            .map_err(|(field, form)| Refused::InvalidParameters(field, form.to_owned()))?;
+        if asks.deadline.is_some() && message.get("taskId").is_some_and(|task| !task.is_null()) {
+            let why = "none, on a message that joins a task, which has no deadline of its own: the task's stands";
+            return Err(Refused::InvalidParameters(DEADLINE, why.to_owned()));
+        }
         if message.get("role") != Some(&json!("ROLE_USER")) {
             return Err(invalid("message.role", "a client's message is `ROLE_USER`"));
         }
@@ -161,13 +175,17 @@ impl<M: Speak> Serving<M> {
             Some(self.held.take(&self.phases).map_err(Refused::Unheld)?)
         };
         let receipt = match self
-            .acted(caller, &sending(agent, caller, (id, content), &about))
+            .acted(
+                caller,
+                &sending(agent, caller, (id, content), (&about, &asks)),
+            )
             .await?
         {
             Acted::Receipt(receipt) => receipt,
             other @ Acted::Refused { .. } => return Err(refused(&other, Operation::SendMessage)),
         };
         let history = answering.history;
+        let wake = receipt.wake.clone();
         if receipt.outcome == Some(Open::Known(ActOutcome::Gated)) {
             drop(holding);
             let sent = Sent::Waiting(waiting(&receipt.id, &about)?);
@@ -175,6 +193,7 @@ impl<M: Speak> Serving<M> {
                 sent,
                 holding: None,
                 history,
+                wake,
             });
         }
         let task = match about {
@@ -185,6 +204,7 @@ impl<M: Speak> Serving<M> {
             sent: Sent::Task(task),
             holding,
             history,
+            wake,
         })
     }
 
@@ -278,8 +298,14 @@ impl<M: Speak> Serving<M> {
 }
 
 /// Returns the `send` of `content`, under `id`, made as `caller`'s seat to `agent`, about what
-/// `about` says, its pairs in the order of their names.
-fn sending(agent: &Agent, caller: &Caller, (id, content): (Text, Content), about: &About) -> Act {
+/// `about` says, its pairs in the order of their names, with the deadline and the wake `asks` asks
+/// for.
+fn sending(
+    agent: &Agent,
+    caller: &Caller,
+    (id, content): (Text, Content),
+    (about, asks): (&About, &Asks),
+) -> Act {
     let mut act = Act::new(id, ActName::Send, MadeAs::Seat(caller.seat.clone()));
     let seat = agent.seat();
     act.declared = match about {
@@ -294,6 +320,12 @@ fn sending(agent: &Agent, caller: &Caller, (id, content): (Text, Content), about
         }
         About::Named(named) => vec![json!(seat), json!(["context", named.as_str()])],
     };
+    if let Some(deadline) = asks.deadline {
+        // After `about` and `context`, in the order of the pairs' names; a send that joins was
+        // refused one.
+        act.declared.push(json!(["deadline", deadline.to_string()]));
+    }
+    act.wake = asks.wake;
     act.content = Some(content);
     act
 }

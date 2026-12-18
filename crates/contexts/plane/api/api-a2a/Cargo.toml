@@ -34,6 +34,10 @@ hmac-sha256 = { version = "1.1.15", default-features = false }
 hyper = { version = "1.12.0", default-features = false }
 listen.workspace = true
 machine.workspace = true
+# The schema of each extension's values, derived from the types they are sent and read as, as
+# the wire derives its own.
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 # A call held open, a stream or a held send, ends when its caller's credential does, at a
 # sleep of how long the seam says it lasts.
@@ -41,5 +45,4 @@ tokio = { version = "1.54.1", default-features = false, features = ["net", "time
 wire.workspace = true
 
 [dev-dependencies]
-serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }

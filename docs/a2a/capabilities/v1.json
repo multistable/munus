@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "wakeable": {
+      "type": "boolean",
+      "description": "Whether the runtime that serves the address may be woken."
+    },
+    "arrivalsWake": {
+      "type": "boolean",
+      "description": "Whether each arrival at the address wakes it."
+    }
+  },
+  "required": [
+    "wakeable",
+    "arrivalsWake"
+  ],
+  "title": "capabilities/v1",
+  "description": "How an agent is woken, at its card's declaration's params, where the card is read by a caller let in.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

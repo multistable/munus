@@ -12,7 +12,7 @@ use crate::sends::{acts, asking, error, waits};
 use crate::tasks::machine;
 
 /// The receipt of the send `m1`, gated: recorded, and no task open.
-fn gated() -> Acted {
+pub fn gated() -> Acted {
     let receipt = json!({
         "id": "m1", "digest": format!("sha256:{}", "0".repeat(64)), "outcome": "gated",
         "opened": [{ "kind": "gated", "fact": "gated-1" }]
