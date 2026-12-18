@@ -129,14 +129,14 @@ fn kit(name: &str) -> Vector {
 }
 
 /// Returns the floor's shares, as `floor::shares` gives them in [`PARTS`] parts by the vectors'
-/// steps, the lines of their files, of `names` but those [`KNOWN`] and [`LONG`] name.
+/// weights, of `names` but those [`KNOWN`] and [`LONG`] name.
 fn shares(names: &[String]) -> Vec<Vec<String>> {
     let weighed: Vec<(String, usize)> = (names.iter())
         .filter(|name| !KNOWN.iter().any(|(known, _, _)| known == name))
         .filter(|name| !LONG.iter().any(|(long, _)| long == name))
         .map(|name| {
-            let size = text(&vectors().join(format!("{name}.jsonl"))).len();
-            (name.clone(), size)
+            let text = text(&vectors().join(format!("{name}.jsonl")));
+            (name.clone(), floor::weight(&text))
         })
         .collect();
     floor::shares(&weighed, PARTS)
@@ -595,7 +595,7 @@ fn the_floor_s_part_32_through_the_machine_fails_nothing_and_passes_what_is_name
 /// none holds.
 ///
 /// Scenario: the floor's names, in [`PARTS`] shares as `floor::shares` gives them by the
-/// vectors' steps, of all but those [`KNOWN`] and [`LONG`] name.
+/// vectors' weights, of all but those [`KNOWN`] and [`LONG`] name.
 ///
 /// Expected behavior:
 /// - there are [`PARTS`] shares, none empty;
