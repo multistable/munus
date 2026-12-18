@@ -554,23 +554,27 @@ fn an_agent_that_refuses_its_credential_ends_the_front_and_gives_back_its_task()
     assert_eq!(given["position"], "waiting", "{given} {written}");
 }
 
-/// munus refusing the session's credential ends the command too, after giving back what it holds:
-/// one refusal, `unauthenticated`.
+/// munus refusing the session's credential ends the command too: one refusal, `unauthenticated`,
+/// after the log's line for each task it holds, which munus takes no release of either.
 ///
-/// Scenario: the front runs; the token in munus's data directory is replaced by another, written
-/// over it in place, same length, so that every read of it is a token and the file stays the one
-/// munus's read checks; then `ana` sends the seat a task, so that the front calls munus again,
-/// whether its wait was held before the token changed or after.
+/// Scenario: the front runs, and holds the task of `ana`'s `slow`, which the agent works on until
+/// told; the token in munus's data directory is replaced by another, written over it in place,
+/// same length, so that every read of it is a token and the file stays the one munus's read
+/// checks; then `ana` sends the seat a task, so that the front calls munus again, whether its wait
+/// was held before the token changed or after.
 ///
 /// Expected behavior:
-/// - the front ends, its last line the refusal `unauthenticated`, exit as its class says.
+/// - the front ends, its last line the refusal `unauthenticated`, exit 5, as its class says;
+/// - a line before it says that the task it held was not given back.
 #[test]
 fn munus_refusing_the_front_s_credential_ends_it() {
     use std::io::Write as _;
     let place = Place::made("unauthenticated");
     let agent = Agent::start(Ids::Forgotten);
-    let front = place.front(&agent, &[]);
+    let mut front = place.front(&agent, &[]);
     front.ready();
+    let held = place.send("ana", "u1", &json!("slow"), &[]);
+    let working = place.reads("ana", &held, "working");
     let token = place.at("data").join("token");
     let mut kept = std::fs::OpenOptions::new()
         .write(true)
@@ -579,13 +583,28 @@ fn munus_refusing_the_front_s_credential_ends_it() {
     kept.write_all(format!("dev_{}", "0".repeat(32)).as_bytes())
         .unwrap();
     drop(kept);
-    place.send("ana", "u1", &json!("bonjour"), &[]);
+    place.send("ana", "u2", &json!("bonjour"), &[]);
 
     let ended = (front.out).until_quiet(|text| text.contains(r#""ok":false"#), CARRIED);
+    let status = front.exited(Duration::from_secs(5));
     let written = front.written();
 
-    assert!(ended, "{written}");
-    let last: Value =
-        serde_json::from_str(written.lines().rfind(|line| line.starts_with('{')).unwrap()).unwrap();
+    assert!(working && ended, "{written}");
+    assert_eq!(
+        status.and_then(|status| status.code()),
+        Some(5),
+        "{written}"
+    );
+    let lines: Vec<Value> = (written.lines())
+        .filter(|line| line.starts_with('{'))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let last = lines.last().unwrap();
     assert_eq!(last["error"]["reason"], "unauthenticated", "{written}");
+    let ungiven = format!("{held}: not given back");
+    let said = (lines.iter()).any(|line| {
+        line["event"] == "front.failed"
+            && (line["note"].as_str()).is_some_and(|note| note.starts_with(&ungiven))
+    });
+    assert!(said, "{written}");
 }

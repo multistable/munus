@@ -64,6 +64,11 @@ impl Queue {
         }
     }
 
+    /// Whether the log has opened, so that its writer is given what is held.
+    pub const fn is_open(&self) -> bool {
+        self.opened
+    }
+
     /// Holds `server.stopped`'s line, to be given last, and opens the log where it was not.
     pub fn stopped(&mut self, line: String) {
         self.stopped = Some(line);

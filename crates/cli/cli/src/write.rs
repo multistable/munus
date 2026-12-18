@@ -7,7 +7,8 @@
 //! it: once the server listens, its log, [`Log`], is what it prints, from
 //! `server.ready` to `server.stopped`, by a thread of the log's own, so that
 //! the server never waits on its stream; a start that does not come to listen
-//! prints its one refusal.
+//! prints its one refusal. A start of `front` is handed to the program's [`Front`] in the same
+//! way; a front that ends in a refusal later, on what no wait mends, prints it after its log.
 //!
 //! In the form of JSON, the output is one line on standard output, and
 //! nothing is written to standard error. In the readable form, a success is
@@ -41,7 +42,7 @@ use crate::answer::{helped, retried};
 use crate::command::Migrating;
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
-use crate::session::front::Front;
+use crate::session::front::{Front, Fronting};
 use crate::shell::PROGRAM;
 use crate::{
     Answered, Clock, Colour, Error, Form, HUMAN, Settings, Stream, Tree, World, answer, read,
@@ -219,13 +220,8 @@ fn served(
     let world = tree.as_ref().map(|tree| tree.world().clone());
     match world.map(|world| crate::session::front::started(&answered, &world)) {
         Ok(Ok(Some(start))) => {
-            let log: Arc<dyn Logs> = Arc::new(Log::new(answered.form(), out));
-            // A note of its own, beside the one its take may have told: munus gone again since.
-            return match front.front(&start, Arc::clone(&log), trying()) {
-                Ok(_) => ExitClass::Success.number(),
-                Err(Error::Unread) => ExitClass::Generic.number(),
-                Err(fault) => faulted(tree, words, settings, streams, fault),
-            };
+            let log = Log::new(answered.form(), out);
+            return fronted((front, &start, log), (tree, words, settings), streams);
         }
         Ok(Ok(None)) | Err(_) => {}
         Ok(Err(fault)) => return faulted(tree, words, settings, streams, fault),
@@ -254,6 +250,29 @@ fn served(
             note(streams, &fault);
             ExitClass::Generic.number()
         }
+    }
+}
+
+/// Fronts `start` through `front`, telling `log`, and returns `0` once a signal stopped it. A
+/// front that ends in a refusal has its log ended before the refusal is written, so that the
+/// refusal is the last line, and no line held is lost as the program ends; where nobody read the
+/// log for its bound, the status alone, `1`, says that it was cut, as at a stop.
+fn fronted(
+    (front, start, log): (&dyn Front, &Fronting, Log),
+    (tree, words, settings): (Result<&Tree, Error>, &[String], &Settings),
+    streams: &mut Streams<'_>,
+) -> u8 {
+    let log = Arc::new(log);
+    let told: Arc<dyn Logs> = Arc::<Log>::clone(&log);
+    // A note of its own, beside the one its take may have told: munus gone again since.
+    match front.front(start, told, trying()) {
+        Ok(_) => ExitClass::Success.number(),
+        Err(Error::Unread) => ExitClass::Generic.number(),
+        // The refusal, or its note, could wait on the same stream for ever.
+        Err(Error::Unfronted(_)) if log.ended() == Err(Error::Unread) => {
+            ExitClass::Generic.number()
+        }
+        Err(fault) => faulted(tree, words, settings, streams, fault),
     }
 }
 
@@ -396,6 +415,8 @@ pub fn main(
 
 #[cfg(test)]
 mod tests {
+    mod refused;
+
     use super::refused_lead;
 
     /// The note of a refusal a leaf met names that leaf, and a start's says it did not start.
