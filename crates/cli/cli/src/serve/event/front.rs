@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the log says of a front: `front.ready`, once it has read its agent's card.
+//! What the log says of a front: `front.ready`, once it has read its agent's card; and
+//! `front.through`, once munus took an act of the front's that one of its limits held back.
 
 use serde_json::{Map, Value, json};
 
@@ -25,5 +26,23 @@ impl FrontReady {
         value.insert("binding".to_owned(), json!(self.binding));
         value.insert("seat".to_owned(), json!(self.seat));
         value.insert("at_once".to_owned(), json!(self.at_once.to_string()));
+    }
+}
+
+/// What `front.through` says: the seat the front attends, and the note of what munus took at last,
+/// which one of its limits had held back: the task and the act, never what the act says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrontThrough {
+    /// The seat attended.
+    pub seat: String,
+    /// The front's own words of what went through: ids and states only.
+    pub note: String,
+}
+
+impl FrontThrough {
+    /// Writes its fields into `value`, in their order: the seat, then the note.
+    pub(super) fn fields(&self, value: &mut Map<String, Value>) {
+        value.insert("seat".to_owned(), json!(self.seat));
+        value.insert("note".to_owned(), json!(self.note));
     }
 }

@@ -24,7 +24,7 @@ pub(super) const RELEASE_WITHIN: Duration = Duration::from_secs(3);
 /// so no order of the two loses the task.
 pub(super) fn carried_out(held: &mut BTreeSet<String>, task: &str, carried: Carried) {
     match carried {
-        Carried::Ended | Carried::Gone | Carried::Left => {
+        Carried::Ended | Carried::Gone | Carried::Lost | Carried::Left => {
             held.remove(task);
         }
         Carried::FrontEnds => {}
@@ -127,18 +127,19 @@ mod tests {
     /// however the carry's return and the stop fall; one munus has its end of, or no longer holds,
     /// leaves.
     ///
-    /// Scenario: `t1`, `t2` and `t3` held; `t1`'s carry comes out ending the front, `t2`'s ended at
-    /// munus, `t3`'s no longer held there.
+    /// Scenario: `t1`, `t2`, `t3` and `t4` held; `t1`'s carry comes out ending the front, `t2`'s
+    /// ended at munus, `t3`'s with its end munus's own, `t4`'s no longer held there.
     ///
     /// Expected behavior:
     /// - `t1` alone is held after.
     #[test]
     fn a_task_whose_carry_ends_the_front_stays_to_be_given_back() {
-        let mut held = set(&["t1", "t2", "t3"]);
+        let mut held = set(&["t1", "t2", "t3", "t4"]);
 
         carried_out(&mut held, "t1", Carried::FrontEnds);
         carried_out(&mut held, "t2", Carried::Ended);
         carried_out(&mut held, "t3", Carried::Gone);
+        carried_out(&mut held, "t4", Carried::Lost);
 
         assert_eq!(held, set(&["t1"]));
     }

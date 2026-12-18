@@ -273,7 +273,10 @@ impl Carry<'_> {
                 self.front.untaken(self.task, "its last word", &refusal);
             }
         }
-        let id = format!("front-{}-refuse", self.task);
+        // The reason is in the id, as what an act says is: a refusal of another reason, made after
+        // a start that lost the answer to this one, is another act, which munus refuses as the
+        // task's custodian no longer, the task ended.
+        let id = format!("front-{}-refuse-{reason}", self.task);
         let declared = [json!(["reason", reason]), task_pair(self.task)];
         let act = (ActName::Refuse, id.as_str());
         if let Err(refusal) = self.act(act, &declared, None).await? {
