@@ -6,7 +6,7 @@
 use serde_json::{Map, Value, json};
 
 use super::Token;
-use super::settings::{Issuer, Kind};
+use super::settings::{Issuer, Kind, addressed};
 use crate::Error;
 
 /// How a server knows a call's principal.
@@ -36,8 +36,21 @@ impl Identity {
         }
     }
 
-    /// Writes into `value` what the identity names: the token, or the issuers.
+    /// Writes into `value` what the identity names, as the start's line says it: the token, or the
+    /// issuers with each URL of theirs as `config show` gives it, since a setting may hold a
+    /// credential there before the check refuses it.
     pub(super) fn written(&self, value: &mut Map<String, Value>) {
+        match self {
+            Self::Development(_) => self.whole(value),
+            Self::Issuers(issuers) => {
+                value.insert("issuers".to_owned(), addressed(&issued(issuers)));
+            }
+        }
+    }
+
+    /// Writes into `value` what the identity names as it was set, the token or the issuers, which
+    /// the start's value keeps for [`Identity::shown`] to read back.
+    pub(super) fn whole(&self, value: &mut Map<String, Value>) {
         match self {
             Self::Development(token) => value.insert("token".to_owned(), json!(token.as_str())),
             Self::Issuers(issuers) => value.insert("issuers".to_owned(), issued(issuers)),

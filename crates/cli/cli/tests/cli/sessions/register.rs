@@ -199,7 +199,7 @@ fn two_keys_that_differ_in_case_keep_a_file_each() -> Result<(), Failed> {
 ///
 /// Expected behavior:
 /// - the plane is given no act, and both leaves refuse 26 `€` as `invalid_setting` naming
-///   `MUNUS_KEY`;
+///   `MUNUS_KEY`, its value `a text of 26 characters`, never the key;
 /// - 25 `€` and 18 `𝄞` start sessions, whose files are there;
 /// - 19 letters are refused by the reader as `invalid_value` for `--key`.
 #[test]
@@ -232,9 +232,14 @@ fn a_key_no_session_can_be_kept_at_is_refused_before_the_take() -> Result<(), Fa
         assert_eq!(
             (
                 &refusal["error"]["reason"],
-                &refusal["error"]["details"]["setting"]
+                &refusal["error"]["details"]["setting"],
+                &refusal["error"]["details"]["value"]
             ),
-            (&Value::from("invalid_setting"), &Value::from("MUNUS_KEY"))
+            (
+                &Value::from("invalid_setting"),
+                &Value::from("MUNUS_KEY"),
+                &Value::from("a text of 26 characters")
+            )
         );
     }
     for (started, key) in [(&fits, longest), (&widest, "𝄞".repeat(18))] {

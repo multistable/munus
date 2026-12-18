@@ -317,8 +317,8 @@ fn paired(text: &str) -> Result<Vec<(String, String)>, Unread> {
 }
 
 /// Returns `text`, which may be an address, with every credential written as [`HIDDEN`]: the
-/// password of a URI's user's part, and the value of each key `password`, whatever its case or
-/// encoding, in either form; whether or not the rest of it reads.
+/// password of a URI's user's part, and the value of each key `password` or `sslpassword`, whatever
+/// its case or encoding, in either form; whether or not the rest of it reads.
 ///
 /// # Examples
 ///
@@ -336,9 +336,10 @@ fn paired(text: &str) -> Result<Vec<(String, String)>, Unread> {
 #[must_use]
 pub fn redacted(text: &str) -> String {
     let is_password = |key: &str| {
-        percent_decode_str(key.trim())
-            .decode_utf8_lossy()
-            .eq_ignore_ascii_case("password")
+        let key = percent_decode_str(key.trim()).decode_utf8_lossy();
+        ["password", "sslpassword"]
+            .iter()
+            .any(|secret| key.eq_ignore_ascii_case(secret))
     };
     if let Some((scheme, rest)) = SCHEMES
         .iter()
@@ -375,10 +376,10 @@ pub fn redacted(text: &str) -> String {
         return written;
     }
     match paired(text) {
-        Ok(pairs) if !pairs.iter().any(|(key, _)| key == "password") => text.to_owned(),
+        Ok(pairs) if !pairs.iter().any(|(key, _)| is_password(key)) => text.to_owned(),
         Ok(pairs) => (pairs.iter())
             .map(|(key, value)| {
-                if key == "password" {
+                if is_password(key) {
                     format!("{key}={HIDDEN}")
                 } else {
                     format!("{key}={value}")

@@ -324,7 +324,7 @@ impl Serve {
         value.insert("owner".to_owned(), json!(self.owner));
         stored(&mut value, &self.storage);
         value.insert("clock".to_owned(), json!(self.clock.name()));
-        self.identity.written(&mut value);
+        self.identity.whole(&mut value);
         value.insert("doors".to_owned(), self.doors.value());
         if !self.charter.is_empty() {
             value.insert("charter".to_owned(), self.charter.value());

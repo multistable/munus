@@ -46,3 +46,18 @@ impl FrontThrough {
         value.insert("note".to_owned(), json!(self.note));
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::FrontReady;
+
+    /// Returns the front of the agent `Translator`, ready at `agent/translator`.
+    pub fn fronted() -> FrontReady {
+        FrontReady {
+            card: "Translator".to_owned(),
+            binding: "JSONRPC".to_owned(),
+            seat: "agent/translator".to_owned(),
+            at_once: 4,
+        }
+    }
+}
