@@ -123,6 +123,12 @@
       "content_digest": null
     },
     {
+      "act": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[],\"under\":{\"hold\":\"hold-1\",\"incarnation\":\"2\"}}",
+      "hashed": "{\"act\":{\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[]}}",
+      "digest": "sha256:7330b5df137e255748be8f0cb02befb6572640ccff3cbcb4a6b086e287c9ce9c",
+      "content_digest": null
+    },
+    {
       "act": "{\"id\":\"a1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}",
       "hashed": "{\"act\":{\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"content_digest\":\"sha256:0217529bc5bf4ee60757953419c3164b1a9a86bfb6dc70c53fddacce5595aa76\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]]}}",
       "digest": "sha256:55540d071eba947c4da4eed7f8394d27fd4ea74fd40b03e1aaa48bb0051cea81",

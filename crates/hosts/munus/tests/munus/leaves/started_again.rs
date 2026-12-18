@@ -14,21 +14,21 @@ use crate::serve::regions::Door;
 use crate::serve::running::{Running, dev};
 
 /// A running munus, its port, and the sessions of `ana` and `bo` at it.
-struct Fleet {
+pub(super) struct Fleet {
     /// The directory of the test's own, the server's and the sessions'.
-    place: Place,
+    pub(super) place: Place,
     /// The server.
-    running: Running,
+    pub(super) running: Running,
     /// The port it listens on.
-    port: String,
+    pub(super) port: String,
     /// The registration of `agent/bo`, by its hold's id.
-    hold: String,
+    pub(super) hold: String,
 }
 
 impl Fleet {
     /// Starts a munus whose owner declared the role `agent`, in a directory named for `name`, and
     /// the sessions of `ana` and `bo` at it.
-    fn started(name: &str) -> Self {
+    pub(super) fn started(name: &str) -> Self {
         let place = Place::made(name);
         let (running, port) = served(&place);
         let port = port.to_string();
@@ -46,28 +46,28 @@ impl Fleet {
     }
 
     /// Runs `words` as the session at `key`, which must print `ok`, and returns its result.
-    fn ran(&self, key: &str, words: &[&str]) -> Value {
+    pub(super) fn ran(&self, key: &str, words: &[&str]) -> Value {
         let line = leaf(&self.place, key, words);
         assert_eq!(line["ok"], true, "{words:?}: {line}");
         line["result"].clone()
     }
 
     /// Starts the session at `key`, for the first time or again, and returns its hold.
-    fn starts(&self, key: &str) -> String {
+    pub(super) fn starts(&self, key: &str) -> String {
         let words = ["register", "--data", "data", "--port", &self.port];
         let hold = &self.ran(key, &words)["register"]["hold"];
         hold.as_str().unwrap_or_default().to_owned()
     }
 
     /// Sends `text` from `ana` to `agent/bo`, and returns the task it opened.
-    fn sent(&self, text: &str) -> String {
+    pub(super) fn sent(&self, text: &str) -> String {
         let line = leaf(&self.place, "ana", &["send", "agent/bo", "--text", text]);
         assert_eq!(line["ok"], true, "{line}");
         opened(&line)
     }
 
     /// Pulls new work as `bo`, and returns each task shown, with what was said.
-    fn pulled(&self) -> Value {
+    pub(super) fn pulled(&self) -> Value {
         let pulled = self.ran("bo", &["pull"]);
         let shown = pulled["pull"]["shown"].as_array().cloned();
         (shown.unwrap_or_default().iter())

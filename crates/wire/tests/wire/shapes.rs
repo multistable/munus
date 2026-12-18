@@ -170,16 +170,16 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// Scenario: the receipts that every language reads as valid, one a line: an
 /// admitted send that opened a task and was granted a wake; a write that
 /// opened nothing and has no outcome; a gated send whose wake is decided at its
-/// pass; a set whose wake was folded, with its reason; and one whose outcome and
-/// decision are members this version does not know (§13).
+/// pass; a set whose wake was folded, with its reason; one whose outcome and
+/// decision are members this version does not know (§13); and a take of a seat's.
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the outcomes are, in order, `admitted`, none, `gated`, none and the text
-///   `a_later_outcome`;
+/// - the outcomes are, in order, `admitted`, none, `gated`, none, the text
+///   `a_later_outcome` and none;
 /// - the decisions on a wake are, in order, `granted`, none, `at_the_pass`,
-///   `folded` and the text `a_later_decision`;
-/// - one wake carries its reason.
+///   `folded`, the text `a_later_decision` and none;
+/// - one wake carries its reason, and the last receipt alone its incarnation, 2.
 #[test]
 fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
@@ -187,7 +187,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .iter()
         .map(|receipt| receipt.outcome.as_ref().map_or_default(spelt))
         .collect();
-    assert_eq!(outcomes, ["admitted", "", "gated", "", "a_later_outcome"]);
+    assert_eq!(
+        outcomes,
+        ["admitted", "", "gated", "", "a_later_outcome", ""]
+    );
     let decisions: Vec<String> = receipts
         .iter()
         .map(|receipt| {
@@ -199,8 +202,19 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         decisions,
-        ["granted", "", "at_the_pass", "folded", "a_later_decision"]
+        [
+            "granted",
+            "",
+            "at_the_pass",
+            "folded",
+            "a_later_decision",
+            ""
+        ]
     );
+    let said: Vec<Option<u64>> = (receipts.iter())
+        .map(|receipt| receipt.incarnation.as_ref().map(munus_wire::Natural::get))
+        .collect();
+    assert_eq!(said, [None, None, None, None, None, Some(2)]);
     assert!(
         receipts
             .iter()
