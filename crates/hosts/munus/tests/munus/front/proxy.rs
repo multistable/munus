@@ -8,10 +8,11 @@
 //! fail at an act, it answers the front's first of that name itself, as a munus that failed does,
 //! and does not pass it on; started to refuse takes, it answers each of the front's takes so,
 //! and started to have an act not built, each of the front's acts of that name. Started to hold an
-//! act back, it answers the front's first two of that name as a limit does; and started as a munus
-//! older than the front, each wait on a seat as one that has not built it. Whatever it was started
-//! as, the test may switch how it answers the front's acts of a name while the front runs: refused,
-//! or held until it is switched back.
+//! act back, it answers the front's first two of that name as a limit does; started as a munus
+//! older than the front, each wait on a seat as one that has not built it; and started to leave an
+//! act unanswered, it passes the front's first of that name on and answers nothing, as at the take.
+//! Whatever it was started as, the test may switch how it answers the front's acts of a name
+//! while the front runs: refused, or held until it is switched back.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -75,6 +76,9 @@ enum Passes {
     HoldingBack(&'static str),
     /// No wait on a seat: each is answered 501, `not_built`.
     NoSeatWaits,
+    /// Not the answer to the first act of this name: it is passed on, and its connection closed
+    /// with no answer, the proxy refusing connections after.
+    Unanswered(&'static str),
 }
 
 impl Proxy {
@@ -135,6 +139,14 @@ impl Proxy {
     /// `not_built`, saying [`STOP`], as a munus older than the front does.
     pub fn older(upstream: u16) -> Self {
         Self::started(upstream, Duration::ZERO, Passes::NoSeatWaits)
+    }
+
+    /// Starts the proxy in front of munus at `upstream`, which passes the front's first act named
+    /// `act` on, so that munus takes it, closes the front's connection with no answer, and refuses
+    /// connections from then on, as a munus gone just after it took the act: the front is left
+    /// trying it again.
+    pub fn unanswered(upstream: u16, act: &'static str) -> Self {
+        Self::started(upstream, Duration::from_secs(60), Passes::Unanswered(act))
     }
 
     /// Answers the front's acts named `act` as `switched` says from now on, or as the proxy was
@@ -233,7 +245,8 @@ fn handled(
         | Passes::NotBuilt(_)
         | Passes::NoTakes
         | Passes::HoldingBack(_)
-        | Passes::NoSeatWaits => request,
+        | Passes::NoSeatWaits
+        | Passes::Unanswered(_) => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
     // A wait on a task says until when, and one on a seat does not.
@@ -277,7 +290,7 @@ fn handled(
             answers(stream, status, refusal);
             return;
         }
-        take = name == "take" && passes == Passes::AsTheyCame;
+        take = unanswered(passes, name);
     }
     let answer = forwarded(upstream, &request).map(|answer| match passes {
         // As long as the reason it stands for, so that the answer's length still holds.
@@ -292,7 +305,8 @@ fn handled(
         | Passes::NotBuilt(_)
         | Passes::NoTakes
         | Passes::HoldingBack(_)
-        | Passes::NoSeatWaits => answer,
+        | Passes::NoSeatWaits
+        | Passes::Unanswered(_) => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {
         gone(stream, dark_now);
@@ -301,6 +315,24 @@ fn handled(
     let mut stream = stream;
     if let Some(answer) = answer {
         drop(stream.write_all(&answer));
+    }
+}
+
+/// Returns whether the proxy, as `passes` says, leaves the front's first act named `name`
+/// unanswered once munus has it: a take, or the act it was started to leave so.
+fn unanswered(passes: Passes, name: &str) -> bool {
+    match passes {
+        Passes::AsTheyCame => name == "take",
+        Passes::Unanswered(at) => name == at,
+        Passes::Everything
+        | Passes::CardsMisnamed
+        | Passes::CardsRefusedAnew
+        | Passes::GoneAtTheCard
+        | Passes::FailingAt(_)
+        | Passes::NotBuilt(_)
+        | Passes::NoTakes
+        | Passes::HoldingBack(_)
+        | Passes::NoSeatWaits => false,
     }
 }
 

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a carry comes to beyond the journey: two senders of one act id each answered their own, a
-//! munus that goes away lived through, a take it never answered carried once, a question gone on with
-//! after its state file was lost, and a munus too old for the front, which ends it.
+//! munus that goes away lived through, a take it never answered carried once, a refusal it never
+//! answered found made, a question gone on with after its state file was lost, and a munus too old
+//! for the front, which ends it.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -134,10 +136,7 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
     let (_, answer) = place.ended("ana", &task);
 
     let written = front.written();
-    assert!(
-        proxy.withheld.load(std::sync::atomic::Ordering::SeqCst),
-        "{written}"
-    );
+    assert!(proxy.withheld.load(Ordering::SeqCst), "{written}");
     let takes = proxy.ids("take");
     assert!(
         takes.len() >= 2 && takes.iter().all(|id| *id == takes[0]),
@@ -145,6 +144,46 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
     );
     assert_eq!(answer, Some(json!("done: now")), "{written}");
     assert_eq!(agent.sends().len(), 1);
+}
+
+/// A refusal munus took just before the front crashed ended the task: the next start, which reads
+/// the agent's task canceled since, makes no refusal of another reason over it, and forgets the task
+/// without a word in the log.
+///
+/// Scenario: munus behind two proxies, the outer answering each of the front's sends 501,
+/// `not_built`, the inner passing the front's first `refuse` on and answering nothing; ana sends
+/// `ask`, whose question munus does not take, so that the front cancels the agent's task and refuses
+/// munus's `failed`, with no word; once munus has that refusal, the front is killed, and started
+/// again with munus itself before it.
+///
+/// Expected behavior:
+/// - the task ends refused `failed`, and the state file still names it after the kill;
+/// - the next start forgets it, and its log says nothing of its refusal;
+/// - the agent was sent one message.
+#[test]
+fn a_refusal_munus_took_before_a_crash_is_not_made_again_with_another_reason() {
+    let place = Place::made("refused-before-crash");
+    let agent = Agent::start(Ids::Forgotten);
+    let inner = Proxy::unanswered(place.running.address().port(), "refuse");
+    let outer = Proxy::not_building(inner.port, "send");
+    let mut first = place.front_at(&agent, &[], outer.port.to_string());
+    first.ready();
+
+    let task = place.send("ana", "r1", &json!("ask"), &[]);
+    let (how, _, _) = place.refused("ana", &task);
+    let made = eventually(CARRIED, || inner.withheld.load(Ordering::SeqCst));
+    first.killed();
+    let kept = place.kept();
+    let again = place.front(&agent, &[]);
+    again.ready();
+    let forgotten = eventually(CARRIED, || !place.kept().contains(&task));
+
+    let written = again.written();
+    assert_eq!(how, "refused failed", "{}", first.written());
+    assert!(made && kept.contains(&task), "{kept} {}", first.written());
+    assert!(forgotten, "{} {written}", place.kept());
+    assert!(!written.contains("its refusal"), "{written}");
+    assert_eq!(agent.sends().len(), 1, "{written}");
 }
 
 /// A state file lost while a question is open costs the sender nothing: the start without it finds
