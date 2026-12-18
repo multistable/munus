@@ -28,7 +28,7 @@ pub(super) const REVIEW: &str = r#"{"id":"o2","act":"rule","as":"owner","declare
 
 /// A door on `127.0.0.1` that answers every call as its test says, a bell `{"reply":"taken"}` by
 /// default, and tells each call's body, until it is dropped.
-pub(super) struct Door {
+pub(crate) struct Door {
     /// Where it listens.
     address: SocketAddr,
     /// Each bell's body, as it is rung.
@@ -41,13 +41,13 @@ pub(super) struct Door {
 
 impl Door {
     /// Opens the door, on a port the system chooses, answering every bell `taken`.
-    pub(super) fn open() -> Self {
+    pub(crate) fn open() -> Self {
         Self::answering(|_| "taken")
     }
 
     /// Opens the door, on a port the system chooses, answering each call by `reply`, given its
     /// body: the reply under the key `reply` that a bell's and a call's answers share.
-    pub(super) fn answering(reply: fn(&Value) -> &'static str) -> Self {
+    pub(crate) fn answering(reply: fn(&Value) -> &'static str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, bells) = channel();
@@ -74,13 +74,13 @@ impl Door {
     }
 
     /// Returns its URL.
-    pub(super) fn url(&self) -> String {
+    pub(crate) fn url(&self) -> String {
         format!("http://{}/bell", self.address)
     }
 
     /// Returns the task of each bell rung so far, once `count` have been, waiting at most
     /// [`WITHIN`] for each; those rung by then where fewer have been.
-    pub(super) fn rung(&mut self, count: usize) -> Vec<String> {
+    pub(crate) fn rung(&mut self, count: usize) -> Vec<String> {
         while self.rung.len() < count {
             let Some(bell) = self.next() else {
                 break;

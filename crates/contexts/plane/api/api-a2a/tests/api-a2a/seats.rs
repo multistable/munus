@@ -52,7 +52,7 @@ fn a_caller_s_seat_is_taken_once_where_it_attends_none() {
         .showing(
             GUEST,
             &json!({ "seat": GUEST }).to_string(),
-            r#"{"seat":{"unattended":"0","gated":"0","waiting":[]}}"#,
+            r#"{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}"#,
         )
         .acting("m1", vec![not_holder]);
     let attended = Edge::start(seated, development());
@@ -116,7 +116,7 @@ fn an_act_refused_before_another_took_its_seat_is_made_again() {
             .showing(
                 GUEST,
                 &json!({ "seat": GUEST }).to_string(),
-                r#"{"seat":{"unattended":"0","gated":"0","waiting":[]}}"#,
+                r#"{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}"#,
             ),
     );
     let identity =

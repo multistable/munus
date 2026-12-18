@@ -10,9 +10,9 @@
 //! so opens the store there and commits until it is ended. The child says each word of the
 //! harness as a line on its standard output, which the parent reads back through the harness's
 //! own parser; the binary's own lines are no word. The parent ends the child with a signal it
-//! cannot catch, the server rolls back what the child's connection left open, and the parent
-//! checks the place by one statement of what a store holds whole, on one connection its factory
-//! keeps.
+//! cannot catch and waits until the server has ended the child's transaction, landed where its
+//! `COMMIT` was sent and else rolled back; then it checks the place by one statement of what a
+//! store holds whole, on one connection its factory keeps.
 //!
 //! The run on every change is three tests of 20 kills, from the seeds 1, 2 and 113, each on a
 //! place of its own, at least half of them inside a step; each also holds how many of its kills
