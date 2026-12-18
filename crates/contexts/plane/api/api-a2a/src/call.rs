@@ -19,13 +19,14 @@ use wire::{Reason, Text};
 
 use crate::address::Agent;
 use crate::answer::{self, Body, JSON, with, written};
+use crate::binding::{jsonrpc, rest};
 use crate::caller::Caller;
 use crate::card::{card, tag};
 use crate::facing::{Cards, Facing, Hosts, Told};
 use crate::operation::Operation;
 use crate::refused::Refused;
 use crate::route::{Route, route};
-use crate::{jsonrpc, rest, version};
+use crate::version;
 
 /// The names of this machine's loopback address that a call gives its host.
 const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
