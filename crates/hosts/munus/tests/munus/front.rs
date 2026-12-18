@@ -4,7 +4,8 @@
 //! A sender of munus works with the agent as with any session: its message reaches the agent, the
 //! agent's answer is the task's, a question goes through the agent's same task, a refusal and a
 //! cancel go each way; a restart answers once; two senders never share a conversation there; an
-//! agent out of reach keeps its task; no credential is written anywhere.
+//! agent out of reach keeps its task; no credential is written anywhere; and a newer start at its
+//! seat ends it (`replaced`).
 
 mod agent;
 mod answered;
@@ -13,6 +14,7 @@ mod custody;
 mod kept;
 mod place;
 mod proxy;
+mod replaced;
 mod started;
 mod turns;
 mod words;
@@ -360,7 +362,7 @@ fn a_card_that_changes_after_start_is_read_once() {
 }
 
 /// A start whose agent's credential file is missing is refused `agent_unfit`, `credential`,
-/// before its seat is taken, naming the file and never a secret.
+/// before its seat is taken, naming the option and never a secret.
 ///
 /// Scenario: `munus front` with `--agent-token` naming a file that is not there.
 ///

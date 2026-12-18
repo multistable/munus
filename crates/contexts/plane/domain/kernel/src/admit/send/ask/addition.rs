@@ -148,6 +148,7 @@ pub fn checks(
         refers: Referred::One(addition.set.clone()),
         outcome: None,
         wake: None,
+        incarnation: None,
     };
     let counted = messages::counted(&counting);
     let mut verdict = admitted(

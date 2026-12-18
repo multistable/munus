@@ -118,6 +118,7 @@ fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
             refers: Referred::Several(vec![id("task-1"), id("task-2")]),
             outcome: None,
             wake: None,
+            incarnation: None,
         })
     );
 }

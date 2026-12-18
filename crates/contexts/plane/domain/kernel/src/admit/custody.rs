@@ -284,6 +284,7 @@ pub fn receipt(id: &Id, found: &Task) -> Receipt {
             None => Outcome::Admitted,
         }),
         wake: None,
+        incarnation: None,
     }
 }
 

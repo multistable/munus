@@ -393,8 +393,8 @@ REASONS: dict[str, Reason] = {
     "superseded": Reason(
         "superseded",
         "refused",
-        "A newer start of the same registration has replaced the runtime that made the take.",
-        "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+        "A newer start of the same registration has replaced the runtime that made the act.",
+        "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.",
         (),
     ),
     "store_untrusted": Reason(
@@ -725,7 +725,7 @@ REASONS: dict[str, Reason] = {
         "credential_unusable",
         "generic",
         "The command got no credential that it can send.",
-        "Where `source` names a command, run it yourself, which says why it printed none, and sign in where it asks; if it timed out, raise `credential_wait`; where it is `MUNUS_TOKEN`, set that to the credential alone. Then call again.",
+        "Where `source` is the profile's `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, put the credential alone; where a command, run it and sign in, or raise `credential_wait` if it timed out. Then call again.",
         ("source", "why"),
     ),
     "credential_refused": Reason(
@@ -1053,7 +1053,7 @@ class KeysUnavailable(Refused):
 
 
 class Superseded(Refused):
-    """`superseded`: A newer start of the same registration has replaced the runtime that made the take."""
+    """`superseded`: A newer start of the same registration has replaced the runtime that made the act."""
 
     reason = "superseded"
 

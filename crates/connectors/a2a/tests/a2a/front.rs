@@ -148,6 +148,33 @@ fn a_card_over_plain_http_on_a_public_address_is_refused() {
     assert!(took < Duration::from_secs(2), "{took:?}");
 }
 
+/// A card that is not reached is refused naming its URL with no user, no password and no query, any
+/// of which may hold a credential.
+///
+/// Scenario: a card at `card.test`, resolved to 127.0.0.1, on a port where nothing listens, its URL
+/// holding a password and a query.
+///
+/// Expected behavior:
+/// - `agent_unfit`, `unreached`, naming the URL with `(hidden)` in place of each.
+#[test]
+fn a_card_not_reached_is_named_without_what_its_url_may_hide() {
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let resolver = Scripting::default();
+    resolver.set("card.test", vec!["127.0.0.1"]);
+    let at = format!("http://me:planted@card.test:{port}/card.json?key=planted");
+
+    let refused = run(reached(&at, &[], None, resolver)).err().unwrap();
+
+    let named = format!("http://(hidden)@card.test:{port}/card.json?(hidden)");
+    assert_eq!(
+        (&refused.details()["why"], &refused.details()["named"]),
+        (&json!("unreached"), &json!(named))
+    );
+}
+
 /// What a card's host earned at start is earned for its scheme: an `https` card's addresses may be
 /// reached, over `https` alone; an `http` card's loopback ones over either; any other address over
 /// `http` only where `--allow` names it.

@@ -9,7 +9,7 @@
 //! `spoken/content.rs`, and what a pull shows again of a task that moved since in
 //! `spoken/moved.rs`; an agent's sessions, through them all, in `spoken/lived.rs`,
 //! and walks drawn from a seed in `spoken/walk.rs`; what a runtime owes before it attends, kept, in
-//! `spoken/owed.rs`; a card's flags and the wake a receipt says, in `spoken/wakes.rs`, and the read of
+//! `spoken/owed.rs`; the hold a runtime says it acts under, in `spoken/refused/under.rs`; a card's flags and the wake a receipt says, in `spoken/wakes.rs`, and the read of
 //! an address's card, in `spoken/reads/cards.rs`. Each call as
 //! a driving adapter makes it, through `Speak` alone, is in `spoken/speaks.rs`.
 
@@ -79,6 +79,7 @@ pub fn by_hand(
         space: space(),
         seat,
         capacity: None,
+        under: None,
         id: Id(act.id.as_str().to_owned()),
         digest: Digest(act.digest().unwrap().as_str().to_owned()),
         stated,
@@ -104,7 +105,7 @@ pub fn send(to: Seat, line: &str, deadline: Option<u64>) -> Stated {
 pub enum Names {
     /// Nothing.
     Nothing,
-    /// A hold, by its id.
+    /// A hold, by its id, at its first incarnation.
     Hold(&'static str),
     /// A task, by its id.
     Task(&'static str),
@@ -116,7 +117,10 @@ pub fn receipt(line: &str, names: Names) -> Receipt {
     let fact = |kind, id| vec![Fact::new(kind, Text::new(id).unwrap())];
     match names {
         Names::Nothing => {}
-        Names::Hold(id) => receipt.opened = fact(FactKind::Hold, id),
+        Names::Hold(id) => {
+            receipt.opened = fact(FactKind::Hold, id);
+            receipt.incarnation = Some(1.into());
+        }
         Names::Task(id) => {
             receipt.opened = fact(FactKind::Task, id);
             receipt.outcome = Some(Open::Known(ActOutcome::Admitted));

@@ -33,7 +33,8 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh; in development the principal is stated in `munus-principal`, which the server believes
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent; in
+development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
@@ -69,6 +70,11 @@ ACCEPTED = "application/json, application/problem+json"
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
 
+#: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
+#: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
+#: this is refused before anything is sent, so that an act is never left unsure by it.
+LONGEST_TOKEN = 8 * 1024
+
 
 def _seconds(retry_after: str) -> float:
     """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
@@ -96,11 +102,13 @@ def _address(server: str) -> tuple[str, int]:
 
 def _bearer(token: str) -> str:
     """What `authorization` says with `token`, the white space round it left out, as a file that
-    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, saying why
-    and nothing of the token."""
+    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, or one
+    past `LONGEST_TOKEN` bytes, which a server answers 431, saying why and nothing of the token."""
     token = token.strip()
     if not all("!" <= character <= "~" for character in token):
         raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")
+    if len(token) > LONGEST_TOKEN:
+        raise ValueError(f"the token is longer than the {LONGEST_TOKEN} bytes a call carries")
     return f"Bearer {token}"
 
 
@@ -182,6 +190,9 @@ class Client:
         #: Each act a turn watches, by id, until the turn forgets it: its receipt once `again` has
         #: answered one, none until then.
         self._watched: dict[str, Receipt | None] = {}
+        #: What the acts made as each seat this client registered say they are made under: the hold
+        #: and the incarnation its last start there was answered with.
+        self._under: dict[str, dict[str, str]] = {}
 
     # Acts.
 
@@ -201,9 +212,20 @@ class Client:
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         receipt = self._sent(retry)
+        self._begun(json.loads(retry.body), receipt)
         if retry.id in self._watched:
             self._watched[retry.id] = receipt
         return receipt
+
+    def _begun(self, act: dict[str, Any], receipt: Receipt) -> None:
+        """Keeps the hold that `receipt` says `act` began, where `act` takes the seat it is made
+        as: what this client's acts as that seat are made under from now on (`_act`)."""
+        seat = act["as"]["seat"] if isinstance(act.get("as"), dict) else None
+        if act["act"] != "take" or seat not in act.get("declared", []):
+            return
+        for opened in receipt.get("opened", [])[:1]:
+            at = {"incarnation": receipt["incarnation"]} if "incarnation" in receipt else {}
+            self._under[seat] = {"hold": opened["fact"], **at}
 
     def watch(self, id: str) -> None:
         """Keeps the receipt that `again` answers of the act `id` from now on, until `forget`: what
@@ -347,7 +369,10 @@ class Client:
 
     def register(self, seat: str, *, incarnation: int | None = None, id: str | None = None) -> Receipt:
         """Takes `seat` as its principal's registration, made as that seat, presenting the live
-        `incarnation` where a replica joins it (§3.3)."""
+        `incarnation` where a replica joins it (§3.3). Each act this client then makes as the seat,
+        or as one under it, says the start it is made under: once a newer start has replaced it,
+        each is refused, raising `Superseded`, and its runtime stops. A take that fails leaves
+        the client acting under the start it had."""
         declared: list[Any] = [seat]
         if incarnation is not None:
             declared.append(["incarnation", str(incarnation)])
@@ -571,10 +596,14 @@ class Client:
 
     # The calls.
 
-    @staticmethod
-    def _act(word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
-        """The act `word`, made as `as_`, stating `declared`, with its content where it has one."""
+    def _act(self, word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
+        """The act `word`, made as `as_`, stating `declared`, with its content where it has one, and
+        the hold it is made under, where this client registered that seat or one above it and the
+        act is no take of a seat, which presents its incarnation itself."""
         act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
+        above = [seat for seat in self._under if f"{as_}/".startswith(f"{seat}/")]
+        if above and not (word == "take" and as_ in declared):
+            act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 
     def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0) -> Any:

@@ -24,6 +24,7 @@ impl World {
             space: space(),
             seat,
             capacity: None,
+            under: None,
             id: Id(format!("act-{next}")),
             digest: Digest(format!("act-{next}'s")),
             stated,
