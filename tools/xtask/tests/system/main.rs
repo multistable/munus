@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine itself, where a stage rests on what it does with files: a copy
-//! of some of a tree's files, which the licence check reads. These tests touch
-//! files, each in a folder of its own under the build folder.
+//! of some of a tree's files, which the licence check reads, and the lock on it,
+//! held while that check runs (`licence.rs`). These tests touch files, each in a
+//! folder of its own under the build folder.
 
-use std::fs;
+mod licence;
+
+use std::fs::{self, Permissions};
 use std::io;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 
 use xtask::system::{OsSystem, System};
+
+/// How many turns of the scheduler a second run over one copy is given to show that it did not
+/// wait for the first.
+const TURNS: u32 = 1_000;
 
 /// A tree and the folder its files are copied to, each empty, for the test
 /// `name`.
@@ -52,25 +62,32 @@ fn named(files: &[&str]) -> Vec<String> {
 /// whatever else the tree holds.
 ///
 /// Scenario: a tree holds `a.rs`, `docs/b.md`, `site/node_modules/p/c.js`, a
-/// link to `docs` and a link to `a.rs`; the first two, both links and
-/// `gone.rs`, which is not there, are copied to a folder in which an earlier
-/// copy left `docs/old.md`.
+/// link to `docs` and a link to `a.rs`; the first two, both links, `gone.rs`,
+/// which is not there, and `a.rs/gone.rs`, of a folder that a file replaced, are
+/// copied to a folder in which an earlier copy left `docs/old.md`.
 ///
 /// Expected behavior:
 /// - the folder holds `a.rs` and `docs/b.md`, each with its text, and no other
-///   file: not the one left, the one unnamed, nor anything for a link or for the
-///   file that is gone.
+///   file: not the one left, the one unnamed, nor anything for a link or for
+///   either file that is gone.
 #[test]
 fn a_copy_holds_the_files_named_and_nothing_else() {
     let (tree, copy) = places("named").unwrap();
     written(&tree, &["a.rs", "docs/b.md", "site/node_modules/p/c.js"]).unwrap();
-    std::os::unix::fs::symlink("docs", tree.join("linked")).unwrap();
-    std::os::unix::fs::symlink("a.rs", tree.join("linked.rs")).unwrap();
+    symlink("docs", tree.join("linked")).unwrap();
+    symlink("a.rs", tree.join("linked.rs")).unwrap();
     written(&copy, &["docs/old.md"]).unwrap();
 
     let made = OsSystem.copy(
         &tree,
-        &named(&["a.rs", "docs/b.md", "linked", "linked.rs", "gone.rs"]),
+        &named(&[
+            "a.rs",
+            "a.rs/gone.rs",
+            "docs/b.md",
+            "linked",
+            "linked.rs",
+            "gone.rs",
+        ]),
         &copy,
     );
 
@@ -80,6 +97,80 @@ fn a_copy_holds_the_files_named_and_nothing_else() {
         [("a.rs", "a.rs"), ("docs/b.md", "docs/b.md")]
             .map(|(path, text)| (path.to_owned(), text.to_owned()))
     );
+}
+
+/// A file that is there and cannot be copied is an error, and never left out.
+///
+/// Scenario: a tree holds `a.rs`, and `b.rs`, which no one may read; both are
+/// copied.
+///
+/// Expected behavior:
+/// - the copy is an error, which names `b.rs`.
+#[test]
+fn a_file_that_is_there_and_cannot_be_copied_is_an_error() {
+    let (tree, copy) = places("unreadable").unwrap();
+    written(&tree, &["a.rs", "b.rs"]).unwrap();
+    fs::set_permissions(tree.join("b.rs"), Permissions::from_mode(0o000)).unwrap();
+
+    let made = OsSystem.copy(&tree, &named(&["a.rs", "b.rs"]), &copy);
+
+    let why = made.unwrap_err();
+    assert!(why.starts_with("`b.rs`: "), "{why}");
+}
+
+/// A copy that would hold nothing is an error, as a tool passes a folder with no file.
+///
+/// Scenario: a tree holds `a.rs`; a copy is asked of no file, and one of `gone.rs` alone, which is
+/// not there.
+///
+/// Expected behavior:
+/// - each is an error.
+#[test]
+fn a_copy_that_would_hold_nothing_is_an_error() {
+    let (tree, copy) = places("nothing").unwrap();
+    written(&tree, &["a.rs"]).unwrap();
+
+    for files in [&[][..], &["gone.rs"]] {
+        let made = OsSystem.copy(&tree, &named(files), &copy);
+
+        assert!(made.is_err(), "{files:?}");
+    }
+}
+
+/// A second copy to a folder waits until the first is let go.
+///
+/// Scenario: a tree's one file is copied, and the value returned is kept; on another thread the
+/// same copy is asked for, and given turns of the scheduler enough to be made if it did not wait;
+/// then the first says that it lets go, and does. No clock is read: a machine too slow to give the
+/// second its turns can hide that it did not wait, and can never fail one that did.
+///
+/// Expected behavior:
+/// - the second is made, and only after the first said that it lets go.
+#[test]
+fn a_second_copy_to_a_folder_waits_until_the_first_is_let_go() {
+    let (tree, copy) = places("waited").unwrap();
+    written(&tree, &["a.rs"]).unwrap();
+    let files = named(&["a.rs"]);
+    let let_go = AtomicBool::new(false);
+    let first = OsSystem.copy(&tree, &files, &copy).unwrap();
+
+    let second = thread::scope(|scope| {
+        let second = scope.spawn(|| {
+            let made = OsSystem.copy(&tree, &files, &copy);
+            (made.is_ok(), let_go.load(Ordering::SeqCst))
+        });
+        for _ in 0..TURNS {
+            if second.is_finished() {
+                break;
+            }
+            thread::yield_now();
+        }
+        let_go.store(true, Ordering::SeqCst);
+        drop(first);
+        second.join()
+    });
+
+    assert_eq!(second.unwrap(), (true, true));
 }
 
 /// A copy is held against any other program's until it is let go.

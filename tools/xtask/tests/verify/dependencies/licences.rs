@@ -108,6 +108,32 @@ fn outside_git_the_files_of_the_tree_are_named_and_none_under_the_build_folder()
     );
 }
 
+/// A tree in a folder that another repository ignores is read as one outside git.
+///
+/// Scenario: the clean machine stands in a git repository that lists no file of
+/// the tree, as one does that ignores the folder the tree was unpacked in.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 0;
+/// - the files that `reuse` is given to read include `tools/xtask/Cargo.toml`
+///   and `crates/map.toml`, and none lies under `target/`.
+#[test]
+fn a_tree_of_which_git_lists_no_file_is_read_as_one_outside_git() {
+    let fake = Fake::clean().in_git("M\0README.md\0", "");
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    let named = read(&fake);
+    for file in ["tools/xtask/Cargo.toml", "crates/map.toml"] {
+        assert!(named.iter().any(|path| path == file), "{named:?}");
+    }
+    assert!(
+        named.iter().all(|path| !path.starts_with("target/")),
+        "{named:?}"
+    );
+}
+
 /// In git, `reuse` reads every file a checkout would hold, less a build folder that git does not
 /// ignore.
 ///

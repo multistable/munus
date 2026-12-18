@@ -5,7 +5,8 @@
 //! last written, and a lock.
 //!
 //! [`OsSystem`] is the machine itself. The crate's tests pass a fake, so that
-//! no test starts a program, touches a file or reads the time.
+//! no test starts a program, touches a file or reads the time; those of the copy
+//! and its lock alone, `tests/system/`, write files, as they hold what files do.
 //!
 //! A program run to a deadline is killed at it with every program it
 //! started, through its process group (`system/deadline.rs`).
@@ -243,7 +244,8 @@ pub trait System: Sync {
     /// # Errors
     ///
     /// Returns the system's reason when the folder cannot be made, or a file
-    /// that is there cannot be copied.
+    /// that is there cannot be copied; and says so when a name listed holds
+    /// U+FFFD, by which no file is found, or when nothing listed is there.
     fn copy(&self, root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
         let _ = (root, files, folder);
         Ok(Lock::default())

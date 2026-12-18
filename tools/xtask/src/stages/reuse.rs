@@ -64,6 +64,9 @@ impl Stage for Reuse {
         ];
         // The copy lies in the tree's own repository, whose git would answer for the tree, or fail
         // in a folder it ignores: with no repository to ask, `reuse` reads every file of the copy.
+        // Git alone is hidden. In a checkout that is a Jujutsu one too, with `jj` on `PATH`, `reuse`
+        // finds the `.jj` above the copy and takes every file for ignored: the stage then reports
+        // each licence text as unused, and no file without a licence.
         let invocation = Invocation::new("uvx", &args, &copy)
             .with_env(GIT_DIR, &copy.join(".git").to_string_lossy());
         let launched = starter.launch(system, &invocation);
@@ -79,16 +82,20 @@ impl Stage for Reuse {
 
 /// Returns every file a checkout would hold, from the root: in git, what git
 /// tracks or would track; outside git, the tree less the build folder and the
-/// folders that the stage `site` writes.
+/// folders that the stage `site` writes. A tree of which git lists nothing lies
+/// in a folder that another repository ignores, and so outside git too.
 #[must_use]
 pub fn files(context: &Context, system: &dyn System) -> Vec<String> {
     let inside = context.target.strip_prefix(&context.root).ok();
     let build = inside.map(|folder| format!("{}/", folder.to_string_lossy().replace('\\', "/")));
-    tracked(context, system)
-        .unwrap_or_else(|| walked(context, system))
-        .into_iter()
-        .filter(|path| kept(path, build.as_deref()))
-        .collect()
+    let checkout = |mut listed: Vec<String>| {
+        listed.retain(|path| kept(path, build.as_deref()));
+        listed
+    };
+    let in_git = tracked(context, system).map(checkout);
+    in_git
+        .filter(|listed| !listed.is_empty())
+        .unwrap_or_else(|| checkout(walked(context, system)))
 }
 
 /// Whether a path is one a checkout would hold: under neither the build folder,
@@ -129,7 +136,7 @@ fn uncopied(why: &str) -> Outcome {
         &format!(
             "The files that `reuse` reads could not be copied under the target directory: {why}"
         ),
-        "Make the target directory writable and each file of the tree readable, and run `cargo xtask verify` again.",
+        "Make the target directory writable, and each file of the tree readable and named in UTF-8, and run `cargo xtask verify` again.",
     ))
 }
 
