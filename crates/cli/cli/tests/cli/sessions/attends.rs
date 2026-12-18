@@ -3,11 +3,13 @@
 //! is pulled again, a take whose answer was lost is settled through `again`, the cursor is
 //! reported through the last task shown, and eight pulls unanswered in a row give the attend up.
 //! And two rules of an act's retry: a different line is a new act, and a plane's refusal after a
-//! lost attempt keeps the retry.
+//! lost attempt keeps the retry; and what follows a guard's refusal that says when it admits the
+//! act again.
 
 use munus_cli::session::{DUTY, STATE_DIR, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, World};
 use serde_json::{Value, json};
+use wire::{Natural, Text};
 
 use super::acts::scripted;
 use super::{Failed, KEY, Place, answered};
@@ -195,6 +197,68 @@ fn a_plane_refusal_after_a_lost_attempt_keeps_the_retry() -> Result<(), Failed> 
     assert_eq!(reason(&sent), "pair", "{sent}");
     let kept = place.kept(KEY)?.ok_or("ana's session")?;
     assert_eq!(kept.unsure.len(), 1);
+    Ok(())
+}
+
+/// A refusal by a guard on messages that says from when the guard admits the act is followed by the
+/// leaf's help, saying that instant; one that says none by the help alone.
+///
+/// Scenario: the client's scripted server, which answers 409 with the problem `burst` past `10/1m`,
+/// admitted from 120, by the guard `burst`, then with the same past no wait; a session `ana` at its
+/// address; `munus send agent/bo --text status`, twice.
+///
+/// Expected behavior:
+/// - the first answers `burst`, its details `{"line":"10/1m","until":"120"}`, and its one next
+///   action is `munus send --help`, saying that `send` may be made again from 120;
+/// - the second's one next action is `munus send --help`, saying what the help shows, and no time.
+#[test]
+fn a_refusal_by_a_guard_on_messages_says_when_to_make_the_act_again() -> Result<(), Failed> {
+    let place = Place::new("burst")?;
+    let past = |until: Option<u64>| -> Result<String, Failed> {
+        let refusal =
+            wire::Refusal::burst().at_line(&Text::new("10/1m")?, until.map(Natural::from));
+        let problem = wire::Problem::new(refusal, 409, Some(Text::new("burst")?))?;
+        Ok(serde_json::to_string(&problem)?)
+    };
+    let server = scripted::Scripted::start(vec![
+        scripted::Step::Answer(409, past(Some(120))?),
+        scripted::Step::Answer(409, past(None)?),
+    ]);
+    let mut session = place.session(KEY);
+    session.server = format!("http://{}", server.address());
+    Sessions::at(&place.state())?.write(&session, &SystemRandom)?;
+    let state = place.state();
+    let tree = munus_cli::tree_in(World::new(
+        move |name| match name {
+            STATE_DIR => Some(state.clone().into_os_string()),
+            "MUNUS_KEY" => Some(KEY.into()),
+            _ => None,
+        },
+        Some(place.root().to_path_buf()),
+        SystemRandom,
+        SystemPlane::default(),
+    ))?;
+
+    let first = answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+    let second = answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+
+    assert_eq!(reason(&first), "burst", "{first}");
+    assert_eq!(
+        first["error"]["details"],
+        json!({ "line": "10/1m", "until": "120" })
+    );
+    let help =
+        |description: &str| json!([{ "command": "munus send --help", "description": description }]);
+    assert_eq!(
+        first["next_actions"],
+        help(
+            "Show the form that `send` takes, to make the act again from 120, in the ledger's seconds, when the guard admits it"
+        )
+    );
+    assert_eq!(
+        second["next_actions"],
+        help("Show the form and the options that `send` takes")
+    );
     Ok(())
 }
 

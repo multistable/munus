@@ -3,10 +3,27 @@
 
 use super::Reason;
 
+/// What a refusal by a guard that counts messages in a window carries: the line, and from when the
+/// guard admits the message. Each rests on what the act's author may read: its own principal's
+/// messages, or those between its seat and the party it names.
+const IN_A_WINDOW: &[(&str, &str)] = &[
+    (
+        "line",
+        "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
+    ),
+    (
+        "until",
+        "The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows.",
+    ),
+];
+
 /// The keys that a refusal carries beyond those its reason declares, each with its meaning, for
 /// the reasons that have any: a list or a null is never declared, since a declared key is a text
 /// that is not empty, and a key is never declared after its reason is added.
 pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
+    (Reason::Rate, IN_A_WINDOW),
+    (Reason::Burst, IN_A_WINDOW),
+    (Reason::Pair, IN_A_WINDOW),
     (
         Reason::IdConflict,
         &[(

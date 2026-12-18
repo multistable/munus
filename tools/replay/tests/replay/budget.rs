@@ -3,6 +3,7 @@
 //! over a window answered from what the state's verdicts appended.
 
 use kernel::admit::Admit;
+use kernel::ledger::measure::summed;
 use kernel::project::Project;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Amount, Grouped, Id, Measure, Meter, Name, Time, Window};
@@ -133,7 +134,7 @@ fn the_driver_answers_a_window_with_the_sum_its_verdicts_appended() {
             &mut into,
         )
         .unwrap();
-        into.get::<kind::Sum>(&key).copied()
+        into.get::<kind::Sum>(&key).map(|held| summed(held))
     };
 
     assert_eq!(asked(Window::Rolling(Time(60))), Some(3));

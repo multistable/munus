@@ -383,5 +383,5 @@ fn a_read_over_a_window_that_names_a_time_past_what_sqlite_s_integer_holds_is_to
     let below = read(Window::Rolling(largest), largest).unwrap();
 
     assert_eq!(refused, [Some(Error::TooLarge); 4]);
-    assert_eq!((below.head, below.sum), (at(0, 0), 0));
+    assert_eq!((below.head, below.sum()), (at(0, 0), 0));
 }

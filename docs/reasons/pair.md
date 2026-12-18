@@ -10,11 +10,16 @@ The seat the act is made as and the party it is sent to have exchanged, in eithe
 
 ## What to do
 
-Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.
+Send again from the ledger's second that `until` of the details gives, when the pair's window has room, or end the loop; with no `until`, no wait does. The space's owner may set another limit for a pair, in `charter.limits`.
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `line` | The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried. |
+| `until` | The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows. |
 
 ## See also
 

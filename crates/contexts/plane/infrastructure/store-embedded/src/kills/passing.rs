@@ -39,7 +39,7 @@ fn the_pair_s_child_passes_the_read_of_a_measure_to_its_store() {
         Ok(Summed {
             era: Era(1),
             head: marked::HEAD,
-            sum: 1
+            amounts: vec![(Time(1), 1)]
         })
     );
     assert_eq!(marked.calls(), ["sum a sends [] Rolling(Time(10)) 1"]);

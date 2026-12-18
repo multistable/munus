@@ -240,10 +240,10 @@ fn said(said: &Said) -> Value {
 const UNDECLARED: &str = "undeclared";
 
 /// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
-/// no nearest name (§8.1, §13).
+/// no nearest name, and none for the line a message is past, which §13 does not observe (§8.1).
 fn values(values: &Values) -> Option<(&'static str, Value)> {
     match values {
-        Values::None => None,
+        Values::None | Values::Past { line: _, until: _ } => None,
         Values::Nearest(names) if names.is_empty() => None,
         Values::Nearest(names) => {
             Some(("nearest", names.iter().map(|name| json!(name.0)).collect()))

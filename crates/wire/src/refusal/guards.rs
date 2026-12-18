@@ -3,10 +3,32 @@
 //! problem's `rule`, and of a send of several whose line or copies it cannot take (§4.7).
 
 use super::Refusal;
-use crate::Reason;
+use crate::{Natural, Reason, Text};
 
 /// The constructors of the plane's refusals by the guards and of a send's shape, one for each reason.
 impl Refusal {
+    /// Returns this refusal of a message past a guard's line, `rate`, `burst` or `pair`, with what its details carry beyond the keys its reason declares: `line`, the line in force, as `charter.limits` writes it; and `until`, the instant of the ledger's time, in seconds, from which the guard admits the message, where a wait does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, Refusal, Text};
+    ///
+    /// let refusal = Refusal::burst().at_line(&Text::new("10/1m")?, Some(Natural::from(1_766_000_060)));
+    /// assert_eq!(refusal.details()["line"], "10/1m");
+    /// assert_eq!(refusal.details()["until"], "1766000060");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn at_line(&self, line: &Text, until: Option<Natural>) -> Self {
+        let mut refusal = self.clone();
+        (refusal.details).insert("line".to_owned(), line.as_str().into());
+        if let Some(until) = until {
+            (refusal.details).insert("until".to_owned(), until.as_str().into());
+        }
+        refusal
+    }
+
     /// Returns the plane's refusal for `rate`: a message would pass the rate, the limit on what one principal says within an hour; it declares no key.
     ///
     /// The guard that refused travels beside the refusal, by its name in

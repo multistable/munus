@@ -4,8 +4,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision};
+use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision, Time};
 use crate::shape::parties::Party;
+use crate::shape::rules::Bound;
 use crate::shape::seats::{Holder, Seat};
 use crate::shape::task::Deferral;
 
@@ -21,8 +22,8 @@ pub struct Refusal {
     pub values: Values,
 }
 
-/// The values a refusal carries beside its code, as §8.1 asks for them and §13 observes them:
-/// one kind for each case, or none.
+/// The values a refusal carries beside its code: one kind for each case, or none. §8.1 asks for
+/// each, and §13 observes it, but for [`Values::Past`], which the kernel gives beside them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Values {
     /// None: the refusal's case asks for no values.
@@ -36,6 +37,18 @@ pub enum Values {
     /// Who holds a full seat's places, each as it holds, where a take finds no place free: a
     /// principal for a registration, the agent's seat its taker acted as for a binding.
     Holders(Vec<Holder>),
+    /// The line of §6.7 a message is past, of the guards on messages, which the rules in force
+    /// hold, and from when the guard would admit the same message, nothing more being said before
+    /// then. It rests on no more than its author may read (§8.1): what its own principal said, or
+    /// what its seat and the party it is sent to said to each other, either direction.
+    Past {
+        /// The line in force.
+        line: Bound,
+        /// From when the guard admits it, in the ledger's time; none where no wait does, the
+        /// message alone counting more than the line allows, and for a message said again, which
+        /// its addressee's attention frees first.
+        until: Option<Time>,
+    },
 }
 
 /// What an act answers its author: what it opened or holds, and the outcome recorded with it,

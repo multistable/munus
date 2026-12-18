@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use munus_kernel::ledger::state::summed;
+use munus_kernel::ledger::state::window_holds;
 use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
 use munus_kernel::shape::ask::{Answers, Question, kind};
@@ -130,7 +130,7 @@ impl World {
                 let counted = self.counted(&key.0, &key.1, key.2, Some(&key.3));
                 known.put::<kind::Without>(key.clone(), counted);
             }
-            Question::Sum(key) => known.put::<kind::Sum>(key.clone(), summed(state, key)),
+            Question::Sum(key) => known.put::<kind::Sum>(key.clone(), window_holds(state, key)),
             Question::Budget(key) => {
                 known.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
             }

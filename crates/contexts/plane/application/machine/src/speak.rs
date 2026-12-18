@@ -297,7 +297,7 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// incarnation a new start replaced (§3.3).
 const REASONS: [Reasoned; 53] = [
     ("id_conflict", valued::conflict),
-    ("pair", |_| Ok(Refusal::pair())),
+    ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
     ("repeat", |_| Ok(Refusal::repeat())),
     ("not_holder", |_| Ok(Refusal::not_holder())),
@@ -312,8 +312,8 @@ const REASONS: [Reasoned; 53] = [
     ("undeclared", valued::undeclared),
     ("no_power", |_| Ok(Refusal::no_power())),
     ("superseded", |_| Ok(Refusal::superseded())),
-    ("rate", |_| Ok(Refusal::rate())),
-    ("burst", |_| Ok(Refusal::burst())),
+    ("rate", |values| valued::at_line(&Refusal::rate(), values)),
+    ("burst", |values| valued::at_line(&Refusal::burst(), values)),
     ("hops", |_| Ok(Refusal::hops())),
     ("cap", |_| Ok(Refusal::cap())),
     ("share", |_| Ok(Refusal::share())),

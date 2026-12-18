@@ -13,9 +13,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::ledger::measure;
 use crate::rules::guards::{self, Guard};
 use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::ledger::{Appended, Grouped, Time, Window};
+use crate::shape::machine::Values;
 use crate::shape::parties::{Party, Principal};
 use crate::shape::rules::{Bound, Clause};
 use crate::shape::seats::Seat;
@@ -77,12 +79,18 @@ pub const fn code(guard: Guard) -> Option<&'static str> {
     }
 }
 
-/// Returns whether `sent` is past the line of `guard` in force among `rules` at `now`: for the
-/// rate and the burst, where what its principal said in the line's window, with its reach, is more
-/// than the line's count; for the limit for a pair, where what was exchanged in the line's window
-/// between the seat it is said as and any party it is sent to, with it once, is (§6.7). It is past
-/// none where the guard has no line. Every sum it rests on is read before any is compared, so a
-/// selection asks for each of its pairs in one round.
+/// Returns what a refusal of `sent` says where it is past the line of `guard` in force among
+/// `rules` at `now`, and none where it is not: for the rate and the burst, it is where what its
+/// principal said in the line's window, with its reach, is more than the line's count; for the
+/// limit for a pair, where what was exchanged in the line's window between the seat it is said as
+/// and any party it is sent to, with it once, is (§6.7). It is past none where the guard has no
+/// line. Every sum it rests on is read before any is compared, so a selection asks for each of its
+/// pairs in one round.
+///
+/// It says the line, and from when the guard would admit `sent`: once each group it is past in
+/// holds little enough, nothing more being said. No group holds what its author may not read
+/// (§8.1): the rate's and the burst's hold its own principal's messages, and a pair's those between
+/// the author's own seat and the party it names.
 ///
 /// # Errors
 ///
@@ -95,23 +103,32 @@ pub fn past(
     rules: &[Clause],
     now: Time,
     round: &mut Round<'_>,
-) -> Result<bool, Stop> {
+) -> Result<Option<Values>, Stop> {
     let Some((count, window)) = per_window(rules, guard)? else {
-        return Ok(false);
+        return Ok(None);
     };
     let groups = groups(sent, guard)?;
     let mut held = Vec::with_capacity(groups.len());
     for (group, adds) in groups {
         let measure = guards::measure(guard);
         let found = round.read::<kind::Sum>((measure, group, Window::Rolling(window), now));
-        held.push((found, adds));
+        held.push((found, i64::from(count) - i64::from(adds)));
     }
-    let mut past = false;
-    for (found, adds) in held {
-        let sum = *found.ok_or(Stop::Ask)?;
-        past |= sum.saturating_add(i64::from(adds)) > i64::from(count);
+    let mut past: Option<Option<Time>> = None;
+    for (found, most) in held {
+        let amounts = found.ok_or(Stop::Ask)?;
+        if measure::summed(amounts) > most {
+            let frees = measure::frees(amounts, window, most);
+            past = Some(match past {
+                None => frees,
+                Some(until) => until.zip(frees).map(|(one, other)| one.max(other)),
+            });
+        }
     }
-    Ok(past)
+    Ok(past.map(|until| Values::Past {
+        line: Bound::PerWindow { count, window },
+        until,
+    }))
 }
 
 /// Returns what `sent` appends to the guards on messages when its act is admitted, gated or not

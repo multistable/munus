@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusals whose reason carries what the kernel's refusal says beside its code (§8.1): the
 //! nearest names of a lookup that missed, who holds a full seat's places, what is left of a budget,
-//! and what an id is recorded for.
+//! what an id is recorded for, and the line a message is past with from when its guard admits it.
 
 use kernel::shape::machine::Values;
 use kernel::shape::seats::Holder;
-use wire::{Refusal, Text};
+use wire::{Natural, Refusal, Text};
 
+use super::written;
 use crate::machine::Failed;
 
 /// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
@@ -27,7 +28,11 @@ pub(super) fn capacity_ended(values: &Values) -> Result<Refusal, Failed> {
 fn named(values: &Values) -> Result<Vec<Text>, Failed> {
     let nearest = match values {
         Values::Nearest(names) => names.as_slice(),
-        Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => &[],
+        Values::None
+        | Values::Recorded(_)
+        | Values::Left(_)
+        | Values::Holders(_)
+        | Values::Past { line: _, until: _ } => &[],
     };
     (nearest.iter())
         .map(|name| {
@@ -43,7 +48,11 @@ fn named(values: &Values) -> Result<Vec<Text>, Failed> {
 pub(super) fn full(values: &Values) -> Result<Refusal, Failed> {
     let holders = match values {
         Values::Holders(holders) => holders.as_slice(),
-        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Left(_) => &[],
+        Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Left(_)
+        | Values::Past { line: _, until: _ } => &[],
     };
     let named = (holders.iter())
         .map(|holder| {
@@ -64,12 +73,13 @@ pub(super) fn over_budget(values: &Values) -> Result<Refusal, Failed> {
         Values::Left(left) => Text::new(&left.0.to_string())
             .map(|left| Refusal::over_budget(&left))
             .map_err(|error| Failed::Fault(format!("what is left `{}`: {error}", left.0))),
-        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Holders(_) => {
-            Err(Failed::Fault(
-                "the kernel refused a send `over_budget` that says nothing of what is left"
-                    .to_owned(),
-            ))
-        }
+        Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Holders(_)
+        | Values::Past { line: _, until: _ } => Err(Failed::Fault(
+            "the kernel refused a send `over_budget` that says nothing of what is left".to_owned(),
+        )),
     }
 }
 
@@ -80,11 +90,33 @@ pub(super) fn conflict(values: &Values) -> Result<Refusal, Failed> {
         Values::Recorded(id) => Text::new(&id.0)
             .map(|recorded| Refusal::id_conflict(Some(&recorded)))
             .map_err(|error| Failed::Fault(format!("a recorded fact's id `{}`: {error}", id.0))),
-        Values::None | Values::Nearest(_) | Values::Left(_) | Values::Holders(_) => {
-            Err(Failed::Fault(
-                "the kernel refused an act `id_conflict` that names nothing recorded under its id"
-                    .to_owned(),
-            ))
+        Values::None
+        | Values::Nearest(_)
+        | Values::Left(_)
+        | Values::Holders(_)
+        | Values::Past { line: _, until: _ } => Err(Failed::Fault(
+            "the kernel refused an act `id_conflict` that names nothing recorded under its id"
+                .to_owned(),
+        )),
+    }
+}
+
+/// Returns `refusal`, of a guard on messages, with the line it refused at, as the settings write
+/// it, and from when the guard admits the act, where the kernel's refusal says when (§6.7).
+pub(super) fn at_line(refusal: &Refusal, values: &Values) -> Result<Refusal, Failed> {
+    match values {
+        Values::Past { line, until } => {
+            let line = written(line);
+            Text::new(&line)
+                .map(|line| refusal.at_line(&line, until.map(|until| Natural::from(until.0))))
+                .map_err(|error| Failed::Fault(format!("a line `{line}`: {error}")))
         }
+        Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Left(_)
+        | Values::Holders(_) => Err(Failed::Fault(
+            "the kernel refused a message past a line that it does not say".to_owned(),
+        )),
     }
 }

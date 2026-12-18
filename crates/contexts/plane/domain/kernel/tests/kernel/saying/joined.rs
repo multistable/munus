@@ -14,7 +14,7 @@ use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
-use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
+use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::saying::Message;
@@ -331,12 +331,14 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         assert_eq!(words(came), [(Act::Send, vec![bare("about")])]);
     }
     assert_eq!(with_budget, Ok(Err(refusal("budget_without_task"))));
-    let past = Refusal {
-        code: name("rate"),
-        rule: Some(name("rate")),
-        values: Values::None,
-    };
-    assert_eq!(rated, Ok(Err(past)));
+    assert_eq!(
+        rated,
+        Ok(Err(crate::send::messages::past(
+            "rate",
+            (2, 3_600),
+            Some(3_600)
+        )))
+    );
     assert_eq!(gated, Err(NotBuilt("a joined message that a rule gates")));
 }
 

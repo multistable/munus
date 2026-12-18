@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["registry.v1", "munus-wire", "munus send", "munus-client (Python)"]
+text = "A message refused `rate`, `burst` or `pair` said nothing of when to try again: its `details` were empty. They now carry `line`, the line in force as `charter.limits` writes it, such as `10/1m`, and `until`, the second of the ledger's time from which the guard admits the same message, left out where no wait is enough; the fix says to make the act again from then, and a command so refused is followed by its help, naming that second. Both are read from what the act's author may read alone: its own principal's messages for the rate and the burst, and those between its seat and the party it sends to for a pair. A client that reads `details` as open reads past them. `repeat` is unchanged: it frees when the party it was sent to attends, which no clock tells."
