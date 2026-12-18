@@ -160,17 +160,19 @@ fn a_refusal_says_from_when_its_guard_admits_reading_no_other_party_s_messages()
 }
 
 /// A pair's refusal says its line and no second, though a send its author may not read is in its
-/// window: when the window frees would tell when the other party made it.
+/// window, whether the send it refuses is to one seat or to a selection: when the window frees
+/// would tell when the other party made it.
 ///
 /// Scenario: under a pair's line of 1 a day alone, and a charter that gates a send on cy's
 /// approval, bo sends to ana at 100, then, in another world, at 4321; each waits gated, which ana
 /// may not read while it waits (§8.3). With the gate gone, ana sends to bo at 5000 (§6.7: a gated
-/// message counts when it is admitted).
+/// message counts when it is admitted), then to a selection of bo and di, which counts in two
+/// pairs, bo's full.
 ///
 /// Expected behavior:
 /// - each of bo's sends is admitted gated;
-/// - ana's send is refused `pair` at its line, with no `until` in either world: a second would have
-///   been 86500 or 90721, a day after bo's gated send.
+/// - ana's send, and then her selection, are each refused `pair` at its line, with no `until` in
+///   either world: a second would have been 86500 or 90721, a day after bo's gated send.
 #[test]
 fn a_pair_s_refusal_says_no_second_with_a_gated_send_its_author_may_not_read_in_its_window() {
     for made in [100, 4_321] {
@@ -181,17 +183,24 @@ fn a_pair_s_refusal_says_no_second_with_a_gated_send_its_author_may_not_read_in_
         world.charter = Vec::new();
         world.now = Time(5_000);
         let refused = by(&mut world, "ana", to("bo", "hello"));
+        let selection = by(
+            &mut world,
+            "ana",
+            selected(&seats(&["bo", "di"]), None, 0, None),
+        );
 
         let outcome = match &gated {
             Ok(Ok(verdict)) => verdict.act.as_ref().map(|entry| entry.outcome).ok(),
             Ok(Err(_)) | Err(_) => None,
         };
         assert_eq!(outcome, Some(Outcome::Gated), "{gated:?}");
-        assert_eq!(
-            refused,
-            Ok(Err(past("limit for a pair", (1, 86_400), None))),
-            "{made}"
-        );
+        for refused in [refused, selection] {
+            assert_eq!(
+                refused,
+                Ok(Err(past("limit for a pair", (1, 86_400), None))),
+                "{made}"
+            );
+        }
     }
 }
 

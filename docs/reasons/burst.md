@@ -10,7 +10,7 @@ The principal has said, within the burst's window, as many messages as its line 
 
 ## What to do
 
-Make the act again from the ledger's second `until` gives, when this guard admits it; another guard may still refuse it then, with its own `until`. With no `until`, no wait does. Saying more needs another line in `charter.limits`.
+Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.
 
 ## Details
 
