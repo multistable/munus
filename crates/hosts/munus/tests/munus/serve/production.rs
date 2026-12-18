@@ -51,7 +51,8 @@ fn settings(folder: &Path, data: &Path, jwks: &str) {
 }
 
 /// A listener on a port of `127.0.0.1` that counts the connections it accepts and answers each
-/// with `answer`, or closes it where there is none, until it is dropped.
+/// with `answer`, or closes it where there is none or where the request is for another target than
+/// the one it serves, until it is dropped.
 struct Listening {
     /// Its port.
     port: u16,
@@ -67,6 +68,12 @@ impl Listening {
     /// Starts a listener that answers each connection, once its request's head is read, with
     /// `answer`, or closes it at once where `answer` is none.
     fn start(answer: Option<String>) -> Self {
+        Self::serving(answer, None)
+    }
+
+    /// Starts a listener as [`Listening::start`] does, but that answers only a `GET` of `target`,
+    /// a path and its query, where it names one, and closes a connection for any other unanswered.
+    fn serving(answer: Option<String>, target: Option<String>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (accepted, stop) = (
@@ -85,10 +92,17 @@ impl Listening {
                         continue;
                     };
                     accepted.fetch_add(1, Ordering::SeqCst);
-                    let mut line = String::new();
                     let mut reader = BufReader::new(&stream);
+                    let mut asked = String::new();
+                    let _read = reader.read_line(&mut asked);
+                    let mut line = String::new();
                     while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
                         line.clear();
+                    }
+                    let elsewhere = (target.as_deref())
+                        .is_some_and(|target| !asked.starts_with(&format!("GET {target} ")));
+                    if elsewhere {
+                        continue;
                     }
                     let mut written = &stream;
                     let _sent = write!(

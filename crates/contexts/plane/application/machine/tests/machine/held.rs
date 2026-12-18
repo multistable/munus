@@ -7,6 +7,7 @@
 use kernel::acts::rule::Rule;
 use kernel::acts::{Canceling, Releasing, Stated, Taking};
 use kernel::project::{Seen, Thing};
+use kernel::saying::send::Topic;
 use kernel::saying::task::{self, Position};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
@@ -107,18 +108,20 @@ fn claim(keys: Option<bool>, term: Option<u64>) -> Stated {
 }
 
 /// The tasks a lapse of a hold of a prefix returns are those in hand under it, each to its own
-/// seat, in the order of their ids: not one that waits under it, nor one in hand under another
-/// hold, nor one that ended.
+/// seat, in the order of their ids, one its holder has taken on as well as one only taken: not one
+/// that waits under it, nor one in hand under another hold, nor one that ended.
 ///
 /// Holds `nothing-lost`.
 ///
 /// Scenario: `edit` is matched by prefix with a term of 100; bo takes the prefix `a` of it at 0,
 /// and cy the prefix `b` at 50; ana sends `one` to `edit/a/1`, `two` to `edit/a/2`, `three` to `edit/b/1`,
 /// `four` to `edit/a/3` and `five` to `edit/a/1`, opening `task-1` to `task-5`; bo takes `task-5`,
-/// `task-2` and `task-1`, and cy `task-3`; ana cancels `task-2`; the courier passes at 100, when
-/// bo's hold has met its term (§3.3, rule 5; §8.2, step 1).
+/// `task-2` and `task-1`, and cy `task-3`; ana cancels `task-2`; bo, as `edit/a/1`, sends ana a
+/// message about `task-1`, which takes it on; the courier passes at 100, when bo's hold has met its
+/// term (§3.3, rule 5; §8.2, step 1).
 ///
 /// Expected behavior:
+/// - before the pass, `task-1` is being worked on;
 /// - the pass holds nothing, and the tasks it moves are `task-1` at `edit/a/1`, then `task-5`
 ///   there, each with the plane again;
 /// - `task-3` is still in cy's hand.
@@ -150,6 +153,12 @@ fn the_tasks_a_lapse_of_a_prefix_returns_are_those_in_hand_under_it_each_to_its_
     }
     let cancel = Stated::Cancel(Canceling::Task(Id("task-2".to_owned())));
     landed(world.act("ana", Some(agent("ana")), cancel));
+    let Stated::Send(mut about) = send(agent("ana"), "on it") else {
+        panic!("a send");
+    };
+    about.about = Some(Topic::Task(Id("task-1".to_owned())));
+    landed(world.act("bo", Some(edit("a/1")), Stated::Send(about)));
+    let first = world.read("bo", edit("a/1"), Thing::Task(Id("task-1".to_owned())));
 
     world.at(100);
     let came = world.react();
@@ -167,6 +176,16 @@ fn the_tasks_a_lapse_of_a_prefix_returns_are_those_in_hand_under_it_each_to_its_
             )
         })
         .collect();
+    assert!(
+        matches!(
+            first,
+            Ok(Seen::Task {
+                position: Position::Working,
+                ..
+            })
+        ),
+        "{first:?}"
+    );
     assert!(reacted.held.is_empty(), "{:?}", reacted.held);
     assert_eq!(
         moved,
