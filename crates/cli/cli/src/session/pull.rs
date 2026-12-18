@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The leaf `pull`: what a session shows in its open turn. A pull of new work reads the seat's
-//! `waiting` and takes each task new to the session, each through its retry kept first; then it
-//! pulls into the open turn every task the session holds there and has not seen ended, as its file
-//! names them: a take that lands names its task there, and so does `munus again` once a take whose
-//! answer was lost settles as landed. The turn and what the pull names are written into the file
+//! The leaf `pull`: what a session shows in its open turn. A pull of new work reads the seat. Each
+//! task that its registration holds there (`held`) and the session's file does not name, it names:
+//! one that the session before this one took at the address and left open, or that a door took; the
+//! plane knows what is held, and the file is only a memory of it. Then it takes each task `waiting`
+//! that is new to the session, each through its retry kept first; and it pulls into the open turn
+//! every task the session holds there and has not seen ended, as its file names them: a take that
+//! lands names its task there, and so does `munus again` once a take whose answer was lost settles
+//! as landed. The turn and what the pull names are written into the file
 //! before the pull is sent, as a retry is, so a pull whose answer was lost, or that no server
 //! heard, is made again naming the same tasks, and any taken since. A take that loses a race fails
 //! nothing: a task another holds, or one that has ended, is passed over, and one the session holds
@@ -115,7 +118,7 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let credential = credential(world, &sessions, &session)?;
     let asked = args.get("task").and_then(Value::as_str).map(str::to_owned);
     if asked.is_none() {
-        take_new(world, &session, &credential)?;
+        take_new(world, &sessions, &key.text, &session, &credential)?;
     }
     match into_turn(world, &sessions, &key.text, &credential, asked.clone()) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
@@ -191,12 +194,20 @@ fn settle_ended(world: &World) -> Result<(), Stopped> {
     }
 }
 
-/// Takes each task waiting at the session's seat that it has not taken yet, each through its
+/// Names in the session's file each task its registration holds at its seat that the file does not
+/// name, as one the session took; a server that says none, or that does not say, leaves the file as
+/// it is. Then takes each task waiting there that the session has not taken yet, each through its
 /// retry kept first; a take that lands names its task in the session's file. A take that loses a
 /// race is passed over: refused as another's or as ended, or as one the session holds already,
 /// which its file names. A take whose answer was lost stops the pull, its retry kept, as its
 /// `unsure` says.
-fn take_new(world: &World, session: &Session, credential: &Credential) -> Result<(), Stopped> {
+fn take_new(
+    world: &World,
+    sessions: &Sessions,
+    key: &Text,
+    session: &Session,
+    credential: &Credential,
+) -> Result<(), Stopped> {
     let seat = Text::new(&session.seat)?;
     let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
     let seen = called(
@@ -208,6 +219,17 @@ fn take_new(world: &World, session: &Session, credential: &Credential) -> Result
     let Seen::Seat(counted) = seen else {
         return Ok(());
     };
+    let held = counted.held.iter().map(Text::as_str);
+    let unnamed: Vec<&str> = held
+        .filter(|task| !session.named.iter().any(|named| named == task))
+        .collect();
+    if !unnamed.is_empty() {
+        sessions.amend(key.as_str(), world.random(), |kept| {
+            for task in unnamed {
+                kept.took(task);
+            }
+        })?;
+    }
     for task in counted.waiting.iter().map(Text::as_str) {
         if session.taken.iter().any(|kept| kept == task) {
             continue;

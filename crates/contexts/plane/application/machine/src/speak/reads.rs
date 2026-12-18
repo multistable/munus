@@ -32,7 +32,6 @@ pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;
 use kernel::project::{self, Read, Reader, Seen as Shown, Thing as Named};
-use kernel::saying::task::Position as Stands;
 use kernel::shape::ledger::{Id, Name, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::Seat;
@@ -47,6 +46,7 @@ use super::message::message_seen;
 use crate::machine::{Failed, Machine};
 use crate::project::Told;
 use crate::wait;
+use seat::Order;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Reads `read` as the wire carries it, made by the principal named `principal`, through the
@@ -136,56 +136,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(each)
     }
 
-    /// Returns the ids of the open tasks waiting for a holder at `seat`, which `reading` reads:
-    /// each waiting under the seat's region to be handed, not set aside, whose position its reader
-    /// reads as `waiting` (§4.5, §4.6, §8.4), one not shown left out; so it costs by what waits
-    /// there, not by what was ever served. Named in `order`: the head's costs a read of the head.
-    async fn waiting(
-        &self,
-        acting: &Principal,
-        (reading, seat): (&Reading, &Seat),
-        order: Order,
-    ) -> Result<Vec<Text>, Failed> {
-        let mut under = self.waiting_under(seat).await?;
-        if order == Order::Head {
-            let head = reading.of(Named::Head(seat.clone()));
-            let served = match self.sight(acting, &head).await {
-                Ok((Shown::Head(served), _)) => served,
-                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(Vec::new()),
-                Ok(_) => return Ok(Vec::new()),
-                Err(failed) => return Err(failed),
-            };
-            let mut first = Vec::with_capacity(under.len());
-            for given in served.iter().filter(|given| given.word == Word::Task) {
-                if under.contains(&given.fact) && !first.contains(&given.fact) {
-                    first.push(given.fact.clone());
-                }
-            }
-            under = first;
-        } else {
-            under.sort();
-            under.dedup();
-        }
-        let mut waiting: Vec<Text> = Vec::with_capacity(under.len());
-        for task in under {
-            let position = match self
-                .sight(acting, &reading.of(Named::Task(task.clone())))
-                .await
-            {
-                Ok((Shown::Task { position, .. }, _)) => Some(position),
-                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => None,
-                Ok(_) => None,
-                Err(failed) => return Err(failed),
-            };
-            if position == Some(Stands::Waiting) {
-                waiting.push(Text::new(&task.0).map_err(|error| {
-                    Failed::Fault(format!("a task's id `{}`: {error}", task.0))
-                })?);
-            }
-        }
-        Ok(waiting)
-    }
-
     /// Waits as the wire carries `read`, made by the principal named `principal`, until what it
     /// names has ended, or `seconds` have passed, as [`Machine::wait`] holds it, and answers in the
     /// wire's words. It writes nothing.
@@ -254,15 +204,6 @@ pub enum Awaited {
     /// The plane refused it: a wait on a seat its waiter does not attend, refused `not_holder` as
     /// an act made as that seat is.
     Refused(Box<Refusal>),
-}
-
-/// The order a seat's `waiting` names its tasks in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Order {
-    /// The order the seat's head was served them in, as a read of the seat names them.
-    Head,
-    /// The order of their ids, as a wait on the seat names them, which reads no head.
-    Ids,
 }
 
 /// How a read the wire carries is made: as a seat its reader attends, or as the scope's owner.

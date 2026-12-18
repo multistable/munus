@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pull: of new work, a read of the seat's `waiting`, a take of each new task, then the pull
-//! naming every task the session holds in its open turn, written into its file first; a pull whose
-//! answer was lost, or that no server heard, and a take whose answer was lost (`lost`); a take that
-//! loses a race, and two pulls of one session at once (`raced`); and two sessions whose turns never
-//! share a name.
+//! naming every task the session holds in its open turn, written into its file first; what the
+//! registration of a session that started again holds still (`held`); a pull whose answer was lost,
+//! or that no server heard, and a take whose answer was lost (`lost`); a take that loses a race, and
+//! two pulls of one session at once (`raced`); and two sessions whose turns never share a name.
 
+mod held;
 mod lost;
 mod raced;
 
