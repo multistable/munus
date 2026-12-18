@@ -5,9 +5,14 @@
 mod plans;
 mod survived;
 
-use rusqlite::Connection;
+use std::thread;
 
+use rusqlite::Connection;
+use store_suite::Factory;
+
+use self::plans::Places;
 use super::{held, kept, standing, statistics};
+use crate::kills::drive;
 use crate::schema;
 
 /// The statistics a store is made with, and kept.
@@ -45,4 +50,21 @@ fn a_store_is_made_with_its_statistics_and_keeps_them() {
 
     kept(&mut connection).unwrap();
     assert_eq!(held(&connection).unwrap(), made);
+}
+
+/// Two tests at once in one process that each run the suite on their places never share a place.
+///
+/// Scenario: the first place a test makes stands; meanwhile another thread, which is what another
+/// test of the same process runs on, makes the first of its own.
+///
+/// Expected behavior:
+/// - both are made.
+#[test]
+fn two_tests_that_make_their_places_at_once_never_share_one() {
+    let first = drive(Places::default().place());
+
+    let second = thread::spawn(|| drive(Places::default().place()).is_ok()).join();
+
+    assert!(first.is_ok(), "{first:?}");
+    assert_eq!(second.ok(), Some(true));
 }

@@ -212,15 +212,14 @@ const AGREED: Agreed = Agreed {
     asked: true,
 };
 
-/// The floor's names, in its order, each with its vector's weight: the size of its file, which
-/// grows with its steps and with what each step expects.
+/// The floor's names, in its order, each with its vector's weight, as `floor::weight` gives it.
 fn weighed() -> Vec<(String, usize)> {
     let floor = std::fs::read_to_string(floor_file()).unwrap_or_default();
     (floor::names(&floor).into_iter())
         .map(|(_, name)| {
             let path = vectors().join(format!("{name}.jsonl"));
-            let size = std::fs::read_to_string(&path).unwrap_or_default().len();
-            (name, size)
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            (name, floor::weight(&text))
         })
         .collect()
 }
@@ -256,7 +255,7 @@ fn agree_over(part: usize) -> Agreed {
 
 /// The parts hold every vector of the floor, each once, and none is empty.
 ///
-/// Scenario: the floor's names, each weighed by its vector's steps, in [`PARTS`] shares as
+/// Scenario: the floor's names, each with its vector's weight, in [`PARTS`] shares as
 /// `floor::shares` gives them.
 ///
 /// Expected behavior:
@@ -275,4 +274,24 @@ fn the_parts_hold_each_vector_of_the_floor_once() {
     assert!(shares.iter().all(|share| !share.is_empty()));
     assert!(named.len() > 1_000, "{}", named.len());
     assert_eq!(held, named);
+}
+
+/// The floor's heaviest vector, whose replay alone takes longer than any other part, is a part of
+/// its own, so that no test replays it and others in one test's time.
+///
+/// Scenario: the floor's names, each with its vector's weight, in [`PARTS`] shares as
+/// `floor::shares` gives them.
+///
+/// Expected behavior:
+/// - the first share holds the vector that weighs the most, and nothing else.
+#[test]
+fn the_floor_s_heaviest_vector_is_a_part_of_its_own() {
+    let weighed = weighed();
+    let shares = floor::shares(&weighed, PARTS);
+    let heaviest = weighed.iter().max_by_key(|(_, weight)| *weight);
+
+    assert_eq!(
+        shares.first(),
+        heaviest.map(|(name, _)| vec![name.clone()]).as_ref()
+    );
 }

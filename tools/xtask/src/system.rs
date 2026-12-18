@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a stage asks of the machine, as one value: run a program, read, write,
-//! list and remove files, read a variable, read the clock. A hook asks four
+//! list, copy and remove files, read a variable, read the clock. A hook asks four
 //! things more: standard input, a program run to a deadline, when a file was
 //! last written, and a lock.
 //!
 //! [`OsSystem`] is the machine itself. The crate's tests pass a fake, so that
-//! no test starts a program, touches a file or reads the time.
+//! no test starts a program, touches a file or reads the time; those of the copy
+//! and its lock alone, `tests/system/`, write files, as they hold what files do.
 //!
 //! A program run to a deadline is killed at it with every program it
 //! started, through its process group (`system/deadline.rs`).
@@ -17,6 +18,7 @@
 //! another way. The tool asks git one way alone too, [`Invocation::git`] and
 //! [`ask_git`], which only ask (`system/git.rs`).
 
+mod copy;
 mod deadline;
 mod git;
 mod lock;
@@ -191,10 +193,10 @@ pub enum Ended {
 
 /// What a stage may ask of the machine. The one value that every stage gets.
 ///
-/// The last four methods, which only a hook asks, each have a default body:
-/// a test's machine that does not give one gets the harmless answer (no
-/// input, a program that runs to its end, no time, a lock that is free).
-/// The real machine, [`OsSystem`], gives all four.
+/// The last five methods, a copy and the four that only a hook asks, each have
+/// a default body: a test's machine that does not give one gets the harmless
+/// answer (nothing copied, no input, a program that runs to its end, no time,
+/// a lock that is free). The real machine, [`OsSystem`], gives all five.
 pub trait System: Sync {
     /// Runs a program to its end and returns what it printed.
     ///
@@ -232,6 +234,22 @@ pub trait System: Sync {
 
     /// Returns the time now, for the notes that say how long a stage took.
     fn now(&self) -> Instant;
+
+    /// Makes `folder` hold a copy of each of `files`, given from `root`, and
+    /// nothing else, for a tool that walks all that it finds. No other program
+    /// that asks for the same folder touches it for as long as the value
+    /// returned lives; it waits its turn. What is gone since it was listed, a
+    /// link and a folder are left out. By default, nothing is copied.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when the folder cannot be made, or a file
+    /// that is there cannot be copied; and says so when a name listed holds
+    /// U+FFFD, by which no file is found, or when nothing listed is there.
+    fn copy(&self, root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
+        let _ = (root, files, folder);
+        Ok(Lock::default())
+    }
 
     /// Returns the whole of standard input, on which a hook's payload
     /// arrives. By default, nothing.
@@ -336,6 +354,10 @@ impl System for OsSystem {
     )]
     fn now(&self) -> Instant {
         Instant::now()
+    }
+
+    fn copy(&self, root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
+        copy::made(root, files, folder)
     }
 
     fn input(&self) -> Result<String, String> {

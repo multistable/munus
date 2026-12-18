@@ -10,7 +10,7 @@ What each may import: `crates/map.toml`.
 - **A stage that did not run says so, with why, in its note,** so that a skipped stage is never taken for a passed one; a stage that ran adds what it chose and why, where it chose. `xtask/src/change/changed.rs` says the base, and what runs outside git.
 - **A stage only decides, and `verify` alone prints and exits.**
 - **Every stage is reached from `stages::standard` alone,** so that one list is what `verify` runs.
-- **A stage reaches programs, files and the clock only through the one `System` value,** so that no test does any of the three; ast-grep by `Invocation::parser` alone. Held by the fake of `xtask/tests/verify/`, `clippy::disallowed_methods` and `ast-grep`.
+- **A stage reaches programs, files and the clock only through the one `System` value,** so that no test does any of the three, but `xtask/tests/system/` writes files; ast-grep by `Invocation::parser` alone. Held by the fake of `xtask/tests/verify/`, `clippy::disallowed_methods` and `ast-grep`.
 - **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them, by `cargo::missing_lints_inheritance` and `LINTS-001`.
 - **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. Held by `clippy::allow_attributes` and `LINTS-002`.
 - **The known findings only shrink,** so that debt is never added in silence. Held by `known` and `KNOWN-001`.

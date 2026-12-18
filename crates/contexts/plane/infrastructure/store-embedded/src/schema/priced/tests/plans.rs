@@ -136,7 +136,7 @@ impl Part {
 
 /// A clock that gives the time it is asked at, from 1.
 #[derive(Debug, Default)]
-struct Ticks(std::sync::atomic::AtomicU64);
+pub(super) struct Ticks(std::sync::atomic::AtomicU64);
 
 impl Clock for Ticks {
     fn now(&self) -> Time {
@@ -144,10 +144,10 @@ impl Clock for Ticks {
     }
 }
 
-/// Places in memory, each named apart and each telling `heard` the statements it runs, which the
-/// suite runs on.
+/// Places in memory, each named apart from the others and from every other test's, and each telling
+/// `heard` the statements it runs, which the suite runs on.
 #[derive(Default)]
-struct Places {
+pub(super) struct Places {
     /// How many places were made.
     made: std::sync::atomic::AtomicU64,
     /// The statements every place has run.
@@ -160,7 +160,7 @@ impl Factory for Places {
 
     fn place(&self) -> impl Future<Output = Result<Self::Place, Error>> + Send {
         let made = self.made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let named = format!("plans {made}");
+        let named = crate::scratch::own(&format!("plans {made}"));
         std::future::ready(Memory::heard(
             &named,
             Ticks::default(),

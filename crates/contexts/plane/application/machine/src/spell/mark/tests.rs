@@ -10,7 +10,7 @@ use store::{Beside, Kept};
 use store_embedded::{Clock, Embedded, Memory};
 
 use super::{ABOUT, Marked, STORE, bytes, marked};
-use crate::tests::ready;
+use crate::tests::{own, ready};
 
 /// A clock one second on at each read, so that a value kept twice is told apart by its time.
 struct Ticking(AtomicU64);
@@ -21,9 +21,9 @@ impl Clock for Ticking {
     }
 }
 
-/// Returns a store in memory of its own, named `name`.
+/// Returns a store in memory of its own, named by `name` and the calling test.
 fn store(name: &str) -> (Memory<Ticking>, Embedded<Ticking>) {
-    let place = Memory::new(name, Ticking(AtomicU64::new(0))).unwrap();
+    let place = Memory::new(&own(name), Ticking(AtomicU64::new(0))).unwrap();
     let store = place.open().unwrap();
     (place, store)
 }

@@ -200,41 +200,62 @@ fn a_build_that_fails_with_no_fault_it_can_read_is_a_failed_tool() {
     ));
 }
 
-/// Two lines of what `reuse lint --lines` printed outside a git repository
-/// after a run of the site had left its packages and its generator's files.
-const WRITTEN: &str = "/r/site/node_modules/.bin/docusaurus: no license identifier\n/r/site/.docusaurus/@easyops-cn/docusaurus-search-local/default/generated.js: no license identifier\n";
+/// A package's file and one of the generator's, as a run of the site leaves
+/// them in the tree.
+const WRITTEN: [&str; 2] = [
+    "/r/site/node_modules/.bin/docusaurus",
+    "/r/site/.docusaurus/@easyops-cn/docusaurus-search-local/default/generated.js",
+];
+
+/// The clean machine outside git, where git lists no file, whose tree holds what
+/// a run of the site wrote, and `site/planted.js`.
+fn left_by_the_site() -> Fake {
+    let fake = Fake::clean()
+        .answering("git ls-files", exits(128, ""))
+        .with_file("/r/site/planted.js", "");
+    WRITTEN
+        .iter()
+        .fold(fake, |fake, path| fake.with_file(path, ""))
+}
 
 /// Outside git, the licence stage leaves out what the portal's build wrote.
 ///
-/// Scenario: outside git, `reuse lint` reports no licence for two files that a
-/// run of the portal wrote: a package's under `site/node_modules/` and a
-/// generated file under `site/.docusaurus/`.
+/// Scenario: outside git, the tree holds two files with no licence that a run
+/// of the portal wrote: a package's under `site/node_modules/` and a generated
+/// file under `site/.docusaurus/`; and a file of the portal's own,
+/// `site/planted.js`.
 ///
 /// Expected behavior:
-/// - `verify --fast` exits 0;
-/// - it reports no tool failure.
+/// - `verify --fast` exits 0, and reports no tool failure;
+/// - `reuse` is given one file of the three to read, `site/planted.js`.
 #[test]
 fn outside_git_the_licence_check_leaves_out_what_the_site_wrote() {
-    let fake = Fake::clean().answering("reuse lint", exits(1, WRITTEN));
+    let fake = left_by_the_site();
 
     let run = run("verify --fast", &fake);
 
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+    let given: Vec<String> = (fake.copied().into_iter().flat_map(|(_, files)| files))
+        .filter(|file| {
+            file == "site/planted.js" || WRITTEN.contains(&format!("/r/{file}").as_str())
+        })
+        .collect();
+    assert_eq!(given, ["site/planted.js"]);
 }
 
 /// Outside git, the licence stage still finds a file of the portal's own.
 ///
-/// Scenario: outside git, `reuse lint` reports no licence for the same two
-/// files, and for a file of the portal's own, `site/planted.js`.
+/// Scenario: outside git, the tree holds the same three files, and `reuse lint`
+/// reports no licence for `site/planted.js`.
 ///
 /// Expected behavior:
 /// - `verify --fast` exits 1;
 /// - its one finding is `[reuse]` at `site/planted.js:1`.
 #[test]
 fn outside_git_the_licence_check_still_finds_a_file_of_the_site_s_own() {
-    let ours = format!("{WRITTEN}/r/site/planted.js: no license identifier\n");
-    let fake = Fake::clean().answering("reuse lint", exits(1, &ours));
+    let found = exits(1, "site/planted.js: no license identifier\n");
+    let fake = left_by_the_site().answering("reuse --root . lint", found);
 
     let run = run("verify --fast", &fake);
 

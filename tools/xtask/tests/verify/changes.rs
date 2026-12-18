@@ -83,7 +83,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
         !fake.ran("cargo clippy")
             && !fake.ran("nextest")
             && !fake.ran("uv run")
-            && !fake.ran("reuse lint")
+            && !fake.ran("reuse --root . lint")
             && !fake.ran("ast-grep")
             && !fake.ran("pnpm")
             && !fake.ran("--example")
@@ -115,7 +115,7 @@ fn a_change_inside_one_model_runs_that_model_s_suite_alone() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(fake.lines("uv run").len(), 1);
     assert!(fake.ran("models-rebuild-1.xml") && !fake.ran("models-reference.xml"));
-    assert!(fake.ran("reuse lint"));
+    assert!(fake.ran("reuse --root . lint"));
     assert!(!fake.ran("cargo clippy") && !fake.ran("nextest run") && !fake.ran("cargo test --doc"));
     assert!(skipped(&run.err).contains(
         &"models/reference: The change touches nothing under `models/reference`.".to_owned()
@@ -226,7 +226,7 @@ fn a_change_to_the_specification_or_a_hub_runs_the_licence_check_and_the_site_al
     let run = run("verify", &fake);
 
     assert_eq!(run.exit, Exit::Clean);
-    assert!(fake.ran("reuse lint") && fake.ran("pnpm run build"));
+    assert!(fake.ran("reuse --root . lint") && fake.ran("pnpm run build"));
     assert!(!fake.ran("cargo clippy") && !fake.ran("nextest run") && !fake.ran("uv run"));
 }
 
