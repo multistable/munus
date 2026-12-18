@@ -54,7 +54,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
             }
             Question::Begun(region) => self.begun(asking, region, known).await?,
-            Question::Sourced(id) => return self.sourced(asking, id, known).await,
+            Question::Sourced(id) => self.sourced(asking, id, known).await?,
             Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
             Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
             Question::Holders(seat) => self.holders(asking, seat, known).await?,

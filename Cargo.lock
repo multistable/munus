@@ -1467,6 +1467,7 @@ version = "0.0.5"
 dependencies = [
  "hyper",
  "hyper-util",
+ "socket2",
  "tokio",
 ]
 

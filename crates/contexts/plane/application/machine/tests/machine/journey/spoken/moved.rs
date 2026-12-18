@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a later pull of a turn shows of a task the turn fetched that has moved since: nothing, once the task has ended or left the custody it was fetched under; the task
-//! still, while its custodian holds it, whether or not its seat has taken it on.
+//! still, while its custodian holds it, whether or not its seat has taken it on. And what the receipt
+//! of an answer says whose task had ended by then, in `moved/late.rs`.
+
+mod late;
 
 use munus_machine::Failed;
 use store_suite::Point as Lost;

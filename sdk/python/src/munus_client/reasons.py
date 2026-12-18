@@ -162,7 +162,7 @@ REASONS: dict[str, Reason] = {
         "not_held",
         "refused",
         "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-        "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
+        "Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most.",
         (),
     ),
     "fetch_unnamed": Reason(
