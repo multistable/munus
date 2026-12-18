@@ -23,6 +23,7 @@ use super::{Listening, settings};
 use crate::serve::running::Running;
 
 mod bounded;
+mod unprinted;
 
 /// The issuer the settings trust.
 const ISSUER: &str = "https://platform.example/auth";

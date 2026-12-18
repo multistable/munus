@@ -40,6 +40,10 @@ const LONGEST: usize = 8 * 1024;
 /// `\r\n`; one more byte is more than a credential, and the command is ended there.
 const READ: usize = LONGEST + 2;
 
+/// Why a command whose first word names no program gave no credential: what that word must be, and
+/// never the word, which may be the credential itself.
+const NO_PROGRAM: &str = "its first word names no program: it must be one, by its path or its name on `PATH`, and never the credential itself";
+
 /// How often a command that has closed its output is looked at again, until it ends or its time
 /// runs out.
 const LOOK: Duration = Duration::from_millis(10);
@@ -61,14 +65,14 @@ impl Got {
         &self.text
     }
 
-    /// Returns where it came from, as a refusal names it: `MUNUS_TOKEN`, or the command's program,
-    /// cut; never the credential.
+    /// Returns where it came from, as a refusal names it ([`Source::shown`]), cut; never the
+    /// credential.
     ///
     /// # Errors
     ///
     /// A fault where the program's name is no text.
     pub(crate) fn source(&self) -> Result<Text, wire::Error> {
-        source(&self.source)
+        Text::new(&cut(self.source.shown()))
     }
 }
 
@@ -118,7 +122,7 @@ impl Ungot {
     /// A fault where the program's name is no text.
     pub(crate) fn refusal(self) -> Result<Refusal, wire::Error> {
         Ok(Refusal::credential_unusable(
-            &source(&self.source)?,
+            &Text::new(&cut(self.source.shown()))?,
             &Text::new(&self.why)?,
         ))
     }
@@ -150,7 +154,7 @@ pub(crate) fn got(
                 wait,
             })
         }
-        Source::Command(words) => {
+        Source::Command { words, .. } => {
             let mut kept = (fetched.0.lock()).unwrap_or_else(PoisonError::into_inner);
             if let Some((got, _)) = kept.as_ref() {
                 return Ok(got.clone());
@@ -183,7 +187,7 @@ type Fetch<'run> = dyn Fn(&Source, &[String], u16) -> Result<Got, Ungot> + 'run;
 ///
 /// [`Ungot`] where `fetching` gave none that a call can carry.
 fn renewed(got: &Got, fetched: &Fetched, fetching: &Fetch<'_>) -> Result<Option<Got>, Ungot> {
-    let Source::Command(words) = &got.source else {
+    let Source::Command { words, .. } = &got.source else {
         return Ok(None);
     };
     let mut kept = (fetched.0.lock()).unwrap_or_else(PoisonError::into_inner);
@@ -194,14 +198,6 @@ fn renewed(got: &Got, fetched: &Fetched, fetching: &Fetch<'_>) -> Result<Option<
             *kept = Some((again.clone(), Runs::Twice));
             Ok(Some(again))
         }
-    }
-}
-
-/// Returns what `source` is named as in a refusal: `MUNUS_TOKEN`, or the command's program, cut.
-fn source(source: &Source) -> Result<Text, wire::Error> {
-    match source {
-        Source::Variable => Text::new(TOKEN),
-        Source::Command(words) => Text::new(&cut(words.first().map_or("", String::as_str))),
     }
 }
 
@@ -228,9 +224,12 @@ fn fetch(source: &Source, words: &[String], wait: u16) -> Result<Got, Ungot> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     grouped(&mut command);
-    let mut child = command
-        .spawn()
-        .map_err(|error| fail(&format!("it could not be started: {}", error.kind())))?;
+    let mut child = command.spawn().map_err(|error| match source {
+        Source::Command { found: false, .. } => fail(NO_PROGRAM),
+        Source::Command { found: true, .. } | Source::Variable => {
+            fail(&format!("it could not be started: {}", error.kind()))
+        }
+    })?;
     let (told, heard) = mpsc::channel();
     if let Some(stdout) = child.stdout.take() {
         let printing = told.clone();
@@ -441,7 +440,10 @@ mod tests {
     /// - the command ran once more alone.
     #[test]
     fn a_command_runs_once_and_once_more_in_a_process() {
-        let source = Source::Command(vec!["issuer".to_owned()]);
+        let source = Source::Command {
+            words: vec!["issuer".to_owned()],
+            found: true,
+        };
         let got = Got {
             text: "first".to_owned(),
             source: source.clone(),

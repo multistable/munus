@@ -18,7 +18,9 @@
 //! No credential is ever written in the file: it names a command that prints one, or
 //! `MUNUS_TOKEN` holds one, which this module never reads; whether it is set alone. Since the
 //! `credential` key is where one written by mistake would be, its value is never shown in a
-//! refusal: `invalid_setting` gives its kind alone. Getting it is `credential`'s; the form that the
+//! refusal: `invalid_setting` gives its kind alone; and its first word is shown only where it names a
+//! program ([`Source::shown`]). A user and a password in a server's URL are never shown either.
+//! Getting it is `credential`'s; the form that the
 //! line, the variable and the profile ask for is `form`'s.
 
 use std::ffi::OsString;
@@ -29,6 +31,7 @@ use toml::de::{DeTable, DeValue};
 use wire::{Refusal, Text};
 
 use crate::bound::{ARGUMENT, cut};
+use crate::serve::settings::HIDDEN;
 use form::{Form, OUTPUT};
 
 pub(crate) mod credential;
@@ -47,6 +50,12 @@ pub const SPACE: &str = "MUNUS_SPACE";
 /// The variable that holds a served munus's credential itself, which nothing prints.
 pub const TOKEN: &str = "MUNUS_TOKEN";
 
+/// The profile's key that names the command that prints a credential.
+pub const CREDENTIAL: &str = "credential";
+
+/// The folders a program is looked for in by its name where `PATH` is unset, as the system does.
+const FOLDERS: &str = "/usr/bin:/bin";
+
 /// The longest profile read, in bytes: far past any profile of three keys.
 const LONGEST: u64 = 1 << 16;
 
@@ -54,7 +63,7 @@ const LONGEST: u64 = 1 << 16;
 const URL: &str = "a URL `http://<host>:<port>`";
 
 /// The keys of the file, in the order the page gives them.
-const KEYS: [&str; 5] = ["server", "space", "credential", "credential_wait", "output"];
+const KEYS: [&str; 5] = ["server", "space", CREDENTIAL, "credential_wait", "output"];
 
 /// The most seconds the credential command runs where the profile does not say: long enough for a
 /// platform's command line to mint a credential, short enough that a command that hangs is soon
@@ -137,8 +146,44 @@ pub enum Read {
 pub enum Source {
     /// `MUNUS_TOKEN`, set and not empty.
     Variable,
-    /// The command the profile's `credential` names: its program, then its arguments.
-    Command(Vec<String>),
+    /// The command the profile's `credential` names.
+    Command {
+        /// Its words: its program, then its arguments.
+        words: Vec<String>,
+        /// Whether its first word names a program: a file by its path, or by its name in a folder of
+        /// `PATH`.
+        found: bool,
+    },
+}
+
+impl Source {
+    /// Returns the command of `words`, its program looked for as the system does that starts it: by
+    /// its path, or by its name in the folders of `path`, what `PATH` holds, or of [`FOLDERS`] where
+    /// it is unset.
+    fn command(words: Vec<String>, path: Option<OsString>) -> Self {
+        let found = words.first().is_some_and(|program| {
+            if program.contains('/') {
+                return Path::new(program).is_file();
+            }
+            let folders = path.unwrap_or_else(|| FOLDERS.into());
+            std::env::split_paths(&folders).any(|folder| folder.join(program).is_file())
+        });
+        Self::Command { words, found }
+    }
+
+    /// Returns what it is shown as, in a refusal or by `config show`: `MUNUS_TOKEN`; the command's
+    /// program; or the profile's key, [`CREDENTIAL`], where the command's first word names no
+    /// program, as that word may be the credential itself, written there by mistake.
+    #[must_use]
+    pub fn shown(&self) -> &str {
+        match self {
+            Self::Variable => TOKEN,
+            Self::Command { words, found: true } => {
+                words.first().map_or(CREDENTIAL, String::as_str)
+            }
+            Self::Command { found: false, .. } => CREDENTIAL,
+        }
+    }
 }
 
 /// The profile, as one command reads it: each value with where it came from, and no credential.
@@ -210,8 +255,10 @@ impl Profile {
             .server
             .or(file.server.map(|one| (one, Origin::File)));
         profile.space = (profile.space).or(file.space.map(|one| (one, Origin::File)));
-        profile.source =
-            (profile.source).or(file.command.map(|one| (Source::Command(one), Origin::File)));
+        profile.source = (profile.source).or(file.command.map(|words| {
+            let command = Source::command(words, variable("PATH"));
+            (command, Origin::File)
+        }));
         profile.wait = file.wait;
         profile.output = profile
             .output
@@ -268,9 +315,20 @@ impl Profile {
 pub fn served(setting: &str, value: &str) -> Result<Server, Unread> {
     value.parse::<Server>().map_err(|_| Unread {
         setting: setting.to_owned(),
-        value: shown(value),
+        value: shown(&nameless(value)),
         expected: URL.to_owned(),
     })
+}
+
+/// Returns `url` with the user and the password before its host, where it holds any, written as
+/// [`HIDDEN`].
+fn nameless(url: &str) -> String {
+    let Some((before, host)) = url.rsplit_once('@') else {
+        return url.to_owned();
+    };
+    let scheme =
+        (before.split_once("://")).map_or(String::new(), |(scheme, _)| format!("{scheme}://"));
+    format!("{scheme}{HIDDEN}@{host}")
 }
 
 /// Returns the space that `value`, the setting `setting`'s, names: a text of 1 to
@@ -391,7 +449,7 @@ fn filed(path: &Path, origin: Origin) -> Result<Option<Filed>, Unread> {
                 };
                 file.space = Some(spaced(&format!("{shown}: {key}"), named)?);
             }
-            "credential" => {
+            CREDENTIAL => {
                 let words = command(value.get_ref()).ok_or_else(|| {
                     unread(
                         kind(value.get_ref()),
