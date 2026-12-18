@@ -2,8 +2,6 @@
 //! The tests of what a failure of the client says once sorted: whether no server answers, or the
 //! call is unsure.
 
-use std::net::SocketAddr;
-
 use client::{Class, Retry, Server, Transport};
 use wire::{Act, ActName, MadeAs, Text};
 
@@ -29,7 +27,7 @@ fn a_failure_with_no_connection_is_unreached_only_where_no_attempt_may_have_land
         Transport::Unreached,
     ];
 
-    let server = Server::from(SocketAddr::from(([127, 0, 0, 1], 7117)));
+    let server: Server = "http://127.0.0.1:7117".parse().unwrap();
     let dev = Text::new("dev").unwrap();
     let act = Act::new(Text::new("a1").unwrap(), ActName::Attend, MadeAs::Owner);
     let retry = Retry::of(&server, None, &dev, &act).unwrap();
