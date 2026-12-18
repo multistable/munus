@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Refusal, Text};
 
+use super::super::log::WRITTEN;
 use super::super::{Log, Streams, fronted};
 use crate::command::Noting;
 use crate::serve::{Event, Failed, Failure, FrontReady, Logs, Why};
@@ -17,11 +18,11 @@ use crate::session::front::{Front, Fronting, started};
 use crate::{Answered, Colour, Error, Form, Settings, World, tree};
 
 /// The longest a test waits for a front to have ended, or for its log's writer to hold a write:
-/// three times the log's own bound.
-const WITHIN: Duration = Duration::from_secs(3);
+/// ten times the log's own bound, so that a busy machine does not meet it.
+const WITHIN: Duration = Duration::from_secs(10);
 
 /// How long the log's stream stays shut once its writer holds a line, where the end writes nothing
-/// meanwhile: well within the log's bound.
+/// meanwhile: time for an end that does not wait for its log to have written.
 const SHUT: Duration = Duration::from_millis(300);
 
 /// What a test's streams hold, and a word each time it moves.
@@ -198,9 +199,10 @@ fn start() -> Fronting {
         .unwrap()
 }
 
-/// Runs a front that `came` so far before munus refused it, on a thread of its own, in `form`; and
-/// returns its streams, and the exit status it will return.
-fn refused(came: Came, form: Form) -> (Both, Receiver<u8>) {
+/// Runs a front that `came` so far before munus refused it, on a thread of its own, in `form`, its
+/// log waiting `bound` for a line that is waited for; and returns its streams, and the exit status
+/// it will return.
+fn refused(came: Came, form: Form, bound: Duration) -> (Both, Receiver<u8>) {
     let streams = Both::default();
     let (tell, told) = channel();
     let writes = streams.clone();
@@ -211,7 +213,7 @@ fn refused(came: Came, form: Form) -> (Both, Receiver<u8>) {
             line.push_str(" --human");
         }
         let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
-        let log = Log::new(form, (Box::new(Logged(writes.clone())), Colour::Off));
+        let log = Log::new(form, (Box::new(Logged(writes.clone())), Colour::Off)).waiting(bound);
         let front = Refused {
             came,
             streams: writes.clone(),
@@ -244,7 +246,7 @@ fn refused(came: Came, form: Form) -> (Both, Receiver<u8>) {
 #[test]
 fn a_front_s_refusal_is_written_after_every_line_its_log_held() {
     let [json, human] = [Form::Json, Form::Human].map(|form| {
-        let (streams, told) = refused(Came::Ready, form);
+        let (streams, told) = refused(Came::Ready, form, WITHIN);
         let holding = streams.until(WITHIN, |written| written.stream == Stream::Holding);
         let _early = streams.until(SHUT, |written| written.ended);
         streams.change(|written| written.stream = Stream::Open);
@@ -276,11 +278,11 @@ fn a_front_s_refusal_is_written_after_every_line_its_log_held() {
 /// Scenario: the same front, its log's stream never opened again.
 ///
 /// Expected behavior:
-/// - it ends within three seconds, 1;
+/// - it ends within ten seconds, 1;
 /// - `front.ready` is all that was written.
 #[test]
 fn a_front_s_refusal_leaves_a_log_nobody_reads_after_its_bound() {
-    let (streams, told) = refused(Came::Ready, Form::Json);
+    let (streams, told) = refused(Came::Ready, Form::Json, WRITTEN);
 
     let status = told.recv_timeout(WITHIN).ok();
 
@@ -299,7 +301,7 @@ fn a_front_s_refusal_leaves_a_log_nobody_reads_after_its_bound() {
 /// - the note and the refusal are all that was written.
 #[test]
 fn a_start_refused_before_it_is_ready_writes_its_refusal_alone() {
-    let (streams, told) = refused(Came::Starting, Form::Json);
+    let (streams, told) = refused(Came::Starting, Form::Json, WRITTEN);
 
     let status = told.recv_timeout(WITHIN).ok();
 

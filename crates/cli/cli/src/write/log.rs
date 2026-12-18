@@ -39,12 +39,14 @@ pub struct Log {
     /// The stream, standard output in the program, until the log opens and its writer's thread
     /// takes it.
     out: Mutex<Option<Box<dyn Write + Send>>>,
+    /// How long a line that is waited for may take to be written: [`WRITTEN`], in the program.
+    within: Duration,
 }
 
 /// How long a teller of `server.ready` or `server.stopped`, or whoever ends a front's log before a
 /// refusal, waits for the writer to have written it: past it, a server serves with its ready line
 /// still to write, and a program that stopped ends with its last lines unwritten.
-const WRITTEN: Duration = Duration::from_secs(1);
+pub(super) const WRITTEN: Duration = Duration::from_secs(1);
 
 /// What a log and its writer's thread share: what is held, and a word each time it moves.
 struct Shared {
@@ -93,7 +95,15 @@ impl Log {
                 moved: Condvar::new(),
             }),
             out: Mutex::new(Some(out.0)),
+            within: WRITTEN,
         }
+    }
+
+    /// Returns the log, waiting `within` for a line that is waited for: a test that is about the
+    /// order of the lines gives it longer than a busy machine can hold a thread back.
+    #[cfg(test)]
+    pub(super) fn waiting(self, within: Duration) -> Self {
+        Self { within, ..self }
     }
 
     /// Returns the state the log shares with its writer, locked.
@@ -131,8 +141,8 @@ impl Log {
     }
 
     /// Ends the log with no line of its own, so that what is written to its stream next is the
-    /// stream's last: every line held is written first, and none told after is. A log that never
-    /// opened writes nothing, and is left so.
+    /// stream's last: every line held is written first, and none told once it has ended is. A log
+    /// that never opened writes nothing, and is left so.
     ///
     /// # Errors
     ///
@@ -156,7 +166,7 @@ impl Log {
         let (_state, _waited) = self
             .shared
             .moved
-            .wait_timeout_while(self.state(), WRITTEN, |state| {
+            .wait_timeout_while(self.state(), self.within, |state| {
                 came_to = came(state);
                 came_to.is_none()
             })
