@@ -22,7 +22,7 @@ output = "human"
 - `credential_wait` is the most seconds that command runs, a whole number from 1 to 600, 30 by default.
 - `output` is `json`, the default, or `human`, the readable form.
 
-Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key, and what was set, but never a text, since a credential may have been written there by mistake: it gives a text's length, `credential`'s kind alone, and a URL's scheme, host and port, with `(hidden)` in place of a user and a password, and of a path, a query or a fragment, so that what to take off is seen and not what it held.
+Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key, and what was set, but never a text, since a credential may have been written there by mistake: it gives a text's length, `credential`'s kind alone, and a URL's scheme, host and port, with `(hidden)` in place of a user and a password, and of a path, a query or a fragment, so that what to take off is seen and not what it held; or its scheme alone, where an `@` follows a `/`, a `\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL.
 
 ## The order
 

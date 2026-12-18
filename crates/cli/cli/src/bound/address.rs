@@ -12,8 +12,8 @@ pub const NO_URL: &str = "a text that is no URL";
 
 /// Returns the scheme, the host and the port of `text`, as it writes them, with [`HIDDEN`] in place
 /// of a user and a password, and of each part that follows them: its path, but `/` alone, and its
-/// query or its fragment. It says that such a part was there, never what it held. None where
-/// `text` is no URL with a host.
+/// query or its fragment. It says that such a part was there, never what it held. Its scheme alone
+/// where the rest cannot be read with certainty; none where it begins with no scheme and `://`.
 ///
 /// # Examples
 ///
@@ -24,6 +24,8 @@ pub const NO_URL: &str = "a text that is no URL";
 /// assert_eq!(outlined("http://h:1/v1").as_deref(), Some("http://h:1/(hidden)"));
 /// assert_eq!(outlined("http://me:p@ss@h/?t=t").as_deref(), Some("http://(hidden)@h/?(hidden)"));
 /// assert_eq!(outlined("http://h:1#t").as_deref(), Some("http://h:1#(hidden)"));
+/// assert_eq!(outlined("http://12#p@h:1").as_deref(), Some("http://(hidden)"));
+/// assert_eq!(outlined("http://h:1/p@m").as_deref(), Some("http://(hidden)"));
 /// assert_eq!(outlined("a-token"), None);
 /// ```
 #[must_use]
@@ -38,7 +40,8 @@ pub fn outlined(text: &str) -> Option<String> {
 }
 
 /// Returns `text` as it is, but with [`HIDDEN`] in place of a user and a password, and of a query
-/// and a fragment; none where it is no URL with a host.
+/// and a fragment; its scheme alone where the rest cannot be read with certainty, as [`outlined`]
+/// says; none where it begins with no scheme and `://`.
 ///
 /// # Examples
 ///
@@ -49,7 +52,9 @@ pub fn outlined(text: &str) -> Option<String> {
 /// let hidden = redacted("https://me:p@h/keys?token=t");
 /// assert_eq!(hidden.as_deref(), Some("https://(hidden)@h/keys?(hidden)"));
 /// let hidden = redacted("https://h/keys?me@corp.example&token=t");
-/// assert_eq!(hidden.as_deref(), Some("https://h/keys?(hidden)"));
+/// assert_eq!(hidden.as_deref(), Some("https://(hidden)"));
+/// assert_eq!(redacted("http://#t@h").as_deref(), Some("http://(hidden)"));
+/// assert_eq!(redacted("platform"), None);
 /// ```
 #[must_use]
 pub fn redacted(text: &str) -> Option<String> {
@@ -60,22 +65,40 @@ pub fn redacted(text: &str) -> Option<String> {
 
 /// Returns `text` in two: its scheme, host and port, as [`outlined`] says, and all that follows
 /// them. What stands before the last `@` ahead of its query and its fragment is hidden, since a
-/// password may hold any character, a `/` and an `@` among them; an `@` in a query or a fragment
-/// is theirs.
+/// password may hold any character, an `@` among them. But where that may not be all of a user's
+/// part, all but the scheme is hidden, and nothing follows: where a `/` stands before that `@`, which
+/// may then be a path's; where an `@` follows the first `?` or `#`, which may then be a password's;
+/// and where the rest is no URL with a host.
 fn parted(text: &str) -> Option<(String, String)> {
     let (scheme, rest) = text.split_once("://")?;
+    if !schemed(scheme) {
+        return None;
+    }
+    let alone = Some((format!("{scheme}://{HIDDEN}"), String::new()));
     let (before, tail) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
     let (user, before) = match before.rsplit_once('@') {
+        Some((user, _)) if user.contains(['/', '\\']) => return alone,
         Some((_, before)) => (format!("{HIDDEN}@"), before),
         None => (String::new(), before),
     };
+    if tail.contains('@') {
+        return alone;
+    }
     let rest = format!("{before}{tail}");
-    let url = url::Url::parse(&format!("{scheme}://{rest}")).ok()?;
-    if !url.has_host() {
-        return None;
+    if !url::Url::parse(&format!("{scheme}://{rest}")).is_ok_and(|url| url.has_host()) {
+        return alone;
     }
     let (host, after) = rest.split_at(rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len()));
     Some((format!("{scheme}://{user}{host}"), after.to_owned()))
+}
+
+/// Whether `scheme` is one: a letter, then letters, digits, `+`, `-` and `.`.
+fn schemed(scheme: &str) -> bool {
+    let mut characters = scheme.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && characters.all(|next| next.is_ascii_alphanumeric() || matches!(next, '+' | '-' | '.'))
 }
 
 /// Returns what follows a URL's host in two: its path, and its query or its fragment, which may
