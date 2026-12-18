@@ -6,7 +6,8 @@
 //! any leaf's result; the program, [`crate::main`], hands it to its [`Front`], the connector that
 //! speaks to the agent, which this tree imports none of, and prints the front's log in its place:
 //! `front.ready` once it has read the agent's card, `front.failed` for a task it could not carry,
-//! and `front.stopped` after a signal. A start whose agent it cannot front prints one refusal,
+//! `front.through` for an act munus took that a limit had held back, and `front.stopped` after a
+//! signal. A start whose agent it cannot front prints one refusal,
 //! `agent_unfit`, instead.
 
 use std::num::NonZeroU32;
@@ -46,8 +47,8 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
 /// [`crate::main`] is given and hands every start the line asks for.
 pub trait Front: Sync {
     /// Fronts `start` until `SIGINT` or `SIGTERM`, telling `log` what it does: `front.ready` once
-    /// it has read the agent's card, `front.failed` for each task it could not carry, and
-    /// `front.stopped` last; and returns which signal stopped it. `noting` is told what the log
+    /// it has read the agent's card, `front.failed` for each task it could not carry,
+    /// `front.through` for each act munus took that a limit had held back, and `front.stopped` last; and returns which signal stopped it. `noting` is told what the log
     /// cannot say, since it writes nothing before `front.ready`: that munus does not answer, and
     /// the start tries again.
     ///

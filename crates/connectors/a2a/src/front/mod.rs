@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cli::front::{Front, Fronting};
-use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
+use cli::serve::{Event, Failed as Told, Failure, FrontReady, FrontThrough, Logs, Why};
 use cli::{Error, Noting};
 use tokio::sync::watch;
 use wire::{Open, Reason, Refusal};
@@ -178,10 +178,14 @@ impl Fronted {
         );
     }
 
-    /// Tells the log that munus took `what` of `task`, which one of its limits held back till now.
+    /// Tells the log that munus took `what` of `task`, which one of its limits held back till now:
+    /// `front.through`, no failure.
     pub(crate) fn let_through(&self, task: &str, what: &str) {
-        let note = format!("{task}: munus took {what}, which a limit had held back");
-        self.fail(Failure::Refused, &note);
+        let through = FrontThrough {
+            seat: self.start.seat.clone(),
+            note: format!("{task}: munus took {what}, which a limit had held back"),
+        };
+        let _ = self.log.event(&Event::FrontThrough(through));
     }
 
     /// Tells the log once, until a write passes, that what is kept of `task` was not `written`: the

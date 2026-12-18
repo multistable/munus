@@ -28,7 +28,7 @@ mod front;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
-pub use front::FrontReady;
+pub use front::{FrontReady, FrontThrough};
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -107,6 +107,9 @@ pub enum Event {
     /// A front could not carry a task, or a call of its loop failed, and it goes on:
     /// `front.failed`, its `space` the seat's.
     FrontFailed(Failed),
+    /// munus took an act of a front's that one of its limits had held back, the act going through
+    /// at last: `front.through`.
+    FrontThrough(FrontThrough),
     /// A front stopped, after a signal: `front.stopped`.
     FrontStopped(Why),
 }
@@ -116,7 +119,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 16] = [
+    pub const NAMES: [&'static str; 17] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -132,6 +135,7 @@ impl Event {
         "server.stopped",
         "front.ready",
         "front.failed",
+        "front.through",
         "front.stopped",
     ];
 
@@ -154,6 +158,7 @@ impl Event {
             Self::Stopped(_) => "server.stopped",
             Self::FrontReady(_) => "front.ready",
             Self::FrontFailed(_) => "front.failed",
+            Self::FrontThrough(_) => "front.through",
             Self::FrontStopped(_) => "front.stopped",
         }
     }
@@ -202,6 +207,7 @@ impl Event {
             }
             Self::FrontReady(ready) => ready.fields(&mut value),
             Self::FrontFailed(failed) => failed.fields("seat", &mut value),
+            Self::FrontThrough(through) => through.fields(&mut value),
         }
         value
     }
@@ -328,7 +334,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::{
-        Applied, Change, Event, Failed, Failure, FrontReady, Limit, LimitApplied, Ready, Why,
+        Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit, LimitApplied,
+        Ready, Why,
     };
     use crate::serve::{Serve, Token};
 
@@ -351,14 +358,15 @@ mod tests {
     /// for, a courier's failure, what
     /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, lines the log
-    /// dropped, a stop, a front ready, a front's failure and a front's stop.
+    /// dropped, a stop, a front ready, a front's failure, a front's act let through and a front's
+    /// stop.
     ///
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
     ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
     ///   `call.failed`, `caller.unseated`, `log.dropped`, `server.stopped`, `front.ready`,
-    ///   `front.failed` and `front.stopped`, none twice.
+    ///   `front.failed`, `front.through` and `front.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -404,6 +412,10 @@ mod tests {
                 Failure::Refused,
                 "task-1: failed",
             )),
+            Event::FrontThrough(FrontThrough {
+                seat: "agent/translator".to_owned(),
+                note: "task-1: munus took its question, which a limit had held back".to_owned(),
+            }),
             Event::FrontStopped(Why::Terminated),
         ];
         let mut names: Vec<&str> = Vec::new();
@@ -431,6 +443,7 @@ mod tests {
                 "server.stopped",
                 "front.ready",
                 "front.failed",
+                "front.through",
                 "front.stopped"
             ]
         );
