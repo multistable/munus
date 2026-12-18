@@ -12,7 +12,8 @@
 //! made as the owner stops, a registration saying the seat it takes. What each act states is read
 //! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
-//! capacity or states a generation stop as not built before the plane reads them, writing nothing.
+//! capacity or states a generation stop as not built before the plane reads them, writing nothing;
+//! and so does one that says a hold it is made `under` where none is read (`speak/under.rs`).
 //!
 //! A refusal of an act is answered once the plane has counted it and committed what fell due on its
 //! author's own facts on its way, such as the end of a hold of its author's whose term ran out
@@ -39,6 +40,7 @@ mod reads;
 mod signals;
 #[cfg(test)]
 mod tests;
+mod under;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
@@ -49,7 +51,7 @@ pub use signals::Heard;
 use std::collections::BTreeMap;
 
 use kernel::acts::{Made, Stated, Taking};
-use kernel::shape::ledger::{Digest, Id, Name, Outcome, Space};
+use kernel::shape::ledger::{Digest, Generation, Id, Name, Outcome, Space};
 use kernel::shape::machine::{self, Decision, Referred, Values};
 use kernel::shape::parties::{Attributes, Credential, Principal};
 use kernel::shape::seats::{Holder, Seat};
@@ -119,8 +121,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 ///
 /// Not built, naming what the machine reads, for an act this version does not know, one the
 /// machine does not read from the wire, a form of one it reads that it does not, a seat not written
-/// `<role>/<key>`, a take of a seat made as the owner, and an act that names a capacity or states
-/// the generation it read.
+/// `<role>/<key>`, a take of a seat made as the owner, an act that names a capacity or states the
+/// generation it read, and one that says a hold it is made under where none is read.
 pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
     if act.capacity.is_some() {
         return Err(Failed::NotBuilt(
@@ -142,6 +144,7 @@ pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> 
         space: space.clone(),
         seat,
         capacity: None,
+        under: under::read(act, &stated)?,
         id: Id(act.id.as_str().to_owned()),
         digest: Digest(digest.as_str().to_owned()),
         stated,
@@ -207,7 +210,7 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
 /// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
-/// kind its act opens, or the message that joined a task, and the decision on the wake it asked for or owed, where it decided one.
+/// kind its act opens, or the message that joined a task, the decision on the wake it asked for or owed, where it decided one, and the incarnation of the hold a take of a seat began or joined.
 fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
     let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let Some(answered) = answered else {
@@ -236,6 +239,7 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
         })
     });
     receipt.wake = answered.wake.map(wake);
+    receipt.incarnation = answered.incarnation.map(|Generation(at)| at.into());
     Ok(receipt)
 }
 
@@ -292,8 +296,8 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
-/// with the declared names nearest the one it gave; and `superseded` a take's that presents an
-/// incarnation a new start replaced (§3.3).
+/// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or
+/// any other, that says an incarnation a new start replaced (§3.3).
 const REASONS: [Reasoned; 53] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),

@@ -12,7 +12,7 @@ use client::{Class, Failure, Withheld};
 use serde_json::{Value, json};
 use wire::{
     Act, ActName, AgentSeat, BODY_BOUND, Card, MadeAs, Open, Position, Pull, Purpose, Read, Reason,
-    Receipt, Refusal, Seen, Signal, Signalled, Text, Thing, Waited,
+    Receipt, Refusal, Seen, Signal, Signalled, Text, Thing, Under, Waited,
 };
 
 /// How a call to munus came to nothing.
@@ -25,8 +25,9 @@ pub(crate) enum Missed {
     Later(Duration),
     /// The front could not make the call: its session, in words.
     Unmade(String),
-    /// munus did not take the session's credential, or none could be got: what no wait mends,
-    /// as munus or the session refused it.
+    /// munus did not take the session's credential, or none could be got, or a newer start at the
+    /// seat replaced the front (`superseded`): what no wait mends, as munus or the session refused
+    /// it.
     Ended(Box<Refusal>),
 }
 
@@ -117,7 +118,8 @@ impl Munus {
         ran.map_err(|fault| Missed::Unmade(fault.to_string()))?
     }
 
-    /// Makes the act `name` under the id `id`, stating `declared`, with `content`.
+    /// Makes the act `name` under the id `id`, stating `declared`, with `content`, under the hold
+    /// the front's start was answered with, which munus refuses once a newer start replaced it.
     pub(crate) async fn act(
         &self,
         (name, id): (ActName, &str),
@@ -131,6 +133,10 @@ impl Munus {
         );
         act.declared = declared;
         act.content = content.map(wire::Content::new);
+        let hold = Text::new(&self.start.hold);
+        let mut under = Under::new(hold.map_err(|fault| Missed::Unmade(fault.to_string()))?);
+        under.incarnation.clone_from(&self.start.incarnation);
+        act.under = Some(under);
         self.called(move |client, space| client.act(space, &act))
             .await
     }
@@ -258,7 +264,7 @@ pub(crate) fn task_pair(task: &str) -> Value {
 }
 
 /// Returns how `failure` missed: a refusal, or an act the client withheld as one munus refuses, as
-/// final; a call munus failed at or refused `busy`, or that no answer came to, as one to make again
+/// final, `superseded` as what ends the front; a call munus failed at or refused `busy`, or that no answer came to, as one to make again
 /// after a second.
 fn missed(failure: &Failure) -> Missed {
     let later = Missed::Later(Duration::from_secs(1));
@@ -270,6 +276,7 @@ fn missed(failure: &Failure) -> Missed {
             // holds the task already, of any other act that munus does not do it.
             Open::Known(Reason::NotBuilt) => Missed::Refused(Box::new(problem.refusal().clone())),
             Open::Known(Reason::Busy | Reason::Unavailable) => later,
+            Open::Known(Reason::Superseded) => Missed::Ended(Box::new(problem.refusal().clone())),
             Open::Known(_) | Open::Unknown(_) if problem.status() >= 500 => later,
             Open::Known(_) | Open::Unknown(_) => {
                 Missed::Refused(Box::new(problem.refusal().clone()))

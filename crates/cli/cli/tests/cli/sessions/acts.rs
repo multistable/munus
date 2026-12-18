@@ -70,7 +70,7 @@ fn world_of(place: &Place, answering: impl Plane + 'static) -> World {
 /// Expected behavior:
 /// - the plane is given each act whole, as the wire's forms have it: the first send names the open
 ///   turn, the second states its deadline and `turn: none`, the third is made as `owner`; each
-///   other is made as `agent/ana`;
+///   other is made as `agent/ana`, under the session's hold at its incarnation;
 /// - each line prints a receipt of a 32-digit id.
 #[test]
 fn each_act_leaf_makes_its_act_of_the_wire_s_form() -> Result<(), Failed> {
@@ -108,8 +108,14 @@ fn each_act_leaf_makes_its_act_of_the_wire_s_form() -> Result<(), Failed> {
     let as_ana = json!({ "seat": "agent/ana" });
     let task = json!([["task", "task-1"]]);
     let sent = |made_as: &Value, declared: Value| json!({ "act": "send", "as": made_as, "declared": declared, "content": "status" });
+    let under = json!({ "hold": "hold-0", "incarnation": "1" });
+    let mut acts = given(&place)?;
+    let unders: Vec<Value> = (acts.iter_mut())
+        .filter_map(|act| act.as_object_mut()?.remove("under"))
+        .collect();
+    assert_eq!(unders, vec![under; 8], "each act but the one as `owner`");
     assert_eq!(
-        given(&place)?,
+        acts,
         [
             sent(&as_ana, json!(["agent/bo", ["turn", "n-1"]])),
             sent(
@@ -152,7 +158,8 @@ fn send_wake_asks_for_a_wake_and_a_send_without_it_asks_none() -> Result<(), Fai
     answered(&tree, &["send", "agent/bo", "--text", "status", "--wake"])?;
     answered(&tree, &["send", "agent/bo", "--text", "status"])?;
 
-    let sent = json!({ "act": "send", "as": { "seat": "agent/ana" }, "declared": ["agent/bo"], "content": "status" });
+    let under = json!({ "hold": "hold-0", "incarnation": "1" });
+    let sent = json!({ "act": "send", "as": { "seat": "agent/ana" }, "declared": ["agent/bo"], "content": "status", "under": under });
     let mut woken = sent.clone();
     woken["wake"] = json!(true);
     assert_eq!(given(&place)?, [woken, sent]);
@@ -408,6 +415,43 @@ fn a_lost_answer_gives_unsure_and_again_lands() -> Result<(), Failed> {
     assert_eq!(first.body, second.body);
     let after = place.kept(KEY)?.ok_or("ana's session")?;
     assert!(after.unsure.iter().all(|kept| kept.id != id));
+    Ok(())
+}
+
+/// A session that starts anew goes on with what it left unsure, sent again under the new start,
+/// so that munus never refuses it for the start its own session replaced; and while a start's
+/// answer is lost, which may have landed, its acts say no hold.
+///
+/// Scenario: in a place, `munus send agent/once --text status`, whose answer the plane loses;
+/// `munus register --data data`, then `munus again <id>`; `munus register --data data --role
+/// once`, whose answer it loses; then `munus send agent/bo --text status`.
+///
+/// Expected behavior:
+/// - the first send was made under `hold-0` at 1, and is sent again, its id the same, under
+///   `hold-1`, which the start was answered with, at 1 too;
+/// - the last send says no hold.
+#[test]
+fn an_act_left_unsure_goes_on_under_its_session_s_new_start() -> Result<(), Failed> {
+    let place = Place::new("goes-on")?;
+    let tree = place.tree(&[])?;
+
+    let sent = answered(&tree, &["send", "agent/once", "--text", "status"])?;
+    let id = (sent["error"]["details"]["id"].as_str()).ok_or("an id")?;
+    answered(&tree, &["register", "--data", "data"])?;
+    let again = answered(&tree, &["again", id])?;
+    answered(&tree, &["register", "--data", "data", "--role", "once"])?;
+    answered(&tree, &["send", "agent/bo", "--text", "status"])?;
+
+    let under = |hold: &str| json!({ "hold": hold, "incarnation": "1" });
+    let given = given(&place)?;
+    assert_eq!(given[0]["under"], under("hold-0"));
+    let retried: Value = serde_json::from_str(&place.plane.again()[0])?;
+    assert_eq!(
+        (&retried["id"], &again["result"]["id"]),
+        (&json!(id), &json!(id))
+    );
+    assert_eq!(retried["under"], under("hold-1"));
+    assert_eq!(given.last().ok_or("a send")?.get("under"), None);
     Ok(())
 }
 

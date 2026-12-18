@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import Closed, NotBuilt, NotEligible, TurnEnded
+from munus_client.reasons import Closed, NotBuilt, NotEligible, Superseded, TurnEnded
 
 import pytest
 
@@ -268,6 +268,38 @@ def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(ser
     joined = runtime.register(seat, incarnation=1)["opened"][0]["fact"]
 
     assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
+
+
+def test_a_replaced_client_s_acts_are_refused_and_the_newer_one_goes_on(server):
+    """Each act of a client whose registration a newer start replaced is refused, and the newer
+    client goes on with its task.
+
+    Scenario: ana sends bo a task, and bo takes it; another client of bo's registers the same seat;
+    the first answers the task, sends and attends a turn; the second answers it; then the first
+    registers again, and sends.
+
+    Expected behavior:
+    - the first client's answer, send and attend each raise `Superseded`;
+    - the second client's answer lands, and so does the first's send once it has registered again.
+    """
+    _, from_, first, seat, task = sent(server)
+    first.take(seat, task)
+    second = server.client(first.principal)
+
+    second.register(seat)
+    for act in (
+        lambda: first.answer(seat, task, "late"),
+        lambda: first.send(seat, from_, "hi"),
+        lambda: first.attend(seat, "n-1"),
+    ):
+        with pytest.raises(Superseded):
+            act()
+    second.answer(seat, task, "green")
+    first.register(seat)
+    back = first.send(seat, from_, "back")
+
+    assert second.read_task(seat, task)["task"]["ending"] is not None
+    assert back["opened"][0]["kind"] == "task", back
 
 
 def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_replaces_them(server):

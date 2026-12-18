@@ -99,7 +99,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`store_ahead`](reasons/store_ahead.md) | `generic` | A later release of munus has written this store, in a form this one does not read. |
 | [`store_unopened`](reasons/store_unopened.md) | `generic` | The start could not open the store or the anchor that its data directory keeps, or make its space there. |
 | [`store_untrusted`](reasons/store_untrusted.md) | `generic` | The start cannot trust the store's server as the store's address asks. |
-| [`superseded`](reasons/superseded.md) | `refused` | A newer start of the same registration has replaced the runtime that made the take. |
+| [`superseded`](reasons/superseded.md) | `refused` | A newer start of the same registration has replaced the runtime that made the act. |
 | [`taken`](reasons/taken.md) | `refused` | The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at. |
 | [`timed_out`](reasons/timed_out.md) | `transient` | The command did not finish within the time that its leaf allows. |
 | [`token_refused`](reasons/token_refused.md) | `unauthenticated` | The server did not take the call's token as one that an issuer it trusts made for it. |

@@ -31,7 +31,7 @@ fn a_start_keeps_its_session_owner_only_and_never_the_token() -> Result<(), Fail
     assert_eq!(
         line["result"]["register"],
         serde_json::json!({
-            "key": "cy", "seat": "agent/cy", "principal": "cy", "hold": "hold-1",
+            "key": "cy", "seat": "agent/cy", "principal": "cy", "hold": "hold-1", "incarnation": "1",
             "server": "http://127.0.0.1:7117", "space": "dev"
         })
     );

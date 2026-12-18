@@ -35,6 +35,10 @@
     "wake": {
       "type": "boolean",
       "description": "Whether a `send` asks for a wake at its address (§8.4, rule 7): false where it is absent. It is no field the entry declares, and the act's digest leaves it out, as the reference model's digest of a send does."
+    },
+    "under": {
+      "$ref": "#/$defs/Under",
+      "description": "The hold its author's runtime makes it under, by which an act of a runtime that a newer start replaced is refused (§3.3, rule 3), where it says which. As `wake`, it is no field the entry declares, and the act's digest leaves it out, so that a retry under its id is answered whatever hold it names. The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat, and answers any other act that says it as not built."
     }
   },
   "required": [
@@ -319,6 +323,26 @@
           }
         }
       ]
+    },
+    "Under": {
+      "type": "object",
+      "properties": {
+        "hold": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The hold, by its id: an act is refused `not_holder` where it is no live registration of its author's that covers the seat the act is made as."
+        },
+        "incarnation": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The incarnation its runtime holds it at, as the receipt of its take says: an act is refused `superseded` where the registration is at another. Absent where the receipt said none, and then the hold alone is judged."
+        }
+      },
+      "required": [
+        "hold"
+      ],
+      "description": "The hold an act is made under, as its author's runtime knows it: the registration its take of the seat was answered with, and that registration's incarnation (§3.3, rule 3)."
     }
   }
 }

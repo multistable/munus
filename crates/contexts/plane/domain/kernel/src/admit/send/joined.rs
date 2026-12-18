@@ -306,10 +306,9 @@ fn other(
         Some(thread) => seer.rests(&attending.registrations(), thread, round)?,
         None => task::fallen::chained(&attending, at, now, round)?,
     };
-    if task::standing(&attending, &fallen)?.is_none() {
-        return Ok(Decided::Verdict(Box::new(
-            fallen.carried(refused("not_holder", None)),
-        )));
+    if let Err(code) = task::standing(&attending, &fallen)? {
+        let refusal = refused(code, None);
+        return Ok(Decided::Verdict(Box::new(fallen.carried(refusal))));
     }
     if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
@@ -473,6 +472,7 @@ fn admitted(said: Said, landed: Option<Entry>, found: Task, to: Seat) -> Verdict
             refers: Referred::Message(said.id),
             outcome: None,
             wake: None,
+            incarnation: None,
         }),
     )
 }

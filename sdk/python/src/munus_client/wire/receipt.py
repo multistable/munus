@@ -18,6 +18,7 @@ Receipt = TypedDict(
         "outcome": NotRequired["OpenActOutcome"],
         "opened": list["Fact"],
         "wake": NotRequired["Wake"],
+        "incarnation": NotRequired[str],
     },
 )
 

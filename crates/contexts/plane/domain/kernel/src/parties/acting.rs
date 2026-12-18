@@ -14,6 +14,7 @@
 
 use alloc::vec::Vec;
 
+use crate::acts::Under;
 use crate::parties::capacity::InCapacity;
 use crate::seats::region;
 use crate::shape::ask::{Fault, NotBuilt, Stop};
@@ -37,6 +38,8 @@ pub struct Attending<'a> {
     /// none for a reader, which knows the chain's registration alone.
     holders: Option<&'a [Hold]>,
     registration: &'a Live,
+    /// The hold its runtime says it makes the act under, where it says one.
+    under: Option<&'a Under>,
 }
 
 /// Returns the author that `principal` is as `seat`, by the chain the one question found there;
@@ -71,6 +74,7 @@ pub fn attending<'a>(
         chain,
         holders: None,
         registration: &chain.registration,
+        under: None,
     }))
 }
 
@@ -103,7 +107,7 @@ pub fn made_as<'a>(
             "a chain whose registration is not among the holders of its seat",
         )));
     }
-    Ok(made.standing(|_| false))
+    Ok(made.standing(|_| false).ok())
 }
 
 /// Stops an entry written as a seat whose role, `role` as it stands, no longer has its keys: a
@@ -158,19 +162,37 @@ impl<'a> Attending<'a> {
         }
     }
 
-    /// Returns it made under the registration that survives what fell due on its way, of those
-    /// that `ended` does not name: the one of exactly the seat, else the one taken first (§3.1);
-    /// none where none survives, and its principal no longer attends the seat.
+    /// Returns it as an act that says it is made `under` a hold, where it says one, which
+    /// [`Attending::standing`] then judges.
     #[must_use]
-    pub fn standing(&self, ended: impl Fn(&Id) -> bool) -> Option<Self> {
-        let lives = self.registrations();
-        let mut standing = lives.into_iter().filter(|live| !ended(&live.id));
-        let first = standing.next()?;
-        let registration = core::iter::once(first)
-            .chain(standing)
+    pub const fn under(self, under: Option<&'a Under>) -> Self {
+        Self { under, ..self }
+    }
+
+    /// Returns it made under the registration that survives what fell due on its way, of those
+    /// that `ended` does not name: the one of exactly the seat, else the one taken first (§3.1).
+    ///
+    /// # Errors
+    ///
+    /// The code it is refused: `not_holder` where none survives, and its principal no longer
+    /// attends the seat, or where the hold it says it is made under is none of them; and
+    /// `superseded` where that hold is at another incarnation than the one it says, a newer start
+    /// having replaced its runtime (§3.3, rule 3).
+    pub fn standing(&self, ended: impl Fn(&Id) -> bool) -> Result<Self, &'static str> {
+        let mut lives = self.registrations();
+        lives.retain(|live| !ended(&live.id));
+        let first = *lives.first().ok_or("not_holder")?;
+        if let Some(under) = self.under {
+            let named = (lives.iter()).find(|live| live.id == under.hold);
+            let held = named.ok_or("not_holder")?.generation;
+            if under.incarnation.is_some_and(|said| said != held) {
+                return Err("superseded");
+            }
+        }
+        let registration = (lives.iter())
             .find(|live| region::exactly(&live.region, self.seat))
-            .unwrap_or(first);
-        Some(Self {
+            .map_or(first, |live| *live);
+        Ok(Self {
             registration,
             ..*self
         })

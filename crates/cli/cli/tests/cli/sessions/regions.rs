@@ -280,7 +280,7 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
 }
 
 /// A start refused `superseded` offers the replaced runtime no way back: its answer gives the act
-/// up and tells the person who runs munus, and names no next action, not even the leaf's help,
+/// up, stops it and tells the person it works for, and names no next action, not even the leaf's help,
 /// which says how a replica joins (§3.3).
 ///
 /// Scenario: in a place whose `MUNUS_KEY` names `cases` and whose plane refuses every act
@@ -319,7 +319,7 @@ fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
     assert_eq!(line["error"]["reason"], "superseded", "{line}");
     let fix = line["fix"].as_str().unwrap_or_default();
     assert!(
-        fix.starts_with("Give the act up, and tell the person who runs munus"),
+        fix.starts_with("Give the act up and stop: a newer start has replaced you"),
         "{line}"
     );
     assert_eq!(line["next_actions"], json!([]), "{line}");

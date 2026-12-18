@@ -160,6 +160,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
             refers: Referred::Several(vec![id("task-1"), id("task-2"), id("task-3")]),
             outcome: None,
             wake: None,
+            incarnation: None,
         })
     );
 }
@@ -292,6 +293,7 @@ fn a_selection_of_one_seat_opens_one_task_and_its_receipt_records_no_outcome() {
             refers: Referred::One(id("task-1")),
             outcome: None,
             wake: None,
+            incarnation: None,
         })
     );
 }

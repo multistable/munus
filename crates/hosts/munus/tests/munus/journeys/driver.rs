@@ -153,6 +153,7 @@ impl InProcess {
             space: space(),
             seat,
             capacity: None,
+            under: None,
             id: Id(id.to_owned()),
             digest: Digest(format!("{who}/{id}/{}", String::from_utf8_lossy(content))),
             stated,

@@ -25,7 +25,7 @@ use crate::seats::offer::Assign;
 use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Digest, Entry, Id, Name, Space};
+use crate::shape::ledger::{Digest, Entry, Generation, Id, Name, Space};
 use crate::shape::parties::{Author, Capacity, Credential, Principal};
 use crate::shape::seats::Seat;
 
@@ -40,12 +40,28 @@ pub struct Made {
     pub seat: Option<Seat>,
     /// The capacity it names, where it names one (§2).
     pub capacity: Option<Capacity>,
+    /// The hold its author's runtime says it makes the act under, where it says one (§3.3, rule 3).
+    pub under: Option<Under>,
     /// The id its author's client made (§9, clause 3).
     pub id: Id,
     /// The digest of the act, which binds the id (§9, clause 3).
     pub digest: Digest,
     /// What it states.
     pub stated: Stated,
+}
+
+/// The registration an act's runtime says it acts by: the hold its take of the seat was answered
+/// with, and that hold's incarnation as the runtime knows it. Any other registration of the same
+/// principal at the seat, or the same one started again since, is another runtime's, and an act
+/// that says so is refused once what fell due on its author's holds is recorded (§3.3, rule 3 and
+/// "The same principal supersedes itself"; §8.1, step 4). The act's digest leaves it out, and a
+/// retry under its id is answered before it is judged (§8.1, step 2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Under {
+    /// The hold.
+    pub hold: Id,
+    /// The incarnation of it, where the runtime knows one.
+    pub incarnation: Option<Generation>,
 }
 
 /// What an act states, one case for each act the kernel takes; closed (§7).

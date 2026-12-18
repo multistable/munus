@@ -9,7 +9,8 @@
 //! What the act answered is read again from its own entry, which names the facts it named and
 //! then those it made, in their order (§1.1), by the function that made the first answer: a send
 //! its message and then its tasks and their set, with the wake its one task keeps (§8.4, rule 7),
-//! a take the hold or the task it took. Where the
+//! a take the hold or the task it took, a seat's with its incarnation while no newer start has
+//! replaced it. Where the
 //! entries do not say it, the retry stops as not built: a gated act, which may have passed
 //! since; a message that joined a task, whose entry names the task and not the message; an ask;
 //! and another act under the id of one that answered with no fact, whose refusal would name
@@ -25,9 +26,10 @@ use crate::saying::send::Addressed;
 use crate::saying::task as read;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Entry, Id, Outcome};
+use crate::shape::ledger::{Entry, Generation, Id, Outcome};
 use crate::shape::machine::{Decision, Receipt, Referred, Values};
 use crate::shape::parties::Principal;
+use crate::shape::seats::Hold;
 use crate::shape::task::Task;
 
 /// The words of a retry of a gated act, whose answer is what has become of it since.
@@ -45,7 +47,8 @@ const NAMELESS: Fault = Fault("a send recorded of no fact");
 const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
 
 /// Names the reads a retry rests on, once its act is found recorded: every entry under its id,
-/// and, for a take of a task, the task, which says what the take answered.
+/// and, for a take of a task, the task, which says what the take answered. A take of a seat asks
+/// for the hold its entry names once that is known.
 pub fn reads(made: &Made, round: &mut Round<'_>) {
     round.read::<kind::Entries>(made.id.clone());
     // `answered` names every act and needs the task of a take of one; it is named here early.
@@ -183,7 +186,7 @@ fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<(Id, Option<D
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the task a take names, or a send's one task, is not known;
+/// [`Stop::Ask`] where the task or the hold a take took, or a send's one task, is not known;
 /// [`Stop::NotBuilt`] for an ask; [`Stop::Fault`] for a send or a take recorded of nothing, or a
 /// take of a task the plane does not have; as [`joined`].
 fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
@@ -197,6 +200,7 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
                         refers: Referred::Message(message),
                         outcome: None,
                         wake,
+                        incarnation: None,
                     }));
                 }
                 [_message, made_facts @ ..] => made_facts,
@@ -215,6 +219,7 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
                 refers: Referred::One(hold.fact.clone()),
                 outcome: None,
                 wake: None,
+                incarnation: still(own, round.need::<kind::Hold>(hold.fact.clone())?.as_ref()),
             })),
             None => Err(Stop::Fault(Fault("a take of a seat recorded of no hold"))),
         },
@@ -239,6 +244,18 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
         | Stated::Release(_)
         | Stated::Revoke(_) => Ok(None),
     }
+}
+
+/// Returns the incarnation of `hold` that the take recorded as `own` began or joined, where the
+/// hold is at it still: none once the hold ended, or a start whose entry comes after `own` fenced
+/// it (§3.3), so that a retry never tells a runtime the incarnation that replaced its own; and none
+/// for a hold of a seat with several places, whose token says no start's revision (§3.3, rule 3).
+fn still(own: &Entry, hold: Option<&Hold>) -> Option<Generation> {
+    let Some(Hold::Live(live)) = hold else {
+        return None;
+    };
+    let began = (live.token.generation, live.token.revision?);
+    (began <= (own.generation, own.revision)).then_some(live.generation)
 }
 
 /// Returns what a receipt says of the wake that what `of` names owed on `found`, where it owed one.

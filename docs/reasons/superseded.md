@@ -1,6 +1,6 @@
 # superseded
 
-A newer start of the same registration has replaced the runtime that made the take.
+A newer start of the same registration has replaced the runtime that made the act.
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
@@ -10,7 +10,7 @@ The same principal started again at the seat, which began a new incarnation of i
 
 ## What to do
 
-Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.
+Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.
 
 ## Details
 

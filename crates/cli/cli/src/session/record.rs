@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use wire::{MadeAs, Natural, Text, Under};
 
 use super::kept::Kept;
 
@@ -29,6 +30,9 @@ pub struct Session {
     pub seat: String,
     /// The hold its take of the seat began; none while that take's answer is lost.
     pub hold: Option<String>,
+    /// The incarnation of that hold its take was answered with (§3.3); none where it said none, as
+    /// a server written before it, or a retry answered once a newer start had come.
+    pub incarnation: Option<u64>,
     /// The worktree it was registered in, where it was registered in one.
     pub worktree: Option<PathBuf>,
     /// The start's `MUNUS_SESSION`, where one was set.
@@ -94,6 +98,26 @@ impl Session {
         }
     }
 
+    /// Returns the hold that an act made as `made_as` says it is made under, by which munus refuses
+    /// the session's acts once a newer start has replaced it (§3.3, rule 3): the session's, for an
+    /// act made as its seat or as one under it, which a registration of a prefix covers too; none
+    /// for an act made as any other, and while a start's answer is lost, which may have replaced
+    /// it.
+    #[must_use]
+    pub fn under(&self, made_as: &MadeAs) -> Option<Under> {
+        let MadeAs::Seat(seat) = made_as else {
+            return None;
+        };
+        let rest = seat.as_str().strip_prefix(&self.seat)?;
+        let starting = self.unsure.iter().any(|kept| kept.start.is_some());
+        if starting || !(rest.is_empty() || rest.starts_with('/')) {
+            return None;
+        }
+        let mut under = Under::new(Text::new(self.hold.as_ref()?).ok()?);
+        under.incarnation = self.incarnation.map(Natural::from);
+        Some(under)
+    }
+
     /// Returns the file's JSON value.
     #[must_use]
     pub fn value(&self) -> Value {
@@ -104,6 +128,7 @@ impl Session {
             "space": self.space,
             "seat": self.seat,
             "hold": self.hold,
+            "incarnation": self.incarnation,
             "worktree": self.worktree.as_ref().map(|path| path.to_string_lossy()),
             "session": self.session,
             "turn": {
@@ -160,6 +185,7 @@ impl Session {
             reach,
             seat: text("seat")?,
             hold: text("hold"),
+            incarnation: value.get("incarnation").and_then(Value::as_u64),
             worktree: path("worktree"),
             session: text("session"),
             nonce: turn.get("nonce").and_then(Value::as_str)?.to_owned(),
