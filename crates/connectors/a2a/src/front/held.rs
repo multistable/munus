@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tasks the front holds at the agent, each with its carry: counted against the front's bound,
-//! given back by a stop, and, where a seat pass took one again at munus while its carry stopped as
-//! lost, carried again, so that no task the seat holds is left with nobody on it.
+//! given back by a stop, and, where a seat pass took one again at munus as its carry stopped as
+//! lost, carried again, so that no task the seat holds is left with nobody on it. A take while the
+//! carry went on has it carried again by none: that carry went on with the task.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,8 @@ pub(super) struct Held {
     pub(super) room: Arc<Notify>,
 }
 
-/// The tasks held, and those a seat pass took again at munus since their carry began.
+/// The tasks held, and those a seat pass took again at munus since their carry began, or since it
+/// stopped as lost.
 #[derive(Default)]
 pub(super) struct Tasks {
     /// The tasks.
@@ -62,6 +64,13 @@ impl Held {
         self.tasks.lock().is_ok_and(|mut tasks| tasks.retook(task))
     }
 
+    /// Notes that the carry of `task` stops as lost, as [`Tasks::lost`] says.
+    pub(super) fn lost(&self, task: &str) {
+        if let Ok(mut tasks) = self.tasks.lock() {
+            tasks.lost(task);
+        }
+    }
+
     /// Leaves `task` among them as its carry came out, `carried`, and returns whether it is carried
     /// again, as [`Tasks::out`] says.
     pub(super) fn out(&self, task: &str, carried: Carried) -> bool {
@@ -84,9 +93,16 @@ impl Tasks {
         held
     }
 
+    /// Notes that the carry of `task` stops as lost: a seat pass that took it again before then took
+    /// it under that carry, which went on with it, so only one that takes it from now on has it
+    /// carried again.
+    fn lost(&mut self, task: &str) {
+        self.retaken.remove(task);
+    }
+
     /// Leaves `task` among them as its carry came out, `carried`, and returns whether it is carried
-    /// again: where the carry stopped as lost after a seat pass took the task again, which it would
-    /// then leave held at munus by nobody.
+    /// again: where the carry stopped as lost and a seat pass took the task again since, which it
+    /// would then leave held at munus by nobody.
     fn out(&mut self, task: &str, carried: Carried) -> bool {
         let retaken = self.retaken.remove(task);
         if retaken && carried == Carried::Lost {
@@ -111,11 +127,11 @@ mod tests {
         tasks
     }
 
-    /// A task a seat pass took again while its carry ran is carried again where that carry stops as
-    /// lost, once; and leaves where its carry ends otherwise.
+    /// A task a seat pass took again as its carry stopped as lost is carried again, once; and leaves
+    /// where its carry ends otherwise.
     ///
-    /// Scenario: `t1` and `t2` held, each taken again by a pass; `t1`'s carry stops as lost, then
-    /// its next stops as lost too; `t2`'s ends.
+    /// Scenario: `t1` and `t2` held, each taken again by a pass after its carry stopped as lost or
+    /// ended; `t1`'s carry comes out lost, then its next comes out lost too; `t2`'s comes out ended.
     ///
     /// Expected behavior:
     /// - each take finds a carry that holds the task;
@@ -133,6 +149,33 @@ mod tests {
         assert_eq!(took, [true, true]);
         assert_eq!([first, ended, second], [true, false, false]);
         assert!(tasks.held.is_empty(), "{:?}", tasks.held);
+    }
+
+    /// A take while a task's carry went on has it carried again by none once that carry stops as
+    /// lost: only a take after the stop does.
+    ///
+    /// Scenario: `t1` and `t2` held, each taken again by a pass while its carry goes on; each carry
+    /// stops as lost; a pass takes `t1` again after its stop; both carries come out lost.
+    ///
+    /// Expected behavior:
+    /// - each take finds a carry that holds the task;
+    /// - `t1` is carried again, `t2` is not, and leaves.
+    #[test]
+    fn only_a_take_after_its_carry_stopped_as_lost_has_a_task_carried_again() {
+        let mut tasks = held(&["t1", "t2"]);
+
+        let took = [tasks.retook("t1"), tasks.retook("t2")];
+        tasks.lost("t1");
+        tasks.lost("t2");
+        let after = tasks.retook("t1");
+        let again = [
+            tasks.out("t1", Carried::Lost),
+            tasks.out("t2", Carried::Lost),
+        ];
+
+        assert_eq!([took[0], took[1], after], [true, true, true]);
+        assert_eq!(again, [true, false]);
+        assert_eq!(tasks.held.iter().collect::<Vec<_>>(), ["t1"]);
     }
 
     /// A take that comes once the task's carry has left finds no carry: the pass carries it.

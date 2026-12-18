@@ -115,6 +115,8 @@ fn a_task_canceled_at_munus_leaves_no_turn_open() {
 ///
 /// Expected behavior:
 /// - the task reads `set_aside`, and bo's message is taken;
+/// - the log says once that munus no longer holds it for the front: no take of the task while its
+///   carry went on has it carried again once the carry stops;
 /// - the agent was sent one message.
 #[test]
 fn a_task_munus_set_aside_leaves_no_turn_open() {
@@ -139,5 +141,9 @@ fn a_task_munus_set_aside_leaves_no_turn_open() {
 
     let written = front.written();
     assert!(aside && ended, "{} {written}", released.get());
+    let lost = written
+        .matches("munus no longer holds it for this front")
+        .count();
+    assert_eq!(lost, 1, "{written}");
     assert_eq!(agent.sends().len(), 1, "{written}");
 }
