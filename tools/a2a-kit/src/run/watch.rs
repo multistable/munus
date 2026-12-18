@@ -33,6 +33,8 @@ pub trait Exits {
     fn exited(&mut self) -> Option<String>;
 }
 
+/// munus's own process, as `serve` started it. No test starts one: a unit test names no process
+/// (`TEST-002`), and the tool has no library through which a test of `tests/` could reach this.
 impl Exits for Child {
     fn exited(&mut self) -> Option<String> {
         match self.try_wait() {

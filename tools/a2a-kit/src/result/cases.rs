@@ -126,12 +126,40 @@ pub fn skipped<'a>(cases: &'a Cases, test_ids: &[&str], binding: &str) -> Option
     })
 }
 
+/// The bindings the kit runs a case on, as it writes them at the end of the case's name: its last
+/// parameter, `[grpc]` or `[CORE-SEND-001-grpc]`, or the name's last word, `_grpc`.
+const WRITTEN: [&str; 3] = ["jsonrpc", "http_json", "grpc"];
+
+/// Returns whether the run holds a case on `binding` of a requirement whose cases are `test_ids`,
+/// and it stopped, skipped or failed: one of them, moved to `binding`. The report names a
+/// requirement's cases on the bindings that recorded it alone, so a case that stopped before it
+/// did is found by its name on another.
+#[must_use]
+pub fn stopped(cases: &Cases, test_ids: &[&str], binding: &str) -> bool {
+    (test_ids.iter().filter_map(|id| moved(id, binding))).any(|id| match cases.get(&address(&id)) {
+        Some(Case::Skipped(_) | Case::Failed(_)) => true,
+        Some(Case::Passed) | None => false,
+    })
+}
+
+/// Returns `id` with the binding its name ends with, as the kit writes one, put to `binding`.
+fn moved(id: &str, binding: &str) -> Option<String> {
+    WRITTEN.iter().find_map(|named| {
+        [("[", "]"), ("-", "]"), ("_", "")]
+            .iter()
+            .find_map(|(before, after)| {
+                let start = id.strip_suffix(&format!("{before}{named}{after}"))?;
+                Some(format!("{start}{before}{binding}{after}"))
+            })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::super::tests::words;
-    use super::{Case, Cases, UNTIED, address, read, skipped, untied};
+    use super::{Case, Cases, UNTIED, address, read, skipped, stopped, untied};
 
     /// A skip is read with its reason, and found on its binding alone.
     ///
@@ -288,5 +316,44 @@ mod tests {
             ]
         );
         assert!(why(media).contains("text/plain") && why(history).contains("CORE-HIST-005"));
+    }
+
+    /// A case that stopped on a binding is found by its name on another, in each way the kit
+    /// writes a binding in a name, and a case that passed, or that the run does not hold, is not.
+    ///
+    /// Scenario: a run whose cases on JSON-RPC are a case of a parameter, skipped; one whose
+    /// parameter ends with the binding, failed; one whose name ends with it, skipped; and one that
+    /// passed. Each is named by its case on gRPC, as the report names the cases that recorded a
+    /// requirement; then a case whose name holds no binding.
+    ///
+    /// Expected behavior:
+    /// - each of the first three is found stopped on JSON-RPC, and not on HTTP+JSON, where the run
+    ///   holds no case;
+    /// - the one that passed is not found, nor the case whose name holds no binding.
+    #[test]
+    fn a_case_that_stopped_here_is_found_by_its_name_on_another_binding() {
+        let junit = r#"<testcase classname="tests.compatibility.core.test_a.TestA" name="test_one[jsonrpc]"><skipped message="Stream 1 subscribe failed"/></testcase>
+<testcase classname="tests.compatibility.core.test_a" name="test_two[CORE-SEND-001-jsonrpc]"><failure message="assert 1 == 2"/></testcase>
+<testcase classname="tests.compatibility.core.test_a.TestA" name="test_three_jsonrpc"><skipped message="send_message failed"/></testcase>
+<testcase classname="tests.compatibility.core.test_a.TestA" name="test_four[jsonrpc]" />"#;
+        let cases = read(junit);
+        let found = |id: &str, binding: &str| stopped(&cases, &[id], binding);
+
+        for id in [
+            "tests/compatibility/core/test_a.py::TestA::test_one[grpc]",
+            "tests/compatibility/core/test_a.py::test_two[CORE-SEND-001-grpc]",
+            "tests/compatibility/core/test_a.py::TestA::test_three_grpc",
+        ] {
+            assert!(found(id, "jsonrpc"), "{id}");
+            assert!(!found(id, "http_json"), "{id}");
+        }
+        assert!(!found(
+            "tests/compatibility/core/test_a.py::TestA::test_four[grpc]",
+            "jsonrpc"
+        ));
+        assert!(!found(
+            "tests/compatibility/core/test_a.py::TestA::test_one",
+            "jsonrpc"
+        ));
     }
 }
