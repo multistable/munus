@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The bearer token read from the caller's callable at every attempt: an act sent again after a
 lost answer carries the token read for that attempt, and a call answered 401 reads the token again
-and is sent once more, a second 401 raising `Unauthenticated`. And what the client says of a token or a
-server it cannot use, which never holds any of it."""
+and is sent once more, a second 401 raising `Unauthenticated`. And what the client says of a token
+or a server it cannot use, which never holds any of it."""
 
 from __future__ import annotations
 

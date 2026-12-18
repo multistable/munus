@@ -153,8 +153,9 @@ class Client:
     """A client of one munus server, in one space, as one principal.
 
     `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
-    at every attempt, and the white space round what it gives is left out; `principal` is stated in development, and left out where the token says who
-    calls. `timeout` bounds one attempt, and `deadline` every attempt of one call.
+    at every attempt, and the white space round what it gives is left out; `principal` is stated in
+    development, and left out where the token says who calls. `timeout` bounds one attempt, and
+    `deadline` every attempt of one call.
     """
 
     def __init__(
