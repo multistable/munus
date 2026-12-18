@@ -349,8 +349,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::{
-        Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit, LimitApplied,
-        Ready, Why,
+        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Why,
+        front::tests::fronted,
         landed::tests::{ended, landed},
     };
     use crate::serve::{Serve, Token};
@@ -362,16 +362,6 @@ mod tests {
             kind,
             note: note.to_owned(),
             repeated: 0,
-        }
-    }
-
-    /// Returns the front of the agent `Translator`, ready at `agent/translator`.
-    fn fronted() -> FrontReady {
-        FrontReady {
-            card: "Translator".to_owned(),
-            binding: "JSONRPC".to_owned(),
-            seat: "agent/translator".to_owned(),
-            at_once: 4,
         }
     }
 
