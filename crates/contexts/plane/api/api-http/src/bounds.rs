@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bounds on what a caller may send and hold, in one place: the size of a call's head and
-//! body, the time to send each, the calls held at once; and how much of a caller's own text, or of
-//! a reader's words, a refusal echoes.
+//! body, the time to send each, the time an answer waits to be read, the calls held at once; and
+//! how much of a caller's own text, or of a reader's words, a refusal echoes.
 
 use std::time::Duration;
 
 /// The bounds a server holds every caller to.
 ///
 /// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API
-/// needs, so that one caller cannot hold the others up, nor make the server hold what it sends.
+/// needs, so that no caller holds the others up for longer than a bound, nor makes the server hold
+/// what it sends: callers that take every connection and send nothing still hold them for
+/// `head_time`.
 ///
 /// # Examples
 ///
@@ -36,6 +38,10 @@ pub struct Bounds {
     /// The longest a caller takes to send a whole body, from its head: past it, the connection is
     /// closed with no answer.
     pub body_time: Duration,
+    /// The longest an answer waits for its caller to read before any more of it is taken: past it,
+    /// the connection is closed, the answer cut short. A caller that goes on reading is served,
+    /// and nothing to write, as while a wait is held, is no stall.
+    pub stall_time: Duration,
     /// The most connections the server holds at once: past it, it accepts the next only when one
     /// has closed.
     pub connections: usize,
@@ -64,6 +70,8 @@ impl Bounds {
     ///   proxy's headers on the way.
     /// - `head_time` and `body_time`, 10 s each: on the loopback address a whole call takes
     ///   milliseconds; a caller that dribbles its bytes holds a connection no longer than this.
+    /// - `stall_time`, 10 s, a head's time: a caller reads its answer as it comes, so one that
+    ///   takes nothing for as long has stopped, and would hold its connection for ever.
     /// - `connections`, 128: a fleet of agents on one machine makes a few calls at once, a wait
     ///   holding one each; it stays below macOS's default limit of 256 open files, which the
     ///   store's files share.
@@ -84,6 +92,7 @@ impl Bounds {
         headers: 32,
         head_time: Duration::from_secs(10),
         body_time: Duration::from_secs(10),
+        stall_time: Duration::from_secs(10),
         connections: 128,
         waits: listen::share(128),
         pass_time: Duration::from_secs(10),
@@ -99,6 +108,7 @@ impl Bounds {
             headers: self.headers,
             head_time: self.head_time,
             body_time: self.body_time,
+            stall_time: self.stall_time,
             connections: self.connections,
             drain_time: self.drain_time,
         }

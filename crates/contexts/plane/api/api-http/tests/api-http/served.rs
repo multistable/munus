@@ -29,14 +29,16 @@ pub const ANA: &str = "ana";
 const ANSWERED: Duration = Duration::from_secs(3);
 
 /// The bounds a test holds its server to: a body of 1 KiB, a quarter of a second to send a head
-/// or a body, eight connections, six of them for waits, a second for a pass of the clock, a
-/// quarter of a second for readiness, and a second for a drain's calls in flight to end.
+/// or a body, or for an answer to wait to be read, eight connections, six of them for waits, a
+/// second for a pass of the clock, a quarter of a second for readiness, and a second for a drain's
+/// calls in flight to end.
 pub const QUICK: Bounds = Bounds {
     body: 1_024,
     head: 16_384,
     headers: 32,
     head_time: Duration::from_millis(250),
     body_time: Duration::from_millis(250),
+    stall_time: Duration::from_millis(250),
     connections: 8,
     waits: 6,
     pass_time: Duration::from_secs(1),
