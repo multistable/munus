@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["a2a"]
+text = "`examples/a2a-client` and `examples/a2a-agent`, a client and an agent on A2A's official Python SDK that know nothing of munus, and the A2A page's sessions with them: the client from an empty folder to a message only seen, which it reads completed with no artifact, then the agent behind `munus front`, asked by a sender of munus and by the client through munus; each example's suite runs the page as written against each change. The page's tables of states, operations and errors are now written from the tables the edge decides by, and say every position and ending, every operation's paths, and the error of each reason. A path under an agent's URL where no operation is, as where a key's `/` is not written `%2F`, is refused saying how to write it."

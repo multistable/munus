@@ -8,7 +8,10 @@
 //! and no other model's suite runs for it. A client under `sdk/` runs its
 //! suite as a model does, and also when the change touches `crates/`: its
 //! models are generated from the wire's schemas there, and its tests call
-//! the program built from them, which [`program`] builds and names to it.
+//! the program built from them, which [`program`] builds and names to it. An
+//! example under `examples/` runs as a client does, and also when the change
+//! touches `docs/`, since its suite runs what the page that shows it says, or
+//! another example, since that page runs the examples one after another.
 //!
 //! A suite that skips or deselects a test fails its stage, whatever skipped
 //! it: the count that pytest's last line gives of what ran is held against
@@ -31,7 +34,7 @@ pub use counts::{Counts, counts};
 
 use std::path::Path;
 
-use crate::context::{Context, SDK};
+use crate::context::{Context, EXAMPLES};
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
@@ -183,7 +186,10 @@ impl Stage for Pytest {
 
     fn decide(&self, context: &Context) -> Decision {
         let touched = context.change.touches(&format!("{}/", self.model))
-            || (self.model.starts_with(&format!("{SDK}/")) && context.change.touches("crates/"));
+            || (program::runs_the_program(&self.model) && context.change.touches("crates/"))
+            || (self.model.starts_with(&format!("{EXAMPLES}/"))
+                && (context.change.touches("docs/")
+                    || context.change.touches(&format!("{EXAMPLES}/"))));
         if touched {
             Decision::Run
         } else {

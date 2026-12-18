@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+[project]
+name = "a2a-client-example"
+version = "0.0.0"
+description = "A client of any A2A 1.0 agent, on A2A's official Python SDK, which knows nothing of munus: the page `docs/a2a.md` runs it against an agent of munus."
+license = "Apache-2.0"
+requires-python = ">=3.11"
+# A2A's official SDK, at the one version the repository pins: what a person copies the example
+# with, so it is pinned and locked, never a range.
+dependencies = ["a2a-sdk==1.4.1"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+# A program to copy, not a package: `uv run client.py` runs it in this locked environment.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

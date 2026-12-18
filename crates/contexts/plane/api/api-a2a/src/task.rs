@@ -26,7 +26,7 @@ mod cancel;
 mod list;
 mod seat;
 mod send;
-mod state;
+pub(crate) mod state;
 mod stream;
 mod writing;
 

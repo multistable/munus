@@ -7,7 +7,7 @@ use wire::{Detail, Ending, Open, Position, TaskSeen};
 
 /// What the message of a task's status is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Says {
+pub(crate) enum Says {
     /// None.
     Nothing,
     /// The last message that joined the task and that its sender did not say, where there is one:
@@ -17,11 +17,22 @@ pub(super) enum Says {
     Expired,
 }
 
+impl Says {
+    /// Returns what it is in words, as the page's table of states writes it; nothing for none.
+    pub(crate) const fn words(self) -> &'static str {
+        match self {
+            Self::Nothing => "",
+            Self::TheHolderSLast => "the last message its sender did not say, where there is one",
+            Self::Expired => "that its deadline passed",
+        }
+    }
+}
+
 /// The state of an open task at each position, and what its status says.
 ///
 /// Taking a task lays no duty on its holder (§4.4), so one taken is submitted and not yet working;
 /// and one the plane set aside waits again to be taken.
-const OPEN: [(Position, TaskState, Says); 6] = [
+pub(crate) const OPEN: [(Position, TaskState, Says); 6] = [
     (Position::Gated, TaskState::Submitted, Says::Nothing),
     (Position::Waiting, TaskState::Submitted, Says::Nothing),
     (Position::Taken, TaskState::Submitted, Says::Nothing),
@@ -36,7 +47,7 @@ const OPEN: [(Position, TaskState, Says); 6] = [
 
 /// The state of a task that ended, by how it did and its detail, and what its status says. A task
 /// ends in no other way: what else [`Detail`] names ends a set.
-const ENDED: [(Ending, Option<Detail>, TaskState, Says); 9] = [
+pub(crate) const ENDED: [(Ending, Option<Detail>, TaskState, Says); 9] = [
     (
         Ending::Completed,
         Some(Detail::Answer),

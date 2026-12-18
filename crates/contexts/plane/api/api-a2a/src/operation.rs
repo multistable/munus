@@ -26,7 +26,7 @@ pub(crate) enum Operation {
 
 impl Operation {
     /// Every operation, by the name JSON-RPC calls it, the four on push notifications each.
-    const METHODS: [(&'static str, Self); 11] = [
+    pub(crate) const METHODS: [(&'static str, Self); 11] = [
         (methods::GET_TASK, Self::GetTask),
         (methods::SEND_MESSAGE, Self::SendMessage),
         (methods::SEND_STREAMING_MESSAGE, Self::SendStreamingMessage),
@@ -50,6 +50,22 @@ impl Operation {
             | Self::CancelTask
             | Self::GetExtendedAgentCard
             | Self::PushNotifications => false,
+        }
+    }
+
+    /// Returns whether munus serves it; one it does not is refused as [`Refused::Unserved`] says
+    /// (`Serving::operated`), and the page's table of operations says which, from here.
+    ///
+    /// [`Refused::Unserved`]: crate::refused::Refused::Unserved
+    pub(crate) const fn served(self) -> bool {
+        match self {
+            Self::GetTask
+            | Self::SendMessage
+            | Self::SendStreamingMessage
+            | Self::ListTasks
+            | Self::CancelTask
+            | Self::SubscribeToTask => true,
+            Self::GetExtendedAgentCard | Self::PushNotifications => false,
         }
     }
 
