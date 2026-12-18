@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use super::started_again::Fleet;
 use super::{Place, leaf};
+use crate::serve::held::moved;
+use crate::serve::running::Running;
 
 /// A replica of `bo`'s runtime, its session's file kept in a directory of its own.
 struct Replica(Place);
@@ -48,12 +50,12 @@ impl Replica {
 ///
 /// Scenario: a running munus; `ana` sends `bo` `a long question`; `bo`'s session pulls it, and
 /// works on it; a replica joins with the live incarnation, 1; `ana` sends `a short one`; the
-/// replica pulls, answers what it is shown, pulls again, and attends its turn; `bo`'s session
-/// answers the long question, and `ana` waits on it.
+/// replica pulls, says a word about what it is shown, which it has taken on then, and attends its
+/// turn; `bo`'s session answers the long question, and `ana` waits on it (§4.4).
 ///
 /// Expected behavior:
-/// - the replica's pulls show the short one first, and then nothing;
-/// - `ana`'s wait ends with the answer `the real answer`.
+/// - `ana`'s wait ends with the answer `the real answer`;
+/// - the replica's pull shows the short one alone.
 #[test]
 fn a_replica_s_turn_never_ends_the_task_another_is_working_on() {
     let fleet = Fleet::started("replicas-turn");
@@ -62,44 +64,49 @@ fn a_replica_s_turn_never_ends_the_task_another_is_working_on() {
 
     let replica = Replica::joins(&fleet, "replicas-turn-joined", "1");
     let short = fleet.sent("a short one");
-    let first = replica.pulled();
-    replica.ran(&["answer", &short, "--text", "done"]);
-    let then = replica.pulled();
+    let shown = replica.pulled();
+    replica.ran(&["send", "agent/ana", "--about", &short, "--text", "on it"]);
     replica.ran(&["attend"]);
     fleet.ran("bo", &["answer", &long, "--text", "the real answer"]);
     let waited = fleet.ran("ana", &["wait", &long, "--seconds", "5"]);
 
     assert_eq!(before, json!([[long, "a long question"]]));
     assert_eq!(waited["answer"]["text"], "the real answer", "{waited}");
-    assert_eq!((first, then), (vec![json!(short)], Vec::new()));
+    assert_eq!(shown, [json!(short)]);
 }
 
-/// The pulls of replicas that join never count against the task another works on: however many
-/// come and go, it is not set aside, and the answer of the one that works on it lands.
+/// The pulls of replicas that join never count against the task another works on: at the line of
+/// three showings it is not set aside, and the answer of the one that works on it lands.
 ///
-/// Scenario: a running munus; `ana` sends `bo` `a long job`; `bo`'s session pulls it; four
-/// replicas, one after another, join with the live incarnation and pull, one more than the line of
-/// three showings; `ana` reads the task; `bo`'s session answers it, and `ana` waits on it (§4.5).
+/// Scenario: a running munus on the held clock; `ana` sends `bo` `a long job`; `bo`'s session pulls
+/// it, and two replicas join with the live incarnation and pull; the clock is moved 3,700 seconds
+/// on, past the hour a turn lasts, so that each of the three turns has ended with nothing said of
+/// the task; a replica pulls again; `bo`'s session answers the task, and `ana` waits on it (§4.5).
 ///
 /// Expected behavior:
-/// - each replica is shown nothing, and the task still reads `taken`;
-/// - `ana`'s wait ends with the answer `finished`.
+/// - `ana`'s wait ends with the answer `finished`;
+/// - no pull of a replica shows anything.
 #[test]
 fn the_pulls_of_replicas_never_set_aside_the_task_another_is_working_on() {
-    let fleet = Fleet::started("replicas-count");
+    let place = Place::made("replicas-count");
+    let words = "--data data --port 0 --space dev --owner owner --clock held";
+    let words: Vec<&str> = words.split(' ').collect();
+    let running = Running::start_in(place.path(), &words);
+    let fleet = Fleet::over(place, running);
     let task = fleet.sent("a long job");
     fleet.pulled();
 
-    let shown: Vec<Vec<Value>> = (0..4)
-        .map(|nth| Replica::joins(&fleet, &format!("replicas-count-{nth}"), "1").pulled())
-        .collect();
-    let read = fleet.ran("ana", &["read", "task", &task]);
+    let replicas =
+        ["replicas-count-one", "replicas-count-two"].map(|name| Replica::joins(&fleet, name, "1"));
+    let mut shown: Vec<Value> = replicas.iter().flat_map(Replica::pulled).collect();
+    let (_, now) = moved(&fleet.running, 0);
+    moved(&fleet.running, now.unwrap() + 3_700);
+    shown.extend(replicas[0].pulled());
     fleet.ran("bo", &["answer", &task, "--text", "finished"]);
-    let waited = fleet.ran("ana", &["wait", &task, "--seconds", "5"]);
+    let waited = fleet.ran("ana", &["wait", &task, "--seconds", "0"]);
 
-    assert_eq!(shown, vec![Vec::<Value>::new(); 4]);
-    assert_eq!(read["task"]["position"], "taken", "{read}");
     assert_eq!(waited["answer"]["text"], "finished", "{waited}");
+    assert_eq!(shown, Vec::<Value>::new());
 }
 
 /// A session that started anew is shown what the one before it held by its first pull of new work
