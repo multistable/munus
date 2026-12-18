@@ -7,7 +7,8 @@
 //! each refusal reaches the client as its problem, decided, every time, its body past the bound
 //! too; what the store or the anchor failed is answered by its own status; an act other writers
 //! overtake at every decision is answered 503 and lands once when the client sends it again, and
-//! many senders at once land every act once (`contended`); and waits and the held
+//! many senders at once land every act once (`contended`); callers that never read their answers
+//! silence no one (`unread`); and waits and the held
 //! clock over the machine with its follower and the courier's loop running, as a host runs them. Only a host may import the client, the
 //! server and the machine together, as the in-process driver of the journeys does.
 
@@ -20,3 +21,4 @@ mod raced;
 mod refused;
 mod served;
 mod spoken;
+mod unread;
