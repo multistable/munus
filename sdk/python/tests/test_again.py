@@ -2,7 +2,8 @@
 """A retry sent again is an act that may have landed: an earlier call of it, by this client or
 another, may have been recorded. So an answer that says nothing of its id leaves it unsure, never
 refused as not recorded: a second 401, as of a token that has lapsed; a refusal of 429; and a token
-too long to send."""
+too long to send. The plane's own refusal, 409, is its decision on the act's id, which it reads
+first: it is raised as itself, whether the act is sent again or an attempt of it was lost."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import pytest
 from proxy import Proxy
 
 from munus_client import LONGEST_TOKEN, Client, Retry, Unsure
+from munus_client.reasons import Superseded
 
 
 def lost(server, ana: str, seats: tuple[str, str, str], proxy: Proxy) -> Retry:
@@ -111,3 +113,70 @@ def test_a_retry_whose_token_is_too_long_to_send_is_unsure(server, seats):
     assert "qq" not in str(raised.value)
     assert len(proxy.bodies) == passed
     assert server.unattended(to) == "1"
+
+
+def replaced(server, seats: tuple[str, str, str], proxy: Proxy) -> Client:
+    """Bo's client through `proxy`, short of deadline, registered at his seat, and then replaced
+    there by a start anew of another client of his."""
+    _, _, at = seats
+    bo = at.removeprefix("agent/")
+    client = Client(proxy.url, lambda: server.token, principal=bo, deadline=1.0, pause=0.01, longest=0.1)
+    client.register(at)
+    server.client(bo).register(at)
+    return client
+
+
+def test_a_retry_refused_superseded_raises_superseded(server, seats):
+    """A retry the plane refuses `superseded` raises `Superseded`, its decision on the act's id,
+    though an earlier call of it may have landed.
+
+    Scenario: bo's client registers at his seat through a proxy, and another client of his starts
+    anew there; the proxy then passes no call on and answers none, and bo sends ana a task, which
+    hands back its retry; with the proxy passing calls again, he sends the retry again.
+
+    Expected behavior:
+    - the send raises `Unsure`, and `again` raises `Superseded`;
+    - nothing waits at ana's seat.
+    """
+    _, to, at = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        bo = replaced(server, seats, proxy)
+        proxy.held = 1_000
+        with pytest.raises(Unsure) as unsure:
+            bo.send(at, to, "status?")
+        proxy.held = 0
+        with pytest.raises(Superseded):
+            bo.again(unsure.value.retry)
+    finally:
+        proxy.close()
+
+    assert server.unattended(to) == "0"
+
+
+def test_an_act_whose_first_attempt_was_lost_raises_the_plane_s_refusal(server, seats):
+    """An act whose first attempt was lost, which may have landed, and whose next the plane
+    refuses, raises that refusal, not `Unsure`.
+
+    Scenario: bo's client registers at his seat through a proxy, and another client of his starts
+    anew there; the proxy passes the next call on to nothing and answers none, and bo sends ana a
+    task, its second attempt passed on.
+
+    Expected behavior:
+    - the send raises `Superseded`, after two attempts of the same bytes;
+    - nothing waits at ana's seat.
+    """
+    _, to, at = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        bo = replaced(server, seats, proxy)
+        passed = len(proxy.bodies)
+        proxy.held = 1
+        with pytest.raises(Superseded):
+            bo.send(at, to, "status?")
+    finally:
+        proxy.close()
+
+    first, second = proxy.bodies[passed:]
+    assert first == second
+    assert server.unattended(to) == "0"

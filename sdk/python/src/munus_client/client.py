@@ -11,11 +11,14 @@ recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Re
 or another, so an attempt of it is always taken to have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
-- a problem of 400 to 499 whose reason is `id_conflict`: not recorded;
+- a problem of 409, the plane's own refusal, `superseded` among them, whatever came before: not
+  recorded, since the server reads the act's id before it, and answers a retry of an act recorded
+  under it with its receipt; and so a problem of 400 to 499 whose reason is `id_conflict`;
 - a first 401: the token may have lapsed between its minting and its arrival, so it is read again
   and the act sent once more, at once;
-- a second 401, any other problem of 400 to 499, or 501: not recorded where no attempt before it
-  may have landed, else unsure;
+- a second 401, any other problem of 400 to 499, which a server gives before it reads the act's
+  id, or a proxy before it, or 501: not recorded where no attempt before it may have landed, else
+  unsure;
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure.
@@ -71,6 +74,10 @@ ACCEPTED = "application/json, application/problem+json"
 
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
+
+#: The status of the plane's own refusal of an act, which the server gives once it has read the
+#: act's id: its decision on that id, whatever an attempt before it did, as the command line's.
+PLANE = 409
 
 #: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
 #: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
@@ -211,8 +218,9 @@ class Client:
         """Sends `retry` again, byte for byte, and answers the act's receipt; where a turn watches
         the act (`watch`), the client keeps that receipt for it (`settled`), whatever an earlier
         `again` raised. A retry may have been sent before, by this client or another, so it is sent
-        as an act that may have landed: only its receipt, or an `id_conflict`, makes it sure, and
-        any other refusal, a second 401, or a token it cannot send, leaves it unsure."""
+        as an act that may have landed: only its receipt, or the plane's refusal, 409, makes it
+        sure, and a second 401, a refusal given before the act's id is read, as a proxy's 429, or a
+        token it cannot send, leaves it unsure."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         return self._kept(retry, landed=True)
@@ -285,7 +293,7 @@ class Client:
                     raise Unauthenticated("the server did not take the call's token, read twice")
                 elif problem is not None:
                     reason, code = problem.get("reason"), problem.get("code")
-                    if 400 <= status < 500 and reason == "id_conflict":
+                    if status == PLANE or (400 <= status < 500 and reason == "id_conflict"):
                         raise refusal(problem)
                     if (400 <= status < 500 or status == 501) and code != "transient":
                         if landed:
