@@ -72,9 +72,9 @@ pub fn names(text: &str) -> Vec<(usize, String)> {
 }
 
 /// Returns the weight of the vector whose file holds `text`: its size times its size's square root.
-/// Replaying it costs more than in step with its size, since a longer vector has more steps and
-/// each reads a larger space: timed one by one, the floor's vectors cost about their size to the
-/// power 1.6.
+/// Replaying a vector costs more than in step with its size, since a longer one has more steps and
+/// each asks more reads again. The square root is an estimate of that, not a measure: it parts the
+/// floor more evenly than the size alone.
 ///
 /// # Examples
 ///

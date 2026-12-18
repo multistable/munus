@@ -276,20 +276,22 @@ fn the_parts_hold_each_vector_of_the_floor_once() {
     assert_eq!(held, named);
 }
 
-/// The floor's longest vector, whose replay alone takes longer than any other part, is a part of
+/// The floor's heaviest vector, whose replay alone takes longer than any other part, is a part of
 /// its own, so that no test replays it and others in one test's time.
 ///
 /// Scenario: the floor's names, each with its vector's weight, in [`PARTS`] shares as
 /// `floor::shares` gives them.
 ///
 /// Expected behavior:
-/// - the first share holds `test_door`'s vector of an unanswered key tried again up to an hour
-///   apart, 2,977 steps long, and nothing else.
+/// - the first share holds the vector that weighs the most, and nothing else.
 #[test]
-fn the_floor_s_longest_vector_is_a_part_of_its_own() {
-    let shares = floor::shares(&weighed(), PARTS);
+fn the_floor_s_heaviest_vector_is_a_part_of_its_own() {
+    let weighed = weighed();
+    let shares = floor::shares(&weighed, PARTS);
+    let heaviest = weighed.iter().max_by_key(|(_, weight)| *weight);
 
-    let longest =
-        "test_door__test_an_unanswered_key_is_tried_again_after_a_minute_doubling_to_an_hour";
-    assert_eq!(shares.first(), Some(&vec![longest.to_owned()]));
+    assert_eq!(
+        shares.first(),
+        heaviest.map(|(name, _)| vec![name.clone()]).as_ref()
+    );
 }
