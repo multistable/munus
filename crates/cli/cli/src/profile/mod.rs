@@ -31,7 +31,6 @@ use toml::de::{DeTable, DeValue};
 use wire::{Refusal, Text};
 
 use crate::bound::{ARGUMENT, cut};
-use crate::serve::settings::HIDDEN;
 use form::{Form, OUTPUT};
 
 pub(crate) mod credential;
@@ -321,14 +320,14 @@ pub fn served(setting: &str, value: &str) -> Result<Server, Unread> {
 }
 
 /// Returns `url` with the user and the password before its host, where it holds any, written as
-/// [`HIDDEN`].
+/// [`postgres_address::HIDDEN`], as one in a database's address is.
 fn nameless(url: &str) -> String {
     let Some((before, host)) = url.rsplit_once('@') else {
         return url.to_owned();
     };
     let scheme =
         (before.split_once("://")).map_or(String::new(), |(scheme, _)| format!("{scheme}://"));
-    format!("{scheme}{HIDDEN}@{host}")
+    format!("{scheme}{}@{host}", postgres_address::HIDDEN)
 }
 
 /// Returns the space that `value`, the setting `setting`'s, names: a text of 1 to

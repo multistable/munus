@@ -44,10 +44,6 @@ pub use table::{
     CLOCKS, IDENTITIES, ISSUER, ISSUERS, Kind, LOOPBACK, Line, MODES, SETTINGS, STORES, Setting,
 };
 
-/// What `munus config show` says in place of a secret's value where one is set, and of a path to a
-/// secret that names no file, as it may be the secret itself.
-pub const HIDDEN: &str = "(hidden)";
-
 /// The mode a server runs in.
 ///
 /// # Examples
@@ -346,7 +342,7 @@ impl Settings {
 
     /// Returns each setting, its value or null, and where it came from, by its path, in the
     /// table's order: what `munus config show` prints. A secret's value is never shown: it is
-    /// [`HIDDEN`] where it is set, as is the path to a secret's file where no file is there, a
+    /// `(hidden)` where it is set, as is the path to a secret's file where no file is there, a
     /// relative path read in `directory`, since the secret itself may have been written in its place;
     /// and an address of a database is shown with every credential in it redacted, as it may hold
     /// one before the check refuses it.
@@ -355,11 +351,11 @@ impl Settings {
         let shown: Map<String, Value> = (self.values.iter())
             .map(|(setting, value, source)| {
                 let value = match (setting.kind, value) {
-                    (Kind::Secret, Some(_)) => Value::from(HIDDEN),
+                    (Kind::Secret, Some(_)) => Value::from(postgres_address::HIDDEN),
                     (Kind::SecretFile, Some(Value::String(named)))
                         if !within(directory, named).is_file() =>
                     {
-                        Value::from(HIDDEN)
+                        Value::from(postgres_address::HIDDEN)
                     }
                     (Kind::Database, Some(Value::String(address))) => {
                         Value::from(postgres_address::redacted(address))

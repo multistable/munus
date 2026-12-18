@@ -10,7 +10,7 @@ The profile's `credential` command names no program as its first word, as where 
 
 ## What to do
 
-Where `source` names a command, run it yourself, which says why it printed none, and sign in where it asks; if it timed out, raise `credential_wait`; where it is `credential`, make the first word of that list in the profile a program, by its path or its name, that prints the credential, and if a credential was written there, take it out; where it is `MUNUS_TOKEN`, set that to the credential alone. Then call again.
+Where `source` is `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, set that to the credential alone; where a command, run it yourself and sign in, or raise `credential_wait` if it timed out. Then call again.
 
 ## Details
 
