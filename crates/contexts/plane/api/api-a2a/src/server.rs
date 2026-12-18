@@ -20,8 +20,9 @@ use crate::facing::{Facing, Hosts, Told};
 ///
 /// - `body`, 1 MiB: the wire's [`BODY_BOUND`](wire::BODY_BOUND), since a message sent here is an
 ///   act's content;
-/// - `head`, 16 KiB, `headers`, 32, and 10 s to send a head or a body: as the HTTP API's, for a
-///   client of A2A sends about ten headers, and a proxy adds its own;
+/// - `head`, 16 KiB, `headers`, 32, and 10 s to send a head or a body, or for an answer to wait for
+///   its caller to read: as the HTTP API's, for a client of A2A sends about ten headers, and a proxy
+///   adds its own; a stream with nothing to send waits for no one;
 /// - `connections`, 64: the HTTP API of the same process holds 128, and the two together stay
 ///   below macOS's default limit of 256 open files, which the store's files share; of them, calls
 ///   held open take `listen::share` of them together, 48, as the API's waits take theirs, so that
@@ -33,6 +34,7 @@ pub const BOUNDS: Bounds = Bounds {
     headers: 32,
     head_time: Duration::from_secs(10),
     body_time: Duration::from_secs(10),
+    stall_time: Duration::from_secs(10),
     connections: 64,
     drain_time: Duration::from_secs(10),
 };

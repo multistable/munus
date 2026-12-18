@@ -267,6 +267,33 @@ def test_a_wait_on_a_seat_answers_waiting_once_a_task_waits_there(server, seats)
     assert refused.value.reason == "not_holder"
 
 
+def test_a_runtime_that_starts_again_reads_what_its_seat_still_holds(server, seats):
+    """A runtime that starts again at its seat reads there, in `held`, the tasks the one before it
+    took and left open, which a wait on the seat does not name, and pulls them to be shown them.
+
+    Scenario: ana sends bo a task, which he takes; a new client of bo's takes his seat again, as a
+    new start does, waits on it for no time, reads it, and pulls what it holds.
+
+    Expected behavior:
+    - the wait answers `not_ended`, with nothing waiting and nothing held;
+    - the read names the task as held, and the pull shows it, with what ana said.
+    """
+    ana, from_, to = seats
+    task = server.client(ana).send(from_, to, "status?")["opened"][0]["fact"]
+    server.client(to.removeprefix("agent/")).take(to, task)
+
+    bo = server.client(to.removeprefix("agent/"))
+    bo.register(to)
+    waited = bo.wait_seat(to, seconds=0)
+    held = bo.read(to, {"seat": to})["seat"]["held"]
+    shown = bo.turn(to).pull(held)["shown"]
+
+    seen = waited["seen"][0]["seat"]
+    assert (waited["waited"], seen["waiting"], seen["held"]) == ("not_ended", [], [])
+    assert held == [task]
+    assert [(one["task"], one["message"]["text"]) for one in shown] == [(task, "status?")]
+
+
 def test_a_holder_s_wait_on_its_task_is_answered_changed_by_a_reply(server, seats):
     """A holder's wait on its task for a change is answered `changed` once the sender replies, and
     at once where the reply came before the wait.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "a2a"]
+text = "A caller that stops reading its answer no longer holds its connection for ever: once nothing more of the answer has been taken for 10 seconds, the server closes it, the answer cut short. Before, 128 callers that each asked for a long message and read nothing silenced the server, its `/livez` too, until they closed. A caller that goes on reading, be it slowly, is answered whole, and a wait or a stream held open with nothing to send is held as before."

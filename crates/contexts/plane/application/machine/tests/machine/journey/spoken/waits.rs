@@ -333,8 +333,7 @@ fn a_wait_is_made_as_a_seat_and_one_on_a_set_stops() {
     let Told::Failed(Failed::NotBuilt(_)) = in_process else {
         panic!("the kernel's wait on a seat came to {in_process:?}");
     };
-    let nothing_waits =
-        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;
+    let nothing_waits = r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}]}"#;
     assert_eq!(at_a_seat, Some(Ok(nothing_waits.to_owned())));
 }
 
