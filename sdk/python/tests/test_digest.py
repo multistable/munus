@@ -86,7 +86,7 @@ def test_the_rfc_s_samples_of_escaping_and_of_the_order_of_keys_are_written_as_t
 def test_every_act_of_the_known_answers_has_the_digests_every_language_reproduces():
     """Every act of the known answers has its digest and its content's digest.
 
-    Scenario: the known answers' seven acts, each read as `json` reads it, with its hashed form and
+    Scenario: the known answers' eight acts, each read as `json` reads it, with its hashed form and
     the two digests; among them a content that nests an object and holds 9007199254740991, keys
     UTF-16 orders otherwise than UTF-8, and the same content with its keys in another order.
 

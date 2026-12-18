@@ -51,7 +51,7 @@ result:
         description: Takes a task at the session's seat into its custody.
       -
         path: again
-        description: Sends an act whose answer was lost again, under its id, byte for byte.
+        description: Sends an act whose answer was lost again, under its id and its digest.
       -
         path: pull
         description: Pulls new work into the open turn, taking each new task first; or shows a task again.

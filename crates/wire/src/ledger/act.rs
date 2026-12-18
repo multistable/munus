@@ -10,10 +10,12 @@ use crate::ledger::party::FORMS;
 use crate::{ActName, Capacity, Content, Error, MadeAs, Natural, Open, Text, expect};
 
 mod limit;
+mod under;
 
 pub use limit::{
     LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,
 };
+pub use under::Under;
 
 /// An act, as its author's client sends it (§7, §8.1).
 ///
@@ -71,6 +73,11 @@ pub struct Act {
     /// model's digest of a send does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub wake: bool,
+    /// The hold its author's runtime makes it under, by which an act of a runtime that a newer start replaced is refused (§3.3, rule 3), where it says which.
+    /// As `wake`, it is no field the entry declares, and the act's digest leaves it out, so that a retry under its id is answered whatever hold it names.
+    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat, and answers any other act that says it as not built.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub under: Option<Under>,
 }
 
 /// An act, as it travels: read here, then checked.
@@ -125,6 +132,16 @@ struct ActLine {
     /// model's digest of a send does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wake: bool,
+    /// The hold its author's runtime makes it under, by which an act of a runtime that a newer start replaced is refused (§3.3, rule 3), where it says which.
+    /// As `wake`, it is no field the entry declares, and the act's digest leaves it out, so that a retry under its id is answered whatever hold it names.
+    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat, and answers any other act that says it as not built.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Under")]
+    under: Option<Under>,
 }
 
 expect::own_object!(Act, checked ActLine, "an act, which is a JSON object");
@@ -163,6 +180,7 @@ impl TryFrom<ActLine> for Act {
             declared: line.declared,
             content: line.content,
             wake: line.wake,
+            under: line.under,
         })
     }
 }
@@ -199,7 +217,7 @@ impl Act {
     /// The most characters of the name a `send` gives the conversation it starts, its `context`.
     pub const CONTEXT: usize = 256;
 
-    /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing, has no content and asks for no wake.
+    /// Returns the act `act`, with the id `id`, made as `made_as`, that names no capacity, read no generation, states nothing, has no content, asks for no wake and says no hold it is made under.
     ///
     /// # Examples
     ///
@@ -221,6 +239,7 @@ impl Act {
             declared: Vec::new(),
             content: None,
             wake: false,
+            under: None,
         }
     }
 
@@ -233,7 +252,7 @@ impl Act {
     /// act's author stated but the id, the principal being part of the key:
     /// `_with_id` of `models/reference/kernel/surface.py` for every act, and
     /// `act_digest` of `judge_send` in `models/reference/kernel/tasks.py` for
-    /// a send, which leaves out whether it asks for a wake, as this does. What the act is made as enters as `as` is written, so that an
+    /// a send, which leaves out whether it asks for a wake, as this does, and with it the hold the act is made `under`. What the act is made as enters as `as` is written, so that an
     /// act made as a seat and the same act made as the owner differ. The
     /// content enters by its digest, so that the act's digest still holds once
     /// `redact` has removed the content.

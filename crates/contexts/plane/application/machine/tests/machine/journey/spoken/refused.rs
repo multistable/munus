@@ -2,7 +2,8 @@
 //! What the machine answers in the wire's words an act the plane refused, with its reason and the
 //! guard that refused, once what fell due on its author's own facts is recorded, a `rule` of the
 //! reserved role `owner` among them, and one past the rate, `rate` by the guard `rate`; and a retry
-//! under an act's id, answered the receipt the act was recorded with.
+//! under an act's id, answered the receipt the act was recorded with. The refusals of an act a
+//! runtime that a newer start replaced makes are in `refused/under.rs`.
 
 use kernel::acts::Stated;
 use kernel::shape::ledger::{Outcome, Time};
@@ -15,6 +16,8 @@ use wire::{Refusal, Text};
 
 use super::{Names, receipt, spoken};
 use crate::space::{DAY, World, agent, declare, declare_for, name, register, take};
+
+mod under;
 
 /// A space whose owner declared `agent` as `declared` states it, where `bo` and `ana` each took a
 /// seat, with the lines `standing`.

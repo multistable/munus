@@ -210,6 +210,7 @@ fn opened(
         refers: Referred::One(id),
         outcome: None,
         wake: None,
+        incarnation: None,
     };
     Ok(admitted(
         entry,

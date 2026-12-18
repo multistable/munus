@@ -111,8 +111,8 @@ pub fn attended<'a, 'r: 'a>(
         Ok(rooted) => rooted,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    if task::standing(&rooted.attending, &rooted.fallen)?.is_none() {
-        return Ok(Err(rooted.fallen.carried(refused("not_holder", None))));
+    if let Err(code) = task::standing(&rooted.attending, &rooted.fallen)? {
+        return Ok(Err(rooted.fallen.carried(refused(code, None))));
     }
     Ok(Ok(rooted))
 }
@@ -150,11 +150,11 @@ fn owed<'a, 'r: 'a>(
     let at = *round.need::<kind::Revision>(())?;
     let fallen = fallen::chained(&attending, at, now, round)?;
     let seat = attending.seat();
-    let lapsed = task::standing(&attending, &fallen)?.is_none();
+    let lapsed = task::standing(&attending, &fallen)?.err();
     let found = fallen::named(id, &fallen, round)?;
     let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
-    if lapsed {
-        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    if let Some(code) = lapsed {
+        return Ok(Err(fallen.carried(refused(code, None))));
     }
     match checked(principal, seat, &found, act)? {
         Some(refusal) => Ok(Err(fallen.carried(refusal))),
@@ -385,18 +385,18 @@ pub fn assign(
         None => (
             Author::Owner(principal.clone()),
             due::Fallen::default(),
-            false,
+            None,
         ),
         Some(attending) => {
             let fallen = fallen::chained(attending, at, now, round)?;
-            let lapsed = task::standing(attending, &fallen)?.is_none();
+            let lapsed = task::standing(attending, &fallen)?.err();
             let author = attending.author(&crate::parties::capacity::InCapacity::Alone);
             (author, fallen, lapsed)
         }
     };
     let mut fallen = fallen;
     let mut found = fallen::named(id, &fallen, round)?;
-    if lapsed && let Some(attending) = &attending {
+    if let (Some(_), Some(attending)) = (lapsed, &attending) {
         let seer = Seer {
             principal,
             space: &made.space,
@@ -408,8 +408,8 @@ pub fn assign(
         found = fallen::named(id, &fallen, round)?;
     }
     let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;
-    if lapsed {
-        return Ok(fallen.carried(refused("not_holder", None)));
+    if let Some(code) = lapsed {
+        return Ok(fallen.carried(refused(code, None)));
     }
     let order = Order(at);
     let verdict = redrive(

@@ -54,8 +54,8 @@ pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_
 }
 
 /// Makes a release's checks: made as a seat its author attends (§2), of a live hold that seat
-/// holds or that its author's registration is (§3.3, rule 4), else `not_holder`; nothing fallen
-/// due on either. It ends the hold at its entry.
+/// holds or that its author's registration is (§3.3, rule 4), else `not_holder`, or `superseded`
+/// where the hold it says it is made under has started again since; nothing fallen due on either. It ends the hold at its entry.
 ///
 /// # Errors
 ///
@@ -76,6 +76,10 @@ pub fn release(
     let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(refused("not_holder", None));
     };
+    let standing = attending.under(made.under.as_ref()).standing(|_| false);
+    if let Err(code) = standing {
+        return Ok(refused(code, None));
+    }
     let chain = Some((seat, attending.registrations()));
     let (at, hold) = named(made, chain, &release.hold, now, round)?;
     let live = match hold {

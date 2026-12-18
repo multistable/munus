@@ -114,6 +114,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         space: space.clone(),
         seat: seat_as,
         capacity,
+        under: None,
         id: Id(id),
         digest: Digest(canonical(&Value::Object(said))),
         stated,

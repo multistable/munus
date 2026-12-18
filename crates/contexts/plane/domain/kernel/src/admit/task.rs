@@ -140,18 +140,21 @@ pub fn on<'a, 'r: 'a>(
     let at = *round.need::<kind::Revision>(())?;
     let mut fallen = chained(&attending, at, now, round)?;
     let found = named(id, &fallen, round)?;
-    let Some(attending) = standing(&attending, &fallen)? else {
-        let seer = Seer {
-            principal,
-            space: &made.space,
-            seat,
-            at,
-            now,
-        };
-        let fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
-        let found = named(id, &fallen, round)?;
-        let (_, fallen) = expire(found, fallen, at, now, round)?;
-        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    let attending = match standing(&attending, &fallen)? {
+        Ok(attending) => attending,
+        Err(code) => {
+            let seer = Seer {
+                principal,
+                space: &made.space,
+                seat,
+                at,
+                now,
+            };
+            let fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
+            let found = named(id, &fallen, round)?;
+            let (_, fallen) = expire(found, fallen, at, now, round)?;
+            return Ok(Err(fallen.carried(refused(code, None))));
+        }
     };
     let to = task::to(&found).clone();
     let (hold, worked) = if to == *seat {
@@ -203,8 +206,9 @@ pub fn seat_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
     }
 }
 
-/// Returns the author of an act made as a seat, in no capacity it names, where it attends that
-/// seat, or the act's refusal `not_holder` (§2; §8.1, step 3).
+/// Returns the author of an act made as a seat, in no capacity it names, and under the hold it
+/// says, which [`standing`] judges, where it attends that seat, or the act's refusal `not_holder`
+/// (§2; §8.1, step 3).
 ///
 /// # Errors
 ///
@@ -224,7 +228,7 @@ pub fn acting<'a, 'r: 'a>(
         return Ok(Err(refused("not_holder", None)));
     };
     match attends(principal, seat, round)? {
-        Some(attending) => Ok(Ok(attending)),
+        Some(attending) => Ok(Ok(attending.under(made.under.as_ref()))),
         None => Ok(Err(refused("not_holder", None))),
     }
 }
@@ -258,8 +262,10 @@ pub fn attends<'a, 'r: 'a>(
 }
 
 /// Returns `attending` made under the registration that survives `fallen`, what fell due on an
-/// act's way (§3.1; §8.1, step 4): the one it was made under, where none ended; none where every
-/// registration by which its author attended the seat ended, and the act is refused `not_holder`.
+/// act's way (§3.1; §8.1, step 4): the one it was made under, where none ended; or the code the
+/// act is refused, `not_holder` where every registration by which its author attended the seat
+/// ended, or the hold it says it is made under is none of those left, and `superseded` where that
+/// hold has started again since ([`Attending::standing`]).
 ///
 /// # Errors
 ///
@@ -269,10 +275,10 @@ pub fn attends<'a, 'r: 'a>(
 pub fn standing<'a>(
     attending: &Attending<'a>,
     fallen: &due::Fallen,
-) -> Result<Option<Attending<'a>>, Stop> {
+) -> Result<Result<Attending<'a>, &'static str>, Stop> {
     let standing = attending.standing(|id| fallen.ended(id));
     let ended = |live: &&Live| fallen.ended(&live.id);
-    if standing.is_some() && attending.registrations().iter().any(ended) {
+    if standing.is_ok() && attending.registrations().iter().any(ended) {
         return Err(Stop::NotBuilt(NotBuilt(OUTLIVED)));
     }
     Ok(standing)

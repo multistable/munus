@@ -142,7 +142,7 @@ pub enum Reason {
     TokenRefused,
     /// The keys of the token's issuer could not be read, so the server could not check the call's token.
     KeysUnavailable,
-    /// A newer start of the same registration has replaced the runtime that made the take.
+    /// A newer start of the same registration has replaced the runtime that made the act.
     Superseded,
     /// The start cannot trust the store's server as the store's address asks.
     StoreUntrusted,
