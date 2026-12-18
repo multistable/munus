@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The bearer token read from the caller's callable at every attempt: an act sent again after a
 lost answer carries the token read for that attempt, and a call answered 401 reads the token again
-and is sent once more, a second 401 raising `Unauthenticated`. And what the client says of a token
-or a server it cannot use, which never holds any of it."""
+and is sent once more, a second 401 raising `Unauthenticated`. A token past `LONGEST_TOKEN` is
+refused before anything is sent, as the command line refuses it. And what the client says of a
+token or a server it cannot use, which never holds any of it."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from collections.abc import Callable
 import pytest
 from proxy import Proxy
 
-from munus_client import Client, Unauthenticated
+from munus_client import LONGEST_TOKEN, Client, Unauthenticated
 
 PLANTED = "planted"
 """The secret a test writes into a server's URL, kept out of the literal, where a scanner would
@@ -115,6 +116,35 @@ def test_a_second_401_raises_unauthenticated_after_two_attempts(server, seats):
         client.read(from_, {"seat": from_})
 
     assert (after_send, len(minted)) == (2, 4)
+    assert server.unattended(to) == "0"
+
+
+def test_a_token_past_the_longest_is_refused_before_anything_is_sent(server, seats):
+    """A token past `LONGEST_TOKEN` bytes is refused before the call is sent, so an act is never
+    left unsure by the 431 a server answers it; a token of that length is sent.
+
+    Scenario: ana's issuer mints a token of `LONGEST_TOKEN` bytes that the server never issued, then
+    one a byte longer; she sends bo a task with each, through a proxy that counts the calls.
+
+    Expected behavior:
+    - the first raises `Unauthenticated`: the server read the token, and did not take it;
+    - the second raises `ValueError`, naming the bound and nothing of the token, and the proxy
+      passed no call of it;
+    - no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        with pytest.raises(Unauthenticated):
+            Client(proxy.url, lambda: "t" * LONGEST_TOKEN, principal=ana).send(from_, to, "status?")
+        passed = len(proxy.bodies)
+        with pytest.raises(ValueError, match=str(LONGEST_TOKEN)) as raised:
+            Client(proxy.url, lambda: "t" * (LONGEST_TOKEN + 1), principal=ana).send(from_, to, "status?")
+    finally:
+        proxy.close()
+
+    assert len(proxy.bodies) == passed
+    assert "tt" not in str(raised.value)
     assert server.unattended(to) == "0"
 
 
