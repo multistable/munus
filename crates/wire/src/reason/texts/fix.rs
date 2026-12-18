@@ -89,7 +89,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::NotHeld => {
-            "Make the pull again, in the same turn, a task at a time, giving up each that is refused; but never one whose bell the runtime has just answered `taken`: pull that one again until munus has recorded the reply."
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most."
         }
         Reason::FetchUnnamed => "Give the pull up.",
         Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",

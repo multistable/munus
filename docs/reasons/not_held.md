@@ -10,7 +10,7 @@ The runtime pulled right after it answered the task's bell `taken`, before munus
 
 ## What to do
 
-Make the pull again, in the same turn, a task at a time, giving up each that is refused; but never one whose bell the runtime has just answered `taken`: pull that one again until munus has recorded the reply.
+Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most.
 
 ## Details
 
