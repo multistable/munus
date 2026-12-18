@@ -152,6 +152,7 @@ impl Place {
             pulled: Vec::new(),
             owed: Vec::new(),
             taken: Vec::new(),
+            inherits: false,
             unsure: Vec::new(),
         }
     }

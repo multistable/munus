@@ -12,8 +12,8 @@ const FORMAT: u64 = 1;
 
 /// What a session's file holds: where its server is and what it serves, how it reaches it, which
 /// says where its token comes from and who it states it is, the seat and hold it took, the worktree it was registered in
-/// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, and the acts whose
-/// answer was lost, each with its literal retry.
+/// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, whether its first pull of
+/// new work is still to come, and the acts whose answer was lost, each with its literal retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
     /// The key the session is kept at.
@@ -54,6 +54,10 @@ pub struct Session {
     pub owed: Vec<String>,
     /// The tasks the session took, by their ids, which a pull of new work takes no more.
     pub taken: Vec<String>,
+    /// Whether the session is still to be shown what its registration held when it started: from
+    /// a start that took the registration anew, whose former runtimes are gone, until its first
+    /// pull of new work is answered. A replica that joined shows nothing the others hold (§3.3).
+    pub inherits: bool,
     /// Its acts whose answer was lost, each kept with its literal retry until an answer decides
     /// it.
     pub unsure: Vec<Kept>,
@@ -112,6 +116,7 @@ impl Session {
                 "owed": self.owed,
             },
             "taken": self.taken,
+            "inherits": self.inherits,
             "unsure": self.unsure.iter().map(Kept::value).collect::<Vec<Value>>(),
         });
         if let Some(object) = value.as_object_mut() {
@@ -130,7 +135,8 @@ impl Session {
 
     /// Returns the session the JSON value `value` holds, or none where it holds none of this
     /// format: a file with no `reach` reaches a development server, as every file did before a
-    /// session reached a served munus.
+    /// session reached a served munus; and one that does not say whether its session `inherits`
+    /// what its registration held says no, as every session's pulls did before.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -164,6 +170,7 @@ impl Session {
             pulled: texts(turn.get("pulled")),
             owed: texts(turn.get("owed")),
             taken: texts(value.get("taken")),
+            inherits: value.get("inherits").and_then(Value::as_bool) == Some(true),
             unsure: (value.get("unsure")?.as_array()?.iter())
                 .map(Kept::read)
                 .collect::<Option<_>>()?,
