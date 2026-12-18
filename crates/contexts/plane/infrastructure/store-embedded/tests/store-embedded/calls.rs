@@ -13,12 +13,12 @@ use store::{
     By, Commit, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink, Supply,
 };
 
-use crate::factory::{Backward, drive};
+use crate::factory::{Backward, drive, own};
 use crate::fixture::{at, one, space};
 
-/// Returns a handle on a new store in memory under the name given.
+/// Returns a handle on a new store in memory, named by the word given and the calling test.
 fn opened(name: &str) -> Embedded<Backward> {
-    Memory::new(name, Backward::default())
+    Memory::new(&own(name), Backward::default())
         .unwrap()
         .open()
         .unwrap()

@@ -549,7 +549,7 @@ impl Clock for Arc<Set> {
 fn the_store_s_time_never_goes_back_across_a_restore_of_a_backup_taken_at_an_earlier_time() {
     let clock = Arc::new(Set::default());
     let set = |at: u64| clock.0.store(at, Ordering::SeqCst);
-    let store = Memory::new("the time across a restore", Arc::clone(&clock))
+    let store = Memory::new(&own("the time across a restore"), Arc::clone(&clock))
         .unwrap()
         .open()
         .unwrap();
