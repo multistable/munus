@@ -89,12 +89,13 @@ fn came(stream: &mut TcpStream) -> usize {
 /// answer has waited its time to be read, and the answer is cut short.
 ///
 /// Scenario: a listener of two connections, whose bound on an answer's wait to be read is a
-/// quarter of a second. Two callers each ask for an answer of 16 MiB and read nothing. Then a
-/// third call is sent whole, and is answered within the three seconds a test waits; and then the
-/// first two read what came.
+/// quarter of a second. Two callers each ask for an answer of 16 MiB and read nothing. Then two
+/// more callers each ask for a stream, which says `one` and stays open; and once both have an
+/// answer, the first two read what came.
 ///
 /// Expected behavior:
-/// - the third call is answered;
+/// - both streams begin within the three seconds a test waits, open at once: the place of each of
+///   the first two was freed;
 /// - each of the first two reads less than its whole answer, its connection closed.
 #[test]
 fn callers_that_stop_reading_their_answers_hold_no_other_up() {
@@ -105,10 +106,11 @@ fn callers_that_stop_reading_their_answers_hold_no_other_up() {
     let listening = Listening::start(bounds);
     let mut stopped = [(); 2].map(|()| listening.opened(&bytes("/long", b"")));
 
-    let answered = listening.call("/phase", b"");
+    let mut streams = [(); 2].map(|()| listening.opened(&bytes("/stream", b"")));
+    let began = (streams.each_mut()).map(|stream| stream.read(&mut [0_u8; 1]).ok());
     let came = stopped.each_mut().map(came);
 
-    assert_eq!(answered, "200 Serving");
+    assert_eq!(began, [Some(1); 2]);
     assert!(came.iter().all(|bytes| *bytes < LONG), "{came:?}");
 }
 
