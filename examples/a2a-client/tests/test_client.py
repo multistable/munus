@@ -46,6 +46,7 @@ def test_the_page_s_session_runs_as_written(served: Served, binding: str) -> Non
 
     Expected behavior:
     - every command exits 0, within the session's time;
+    - the section shows 8 outputs, and holds no block fenced otherwise than `sh` or `json`;
     - each output the section shows was printed, in its order, as `unprinted` matches it: its
       `…` standing for what it leaves out, a block's lines one after another;
     - task-1 asked back, and was completed with the answer `4` as its one artifact;
@@ -66,7 +67,9 @@ def test_the_page_s_session_runs_as_written(served: Served, binding: str) -> Non
     )
 
     assert ran.returncode == 0, ran.stdout + ran.stderr
-    assert unprinted(shown(page, "## Try it"), documents(f"{served.ready}\n{ran.stdout}"), served) == []
+    shows = shown(page, "## Try it")
+    assert len(shows) == 8
+    assert unprinted(shows, documents(f"{served.ready}\n{ran.stdout}"), served) == []
     agent = f"{served.a2a}/a2a/dev/agent/bob"
     asked = served.client("get-task", agent, "task-1", "--binding", binding)
     assert asked["status"]["state"] == "TASK_STATE_COMPLETED"

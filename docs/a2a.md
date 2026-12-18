@@ -27,7 +27,7 @@ MUNUS_KEY=bob munus register --data ./data
 AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
-Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well:
+Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well. The example prints the card's fields in the order of A2A's protobuf, and `curl` as the server wrote them:
 
 ```sh
 uv run client.py agent-card $AGENT
@@ -36,6 +36,7 @@ curl -s $AGENT/.well-known/agent-card.json
 
 ```json
 {"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"version":"unstated","capabilities":{"streaming":true,"pushNotifications":false,"extendedAgentCard":false},…}
+{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","version":"unstated","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"capabilities":{"streaming":true,"pushNotifications":false,"extendedAgentCard":false},…}
 ```
 
 Ask bob something. A send is held until its task ends or asks back; `--at-once` asks to be answered as the task stands, so that one terminal plays both sides:

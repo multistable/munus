@@ -47,13 +47,24 @@ def program() -> Path:
     raise RuntimeError(f"`cargo build -p munus` named no program: {built.stderr}")
 
 
+#: The fences a session's section may hold: what a person types, and what the page shows it print.
+FENCES = ("sh", "json")
+
+
 def fenced(page: str, heading: str, language: str) -> list[str]:
     """Every block in `language` of the page's section under `heading`, as `## Try it`, in order:
-    up to the next heading of its level or above."""
+    up to the next heading of its level or above. A block of the section fenced otherwise than
+    `FENCES` says is refused, naming its fence, since no suite would read it."""
     level = len(heading.split(" ", 1)[0])
     under = page.split(f"\n{heading}\n", 1)[1]
     under = re.split(rf"\n#{{1,{level}}} ", under, maxsplit=1)[0]
-    return re.findall(rf"```{language}\n(.*?)```", under, flags=re.DOTALL)
+    blocks = re.findall(r"```([^\n]*)\n(.*?)```", under, flags=re.DOTALL)
+    unread = [fence for fence, _ in blocks if fence not in FENCES]
+    if unread:
+        raise ValueError(
+            f"`{heading}` holds a block fenced `{unread[0]}`, which no suite reads: fence it `sh` or `json`."
+        )
+    return [block for fence, block in blocks if fence == language]
 
 
 def section(page: str, heading: str) -> list[str]:

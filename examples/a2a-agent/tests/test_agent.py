@@ -101,6 +101,7 @@ def test_the_page_s_session_with_the_agent_runs_as_written(served: Served, bindi
 
     Expected behavior:
     - every command exits 0, within the sessions' time;
+    - the sections show 8 outputs and 5, and hold no block fenced otherwise than `sh` or `json`;
     - each output the two sections show was printed, in its order, as `unprinted` matches it: its
       `…` standing for what it leaves out, a block's lines one after another;
     - the front's first line is `front.ready`, naming the agent `Sums`, called over JSON-RPC, at
@@ -115,8 +116,9 @@ def test_the_page_s_session_with_the_agent_runs_as_written(served: Served, bindi
 
     assert code == 0, printed
     page = PAGE.read_text()
-    shows = shown(page, "## Try it") + shown(page, "### Try it with an agent")
-    assert unprinted(shows, documents(f"{served.ready}\n{printed}"), served) == []
+    sessions = [shown(page, "## Try it"), shown(page, "### Try it with an agent")]
+    assert [len(shows) for shows in sessions] == [8, 5]
+    assert unprinted(sessions[0] + sessions[1], documents(f"{served.ready}\n{printed}"), served) == []
     front = [json.loads(line) for line in (served.here / "front.jsonl").read_text().splitlines()]
     ready = {key: front[0][key] for key in ("event", "card", "binding", "seat")}
     assert ready == {"event": "front.ready", "card": "Sums", "binding": "JSONRPC", "seat": "agent/sums"}
