@@ -16,8 +16,8 @@ use crate::bound::address;
 /// machine's settings, knows what they see.
 const NO_FILE: &str = "(hidden: no such file here)";
 
-/// What an issuer's `jwks` is shown as where it is no URL, and its `issuer` where it is none but
-/// holds an `@`.
+/// What an issuer's `jwks` is shown as where it is no URL, and its `issuer` or a principal of
+/// `a2a.callers` where it is none but holds an `@`.
 const NO_ADDRESS: &str = "(hidden: no URL)";
 
 impl Settings {
@@ -25,8 +25,9 @@ impl Settings {
     /// table's order: what `munus config show` prints. It hides the value of a secret; the path to
     /// a secret's file where no file is there, a relative path read in `directory`; every
     /// credential in the address of a database; and the user, the password and the query of a URL,
-    /// an issuer's `jwks` that is no URL, and its `issuer` that is none but holds an `@`: a setting
-    /// may hold one before the check refuses it.
+    /// a principal of `a2a.callers` among them, an issuer's `jwks` that is no URL, and its `issuer`
+    /// or such a principal that is none but holds an `@`: a setting may hold one before the check
+    /// refuses it.
     #[must_use]
     pub fn shown(&self, directory: Option<&Path>) -> Value {
         let shown: Map<String, Value> = (self.values.iter())
@@ -42,6 +43,11 @@ impl Settings {
                     (Kind::Database, Some(Value::String(address))) => {
                         Value::from(postgres_address::redacted(address))
                     }
+                    (Kind::Callers, Some(Value::Object(callers))) => Value::Object(
+                        (callers.iter())
+                            .map(|(principal, acts)| (named(principal), addressed(acts)))
+                            .collect(),
+                    ),
                     (_, Some(value)) => addressed(value),
                 };
                 let held = json!({ "value": value, "source": source.word() });
@@ -53,7 +59,7 @@ impl Settings {
 }
 
 /// Returns `value` with each URL in it, at any depth, as [`address::redacted`] gives it, never as
-/// it was set; [`NO_ADDRESS`] for a `jwks` that is none; and an `issuer` as [`issuer`] gives it: as
+/// it was set; [`NO_ADDRESS`] for a `jwks` that is none; and an `issuer` as [`named`] gives it: as
 /// `config show` gives a setting, and the start's line the issuers. Any other text that begins with
 /// no scheme is no URL, and is given as it is.
 pub(in crate::serve) fn addressed(value: &Value) -> Value {
@@ -67,7 +73,7 @@ pub(in crate::serve) fn addressed(value: &Value) -> Value {
                         ("jwks", Some(text)) => Value::from(
                             address::redacted(text).unwrap_or_else(|| NO_ADDRESS.to_owned()),
                         ),
-                        ("issuer", Some(text)) => Value::from(issuer(text)),
+                        ("issuer", Some(text)) => Value::from(named(text)),
                         _ => addressed(value),
                     };
                     (key.clone(), shown)
@@ -78,11 +84,11 @@ pub(in crate::serve) fn addressed(value: &Value) -> Value {
     }
 }
 
-/// Returns an issuer's `issuer` as `config show`, the start's line and the refusals of an issuer give
-/// it: a URL as [`address::redacted`] gives it; [`NO_ADDRESS`] where it is none but holds an `@`, as
-/// a user and a password before a host do, whatever stands before them; and a name with no `@`, as
-/// `platform`, as it is.
-pub(super) fn issuer(text: &str) -> String {
+/// Returns a text that names an issuer, or a principal of `a2a.callers`, as `config show`, the
+/// start's line and the refusals of an issuer give it: a URL as [`address::redacted`] gives it;
+/// [`NO_ADDRESS`] where it is none but holds an `@`, as a user and a password before a host do,
+/// whatever stands before them; and a name with no `@`, as `platform`, as it is.
+pub(super) fn named(text: &str) -> String {
     address::redacted(text).unwrap_or_else(|| {
         if text.contains('@') {
             NO_ADDRESS.to_owned()

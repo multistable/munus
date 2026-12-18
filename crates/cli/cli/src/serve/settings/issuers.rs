@@ -96,7 +96,7 @@ pub(super) fn twice(issuers: &[Issuer]) -> Option<String> {
         if let Some(other) = seen.iter().find(|other| other.issuer == issuer.issuer) {
             return Some(format!(
                 "Name each issuer once: `{}` is named twice, under the prefixes `{}` and `{}`, and its tokens would have two prefixes.",
-                shown::issuer(&issuer.issuer),
+                shown::named(&issuer.issuer),
                 other.prefix,
                 issuer.prefix
             ));
@@ -125,7 +125,7 @@ pub(super) fn unpinned(issuers: &[Issuer]) -> Option<String> {
     (issuers.iter().find(|issuer| !pinned(&issuer.jwks))).map(|issuer| {
         format!(
             "Give the issuer `{}`, under the prefix `{}`, a `jwks` address in `https`, or in `http` on `127.0.0.1` or `localhost`, with no user or password: keys read in plain HTTP from another machine could be anyone's.",
-            shown::issuer(&issuer.issuer),
+            shown::named(&issuer.issuer),
             issuer.prefix
         )
     })
