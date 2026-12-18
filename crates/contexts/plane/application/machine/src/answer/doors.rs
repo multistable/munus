@@ -217,7 +217,7 @@ pub(super) enum Within {
 /// spelling names as of another kind, or as a task in a case it does not keep, is left unread
 /// (`spell::case`), so that a read by overlap of regions reads back none of the holds and tasks it
 /// finds beside them.
-fn tasks_in(
+pub(super) fn tasks_in(
     rows: &[store::Row],
     kept: fn(&str) -> bool,
 ) -> Result<Vec<kernel::shape::ledger::Fact>, Halt> {

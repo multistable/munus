@@ -43,7 +43,7 @@ use crate::{Open, Seen, Unknown, expect};
 /// assert_eq!(line, r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true}}]}"#);
 /// assert_eq!(serde_json::from_str::<Waited>(&line)?, waited);
 /// assert_eq!(serde_json::to_string(&Waited::Nothing)?, r#"{"waited":"nothing","seen":[]}"#);
-/// let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"1","gated":"0","waiting":["task-1"]}}]}"#;
+/// let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"1","gated":"0","waiting":["task-1"],"held":[]}}]}"#;
 /// assert_eq!(serde_json::from_str::<Waited>(waiting)?.name(), "waiting");
 /// # Ok::<(), serde_json::Error>(())
 /// ```

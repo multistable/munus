@@ -23,7 +23,7 @@ pub(crate) mod held;
 mod postgres;
 mod production;
 mod refused;
-mod regions;
+pub(crate) mod regions;
 mod restarted;
 pub(crate) mod running;
 pub mod started;
