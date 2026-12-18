@@ -7,7 +7,8 @@ wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.
 and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
 recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
 `Client.again` sends again under its id. The verdict is over every attempt, as the Rust client's
-(`crates/cli/client`):
+(`crates/cli/client`), and a retry that `Client.again` sends may have landed before, by this client
+or another, so an attempt of it is always taken to have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
 - a problem of 400 to 499 whose reason is `id_conflict`: not recorded;
@@ -33,7 +34,8 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent; in
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
+leaves an act unsure where an attempt of it may have landed before; in
 development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
@@ -200,15 +202,22 @@ class Client:
             act = {"id": "c-" + uuid.uuid4().hex, **act}
         body = json.dumps(act, separators=(",", ":"), ensure_ascii=False).encode()
         retry = Retry(self.server, self.space, self.principal, act["id"], digest.of(act), body)
-        return self.again(retry)
+        return self._kept(retry, landed=False)
 
     def again(self, retry: Retry) -> Receipt:
         """Sends `retry` again, byte for byte, and answers the act's receipt; where a turn watches
         the act (`watch`), the client keeps that receipt for it (`settled`), whatever an earlier
-        `again` raised."""
+        `again` raised. A retry may have been sent before, by this client or another, so it is sent
+        as an act that may have landed: only its receipt, or an `id_conflict`, makes it sure, and
+        any other refusal, a second 401, or a token it cannot send, leaves it unsure."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
-        receipt = self._sent(retry)
+        return self._kept(retry, landed=True)
+
+    def _kept(self, retry: Retry, *, landed: bool) -> Receipt:
+        """Sends `retry`, where `landed` says whether it may have landed before, and answers the
+        act's receipt, which the client keeps where a turn watches the act."""
+        receipt = self._sent(retry, landed=landed)
         if retry.id in self._watched:
             self._watched[retry.id] = receipt
         return receipt
@@ -228,10 +237,10 @@ class Client:
         none otherwise."""
         return self._watched.get(id)
 
-    def _sent(self, retry: Retry) -> Receipt:
+    def _sent(self, retry: Retry, *, landed: bool) -> Receipt:
         """Sends `retry`, byte for byte, until it is sure or the deadline passes, and answers the
-        act's receipt."""
-        landed = renewed = False
+        act's receipt; `landed` says whether it may have landed before the call."""
+        renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
@@ -241,6 +250,12 @@ class Client:
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
+            except ValueError as unsendable:
+                # A token this attempt cannot send sends nothing, but an attempt before it may
+                # have landed: the act is then unsure, never refused as though nothing was sent.
+                if landed:
+                    raise Unsure(retry, f"{unsendable}, after an attempt that may have landed") from None
+                raise
             else:
                 if status == 200 and isinstance(answer, dict) and problem is None:
                     if answer.get("id") == retry.id and answer.get("digest") == retry.digest:

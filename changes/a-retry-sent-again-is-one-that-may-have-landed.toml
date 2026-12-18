@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "The Python client's `Client.again` judged a retry as an act never sent before, so a retry whose earlier call may have landed was called not recorded where the server's answer said nothing of its id: a second 401, as of a token that lapsed, raised `Unauthenticated`; any other refusal of 400 to 499, as a 429, raised the refusal; and a token too long to send raised `ValueError`. Each now raises `Unsure` with the retry, as the Rust client's `again` does: only the act's receipt, or an `id_conflict`, makes a retry sure. A call of `Client.act` is judged as before. A caller changes nothing: `again` raised `Unsure` before, and raises it in more cases now."
