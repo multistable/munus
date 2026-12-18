@@ -3,19 +3,26 @@
 
 use super::Reason;
 
-/// What a refusal by a guard that counts messages in a window carries: the line, and from when the
-/// guard admits the message. Each rests on what the act's author may read: its own principal's
-/// messages, or those between its seat and the party it names.
+/// The line in force of a guard that counts messages in a window.
+const LINE: (&str, &str) = (
+    "line",
+    "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
+);
+
+/// What a refusal by the rate or the burst carries: the line, and from when the guard that refused
+/// admits the message. Each rests on its own principal's messages, which the act's author may read.
 const IN_A_WINDOW: &[(&str, &str)] = &[
-    (
-        "line",
-        "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
-    ),
+    LINE,
     (
         "until",
-        "The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows.",
+        "The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows.",
     ),
 ];
+
+/// What a refusal by the limit for a pair carries: the line alone. Its count can hold a gated send
+/// to the author's seat by the party it names, which the author may not read while it waits, and
+/// the second the window frees would tell when that send was made.
+const OF_A_PAIR: &[(&str, &str)] = &[LINE];
 
 /// The keys that a refusal carries beyond those its reason declares, each with its meaning, for
 /// the reasons that have any: a list or a null is never declared, since a declared key is a text
@@ -23,7 +30,7 @@ const IN_A_WINDOW: &[(&str, &str)] = &[
 pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
     (Reason::Rate, IN_A_WINDOW),
     (Reason::Burst, IN_A_WINDOW),
-    (Reason::Pair, IN_A_WINDOW),
+    (Reason::Pair, OF_A_PAIR),
     (
         Reason::IdConflict,
         &[(

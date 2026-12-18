@@ -10,7 +10,7 @@ The principal has said, within the burst's window, as many messages as its line 
 
 ## What to do
 
-Make the act again from the ledger's second that `until` of the details gives, when the burst's window has room; with no `until`, no wait does. To say more at once, ask whoever runs munus for another line in `charter.limits`.
+Make the act again from the ledger's second `until` gives, when this guard admits it; another guard may still refuse it then, with its own `until`. With no `until`, no wait does. Saying more needs another line in `charter.limits`.
 
 ## Details
 
@@ -19,7 +19,7 @@ A refusal for this reason declares no key, and carries these in its `details`:
 | Key | What it holds |
 |---|---|
 | `line` | The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried. |
-| `until` | The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows. |
+| `until` | The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows. |
 
 ## See also
 

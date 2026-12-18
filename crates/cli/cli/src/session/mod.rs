@@ -117,7 +117,7 @@ fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error>
                 Some(until) => Some(NextAction::new(
                     crate::line::help(path)?.command,
                     Text::new(&format!(
-                        "Show the form that `{path}` takes, to make the act again from {until}, in the ledger's seconds, when the guard admits it"
+                        "Show the form that `{path}` takes, to make the act again from {until}, in the ledger's seconds, when the guard that refused admits it"
                     ))?,
                 )),
                 None => None,

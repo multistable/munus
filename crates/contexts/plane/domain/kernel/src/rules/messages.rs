@@ -87,10 +87,12 @@ pub const fn code(guard: Guard) -> Option<&'static str> {
 /// line. Every sum it rests on is read before any is compared, so a selection asks for each of its
 /// pairs in one round.
 ///
-/// It says the line, and from when the guard would admit `sent`: once each group it is past in
-/// holds little enough, nothing more being said. No group holds what its author may not read
-/// (§8.1): the rate's and the burst's hold its own principal's messages, and a pair's those between
-/// the author's own seat and the party it names.
+/// It says the line, and, for the rate and the burst, from when that guard would admit `sent`:
+/// once the window holds little enough, nothing more being said. Another guard may still refuse it
+/// then. Their group holds its own principal's messages alone, which its author may read (§8.1). A
+/// pair's refusal says no such second: its count holds a gated send to the author's seat by the
+/// party it names from when it is admitted, which the author may not read while it waits (§6.7,
+/// §8.3), and the second its window frees would tell when that party made it.
 ///
 /// # Errors
 ///
@@ -118,10 +120,9 @@ pub fn past(
     for (found, most) in held {
         let amounts = found.ok_or(Stop::Ask)?;
         if measure::summed(amounts) > most {
-            let frees = measure::frees(amounts, window, most);
-            past = Some(match past {
-                None => frees,
-                Some(until) => until.zip(frees).map(|(one, other)| one.max(other)),
+            past = Some(match counts(guard) {
+                Some((_, By::Principal)) => measure::frees(amounts, window, most),
+                Some((_, By::Pair)) | None => None,
             });
         }
     }

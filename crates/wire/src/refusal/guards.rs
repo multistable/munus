@@ -7,7 +7,7 @@ use crate::{Natural, Reason, Text};
 
 /// The constructors of the plane's refusals by the guards and of a send's shape, one for each reason.
 impl Refusal {
-    /// Returns this refusal of a message past a guard's line, `rate`, `burst` or `pair`, with what its details carry beyond the keys its reason declares: `line`, the line in force, as `charter.limits` writes it; and `until`, the instant of the ledger's time, in seconds, from which the guard admits the message, where a wait does.
+    /// Returns this refusal of a message past a guard's line, `rate`, `burst` or `pair`, with what its details carry beyond the keys its reason declares: `line`, the line in force, as `charter.limits` writes it; and `until`, the instant of the ledger's time, in seconds, from which the guard that refused admits the message, where a wait does, which a refusal by `pair` never carries.
     ///
     /// # Examples
     ///

@@ -79,7 +79,8 @@ fn sending(id: &str, text: &str) -> String {
 /// Expected behavior:
 /// - the first send is answered its receipt, naming `task-1`, admitted;
 /// - the second is refused `pair`, of the code `refused`, by the guard `limit for a pair`, at its
-///   line, `1/1d`, admitted from 86400, a day after the first;
+///   line, `1/1d`, with no second it is admitted from: a pair's count may hold a send its
+///   author may not read;
 /// - the third is refused `id_conflict`, by no guard: another act under an id one is recorded
 ///   under, naming under `recorded` the task `task-1` that act opened, as a retry of it would see
 ///   it (§8.1, step 2; §9, clause 3);
@@ -111,7 +112,7 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
     assert_eq!(
         past,
         Ok(Acted::Refused {
-            refusal: Refusal::pair().at_line(&Text::new("1/1d").unwrap(), Some(Natural::from(DAY))),
+            refusal: Refusal::pair().at_line(&Text::new("1/1d").unwrap(), None),
             rule: Some(Text::new("limit for a pair").unwrap()),
         })
     );

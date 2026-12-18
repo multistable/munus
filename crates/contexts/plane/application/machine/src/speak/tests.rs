@@ -155,8 +155,8 @@ fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
 
 /// The kernel's refusal of `code`, by the guard `rule` where one refused, carrying the values the
 /// kernel's refusal of that code carries: the fact recorded for `id_conflict`, what is left for
-/// `over_budget`, the line of 10 a minute and 120 for the guards on messages, and none for the
-/// others.
+/// `over_budget`, the line of 10 a minute and 120 for the rate and the burst, that line alone for a
+/// pair, and none for the others.
 fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
     Refusal {
         code: Name(code.to_owned()),
@@ -164,7 +164,8 @@ fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
         values: match code {
             "id_conflict" => Values::Recorded(Id("task-1".to_owned())),
             "over_budget" => Values::Left(Amount(4)),
-            "rate" | "burst" | "pair" => past(Some(Time(120))),
+            "rate" | "burst" => past(Some(Time(120))),
+            "pair" => past(None),
             _ => Values::None,
         },
     }

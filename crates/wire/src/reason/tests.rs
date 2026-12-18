@@ -56,7 +56,7 @@ fn members_in_the_schema() -> Vec<(String, String)> {
         .collect()
 }
 
-/// `refusal`, of a guard on messages, with the line it is past and from when the guard admits it.
+/// `refusal`, of the rate or the burst, with the line it is past and from when the guard admits it.
 fn windowed(refusal: &Refusal) -> Refusal {
     refusal.at_line(&text("l"), Some(Natural::from(1)))
 }
@@ -79,7 +79,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
         Reason::InternalError => Refusal::internal_error(),
         Reason::IdConflict => Refusal::id_conflict(Some(&text("t"))),
-        Reason::Pair => windowed(&Refusal::pair()),
+        Reason::Pair => Refusal::pair().at_line(&text("l"), None),
         Reason::TurnEnded => Refusal::turn_ended(),
         Reason::Repeat => Refusal::repeat(),
         Reason::NotHolder => Refusal::not_holder(),

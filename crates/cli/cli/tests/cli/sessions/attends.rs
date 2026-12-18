@@ -252,7 +252,7 @@ fn a_refusal_by_a_guard_on_messages_says_when_to_make_the_act_again() -> Result<
     assert_eq!(
         first["next_actions"],
         help(
-            "Show the form that `send` takes, to make the act again from 120, in the ledger's seconds, when the guard admits it"
+            "Show the form that `send` takes, to make the act again from 120, in the ledger's seconds, when the guard that refused admits it"
         )
     );
     assert_eq!(

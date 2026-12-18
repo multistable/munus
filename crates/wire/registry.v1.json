@@ -143,11 +143,10 @@
       "code": "refused",
       "message": "A message would pass the limit on exchanges between two parties.",
       "causes": "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.",
-      "fix": "Send again from the ledger's second that `until` of the details gives, when the pair's window has room, or end the loop; with no `until`, no wait does. The space's owner may set another limit for a pair, in `charter.limits`.",
+      "fix": "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.",
       "details": {},
       "also": {
-        "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
-        "until": "The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
+        "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried."
       }
     },
     {
@@ -595,11 +594,11 @@
       "code": "refused",
       "message": "A message would pass the rate, the limit on what one principal says within an hour.",
       "causes": "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.",
-      "fix": "Make the act again from the ledger's second that `until` of the details gives, when the rate's window has room; with no `until`, no wait does. To say more, ask whoever runs munus for another line in `charter.limits`.",
+      "fix": "Make the act again from the ledger's second `until` gives, when this guard admits it; another guard may still refuse it then, with its own `until`. With no `until`, no wait does. Saying more needs another line in `charter.limits`.",
       "details": {},
       "also": {
         "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
-        "until": "The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
+        "until": "The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
       }
     },
     {
@@ -607,11 +606,11 @@
       "code": "refused",
       "message": "A message would pass the burst, the limit on what one principal says within a minute.",
       "causes": "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.",
-      "fix": "Make the act again from the ledger's second that `until` of the details gives, when the burst's window has room; with no `until`, no wait does. To say more at once, ask whoever runs munus for another line in `charter.limits`.",
+      "fix": "Make the act again from the ledger's second `until` gives, when this guard admits it; another guard may still refuse it then, with its own `until`. With no `until`, no wait does. Saying more needs another line in `charter.limits`.",
       "details": {},
       "also": {
         "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
-        "until": "The instant of the ledger's time, in seconds, from which the guard would admit the same message, nothing more being said before then: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
+        "until": "The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
       }
     },
     {

@@ -38,15 +38,18 @@ pub enum Values {
     /// principal for a registration, the agent's seat its taker acted as for a binding.
     Holders(Vec<Holder>),
     /// The line of §6.7 a message is past, of the guards on messages, which the rules in force
-    /// hold, and from when the guard would admit the same message, nothing more being said before
-    /// then. It rests on no more than its author may read (§8.1): what its own principal said, or
-    /// what its seat and the party it is sent to said to each other, either direction.
+    /// hold, and, for the rate and the burst, from when the guard that refused would admit the
+    /// same message, nothing more being said before then; another guard may still refuse it then.
+    /// That second rests on what its own principal said, which its author may read (§8.1). A pair's
+    /// refusal carries none: its count can hold a gated send to the author's seat that the author
+    /// may not read (§8.3). A `repeat` refusal carries no line and no second: it frees on its
+    /// addressee's attention, or when its window ends.
     Past {
         /// The line in force.
         line: Bound,
-        /// From when the guard admits it, in the ledger's time; none where no wait does, the
-        /// message alone counting more than the line allows, and for a message said again, which
-        /// its addressee's attention frees first.
+        /// From when the guard that refused admits it, in the ledger's time, for the rate and the
+        /// burst; none where no wait does, the message alone counting more than the line allows,
+        /// and for a pair.
         until: Option<Time>,
     },
 }
