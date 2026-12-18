@@ -25,19 +25,38 @@ impl Lock {
     /// Returns the system's reason when the lock's file cannot be made or
     /// locked.
     pub(super) fn take(path: &Path) -> Result<Option<Self>, String> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-        }
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(path)
-            .map_err(|error| error.to_string())?;
+        let file = opened(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Self { _held: Some(file) })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error.to_string()),
         }
     }
+
+    /// Takes the lock at `path` as [`Lock::take`] does, waiting until no other
+    /// program holds it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when the lock's file cannot be made or
+    /// locked.
+    pub(super) fn wait(path: &Path) -> Result<Self, String> {
+        let file = opened(path)?;
+        file.lock().map_err(|error| error.to_string())?;
+        Ok(Self { _held: Some(file) })
+    }
+}
+
+/// Opens the lock's file at `path`, making the folders above it and the file
+/// first.
+fn opened(path: &Path) -> Result<File, String> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(|error| error.to_string())
 }
