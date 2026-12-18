@@ -102,8 +102,9 @@ impl Log {
     /// Returns the log, waiting `within` for a line that is waited for: a test that is about the
     /// order of the lines gives it longer than a busy machine can hold a thread back.
     #[cfg(test)]
-    pub(super) fn waiting(self, within: Duration) -> Self {
-        Self { within, ..self }
+    pub(super) fn waiting(mut self, within: Duration) -> Self {
+        self.within = within;
+        self
     }
 
     /// Returns the state the log shares with its writer, locked.
