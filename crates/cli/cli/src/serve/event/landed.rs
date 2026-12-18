@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the log says of what its server's ledger took: `act.landed`, a line for each entry once it
-//! is kept, and `task.ended`, one for each task that an entry ended. Each holds words of the wire,
-//! roles, ids the plane made and counts: never a seat's key, a principal's name, a text or a
-//! field's value. An act's id is its caller's to choose, so its digest stands for it.
+//! is kept, and `task.ended`, one for each task that an entry ended, each naming its space. Each
+//! holds words of the wire, roles, ids the plane made and counts: never a seat's key, a principal's
+//! name, a text or a field's value. An act's id is its caller's to choose, so its digest stands for
+//! it; an id the plane derived is made of a principal's name among others, so it is not given.
 
 use serde_json::{Map, Value, json};
 use wire::{ActName, Content, Detail, Digest, Ending};
@@ -16,8 +17,9 @@ use wire::{ActName, Content, Detail, Digest, Ending};
 /// use wire::{ActName, Content};
 ///
 /// let landed = ActLanded {
+///     space: "dev".to_owned(),
 ///     act: ActName::Send,
-///     id: Content::new("a1".into()).digest()?,
+///     id: Some(Content::new("a1".into()).digest()?),
 ///     revision: 4,
 ///     made_as: Some("agent".to_owned()),
 ///     to: vec!["agent".to_owned()],
@@ -29,11 +31,14 @@ use wire::{ActName, Content, Detail, Digest, Ending};
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActLanded {
+    /// The space whose ledger took it.
+    pub space: String,
     /// The act's word, as the wire spells it.
     pub act: ActName,
     /// The digest of its id, as of a content that is the id's text: a caller chose the id, so it
-    /// is never written as given, and whoever holds it can find its line.
-    pub id: Digest<Content>,
+    /// is never written as given, and whoever holds it can find its line. None where the plane
+    /// derived the id, whose line carries no `id`: its revision names it.
+    pub id: Option<Digest<Content>>,
     /// Its revision, its place in the ledger.
     pub revision: u64,
     /// The role of the seat it was made as, `owner` for the space's owner; none for the plane's.
@@ -47,11 +52,14 @@ pub struct ActLanded {
 }
 
 impl ActLanded {
-    /// Writes its fields into `value`, in their order, each list only where it holds something and
-    /// the revision, a whole number of 64 bits, as text.
+    /// Writes its fields into `value`, in their order, the id and each list only where it holds
+    /// something and the revision, a whole number of 64 bits, as text.
     pub(super) fn fields(&self, value: &mut Map<String, Value>) {
+        value.insert("space".to_owned(), json!(self.space));
         value.insert("act".to_owned(), json!(self.act));
-        value.insert("id".to_owned(), json!(self.id.as_str()));
+        if let Some(id) = &self.id {
+            value.insert("id".to_owned(), json!(id.as_str()));
+        }
         value.insert("revision".to_owned(), json!(self.revision.to_string()));
         if let Some(role) = &self.made_as {
             value.insert("as".to_owned(), json!(role));
@@ -73,6 +81,7 @@ impl ActLanded {
 /// use wire::{Detail, Ending};
 ///
 /// let ended = TaskEnded {
+///     space: "dev".to_owned(),
 ///     task: "task-1".to_owned(),
 ///     ending: Ending::Completed,
 ///     detail: Some(Detail::Answer),
@@ -84,6 +93,8 @@ impl ActLanded {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskEnded {
+    /// The space whose ledger ended it.
+    pub space: String,
     /// The task.
     pub task: String,
     /// How it ended.
@@ -100,6 +111,7 @@ impl TaskEnded {
     /// Writes its fields into `value`, in their order, the detail only where it has one and each
     /// whole number of 64 bits as text.
     pub(super) fn fields(&self, value: &mut Map<String, Value>) {
+        value.insert("space".to_owned(), json!(self.space));
         value.insert("task".to_owned(), json!(self.task));
         value.insert("ending".to_owned(), json!(self.ending));
         if let Some(detail) = self.detail {
@@ -118,11 +130,12 @@ pub(super) mod tests {
     use super::{ActLanded, TaskEnded};
     use crate::serve::Event;
 
-    /// Returns ana's send under the id `a1`, which opened `task-1`, at the revision 4.
+    /// Returns ana's send in `dev` under the id `a1`, which opened `task-1`, at the revision 4.
     pub fn landed() -> ActLanded {
         ActLanded {
+            space: "dev".to_owned(),
             act: ActName::Send,
-            id: Content::new(json!("a1")).digest().unwrap(),
+            id: Some(Content::new(json!("a1")).digest().unwrap()),
             revision: 4,
             made_as: Some("agent".to_owned()),
             to: vec!["agent".to_owned()],
@@ -130,9 +143,10 @@ pub(super) mod tests {
         }
     }
 
-    /// Returns the ending of `task-1` by its answer, at the revision 7.
+    /// Returns the ending of `task-1` in `dev` by its answer, at the revision 7.
     pub fn ended() -> TaskEnded {
         TaskEnded {
+            space: "dev".to_owned(),
             task: "task-1".to_owned(),
             ending: Ending::Completed,
             detail: Some(Detail::Answer),
@@ -141,22 +155,23 @@ pub(super) mod tests {
         }
     }
 
-    /// An act's line and a task's say each field in its place, a digest in place of the act's id,
-    /// each count as a string, and leave out what there is none of.
+    /// An act's line and a task's say each field in its place, its space first, a digest in place
+    /// of the act's id, each count as a string, and leave out what there is none of.
     ///
-    /// Scenario: ana's send under the id `a1`, at the revision 4, which opened `task-1`; the
-    /// plane's `end` at the revision 18446744073709551615, which has no seat, no address and
-    /// opened nothing; `task-1` completed by its answer at the revision 7 after 90 seconds; and a
-    /// task that expired, an ending with no detail.
+    /// Scenario: ana's send in `dev` under the id `a1`, at the revision 4, which opened `task-1`;
+    /// the plane's `end` at the revision 18446744073709551615, which has no id, no seat, no address
+    /// and opened nothing; `task-1` completed by its answer at the revision 7 after 90 seconds; and
+    /// a task that expired, an ending with no detail.
     ///
     /// Expected behavior:
-    /// - the four lines are asserted whole: the plane's carries no `as`, no `to` and no `opened`,
-    ///   and the expired task's no `detail`;
+    /// - the four lines are asserted whole: the plane's carries no `id`, no `as`, no `to` and no
+    ///   `opened`, and the expired task's no `detail`;
     /// - the id is the digest `printf '{"content":"a1"}' | shasum -a 256` prints.
     #[test]
     fn an_act_s_line_and_a_task_s_say_each_field_and_leave_out_what_there_is_none_of() {
         let plane = ActLanded {
             act: ActName::End,
+            id: None,
             revision: u64::MAX,
             made_as: None,
             to: Vec::new(),
@@ -179,10 +194,10 @@ pub(super) mod tests {
         assert_eq!(
             lines,
             [
-                r#"{"event":"act.landed","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}"#,
-                r#"{"event":"act.landed","act":"end","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"18446744073709551615"}"#,
-                r#"{"event":"task.ended","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}"#,
-                r#"{"event":"task.ended","task":"task-1","ending":"expired","revision":"7","seconds":"90"}"#,
+                r#"{"event":"act.landed","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}"#,
+                r#"{"event":"act.landed","space":"dev","act":"end","revision":"18446744073709551615"}"#,
+                r#"{"event":"task.ended","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}"#,
+                r#"{"event":"task.ended","space":"dev","task":"task-1","ending":"expired","revision":"7","seconds":"90"}"#,
             ]
         );
     }

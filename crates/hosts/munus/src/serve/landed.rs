@@ -2,10 +2,10 @@
 //! What the log says of what its space's ledger takes: each act that landed and each task that
 //! ended, as `act.landed` and `task.ended`, told from the feed by a loop of its own
 //! ([`machine::follow::tell`]), so that no act waits on the log. The loop is started again after a
-//! pause when it fails, the failure told as a follower's, and goes on from the last line it told.
-//! It begins at the head the space had once its start had made it and its charter, and at the
-//! server's stop, once every call is answered, it reads on once more, so that the log says what
-//! landed last before `server.stopped`.
+//! pause when it fails, the failure told as `teller.failed`, and goes on from the last line it
+//! told. It begins at the head the space had once its start had made it and its charter, and at
+//! the server's stop, once every call is answered, it reads on once more, so that the log says
+//! what landed last before `server.stopped`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use std::time::Duration;
 use cli::serve::{ActLanded, Event, Logs, TaskEnded};
 use kernel::shape::ledger::{Name, Space};
 use machine::follow::{self, Through};
-use machine::{Landed, Machine};
+use machine::{Failed, Landed, Machine};
 use store::Anchor;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -26,6 +26,8 @@ use super::seam::Seam;
 pub struct Telling<S, A> {
     /// The machine whose space it is.
     machine: Arc<Machine<S, A>>,
+    /// The space's name.
+    space: String,
     /// How far the ledger was told.
     through: Arc<Through>,
     /// The log.
@@ -49,22 +51,25 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Telling<S, A> {
             Arc::clone(&through),
             Arc::clone(&log),
             seam.clone(),
-            Space(Name(space.to_owned())),
+            space.to_owned(),
         );
         let logged = (Arc::clone(repeats), space.to_owned());
         let running = runtime.spawn(kept(
             move || {
                 let (machine, through, log, seam, space) = reading.clone();
                 async move {
-                    let landed = |by| seam.landed(&space, by);
-                    follow::tell(&*machine, landed, &through, |landed| told(&*log, landed)).await
+                    let named = Space(Name(space.clone()));
+                    let landed = |by| seam.landed(&named, by);
+                    let said = |landed| told(&*log, &space, landed);
+                    follow::tell(&*machine, landed, &through, said).await
                 }
             },
-            move |failed| loops::told(&logged.0, &logged.1, Event::FollowerFailed, &failed),
+            move |failed| stalled(&logged.0, &logged.1, &failed),
             tokio::time::sleep,
         ));
         Self {
             machine,
+            space: space.to_owned(),
             through,
             log,
             running,
@@ -72,10 +77,11 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Telling<S, A> {
     }
 
     /// Ends the loop, and tells the log what landed since its last line, in at most `within`: a
-    /// store that does not answer by then leaves it unsaid, and the ledger holds it.
+    /// store that does not answer by then leaves it unsaid, and the ledger holds it. The bound is
+    /// Postgres's: the embedded store answers each call at once, so its read runs to its end.
     pub fn ended(self, runtime: &Runtime, within: Duration) {
         self.running.abort();
-        let mut last = |landed| told(&*self.log, landed);
+        let mut last = |landed| told(&*self.log, &self.space, landed);
         runtime.block_on(async {
             let _aborted = self.running.await;
             let reading = self.machine.tell_on(&self.through, &mut last);
@@ -84,11 +90,17 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Telling<S, A> {
     }
 }
 
-/// Tells `log` of `landed`: its act, then each task it ended. A log that cannot be written has no
-/// reader left, and the server goes on.
-fn told(log: &dyn Logs, landed: Landed) {
+/// Tells `repeats` that the loop that tells the log what lands in `space` failed, as `failed`.
+fn stalled(repeats: &Repeats, space: &str, failed: &Failed) {
+    loops::told(repeats, space, Event::TellerFailed, failed);
+}
+
+/// Tells `log` of `landed`, in `space`: its act, then each task it ended. A log that cannot be
+/// written has no reader left, and the server goes on.
+fn told(log: &dyn Logs, space: &str, landed: Landed) {
     let revision = landed.revision;
     let _told = log.event(&Event::ActLanded(ActLanded {
+        space: space.to_owned(),
         act: landed.act,
         id: landed.id,
         revision,
@@ -98,6 +110,7 @@ fn told(log: &dyn Logs, landed: Landed) {
     }));
     for ended in landed.ended {
         let _told = log.event(&Event::TaskEnded(TaskEnded {
+            space: space.to_owned(),
             task: ended.task,
             ending: ended.ending,
             detail: ended.detail,

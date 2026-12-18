@@ -31,14 +31,14 @@ It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone,
 The log says each act once the ledger holds it, and each task once it ended, so "what happened" is answered from the log alone. Here a session asked another one a question, and the other took the task and answered it 90 seconds after it was sent:
 
 ```json
-{"event":"act.landed","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}
-{"event":"act.landed","act":"take","id":"sha256:5e443c56852623d73699a0dc8d6f14b131ef7b66ce90781f87a870d7ea1a1690","revision":"5","as":"agent","opened":["task-1"]}
-{"event":"act.landed","act":"answer","id":"sha256:02c8d87d2c1b90a1319e141a161044c0b9f0a2557d5178241bd7679fa0cc3761","revision":"6","as":"agent"}
-{"event":"act.landed","act":"end","id":"sha256:e10610be58cfba2fc05db2a5145068d7613a91f302e4c517bb9fcbaa0c689341","revision":"7"}
-{"event":"task.ended","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}
+{"event":"act.landed","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}
+{"event":"act.landed","space":"dev","act":"take","id":"sha256:5e443c56852623d73699a0dc8d6f14b131ef7b66ce90781f87a870d7ea1a1690","revision":"5","as":"agent","opened":["task-1"]}
+{"event":"act.landed","space":"dev","act":"answer","id":"sha256:02c8d87d2c1b90a1319e141a161044c0b9f0a2557d5178241bd7679fa0cc3761","revision":"6","as":"agent"}
+{"event":"act.landed","space":"dev","act":"end","revision":"7"}
+{"event":"task.ended","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}
 ```
 
-`act.landed` is a line for each entry of the ledger, in its order: the act, its id, its `revision`, and the role it was made `as`, which is `owner` for the space's owner. An act with no `as` is the plane's own, as the `end` above is. A send says the role of each address it is `to`. `opened` names what the act's receipt names: the tasks a send opened, or its message where it was about a task, and the hold or the task a take took. `task.ended` follows the line of the act that ended the task, and says how it ended, its `detail` where it has one, and how many `seconds` it was open.
+`act.landed` is a line for each entry of a space's ledger, in its order: the `space`, the act, its id, its `revision`, and the role it was made `as`, which is `owner` for the space's owner. An act with no `as` is the plane's own, as the `end` above is. A send says the role of each address it is `to`. `opened` names what the act's receipt names: the tasks a send opened, or its message where it was about a task, and the hold or the task a take took. `task.ended` follows the line of the act that ended the task, and says how it ended, its `detail` where it has one, and how many `seconds` it was open.
 
 No line holds what was said, a seat's key, a principal's name or a token. Whoever makes an act chooses its id, so the line gives a digest in its place. Whoever holds the id finds its line by the digest this prints:
 
@@ -46,9 +46,11 @@ No line holds what was said, a seat's key, a principal's name or a token. Whoeve
 printf '{"content":"%s"}' <id> | shasum -a 256
 ```
 
+A digest confirms a guess, so an id that carries meaning, such as a deal's number, can be confirmed by whoever guesses it; the ids munus's own commands make are random. The plane makes the ids of its own entries, and of a door's take, from what they act on, a principal's name among it, so their lines give no `id`: the `revision` names them.
+
 An act that was refused, a read, a pull and a wait have no line: each was answered to its caller.
 
-The lines come from the ledger, after the act is kept, so a log that is read slowly, or by nobody, holds no act up. Past 1,024 lines that wait to be written, a line is dropped, and `log.dropped` says how many were. The log begins at the present: a server that starts doesn't say what its ledger held before. Where two servers run on one Postgres, each says every act that lands while it runs, whichever server it came through, because the ledger doesn't name the server. So a reader of both logs takes each `revision` once.
+The lines come from the ledger, after the act is kept, so a log that is read slowly, or by nobody, holds no act up. They share with the failures the 1,024 lines that may wait to be written: past that, a line is dropped, whichever it is, and `log.dropped` says how many were. The log begins at the present: a server that starts doesn't say what its ledger held before. At a stop, once every call is answered, the server reads its ledger once more, so the last acts stand before `server.stopped`: for at most a second on Postgres, while the embedded store answers at once and is read to its end. Where the read fails, the log says `teller.failed`, and goes on from its last line. Where two servers of one space run on one Postgres, each says every act that lands in it while it runs, whichever server it came through, because the ledger doesn't name the server. So a reader of both logs takes each `revision` of a space once.
 
 ## Start a session
 

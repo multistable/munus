@@ -421,14 +421,16 @@ fn each_event() -> Result<Vec<Event>, Failed> {
             ..failing(Failure::NotBuilt, "a step not built")
         }),
         Event::ActLanded(ActLanded {
+            space: "dev".to_owned(),
             act: ActName::Send,
-            id: Content::new(json!("a1")).digest()?,
+            id: Some(Content::new(json!("a1")).digest()?),
             revision: 4,
             made_as: Some("agent".to_owned()),
             to: vec!["agent".to_owned(), "reviewer".to_owned()],
             opened: vec!["task-1".to_owned()],
         }),
         Event::TaskEnded(TaskEnded {
+            space: "dev".to_owned(),
             task: "task-1".to_owned(),
             ending: Ending::Completed,
             detail: Some(Detail::Answer),

@@ -195,6 +195,7 @@ impl Logs for Log {
             | Event::CourierFailed(_)
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
+            | Event::TellerFailed(_)
             | Event::BellRefused(_)
             | Event::WakeRefused(_)
             | Event::CallFailed(_)

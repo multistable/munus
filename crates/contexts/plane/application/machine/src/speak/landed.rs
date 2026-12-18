@@ -3,9 +3,11 @@
 //! the roles of the seats it names, the ids of what it opened and of each task it ended, and how.
 //!
 //! It holds no word that a caller chose but a role's name: never a seat's key, a principal's name,
-//! a text, a token or a field's value. An entry's own id is its author's client's to choose, and a
-//! reaction's is made of the task's and the taker's principal, so it is given by its digest alone,
-//! the one the wire gives a content that is that id's text; a fact's id is the plane's own.
+//! a text, a token or a field's value. An entry's own id is its author's client's to choose, so it
+//! is given by its digest alone, the one the wire gives a content that is that id's text. An id the
+//! plane derived, a reaction's or a door's take's, is made of what it acts on, a principal's name
+//! among them, and so few guesses find it from its digest that it is not given at all: the entry's
+//! revision names it. A fact's id is the plane's own.
 
 use kernel::seats::declare::OWNER;
 use kernel::shape::act::Act;
@@ -15,10 +17,11 @@ use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
-use kernel::shape::task::{By, Canceled, Closed, Ending as How, Reason};
+use kernel::shape::task::Closed;
 use serde_json::Value;
 use wire::{ActName, Content, Detail, Digest, Ending};
 
+use super::reads;
 use crate::machine::Failed;
 
 /// An entry of the ledger, an act's or a reaction of the plane's, as a host's log may say it.
@@ -26,8 +29,9 @@ use crate::machine::Failed;
 pub struct Landed {
     /// The word of its act.
     pub act: ActName,
-    /// The digest of its id, as of a content that is the id's text.
-    pub id: Digest<Content>,
+    /// The digest of its id, as of a content that is the id's text, where its author's client gave
+    /// it; none where the plane derived it.
+    pub id: Option<Digest<Content>>,
     /// Its revision.
     pub revision: u64,
     /// The role of the seat it was made as, `owner` for the space's owner; none for the plane's.
@@ -64,9 +68,12 @@ pub(crate) fn landed(
     joined: Option<&Message>,
     ended: &[Closed],
 ) -> Result<Landed, Failed> {
-    let id = Content::new(Value::String(entry.id.0.clone()))
-        .digest()
-        .map_err(|error| Failed::Fault(format!("the digest of an entry's id: {error}")))?;
+    let id = if derived(entry) {
+        None
+    } else {
+        let id = Content::new(Value::String(entry.id.0.clone())).digest();
+        Some(id.map_err(|error| Failed::Fault(format!("the digest of an entry's id: {error}")))?)
+    };
     Ok(Landed {
         act: word(entry.act),
         id,
@@ -80,6 +87,13 @@ pub(crate) fn landed(
         opened: opened(entry, joined),
         ended: ended.iter().map(closed).collect(),
     })
+}
+
+/// Returns whether the plane derived the id of `entry`: the plane's own entry's, and a door's take's,
+/// which the kernel records as its own digest, where an act a client made has the digest of what
+/// it stated.
+fn derived(entry: &Entry) -> bool {
+    matches!(entry.author, Author::Plane(_)) || entry.digest.0 == entry.id.0
 }
 
 /// Returns the role of each address the send `entry` is to: what it said names them, or the
@@ -119,34 +133,13 @@ fn addressed(said: &Said) -> &[Seat] {
 
 /// Returns a closed task as a host's log may say it.
 fn closed(task: &Closed) -> TaskEnded {
-    let (ending, detail) = how(task.ending);
+    let (ending, detail) = reads::ended(task.ending);
     TaskEnded {
         task: task.id.0.clone(),
         ending,
         detail,
         seconds: (task.ended.0).saturating_sub(task.envelope.lifetime.started.0),
     }
-}
-
-/// Returns the wire's words for how a task ended, its detail where it has one (§4.5).
-const fn how(ending: How) -> (Ending, Option<Detail>) {
-    let detail = match ending {
-        How::Completed(By::Attention) => Some(Detail::Attention),
-        How::Completed(By::Answer) => Some(Detail::Answer),
-        How::Completed(By::Report) => Some(Detail::Report),
-        How::Refused(Reason::Declined) => Some(Detail::Declined),
-        How::Refused(Reason::Failed) => Some(Detail::Failed),
-        How::Refused(Reason::Gone) => Some(Detail::Gone),
-        How::Canceled(Canceled::Close) => Some(Detail::AtTheClose),
-        How::Canceled(Canceled::Party) | How::Expired => None,
-    };
-    let word = match ending {
-        How::Completed(_) => Ending::Completed,
-        How::Refused(_) => Ending::Refused,
-        How::Canceled(_) => Ending::Canceled,
-        How::Expired => Ending::Expired,
-    };
-    (word, detail)
 }
 
 /// Returns the wire's word for `act`.

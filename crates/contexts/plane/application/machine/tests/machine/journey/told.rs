@@ -20,17 +20,20 @@ use store::{Anchor, Beside, Error, Followers, Ledger};
 use wire::{ActName, Content, Detail, Ending};
 
 use super::wait::{Nudged, act, poll, sent};
+
+mod several;
 use crate::showing::{id, landed};
 use crate::space::{World, agent, answer, answered, send, take};
 
 /// Returns the entry at `revision` of the space's ledger as the log is told it, where it is of the
-/// act `act`, made as a seat of `made_as`, and opened and ended nothing.
+/// act `act`, made as a seat of `made_as`, by its id's digest, or with no id where it is the
+/// plane's, and opened and ended nothing.
 fn said(world: &World, revision: usize, act: ActName, made_as: Option<&str>) -> Landed {
     let entry = &world.ledger()[revision - 1];
     assert_eq!(entry.revision.0, u64::try_from(revision).unwrap());
     Landed {
         act,
-        id: Content::new(json!(entry.id.0)).digest().unwrap(),
+        id: made_as.map(|_| Content::new(json!(entry.id.0)).digest().unwrap()),
         revision: entry.revision.0,
         made_as: made_as.map(str::to_owned),
         to: Vec::new(),
@@ -95,7 +98,8 @@ fn lands(machine: &Nudged, who: &str, name: &str, stated: Stated) {
 /// Expected behavior:
 /// - the six entries from the fifth on are told, asserted whole: the take holds `task-1`, each word
 ///   opened the message by which it joined, ana's send opened `task-4`, each send is to the role
-///   `agent`, and the `end`, of no seat, ended `task-1` by its answer after 90 seconds;
+///   `agent`, and the `end`, of no seat and with no id, ended `task-1` by its answer after 90
+///   seconds;
 /// - told again, there is nothing.
 #[test]
 fn each_entry_is_told_once_in_order_from_where_the_telling_began() {

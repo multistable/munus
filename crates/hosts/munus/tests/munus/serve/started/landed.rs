@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the log of the built program says of its ledger: a line for each act that lands, in the
-//! ledger's order, and one for each task that ends, with no word that a caller chose; from the
-//! present, never what landed before the server started; and up to the stop.
+//! ledger's order, and one for each task that ends, each naming its space, with no word that a
+//! caller chose and no principal's name, a door's holder's or the owner's; from the present,
+//! never what landed before the server started; and up to the stop.
 
 use serde_json::{Value, json};
-use wire::{AgentSeat, Content, Pull, Signal, Text};
+use wire::{AgentSeat, Content, MadeAs, Position, Pull, Read, Signal, Text, Thing, Waited};
 
 use super::super::held::moved;
 use super::super::missing;
+use super::super::regions::{Door, REVIEW};
 use super::super::running::{RULE, Running, act, dev, registration};
 
 /// What a caller chose, planted wherever one may write: a seat's key, an act's id and a text.
 const MARKED: &str = "marked-4f1c";
+
+/// The space's owner, named as a person is.
+const OWNER: &str = "dana.reyes";
 
 /// Returns every line of `running`'s log about its ledger, once it has ended.
 fn landed(running: &Running) -> Vec<Value> {
@@ -25,17 +30,31 @@ fn landed(running: &Running) -> Vec<Value> {
         .collect()
 }
 
-/// Returns `act.landed` for the act `word` under the id `id`, at `revision`, with `rest`.
-fn line(word: &str, id: &str, revision: u64, rest: &Value) -> Value {
-    let mut line = json!({
-        "event": "act.landed",
-        "act": word,
-        "id": Content::new(json!(id)).digest().unwrap().as_str(),
-        "revision": revision.to_string(),
-    });
-    let fields = rest.as_object().unwrap().clone();
-    line.as_object_mut().unwrap().extend(fields);
+/// Returns the digest of the id `id`, as a line gives it.
+fn digest(id: &str) -> String {
+    Content::new(json!(id))
+        .digest()
+        .unwrap()
+        .as_str()
+        .to_owned()
+}
+
+/// Returns `act.landed` of the space `dev` for the act `word` under the id `id`, where a client
+/// gave it, at `revision`, with `rest`.
+fn line(word: &str, id: Option<&str>, revision: u64, rest: &Value) -> Value {
+    let mut line = json!({ "event": "act.landed", "space": "dev", "act": word });
+    let fields = line.as_object_mut().unwrap();
+    if let Some(id) = id {
+        fields.insert("id".to_owned(), json!(digest(id)));
+    }
+    fields.insert("revision".to_owned(), json!(revision.to_string()));
+    fields.extend(rest.as_object().unwrap().clone());
     line
+}
+
+/// Returns whether any of `lines` holds `text`.
+fn any_holds(lines: &[Value], text: &str) -> bool {
+    lines.iter().any(|line| line.to_string().contains(text))
 }
 
 /// Returns a send under `id` from `agent/ana` to the seat of `to`, with the pairs `more`, a list's
@@ -47,26 +66,29 @@ fn send(id: &str, to: &str, more: &str, text: &str) -> wire::Act {
 }
 
 /// One exchange is said a line an act, in the ledger's order, with the task's ending once, right
-/// after the entry that ended it; and nothing a caller chose is in the log.
+/// after the entry that ended it; and nothing a caller chose is in the log, nor the owner's name.
 ///
-/// Scenario: the built program in memory with `--clock held`. The owner declares `agent`; ana
-/// registers, and a principal whose name, and so its seat's key, holds a marked text; ana sends
+/// Scenario: the built program in memory with `--clock held`, whose owner is `dana.reyes`. The
+/// owner declares `agent`; ana registers, and a principal whose name, and so its seat's key, holds
+/// a marked text; ana sends
 /// it a message under an id that holds the text and says it; the marked principal takes the task,
 /// pulls it, and after 90 seconds answers it with the text. The server is sent `SIGTERM` as soon
 /// as the answer is received.
 ///
 /// Expected behavior:
-/// - the log says, asserted whole, the rule as `owner`, the two takes of a seat with the hold each
-///   began, the send to the role `agent` with the task it opened, the take of the task, the answer
-///   and the plane's `end`, with the revisions 1 to 7, each id by its digest; then `task.ended`, the
-///   task completed by its answer after 90 seconds at the revision of the `end`;
+/// - the log says, asserted whole, each line of the space `dev`: the rule as `owner`, the two takes
+///   of a seat with the hold each began, the send to the role `agent` with the task it opened, the
+///   take of the task, the answer, each id a client gave by its digest, and the plane's `end`, with
+///   no id; with the revisions 1 to 7; then `task.ended`, the task completed by its answer after 90
+///   seconds at the revision of the `end`;
 /// - the pull, which is no act, has no line;
-/// - the marked text is nowhere in what the server wrote.
+/// - the marked text is nowhere in what the server wrote, and no line of the ledger's holds the
+///   owner's name.
 #[test]
 fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_caller_s() {
-    let mut running = Running::start(&["--port", "0", "--clock", "held"]);
+    let mut running = Running::start(&["--port", "0", "--clock", "held", "--owner", OWNER]);
     let bo = format!("bo-{MARKED}");
-    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    running.client(OWNER).act(&dev(), &act(RULE)).unwrap();
     for who in ["ana", &bo] {
         running.client(who).act(&dev(), &registration(who)).unwrap();
     }
@@ -95,26 +117,28 @@ fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_calle
     let agent = json!({ "as": "agent" });
     let held = |hold: &str| json!({ "as": "agent", "opened": [hold] });
     let expected = [
-        line("rule", "o1", 1, &json!({ "as": "owner" })),
-        line("take", "r-ana", 2, &held("hold-1")),
-        line("take", &format!("r-{bo}"), 3, &held("hold-2")),
+        line("rule", Some("o1"), 1, &json!({ "as": "owner" })),
+        line("take", Some("r-ana"), 2, &held("hold-1")),
+        line("take", Some(&format!("r-{bo}")), 3, &held("hold-2")),
         line(
             "send",
-            &asked,
+            Some(&asked),
             4,
             &json!({ "as": "agent", "to": ["agent"], "opened": ["task-1"] }),
         ),
-        line("take", &format!("b1-{MARKED}"), 5, &held("task-1")),
-        line("answer", &format!("b2-{MARKED}"), 6, &agent),
-        line("end", "end:task-1/completed:1:1", 7, &json!({})),
+        line("take", Some(&format!("b1-{MARKED}")), 5, &held("task-1")),
+        line("answer", Some(&format!("b2-{MARKED}")), 6, &agent),
+        line("end", None, 7, &json!({})),
         json!({
-            "event": "task.ended", "task": "task-1", "ending": "completed", "detail": "answer",
-            "revision": "7", "seconds": "90",
+            "event": "task.ended", "space": "dev", "task": "task-1", "ending": "completed",
+            "detail": "answer", "revision": "7", "seconds": "90",
         }),
     ];
-    assert_eq!(landed(&running), expected);
+    let said = landed(&running);
+    assert_eq!(said, expected);
     let written = format!("{}{}", running.out_once(|_| false), running.err());
     assert!(!written.contains(MARKED), "{written}");
+    assert!(!["dana", "reyes"].iter().any(|name| any_holds(&said, name)));
     assert_eq!(status.and_then(|status| status.code()), Some(0));
 }
 
@@ -154,7 +178,7 @@ fn a_server_that_starts_again_says_nothing_of_what_its_ledger_holds() {
     second.signalled("TERM").unwrap();
 
     let taken = json!({ "as": "agent", "opened": ["hold-2"] });
-    assert_eq!(landed(&second), [line("take", "r-bo", 3, &taken)]);
+    assert_eq!(landed(&second), [line("take", Some("r-bo"), 3, &taken)]);
 }
 
 /// A task whose deadline passes is said to have expired, once, however the clock moves on.
@@ -164,8 +188,8 @@ fn a_server_that_starts_again_says_nothing_of_what_its_ledger_holds() {
 /// moved 601 seconds on, then 600 more, and the server is sent `SIGTERM`.
 ///
 /// Expected behavior:
-/// - the log's last lines about the ledger are the plane's `end` and one `task.ended`: `task-1`
-///   expired after 600 seconds, with no detail.
+/// - the log's last lines about the ledger are the plane's `end` and one `task.ended` of the space
+///   `dev`: `task-1` expired after 600 seconds, with no detail.
 #[test]
 fn a_task_whose_deadline_passes_is_said_to_have_expired_once() {
     let mut running = Running::start(&["--port", "0", "--clock", "held"]);
@@ -184,9 +208,72 @@ fn a_task_whose_deadline_passes_is_said_to_have_expired_once() {
     assert_eq!(moves, [200, 200]);
     assert_eq!(said.len(), 6, "{said:?}");
     let ended = json!({
-        "event": "task.ended", "task": "task-1", "ending": "expired", "revision": "5",
-        "seconds": "600",
+        "event": "task.ended", "space": "dev", "task": "task-1", "ending": "expired",
+        "revision": "5", "seconds": "600",
     });
     assert_eq!(said[4]["act"], "end");
     assert_eq!(said[5], ended);
+}
+
+/// A task a door takes is said with no word of its holder's: the plane derived the ids of its
+/// hand and of the door's take from the task and the holder's name, so neither line gives an id.
+///
+/// Scenario: the built program in memory, whose development settings let a bell reach
+/// `127.0.0.1`; a door there that answers each bell `taken`. The owner declares `agent` and
+/// `review`, whose seats match by prefix; ana registers; `carla.mendes`, a principal named as a
+/// person is, takes `review/cases` and opens its door there; ana sends a task to
+/// `review/cases/case-1`; once the door is rung, ana waits until the task is no longer waiting;
+/// then the server is sent `SIGTERM` (§8.4).
+///
+/// Expected behavior:
+/// - the task is rung and taken;
+/// - the log's last three lines about the ledger are, asserted whole, ana's send, the plane's
+///   `hand`, with no id, and the door's take as `review` of `task-1`, with no id;
+/// - no line holds `carla` or `mendes`, nor the digest of the id the plane derived for the hand or
+///   for the door's take.
+#[test]
+fn a_task_a_door_takes_is_said_with_no_word_of_its_holder_s() {
+    let mut door = Door::open();
+    let mut running = Running::start(&["--port", "0"]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    running.client("owner").act(&dev(), &act(REVIEW)).unwrap();
+    let ana = running.client("ana");
+    ana.act(&dev(), &registration("ana")).unwrap();
+    let carla = running.client("carla.mendes");
+    let take =
+        r#"{"id":"r1","act":"take","as":{"seat":"review/cases"},"declared":["review/cases"]}"#;
+    let hold = carla.act(&dev(), &act(take)).unwrap().opened[0]
+        .fact
+        .as_str()
+        .to_owned();
+    let opening = json!({ "door": { "registration": hold, "url": door.url() } });
+    let signal: Signal = serde_json::from_value(opening).unwrap();
+    carla.signal(&dev(), &signal).unwrap();
+    let send = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["review/cases/case-1"],"content":"case-1"}"#;
+    ana.act(&dev(), &act(send)).unwrap();
+    let rung = door.rung(1);
+    let read = Read::new(
+        MadeAs::Seat(Text::new("agent/ana").unwrap()),
+        Thing::Task(Text::new("task-1").unwrap()),
+    );
+    let changed = ana.wait_changed(&dev(), &read, 5, (0, Position::Waiting));
+    running.signalled("TERM").unwrap();
+
+    assert_eq!(rung, ["task-1"]);
+    assert!(matches!(changed, Ok(Waited::Changed(_))), "{changed:?}");
+    let said = landed(&running);
+    let to = json!({ "as": "agent", "to": ["review"], "opened": ["task-1"] });
+    let taken = json!({ "as": "review", "opened": ["task-1"] });
+    let last = [
+        line("send", Some("a1"), 5, &to),
+        line("hand", None, 6, &json!({})),
+        line("take", None, 7, &taken),
+    ];
+    assert_eq!(said[said.len() - 3..], last, "{said:?}");
+    let derived = "hand:task-1/carla.mendes:1:1";
+    let words = ["carla", "mendes"].map(str::to_owned);
+    let digests = [derived.to_owned(), format!("hand:{derived}/taken:1:1")].map(|id| digest(&id));
+    for word in words.iter().chain(&digests) {
+        assert!(!any_holds(&said, word), "{word}: {said:?}");
+    }
 }

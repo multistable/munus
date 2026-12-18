@@ -119,8 +119,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     }
 
     /// Returns the message by which `entry` joined a task, where it is a send whose entry names the
-    /// task alone (§4.3), read from the last to join, which is the entry's unless others landed
-    /// since; none for any other entry.
+    /// task alone (§4.3), found by its act and its author, since an act's id is its author's: the
+    /// last message to join, which is the entry's where it is told at once, then the others, read
+    /// in one call, as the kernel reads them again for a send made again; none for any other entry.
     async fn joined_by(&self, entry: &Entry) -> Result<Option<Message>, Failed> {
         let (Act::Send, [one]) = (entry.act, entry.effects.as_slice()) else {
             return Ok(None);
@@ -129,8 +130,14 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         let Some(Fact::Task(task)) = facts.first() else {
             return Ok(None);
         };
-        for id in task::history(task).joined.iter().rev() {
-            for fact in self.facts_by(vec![id.clone()]).await? {
+        let Some((last, before)) = task::history(task).joined.split_last() else {
+            return Ok(None);
+        };
+        for ids in [std::slice::from_ref(last), before] {
+            if ids.is_empty() {
+                continue;
+            }
+            for fact in self.facts_by(ids.to_vec()).await? {
                 if let Fact::Message(message) = fact
                     && message.envelope.source.act == entry.id
                     && message.envelope.source.author == entry.author

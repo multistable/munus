@@ -7,8 +7,9 @@
 //! (`repeated`), and lines the log had no room for by their count
 //! (`log.dropped`). What the ledger takes is said a line an entry
 //! (`act.landed`), and a line for each task one ends (`task.ended`), with a
-//! digest in place of an id that a caller chose. Each count is a whole number
-//! of 64 bits, so it is written as a string, as the wire writes one.
+//! digest in place of an id that a caller chose and no id the plane derived.
+//! Each count is a whole number of 64 bits, so it is written as a string, as
+//! the wire writes one.
 //!
 //! [`Event::NAMES`] is the one list of the names a reader of the log can
 //! meet. A line of the log is the wire's written form of the event's value,
@@ -87,9 +88,11 @@ pub enum Event {
     /// The courier's pass of a space held what it met at a reaction not built, which stays due,
     /// and went on without it: `courier.held`.
     CourierHeld(Failed),
-    /// A space's follower failed, the waits' or the one that tells the log what lands, and starts
-    /// again: `follower.failed`.
+    /// A space's follower failed, and starts again: `follower.failed`.
     FollowerFailed(Failed),
+    /// What tells the log what lands in a space failed, and starts again from the last line it
+    /// told: `teller.failed`.
+    TellerFailed(Failed),
     /// A bell the server never sent, refused before it left: the door's address refused by the
     /// policy, or the workload token's file unreadable: `bell.refused`.
     BellRefused(Failed),
@@ -128,7 +131,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 19] = [
+    pub const NAMES: [&'static str; 20] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -136,6 +139,7 @@ impl Event {
         "courier.failed",
         "courier.held",
         "follower.failed",
+        "teller.failed",
         "bell.refused",
         "wake.refused",
         "call.failed",
@@ -161,6 +165,7 @@ impl Event {
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
+            Self::TellerFailed(_) => "teller.failed",
             Self::BellRefused(_) => "bell.refused",
             Self::WakeRefused(_) => "wake.refused",
             Self::CallFailed(_) => "call.failed",
@@ -208,6 +213,7 @@ impl Event {
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
             | Self::FollowerFailed(failed)
+            | Self::TellerFailed(failed)
             | Self::BellRefused(failed)
             | Self::WakeRefused(failed)
             | Self::CallFailed(failed)
@@ -372,7 +378,7 @@ mod tests {
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
     /// which share the two names of a role's, lines of the charter the store's could not be read
     /// for, a courier's failure, what
-    /// a courier's pass held, a follower's failure, a bell refused before it left, a wake's call
+    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
     /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
     /// let through and a front's stop.
@@ -380,10 +386,10 @@ mod tests {
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `bell.refused`, `wake.refused`,
-    ///   `call.failed`, `caller.unseated`, `act.landed`, `task.ended`, `log.dropped`,
-    ///   `server.stopped`, `front.ready`, `front.failed`, `front.through` and `front.stopped`, none
-    ///   twice.
+    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    ///   `bell.refused`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
+    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
+    ///   `front.through` and `front.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
@@ -412,6 +418,7 @@ mod tests {
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
+            Event::TellerFailed(failed("dev", Failure::Store, "unavailable")),
             Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::WakeRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
@@ -449,6 +456,7 @@ mod tests {
                 "courier.failed",
                 "courier.held",
                 "follower.failed",
+                "teller.failed",
                 "bell.refused",
                 "wake.refused",
                 "call.failed",

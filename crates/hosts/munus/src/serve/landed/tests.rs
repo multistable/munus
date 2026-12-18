@@ -1,33 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a stop still says of what landed, on a store in memory and a log that keeps what it is
-//! told, with a runtime of one thread, which runs the loop only while the test waits on it.
+//! told, with a runtime of one thread, which runs the loop only while the test waits on it; and
+//! how a failure of the loop is said.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use cli::Error;
-use cli::serve::{Clock, Event, Logs};
+use cli::serve::{Clock, Event, Failed as Said, Failure, Logs};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
-use machine::{Acted, Machine, Setting};
+use machine::{Acted, Failed, Machine, Setting};
+use store::Error as Unstored;
 use wire::{Act, Text};
 
 use super::super::clock::Hands;
 use super::super::kept;
 use super::super::repeats::Repeats;
 use super::super::seam::Seam;
-use super::Telling;
+use super::{Telling, stalled};
 
-/// A log that keeps the revision of each act it is told of.
+/// A log that keeps every event it is told.
 #[derive(Default)]
-struct Kept(Mutex<Vec<u64>>);
+struct Kept(Mutex<Vec<Event>>);
+
+impl Kept {
+    /// Returns the revision of each act it was told of.
+    fn revisions(&self) -> Vec<u64> {
+        let told = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (told.iter())
+            .filter_map(|event| {
+                let Event::ActLanded(landed) = event else {
+                    return None;
+                };
+                Some(landed.revision)
+            })
+            .collect()
+    }
+}
 
 impl Logs for Kept {
     fn event(&self, event: &Event) -> Result<(), Error> {
-        if let Event::ActLanded(landed) = event {
-            (self.0.lock().unwrap_or_else(PoisonError::into_inner)).push(landed.revision);
-        }
+        (self.0.lock().unwrap_or_else(PoisonError::into_inner)).push(event.clone());
         Ok(())
     }
 }
@@ -78,9 +93,33 @@ fn a_stop_says_what_landed_after_the_last_line() {
     );
     declares("runner");
     declares("reviewer");
-    let before = log.0.lock().unwrap().clone();
+    let before = log.revisions();
     telling.ended(&runtime, Duration::from_secs(1));
 
     assert_eq!(before, Vec::<u64>::new());
-    assert_eq!(*log.0.lock().unwrap(), [2, 3]);
+    assert_eq!(log.revisions(), [2, 3]);
+}
+
+/// A failure of the loop that tells the log what lands is said by a name of its own, not the
+/// follower's, naming its space.
+///
+/// Scenario: the store fails the loop in `dev`, unavailable.
+///
+/// Expected behavior:
+/// - the log is told, asserted whole, `teller.failed` in `dev`, of the store, with the store's
+///   words.
+#[test]
+fn a_failure_of_the_telling_is_said_as_its_own() {
+    let log = Arc::new(Kept::default());
+    let repeats = Repeats::new(Arc::clone(&log) as Arc<dyn Logs>);
+
+    stalled(&repeats, "dev", &Failed::Store(Unstored::Unavailable));
+
+    let said = Said {
+        space: "dev".to_owned(),
+        kind: Failure::Store,
+        note: Unstored::Unavailable.to_string(),
+        repeated: 0,
+    };
+    assert_eq!(*log.0.lock().unwrap(), [Event::TellerFailed(said)]);
 }
