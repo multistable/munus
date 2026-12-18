@@ -54,8 +54,8 @@ pub enum Unanswered {
         /// Whether the act's retry is kept.
         kept: bool,
     },
-    /// No connection was made to the server: no server answers at its address. An earlier attempt
-    /// may have landed, so the act's retry is kept.
+    /// No attempt of the call reached the server: no server answers at its address. Nothing of
+    /// the act landed, but no answer said so, so its retry is kept.
     Unreached,
     /// No answer said whether the act was recorded: it may or may not have landed, and its retry
     /// is kept.
@@ -69,23 +69,30 @@ impl Unanswered {
     /// Returns what the client's `failure` of an act says, by the client's table: a refusal where
     /// the server refused it, its retry kept where an earlier attempt may have landed, unless the
     /// refusal is the plane's own (409), which the act's id decides; unauthenticated where the
-    /// server did not take the token, its retry kept so too; unreached, or unsure, where
-    /// the failure hands the act's retry back; and a fault where the client sent nothing it could
-    /// send again.
+    /// server did not take the token, its retry kept so too; unreached where no attempt reached
+    /// the server, and unsure where one may have, whatever the last met, each handing the act's
+    /// retry back; and a fault where the client sent nothing it could send again.
     #[must_use]
     pub fn of(failure: &Failure) -> Self {
-        let kept = failure.retry().is_some();
+        Self::of_act(failure.class(), failure.retry(), Landed::of(failure))
+    }
+
+    /// Returns what an act's failure of `class` says, which hands back `retry`, where it keeps
+    /// the act's, and where `landed` says whether an attempt of it may have landed:
+    /// [`Unanswered::of`]'s.
+    fn of_act(class: &Class, retry: Option<&Retry>, landed: Landed) -> Self {
+        let kept = retry.is_some();
         let refused = |refusal: &Refusal| Self::Refused {
             refusal: Box::new(refusal.clone()),
             kept,
         };
-        match (failure.class(), kept) {
+        match (class, kept) {
             (Class::Refused(problem), false) => refused(problem.refusal()),
             (Class::Refused(problem), true) if problem.status() == REFUSED => {
                 refused(problem.refusal())
             }
             (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(Transport::Unreached | Transport::Refused), true) => Self::Unreached,
+            (Class::Transport(transport), true) if unreached(*transport, landed) => Self::Unreached,
             (
                 Class::Refused(_)
                 | Class::Transport(_)
@@ -104,25 +111,65 @@ impl Unanswered {
 impl Unanswered {
     /// Returns what the client's `failure` of a call that is no act, a signal, a read or a wait,
     /// says: the server's refusal; unauthenticated where it did not take the token; unreached where
-    /// no connection was made; unsure where no whole
-    /// answer came, which the same call, made again, answers as it would have; and a fault for an
-    /// answer of no shape, or a call the client withheld.
+    /// no attempt reached the server; unsure where no whole answer came, or an attempt before
+    /// the last may have reached it, which the same call, made again, answers as it would have; and
+    /// a fault for an answer of no shape, or a call the client withheld.
     #[must_use]
     pub fn of_call(failure: &Failure) -> Self {
+        Self::of_called(failure.class(), Landed::of(failure))
+    }
+
+    /// Returns what the failure of `class` of a call that is no act says, where `landed` says
+    /// whether an attempt of it may have reached the server: [`Unanswered::of_call`]'s.
+    fn of_called(class: &Class, landed: Landed) -> Self {
         let refused = |refusal: &Refusal| Self::Refused {
             refusal: Box::new(refusal.clone()),
             kept: false,
         };
-        match failure.class() {
+        match class {
             Class::Refused(problem) => refused(problem.refusal()),
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
-            Class::Transport(Transport::Unreached | Transport::Refused) => Self::Unreached,
-            Class::Transport(Transport::Unsent | Transport::Dropped | Transport::Late) => {
-                Self::Unsure
-            }
+            Class::Transport(transport) if unreached(*transport, landed) => Self::Unreached,
+            Class::Transport(_) => Self::Unsure,
             class @ (Class::NotTheShape { .. } | Class::Withheld(_)) => {
                 Self::Fault(format!("{class:?}"))
             }
+        }
+    }
+}
+
+/// Says whether no attempt of a call reached the server, its last failing for `transport`, and
+/// `landed` saying whether one may have landed: the last made no connection, as its address
+/// refused it, none was made within the time to connect, its host cannot be reached, or none was
+/// made for another cause; and none before it may have landed. Not where the call was never
+/// sent, or no whole answer came; nor where an earlier attempt's answer was lost, whatever the
+/// last met.
+const fn unreached(transport: Transport, landed: Landed) -> bool {
+    match transport {
+        Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => {
+            matches!(landed, Landed::No)
+        }
+        Transport::Unsent | Transport::Dropped | Transport::Late => false,
+    }
+}
+
+/// Whether an attempt of a call that failed may have landed, over every attempt made of it, as
+/// the client says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Landed {
+    /// No attempt may have: none reached the server, or each was answered with its decision.
+    No,
+    /// An attempt may have landed.
+    Maybe,
+}
+
+impl Landed {
+    /// Returns what `failure` says of its call's attempts.
+    const fn of(failure: &Failure) -> Self {
+        if failure.may_have_landed() {
+            Self::Maybe
+        } else {
+            Self::No
         }
     }
 }
@@ -361,3 +408,6 @@ impl Plane for NoServer {
         Err(Unanswered::Unreached)
     }
 }
+
+#[cfg(test)]
+mod tests;

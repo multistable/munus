@@ -115,7 +115,7 @@
       "fix": "Set the setting to one of the values that `expected` gives, or unset it.",
       "details": {
         "setting": "The setting, as it is named, such as `MUNUS_OUTPUT`.",
-        "value": "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds; any other text by its length.",
+        "value": "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where an `@` follows a `/`, a `\\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL; any other text by its length.",
         "expected": "The values that the setting takes."
       }
     },
@@ -362,7 +362,7 @@
       "name": "not_running",
       "code": "generic",
       "message": "No server answers at the address that the session names.",
-      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.",
+      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.",
       "fix": "Give the act up, and tell the person who runs munus that no server answers at the session's address.",
       "details": {
         "server": "The address that the session names, at which no server answered."
