@@ -16,7 +16,7 @@ RULE = {"id": "o1", "act": "rule", "as": "owner", "declared": ["agent", ["eligib
 
 
 def test_an_agent_of_the_official_sdk_answers_behind_munus(munus: Path) -> None:
-    """An agent built with `a2a-sdk` 1.3.0 answers a munus sender through `munus front`.
+    """An agent built with `a2a-sdk` 1.4.1 answers a munus sender through `munus front`.
 
     Scenario: `munus serve --data` in a folder of its own; the agent of `outside_agent.py` in a
     process that imports nothing of this project; `munus front` at `agent/hello` for it; ana sends

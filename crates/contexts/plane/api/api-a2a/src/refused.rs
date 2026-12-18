@@ -16,8 +16,8 @@ use crate::operation::Operation;
 
 mod kind;
 
-pub(crate) use kind::Kind;
 use kind::kind_of;
+pub(crate) use kind::{Kind, ROWS};
 
 /// The domain of A2A's own errors.
 const A2A: &str = "a2a-protocol.org";
@@ -28,13 +28,19 @@ const MUNUS: &str = "munus";
 /// The most characters of a caller's own text, or of the plane's words, that an error carries.
 const SAID: usize = 512;
 
+/// What a call is told where its path can be no agent's.
+const NO_AGENT: &str = "No agent is at this path. An agent's URL is `/a2a/<space>/<role>/<key>`, the key one escaped segment, and its card is under it, at `/.well-known/agent-card.json`.";
+
 /// What the edge refuses a call for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     /// Its path can be no agent's.
     NoAgent,
-    /// No operation is at its path, or JSON-RPC calls none so: the path or the name, as it came.
+    /// JSON-RPC calls no operation so: the name, as it came.
     NoMethod(String),
+    /// No operation is at its path, under an agent's URL: the path, as it came. A key's `/` written
+    /// as it is comes here, the path then one segment too long for the agent it names.
+    NoOperation(String),
     /// Its path takes another method, each it takes named.
     WrongMethod(String),
     /// It speaks another version of A2A, or states none.
@@ -81,14 +87,12 @@ impl Refused {
     /// Returns the refusal as both bindings write it.
     pub(crate) fn error(&self) -> Error {
         let (kind, message) = match self {
-            Self::NoAgent => (
-                Kind::MethodNotFound,
-                "No agent is at this path. An agent's URL is `/a2a/<space>/<role>/<key>`, the key one escaped segment, and its card is under it, at `/.well-known/agent-card.json`.".to_owned(),
-            ),
+            Self::NoAgent => (Kind::MethodNotFound, NO_AGENT.to_owned()),
             Self::NoMethod(named) => (
                 Kind::MethodNotFound,
                 format!("A2A 1.0 has no operation `{}`. Call one that its specification names.", cut(named)),
             ),
+            Self::NoOperation(path) => (Kind::MethodNotFound, no_operation(path)),
             Self::WrongMethod(taken) => (
                 Kind::WrongMethod,
                 format!("This path takes another method. Call it with {taken}."),
@@ -177,6 +181,7 @@ impl Refused {
             }
             Self::NoAgent
             | Self::NoMethod(_)
+            | Self::NoOperation(_)
             | Self::WrongMethod(_)
             | Self::Version
             | Self::Unseated
@@ -263,6 +268,16 @@ fn untaken(reason: Reason, role: &Text, declares: Declares) -> String {
     };
     format!(
         "{happened} Ask whoever runs this server to {eligible}, in its settings' `charter.roles`{or}."
+    )
+}
+
+/// Returns what a caller is told whose path, `path`, goes on under an agent's URL where no
+/// operation is: as where a key's `/` is written as it is, which makes the path one segment too
+/// long for the agent it names.
+fn no_operation(path: &str) -> String {
+    format!(
+        "No operation of A2A 1.0 is at `{}`. Under an agent's URL, `/a2a/<space>/<role>/<key>`, are its card and the operations' paths alone; its key is one segment, a `/` in it written `%2F`, as `/a2a/<space>/agent/team%2Fana` for the key `team/ana`.",
+        cut(path)
     )
 }
 

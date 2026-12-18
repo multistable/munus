@@ -11,13 +11,13 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wire::{ActName, MessageSeen, Open, Position, Refusal, Seen, TaskSeen, Text, Thing};
+use wire::{ActName, MessageSeen, Open, Position, Refusal, Seen, TaskSeen, Text, Thing, Waited};
 
 use super::super::munus::{HELD, Missed, Says, says, task_pair};
 use super::super::take::{Took, took};
 use super::super::{Fronted, said};
 use super::becomes::{End, untaken};
-use super::{Carry, Stop};
+use super::{Carry, LONGEST, Stop};
 
 /// What munus did with an act it answered: it took it, or refused it as it stands.
 type Done<T> = Result<T, Box<Refusal>>;
@@ -152,14 +152,18 @@ impl Carry<'_> {
     }
 
     /// Returns the task as munus has it, held here as [`Carry::held`] has it, and taken on: the
-    /// agent has it, so it is reported where the seat has not taken it on yet.
+    /// agent has it, so it is reported where the seat has not taken it on yet. One released and
+    /// taken again between its report and the read after it reads taken once more, and is reported
+    /// again: no wait is held on a task that only the front's own report would change.
     pub(super) async fn taken_on(&self) -> Result<TaskSeen, Stop> {
-        let seen = self.held().await?;
-        if seen.position != Open::Known(Position::Taken) {
-            return Ok(seen);
+        loop {
+            let seen = self.held().await?;
+            let taken = seen.position == Open::Known(Position::Taken);
+            if !taken || self.unreported.load(Ordering::SeqCst) {
+                return Ok(seen);
+            }
+            self.report().await?;
         }
-        self.report().await?;
-        self.held().await
     }
 
     /// Reports the task. A report munus refuses is not made again: the task goes on without it.
@@ -212,8 +216,9 @@ impl Carry<'_> {
         }
     }
 
-    /// Waits on the task as its holder, for at most `pause`, until it changes past what `seen` has.
-    pub(super) async fn waited(&self, seen: &TaskSeen, pause: Duration) -> Result<(), Stop> {
+    /// Waits on the task as its holder, for at most `pause`, until it changes past what `seen` has,
+    /// and returns the pause after it, as [`grown`] has it.
+    pub(super) async fn waited(&self, seen: &TaskSeen, pause: Duration) -> Result<Duration, Stop> {
         let position = match seen.position {
             Open::Known(position) => position,
             Open::Unknown(_) => Position::Working,
@@ -224,11 +229,14 @@ impl Carry<'_> {
         let waited = self
             .munus(|| front.munus.changed(self.task, (joined, position), seconds))
             .await?;
-        if let Err(refusal) = waited {
-            front.untaken(self.task, "its wait", &refusal);
-            (front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+        match waited {
+            Ok(waited) => Ok(grown(pause, &waited)),
+            Err(refusal) => {
+                front.untaken(self.task, "its wait", &refusal);
+                (front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+                Ok(grown(pause, &Waited::Nothing))
+            }
         }
-        Ok(())
     }
 
     /// Makes the task's `end` at munus, and forgets it: the agent's answer, or its refusal with
@@ -296,5 +304,52 @@ impl Carry<'_> {
         let turn = [json!(self.sent.turn)];
         let act = (ActName::Attend, id.as_str());
         let _attended = again(front, || front.munus.act(act, turn.to_vec(), None)).await;
+    }
+}
+
+/// Returns the pause after `pause`, whose wait on the task came to `waited`: the same where munus
+/// cut it short, the task changed there, since the agent's task was not left alone for it; twice
+/// as long, and [`LONGEST`] at most, where it ran its length, came to nothing, or to an answer
+/// this build does not know.
+fn grown(pause: Duration, waited: &Waited) -> Duration {
+    let cut_short = matches!(
+        waited,
+        Waited::Changed(_) | Waited::Ended(_) | Waited::Asked(_) | Waited::Waiting(_)
+    );
+    if cut_short {
+        pause
+    } else {
+        (pause * 2).min(LONGEST)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use wire::Waited;
+
+    use super::grown;
+
+    /// The pause between two reads of the agent's task grows with each wait on munus that ran its
+    /// length, and stays where munus cut the wait short.
+    ///
+    /// Scenario: a pause of a second, whose wait munus answered `changed`, then `not_ended`; and
+    /// one of twenty seconds, whose wait answered `not_ended`.
+    ///
+    /// Expected behavior:
+    /// - the second's pause stays a second after `changed`, and is two after `not_ended`;
+    /// - the twenty seconds' pause is thirty, the longest, after `not_ended`.
+    #[test]
+    fn a_pause_munus_cut_short_does_not_grow() {
+        let second = Duration::from_secs(1);
+
+        let changed = grown(second, &Waited::Changed(Vec::new()));
+        let whole = grown(second, &Waited::NotEnded(Vec::new()));
+        let longest = grown(Duration::from_secs(20), &Waited::NotEnded(Vec::new()));
+
+        assert_eq!(changed, second);
+        assert_eq!(whole, Duration::from_secs(2));
+        assert_eq!(longest, Duration::from_secs(30));
     }
 }

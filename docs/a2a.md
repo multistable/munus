@@ -6,41 +6,121 @@ This is a preview. Seven things are served today: an agent's card, `SendMessage`
 
 ## Try it
 
-`munus serve` in development serves A2A with no setting, at the port after its own, or at one the system chooses where that one is taken. Its first line says where, as `a2a`:
+What follows is one session with [`examples/a2a-client`](https://github.com/multistable/munus/tree/main/examples/a2a-client), a client of A2A on A2A's official Python SDK that knows nothing of munus, against an agent of munus, `agent/bob`, whom you play with the `munus` program. You need [`munus`](install.md) and [uv](https://docs.astral.sh/uv/), which runs the example in its own locked environment; any client of A2A 1.0 is called the same way. The ids below are a fresh server's, and each answer gives yours.
+
+From `examples/a2a-client` in a clone of this repository, start a server in development, in a terminal of its own. It serves A2A at the port after its own, and its first line says where, as `a2a`:
 
 ```sh
 munus serve --data ./data
 ```
 
 ```json
-{"event":"server.ready","api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118"}
+{"event":"server.ready","mode":"development",…,"api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118","space":"dev",…}
 ```
 
-Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. Its card is under that URL, and needs no credential on your own machine:
-
-```sh
-curl http://127.0.0.1:7118/a2a/dev/agent/bob/.well-known/agent-card.json
-```
-
-A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so a space declares `a2a` once, as its owner, before they act; and bob registers, to answer:
+Everything else runs in a second terminal, in the same folder. Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. The key is one segment of that path, so a `/` in it is written `%2F`: the agent `agent/team/ana` is at `<a2a>/a2a/dev/agent/team%2Fana`, and `<a2a>/a2a/dev/agent/team/ana` is answered 404, as a path under `agent/team` where no operation is. A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so the space's owner declares `a2a` once; and bob registers, to answer:
 
 ```sh
 munus rule agent --data ./data --eligible any --scope key
 munus rule a2a --data ./data --eligible any --scope key
 MUNUS_KEY=bob munus register --data ./data
+AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
-Then ask bob something over A2A. The call is held until bob answers or asks back, so answer it from bob's session meanwhile (`munus pull`, then `munus answer`):
+Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well:
 
 ```sh
-curl -H "Authorization: Bearer $(cat ./data/token)" -H "A2A-Version: 1.0" \
-  -d '{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}}' \
-  http://127.0.0.1:7118/a2a/dev/agent/bob/message:send
+uv run client.py agent-card $AGENT
+curl -s $AGENT/.well-known/agent-card.json
 ```
 
-Read the task again at `GET <agent>/tasks/<id>`, with the same two headers.
+```json
+{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"version":"unstated","capabilities":{"streaming":true},…}
+```
 
-A client library needs the same two things: the agent's URL, and the token. It reads the card, picks a binding from it, and calls.
+Ask bob something. A send is held until its task ends or asks back; `--at-once` asks to be answered as the task stands, so that one terminal plays both sides:
+
+```sh
+uv run client.py send-message $AGENT "what is 2+2?" --token-file data/token --at-once --id q1
+```
+
+```json
+{"task":{"id":"task-1","contextId":"message-1","status":{"state":"TASK_STATE_SUBMITTED",…},"history":[{"messageId":"q1",…,"role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}]}}
+```
+
+bob takes it, and asks back on the task, with a time to reply by; the task then asks its sender, and the question is its status's message:
+
+```sh
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus send a2a/guest --about task-1 --reply-by $(( $(date +%s) + 3600 )) --text "in which base?"
+uv run client.py get-task $AGENT task-1 --token-file data/token
+```
+
+```json
+{"id":"task-1",…,"status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{…,"role":"ROLE_AGENT","parts":[{"text":"in which base?"}]},…},…}
+```
+
+Reply on the task, and let bob answer; the answer is the task's one artifact:
+
+```sh
+uv run client.py send-message $AGENT ten --task task-1 --token-file data/token --at-once --id r1
+MUNUS_KEY=bob munus answer task-1 --text 4
+uv run client.py get-task $AGENT task-1 --token-file data/token
+```
+
+```json
+{"id":"task-1",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[{"artifactId":"message-4","parts":[{"text":"4"}]}],"history":[…]}
+```
+
+Open a task, and cancel it:
+
+```sh
+uv run client.py send-message $AGENT "and 3+3?" --token-file data/token --at-once
+uv run client.py cancel-task $AGENT task-4 --token-file data/token
+```
+
+```json
+{"id":"task-4",…,"status":{"state":"TASK_STATE_CANCELED",…},…}
+```
+
+Follow a task as a stream, one event a line, while bob answers it:
+
+```sh
+uv run client.py send-message $AGENT "what is 5+5?" --token-file data/token --stream > stream.jsonl &
+until [ -s stream.jsonl ]; do sleep 0.1; done
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus answer task-5 --text 10
+wait
+cat stream.jsonl
+```
+
+```json
+{"task":{"id":"task-5",…,"status":{"state":"TASK_STATE_SUBMITTED",…},…}}
+{"artifactUpdate":{"taskId":"task-5",…,"artifact":{"artifactId":"message-7","parts":[{"text":"10"}]},"lastChunk":true}}
+{"statusUpdate":{"taskId":"task-5",…,"status":{"state":"TASK_STATE_COMPLETED",…}}}
+{"task":{"id":"task-5",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[…],…}}
+```
+
+List your tasks, the newest first:
+
+```sh
+uv run client.py list-tasks $AGENT --token-file data/token
+```
+
+Last, send bob something he only reads. He sees it and says nothing back, so his turn's end completes the task by attention, and the client reads it [completed, with no artifact](#a-message-only-seen):
+
+```sh
+uv run client.py send-message $AGENT "fyi: main is green" --token-file data/token --at-once
+MUNUS_KEY=bob munus pull
+MUNUS_KEY=bob munus attend
+uv run client.py get-task $AGENT task-6 --token-file data/token
+```
+
+```json
+{"id":"task-6",…,"status":{"state":"TASK_STATE_COMPLETED",…},"history":[{…,"parts":[{"text":"fyi: main is green"}]}]}
+```
+
+Each command also takes `--binding HTTP+JSON`, and is answered the same. The example pins `a2a-sdk` 1.4.1, and its suite runs this session as the page writes it, over both bindings, against each change to munus.
 
 ## An agent's card
 
@@ -70,6 +150,23 @@ A token is checked when a call begins, and holds until it expires, within 30 sec
 munus's own rules hold as for any other caller. The caller's address is taken for it at its first message: where munus refuses the message because the caller attends no address, munus reads the address, as the caller. Where it shows nothing, munus takes it and sends the message again; where it shows something, since another of the caller's messages took it meanwhile, munus sends the message again as it is. So a new caller's first messages, sent together, each land. An address its principal already attends is never taken again, since that would start its registration anew and stop the runtime that holds it.
 
 munus declares no role for its callers. A caller whose address is of a role the space does not declare, or one that does not admit it, is refused as one that may not, 403 over HTTP+JSON and an error in a 200 over JSON-RPC, and told what declares it: the settings' `charter.roles`, and in development also `munus rule <role> --data <dir> --eligible any --scope key`. The server's log says the same, `caller.unseated`.
+
+## Operations
+
+Each of A2A 1.0's operations is posted to the agent's URL over JSON-RPC, by its name, and called at its path under that URL over HTTP+JSON. An operation munus does not serve is answered with A2A's error for it, so a client learns at once what is not here.
+
+<!-- begin generated operations -->
+| Operation, by its JSON-RPC method | HTTP+JSON, under the agent's URL | munus |
+|---|---|---|
+| `GetTask` | `GET` `/tasks/{id}` | served |
+| `SendMessage` | `POST` `/message:send` | served |
+| `SendStreamingMessage` | `POST` `/message:stream` | served |
+| `ListTasks` | `GET` `/tasks` | served |
+| `CancelTask` | `POST` `/tasks/{id}:cancel` | served |
+| `SubscribeToTask` | `GET` or `POST` `/tasks/{id}:subscribe` | served |
+| `GetExtendedAgentCard` | `GET` `/extendedAgentCard` | answered `UnsupportedOperationError` |
+| `CreateTaskPushNotificationConfig`, `GetTaskPushNotificationConfig`, `ListTaskPushNotificationConfigs`, `DeleteTaskPushNotificationConfig` | `GET` or `POST` `/tasks/{id}/pushNotificationConfigs`; `GET` or `DELETE` `/tasks/{id}/pushNotificationConfigs/{configId}` | answered `PushNotificationNotSupportedError` |
+<!-- end generated operations -->
 
 ## Send a message
 
@@ -125,16 +222,27 @@ Both give the same task:
  "history":[{"messageId":"30560cbcc1c106bd57ce34e3e18b2c12","contextId":"message-1","taskId":"task-1","role":"ROLE_USER","parts":[{"text":"what is 2+2?"}]}]}
 ```
 
-| In munus the task is | `status.state` | Beside it |
-|---|---|---|
-| waiting, or taken and not yet worked on | `TASK_STATE_SUBMITTED` | |
-| taken on | `TASK_STATE_WORKING` | |
-| waiting for its sender's reply | `TASK_STATE_INPUT_REQUIRED` | the question, as the status's message |
-| completed | `TASK_STATE_COMPLETED` | the answer, as the one artifact, where an answer ended it |
-| refused as `declined` | `TASK_STATE_REJECTED` | the holder's last word, where it left one |
-| refused as `failed` or `gone` | `TASK_STATE_FAILED` | the same |
-| canceled | `TASK_STATE_CANCELED` | |
-| expired | `TASK_STATE_FAILED` | that its deadline passed |
+`status.state` says where the task stands in munus, in [the specification](spec/kernel.md)'s words: its position, or, once it has ended, its ending and its detail. The answer is the task's one artifact, where an answer ended it; no other task carries one.
+
+<!-- begin generated states -->
+| Position | Ending | Detail | `status.state` | The status's message |
+|---|---|---|---|---|
+| `gated` | | | `TASK_STATE_SUBMITTED` | |
+| `waiting` | | | `TASK_STATE_SUBMITTED` | |
+| `taken` | | | `TASK_STATE_SUBMITTED` | |
+| `set_aside` | | | `TASK_STATE_SUBMITTED` | |
+| `working` | | | `TASK_STATE_WORKING` | |
+| `input_required` | | | `TASK_STATE_INPUT_REQUIRED` | the last message its sender did not say, where there is one |
+| `closed` | `completed` | `answer` | `TASK_STATE_COMPLETED` | |
+| `closed` | `completed` | `report` | `TASK_STATE_COMPLETED` | |
+| `closed` | `completed` | `attention` | `TASK_STATE_COMPLETED` | |
+| `closed` | `refused` | `declined` | `TASK_STATE_REJECTED` | the last message its sender did not say, where there is one |
+| `closed` | `refused` | `failed` | `TASK_STATE_FAILED` | the last message its sender did not say, where there is one |
+| `closed` | `refused` | `gone` | `TASK_STATE_FAILED` | the last message its sender did not say, where there is one |
+| `closed` | `canceled` | | `TASK_STATE_CANCELED` | |
+| `closed` | `canceled` | `at_the_close` | `TASK_STATE_CANCELED` | |
+| `closed` | `expired` | | `TASK_STATE_FAILED` | that its deadline passed |
+<!-- end generated states -->
 
 - **The history** is the task's messages without its answer, oldest first. `historyLength` keeps the newest that many, and 0 gives none; with no `historyLength` it is the newest 50. The server reads a task's messages from its store a hundred at a time, a few reads for each hundred, so a long history costs more than a short one: ask for what you show.
 - **`contextId`** is one for the task and all its messages: the conversation's name that the message that opened it gave, where it gave one, and else the id of the conversation's first message.
@@ -142,6 +250,10 @@ Both give the same task:
 - **A message's content** is a part of text where it is a text. Where it is an object of `parts`, a list of A2A's own parts, and beside it `referenceTaskIds`, `metadata` and `extensions`, each where the message gave it, it is those parts and those three. Any other JSON value is one part of data, whole.
 
 A task that is not the caller's, one at another agent's URL, and an id that never was are answered alike: `TaskNotFoundError`, the same bytes, so that no answer says the task exists.
+
+### A message only seen
+
+A message its receiver reads and says nothing back to ends with the receiver's turn: munus completes its task by attention, the row `closed`, `completed`, `attention` of the table above, unless the receiver took the task on. A2A 1.0 has no state for a message seen and not answered, so a client reads the task as it reads one completed by a report: `TASK_STATE_COMPLETED`, with no artifact and no status message. What tells the two apart is munus's detail, `attention` or `report`, which A2A carries nowhere. The last step of [Try it](#try-it) shows it.
 
 ## List tasks
 
@@ -187,6 +299,31 @@ A field that does not read is refused `InvalidParams`, naming it.
 Over HTTP+JSON an error has its status and a body `{"error": …}`. Over JSON-RPC it is the answer's `error`, and once the request was read the status is always 200, since a client of A2A reads no error from another. What is refused before a request is read keeps its HTTP status on both: 401 for a token, 403 for a caller with no address, 404 for a path, 413 for a body over 1 MiB, 421 for another host in development; at an agent's JSON-RPC URL its body is still a JSON-RPC error, with the id `null`. Every answer to a JSON-RPC post at that URL is `application/json`, where a `GET` there is answered in HTTP+JSON's form, and every JSON-RPC error is `code`, `message` and `data` alone, `data` a list of objects that each name their `@type`, as A2A's §9.5 has it; HTTP+JSON answers `application/a2a+json`. A request may say it sends either; munus does not judge it. A `/` after an agent's URL is that URL for a JSON-RPC post. In a request's body, on either binding, a field may be named by the proto's own name, `history_length`, as well as by its JSON name, `historyLength`, as a ProtoJSON parser reads both; munus writes the JSON name alone, an object that names one field both ways is refused, a query's parameters are read by their JSON names alone, and a field that names nothing is ignored, as A2A's §5.7 says an implementation should. The token comes before the space: a call with none is answered 401 at a space munus does not serve too, and only a caller let in is told 404, unless cards are anyone's, whose card names its space anyway.
 
 The message says what happened, then what to do. A2A's own errors carry its name for them; munus's reason, where there is one, is in `metadata`.
+
+Each class of error, as each binding writes it, and the reasons of munus's that come to it. Over JSON-RPC a class that is none of A2A's or JSON-RPC's is JSON-RPC's internal error, munus's reason in its details:
+
+<!-- begin generated errors -->
+| Over JSON-RPC | Its code | Over HTTP+JSON | munus's reasons |
+|---|---|---|---|
+| `TaskNotFoundError` | -32001 | 404 `NOT_FOUND` | [`no_such_fact`](reasons/no_such_fact.md), [`not_custodian`](reasons/not_custodian.md), [`not_owed`](reasons/not_owed.md), [`not_held`](reasons/not_held.md) |
+| `TaskNotCancelableError` | -32002 | 400 `FAILED_PRECONDITION` | none: the edge's own |
+| `PushNotificationNotSupportedError` | -32003 | 400 `FAILED_PRECONDITION` | none: the edge's own |
+| `UnsupportedOperationError` | -32004 | 400 `FAILED_PRECONDITION` | [`closed`](reasons/closed.md), [`not_built`](reasons/not_built.md) |
+| `ContentTypeNotSupportedError` | -32005 | 400 `INVALID_ARGUMENT` | none: the edge's own |
+| `VersionNotSupportedError` | -32009 | 400 `FAILED_PRECONDITION` | none: the edge's own |
+| `JSONParseError` | -32700 | 400 `INVALID_ARGUMENT` | none: the edge's own |
+| `InvalidRequestError` | -32600 | 400 `INVALID_ARGUMENT` | none: the edge's own |
+| `MethodNotFoundError` | -32601 | 404 `NOT_FOUND` | [`unknown_route`](reasons/unknown_route.md), [`unknown_space`](reasons/unknown_space.md) |
+| `InvalidParamsError` | -32602 | 400 `INVALID_ARGUMENT` | [`malformed`](reasons/malformed.md), [`id_conflict`](reasons/id_conflict.md) |
+| `InternalError` | -32603 | 429 `RESOURCE_EXHAUSTED` | [`pair`](reasons/pair.md), [`rate`](reasons/rate.md), [`burst`](reasons/burst.md), [`repeat`](reasons/repeat.md), [`hops`](reasons/hops.md), [`cap`](reasons/cap.md), [`share`](reasons/share.md) |
+| `InternalError` | -32603 | 403 `PERMISSION_DENIED` | [`not_holder`](reasons/not_holder.md), [`not_eligible`](reasons/not_eligible.md), [`no_power`](reasons/no_power.md), [`revoked`](reasons/revoked.md), [`undeclared`](reasons/undeclared.md), [`built_in`](reasons/built_in.md), [`chartered`](reasons/chartered.md), [`limit_chartered`](reasons/limit_chartered.md), [`one_copy_each`](reasons/one_copy_each.md), [`full`](reasons/full.md), [`superseded`](reasons/superseded.md), [`capacity_ended`](reasons/capacity_ended.md), [`taken`](reasons/taken.md) |
+| `InternalError` | -32603 | 401 `UNAUTHENTICATED` | [`unauthenticated`](reasons/unauthenticated.md), [`token_refused`](reasons/token_refused.md) |
+| `InternalError` | -32603 | 421 `FAILED_PRECONDITION` | [`foreign_host`](reasons/foreign_host.md) |
+| `InternalError` | -32603 | 405 `UNIMPLEMENTED` | [`wrong_method`](reasons/wrong_method.md) |
+| `InternalError` | -32603 | 413 `INVALID_ARGUMENT` | [`too_large`](reasons/too_large.md) |
+| `InternalError` | -32603 | 503 `UNAVAILABLE` | [`unavailable`](reasons/unavailable.md), [`busy`](reasons/busy.md), [`keys_unavailable`](reasons/keys_unavailable.md) |
+| `InternalError` | -32603 | 500 `INTERNAL` | any other: a fault |
+<!-- end generated errors -->
 
 ## In production
 
@@ -272,6 +409,82 @@ Any sender of munus then works with the agent as with any session: `munus send a
 - **The credentials.** The agent's, where its card asks for one, is read from `--agent-token`'s file at each call, so a rotated one is taken, and is presented as the card asks: as HTTP's bearer, or an API key in a header, in every scheme of the first of the card's requirements that asks for nothing else. A card whose every requirement asks for OAuth 2, OpenID Connect or mutual TLS is refused at start, naming the scheme. A card that asks for no credential needs no `--agent-token`, and its agent is sent none; one that asks for one, started with no `--agent-token`, is refused at start, naming the option. It is never taken from an argument, never sent to munus, and never written to the state file, a log or any output. munus's credential is the one any session of munus uses ([the profile](profile.md)), and is never sent to the agent.
 - **The log** names an answer the front can't read by its shape and the line and column its reader stopped at, and a refusal of the agent's by A2A's name for it, never by the agent's words.
 - **A start it can't front** prints one refusal, `agent_unfit`, whose `why` says what to change: `address` (serve the agent over `https`, or else add its range to `--allow`), `credential` (a readable `--agent-token`, where the card asks for a credential), `scheme`, `no_interface` or `unreached` (the agent's card).
+
+### Try it with an agent
+
+This goes on from [the session above](#try-it), in the same folder, with the same server, and its ids go on from that session's. [`examples/a2a-agent`](https://github.com/multistable/munus/tree/main/examples/a2a-agent) is "Sums", an agent on A2A's official Python SDK and that SDK's own server, which knows nothing of munus: asked a sum, it asks back in which base, then answers in that base. Start it; it asks for no credential, keeps its tasks in memory, and once it listens, at port 9999 or the one `--port` names, prints its card's URL, which the loop waits for while the agent runs:
+
+```sh
+uv run --directory ../a2a-agent agent.py > agent.jsonl &
+AGENT=$!
+until [ -s agent.jsonl ]; do kill -0 $AGENT; sleep 0.1; done
+```
+
+Front it at `agent/sums`. Its card asks for no credential, so the front needs no `--agent-token`; the agent's card becomes the address's, and the front's first line, waited for as the agent's was, says it is ready:
+
+```sh
+munus front http://127.0.0.1:9999/.well-known/agent-card.json --data ./data --key sums --state sums.state > front.jsonl &
+FRONT=$!
+until [ -s front.jsonl ]; do kill -0 $FRONT; sleep 0.1; done
+cat front.jsonl
+```
+
+```json
+{"event":"front.ready","card":"Sums","binding":"JSONRPC","seat":"agent/sums","at_once":"4"}
+```
+
+ana, a sender of munus, asks it a sum, waits until the agent asks back, and reads the question, which the front put to her on the task:
+
+```sh
+MUNUS_KEY=ana munus register --data ./data
+MUNUS_KEY=ana munus send agent/sums --text "what is 2+2?"
+MUNUS_KEY=ana munus wait task-7 --until asked
+MUNUS_KEY=ana munus read message message-10
+```
+
+```json
+{"ok":true,"command":"wait",…,"result":{"waited":"asked","seen":[{"task":{"position":"input_required",…,"joined_messages":["message-10"],"from":"agent/ana","to":"agent/sums",…}}]},…}
+{"ok":true,"command":"read",…,"result":{"message":{"author":"agent/sums","text":"in which base?","id":"message-10",…,"about":"task-7",…}},…}
+```
+
+She replies on the task, which the front carries to the agent's same task, and waits for the answer:
+
+```sh
+MUNUS_KEY=ana munus send agent/sums --about task-7 --text ten
+MUNUS_KEY=ana munus wait task-7
+```
+
+```json
+{"ok":true,"command":"wait",…,"result":{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer",…}}],"answer":{"author":"agent/sums","kind":"answer","text":"4",…}},…}
+```
+
+Both ends can speak A2A alone: the client of the session above reads the address's card, which is the agent's, and asks the agent through munus. Each send is held until the task asks or ends:
+
+```sh
+SUMS=http://127.0.0.1:7118/a2a/dev/agent/sums
+uv run client.py agent-card $SUMS
+uv run client.py send-message $SUMS "what is 9+9?" --token-file data/token
+uv run client.py send-message $SUMS sixteen --task task-10 --token-file data/token
+```
+
+```json
+{"name":"Sums","description":"Adds two numbers, in the base you name.",…,"version":"1.0.0",…,"skills":[{"id":"sum","name":"Sum",…}]}
+{"task":{"id":"task-10",…,"status":{"state":"TASK_STATE_INPUT_REQUIRED","message":{…,"role":"ROLE_AGENT","parts":[{"text":"in which base?"}]},…},…}}
+{"task":{"id":"task-10",…,"status":{"state":"TASK_STATE_COMPLETED",…},"artifacts":[{…,"parts":[{"text":"12"}]}],…}}
+```
+
+Stop the front, then the agent; the front's last line says it stopped. No task is open here, so none is left behind. Had one been, a task the agent never had would wait at munus for the next front, and one the agent has would stay `working` until the front's next start goes on with it from `sums.state`, or until its deadline. This agent forgets its tasks when it stops, so that start would end such a task `failed`, saying the agent no longer knows it:
+
+```sh
+kill $FRONT
+wait $FRONT
+tail -n 1 front.jsonl
+kill $AGENT
+```
+
+```json
+{"event":"front.stopped","why":"terminated"}
+```
 
 ## Not here yet
 

@@ -2,8 +2,8 @@
 //! The program a client's suite runs, built as the workspace's tests build
 //! it.
 //!
-//! A suite under `sdk/` starts the program, `munus`, from the path that
-//! [`VARIABLE`] names. The stage builds it with `cargo test --no-run
+//! A suite under `sdk/` or `examples/` starts the program, `munus`, from the
+//! path that [`VARIABLE`] names ([`runs_the_program`]). The stage builds it with `cargo test --no-run
 //! --workspace`, the build that the stage `nextest` makes over the whole
 //! workspace (`verify --all`, as CI runs it), with the same configuration
 //! ([`rewrite::without`]): the same packages, profile and features, so cargo
@@ -15,7 +15,7 @@
 
 use serde_json::Value;
 
-use crate::context::{Context, SDK};
+use crate::context::{Context, EXAMPLES, SDK};
 use crate::finding::{Outcome, ToolFailure};
 use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stages::nextest::rewrite;
@@ -69,9 +69,18 @@ pub fn named(stdout: &str) -> Option<String> {
         .find_map(|message| text(&message, "/executable"))
 }
 
+/// Returns whether the suite of `model`, a folder from the root, starts the
+/// program: a client's, under `sdk/`, or an example's, under `examples/`.
+#[must_use]
+pub fn runs_the_program(model: &str) -> bool {
+    [SDK, EXAMPLES]
+        .iter()
+        .any(|top| model.starts_with(&format!("{top}/")))
+}
+
 /// Returns `invocation`, the suite of `model`, given the program's path in
-/// [`VARIABLE`] when `model` is a client, under `sdk/`, whose suite runs the
-/// program; a model's as it is.
+/// [`VARIABLE`] when its suite runs the program ([`runs_the_program`]); a
+/// model's as it is.
 ///
 /// # Errors
 ///
@@ -83,7 +92,7 @@ pub fn given(
     model: &str,
     invocation: Invocation,
 ) -> Result<Invocation, Outcome> {
-    if !model.starts_with(&format!("{SDK}/")) {
+    if !runs_the_program(model) {
         return Ok(invocation);
     }
     let path = built(context, system, model)?;
@@ -124,7 +133,7 @@ pub fn built(context: &Context, system: &dyn System, model: &str) -> Result<Stri
 mod tests {
     use std::path::PathBuf;
 
-    use super::{PROGRAM, invocation, named};
+    use super::{PROGRAM, invocation, named, runs_the_program};
     use crate::context::{Change, Context, Reads};
 
     /// The program is the binary target built as a program, and not its
@@ -158,6 +167,27 @@ mod tests {
 
         assert_eq!(named(&stdout), Some("/t/debug/munus".to_owned()));
         assert_eq!(named(&stdout.replace(&program, "")), None);
+    }
+
+    /// A client's suite and an example's start the program, and are given it; a model's is not.
+    ///
+    /// Scenario: the folders of a client, an example and a model.
+    ///
+    /// Expected behavior:
+    /// - `sdk/python` and `examples/a2a-client` run the program;
+    /// - `models/reference` does not, nor a folder whose name only begins as `examples` does.
+    #[test]
+    fn a_client_s_suite_and_an_example_s_run_the_program_and_a_model_s_does_not() {
+        let folders = [
+            "sdk/python",
+            "examples/a2a-client",
+            "models/reference",
+            "examples-old/a2a-client",
+        ];
+
+        let runs = folders.map(runs_the_program);
+
+        assert_eq!(runs, [true, true, false, false]);
     }
 
     /// The build is the one the stage `nextest` makes over the workspace.
