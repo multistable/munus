@@ -171,6 +171,47 @@ fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
     });
 }
 
+/// A message the agent refused for good, whose refusal munus did not take, is not sent again: the
+/// task stays in the state file, and the next start makes its refusal again, asking the agent
+/// nothing.
+///
+/// Scenario: over each binding, behind a proxy that answers the front's `refuse` 501, `not_built`:
+/// ana sends `refuse`, which the agent refuses for good; once the log says that munus did not take
+/// the front's refusal, the front is stopped, and started again with munus itself before it.
+///
+/// Expected behavior:
+/// - the next start ends the task refused `failed`, its last word the first start's, which names
+///   the agent's refusal;
+/// - the agent was sent one message;
+/// - between the two starts the task was open at munus, and the state file named it.
+#[test]
+fn a_message_the_agent_refused_is_not_sent_again_where_munus_took_no_refusal() {
+    on_both("refused-left", |place, agent| {
+        let proxy = Proxy::not_building(place.running.address().port(), "refuse");
+        let mut front = place.front_at(agent, &[], proxy.port.to_string());
+        front.ready();
+
+        let task = place.send("ana", "k1", &json!("refuse"), &[]);
+        let untaken = format!("{task}: munus did not take its refusal");
+        let left = eventually(CARRIED, || front.written().contains(&untaken));
+        let written = front.stopped();
+        let position = place.task("ana", &task)["position"].clone();
+        let kept = place.kept();
+        let again = place.front(agent, &[]);
+        again.ready();
+        let (how, words, _) = place.refused("ana", &task);
+
+        let after = again.written();
+        assert!(left, "{written}");
+        assert_eq!(how, "refused failed", "{after}");
+        let named = (words.as_str()).is_some_and(|words| words.starts_with("The agent refused"));
+        assert!(named, "{words}");
+        assert_eq!(agent.sends().len(), 1, "{written} {after}");
+        assert_ne!(position, "closed", "{written}");
+        assert!(kept.contains(&task), "{kept} {written}");
+    });
+}
+
 /// A task released at munus under the front, by a person or at the end of its hold, waits there
 /// again: the front that carries it takes it again and goes on with the task it has at the agent,
 /// at work, with its question open, or still to say anything of it.
