@@ -17,6 +17,9 @@ use crate::verdict::Landed;
 /// The longest a wait is, in seconds, which [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT) gives.
 pub(crate) const LONGEST_WAIT: u16 = 300;
 
+/// The longest token, in bytes, which [`Client::LONGEST_TOKEN`](crate::Client::LONGEST_TOKEN) gives.
+pub(crate) const LONGEST_TOKEN: usize = 8 * 1024;
+
 /// What a call answers when no typed answer came: its class, and for an act left unsure its literal retry.
 ///
 /// # Examples
@@ -310,6 +313,9 @@ impl fmt::Display for Withheld {
 pub enum Unsendable {
     /// The token holds a character that a header cannot carry, a control character.
     Token,
+    /// The token is longer than [`Client::LONGEST_TOKEN`](crate::Client::LONGEST_TOKEN) bytes,
+    /// which a server would answer 431 without reading the call.
+    LongToken,
     /// The principal holds a character that a header cannot carry, a control character.
     Principal,
 }
@@ -318,6 +324,7 @@ impl fmt::Display for Unsendable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Token => "The token holds a control character, which a header cannot carry.",
+            Self::LongToken => "The token is longer than the 8192 bytes a call carries.",
             Self::Principal => {
                 "The principal holds a control character, which a header cannot carry."
             }
