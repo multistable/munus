@@ -15,6 +15,7 @@ use std::time::Duration;
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::{Request, Response, StatusCode};
 use munus_listen::{Answers, Bounds, Came, Cut, Phases, Stop, read_off, run, whole};
+use socket2::{Domain, Socket, Type};
 use tokio::runtime::Runtime;
 use tokio::sync::{Notify, oneshot};
 
@@ -35,8 +36,13 @@ pub const QUICK: Bounds = Bounds {
     drain_time: Duration::from_secs(1),
 };
 
+/// How many bytes a caller asks its system to hold for it unread: few, whatever the system would
+/// give a connection, so that [`LONG`] is past what any holds.
+const UNREAD: usize = 128 * 1_024;
+
 /// How many bytes the script's long answer says: more than the system holds of an answer nobody
-/// reads, at both ends of a connection of the loopback address.
+/// reads, at both ends of a connection of the loopback address: [`UNREAD`] at the caller's, and at
+/// the listener's 4 MiB at most on Linux, less on macOS.
 pub const LONG: usize = 16 * 1_024 * 1_024;
 
 /// What an answer says: a text; and `two` after it, once the test lets it go, where it streams.
@@ -223,7 +229,10 @@ impl Listening {
 
     /// Returns a connection on which `bytes` are written, and nothing read yet.
     pub fn opened(&self, bytes: &[u8]) -> TcpStream {
-        let mut stream = TcpStream::connect(self.address).unwrap();
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        socket.set_recv_buffer_size(UNREAD).unwrap();
+        socket.connect(&self.address.into()).unwrap();
+        let mut stream = TcpStream::from(socket);
         stream.set_read_timeout(Some(ANSWERED)).unwrap();
         stream.write_all(bytes).unwrap();
         stream

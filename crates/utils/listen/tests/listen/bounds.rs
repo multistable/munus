@@ -114,12 +114,13 @@ fn callers_that_stop_reading_their_answers_hold_no_other_up() {
     assert!(came.iter().all(|bytes| *bytes < LONG), "{came:?}");
 }
 
-/// A caller that goes on reading its answer, however slowly, is answered whole: the bound is on a
-/// stall, not on the answer.
+/// A caller that goes on reading its answer, a little at a time, is answered whole: the bound is on
+/// a stall, not on the answer.
 ///
 /// Scenario: a listener whose bound on an answer's wait to be read is half a second. One caller
-/// asks for an answer of 16 MiB and reads it a mebibyte at a time, a tenth of a second between
-/// two.
+/// asks for an answer of 16 MiB and reads 128 KiB of it fifteen times, a tenth of a second between
+/// two: within the bound, more than gives room back to the connection, and less than has to go
+/// before Linux says that it may be written. Then it reads the rest at once.
 ///
 /// Expected behavior:
 /// - the answer comes whole, though it took three times the bound.
@@ -132,11 +133,11 @@ fn a_caller_that_reads_its_answer_slowly_is_answered_whole() {
     let listening = Listening::start(bounds);
     let mut slow = listening.opened(&bytes("/long", b""));
 
-    let mut part = vec![0_u8; 1_024 * 1_024];
+    let mut part = vec![0_u8; 128 * 1_024];
     for read in 0..15 {
         assert!(
             slow.read_exact(&mut part).is_ok(),
-            "cut short after {read} MiB"
+            "cut short after {read} reads"
         );
         paced(Duration::from_millis(100));
     }
