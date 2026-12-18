@@ -26,7 +26,10 @@ workspace = true
 # time. The host gives the runtime. Hyper's `client` is on too, though the
 # listener uses none of it, so that the program, which serves through this
 # crate, ships hyper as its tests build it: they call it through the client.
+# `socket2`, which tokio brings, makes a write at once that tokio would hold
+# until the system says the connection may be written.
 [dependencies]
 hyper = { version = "1.12.0", default-features = false, features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+socket2 = { version = "0.6.5", default-features = false }
 tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "sync", "time"] }

@@ -16,7 +16,7 @@ use hyper::body::{Body, Incoming};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioTimer;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinSet;
@@ -25,6 +25,7 @@ use tokio::time::Instant;
 use super::body::Cut;
 use super::bounds::Bounds;
 use super::race::{Raced, raced};
+use super::stall::Unstalled;
 
 /// How long a listener waits after it fails to accept a connection, as when the process has no
 /// file left to open, before it tries again.
@@ -253,7 +254,8 @@ impl Accepting {
 /// Serves one connection, `stream`, with hyper's HTTP/1.1 within `bounds`, its call answered by
 /// `answers`, holding `slot` until it closes: one call, then the connection closes. A head that
 /// does not come whole in its time, a caller that leaves and a call cut off each close it with no
-/// answer.
+/// answer; a caller that stops reading its answer closes it once nothing more of the answer is
+/// taken for the bound on a stall.
 async fn connection<A: Answers>(
     answers: Arc<A>,
     bounds: Bounds,
@@ -273,7 +275,7 @@ async fn connection<A: Answers>(
         .keep_alive(false)
         .auto_date_header(false);
     let _closed = builder
-        .serve_connection(TokioIo::new(stream), service)
+        .serve_connection(Unstalled::new(stream, bounds.stall_time), service)
         .await;
     drop(slot);
 }
