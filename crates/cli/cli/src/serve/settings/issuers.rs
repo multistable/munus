@@ -41,6 +41,18 @@ pub struct Issuer {
 }
 
 impl Issuer {
+    /// The claims a platform's issuer, named with an `org`, holds its tokens to, and an issuer
+    /// named with none does not: its tokens are taken as a workload's, which assert nothing, so
+    /// that none of these is checked (`docs/tokens.md`).
+    pub const UNCHECKED: [&'static str; 3] = ["org", "principal_kind", "run"];
+
+    /// Returns whether its tokens are taken as a workload's, unheld to [`Issuer::UNCHECKED`]: it
+    /// names no `org`. What a token is admitted by is the same either way.
+    #[must_use]
+    pub const fn unchecked(&self) -> bool {
+        self.org.is_none()
+    }
+
     /// Returns the issuer that `value`, a table of `identity.issuers`, names, where it names
     /// each of its four, and its organisation where it names one.
     #[must_use]

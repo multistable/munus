@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus config check", "munus serve"]
+text = "An issuer of `identity.issuers` named with no `org` has its tokens taken as a workload's, unheld to the checks of `org`, `principal_kind` and `run`, and nothing said so: `munus config check` now passes such settings with `config.warnings`, a list of `{setting, says, fix}` that names each such issuer by its place and its prefix, and a start says each once in its log, `issuer.unchecked`, with `prefix` and `unchecked`; what is admitted is unchanged, and a reader that ignores a field it does not know, as every reader of the wire does, reads past both."

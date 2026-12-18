@@ -203,7 +203,8 @@ fn faulted(
 
 /// Answers `words` as [`run`] does, but serves a start of `serve` through `server`, its log
 /// written to `out` with its colour: `server.ready` once the server listens, with the port its
-/// listener holds, then what the server tells, then `server.stopped` after a signal. Returns
+/// listener holds, then what its start told and `issuer.unchecked` for each issuer it trusts named
+/// with no `org`, then what the server tells, then `server.stopped` after a signal. Returns
 /// `0` once it stopped and its log is written, and `1`, with no note, where the log's stream took
 /// nothing for its bound after the stop; a start that does not come to listen is answered with
 /// its fault's refusal, as [`run`] answers a fault.
@@ -237,8 +238,10 @@ fn served(
         Err(fault) => return faulted(tree, words, settings, streams, fault),
     };
     let ready = Event::Ready(Ready::new(&start, serving.port(), serving.a2a_port()));
-    let stopped = log
-        .event(&ready)
+    let unchecked = start.identity().unchecked();
+    let stopped = (unchecked.into_iter())
+        .try_for_each(|prefix| log.event(&Event::IssuerUnchecked(prefix.to_owned())))
+        .and_then(|()| log.event(&ready))
         .and_then(|()| serving.serve())
         .and_then(|why| log.event(&Event::Stopped(why)));
     match stopped {

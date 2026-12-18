@@ -36,6 +36,20 @@ impl Identity {
         }
     }
 
+    /// Returns the prefix of each issuer the identity names with no `org`, whose tokens are taken
+    /// as a workload's, in their order, which the start's log says once, `issuer.unchecked`;
+    /// none for development's.
+    #[must_use]
+    pub fn unchecked(&self) -> Vec<&str> {
+        match self {
+            Self::Development(_) => Vec::new(),
+            Self::Issuers(issuers) => (issuers.iter())
+                .filter(|issuer| issuer.unchecked())
+                .map(|issuer| issuer.prefix.as_str())
+                .collect(),
+        }
+    }
+
     /// Writes into `value` what the identity names, as the start's line says it: the token, or the
     /// issuers with each URL of theirs as `config show` gives it, since a setting may hold a
     /// credential there before the check refuses it.

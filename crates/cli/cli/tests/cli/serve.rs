@@ -413,6 +413,7 @@ fn each_event() -> Result<Vec<Event>, Failed> {
     };
     Ok(vec![
         Event::Ready(Ready::new(&serve, 50_123, Some(50_124))),
+        Event::IssuerUnchecked("eks".to_owned()),
         Event::CourierFailed(failing(Failure::Unsure, "unavailable")),
         Event::FollowerFailed(failing(Failure::NotBuilt, "a read not built")),
         Event::CallFailed(failing(Failure::Fault, "a held value did not read back")),
@@ -495,11 +496,11 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
 /// line, in its order, and nothing else.
 ///
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
-/// `kept` at the port 50123, a courier's failure, a follower's failure, a call's failure, a
-/// courier's failure said again with the count of its repeats, a send that landed, to two
-/// addresses, a task that ended, lines the log dropped and a stop; each written by a server's
-/// `Log` as its line and in the readable form, without colour, told before the stop. The log has
-/// standard output alone.
+/// `kept` at the port 50123, an issuer named with no `org`, a courier's failure, a follower's
+/// failure, a call's failure, a courier's failure said again with the count of its repeats, a send
+/// that landed, to two addresses, a task that ended, lines the log dropped and a stop; each written
+/// by a server's `Log` as its line and in the readable form, without colour, told before the stop.
+/// The log has standard output alone.
 ///
 /// Expected behavior:
 /// - each line is one line of JSON, an object whose `event` is the event's name;
