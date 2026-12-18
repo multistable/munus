@@ -12,8 +12,12 @@
 //! - `a2a-kit serve <munus>`: in munus's container, serves munus, the agent and the shim.
 //! - `a2a-kit read <folder> <file> [--write]`: holds the report a run left in `folder` to the file,
 //!   or writes the file from it, with no run.
+//!
+//! It exits 0 where the run is clean, 1 with a finding, and 2 where a tool failed or the run has no
+//! result; its last line then says what happened and the fix (`ending`).
 
 mod agent;
+mod ending;
 mod result;
 mod run;
 mod shim;
@@ -21,6 +25,8 @@ mod shim;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
+
+use ending::Ending;
 
 /// The file's header: what it is, how it is written, and the run's three departures, each of the
 /// shim's.
@@ -36,6 +42,10 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # that proves it there, or why it does not apply; each named test is held to
 # the tree.
 #
+# After the requirements, a row for each of the kit's cases that its report
+# ties to none of them, by the case's address: `kit` is what came of it, and
+# `why` what explains a skip.
+#
 # The run's shim, between the kit and munus on their container's loopback, changes three things,
 # each a departure of the run and not of munus:
 # 1. it adds the development token, which the kit never sends;
@@ -50,11 +60,8 @@ const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 #    (refused within the window, admitted after it).
 ";
 
-/// The kit's `JUnit` report, which says why it skipped each case it skipped.
+/// The kit's `JUnit` report, which says what came of each of its cases.
 const JUNIT: &str = "kit/reports/junitreport.xml";
-
-/// What the words of a run with no result begin with.
-pub const NO_RESULT_SAID: &str = "the run has no result:";
 
 /// The kit's report, as the run leaves it.
 const REPORT: &str = "kit/reports/compatibility.json";
@@ -70,19 +77,21 @@ fn main() -> ExitCode {
     let came = match words.as_slice() {
         ["serve", munus] => run::serve(Path::new(munus)),
         ["run", repo, folder, file] => judged((repo, folder, file), None, Writing::Hold, &mut out),
-        ["write", repo, folder, file] => judged((repo, folder, file), None, Writing::File, &mut out),
+        ["write", repo, folder, file] => {
+            judged((repo, folder, file), None, Writing::File, &mut out)
+        }
         ["run", repo, folder, file, "--munus", munus] => {
             judged((repo, folder, file), Some(munus), Writing::Hold, &mut out)
         }
         ["read", folder, file] => held(folder, file, Writing::Hold, &mut out),
         ["read", folder, file, "--write"] => held(folder, file, Writing::File, &mut out),
-        _ => Err("usage: a2a-kit run|write <repo> <folder> <file> | run <repo> <folder> <file> --munus <program> | serve <munus> | read <folder> <file> [--write]".to_owned()),
+        _ => Err(Ending::Usage),
     };
     match came {
         Ok(()) => ExitCode::SUCCESS,
-        Err(words) => {
-            let _ = writeln!(io::stderr(), "a2a-kit: {words}");
-            ExitCode::FAILURE
+        Err(ending) => {
+            let _ = writeln!(io::stderr(), "{ending}");
+            ExitCode::from(ending.exit())
         }
     }
 }
@@ -96,24 +105,33 @@ enum Writing {
     File,
 }
 
-/// Runs the kit, then holds or writes its result as `write` says.
+/// Runs the kit, then holds or writes its result as `write` says. An ending that slowness may
+/// have caused names each call the shim cut.
 fn judged(
     (repo, folder, file): (&str, &str, &str),
     munus: Option<&str>,
     write: Writing,
     out: &mut dyn io::Write,
-) -> Result<(), String> {
-    run::run(Path::new(repo), Path::new(folder), munus.map(Path::new))?;
-    held(folder, file, write, out)
+) -> Result<(), Ending> {
+    run::run(Path::new(repo), Path::new(folder), munus.map(Path::new))
+        .and_then(|()| held(folder, file, write, out))
+        .map_err(|ending| {
+            let log = std::fs::read_to_string(Path::new(folder).join(run::LOG)).unwrap_or_default();
+            ending.slowed(&shim::cuts(&log))
+        })
 }
 
 /// Reads the report in `folder`, prints its table, and holds it to `file`, or writes it there.
-fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Result<(), String> {
-    let report = std::fs::read(Path::new(folder).join(REPORT))
-        .map_err(|error| format!("the kit wrote no report: {error}"))?;
-    let report = serde_json::from_slice(&report).map_err(|error| error.to_string())?;
-    let junit = std::fs::read_to_string(Path::new(folder).join(JUNIT)).unwrap_or_default();
-    let result = result::read(&report, &result::skips::read(&junit))?;
+fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Result<(), Ending> {
+    let machine = |error: io::Error| Ending::Machine(error.to_string());
+    let read = |name: &str| {
+        std::fs::read_to_string(Path::new(folder).join(name))
+            .map_err(|error| Ending::NoReport(format!("`{name}`: {error}")))
+    };
+    let (report, junit) = (read(REPORT)?, read(JUNIT)?);
+    let report =
+        serde_json::from_str(&report).map_err(|error| Ending::NoReport(error.to_string()))?;
+    let result = result::read(&report, &result::cases::read(&junit)).map_err(Ending::NoReport)?;
     let printed = writeln!(
         out,
         "a2a-kit: kit a2a-tck {} (sha256:{}), bindings JSON-RPC and HTTP+JSON",
@@ -122,35 +140,20 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     )
     .and_then(|()| write!(out, "{}", result::table(&result)))
     .and_then(|()| writeln!(out, "result: {}", result::counted(&result)));
-    printed.map_err(|error| error.to_string())?;
-    // A case skipped for a reason of the kit's own leaves the run with no result: not a word,
-    // and no fault of munus. It is run again; the file is never written from such a run.
-    let unknown: Vec<String> = result
-        .iter()
-        .flat_map(|(id, words)| {
-            (result::BINDINGS.iter().zip(words))
-                .filter(|(_, word)| word.word == result::NO_RESULT)
-                .map(move |((_, binding), word)| format!("{id} on {binding}: {}", word.reason))
-        })
-        .collect();
-    if !unknown.is_empty() {
-        return Err(format!(
-            "{NO_RESULT_SAID} the kit skipped {} case(s) for a reason that is neither the card's nor a known one: {}. Run it again; `--write` writes no file from such a run",
-            unknown.len(),
-            unknown.join("; ")
-        ));
+    printed.map_err(machine)?;
+    // The file is never written from a run in which a case failed or was skipped unexplained.
+    if let Some(ending) = Ending::judged(
+        result::reads(&result, "fail"),
+        result::reads(&result, result::NO_RESULT),
+    ) {
+        return Err(ending);
     }
-    let failed = result::failures(&result);
-    if !failed.is_empty() {
-        return Err(format!("{} failed: {}", failed.len(), failed.join("; ")));
-    }
-    let written = result::written(&result, HEADER)?;
+    let written = result::written(&result, HEADER).map_err(Ending::NoReport)?;
     if write == Writing::File {
-        std::fs::write(file, &written).map_err(|error| error.to_string())?;
+        std::fs::write(file, &written).map_err(machine)?;
         // The page's sentence, which a test holds to the file: the one to put under Conformance.
-        writeln!(out, "docs/a2a.md says: {}", result::claim(&written)?)
-            .map_err(|error| error.to_string())?;
-        return Ok(());
+        let claim = result::claim(&written).map_err(Ending::NoReport)?;
+        return writeln!(out, "docs/a2a.md says: {claim}").map_err(machine);
     }
     // The run's file and the committed one are held whole, byte for byte.
     let committed = std::fs::read_to_string(file).unwrap_or_default();
@@ -158,15 +161,6 @@ fn held(folder: &str, file: &str, write: Writing, out: &mut dyn io::Write) -> Re
     if apart.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "the run's result is not `{file}`, {} line(s) apart: {}. Where the change is meant, `cargo xtask a2a-kit --write` writes it, and its diff is judged in review",
-            apart.len(),
-            apart
-                .iter()
-                .take(40)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" | ")
-        ))
+        Err(Ending::Apart(file.to_owned(), apart))
     }
 }

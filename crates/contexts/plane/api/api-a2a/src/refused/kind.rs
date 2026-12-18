@@ -52,6 +52,53 @@ pub(crate) enum Kind {
 type Written = (i32, StatusCode, &'static str, Option<&'static str>);
 
 impl Kind {
+    /// Every class, in the order the page's table of errors gives them.
+    pub(crate) const ALL: [Self; 18] = [
+        Self::TaskNotFound,
+        Self::TaskNotCancelable,
+        Self::PushNotificationNotSupported,
+        Self::UnsupportedOperation,
+        Self::ContentTypeNotSupported,
+        Self::VersionNotSupported,
+        Self::Unparsed,
+        Self::InvalidRequest,
+        Self::MethodNotFound,
+        Self::InvalidParameters,
+        Self::Limited,
+        Self::Denied,
+        Self::Unauthenticated,
+        Self::Misdirected,
+        Self::WrongMethod,
+        Self::TooLarge,
+        Self::Unavailable,
+        Self::Internal,
+    ];
+
+    /// Returns the name a client of A2A reads it by over JSON-RPC: A2A's own, or JSON-RPC's as A2A's
+    /// SDKs name it, a class of munus's own being JSON-RPC's internal error with its details.
+    pub(crate) const fn named(self) -> &'static str {
+        match self {
+            Self::TaskNotFound => "TaskNotFoundError",
+            Self::TaskNotCancelable => "TaskNotCancelableError",
+            Self::PushNotificationNotSupported => "PushNotificationNotSupportedError",
+            Self::UnsupportedOperation => "UnsupportedOperationError",
+            Self::ContentTypeNotSupported => "ContentTypeNotSupportedError",
+            Self::VersionNotSupported => "VersionNotSupportedError",
+            Self::Unparsed => "JSONParseError",
+            Self::InvalidRequest => "InvalidRequestError",
+            Self::MethodNotFound => "MethodNotFoundError",
+            Self::InvalidParameters => "InvalidParamsError",
+            Self::Limited
+            | Self::Denied
+            | Self::Unauthenticated
+            | Self::Misdirected
+            | Self::WrongMethod
+            | Self::TooLarge
+            | Self::Unavailable
+            | Self::Internal => "InternalError",
+        }
+    }
+
     /// Returns how it is written.
     pub(crate) const fn written(self) -> Written {
         let ((code, named), (http, status)) = (self.code(), self.http());
@@ -129,7 +176,7 @@ pub(crate) fn kind_of(reason: Reason) -> Kind {
 /// A2A's error for each of munus's reasons, each reason in one row. The registry may grow, and is
 /// open to every crate but the wire, so no `match` here could ask for a new reason's row: the test
 /// of this table does, over every reason there is.
-const ROWS: [(Kind, &[Reason]); 13] = [
+pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
     (
         Kind::TaskNotFound,
         &[
@@ -293,6 +340,62 @@ mod tests {
 
         assert_eq!(uneven, Vec::<&Reason>::new());
         assert_eq!(placed.len(), Reason::ALL.len());
+    }
+
+    /// Every class of error is in `Kind::ALL` once, so that the page's table of errors has a row
+    /// for each, and one added fails here until it is given its place.
+    ///
+    /// Scenario: each class, by a match over all of them, against `Kind::ALL`.
+    ///
+    /// Expected behavior:
+    /// - each is in it once, and it holds no other.
+    #[test]
+    fn every_kind_is_in_all_once() {
+        let each = |kind: Kind| match kind {
+            Kind::TaskNotFound
+            | Kind::TaskNotCancelable
+            | Kind::PushNotificationNotSupported
+            | Kind::UnsupportedOperation
+            | Kind::ContentTypeNotSupported
+            | Kind::VersionNotSupported
+            | Kind::Unparsed
+            | Kind::InvalidRequest
+            | Kind::MethodNotFound
+            | Kind::InvalidParameters
+            | Kind::Limited
+            | Kind::Denied
+            | Kind::Unauthenticated
+            | Kind::Misdirected
+            | Kind::WrongMethod
+            | Kind::TooLarge
+            | Kind::Unavailable
+            | Kind::Internal => Kind::ALL.iter().filter(|one| **one == kind).count(),
+        };
+
+        assert_eq!(Kind::ALL.map(each), [1; 18]);
+    }
+
+    /// Each of A2A's own errors is named as A2A's SDKs name the class of its `ErrorInfo` reason.
+    ///
+    /// Scenario: every class that A2A names, its reason in `ErrorInfo` against its name.
+    ///
+    /// Expected behavior:
+    /// - the name is the reason in words, each capitalised and joined, and `Error` after them.
+    #[test]
+    fn each_of_a2a_s_errors_is_named_by_its_reason() {
+        for kind in Kind::ALL {
+            let Some(reason) = kind.written().3 else {
+                continue;
+            };
+            let mut words = String::new();
+            for word in reason.split('_') {
+                let (first, rest) = word.split_at(1);
+                words.push_str(first);
+                words.push_str(&rest.to_lowercase());
+            }
+
+            assert_eq!(kind.named(), format!("{words}Error"));
+        }
     }
 
     /// Each class of A2A's own errors is written with the code and the status its specification

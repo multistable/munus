@@ -201,8 +201,7 @@ impl Carry<'_> {
                     answered
                 }
                 Relayed::Nothing => {
-                    self.waited(&seen, pause).await?;
-                    pause = (pause * 2).min(LONGEST);
+                    pause = self.waited(&seen, pause).await?;
                     None
                 }
             };

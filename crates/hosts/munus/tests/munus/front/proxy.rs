@@ -9,16 +9,18 @@
 //! and does not pass it on; started to refuse takes, it answers each of the front's takes so,
 //! and started to have an act not built, each of the front's acts of that name. Started to hold an
 //! act back, it answers the front's first two of that name as a limit does; started as a munus
-//! older than the front, each wait on a seat as one that has not built it; and started to leave an
-//! act unanswered, it passes the front's first of that name on and answers nothing, as at the take.
-//! Whatever it was started as, the test may switch how it answers the front's acts of a name
-//! while the front runs: refused, or held until it is switched back.
+//! older than the front, each wait on a seat as one that has not built it; started to leave an act
+//! unanswered, it passes the front's first of that name on and answers nothing, as at the take;
+//! and started to answer an act late, it passes the front's first of that name on and holds
+//! munus's answer until the test lets it go. Whatever it was started as, the test may switch how it
+//! answers the front's acts of a name while the front runs: refused, or held until it is switched
+//! back. Each wait of the front's on a task is told by the position it names.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,18 +30,22 @@ use wire::{Problem, Refusal, Text};
 pub struct Proxy {
     /// The port the front calls.
     pub port: u16,
-    /// Whether the first take was passed on and its answer withheld.
+    /// Whether the first take, or the act answered late, was passed on and its answer withheld.
     pub withheld: Arc<AtomicBool>,
-    /// Each act of the front's it heard, in order: its name and its id.
+    /// What it heard of the front.
     acts: Arc<Heard>,
     /// How it answers the front's acts of each name the test switched.
-    switched: Arc<Mutex<BTreeMap<&'static str, Switched>>>,
-    /// What ends the time it refuses connections, before its time.
+    switched: Arc<Switches>,
+    /// What ends the time it refuses connections, before its time, or lets a late answer go.
     back: Sender<()>,
 }
 
-/// Each act of the front's the proxy heard, in order: its name and its id.
+/// What the proxy heard of the front, in order: each act, by its name and its id; and each wait on
+/// a task, as `wait` and the position it names.
 type Heard = Mutex<Vec<(String, String)>>;
+
+/// How the proxy answers the front's acts of each name the test switched.
+type Switches = Mutex<BTreeMap<&'static str, Switched>>;
 
 /// What a munus that has not built an act says it stopped at.
 pub const STOP: &str = "an act this munus has not built";
@@ -79,6 +85,8 @@ enum Passes {
     /// Not the answer to the first act of this name: it is passed on, and its connection closed
     /// with no answer, the proxy refusing connections after.
     Unanswered(&'static str),
+    /// Not the first act of this name at once: munus's answer to it is held until the test lets it go.
+    AnsweringLate(&'static str),
 }
 
 impl Proxy {
@@ -149,6 +157,13 @@ impl Proxy {
         Self::started(upstream, Duration::from_secs(60), Passes::Unanswered(act))
     }
 
+    /// Starts the proxy in front of munus at `upstream`, which passes the front's first act named
+    /// `act` on and holds munus's answer to it until [`Proxy::back`], so that munus has the act
+    /// while the front waits for its answer.
+    pub fn answering_late(upstream: u16, act: &'static str) -> Self {
+        Self::started(upstream, Duration::ZERO, Passes::AnsweringLate(act))
+    }
+
     /// Answers the front's acts named `act` as `switched` says from now on, or as the proxy was
     /// started to where it says none.
     pub fn switch(&self, act: &'static str, switched: Option<Switched>) {
@@ -159,7 +174,8 @@ impl Proxy {
         };
     }
 
-    /// The ids of the front's acts named `name` that it heard, in order.
+    /// The ids of the front's acts named `name` that it heard, in order; with `wait`, the position
+    /// each wait of the front's on a task named.
     pub fn ids(&self, name: &str) -> Vec<String> {
         (self.acts.lock().unwrap().iter())
             .filter(|(named, _)| named == name)
@@ -167,7 +183,7 @@ impl Proxy {
             .collect()
     }
 
-    /// Has the proxy listen again, where it refuses connections.
+    /// Has the proxy listen again, where it refuses connections, or give the answer it holds late.
     pub fn back(&self) {
         self.back.send(()).unwrap();
     }
@@ -183,6 +199,7 @@ impl Proxy {
         let acts = Arc::new(Mutex::new(Vec::new()));
         let switched = Arc::new(Mutex::new(BTreeMap::new()));
         let (back, until) = channel::<()>();
+        let until = Arc::new(Mutex::new(until));
         let (seen, dark_now) = (Arc::clone(&withheld), Arc::clone(&going_dark));
         let heard = (Arc::clone(&acts), Arc::clone(&switched));
         std::thread::spawn(move || {
@@ -191,7 +208,7 @@ impl Proxy {
             loop {
                 if dark_now.swap(false, Ordering::SeqCst) {
                     drop(listener);
-                    let _dark = until.recv_timeout(dark);
+                    let _dark = until.lock().unwrap().recv_timeout(dark);
                     let Ok(again) = TcpListener::bind(("127.0.0.1", port)) else {
                         return;
                     };
@@ -203,9 +220,10 @@ impl Proxy {
                         stream.set_nonblocking(false).unwrap();
                         let (seen, dark_now) = (Arc::clone(&seen), Arc::clone(&dark_now));
                         let (acts, switched) = (Arc::clone(&heard.0), Arc::clone(&heard.1));
+                        let until = Arc::clone(&until);
                         std::thread::spawn(move || {
-                            let heard = (&*acts, &*switched);
-                            handled(stream, (upstream, passes), (&seen, &dark_now), heard);
+                            let told = (&*acts, &*until, &*switched);
+                            handled(stream, (upstream, passes), (&seen, &dark_now), told);
                         });
                     }
                     Err(_) => {
@@ -226,13 +244,14 @@ impl Proxy {
 
 /// Passes the call on `stream` to munus at `upstream` and its answer back; the first take it
 /// hears, `seen` not yet set, it passes on and answers nothing, closing the connection, and sets
-/// `dark_now` so that the proxy refuses connections for a while. Each act of the front's is told to
-/// `heard`, and answered as `switched` says where the test switched its name.
+/// `dark_now` so that the proxy refuses connections for a while. Each act of the front's, and each
+/// wait on a task, is told to `heard`; each act is answered as `switched` says where the test
+/// switched its name, and an answer held late is let go by `until`.
 fn handled(
     stream: TcpStream,
     (upstream, passes): (u16, Passes),
     (seen, dark_now): (&AtomicBool, &AtomicBool),
-    (heard, switched): (&Heard, &Mutex<BTreeMap<&str, Switched>>),
+    (heard, until, switched): (&Heard, &Mutex<Receiver<()>>, &Switches),
 ) {
     let Some(request) = read_request(&stream) else {
         return;
@@ -246,11 +265,13 @@ fn handled(
         | Passes::NoTakes
         | Passes::HoldingBack(_)
         | Passes::NoSeatWaits
-        | Passes::Unanswered(_) => request,
+        | Passes::Unanswered(_)
+        | Passes::AnsweringLate(_) => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
     // A wait on a task says until when, and one on a seat does not.
     let line = request.lines().next().unwrap_or_default();
+    wait_told(line, heard);
     if passes == Passes::NoSeatWaits && line.contains("/waits?") && !line.contains("until=") {
         answers(stream, 501, Refusal::not_built(&Text::new(STOP).unwrap()));
         return;
@@ -264,33 +285,19 @@ fn handled(
     let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
     let act: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
     let (name, id) = (act["act"].as_str(), act["id"].as_str());
-    let mut take = false;
+    let (mut take, mut late) = (false, false);
     if let (Some(name), Some(id)) = (name, id.filter(|id| id.starts_with("front-"))) {
         let made = {
             let mut heard = heard.lock().unwrap();
             heard.push((name.to_owned(), id.to_owned()));
             heard.iter().filter(|(named, _)| named == name).count()
         };
-        let (_pace, paced) = channel::<()>();
-        while switched.lock().unwrap().get(name) == Some(&Switched::Held) {
-            let _paused = paced.recv_timeout(Duration::from_millis(5));
-        }
-        let refused = switched.lock().unwrap().get(name) == Some(&Switched::Refused);
-        let refusal = if refused || (passes == Passes::NoTakes && name == "take") {
-            Some((409, Refusal::not_holder()))
-        } else if matches!(passes, Passes::NotBuilt(at) if at == name) {
-            Some((501, Refusal::not_built(&Text::new(STOP).unwrap())))
-        } else if matches!(passes, Passes::HoldingBack(at) if at == name && made <= 2) {
-            Some((409, Refusal::burst()))
-        } else {
-            matches!(passes, Passes::FailingAt(at) if at == name && made == 1)
-                .then(|| (500, Refusal::internal_error()))
-        };
-        if let Some((status, refusal)) = refusal {
+        if let Some((status, refusal)) = refusal(passes, (name, made), switched) {
             answers(stream, status, refusal);
             return;
         }
         take = unanswered(passes, name);
+        late = matches!(passes, Passes::AnsweringLate(at) if at == name && made == 1);
     }
     let answer = forwarded(upstream, &request).map(|answer| match passes {
         // As long as the reason it stands for, so that the answer's length still holds.
@@ -306,15 +313,45 @@ fn handled(
         | Passes::NoTakes
         | Passes::HoldingBack(_)
         | Passes::NoSeatWaits
-        | Passes::Unanswered(_) => answer,
+        | Passes::Unanswered(_)
+        | Passes::AnsweringLate(_) => answer,
     });
     if take && !seen.swap(true, Ordering::SeqCst) {
         gone(stream, dark_now);
         return;
     }
+    if late {
+        seen.store(true, Ordering::SeqCst);
+        let _let_go = until.lock().unwrap().recv_timeout(Duration::from_secs(60));
+    }
     let mut stream = stream;
     if let Some(answer) = answer {
         drop(stream.write_all(&answer));
+    }
+}
+
+/// Waits while the test holds the front's acts named `name`, then returns the status and the
+/// refusal the proxy answers the `made`th of them with itself, as `switched` and `passes` say,
+/// where it answers it so.
+fn refusal(
+    passes: Passes,
+    (name, made): (&str, usize),
+    switched: &Switches,
+) -> Option<(u16, Refusal)> {
+    let (_pace, paced) = channel::<()>();
+    while switched.lock().unwrap().get(name) == Some(&Switched::Held) {
+        let _paused = paced.recv_timeout(Duration::from_millis(5));
+    }
+    let refused = switched.lock().unwrap().get(name) == Some(&Switched::Refused);
+    if refused || (passes == Passes::NoTakes && name == "take") {
+        Some((409, Refusal::not_holder()))
+    } else if matches!(passes, Passes::NotBuilt(at) if at == name) {
+        Some((501, Refusal::not_built(&Text::new(STOP).unwrap())))
+    } else if matches!(passes, Passes::HoldingBack(at) if at == name && made <= 2) {
+        Some((409, Refusal::burst()))
+    } else {
+        matches!(passes, Passes::FailingAt(at) if at == name && made == 1)
+            .then(|| (500, Refusal::internal_error()))
     }
 }
 
@@ -332,7 +369,18 @@ fn unanswered(passes: Passes, name: &str) -> bool {
         | Passes::NotBuilt(_)
         | Passes::NoTakes
         | Passes::HoldingBack(_)
-        | Passes::NoSeatWaits => false,
+        | Passes::NoSeatWaits
+        | Passes::AnsweringLate(_) => false,
+    }
+}
+
+/// Tells `heard` of the wait on a task that the request line `line` makes, where it makes one:
+/// `wait`, and the position it names.
+fn wait_told(line: &str, heard: &Heard) {
+    let named = line.split_once("position=").map(|(_, rest)| rest);
+    if let Some(position) = named.and_then(|rest| rest.split([' ', '&']).next()) {
+        let mut heard = heard.lock().unwrap();
+        heard.push(("wait".to_owned(), position.to_owned()));
     }
 }
 

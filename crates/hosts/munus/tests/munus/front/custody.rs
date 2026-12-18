@@ -2,6 +2,7 @@
 //! The agent is asked for a piece of work once: whatever munus refuses or fails of the front's
 //! words, and whoever takes the task from the front at munus, no message reaches the agent twice.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -317,6 +318,41 @@ fn a_task_taken_again_as_its_carry_stops_is_carried() {
             });
         }
     });
+}
+
+/// A task released at munus as the front reports it is reported again once it is taken again,
+/// before the front waits on it: no wait is held on a task that only the front's report would move.
+///
+/// Scenario: ana sends `slow`; munus's answer to the front's first report is held until `bo` has
+/// released the task by hand.
+///
+/// Expected behavior:
+/// - the front reports the task a second time, and it reads `working`;
+/// - no wait of the front's on the task named it `taken`;
+/// - the agent was sent one message.
+#[test]
+fn a_task_released_as_it_is_reported_is_reported_again_before_any_wait() {
+    let place = Place::made("released-reported");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::answering_late(place.running.address().port(), "report");
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    let task = place.send("ana", "d1", &json!("slow"), &[]);
+    let held = eventually(CARRIED, || proxy.withheld.load(Ordering::SeqCst));
+
+    place.acted("bo", ("release", "d2"), &json!(["task", task]));
+    proxy.back();
+    let reported = eventually(CARRIED, || proxy.ids("report").len() == 2);
+    let working = place.reads("ana", &task, "working");
+
+    let written = front.written();
+    assert!(held && reported && working, "{written}");
+    let waits = proxy.ids("wait");
+    assert!(
+        !waits.iter().any(|named| named == "taken"),
+        "{waits:?} {written}"
+    );
+    assert_eq!(agent.sends().len(), 1, "{written}");
 }
 
 /// A state file that can no longer be written costs nothing while the front runs: what it would

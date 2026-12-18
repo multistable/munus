@@ -11,7 +11,7 @@ dependencies = []
 dev = [
     # A2A's official client, which `tests/test_a2a.py` reads munus's agents with, in a process that
     # imports nothing of this project.
-    "a2a-sdk[http-server]==1.3.0",
+    "a2a-sdk[http-server]==1.4.1",
     "pytest>=9.2.0",
     "uvicorn==0.38.0",
 ]

@@ -18,6 +18,8 @@ pub mod release;
 #[derive(Clone)]
 pub enum Answer {
     Exits(i32, String, String),
+    /// A signal ends it, having printed on standard error.
+    Killed(i32, String),
     Missing,
 }
 
@@ -323,7 +325,14 @@ impl System for Fake {
         match answer {
             Some(Answer::Exits(code, stdout, stderr)) => Ok(Output {
                 code: Some(code),
+                signal: None,
                 stdout,
+                stderr,
+            }),
+            Some(Answer::Killed(signal, stderr)) => Ok(Output {
+                code: None,
+                signal: Some(signal),
+                stdout: String::new(),
                 stderr,
             }),
             Some(Answer::Missing) | None => Err(RunError::NotFound),

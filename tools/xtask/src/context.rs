@@ -19,6 +19,10 @@ pub const MODELS: &str = "models";
 /// them, each a `uv` project its suite is run as a model's is.
 pub const SDK: &str = "sdk";
 
+/// The folder that holds the examples of munus with other programs, each a `uv` project whose
+/// suite runs the program as a client's does, and follows the page under `docs/` that shows it.
+pub const EXAMPLES: &str = "examples";
+
 /// What the changed set names as the commit it is measured from in a
 /// repository with no commit, as [`crate::changed::read`] writes it.
 pub const NO_COMMIT: &str = "no commit";
@@ -307,9 +311,10 @@ impl Context {
     }
 }
 
-/// Every folder under `models/` and `sdk/` that holds a `pyproject.toml`, from the root.
+/// Every folder under `models/`, `sdk/` and `examples/` that holds a `pyproject.toml`, from the
+/// root.
 fn models(system: &dyn System, root: &Path) -> Vec<String> {
-    [MODELS, SDK]
+    [MODELS, SDK, EXAMPLES]
         .iter()
         .flat_map(|top| system.list(&root.join(top)))
         .filter(|folder| {

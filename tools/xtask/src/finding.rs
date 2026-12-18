@@ -17,7 +17,7 @@ use std::path::Path;
 use lints::{House, Lint, Staged};
 
 /// Separates what happened from what to do, in every printed line.
-const FIX: &str = " — fix: ";
+pub const FIX: &str = " — fix: ";
 
 /// Names a finding's id: a lint of the tool's own, or another tool's code.
 #[derive(Clone, Debug)]

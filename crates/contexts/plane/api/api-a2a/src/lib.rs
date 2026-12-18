@@ -31,17 +31,17 @@
 
 mod address;
 mod answer;
+mod binding;
 mod call;
 mod caller;
 mod card;
 mod facing;
-mod jsonrpc;
 mod operation;
 mod parts;
 mod refused;
-mod rest;
 mod route;
 mod server;
+mod tables;
 mod task;
 mod version;
 
@@ -49,3 +49,4 @@ pub use caller::{Callers, Others};
 pub use facing::{Cards, Declares, Facing, Hosts, Issuer, Told};
 pub use listen::{Bounds, Stop};
 pub use server::{BOUNDS, Server, Unserved};
+pub use tables::{Unmarked, tables};
