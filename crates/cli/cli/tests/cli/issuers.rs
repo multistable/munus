@@ -158,9 +158,7 @@ fn refusing() -> Vec<Case> {
         ),
     ];
     cases.extend(
-        hidden()
-            .into_iter()
-            .map(|(name, text, word)| changed(name, text, word)),
+        (hidden().into_iter().chain(unread())).map(|(name, text, word)| changed(name, text, word)),
     );
     cases.extend([
         changed(
@@ -210,8 +208,8 @@ fn hidden() -> Vec<(&'static str, String, &'static str)> {
     };
     let (hash, hash_keys) = marked("#");
     let (query, query_keys) = marked("?");
-    let twice = |named: &str| format!("{named}{}", named.replace("\"pl\"", "\"pl2\""));
-    let unpinned = "the issuer `https://(hidden)` a `jwks`";
+    let doubled = "`https://(hidden)` is named twice, under the prefixes `pl` and `pl2`";
+    let unpinned = "the issuer `https://(hidden)`, under the prefix `pl`, a `jwks`";
     vec![
         (
             "twice-hidden",
@@ -221,21 +219,80 @@ fn hidden() -> Vec<(&'static str, String, &'static str)> {
         (
             "plain-hidden",
             secret.replace("https://api.example", "http://api.example"),
-            "the issuer `https://(hidden)@platform.example/auth` a `jwks`",
+            "the issuer `https://(hidden)@platform.example/auth`, under the prefix `pl`, a `jwks`",
         ),
-        (
-            "twice-hash",
-            twice(&hash),
-            "`https://(hidden)` is named twice",
-        ),
-        (
-            "twice-query",
-            twice(&query),
-            "`https://(hidden)` is named twice",
-        ),
+        ("twice-hash", twice(&hash), doubled),
+        ("twice-query", twice(&query), doubled),
         ("keys-hash", hash_keys, unpinned),
         ("keys-query", query_keys, unpinned),
     ]
+}
+
+/// The forms of an `issuer` that is no URL, or none to the check, before a user and a password and
+/// a host, `{user}`, each with the names of its two cases.
+const UNREAD: [(&str, &str, &str); 6] = [
+    (
+        "twice-space",
+        "keys-space",
+        " https://{user}@platform.example/auth",
+    ),
+    (
+        "twice-colon",
+        "keys-colon",
+        "https:{user}@platform.example/auth",
+    ),
+    (
+        "twice-slash",
+        "keys-slash",
+        "https:/{user}@platform.example/auth",
+    ),
+    ("twice-bare", "keys-bare", "{user}@platform.example/auth"),
+    (
+        "twice-unmarked",
+        "keys-unmarked",
+        "https//{user}@platform.example/auth",
+    ),
+    (
+        "twice-digit",
+        "keys-digit",
+        "1http://{user}@platform.example/auth",
+    ),
+];
+
+/// Returns the cases of an issuer that is no URL, each of [`UNREAD`]'s forms with a password that is
+/// a text the run makes and then `platform`, refused as named twice or for its keys' address, each
+/// with its name, the issuers and a word of its change: the issuer is named `(hidden: no URL)`
+/// where it holds an `@`, and as it was set where it does not, with its prefixes.
+fn unread() -> Vec<(&'static str, String, &'static str)> {
+    let user = format!("me:{}", planted());
+    let named = (UNREAD.iter())
+        .map(|(twice, keys, form)| (*twice, *keys, form.replace("{user}", &user)))
+        .chain([("twice-name", "keys-name", "platform".to_owned())]);
+    let mut cases = Vec::new();
+    for (doubled, unpinned, issuer) in named {
+        let words = if issuer == "platform" {
+            (
+                "`platform` is named twice, under the prefixes `pl` and `pl2`",
+                "the issuer `platform`, under the prefix `pl`, a `jwks`",
+            )
+        } else {
+            (
+                "`(hidden: no URL)` is named twice, under the prefixes `pl` and `pl2`",
+                "the issuer `(hidden: no URL)`, under the prefix `pl`, a `jwks`",
+            )
+        };
+        let text = platform("https://platform.example/auth", &issuer);
+        cases.push((doubled, twice(&text), words.0));
+        let plain = text.replace("https://api.example", "http://api.example");
+        cases.push((unpinned, plain, words.1));
+    }
+    cases
+}
+
+/// Returns `issuer`, a file's issuers, and the same again under the prefix `pl2`: one `iss` named
+/// twice.
+fn twice(issuer: &str) -> String {
+    format!("{issuer}{}", issuer.replace("\"pl\"", "\"pl2\""))
 }
 
 /// Returns the cases of the owner under `oidc`: the default `owner`, which no token names; `pl:`,
@@ -274,7 +331,9 @@ fn owners() -> Vec<Case> {
 /// one issuer named twice; keys in `http` on another machine; the same two of an issuer whose
 /// password is a text the run makes; one issuer named twice whose password is `pass#` and that
 /// text, then `pass?` and it; an issuer of each of those two passwords whose keys' address holds
-/// the same; keys at an address with a user; keys at no address; a prefix in capitals; a prefix
+/// the same; the same two of an issuer whose password is that text, written as no URL in each of
+/// six forms (a space before the scheme, `https:` with no `//`, `https:/`, no scheme, `https//` and
+/// `1http://`); and of the issuer `platform`; keys at an address with a user; keys at no address; a prefix in capitals; a prefix
 /// holding `:`; an issuer with a key no issuer takes; a minting issuer's organisation that is
 /// empty; and with `oidc`, an owner that is the default, `pl:`, and `eks:operator:7`.
 ///
@@ -282,8 +341,9 @@ fn owners() -> Vec<Case> {
 /// - the two verdicts of each case are the same;
 /// - the first four pass;
 /// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
-///   then from `file` twelve times, each with its own change, which names an issuer with no
-///   password, and by its scheme alone where its password holds a `#` or a `?`; then from `file`
+///   then from `file` twenty-six times, each with its own change, which names an issuer with no
+///   password, by its scheme alone where its password holds a `#` or a `?`, as `(hidden: no URL)`
+///   where it is written as no URL, and `platform` as it is, with its prefix; then from `file`
 ///   four times, as no value of the kind the setting takes; then `owner` from `default`, then from
 ///   `file` twice, each naming the prefix `pl:` it must be under;
 /// - the text the run makes is in no answer.

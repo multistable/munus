@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use serde_json::Value;
 
 use super::Settings;
-use crate::bound::address;
+use super::shown;
 
 /// An issuer whose tokens a server takes, as `identity.issuers` names it.
 ///
@@ -82,7 +82,8 @@ pub(super) fn unnamed(settings: &Settings, issuers: &[Issuer]) -> Option<String>
 }
 
 /// Returns the change that `issuers` need where two share a prefix, whose subjects would then
-/// name one principal, or an `iss`, whose tokens would then have two prefixes.
+/// name one principal, or an `iss`, whose tokens would then have two prefixes: the issuer named as
+/// `config show` gives it, and the two prefixes, by which a person finds it where that hides it.
 pub(super) fn twice(issuers: &[Issuer]) -> Option<String> {
     let mut seen: Vec<&Issuer> = Vec::new();
     for issuer in issuers {
@@ -92,10 +93,12 @@ pub(super) fn twice(issuers: &[Issuer]) -> Option<String> {
                 issuer.prefix
             ));
         }
-        if seen.iter().any(|other| other.issuer == issuer.issuer) {
+        if let Some(other) = seen.iter().find(|other| other.issuer == issuer.issuer) {
             return Some(format!(
-                "Name each issuer once: `{}` is named twice, and its tokens would have two prefixes.",
-                named(&issuer.issuer)
+                "Name each issuer once: `{}` is named twice, under the prefixes `{}` and `{}`, and its tokens would have two prefixes.",
+                shown::issuer(&issuer.issuer),
+                other.prefix,
+                issuer.prefix
             ));
         }
         seen.push(issuer);
@@ -104,7 +107,8 @@ pub(super) fn twice(issuers: &[Issuer]) -> Option<String> {
 }
 
 /// Returns the change that the first of `issuers` whose keys' address is not pinned needs: an
-/// address in `https`, or in `http` on this machine's loopback, with no user or password in it.
+/// address in `https`, or in `http` on this machine's loopback, with no user or password in it. It
+/// names the issuer as `config show` gives it, and its prefix.
 pub(super) fn unpinned(issuers: &[Issuer]) -> Option<String> {
     let pinned = |jwks: &str| {
         url::Url::parse(jwks).is_ok_and(|address| {
@@ -120,15 +124,9 @@ pub(super) fn unpinned(issuers: &[Issuer]) -> Option<String> {
     };
     (issuers.iter().find(|issuer| !pinned(&issuer.jwks))).map(|issuer| {
         format!(
-            "Give the issuer `{}` a `jwks` address in `https`, or in `http` on `127.0.0.1` or `localhost`, with no user or password: keys read in plain HTTP from another machine could be anyone's.",
-            named(&issuer.issuer)
+            "Give the issuer `{}`, under the prefix `{}`, a `jwks` address in `https`, or in `http` on `127.0.0.1` or `localhost`, with no user or password: keys read in plain HTTP from another machine could be anyone's.",
+            shown::issuer(&issuer.issuer),
+            issuer.prefix
         )
     })
-}
-
-/// Returns `issuer` as a refusal names it: as `config show` gives it, since a setting may hold a
-/// credential there. A URL is never given as it was set, but with no user, password, query or
-/// fragment, or by its scheme alone; a text that begins with no scheme, as an `iss` may, is.
-fn named(issuer: &str) -> String {
-    address::redacted(issuer).unwrap_or_else(|| issuer.to_owned())
 }

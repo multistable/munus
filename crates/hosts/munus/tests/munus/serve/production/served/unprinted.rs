@@ -218,7 +218,8 @@ fn a_secret_written_in_an_address_is_never_printed() {
 /// Scenario: a text the run makes, under `munus describe grant`, as `MUNUS_SERVER`; as the password
 /// of an address there, alone and after an `@` of its own; in the query of one, alone and after an
 /// email address; after one in a fragment; as a path; as a path with a query holding an `@` before
-/// it; after a path's `@`, with no user; as the profile's `server`; as `MUNUS_OUTPUT`; as
+/// it; after a path's `@`, with no user, the path begun by `/` and then by `\`; as the profile's
+/// `server`; as `MUNUS_OUTPUT`; as
 /// `MUNUS_PROFILE`; and, forty times over, as `MUNUS_SPACE`.
 ///
 /// Expected behavior:
@@ -275,6 +276,11 @@ fn a_secret_written_as_another_setting_is_never_printed() {
         (
             "MUNUS_SERVER",
             format!("http://127.0.0.1:1/p@{planted}"),
+            "http://(hidden)".to_owned(),
+        ),
+        (
+            "MUNUS_SERVER",
+            format!("http://127.0.0.1:1\\p@{planted}"),
             "http://(hidden)".to_owned(),
         ),
         ("MUNUS_OUTPUT", planted.clone(), length(&planted)),
@@ -360,6 +366,93 @@ fn a_secret_written_in_an_issuer_s_address_is_not_in_the_start_s_line() {
         "{ready}"
     );
     holds_none(&[&ready.to_string(), &running.err()], &[&planted]);
+}
+
+/// An issuer whose `issuer` is no URL, or none to the program's addresses, is in nothing the
+/// program prints where it holds a password: it is shown `(hidden: no URL)` where it holds an `@`,
+/// and a name that holds none as it is.
+///
+/// Scenario: a text the run makes, as the password of a user before `platform.example`, in an
+/// `issuer` written in each of six forms: a space before `https://`; `https:` with no `//`;
+/// `https:/`; no scheme; `https//`; and `1http://`. Each the `issuer` of an issuer of its own, beside
+/// one named `platform`, its keys on this machine; given in `MUNUS_IDENTITY_ISSUERS` to `munus
+/// config show`, then in a file of production to `munus serve`.
+///
+/// Expected behavior:
+/// - `config show` and the start's line give each of the six issuers `(hidden: no URL)`, and the
+///   seventh `platform`;
+/// - the text is in nothing printed.
+#[test]
+fn an_issuer_that_is_no_url_is_never_printed_with_its_password() {
+    let place = Place::made("unprinted-unread");
+    let planted = format!("planted{}", std::process::id());
+    let user = format!("me:{planted}");
+    let issuers: Vec<(String, String)> = [
+        format!(" https://{user}@platform.example/auth"),
+        format!("https:{user}@platform.example/auth"),
+        format!("https:/{user}@platform.example/auth"),
+        format!("{user}@platform.example/auth"),
+        format!("https//{user}@platform.example/auth"),
+        format!("1http://{user}@platform.example/auth"),
+        "platform".to_owned(),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, issuer)| {
+        (
+            issuer,
+            if n == 6 {
+                "pl".to_owned()
+            } else {
+                format!("p{n}")
+            },
+        )
+    })
+    .collect();
+    let jwks = "http://127.0.0.1:1/auth/jwks.json";
+    let listed: Vec<Value> = (issuers.iter())
+        .map(|(issuer, prefix)| {
+            json!({ "issuer": issuer, "jwks": jwks, "audience": "munus-dev", "prefix": prefix })
+        })
+        .collect();
+    let named: String = (issuers.iter())
+        .map(|(issuer, prefix)| {
+            format!("[[identity.issuers]]\nissuer = \"{issuer}\"\njwks = \"{jwks}\"\naudience = \"munus-dev\"\nprefix = \"{prefix}\"\n")
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let text = format!(
+        "mode = \"production\"\nowner = \"pl:operator:7\"\n[listen]\naddress = \"127.0.0.1\"\nport = 0\n[store]\nkind = \"directory\"\ndata = \"{}\"\n[identity]\nkind = \"oidc\"\n{named}",
+        place.path().join("data").display()
+    );
+    std::fs::write(place.path().join("munus.toml"), text).unwrap();
+
+    let listed = Value::from(listed).to_string();
+    let shown = leaf(
+        &place,
+        "ana",
+        &["config", "show"],
+        &[("MUNUS_IDENTITY_ISSUERS", &listed)],
+    );
+    let running = Running::start_in(place.path(), &["--config", "munus.toml"]);
+    let ready = running.ready().unwrap();
+
+    let given = |issuers: &Value| -> Vec<Value> {
+        issuers.as_array().map_or_else(Vec::new, |issuers| {
+            (issuers.iter())
+                .map(|issuer| issuer["issuer"].clone())
+                .collect()
+        })
+    };
+    let mut expected = vec![json!("(hidden: no URL)"); 6];
+    expected.push(json!("platform"));
+    let config = &shown.line["result"]["config"]["identity.issuers"]["value"];
+    assert_eq!(given(config), expected, "{}", shown.line);
+    assert_eq!(given(&ready["issuers"]), expected, "{ready}");
+    holds_none(
+        &[&shown.streams, &ready.to_string(), &running.err()],
+        &[&planted],
+    );
 }
 
 /// A user's part that holds a `#` or a `?`, which may begin a fragment or a query, is in nothing
