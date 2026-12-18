@@ -16,6 +16,7 @@ mod ending;
 mod give;
 mod held;
 mod munus;
+mod passes;
 mod said;
 mod start;
 mod state;
@@ -352,7 +353,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
             front.back();
         }
         match waited {
-            Ok(tasks) => take::pass(&front, &held, tasks).await,
+            Ok(tasks) => passes::pass(&front, &held, tasks).await,
             Err(Missed::Later(pause)) => {
                 tries = tries.saturating_add(1);
                 let _ = front.away(pause, tries).await;
