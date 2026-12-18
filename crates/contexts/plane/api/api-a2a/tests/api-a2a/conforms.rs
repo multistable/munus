@@ -2,14 +2,14 @@
 //! The JSON-RPC binding as A2A 1.0's §9 writes it, read from the raw answer and never through the
 //! edge's own types: every answer at an agent's JSON-RPC URL is `application/json` (§9.1), every
 //! error is `code`, `message` and `data` alone, `data` a list of objects that each carry `@type`,
-//! and the standard codes of §9.5's table; a `/` after the agent's URL is that URL; and a request
-//! may say it sends either JSON media type on either binding.
+//! and the standard codes of §9.5's table; a `/` after the agent's URL is that URL; and what
+//! a request says its own body is, is not judged on either binding.
 
 use serde_json::{Map, Value, json};
 
 use crate::bindings::edge;
 use crate::edge::{Answer, BO, Edge, development};
-use crate::sends::{acts, asked};
+use crate::sends::{acts, asked, asking};
 
 /// Returns the error object of `answer`, read as plain JSON, once its shape is checked: the answer
 /// is 200 or `status`, `application/json`, and its body `jsonrpc`, `id` and `error` alone, the
@@ -166,6 +166,51 @@ fn a_slash_after_the_url_is_the_url_and_either_media_type_is_taken() {
         (200, Some("application/a2a+json"))
     );
     assert_eq!(read.json()["id"], "task-1");
+}
+
+/// What a request says its own body is, in its `Content-Type`, is not judged on either binding:
+/// A2A 1.0 ties `ContentTypeNotSupportedError` to "A Media Type provided in the request's message
+/// parts" (§3.3.2), and asks no server to refuse a request by its header (§9.1, §11.1).
+///
+/// Scenario: the guest sends `what is 2+2?` to bo, over JSON-RPC and over HTTP+JSON, each over a
+/// machine of its own, in a request that says it is `application/json`; then that it is
+/// `text/plain`, then `application/x-www-form-urlencoded`, as `curl -d` says where it is told
+/// nothing, and then nothing.
+///
+/// Expected behavior:
+/// - every answer of a binding is the first one's: 200, and the task `task-1`;
+/// - the machine is asked for the same one act each time.
+#[test]
+fn a_request_s_own_media_type_is_not_judged() {
+    let given = asking(&json!({}));
+    let sent = |binding: &str, media: Option<&str>| {
+        let edge = Edge::start(asked(0), development());
+        let call = if binding == "JSON-RPC" {
+            edge.rpc(BO, "SendMessage", &given)
+        } else {
+            edge.call("POST", &format!("{BO}/message:send"))
+                .carrying(&given.to_string())
+        };
+        let call = match media {
+            Some(media) => call.with("content-type", media),
+            None => call.without("content-type"),
+        };
+        let answer = call.send();
+        (answer.status(), answer.json(), acts(&edge))
+    };
+
+    for binding in ["JSON-RPC", "HTTP+JSON"] {
+        let json = sent(binding, Some("application/json"));
+        assert_eq!((json.0, json.2.len()), (200, 1), "{binding}");
+        assert!(json.1.to_string().contains("task-1"), "{binding}: {json:?}");
+        for media in [
+            Some("text/plain"),
+            Some("application/x-www-form-urlencoded"),
+            None,
+        ] {
+            assert_eq!(sent(binding, media), json, "{binding}, {media:?}");
+        }
+    }
 }
 
 /// An agent whose card declares no extended card answers `GetExtendedAgentCard`
