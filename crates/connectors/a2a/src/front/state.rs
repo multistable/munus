@@ -2,9 +2,9 @@
 //! The front's one file: for each munus task it sent on, the agent's task and context, or the
 //! answer the agent gave at once, in a message, until munus takes it; for each munus thread, the
 //! agent's own context, so that a conversation stays one at the agent and two senders who use one
-//! name never share one. It is written whole to a draft beside it and renamed
-//! over it, before the front first waits on the agent, so that a crash leaves the file before or
-//! after a change, never between. It holds no credential.
+//! name never share one. It is written whole to a draft beside it and renamed over it, before the
+//! front first waits on the agent, so that a crash leaves the file before or after a change, never
+//! between. It holds no credential.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
