@@ -20,6 +20,7 @@ use super::super::{exported, imported};
 use super::{Set, at, memory, space};
 use crate::Memory;
 use crate::courier::tests::answered;
+use crate::scratch::own;
 
 /// Returns the seat of `role` in `a` at `point`.
 fn seat(role: &str, point: &str) -> Seat {
@@ -280,7 +281,10 @@ fn carried() -> Vec<Record> {
 fn an_export_s_records_hold_every_value_of_a_ledger_field_by_field() {
     let clock = Arc::new(Set::default());
     clock.0.store(40, Ordering::SeqCst);
-    let store = Memory::new("records known", clock).unwrap().open().unwrap();
+    let store = Memory::new(&own("records known"), clock)
+        .unwrap()
+        .open()
+        .unwrap();
     let time = answered(store.time());
     let g = Fact {
         id: Id("g".to_owned()),

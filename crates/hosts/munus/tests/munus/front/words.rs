@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::agent::{Agent, CHATS, Ids};
 use super::place::{CARRIED, Place, eventually, on_both};
-use super::proxy::Proxy;
+use super::proxy::{Proxy, Switched};
 
 /// An agent that waits for an authorization says so to the sender once, with no reply asked for, and
 /// is read until it has it: the authorization is made outside, and no credential is asked for.
@@ -226,4 +226,45 @@ fn a_question_held_back_is_told_once_and_once_as_it_goes_through() {
     assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
     let joined = place.joined("ana", &task);
     assert_eq!(joined, ["note", "which tone?", "warm", "done: ask warm"]);
+}
+
+/// A task released at munus as a limit holds its question back is reported again before the front
+/// waits on it: no wait is held on a task that only the front's own report would move.
+///
+/// Scenario: behind a proxy that refuses the front's first two sends `burst`, and holds the first
+/// until `bo` has released the task by hand, ana sends `ask`; once the front waited on the task
+/// again, she sends `note` about it, then replies `warm` once the question reaches her.
+///
+/// Expected behavior:
+/// - no wait of the front's on the task named it `taken`;
+/// - the task ends answered `done: ask warm`.
+#[test]
+fn a_task_released_as_its_question_is_held_back_is_reported_again_before_any_wait() {
+    let place = Place::made("held-released");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::holding_back(place.running.address().port(), "send");
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    proxy.switch("send", Some(Switched::Held));
+    let task = place.send("ana", "r1", &json!("ask"), &[]);
+    let held = eventually(CARRIED, || proxy.ids("send").len() == 1);
+
+    place.acted("bo", ("release", "r2"), &json!(["task", task]));
+    let before = proxy.ids("wait").len();
+    proxy.switch("send", None);
+    let waited = eventually(CARRIED, || proxy.ids("wait").len() > before);
+    let about = [json!(["about", ["task", task]])];
+    place.send("ana", "r3", &json!("note"), &about);
+    let asked = place.reads("ana", &task, "input_required");
+    place.send("ana", "r4", &json!("warm"), &about);
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(held && waited && asked, "{ended} {written}");
+    let waits = proxy.ids("wait");
+    assert!(
+        !waits.iter().any(|named| named == "taken"),
+        "{waits:?} {written}"
+    );
+    assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
 }

@@ -11,14 +11,15 @@ use store::{Commit, Error, Ledger};
 use super::super::{exported, image, imported, restored};
 use super::{Set, at, memory, step};
 use crate::courier::tests::answered;
+use crate::scratch::own;
 use crate::{Embedded, Memory};
 
-/// Returns a handle on a new store in memory under the name given, whose clock reads `now`, and
-/// its time as it first reads it.
+/// Returns a handle on a new store in memory, named by the word given and the calling test, whose
+/// clock reads `now`, and its time as it first reads it.
 fn clocked(name: &str, now: u64) -> (Embedded<Arc<Set>>, Result<Time, Error>) {
     let clock = Arc::new(Set::default());
     clock.0.store(now, Ordering::SeqCst);
-    let store = Memory::new(name, clock).unwrap().open().unwrap();
+    let store = Memory::new(&own(name), clock).unwrap().open().unwrap();
     let time = answered(store.time());
     (store, time)
 }

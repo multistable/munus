@@ -40,19 +40,26 @@ impl Clock for Backward {
 /// writer waited on a loaded machine.
 pub const PATIENCE: u64 = 1_000_000;
 
-/// A factory of places in memory, each named by the factory's word and a count.
+/// Returns the name of a place of the calling test's own: its word and its thread, which no other
+/// test has, so that tests at once in one process never meet under one word.
+pub fn own(word: &str) -> String {
+    format!("{word} of {:?}", thread::current().id())
+}
+
+/// A factory of places in memory, each named by the factory's word, the test that made the factory
+/// and a count.
 pub struct Places {
-    /// The word that opens each place's name, one for each test.
+    /// What opens each place's name: the word given and the test, as [`own`] joins them.
     word: String,
     /// How many places it made.
     made: AtomicU64,
 }
 
 impl Places {
-    /// Returns a factory whose places' names open with `word`.
+    /// Returns a factory whose places' names open with `word` and the calling test.
     pub fn named(word: impl Into<String>) -> Self {
         Self {
-            word: word.into(),
+            word: own(&word.into()),
             made: AtomicU64::new(0),
         }
     }

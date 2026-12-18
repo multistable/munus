@@ -217,11 +217,13 @@ impl Carry<'_> {
     }
 
     /// Waits on the task as its holder, for at most `pause`, until it changes past what `seen` has,
-    /// and returns the pause after it, as [`grown`] has it.
+    /// and returns the pause after it, as [`grown`] has it. A task in a position this build does not
+    /// know is not waited on, since a wait names the position it waits past, and one that named
+    /// another would be answered at once: the carry pauses in its place.
     pub(super) async fn waited(&self, seen: &TaskSeen, pause: Duration) -> Result<Duration, Stop> {
-        let position = match seen.position {
-            Open::Known(position) => position,
-            Open::Unknown(_) => Position::Working,
+        let Open::Known(position) = seen.position else {
+            (self.front.paused(pause).await).map_err(|_| Stop::FrontEnds)?;
+            return Ok(grown(pause, &Waited::Nothing));
         };
         let joined = seen.joined_messages.len();
         let seconds = u16::try_from(pause.as_secs().max(1)).unwrap_or(HELD);
@@ -261,6 +263,8 @@ impl Carry<'_> {
                     Err(refusal) => {
                         self.front
                             .untaken(self.task, "the agent's answer", &refusal);
+                        // Refused for good, it is not made again: a later carry makes the refusal.
+                        self.unsettled();
                         ("failed", Some(json!(untaken("its answer", &refusal))))
                     }
                 }
@@ -271,6 +275,8 @@ impl Carry<'_> {
             let seen = self.held().await?;
             if let Err(refusal) = self.say(&seen, ("word", &word), None).await? {
                 self.front.untaken(self.task, "its last word", &refusal);
+                // Refused for good, it is not said again: a later carry makes the refusal alone.
+                self.unsettled();
             }
         }
         // The reason is in the id, as what an act says is: a refusal of another reason, made after
@@ -285,6 +291,15 @@ impl Carry<'_> {
         }
         self.forget().await;
         Ok(())
+    }
+
+    /// Drops what the agent said as it settled the task at once, where it did, from the state file
+    /// too, since munus refused it for good. The task stays there, so that the agent is never sent
+    /// it again.
+    fn unsettled(&mut self) {
+        if self.sent.settled.take().is_some() {
+            self.left();
+        }
     }
 
     /// Forgets the task in the state file, and ends its turn at munus, whoever made its end.

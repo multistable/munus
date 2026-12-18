@@ -9,12 +9,12 @@ use kernel::shape::seats::{Region, Seat};
 use munus_store_embedded::{Embedded, Memory};
 use store::{Beside, By, Commit, Fact, Guard, Kept, Keys, Ledger, Moved};
 
-use crate::factory::{Backward, drive};
+use crate::factory::{Backward, drive, own};
 use crate::fixture::{at, author, one, space};
 
-/// Returns a handle on a new store in memory under the name given.
+/// Returns a handle on a new store in memory, named by the word given and the calling test.
 fn opened(name: &str) -> Embedded<Backward> {
-    Memory::new(name, Backward::default())
+    Memory::new(&own(name), Backward::default())
         .unwrap()
         .open()
         .unwrap()

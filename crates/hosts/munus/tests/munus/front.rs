@@ -10,6 +10,7 @@ mod agent;
 mod answered;
 mod carried;
 mod custody;
+mod kept;
 mod place;
 mod proxy;
 mod started;
@@ -370,7 +371,7 @@ fn a_start_without_the_agent_s_credential_is_refused() {
     let place = Place::made("unfit");
     let agent = Agent::start(Ids::Forgotten);
     let mut front = place.front(&agent, &["--agent-token", "nowhere"]);
-    let _waited = front.child.wait();
+    let _status = front.exited(Duration::from_secs(20));
     let line: Value = serde_json::from_str(front.out.text().trim()).unwrap();
 
     assert_eq!(line["error"]["reason"], "agent_unfit", "{line}");

@@ -9,6 +9,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
+use std::thread;
 
 use kernel::acts::rule::Rule;
 use kernel::acts::{Answering, Made, Stated, Taking};
@@ -91,9 +92,16 @@ pub struct World {
     acts: u32,
 }
 
+/// Returns the name of a store of the calling test's own: its word and its thread, which no other
+/// test has, so that tests at once in one process never meet under one word.
+fn own(word: &str) -> String {
+    format!("{word} of {:?}", thread::current().id())
+}
+
 impl World {
-    /// A space named `work`, kept in memory under `name`, whose owner is `owner`, in which each
-    /// line of `standing` stands; the machine made it, so the anchor names its first generation.
+    /// A space named `work`, kept in memory under `name` and the calling thread, whose owner is
+    /// `owner`, in which each line of `standing` stands; the machine made it, so the anchor names
+    /// its first generation.
     pub fn new(name: &str, standing: Vec<Standing>) -> Self {
         let world = Self::unanchored(name, standing);
         answered(world.machine.make()).unwrap();
@@ -103,7 +111,7 @@ impl World {
     /// The same space, its anchor holding no generation of it.
     pub fn unanchored(name: &str, standing: Vec<Standing>) -> Self {
         let hands = Hands::default();
-        let place = Memory::new(name, hands.clone()).unwrap();
+        let place = Memory::new(&own(name), hands.clone()).unwrap();
         let anchor = Shared::default();
         let setting = Setting {
             space: space(),
