@@ -263,6 +263,8 @@ impl Carry<'_> {
                     Err(refusal) => {
                         self.front
                             .untaken(self.task, "the agent's answer", &refusal);
+                        // Refused for good, it is not made again: a later carry makes the refusal.
+                        self.sent.answer = None;
                         ("failed", Some(json!(untaken("its answer", &refusal))))
                     }
                 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a carry comes to beyond the journey: two senders of one act id each answered their own, a
 //! munus that goes away lived through, a take it never answered carried once, a report it refuses
-//! gone on without, a position it names that the front does not know read a pause apart, a refusal
-//! it never answered found made, a question gone on with after its state file was lost, and a munus
-//! too old for the front, which ends it.
+//! gone on without, a position it names that the front does not know read a pause apart, an answer
+//! it did not take as the task left made when the task comes back, a refusal it never answered found
+//! made, a question gone on with after its state file was lost, and a munus too old for the front,
+//! which ends it.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
 use super::place::{CARRIED, Place, eventually, on_both_keeping};
-use super::proxy::{Proxy, STOP};
+use super::proxy::{Proxy, STOP, Switched};
 
 /// Two senders who use one act id are two messages to the agent, each its own answer, even at
 /// an agent that keeps message ids: the id the agent is sent says whose act it is.
@@ -204,7 +205,43 @@ fn a_task_in_a_position_this_build_does_not_know_is_read_a_pause_apart() {
     assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
     let waits = proxy.ids("wait");
     let read = agent.called("GetTask").len();
-    assert!(waits.is_empty(), "{waits:?}, the agent read {read} times: {written}");
+    assert!(
+        waits.is_empty(),
+        "{waits:?}, the agent read {read} times: {written}"
+    );
+}
+
+/// An answer the agent gave at once, in a message, that munus did not take as the task left the
+/// front, is made once the front has the task again: the agent is not sent the message again.
+///
+/// Scenario: behind a proxy that refuses the front's answers `not_holder`, as munus does on a task
+/// another holds, ana sends `talk`, which the agent answers in a message, with no task; once the log
+/// says that munus no longer holds the task for the front, answers go through again, and `bo`
+/// releases the task by hand, so that the front takes it again.
+///
+/// Expected behavior:
+/// - the task ends answered `said: talk`;
+/// - the agent was sent one message.
+#[test]
+fn an_answer_munus_did_not_take_as_the_task_left_is_made_when_it_comes_back() {
+    let place = Place::made("answer-left");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::passing(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    proxy.switch("answer", Some(Switched::Refused));
+    let task = place.send("ana", "e1", &json!("talk"), &[]);
+    let lost = format!("{task}: munus no longer holds it for this front");
+    let stopped = eventually(CARRIED, || front.written().contains(&lost));
+
+    proxy.switch("answer", None);
+    place.acted("bo", ("release", "e2"), &json!(["task", task]));
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(stopped, "{written}");
+    assert_eq!(answer, Some(json!("said: talk")), "{ended} {written}");
+    assert_eq!(agent.sends().len(), 1, "{written}");
 }
 
 /// A refusal munus took just before the front crashed ended the task: the next start, which reads

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The front's one file: for each munus task it sent on, the agent's task and context; for each
-//! munus thread, the agent's own context, so that a conversation stays one at the agent and two
-//! senders who use one name never share one. It is written whole to a draft beside it and renamed
+//! The front's one file: for each munus task it sent on, the agent's task and context, or the
+//! answer the agent gave at once, in a message, until munus takes it; for each munus thread, the
+//! agent's own context, so that a conversation stays one at the agent and two senders who use one
+//! name never share one. It is written whole to a draft beside it and renamed
 //! over it, before the front first waits on the agent, so that a crash leaves the file before or
 //! after a change, never between. It holds no credential.
 
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use wire::{Refusal, Text};
 
 /// What the file holds.
@@ -29,8 +31,8 @@ pub(crate) struct Kept {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sent {
     /// The agent's task; none where the agent kept none, having answered or refused the munus task's
-    /// message at once, and munus took no end of it: a later start makes that end again, and never
-    /// sends the task on.
+    /// message at once, and munus has not taken that end: a later carry makes it, and never sends
+    /// the task on.
     pub(crate) task: String,
     /// The agent's context.
     pub(crate) context: String,
@@ -42,6 +44,9 @@ pub(crate) struct Sent {
     /// What tells the agent's words last put to the sender from others of its, so that they are
     /// put once.
     pub(crate) put: Option<String>,
+    /// The agent's answer, where it answered the munus task's message at once, in a message, with
+    /// no task: the end a later carry makes; none where it refused it, which ends it `failed`.
+    pub(crate) answer: Option<Value>,
 }
 
 /// The file and what it holds, changed by one writer at a time.
