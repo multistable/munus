@@ -18,7 +18,8 @@
 //! author's own facts on its way, such as the end of a hold of its author's whose term ran out
 //! (§8.1, step 4): as the refusal of the reason its code names, where the wire's registry holds
 //! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
-//! did. Such a stop is no promise that nothing was written.
+//! did. Such a stop is no promise that nothing was written. A late act's receipt says how its task
+//! had ended (`speak/late.rs`).
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
@@ -35,6 +36,7 @@ mod cards;
 mod charter;
 mod forms;
 mod landed;
+mod late;
 mod limits;
 mod message;
 mod reads;
@@ -112,7 +114,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map(|(name, value)| (Name(name.clone()), value.clone()))
             .collect();
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
-        acted(act, &made, admission)
+        let late = self.late(&admission).await?;
+        Ok(acted(act, &made, admission)?.saying(late))
     }
 }
 

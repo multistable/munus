@@ -23,5 +23,10 @@
     "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\",\"why\":\"\"}}",
     "because": "A wake's reason holds at least one character.",
     "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"opened\":[],\"late\":true}",
+    "because": "A late receipt says how its task had ended, never a bare yes.",
+    "rust": "expected a member's name, not `true`"
   }
 ]

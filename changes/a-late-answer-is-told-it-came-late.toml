@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["receipt.v1", "munus-wire", "munus-client (Python)", "munus answer", "munus report", "munus again"]
+text = "The receipt of an answer, or of a completion report, whose task had already ended says so: `late`, with how the task ended, `canceled` say. Before, its author was told that it had landed, as one in its time is, while the ledger recorded it as late and it counted for nothing. `munus answer`, `munus report` and `munus again` print it, still as a success, and their next action is the read of the task. A client that does not know the field reads past it."
