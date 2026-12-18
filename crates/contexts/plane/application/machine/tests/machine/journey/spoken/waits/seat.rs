@@ -70,8 +70,7 @@ fn came(polled: Poll<Result<Awaited, Failed>>) -> Option<String> {
 }
 
 /// bo's seat with `task-1` waiting at it for a holder, as a wait answers it.
-const TASK_1_WAITING: &str =
-    r#"{"waited":"waiting","seen":[{"seat":{"unattended":"1","gated":"0","waiting":["task-1"]}}]}"#;
+const TASK_1_WAITING: &str = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"1","gated":"0","waiting":["task-1"],"held":[]}}]}"#;
 
 /// A wait on a seat where a task waits for a holder is answered `waiting` at once, with the seat.
 ///
@@ -106,7 +105,7 @@ fn a_wait_on_a_seat_where_a_task_waits_is_answered_waiting_at_once() {
 /// Expected behavior:
 /// - the wait is held after it begins;
 /// - after the send, it is answered `waiting`, the seat seen with `task-2` waiting, and not
-///   `task-1`, which bo holds.
+///   `task-1`, which bo holds, and which a wait on the seat names nowhere: it reads none held.
 #[test]
 fn a_wait_on_a_seat_is_held_until_a_task_comes_to_wait_there() {
     let (_world, machine, bells) = sent("seat waited until", None);
@@ -130,7 +129,7 @@ fn a_wait_on_a_seat_is_held_until_a_task_comes_to_wait_there() {
     let after = came(poll(wait.as_mut()));
 
     assert_eq!(begun, None);
-    let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"2","gated":"0","waiting":["task-2"]}}]}"#;
+    let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"2","gated":"0","waiting":["task-2"],"held":[]}}]}"#;
     assert_eq!(after.as_deref(), Some(waiting));
 }
 
@@ -169,8 +168,7 @@ fn a_wait_on_a_seat_where_nothing_comes_is_answered_not_ended_past_its_length() 
     let after = came(poll(wait.as_mut()));
 
     assert_eq!((begun, before), (None, None));
-    let nothing =
-        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"1","gated":"0","waiting":[]}}]}"#;
+    let nothing = r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"1","gated":"0","waiting":[],"held":[]}}]}"#;
     assert_eq!(after.as_deref(), Some(nothing));
 }
 
@@ -240,7 +238,7 @@ fn a_wait_on_a_seat_is_woken_by_what_comes_to_wait_there_and_by_no_act_at_anothe
 
     assert_eq!((begun, elsewhere, still), (None, 0, None));
     assert_eq!(here, 1);
-    let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"2","gated":"0","waiting":["task-3"]}}]}"#;
+    let waiting = r#"{"waited":"waiting","seen":[{"seat":{"unattended":"2","gated":"0","waiting":["task-3"],"held":[]}}]}"#;
     assert_eq!(after.as_deref(), Some(waiting));
 }
 

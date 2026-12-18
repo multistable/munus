@@ -4,11 +4,16 @@
 //! setup, among them a role open to the principals it names alone, and the charter's refusals of a
 //! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to
 //! another, its take, its answer, its refusal, its release and its cancel; an answer that came after
-//! its task ended, told so, in `leaves/late.rs`; and `again`, which sends a kept act byte for byte. Each leaf runs as a process of its own, with a state directory
-//! of the test's own and the key each session is kept at, as an agent runs it.
+//! its task ended, told so, in `leaves/late.rs`; and `again`, which sends a kept act byte for byte.
+//! Each leaf runs as a process of its own, with a state directory of the test's own and the key
+//! each session is kept at, as an agent runs it. What a session that starts again is shown of what
+//! its address still holds is in `leaves/started_again.rs`, and what a replica that joins another
+//! is, in `leaves/replicas.rs`.
 
 mod kept;
 mod late;
+mod replicas;
+mod started_again;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

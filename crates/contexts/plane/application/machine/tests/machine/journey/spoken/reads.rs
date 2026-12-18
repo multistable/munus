@@ -6,6 +6,7 @@
 
 mod cards;
 pub(super) mod changes;
+mod held;
 mod sent;
 mod with_messages;
 
@@ -119,7 +120,7 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     let line = |line: &str| Ok(Some(line.to_owned()));
     assert_eq!(
         bo_seat,
-        line(r#"{"seat":{"unattended":"1","gated":"0","waiting":["task-1"]}}"#)
+        line(r#"{"seat":{"unattended":"1","gated":"0","waiting":["task-1"],"held":[]}}"#)
     );
     assert_eq!(
         waiting,
@@ -242,7 +243,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
         kernel_head.ends_with(r#"{"word":"ending","fact":"task-1"}]}}"#),
         "{kernel_head}"
     );
-    let none = r#"{"seat":{"unattended":"0","gated":"0","waiting":[]}}"#;
+    let none = r#"{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}"#;
     assert_eq!(seats, [line(none), line(none)]);
     assert_eq!(nothing, Ok(None));
     assert_eq!(kernel_nothing, Ok(Seen::Nothing));
