@@ -126,8 +126,9 @@ pub(super) fn unpinned(issuers: &[Issuer]) -> Option<String> {
     })
 }
 
-/// Returns `issuer` as a refusal names it: as `config show` gives it, with no user, password, query
-/// or fragment where it is a URL, since a setting may hold a credential there.
+/// Returns `issuer` as a refusal names it: as `config show` gives it, since a setting may hold a
+/// credential there. A URL is never given as it was set, but with no user, password, query or
+/// fragment, or by its scheme alone; a text that begins with no scheme, as an `iss` may, is.
 fn named(issuer: &str) -> String {
     address::redacted(issuer).unwrap_or_else(|| issuer.to_owned())
 }

@@ -50,9 +50,9 @@ impl Settings {
     }
 }
 
-/// Returns `value` with each URL in it, at any depth, as [`address::redacted`] gives it, and
-/// [`NO_ADDRESS`] for a `jwks` that is none: as `config show` gives a setting, and the start's line
-/// the issuers.
+/// Returns `value` with each URL in it, at any depth, as [`address::redacted`] gives it, never as
+/// it was set, and [`NO_ADDRESS`] for a `jwks` that is none: as `config show` gives a setting, and
+/// the start's line the issuers. A text that begins with no scheme is no URL, and is given as it is.
 pub(in crate::serve) fn addressed(value: &Value) -> Value {
     match value {
         Value::String(text) => address::redacted(text).map_or_else(|| value.clone(), Value::from),

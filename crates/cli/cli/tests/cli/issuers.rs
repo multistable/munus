@@ -106,6 +106,12 @@ fn passing() -> Vec<Case> {
     ]
 }
 
+/// Returns the text that the cases write in an issuer's addresses, as a password or after one: it
+/// is in no answer.
+fn planted() -> String {
+    format!("planted{}", std::process::id())
+}
+
 /// Returns the cases each rule refuses, in the order of the test's scenario, each with a word of
 /// its change.
 fn refusing() -> Vec<Case> {
@@ -113,12 +119,7 @@ fn refusing() -> Vec<Case> {
     let file = "settings_refused identity.issuers from file";
     let changed = |name, text: String, word| (name, format!("{wide}{text}"), vec![], word, file);
     let other = CLUSTER.replace("\"eks\"", "\"pl\"");
-    let user = format!(
-        "https://me:planted{}@platform.example/auth",
-        std::process::id()
-    );
-    let secret = platform("https://platform.example/auth", &user);
-    vec![
+    let mut cases = vec![
         (
             "development",
             PRODUCTION.to_owned(),
@@ -155,16 +156,13 @@ fn refusing() -> Vec<Case> {
             platform("https://api.example", "http://api.example"),
             "in `https`",
         ),
-        changed(
-            "twice-hidden",
-            format!("{secret}{}", secret.replace("\"pl\"", "\"pl2\"")),
-            "`https://(hidden)@platform.example/auth` is named twice",
-        ),
-        changed(
-            "plain-hidden",
-            secret.replace("https://api.example", "http://api.example"),
-            "the issuer `https://(hidden)@platform.example/auth` a `jwks`",
-        ),
+    ];
+    cases.extend(
+        hidden()
+            .into_iter()
+            .map(|(name, text, word)| changed(name, text, word)),
+    );
+    cases.extend([
         changed(
             "user",
             platform("https://api", "https://reader@api"),
@@ -187,6 +185,56 @@ fn refusing() -> Vec<Case> {
             format!("{PLATFORM}algorithms = \"HS256\"\n"),
             "each of `issuer`, `jwks`, `audience` and `prefix`",
         ),
+    ]);
+    cases
+}
+
+/// Returns the cases of an issuer whose password is a text the run makes, alone, after `pass#` and
+/// after `pass?`, refused as named twice or for its keys' address, each with its name, the issuers
+/// and a word of its change: the issuer is named with no password, or by its scheme alone.
+fn hidden() -> Vec<(&'static str, String, &'static str)> {
+    let planted = planted();
+    let secret = platform(
+        "https://platform.example/auth",
+        &format!("https://me:{planted}@platform.example/auth"),
+    );
+    let marked = |mark: &str| {
+        let user = format!("me:pass{mark}{planted}");
+        let issuer = format!("https://{user}@platform.example/auth");
+        let keys = format!("https://{user}@api.example/auth/jwks.json");
+        let named = platform("https://platform.example/auth", &issuer);
+        (
+            named.clone(),
+            named.replace("https://api.example/auth/jwks.json", &keys),
+        )
+    };
+    let (hash, hash_keys) = marked("#");
+    let (query, query_keys) = marked("?");
+    let twice = |named: &str| format!("{named}{}", named.replace("\"pl\"", "\"pl2\""));
+    let unpinned = "the issuer `https://(hidden)` a `jwks`";
+    vec![
+        (
+            "twice-hidden",
+            twice(&secret),
+            "`https://(hidden)@platform.example/auth` is named twice",
+        ),
+        (
+            "plain-hidden",
+            secret.replace("https://api.example", "http://api.example"),
+            "the issuer `https://(hidden)@platform.example/auth` a `jwks`",
+        ),
+        (
+            "twice-hash",
+            twice(&hash),
+            "`https://(hidden)` is named twice",
+        ),
+        (
+            "twice-query",
+            twice(&query),
+            "`https://(hidden)` is named twice",
+        ),
+        ("keys-hash", hash_keys, unpinned),
+        ("keys-query", query_keys, unpinned),
     ]
 }
 
@@ -219,22 +267,26 @@ fn owners() -> Vec<Case> {
 /// setting, its source and its change; production starts once an issuer is named.
 ///
 /// Scenario: in a folder of its own, each case's file and variables, then `munus serve --config
-/// munus.toml` and `munus config check --config munus.toml`. The cases: production with
-/// the platform's issuer; with it and a cluster's; development with an issuer's keys on the
-/// loopback in `http`; production with the issuers in `MUNUS_IDENTITY_ISSUERS`; production with
-/// development's identity; `oidc` naming no issuer; development's identity naming one; two issuers
-/// of one prefix; one issuer named twice; keys in `http` on another machine; the same two of an
-/// issuer whose address holds a password; keys at an address with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
-/// key no issuer takes; a minting issuer's organisation that is empty; and with `oidc`, an owner
-/// that is the default, `pl:`, and `eks:operator:7`.
+/// munus.toml` and `munus config check --config munus.toml`. The cases: production with the
+/// platform's issuer; with it and a cluster's; development with an issuer's keys on the loopback in
+/// `http`; production with the issuers in `MUNUS_IDENTITY_ISSUERS`; production with development's
+/// identity; `oidc` naming no issuer; development's identity naming one; two issuers of one prefix;
+/// one issuer named twice; keys in `http` on another machine; the same two of an issuer whose
+/// password is a text the run makes; one issuer named twice whose password is `pass#` and that
+/// text, then `pass?` and it; an issuer of each of those two passwords whose keys' address holds
+/// the same; keys at an address with a user; keys at no address; a prefix in capitals; a prefix
+/// holding `:`; an issuer with a key no issuer takes; a minting issuer's organisation that is
+/// empty; and with `oidc`, an owner that is the default, `pl:`, and `eks:operator:7`.
 ///
 /// Expected behavior:
 /// - the two verdicts of each case are the same;
 /// - the first four pass;
 /// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
-///   then from `file` eight times, each with its own change, naming an issuer with no password;
-///   then from `file` four times, as no value of the kind the setting takes; then `owner` from
-///   `default`, then from `file` twice, each naming the prefix `pl:` it must be under.
+///   then from `file` twelve times, each with its own change, which names an issuer with no
+///   password, and by its scheme alone where its password holds a `#` or a `?`; then from `file`
+///   four times, as no value of the kind the setting takes; then `owner` from `default`, then from
+///   `file` twice, each naming the prefix `pl:` it must be under;
+/// - the text the run makes is in no answer.
 #[test]
 fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() -> Result<(), Failed>
 {
@@ -242,21 +294,20 @@ fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() ->
         .chain(refusing())
         .chain(owners())
         .collect();
+    let planted = planted();
     let mut verdicts = Vec::new();
     for (name, text, variables, word, _) in &cases {
         let folder = fresh(&format!("issuers-{name}"))?;
         let data = folder.join("kept").to_string_lossy().into_owned();
         std::fs::write(folder.join("munus.toml"), text.replace("{data}", &data))?;
         let tree = tree(&folder, variables)?;
-        let served = verdict(
-            &answered(&tree, &["serve", "--config", "munus.toml"])?,
-            word,
-        );
-        let checked = verdict(
-            &answered(&tree, &["config", "check", "--config", "munus.toml"])?,
-            word,
-        );
-        assert_eq!(served, checked, "{name}");
+        let served = answered(&tree, &["serve", "--config", "munus.toml"])?;
+        let checked = answered(&tree, &["config", "check", "--config", "munus.toml"])?;
+        for answer in [&served, &checked] {
+            assert!(!answer.to_string().contains(&planted), "{name}: {answer}");
+        }
+        let served = verdict(&served, word);
+        assert_eq!(served, verdict(&checked, word), "{name}");
         verdicts.push(served);
     }
 
