@@ -79,6 +79,7 @@ impl Tasks {
     fn retook(&mut self, task: &str) -> bool {
         let held = self.held.contains(task);
         if held {
+            // Never cleared early: one carry too many costs a read, one too few loses the task.
             self.retaken.insert(task.to_owned());
         }
         held

@@ -3,6 +3,7 @@
 //! no variable, its streams read as they come; stopped by a signal the test sends, and killed
 //! when it is dropped, so that no test leaves a server listening.
 
+use std::io::{Cursor, Read};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -59,6 +60,16 @@ impl Stream {
     pub fn text(&self) -> String {
         let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         String::from_utf8_lossy(&written).into_owned()
+    }
+
+    /// Returns everything written to the stream, read to its end: once it closed, as
+    /// [`Stream::closed`] waits for it, so that what a program wrote before it ended is all there,
+    /// however late the copy of its last write. The thread that copies the stream holds the sender
+    /// of each write's word until it ends, after its last copy, so the close is its end. Where the
+    /// stream did not close, what was written so far.
+    pub fn whole(&self) -> String {
+        let _closed = self.closed();
+        self.text()
     }
 
     /// Waits until what was written holds `wanted`, or the stream closes, or nothing more comes
@@ -266,4 +277,32 @@ pub fn registration(who: &str) -> Act {
     act(&format!(
         r#"{{"id":"r-{who}","act":"take","as":{{"seat":"agent/{who}"}},"declared":["agent/{who}"]}}"#
     ))
+}
+
+/// A reader of bytes that hands them one at a time, as a slow copy of a pipe reads them.
+struct Trickle(Cursor<Vec<u8>>);
+
+impl Read for Trickle {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let one = into.len().min(1);
+        self.0.read(into.get_mut(..one).unwrap_or_default())
+    }
+}
+
+/// What a program wrote before it ended is read whole once it ended, however slowly its stream is
+/// copied: the read waits for the copy, which ends at the stream's end.
+///
+/// Scenario: a stream of 4 KiB, all written and closed, as by a program that ended, copied a byte
+/// at a time.
+///
+/// Expected behavior:
+/// - the stream read whole holds all 4 KiB.
+#[test]
+fn what_a_program_wrote_is_read_whole_once_it_ended() {
+    let wrote = vec![b'x'; 4_096];
+    let stream = Stream::read(Trickle(Cursor::new(wrote.clone())));
+
+    let read = stream.whole();
+
+    assert_eq!(read.len(), wrote.len());
 }

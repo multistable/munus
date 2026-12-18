@@ -21,13 +21,15 @@ use wire::{Seen, TaskSeen, Thing};
 
 mod acts;
 mod becomes;
+mod outlived;
 mod reach;
 
 use self::acts::again;
 use self::becomes::{Become, End, Waits, Wanted, becomes, unanswered, uncarried, unnamed, untaken};
+pub(super) use self::outlived::outlived;
 use self::reach::Final;
 use super::munus::{Says, says};
-use super::state::Sent;
+use super::state::{Sent, Settled};
 use super::{Fronted, said};
 use crate::ForGood;
 
@@ -117,22 +119,21 @@ struct Carry<'a> {
 /// state file left it, where it names the task.
 pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
     let kept = front.state.kept().tasks.remove(&task);
-    // Named with no task of the agent's, the task was settled at once, the agent answering or
-    // refusing its message, and refused `failed` as each such task is, a refusal munus did not take:
-    // that refusal is made again, and the agent is asked nothing.
-    let settled = kept.as_ref().is_some_and(|sent| sent.task.is_empty());
-    let mut carry = Carry {
-        front: &front,
-        task: &task,
-        sent: kept.unwrap_or_default(),
-        unreported: AtomicBool::new(false),
-        spoken: None,
-        held_back: None,
-    };
-    let carried = if settled {
-        carry.end(End::Refuses("failed", None)).await
-    } else {
-        carry.through().await
+    // Named with no task of the agent's, the task was settled at once: answered, or refused
+    // `failed` as each task whose message the agent refused is, with the words kept, or with none
+    // where munus refused what the agent said for good. munus has not taken that end, which is made
+    // again, and the agent is asked nothing.
+    let settled = (kept.as_ref())
+        .filter(|sent| sent.task.is_empty())
+        .map(|sent| match &sent.settled {
+            Some(Settled::Answered(answer)) => End::Answers(answer.clone()),
+            Some(Settled::Refused(words)) => End::Refuses("failed", Some(json!(words))),
+            None => End::Refuses("failed", None),
+        });
+    let mut carry = Carry::of(&front, &task, kept.unwrap_or_default());
+    let carried = match settled {
+        Some(end) => carry.end(end).await,
+        None => carry.through().await,
     };
     match carried {
         Ok(()) => Carried::Ended,
@@ -156,7 +157,19 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
     }
 }
 
-impl Carry<'_> {
+impl<'a> Carry<'a> {
+    /// Returns the carry of `task` for `front` from `sent`, what is kept of it.
+    const fn of(front: &'a Fronted, task: &'a str, sent: Sent) -> Self {
+        Self {
+            front,
+            task,
+            sent,
+            unreported: AtomicBool::new(false),
+            spoken: None,
+            held_back: None,
+        }
+    }
+
     /// Carries the task to its end at munus.
     async fn through(&mut self) -> Result<(), Stop> {
         let end = match self.followed().await {
@@ -193,7 +206,9 @@ impl Carry<'_> {
             let mut seen = self.taken_on().await?;
             if let Some(waits) = waits.filter(|waits| self.sent.put.as_ref() != Some(&waits.key)) {
                 self.put(&seen, waits).await?;
-                seen = self.held().await?;
+                // Read taken on as before it: a question held back changes nothing at munus, and a
+                // release between the two reads leaves the task taken, which only a report moves.
+                seen = self.taken_on().await?;
             }
             let answered = match self.relay(&seen).await? {
                 Relayed::Sent(answered) => {
@@ -238,7 +253,9 @@ impl Carry<'_> {
 
     /// Pulls the task, sends its message to the agent, and returns what the agent answered, its
     /// task and its context kept: the context of a message it answered with, too, since the next
-    /// message of that conversation is said in it.
+    /// message of that conversation is said in it, and that message as the agent's answer, or its
+    /// refusal of the task's, so that the task is never sent on again, whatever comes of that end at
+    /// munus.
     async fn sent_on(&mut self) -> Result<SendMessageResponse, Halt> {
         let message = match self.pulled().await? {
             Ok(Some(message)) => message,
@@ -266,7 +283,10 @@ impl Carry<'_> {
             Ok(answered) => answered,
             Err(never) => {
                 front.told(self.task, &never);
-                return Err(Halt::Refused(unanswered(&never, "this message")));
+                let words = unanswered(&never, "this message");
+                self.sent.settled = Some(Settled::Refused(words.clone()));
+                self.keep(None);
+                return Err(Halt::Refused(words));
             }
         };
         let context = match &answered {
@@ -275,7 +295,11 @@ impl Carry<'_> {
                 self.sent.context.clone_from(&agent_task.context_id);
                 Some(agent_task.context_id.clone())
             }
-            SendMessageResponse::Message(message) => message.context_id.clone(),
+            SendMessageResponse::Message(message) => {
+                let answer = said::content(&message.parts);
+                self.sent.settled = Some(Settled::Answered(answer));
+                message.context_id.clone()
+            }
         };
         self.keep(thread.zip(context.filter(|context| !context.is_empty())));
         Ok(answered)
@@ -412,12 +436,12 @@ impl Carry<'_> {
         self.keep(None);
     }
 
-    /// Keeps what is known of the task in the state file, where the agent has it, and the agent's
-    /// context of the munus thread where `thread` says one. Where the file cannot be written, the
-    /// front goes on, and says that a later start may send the task on again.
+    /// Keeps what is known of the task in the state file, where the agent has it or answered it,
+    /// and the agent's context of the munus thread where `thread` says one. Where the file cannot be
+    /// written, the front goes on, and says that a later start may send the task on again.
     fn keep(&self, thread: Option<(String, String)>) {
         let written = self.front.state.change(|state| {
-            if !self.sent.task.is_empty() {
+            if !self.sent.task.is_empty() || self.sent.settled.is_some() {
                 state.tasks.insert(self.task.to_owned(), self.sent.clone());
             }
             state.threads.extend(thread);

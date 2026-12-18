@@ -228,13 +228,27 @@ impl Munus {
         (joined, position): (usize, Position),
         seconds: u16,
     ) -> Result<Waited, Missed> {
-        let seat = self.seat()?.seat;
-        let task = Text::new(task).map_err(|fault| Missed::Unmade(fault.to_string()))?;
-        let read = Read::new(MadeAs::Seat(seat), Thing::Task(task));
+        let read = self.of(task)?;
         self.called(move |client, space| {
             client.wait_changed(space, &read, seconds.min(HELD), (joined, position))
         })
         .await
+    }
+
+    /// Waits on `task`, whoever holds it, until it has ended, held until then or for `HELD`
+    /// seconds, and returns the answer: `ended`, `not_ended`, or `nothing` where the seat is shown
+    /// no such task.
+    pub(crate) async fn ended(&self, task: &str) -> Result<Waited, Missed> {
+        let read = self.of(task)?;
+        self.called(move |client, space| client.wait(space, &read, HELD))
+            .await
+    }
+
+    /// Returns the read of `task`, as the seat makes it.
+    fn of(&self, task: &str) -> Result<Read, Missed> {
+        let seat = self.seat()?.seat;
+        let task = Text::new(task).map_err(|fault| Missed::Unmade(fault.to_string()))?;
+        Ok(Read::new(MadeAs::Seat(seat), Thing::Task(task)))
     }
 }
 

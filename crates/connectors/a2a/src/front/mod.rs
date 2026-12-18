@@ -93,6 +93,9 @@ pub(crate) struct Fronted {
     run: String,
     /// How many takes and releases it has made.
     made: AtomicU64,
+    /// The tasks no carry holds whose end at munus is waited for, each by one wait, so that what
+    /// the agent said of them is kept no longer.
+    outlived: Mutex<BTreeSet<String>>,
 }
 
 impl Fronted {
@@ -257,6 +260,7 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result
         ended: Mutex::new(None),
         run: started()?,
         made: AtomicU64::new(0),
+        outlived: Mutex::default(),
     });
     stated::stated(&front, card.purpose, noting)
         .await
@@ -432,6 +436,7 @@ async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
 
 /// Carries `task` on a task of its own, held among `held` until it ends, its `room` told then;
 /// carried again where its carry stopped as lost after a seat pass took it again ([`Held::out`]).
+/// What it leaves kept of what the agent said is forgotten as munus has the task's end.
 fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
     held.add(&task);
     let (front, held) = (Arc::clone(front), held.clone());
@@ -443,6 +448,7 @@ fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
             }
         }
         held.room.notify_one();
+        carry::outlived(&front, &task).await;
     });
 }
 
