@@ -119,9 +119,10 @@ impl Client {
     }
 
     /// Returns the client waiting `time` for each attempt's connection to be made, apart from the
-    /// time its answer takes and from the call's deadline; by default 10 s. An address that answers
-    /// no attempt cannot be told from a slow one, so the call fails
-    /// [`Unconnected`](crate::Transport::Unconnected) once that time passes, never late.
+    /// time its answer takes; by default 10 s, and never past the call's deadline. An address that
+    /// answers no attempt cannot be told from a slow one, so the call fails
+    /// [`Unconnected`](crate::Transport::Unconnected) once that time passes, or its deadline comes
+    /// as it connects: never late.
     ///
     /// # Examples
     ///

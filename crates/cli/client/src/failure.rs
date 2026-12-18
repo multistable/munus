@@ -12,6 +12,7 @@ use std::fmt;
 use wire::Problem;
 
 use crate::retry::Retry;
+use crate::verdict::Landed;
 
 /// The longest a wait is, in seconds, which [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT) gives.
 pub(crate) const LONGEST_WAIT: u16 = 300;
@@ -38,20 +39,66 @@ pub(crate) const LONGEST_WAIT: u16 = 300;
 pub struct Failure {
     class: Class,
     retry: Option<Box<Retry>>,
+    landed: Landed,
 }
 
 impl Failure {
-    /// Returns the failure of a call that hands back no retry: a signal, a read or a wait, each made again as it was, or an act that the server decided.
+    /// Returns the failure of a call that hands back no retry and no attempt of which may have
+    /// landed: one never sent, or an act that the server decided.
     pub(crate) const fn of(class: Class) -> Self {
-        Self { class, retry: None }
+        Self::ended(class, Landed::No)
     }
 
-    /// Returns the failure of the act that `retry` holds, left unsure, which hands that retry back.
-    pub(crate) fn unsure(class: Class, retry: &Retry) -> Self {
+    /// Returns the failure of a call that hands back no retry, a signal, a read or a wait, each
+    /// made again as it was, where `landed` says whether an attempt of it may have landed.
+    pub(crate) const fn ended(class: Class, landed: Landed) -> Self {
+        Self {
+            class,
+            retry: None,
+            landed,
+        }
+    }
+
+    /// Returns the failure of the act that `retry` holds, left unsure, which hands that retry
+    /// back, where `landed` says whether an attempt of it may have landed.
+    pub(crate) fn unsure(class: Class, retry: &Retry, landed: Landed) -> Self {
         Self {
             class,
             retry: Some(Box::new(retry.clone())),
+            landed,
         }
+    }
+
+    /// Says whether an attempt of the call may have landed, over every attempt made of it and not
+    /// the last alone: one whose whole answer never came, or whose answer said the server could
+    /// not finish, may have; one that made no connection, was never sent, or was answered with
+    /// the server's decision may not. A retry that [`Client::again`](crate::Client::again) sends
+    /// may have landed before, so its call always may have.
+    ///
+    /// Where none may have, no attempt reached a server. Where one may have, the call's last
+    /// attempt says nothing of whether a server answers: an attempt after a lost answer may find
+    /// no connection, its address refused, silent or out of reach, though the act landed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use std::num::NonZeroU32;
+    /// use munus_client::Client;
+    /// use wire::{Act, ActName, MadeAs, Text};
+    ///
+    /// let nobody = SocketAddr::from(([127, 0, 0, 1], 1));
+    /// let client = Client::new(nobody, "dev_0123", &Text::new("ana")?)?.attempts(NonZeroU32::MIN);
+    /// let act = Act::new(Text::new("a1")?, ActName::Attend, MadeAs::Seat(Text::new("agent/ana")?));
+    /// let failure = client.act(&Text::new("dev")?, &act).unwrap_err();
+    /// assert!(!failure.may_have_landed());
+    /// let again = client.again(failure.retry().unwrap()).unwrap_err();
+    /// assert!(again.may_have_landed());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn may_have_landed(&self) -> bool {
+        self.landed == Landed::Maybe
     }
 
     /// Returns the class of the failure, which an exit class is made from.
@@ -160,7 +207,7 @@ pub enum Transport {
     /// is stopped, or before one that is being started again listens.
     Refused,
     /// No connection can be made to the server's host, which is never tried again: its name has no
-    /// address, or no route leads to it.
+    /// address, or no route leads to any address it has.
     Nowhere,
     /// No connection was made within the time to connect: nothing answered the attempt, as at an
     /// address that drops what it is sent, which cannot be told from a slow one.
@@ -181,7 +228,7 @@ impl Transport {
             Self::Unreached => "No connection was made to the server.",
             Self::Refused => "The server's address refused the connection: nothing listens there.",
             Self::Nowhere => {
-                "The server's host cannot be reached: its name has no address, or no route leads to it."
+                "The server's host cannot be reached: its name has no address, or no route leads to any it has."
             }
             Self::Unconnected => "No connection was made to the server within the time to connect.",
             Self::Dropped => "The connection closed before the whole answer came.",

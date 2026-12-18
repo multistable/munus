@@ -61,7 +61,10 @@
 //! | an act withheld, as no server could read it | never read so | sure: not recorded, as nothing was sent |
 //!
 //! A retry may have been sent before, by this process or by another that read
-//! it, so the first column is always [`Client::again`]'s.
+//! it, so the first column is always [`Client::again`]'s. Which column a call
+//! ended in, [`Failure::may_have_landed`] says: a call that made no connection
+//! in its first column may still have landed, so a caller says that no server
+//! answers only in the second.
 //!
 //! [`Receipt`]: wire::Receipt
 //! [`Signalled`]: wire::Signalled

@@ -80,8 +80,11 @@ impl From<Class> for Missed {
 ///
 /// `held` is how long the call holds the server, which every time is given
 /// beyond its own: the deadline the whole of it, and each attempt what is left
-/// of it, which `attempt` is called with. `landed` is what was known of an act
-/// before the call. `told` is told once, the first time the call is tried again after a connection
+/// of it, which `attempt` is called with, beside the instant by which its
+/// connection is made: its time to connect, cut at the deadline, so that a
+/// call cut as it connects ends as a connection not made, never as a late
+/// answer. `landed` is what was known of an act before the call. `told` is
+/// told once, the first time the call is tried again after a connection
 /// refused or not made, how long it goes on trying.
 pub(crate) async fn tried<T, F, A, E>(
     retries: &Retries,
@@ -90,23 +93,29 @@ pub(crate) async fn tried<T, F, A, E>(
     (mut attempt, told): (F, Option<&Told>),
 ) -> Result<T, Ended>
 where
-    F: FnMut(Duration) -> A,
+    F: FnMut(Duration, Instant) -> A,
     A: Future<Output = Result<T, E>>,
     E: Into<Missed>,
 {
+    let begun = Instant::now();
+    let deadline = retries.deadline.saturating_add(held).min(NEVER);
+    let cut = begun.checked_add(deadline).unwrap_or(begun);
     let mut standing: Option<Class> = None;
     let calls = async {
         let mut made = 0_u32;
-        let mut begun: Option<Instant> = None;
         let mut refusing: Option<Instant> = None;
         let mut telling = told;
         loop {
             standing = None;
-            let now = Instant::now();
-            let left = left(held, now.duration_since(*begun.get_or_insert(now)));
+            // The first attempt begins the call, so that it asks for all that the call holds.
+            let now = if made == 0 { begun } else { Instant::now() };
+            let left = left(held, now.duration_since(begun));
+            let connected = now
+                .checked_add(retries.connect)
+                .map_or(cut, |by| by.min(cut));
             // The attempt times its connection and its answer; this bounds the whole of it.
             let whole = (retries.connect.saturating_add(retries.answer)).saturating_add(left);
-            let timed = tokio::time::timeout(whole, attempt(left)).await;
+            let timed = tokio::time::timeout(whole, attempt(left, connected)).await;
             let Missed {
                 class: failed,
                 asked,
@@ -117,7 +126,7 @@ where
             };
             landed = landed.after(&failed);
             made = made.saturating_add(1);
-            if !worth_again(&failed) || made >= retries.attempts.get() {
+            if !worth_again(&failed) || made >= retries.attempts.get() || Instant::now() >= cut {
                 return Err(failed);
             }
             if let Class::Transport(Transport::Refused | Transport::Unconnected) = failed {
@@ -133,8 +142,7 @@ where
             }
             // A pause the answer asked for past the deadline ends the call at once, as the
             // deadline would; one of its own is cut by the deadline as it comes.
-            let cut = (begun.unwrap_or(now)).checked_add(retries.deadline.saturating_add(held));
-            if let (Some(asked), Some(cut)) = (asked, cut)
+            if let Some(asked) = asked
                 && Instant::now()
                     .checked_add(asked)
                     .is_none_or(|then| then > cut)
@@ -155,7 +163,7 @@ where
             }
         }
     };
-    let ended = tokio::time::timeout(retries.deadline.saturating_add(held), calls).await;
+    let ended = tokio::time::timeout_at(cut, calls).await;
     let class = match ended {
         Ok(Ok(answer)) => return Ok(answer),
         Ok(Err(class)) => class,
@@ -166,6 +174,10 @@ where
         class,
     })
 }
+
+/// The longest a call runs, thirty years: a deadline past it is one that never comes, as tokio
+/// takes one.
+const NEVER: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
 
 /// What a call tells, once, as it starts to try again after a refused connection: how long it goes
 /// on trying.
@@ -278,7 +290,7 @@ mod tests {
                 Duration::ZERO,
                 before,
                 (
-                    |_| {
+                    |_, _| {
                         made.set(made.get() + 1);
                         std::future::ready(Err(if made.get() == 1 {
                             Class::Transport(first)
@@ -325,7 +337,7 @@ mod tests {
             Duration::ZERO,
             Landed::No,
             (
-                |_| {
+                |_, _| {
                     made.set(made.get() + 1);
                     std::future::ready(Err(Class::Transport(Transport::Nowhere)))
                 },

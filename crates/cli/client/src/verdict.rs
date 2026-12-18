@@ -66,7 +66,7 @@ impl Ended {
     /// Returns the failure of the act that `retry` holds, whose call ended so: with that retry where the act is left unsure, and without one where it is sure.
     pub(crate) fn of_act(self, retry: &Retry) -> Failure {
         if self.landed.unsure(&self.class) {
-            Failure::unsure(self.class, retry)
+            Failure::unsure(self.class, retry, self.landed)
         } else {
             Failure::of(self.class)
         }

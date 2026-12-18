@@ -20,6 +20,7 @@ use hyper::{Method, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
 use tokio::net::TcpStream;
+use tokio::time::Instant;
 use wire::Problem;
 
 use crate::failure::{Class, Transport};
@@ -87,23 +88,23 @@ const NO_ADDRESS: [&str; 5] = [
     "name does not resolve",
 ];
 
-/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is, within `connect`; the answer is awaited for `answer` once the connection is made.
+/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is, by the instant `connect`; the answer is awaited for `answer` once the connection is made.
 ///
 /// # Errors
 ///
-/// [`Transport::Unconnected`] when no connection is made within `connect`, and the class
-/// [`unconnected`] gives when an attempt to connect fails; [`Transport::Late`] when the whole
+/// [`Transport::Unconnected`] when no connection is made by `connect`, and the class
+/// [`connected`] gives when each attempt to connect fails; [`Transport::Late`] when the whole
 /// answer does not come within `answer`, and [`Transport::Dropped`] when the connection closes
 /// before it came.
 pub(crate) async fn exchange(
     server: &Server,
     request: Request<String>,
-    (connect, answer): (Duration, Duration),
+    (connect, answer): (Instant, Duration),
 ) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class> {
-    let stream = tokio::time::timeout(connect, TcpStream::connect(server.authority()))
+    let stream = tokio::time::timeout_at(connect, connected(server))
         .await
         .map_err(|_| Class::Transport(Transport::Unconnected))?
-        .map_err(|error| Class::Transport(unconnected(&error)))?;
+        .map_err(Class::Transport)?;
     let answered = async {
         let dropped = |_| Class::Transport(Transport::Dropped);
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
@@ -122,6 +123,39 @@ pub(crate) async fn exchange(
         Ok((status, asked, body))
     };
     (tokio::time::timeout(answer, answered).await).map_err(|_| Class::Transport(Transport::Late))?
+}
+
+/// Returns a connection to the first address that `server`'s host resolves to and that takes one,
+/// tried in turn.
+///
+/// # Errors
+///
+/// The class [`unconnected`] gives when the lookup fails, and where every address failed, the
+/// class [`of_each`] gives of their failures.
+async fn connected(server: &Server) -> Result<TcpStream, Transport> {
+    let addresses =
+        (tokio::net::lookup_host(server.authority()).await).map_err(|error| unconnected(&error))?;
+    let mut failed = Vec::new();
+    for address in addresses {
+        match TcpStream::connect(address).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => failed.push(unconnected(&error)),
+        }
+    }
+    Err(of_each(&failed))
+}
+
+/// Returns how an attempt fails whose host's addresses each failed, in turn, as `failed` says:
+/// [`Transport::Nowhere`] only where each was out of reach, and otherwise as the last that was
+/// not, so that one address refused while a server starts again is tried again though another
+/// has no route; [`Transport::Unreached`] where the host has no address.
+fn of_each(failed: &[Transport]) -> Transport {
+    let reachable = (failed.iter().rev()).find(|transport| **transport != Transport::Nowhere);
+    match (reachable, failed.is_empty()) {
+        (Some(transport), _) => *transport,
+        (None, true) => Transport::Unreached,
+        (None, false) => Transport::Nowhere,
+    }
 }
 
 /// Returns how an attempt to connect that failed with `error` failed: [`Transport::Refused`] where
@@ -195,7 +229,7 @@ pub(crate) fn answered<T: DeserializeOwned>(status: StatusCode, body: &[u8]) -> 
 mod tests {
     use std::io::{Error, ErrorKind};
 
-    use super::unconnected;
+    use super::{of_each, unconnected};
     use crate::failure::Transport;
 
     /// An attempt to connect that failed says why: refused, nowhere to reach, or unreached for now.
@@ -239,6 +273,46 @@ mod tests {
 
         for (error, transport) in cases {
             assert_eq!(unconnected(&error), transport, "{error}");
+        }
+    }
+
+    /// An attempt fails as out of reach only where each address its host resolves to is.
+    ///
+    /// Scenario: the failures of a host's addresses, tried in turn: one refused, then one out of
+    /// reach, as a server that starts again on a network with no route to its second address; the
+    /// same the other way round; one unreached, then one out of reach; two out of reach; and a
+    /// host with no address.
+    ///
+    /// Expected behavior:
+    /// - a refusal beside an address out of reach is `Refused`, whichever came last, so the call is
+    ///   tried again;
+    /// - an unreached address beside one out of reach is `Unreached`;
+    /// - two out of reach are `Nowhere`, said at once;
+    /// - no address is `Unreached`, as a lookup that names none was before.
+    #[test]
+    fn an_attempt_fails_out_of_reach_only_where_each_address_is() {
+        let cases = [
+            (
+                vec![Transport::Refused, Transport::Nowhere],
+                Transport::Refused,
+            ),
+            (
+                vec![Transport::Nowhere, Transport::Refused],
+                Transport::Refused,
+            ),
+            (
+                vec![Transport::Unreached, Transport::Nowhere],
+                Transport::Unreached,
+            ),
+            (
+                vec![Transport::Nowhere, Transport::Nowhere],
+                Transport::Nowhere,
+            ),
+            (vec![], Transport::Unreached),
+        ];
+
+        for (failed, transport) in cases {
+            assert_eq!(of_each(&failed), transport, "{failed:?}");
         }
     }
 }

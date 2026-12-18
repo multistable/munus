@@ -17,6 +17,7 @@ use std::time::Duration;
 use hyper::StatusCode;
 use hyper::header::HeaderValue;
 use serde::de::DeserializeOwned;
+use tokio::time::Instant;
 use wire::{
     Act, Advance, Advanced, AgentSeat, MadeAs, Read, Receipt, Seen, Signal, Signalled, Text, Until,
     Waited,
@@ -257,7 +258,11 @@ impl Client {
             None
         };
         match withheld {
-            Some(withheld) => Err(Failure::unsure(Class::Withheld(withheld), retry)),
+            Some(withheld) => Err(Failure::unsure(
+                Class::Withheld(withheld),
+                retry,
+                Landed::Maybe,
+            )),
             None => self.acted(retry, Landed::Maybe),
         }
     }
@@ -356,7 +361,7 @@ impl Client {
         let body = serde_json::to_string(shape)
             .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
         self.call(path, &body, held, Landed::No)
-            .map_err(|ended| Failure::of(ended.class))
+            .map_err(|ended| Failure::ended(ended.class, ended.landed))
     }
 
     /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call; a body past the wire's bound is withheld, and nothing is sent.
@@ -382,12 +387,10 @@ impl Client {
                 landed,
             })?;
         let stated = &self.stated;
-        let Retries {
-            connect, answer, ..
-        } = self.retries;
-        let attempt = |left: Duration| {
+        let answer = self.retries.answer;
+        let attempt = |left: Duration, connected: Instant| {
             let path = path(left);
-            let within = (connect, answer.saturating_add(left));
+            let within = (connected, answer.saturating_add(left));
             async move {
                 let request = stated.request(&path, body.to_owned())?;
                 let (status, asked, answer) =
