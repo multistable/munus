@@ -34,6 +34,7 @@ mod asks;
 mod cards;
 mod charter;
 mod forms;
+pub(crate) mod landed;
 mod late;
 mod limits;
 mod message;
@@ -44,6 +45,7 @@ mod tests;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use landed::{Landed, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::{Awaited, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;

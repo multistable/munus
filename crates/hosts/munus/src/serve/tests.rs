@@ -13,8 +13,9 @@ use serde_json::{Map, Value, json};
 use store::{Advance, Anchor, Anchored, Checkpoint, MemoryAnchor};
 
 use super::clock::Hands;
+use super::identity::trusted;
 use super::seam::Seam;
-use super::{Address, Bind, Listener, kept, listening, trusted};
+use super::{Address, Bind, Listener, kept, listening};
 
 /// A log that keeps nothing it is told.
 struct Unkept;

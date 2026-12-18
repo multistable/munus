@@ -296,14 +296,11 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     }
     let token = (args.get("agent_token").and_then(Value::as_str))
         .map(|named| world.resolved(std::path::Path::new(named)));
-    if let Some(token) = token
-        .as_ref()
-        .filter(|token| std::fs::File::open(token).is_err())
-    {
-        let named = Text::new(&crate::bound::cut(&token.to_string_lossy()))?;
+    if (token.as_ref()).is_some_and(|token| std::fs::File::open(token).is_err()) {
+        // The option, never what it was given, which may be the credential itself.
         return Err(Stopped::Refused(Box::new(Refusal::agent_unfit(
             &Text::new("credential")?,
-            &named,
+            &Text::new("--agent-token")?,
         ))));
     }
     let state = world.resolved(std::path::Path::new(text("state")));

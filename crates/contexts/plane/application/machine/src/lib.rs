@@ -26,7 +26,8 @@
 //! it at the grade of content, a pull's shown tasks each with its message; [`Machine::wait`] holds such a read open
 //! until what it names has ended or its deadline passes, and [`follow::follow`] wakes the waits as
 //! the space's ledger is committed, at each nudge of the host's seam, [`follow::Nudge`], and at
-//! least every [`follow::EVERY`].
+//! least every [`follow::EVERY`]; [`follow::tell`] tells a host's log what lands, from the same
+//! feed ([`Landed`]).
 //! [`Machine::act`] admits an act as the wire carries it, read as the kernel's ([`speak::made`]),
 //! and answers it in the wire's words ([`Acted`]); [`Machine::heard`] hears a signal so
 //! ([`Heard`]), and [`Machine::viewed`] and [`Machine::waited`] read and wait so.
@@ -64,5 +65,7 @@ pub use identity::{
 pub use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 pub use project::{Shown, Told};
 pub use ring::{Called, Rung, Unreplied};
-pub use speak::{Acted, Awaited, Heard, Naming, SentTask, Speak, TaskWithMessages, TasksSent};
+pub use speak::{
+    Acted, Awaited, Heard, Landed, Naming, SentTask, Speak, TaskEnded, TaskWithMessages, TasksSent,
+};
 pub use wait::Waited;

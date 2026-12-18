@@ -12,6 +12,7 @@ use wire::{Refusal, Text};
 
 use super::Stopped;
 use super::file::{NAMED_MAX, Session, holds};
+use crate::profile::told;
 use crate::{Error, World};
 
 /// The variable that names a session's key.
@@ -66,7 +67,8 @@ pub const KEY_LONGEST: usize = NAMED_MAX / 12;
 /// # Errors
 ///
 /// [`Stopped::Refused`], before the leaf calls anything, where the key is one that no session can
-/// be kept at: with `invalid_setting`, naming `MUNUS_KEY`, where that is the key; with
+/// be kept at: with `invalid_setting`, naming `MUNUS_KEY` and how long the key is, never the key,
+/// which a credential may have been written as, where that is the key; with
 /// `key_unusable` where the key is the worktree's name, as nothing is set or misspelt there, and
 /// only the person who runs the session can choose another. [`Error::Session`] where neither is set and the process has no working
 /// directory whose name can be a key, as at the root, or where a given key passes the reader's
@@ -76,17 +78,19 @@ pub fn key(world: &World, given: Option<&str>) -> Result<Key, Stopped> {
     if holds(key.text.as_str()) {
         return Ok(key);
     }
-    let cut = Text::new(&crate::bound::cut(key.text.as_str()))?;
     match key.origin {
         Origin::Given => Err(Stopped::Fault(Error::Session)),
-        Origin::Worktree(_) => Err(Stopped::Refused(Box::new(Refusal::key_unusable(&cut)))),
+        Origin::Worktree(_) => {
+            let cut = Text::new(&crate::bound::cut(key.text.as_str()))?;
+            Err(Stopped::Refused(Box::new(Refusal::key_unusable(&cut))))
+        }
         Origin::Variable => {
             let expected = format!(
                 "a key whose file's name holds at most {NAMED_MAX} characters: one for each lower-case letter or digit of ASCII, `-`, `_` or `.`, three for every other byte, so any key of {KEY_LONGEST} characters"
             );
             Err(Stopped::Refused(Box::new(Refusal::invalid_setting(
                 &Text::new(KEY)?,
-                &cut,
+                &Text::new(&told(key.text.as_str()))?,
                 &Text::new(&expected)?,
             ))))
         }

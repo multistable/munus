@@ -21,17 +21,23 @@
 //! then wakes every wait it holds, each to read once again. A follower that fails wakes them too,
 //! so that a wait whose store does not answer answers that failure, never "not ended" on a
 //! position it cannot read, and is never held past its deadline.
+//!
+//! [`tell`] is another follower of the same feed, for a host's log, on a place of its own.
+
+mod landed;
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::Poll;
 
-use kernel::shape::ledger::{Id, Space, Time};
-use store::{Anchor, Beside, By, Feed, Followers, Ledger};
+use kernel::shape::ledger::{Bookmark, Entry, Id, Space, Time};
+use store::{Anchor, Beside, By, Fed, Feed, Followers, Ledger};
 
 use crate::machine::{Failed, Machine, Nudger};
 use crate::spell;
+
+pub use landed::{Through, tell};
 
 /// The longest a follower waits without reading its feed: the bound of the periodic read that
 /// finds what a lost nudge would have told, in the store's seconds. A host may end each wait
@@ -48,7 +54,8 @@ const PAGE: usize = 64;
 ///
 /// It keeps one last look for each listener: the follower of each space, and the loop across the
 /// spaces. A nudge is kept for each until it looks, so that the one taking it leaves it for the
-/// other.
+/// other. A host that tells its log what lands ([`tell`]) nudges that loop with the space's
+/// follower, by a listener of its own.
 pub trait Nudge {
     /// Nudges the follower of `space` and the courier's loop: the machine landed a step there. It
     /// returns at once; a nudge given while a listener does not wait is kept for its next wait.
@@ -129,32 +136,18 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// empty, since the port promises no page full, waking the waits on each fact an entry names;
     /// or starts at the head where it has read nothing or its place is too old.
     async fn read_on(&self) -> Result<(), Failed> {
-        let space = &self.setting.space;
         let Some(mut through) = self.follower.through() else {
             return self.at_the_head().await;
         };
         loop {
-            let fed = match self.store.feed(space, through, PAGE).await {
-                Ok(Feed::Entries(fed)) => fed,
-                Ok(Feed::TooOld) => return self.at_the_head().await,
-                Err(error) => return Err(Failed::Store(error)),
+            let Some(fed) = self.fed(through).await? else {
+                return self.at_the_head().await;
             };
             if fed.is_empty() {
                 return Ok(());
             }
             for one in &fed {
-                if one.at <= through {
-                    return Err(Failed::Fault(format!(
-                        "the feed gave the entry at {} of generation {} after {} of {}, which is \
-                         not after it",
-                        one.at.revision.0,
-                        one.at.generation.0,
-                        through.revision.0,
-                        through.generation.0
-                    )));
-                }
-                let entry =
-                    spell::read_entry(&one.written).map_err(|unread| Failed::Fault(unread.0))?;
+                let entry = after(through, one)?;
                 let named: Vec<&Id> = entry.effects.iter().map(|effect| &effect.fact).collect();
                 self.follower.named(&named);
                 let seats = self.follower.seats();
@@ -169,13 +162,43 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         }
     }
 
-    /// Starts at the space's head, as its read of no fact says it, and wakes every wait held.
+    /// Starts at the space's head and wakes every wait held.
     async fn at_the_head(&self) -> Result<(), Failed> {
+        self.follower.started(self.newest().await?);
+        Ok(())
+    }
+
+    /// Returns the next page of the space's feed after `through`; none where that place is too old
+    /// for it.
+    async fn fed(&self, through: Bookmark) -> Result<Option<Vec<Fed>>, Failed> {
+        match self.store.feed(&self.setting.space, through, PAGE).await {
+            Ok(Feed::Entries(fed)) => Ok(Some(fed)),
+            Ok(Feed::TooOld) => Ok(None),
+            Err(error) => Err(Failed::Store(error)),
+        }
+    }
+
+    /// Returns the space's head, as its read of no fact says it.
+    async fn newest(&self) -> Result<Bookmark, Failed> {
         let read = (self.store)
             .read(&self.setting.space, By::Facts(Vec::new()))
             .await
             .map_err(Failed::Store)?;
-        self.follower.started(read.head);
-        Ok(())
+        Ok(read.head)
     }
+}
+
+/// Returns the entry the feed gave as `one` after `through`.
+///
+/// # Errors
+///
+/// A fault, where it is not after `through` or does not read back.
+fn after(through: Bookmark, one: &Fed) -> Result<Entry, Failed> {
+    if one.at <= through {
+        return Err(Failed::Fault(format!(
+            "the feed gave the entry at {} of generation {} after {} of {}, which is not after it",
+            one.at.revision.0, one.at.generation.0, through.revision.0, through.generation.0
+        )));
+    }
+    spell::read_entry(&one.written).map_err(|unread| Failed::Fault(unread.0))
 }

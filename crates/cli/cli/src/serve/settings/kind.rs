@@ -24,6 +24,8 @@ pub enum Kind {
     Directory,
     /// A file: a path of 1 to [`DIRECTORY`] characters.
     File,
+    /// The file of a secret: as [`File`](Self::File), and shown only where a file is there.
+    SecretFile,
     /// Ranges of addresses: a list of at most 32 texts, each an IPv4 or IPv6 address, or a range
     /// of them in CIDR, as `10.0.0.0/8`.
     Ranges,
@@ -139,7 +141,9 @@ impl Kind {
             Self::Port => "an integer from 0 to 65535".to_owned(),
             Self::Address => "an IPv4 address, as `127.0.0.1`".to_owned(),
             Self::Name => format!("a text of 1 to {ARGUMENT} characters"),
-            Self::Directory | Self::File => format!("a path of 1 to {DIRECTORY} characters"),
+            Self::Directory | Self::File | Self::SecretFile => {
+                format!("a path of 1 to {DIRECTORY} characters")
+            }
             Self::Ranges => format!(
                 "a list of at most {RANGES} texts, each an IPv4 or IPv6 address or a range of them in CIDR, as `10.0.0.0/8`"
             ),
@@ -207,6 +211,7 @@ impl Kind {
             | Self::Name
             | Self::Directory
             | Self::File
+            | Self::SecretFile
             | Self::Database
             | Self::Secret
             | Self::Url
@@ -237,7 +242,7 @@ impl Kind {
                 .filter(|text| text.parse::<Ipv4Addr>().is_ok())
                 .map(Value::from),
             Self::Name => counted(ARGUMENT),
-            Self::Directory | Self::File | Self::Secret => counted(DIRECTORY),
+            Self::Directory | Self::File | Self::SecretFile | Self::Secret => counted(DIRECTORY),
             Self::Database => counted(DIRECTORY).filter(|address| {
                 (address.as_str())
                     .is_some_and(|address| SCHEMES.iter().any(|scheme| address.starts_with(scheme)))
@@ -279,7 +284,7 @@ impl Kind {
             Self::Port => json!({ "type": "integer", "minimum": 0, "maximum": u16::MAX }),
             Self::Address => json!({ "type": "string", "format": "ipv4" }),
             Self::Name => json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT }),
-            Self::Directory | Self::File | Self::Secret => {
+            Self::Directory | Self::File | Self::SecretFile | Self::Secret => {
                 json!({ "type": "string", "minLength": 1, "maxLength": DIRECTORY })
             }
             Self::Database => json!({
