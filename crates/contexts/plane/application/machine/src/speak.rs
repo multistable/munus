@@ -27,12 +27,14 @@
 //!
 //! What a driving adapter asks of a machine, each of these in the wire's words alone, is [`Speak`],
 //! in `speak/asks.rs`, which every machine speaks. The roles a server's settings declare are made
-//! to stand by the owner's own `rule`s, as the wire carries them, in `speak/charter.rs`.
+//! to stand by the owner's own `rule`s, as the wire carries them, in `speak/charter.rs`. What a
+//! host's log may say of an entry is in `speak/landed.rs`.
 
 mod asks;
 mod cards;
 mod charter;
 mod forms;
+mod landed;
 mod limits;
 mod message;
 mod reads;
@@ -42,9 +44,12 @@ mod tests;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use landed::{Landed, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::{Awaited, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
+
+pub(crate) use landed::landed;
 
 use std::collections::BTreeMap;
 

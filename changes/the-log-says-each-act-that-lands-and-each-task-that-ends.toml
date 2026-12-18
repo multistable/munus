@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus-cli"]
+text = "The log of `munus serve` says what the space's ledger took. `act.landed` is a line for each act, and for each reaction of the plane, once it is kept, in the ledger's order: its word, its revision, the role it was made as, the role of each address a send is to, and the ids of what it opened. `task.ended` is a line for each task that ended: how, its detail, the revision, and how many seconds it was open. No line holds a text, a seat's key, a principal's name or a token, and a digest stands in place of an act's id, which its caller chose. The log begins at the present, and no act waits on it. Where two servers run on one Postgres, each says every act that lands."

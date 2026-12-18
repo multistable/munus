@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The seam by which the machine nudges what follows its space and the courier's loop, and by
-//! which each waits for a nudge or a time: one listener for each space served and one across the
-//! spaces, each with its own last look, so that neither takes the other's nudge.
+//! which each waits for a nudge or a time: two listeners for each space served, its follower and
+//! what tells the log of its acts ([`Seam::landed`]), and one across the spaces, each with its own
+//! last look, so that none takes another's nudge.
 //!
 //! A listener is a `Notify`: a nudge given while it does not wait is kept for its next wait, and
 //! taking it leaves every other listener's. On the system's clock a listener waits for its time
@@ -19,19 +20,36 @@ use kernel::shape::ledger::{Space, Time};
 use machine::follow::{EVERY, Nudge};
 use tokio::sync::Notify;
 
-/// The seam: a listener for each space served, one across them, and the clock they wait by.
+/// The seam: the listeners of each space served, one across them, and the clock they wait by.
 #[derive(Clone, Debug)]
 pub struct Seam(Arc<Listeners>);
 
 /// What the seam holds.
 #[derive(Debug)]
 struct Listeners {
-    /// The follower of each space served.
-    spaces: Vec<(Space, Arc<Notify>)>,
+    /// The listeners of each space served.
+    spaces: Vec<(Space, Of)>,
     /// The courier's loop, across the spaces.
     any: Arc<Notify>,
     /// The clock a listener waits by.
     clock: Clock,
+}
+
+/// The listeners of one space.
+#[derive(Clone, Debug, Default)]
+struct Of {
+    /// Its follower.
+    follower: Arc<Notify>,
+    /// What tells the log of its acts.
+    telling: Arc<Notify>,
+}
+
+impl Of {
+    /// Nudges each.
+    fn nudge(&self) {
+        self.follower.notify_one();
+        self.telling.notify_one();
+    }
 }
 
 impl Seam {
@@ -39,7 +57,7 @@ impl Seam {
     pub fn new(spaces: &[Space], clock: Clock) -> Self {
         Self(Arc::new(Listeners {
             spaces: (spaces.iter())
-                .map(|space| (space.clone(), Arc::new(Notify::new())))
+                .map(|space| (space.clone(), Of::default()))
                 .collect(),
             any: Arc::new(Notify::new()),
             clock,
@@ -48,30 +66,38 @@ impl Seam {
 
     /// Nudges every listener: the held clock moved, which may make something due in any space.
     pub fn nudge_every(&self) {
-        for (_, follower) in &self.0.spaces {
-            follower.notify_one();
+        for (_, of) in &self.0.spaces {
+            of.nudge();
         }
         self.0.any.notify_one();
     }
 
-    /// Returns the follower of `space`, none where the seam serves no such space.
-    fn follower(&self, space: &Space) -> Option<&Arc<Notify>> {
+    /// Returns once what tells the log of the acts of `space` has been nudged since the last
+    /// return of this call, or once the store's time has reached `by`, whichever comes first.
+    pub fn landed(&self, space: &Space, by: Time) -> impl Future<Output = ()> + Send + use<> {
+        let telling = self.of(space).map(|of| Arc::clone(&of.telling));
+        nudged_or(telling, self.0.clock, by)
+    }
+
+    /// Returns the listeners of `space`, none where the seam serves no such space.
+    fn of(&self, space: &Space) -> Option<&Of> {
         (self.0.spaces.iter())
             .find(|(one, _)| one == space)
-            .map(|(_, follower)| follower)
+            .map(|(_, of)| of)
     }
 }
 
 impl Nudge for Seam {
     fn nudge(&self, space: &Space) {
-        if let Some(follower) = self.follower(space) {
-            follower.notify_one();
+        if let Some(of) = self.of(space) {
+            of.nudge();
         }
         self.0.any.notify_one();
     }
 
     fn nudged(&self, space: &Space, by: Time) -> impl Future<Output = ()> + Send {
-        nudged_or(self.follower(space).cloned(), self.0.clock, by)
+        let follower = self.of(space).map(|of| Arc::clone(&of.follower));
+        nudged_or(follower, self.0.clock, by)
     }
 
     fn nudged_any(&self, by: Time) -> impl Future<Output = ()> + Send {
