@@ -385,6 +385,7 @@ fn two_authors_under_one_id_are_two_acts_and_a_retry_is_answered_with_its_own() 
         refers: Referred::One(Id("task-1".to_owned())),
         outcome: Some(Outcome::Admitted),
         wake: None,
+        incarnation: None,
     };
     assert_eq!(again, Ok(as_recorded(recorded[0].clone(), Some(hers))));
     assert_eq!(world.ledger(), ledger);

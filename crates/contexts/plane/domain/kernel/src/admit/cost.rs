@@ -57,7 +57,7 @@ pub fn checks(
     let seat = attending.seat();
     let at = *round.need::<kind::Revision>(())?;
     let mut fallen = fallen::chained(&attending, at, now, round)?;
-    let lapsed = task::standing(&attending, &fallen)?.is_none();
+    let lapsed = task::standing(&attending, &fallen)?.err();
     let named = match round.need::<kind::Task>(cost.task.clone())? {
         Some(found) => {
             let found = fallen.task(&cost.task).unwrap_or(found).clone();
@@ -67,8 +67,8 @@ pub fn checks(
         }
         None => None,
     };
-    if lapsed {
-        return Ok(fallen.carried(refused("not_holder", None)));
+    if let Some(code) = lapsed {
+        return Ok(fallen.carried(refused(code, None)));
     }
     let recorders = if meter::built_in(&cost.meter) {
         None

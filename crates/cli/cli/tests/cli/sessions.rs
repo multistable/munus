@@ -142,6 +142,7 @@ impl Place {
             },
             seat: format!("agent/{key}"),
             hold: Some("hold-0".to_owned()),
+            incarnation: Some(1),
             worktree: Some(self.root().to_path_buf()),
             session: None,
             nonce: "0123456789abcdef".to_owned(),

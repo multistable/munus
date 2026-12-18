@@ -115,24 +115,25 @@ fn the_rfc_s_samples_of_escaping_and_of_the_order_of_keys_are_written_as_it_writ
 
 /// Every act of the known answers has the hashed form and the digests that every language reproduces.
 ///
-/// Scenario: seven acts, computed apart from this crate: an `attend` that
+/// Scenario: eight acts, computed apart from this crate: an `attend` that
 /// states nothing; a `send` with content, and the same `send` under another
 /// id; a `send` in a capacity, at a generation, whose content nests an object
 /// in a list; two `send`s whose content holds the same keys, outside ASCII
-/// among them, in two orders; each made as a seat; and a `rule` made as the
-/// scope's owner.
+/// among them, in two orders; each made as a seat; a `rule` made as the
+/// scope's owner; and the first `attend`, made under a hold.
 ///
 /// Expected behavior:
-/// - the answers hold seven acts;
+/// - the answers hold eight acts;
 /// - each act is read, and its hashed form, its digest and its content's
 ///   digest, or none, are the ones stated;
 /// - the `send` under another id has the first `send`'s digest;
 /// - the two acts whose content differs only in its order of keys have one
-///   digest.
+///   digest;
+/// - the `attend` under a hold has the digest of the one under none.
 #[test]
 fn every_act_of_the_known_answers_has_the_hashed_form_and_the_digests_stated() {
     let acts = answers().unwrap().acts;
-    assert_eq!(acts.len(), 7);
+    assert_eq!(acts.len(), 8);
     let mut digests = Vec::new();
     for answer in &acts {
         let act: Act = serde_json::from_str(&answer.act).unwrap();
@@ -153,6 +154,7 @@ fn every_act_of_the_known_answers_has_the_hashed_form_and_the_digests_stated() {
     }
     assert_eq!(digests[1], digests[3]);
     assert_eq!(digests[4], digests[5]);
+    assert_eq!(digests[0], digests[7]);
 }
 
 /// An act's digest covers every field but its id, and its content by the content's digest.

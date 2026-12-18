@@ -4,7 +4,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Act, ActOutcome, Digest, Ending, Error, Fact, Open, Text, WakeDecision, expect};
+use crate::{
+    Act, ActOutcome, Digest, Ending, Error, Fact, Natural, Open, Text, WakeDecision, expect,
+};
 
 /// What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).
 ///
@@ -46,6 +48,11 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Wake")]
     pub wake: Option<Wake>,
+    /// For a take of a seat, the incarnation of its registration that the take began or joined, which its runtime says in each act it makes `under` that hold (§3.3).
+    /// Absent from a retry's answer once a newer start, or the hold's end, has come since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Natural")]
+    pub incarnation: Option<Natural>,
     /// How its task had already ended, for an act that came too late: recorded, and counting for nothing (§4.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Open<Ending>")]
@@ -69,6 +76,9 @@ struct ReceiptFields {
     /// The decision on a wake, where one was decided.
     #[serde(default, deserialize_with = "expect::present")]
     wake: Option<Wake>,
+    /// The incarnation, where its act took a seat.
+    #[serde(default, deserialize_with = "expect::present")]
+    incarnation: Option<Natural>,
     /// How its task had already ended, where it came too late.
     #[serde(default, deserialize_with = "expect::present")]
     late: Option<Open<Ending>>,
@@ -77,7 +87,7 @@ struct ReceiptFields {
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
 
 impl Receipt {
-    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, and not late.
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, and not late.
     ///
     /// # Errors
     ///
@@ -99,6 +109,7 @@ impl Receipt {
             outcome: None,
             opened: Vec::new(),
             wake: None,
+            incarnation: None,
             late: None,
         })
     }

@@ -76,8 +76,8 @@ pub fn cancel(
         fallen = after;
         copies.push(copy);
     }
-    if task::standing(&attending, &fallen)?.is_none() {
-        return Ok(fallen.carried(refused("not_holder", None)));
+    if let Err(code) = task::standing(&attending, &fallen)? {
+        return Ok(fallen.carried(refused(code, None)));
     }
     let Some(first) = copies.first() else {
         return Ok(fallen.carried(refused("not_owed", None)));

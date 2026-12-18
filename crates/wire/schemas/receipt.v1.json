@@ -26,6 +26,12 @@
       "$ref": "#/$defs/Wake",
       "description": "The decision on a wake, for a send that decided one (§13)."
     },
+    "incarnation": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "For a take of a seat, the incarnation of its registration that the take began or joined, which its runtime says in each act it makes `under` that hold (§3.3). Absent from a retry's answer once a newer start, or the hold's end, has come since."
+    },
     "late": {
       "$ref": "#/$defs/OpenEnding",
       "description": "How its task had already ended, for an act that came too late: recorded, and counting for nothing (§4.5)."
