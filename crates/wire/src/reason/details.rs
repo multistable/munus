@@ -106,7 +106,7 @@ const INVALID_SETTING: &[(&str, &str)] = &[
     ),
     (
         "value",
-        "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds; any other text by its length.",
+        "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where a `?` or a `#` before its host may be a password's; any other text by its length.",
     ),
     ("expected", "The values that the setting takes."),
 ];

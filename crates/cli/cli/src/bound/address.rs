@@ -12,8 +12,9 @@ pub const NO_URL: &str = "a text that is no URL";
 
 /// Returns the scheme, the host and the port of `text`, as it writes them, with [`HIDDEN`] in place
 /// of a user and a password, and of each part that follows them: its path, but `/` alone, and its
-/// query or its fragment. It says that such a part was there, never what it held. None where
-/// `text` is no URL with a host.
+/// query or its fragment. It says that such a part was there, never what it held. Where a user's
+/// part may hold the `?` or the `#` that seems to begin them, the scheme alone. None where `text`
+/// is no URL with a host.
 ///
 /// # Examples
 ///
@@ -24,6 +25,7 @@ pub const NO_URL: &str = "a text that is no URL";
 /// assert_eq!(outlined("http://h:1/v1").as_deref(), Some("http://h:1/(hidden)"));
 /// assert_eq!(outlined("http://me:p@ss@h/?t=t").as_deref(), Some("http://(hidden)@h/?(hidden)"));
 /// assert_eq!(outlined("http://h:1#t").as_deref(), Some("http://h:1#(hidden)"));
+/// assert_eq!(outlined("http://12#p@h:1").as_deref(), Some("http://(hidden)"));
 /// assert_eq!(outlined("a-token"), None);
 /// ```
 #[must_use]
@@ -38,7 +40,8 @@ pub fn outlined(text: &str) -> Option<String> {
 }
 
 /// Returns `text` as it is, but with [`HIDDEN`] in place of a user and a password, and of a query
-/// and a fragment; none where it is no URL with a host.
+/// and a fragment; the scheme alone where a `?` or a `#` before its host may be a password's; none
+/// where it is no URL with a host.
 ///
 /// # Examples
 ///
@@ -50,6 +53,7 @@ pub fn outlined(text: &str) -> Option<String> {
 /// assert_eq!(hidden.as_deref(), Some("https://(hidden)@h/keys?(hidden)"));
 /// let hidden = redacted("https://h/keys?me@corp.example&token=t");
 /// assert_eq!(hidden.as_deref(), Some("https://h/keys?(hidden)"));
+/// assert_eq!(redacted("https://p?q@h/keys").as_deref(), Some("https://(hidden)"));
 /// ```
 #[must_use]
 pub fn redacted(text: &str) -> Option<String> {
@@ -61,10 +65,13 @@ pub fn redacted(text: &str) -> Option<String> {
 /// Returns `text` in two: its scheme, host and port, as [`outlined`] says, and all that follows
 /// them. What stands before the last `@` ahead of its query and its fragment is hidden, since a
 /// password may hold any character, a `/` and an `@` among them; an `@` in a query or a fragment
-/// is theirs.
+/// is theirs. But where no `/` stands before the first `?` or `#` and an `@` stands after it, that
+/// `?` or `#` may be a user's, and what stands before it a credential: all but the scheme is then
+/// hidden, and nothing follows.
 fn parted(text: &str) -> Option<(String, String)> {
     let (scheme, rest) = text.split_once("://")?;
     let (before, tail) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+    let unsure = !before.contains('/') && tail.contains('@');
     let (user, before) = match before.rsplit_once('@') {
         Some((_, before)) => (format!("{HIDDEN}@"), before),
         None => (String::new(), before),
@@ -73,6 +80,9 @@ fn parted(text: &str) -> Option<(String, String)> {
     let url = url::Url::parse(&format!("{scheme}://{rest}")).ok()?;
     if !url.has_host() {
         return None;
+    }
+    if unsure {
+        return Some((format!("{scheme}://{HIDDEN}"), String::new()));
     }
     let (host, after) = rest.split_at(rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len()));
     Some((format!("{scheme}://{user}{host}"), after.to_owned()))

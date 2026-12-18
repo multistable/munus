@@ -8,6 +8,7 @@ use std::net::Ipv4Addr;
 use serde_json::Value;
 
 use super::Settings;
+use crate::bound::address;
 
 /// An issuer whose tokens a server takes, as `identity.issuers` names it.
 ///
@@ -94,7 +95,7 @@ pub(super) fn twice(issuers: &[Issuer]) -> Option<String> {
         if seen.iter().any(|other| other.issuer == issuer.issuer) {
             return Some(format!(
                 "Name each issuer once: `{}` is named twice, and its tokens would have two prefixes.",
-                issuer.issuer
+                named(&issuer.issuer)
             ));
         }
         seen.push(issuer);
@@ -120,7 +121,13 @@ pub(super) fn unpinned(issuers: &[Issuer]) -> Option<String> {
     (issuers.iter().find(|issuer| !pinned(&issuer.jwks))).map(|issuer| {
         format!(
             "Give the issuer `{}` a `jwks` address in `https`, or in `http` on `127.0.0.1` or `localhost`, with no user or password: keys read in plain HTTP from another machine could be anyone's.",
-            issuer.issuer
+            named(&issuer.issuer)
         )
     })
+}
+
+/// Returns `issuer` as a refusal names it: as `config show` gives it, with no user, password, query
+/// or fragment where it is a URL, since a setting may hold a credential there.
+fn named(issuer: &str) -> String {
+    address::redacted(issuer).unwrap_or_else(|| issuer.to_owned())
 }

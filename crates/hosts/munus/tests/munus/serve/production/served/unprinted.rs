@@ -3,7 +3,9 @@
 //! holds it goes, or inside a server's address. What the program then prints names the setting, and
 //! never holds the secret; nor does the line a server writes as it starts.
 
-use super::{Place, holds_none, leaf};
+use serde_json::{Value, json};
+
+use super::{Issuer, Place, holds_none, leaf, now, served};
 use crate::serve::running::Running;
 
 /// A credential written in the profile where its command goes is in nothing the program prints,
@@ -208,7 +210,8 @@ fn a_secret_written_in_an_address_is_never_printed() {
 /// Expected behavior:
 /// - each is refused `invalid_setting`, its value what it is in words, or the address's scheme, host
 ///   and port, `(hidden)` before them where it held a password, and after them in place of a path
-///   that is not `/` alone, of a query and of a fragment;
+///   that is not `/` alone, of a query and of a fragment; or its scheme alone, `http://(hidden)`,
+///   where an `@` follows a fragment's `#` that no `/` comes before;
 /// - the text is in no output.
 #[test]
 fn a_secret_written_as_another_setting_is_never_printed() {
@@ -243,7 +246,7 @@ fn a_secret_written_as_another_setting_is_never_printed() {
         (
             "MUNUS_SERVER",
             format!("http://127.0.0.1:1#me@corp.example&{planted}"),
-            "http://127.0.0.1:1#(hidden)".to_owned(),
+            "http://(hidden)".to_owned(),
         ),
         (
             "MUNUS_SERVER",
@@ -319,4 +322,97 @@ fn a_secret_written_in_an_issuer_s_address_is_not_in_the_start_s_line() {
         "{ready}"
     );
     holds_none(&[&ready.to_string(), &running.err()], &[&planted]);
+}
+
+/// A password that holds a `#` or a `?`, which may begin a fragment or a query, is in nothing the
+/// program prints: where such a mark stands before any `/`, and an `@` after it, an address is
+/// shown by its scheme alone.
+///
+/// Scenario: a text the run makes, after `12#` and after `12?` in the password of an address, and
+/// before `#` as the whole of its user's part; each address as `MUNUS_SERVER` under `munus
+/// describe grant`, and as the `jwks` of an issuer of its own in `MUNUS_IDENTITY_ISSUERS` to `munus
+/// config show`.
+///
+/// Expected behavior:
+/// - each server is refused `invalid_setting`, its value `http://(hidden)`;
+/// - each `jwks` is shown `https://(hidden)`;
+/// - the text is in no output.
+#[test]
+fn a_password_holding_a_hash_or_a_question_mark_is_never_printed() {
+    let place = Place::made("unprinted-marks");
+    let planted = format!("planted{}", std::process::id());
+    let users = [
+        format!("me:12#{planted}"),
+        format!("me:12?{planted}"),
+        format!("{planted}#x"),
+    ];
+    let issuers: Vec<Value> = (users.iter().enumerate())
+        .map(|(n, user)| {
+            json!({
+                "issuer": format!("https://i{n}.example"),
+                "jwks": format!("https://{user}@keys.example/k"),
+                "audience": "munus",
+                "prefix": format!("p{n}"),
+            })
+        })
+        .collect();
+
+    let mut said: Vec<_> = (users.iter())
+        .map(|user| {
+            let server = format!("http://{user}@127.0.0.1:1");
+            leaf(
+                &place,
+                "ana",
+                &["describe", "grant"],
+                &[("MUNUS_SERVER", &server)],
+            )
+        })
+        .collect();
+    let issuers = Value::from(issuers).to_string();
+    let variables = [("MUNUS_IDENTITY_ISSUERS", issuers.as_str())];
+    let shown = leaf(&place, "ana", &["config", "show"], &variables);
+
+    for refused in &said {
+        let value = &refused.line["error"]["details"]["value"];
+        assert_eq!(value, "http://(hidden)", "{}", refused.line);
+    }
+    let jwks: Vec<&Value> = (shown.line["result"]["config"]["identity.issuers"]["value"])
+        .as_array()
+        .map_or_else(Vec::new, |issuers| {
+            issuers.iter().map(|issuer| &issuer["jwks"]).collect()
+        });
+    assert_eq!(jwks, [&json!("https://(hidden)"); 3], "{}", shown.line);
+    said.push(shown);
+    let printed: Vec<&str> = said.iter().map(|line| line.streams.as_str()).collect();
+    holds_none(&printed, &[&planted]);
+}
+
+/// The address of an issuer's key set is read as it was set, its query included, though the
+/// start's line hides the query: a call that the issuer's credential carries is let in.
+///
+/// Scenario: an issuer of the test's own whose key set is served at `/auth/jwks.json?t=` and a
+/// text the run makes, alone, a request for any other address closed unanswered; `munus serve` in
+/// production trusting it; a profile naming the server, and as `credential` a command that prints
+/// a credential the issuer signed for `operator:7`, the space's owner; then, as `setup`, `munus
+/// rule agent --eligible any --scope key`.
+///
+/// Expected behavior:
+/// - the start's line gives the `jwks` with `?(hidden)` in place of its query;
+/// - the rule prints `ok: true`: the server read the keys at the address as it was set.
+#[test]
+fn a_key_set_whose_address_holds_a_query_is_read_there() {
+    let place = Place::made("unprinted-query");
+    let planted = format!("planted{}", std::process::id());
+    let issuer = Issuer::at(&format!("/auth/jwks.json?t={planted}"));
+    let (running, url) = served(&place, &issuer);
+    place.profile(Some(&url));
+    place.issues("setup", &[&issuer.signed("operator:7", "munus-dev", now())]);
+
+    let ready = running.ready().unwrap();
+    let words = ["rule", "agent", "--eligible", "any", "--scope", "key"];
+    let ruled = leaf(&place, "setup", &words, &[]);
+
+    let jwks = issuer.jwks().replace(&format!("?t={planted}"), "?(hidden)");
+    assert_eq!(ready["issuers"][0]["jwks"], jwks.as_str(), "{ready}");
+    assert_eq!(ruled.line["ok"], true, "{}", ruled.line);
 }

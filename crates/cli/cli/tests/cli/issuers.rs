@@ -113,6 +113,11 @@ fn refusing() -> Vec<Case> {
     let file = "settings_refused identity.issuers from file";
     let changed = |name, text: String, word| (name, format!("{wide}{text}"), vec![], word, file);
     let other = CLUSTER.replace("\"eks\"", "\"pl\"");
+    let user = format!(
+        "https://me:planted{}@platform.example/auth",
+        std::process::id()
+    );
+    let secret = platform("https://platform.example/auth", &user);
     vec![
         (
             "development",
@@ -149,6 +154,16 @@ fn refusing() -> Vec<Case> {
             "plain",
             platform("https://api.example", "http://api.example"),
             "in `https`",
+        ),
+        changed(
+            "twice-hidden",
+            format!("{secret}{}", secret.replace("\"pl\"", "\"pl2\"")),
+            "`https://(hidden)@platform.example/auth` is named twice",
+        ),
+        changed(
+            "plain-hidden",
+            secret.replace("https://api.example", "http://api.example"),
+            "the issuer `https://(hidden)@platform.example/auth` a `jwks`",
         ),
         changed(
             "user",
@@ -208,8 +223,8 @@ fn owners() -> Vec<Case> {
 /// the platform's issuer; with it and a cluster's; development with an issuer's keys on the
 /// loopback in `http`; production with the issuers in `MUNUS_IDENTITY_ISSUERS`; production with
 /// development's identity; `oidc` naming no issuer; development's identity naming one; two issuers
-/// of one prefix; one issuer named twice; keys in `http` on another machine; keys at an address
-/// with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
+/// of one prefix; one issuer named twice; keys in `http` on another machine; the same two of an
+/// issuer whose address holds a password; keys at an address with a user; keys at no address; a prefix in capitals; a prefix holding `:`; an issuer with a
 /// key no issuer takes; a minting issuer's organisation that is empty; and with `oidc`, an owner
 /// that is the default, `pl:`, and `eks:operator:7`.
 ///
@@ -217,9 +232,9 @@ fn owners() -> Vec<Case> {
 /// - the two verdicts of each case are the same;
 /// - the first four pass;
 /// - then `settings_refused`: `identity.kind` from `default`; `identity.issuers` from `default`,
-///   then from `file` six times, each with its own change; then from `file` four times, as no
-///   value of the kind the setting takes; then `owner` from `default`, then from `file` twice, each
-///   naming the prefix `pl:` it must be under.
+///   then from `file` eight times, each with its own change, naming an issuer with no password;
+///   then from `file` four times, as no value of the kind the setting takes; then `owner` from
+///   `default`, then from `file` twice, each naming the prefix `pl:` it must be under.
 #[test]
 fn each_rule_of_the_issuers_refuses_its_case_through_serve_and_config_check() -> Result<(), Failed>
 {
