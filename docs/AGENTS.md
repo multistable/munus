@@ -10,7 +10,7 @@ A member outside the Rust workspace.
 
 ## Map
 
-- `install.md`: how to install the program and run it: the channels, a server, a session, and what the release leaves out.
+- `install.md`: how to install the program and run it: the channels, a server, what its log says, a session, and what the release leaves out.
 - `a2a.md`: A2A over munus: a session with the client example, an agent's card, who calls, the operations, a task read, the errors, production's settings, an A2A agent behind an address with a session with the agent example, and what is not served. Its tables of states, operations and errors are written between their markers by `cargo xtask gen` from the edge's own; edit the edge's tables, never the page's.
 - `chart.md`: the Helm chart that runs one server on Kubernetes: its values, the store's volume, Postgres, a stop, the pod's security and how the chart is checked.
 - `tokens.md`: the token a platform mints for the plane under `oidc`: its issuer's settings, the claims, a person's, an operator's and a run's, and the roles checked at mint.

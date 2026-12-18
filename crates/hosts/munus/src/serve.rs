@@ -6,8 +6,9 @@
 //! in it as its owner ([`charter`]); the seam that nudges the space's follower
 //! and the courier's loop, each by its own listener ([`seam`]); the follower and the loop, each
 //! started again after a pause when it fails, the failure told to the log ([`loops`]), as is a
-//! call's, said once and then counted while it repeats ([`repeats`]); the identity seam the
-//! start names, development's over its token or the OIDC adapter over its issuers; the door's
+//! call's, said once and then counted while it repeats ([`repeats`]); what tells the log each act
+//! that lands and each task that ends ([`landed`]); the identity seam the start names,
+//! development's over its token or the OIDC adapter over its issuers ([`identity`]); the door's
 //! adapter over HTTP that rings each bell a pass leaves, under the policy and with the token the
 //! start's settings name; and `api-http` in the start's mode, at its address and port, and beside it
 //! `api-a2a` at a port of its own where the start serves A2A ([`a2a`]), on a
@@ -21,7 +22,9 @@
 mod a2a;
 mod charter;
 mod clock;
+mod identity;
 mod kept;
+mod landed;
 mod loops;
 mod postgres;
 mod repeats;
@@ -42,12 +45,12 @@ use cli::serve::{
 };
 use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Unread};
-use identity_oidc::{Issuer, Oidc};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
+use machine::follow::Through;
 use machine::spell::mark::{self, Judged, Marked};
-use machine::{Development, Failed, Machine, Setting};
+use machine::{Failed, Machine, Setting};
 use store::Anchor;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -56,6 +59,7 @@ use tokio::sync::watch;
 
 use self::clock::Hands;
 use self::kept::{Absent, Locked, Place, SystemDisk};
+use self::landed::Telling;
 use self::loops::Kept;
 use self::repeats::Repeats;
 use self::seam::Seam;
@@ -203,6 +207,8 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     drain: Duration,
     /// The failures told to the log, whose counts are written at the stop.
     repeats: Arc<Repeats>,
+    /// What tells the log what lands, until the stop.
+    landed: Telling<S, A>,
     /// Where the store is kept, held while the server stands.
     _place: Box<dyn Send>,
 }
@@ -231,7 +237,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         .ringing(door.clone())
         .chartering(chartering)
         .limiting((start.charter().lines().into_iter()).map(Name).collect());
-    let charted = made(&runtime, start, &machine, held.as_deref())?;
+    let (charted, present) = made(&runtime, start, &machine, held.as_deref())?;
     drop(lock);
     let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;
     let beside = match start.a2a() {
@@ -248,27 +254,26 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         }
         None => None,
     };
-    let signals = {
-        let _entered = runtime.enter();
-        let unrun = |_| Error::Unstarted(Unstarted::Unrun);
-        (
-            signal(SignalKind::interrupt()).map_err(unrun)?,
-            signal(SignalKind::terminate()).map_err(unrun)?,
-        )
-    };
+    let signals = signals(&runtime)?;
     let machine = Arc::new(machine);
     let space = start.space().to_owned();
     for event in &charted {
         log.event(event)?;
     }
-    let repeats = Arc::new(Repeats::new(log));
+    let repeats = Arc::new(Repeats::new(Arc::clone(&log)));
     loops::spawn(
         &runtime,
         (&machine, courier, &seam, held.as_ref()),
         (&space, &repeats, &door),
     );
+    let landed = Telling::started(
+        &runtime,
+        (&machine, present),
+        (&space, &seam),
+        (log, &repeats),
+    );
     let clock = held.map_or(Clock::System, Clock::Held);
-    let identity = identified(start.identity()).map_err(Error::Unidentified)?;
+    let identity = identity::identified(start.identity()).map_err(Error::Unidentified)?;
     let mode = match start.mode() {
         Moded::Development => Mode::Development,
         Moded::Production => Mode::Production,
@@ -292,8 +297,24 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         signals,
         drain: start.drain(),
         repeats,
+        landed,
         _place: place,
     }))
+}
+
+/// Returns the signals that stop the server, `SIGINT` and `SIGTERM`, heard on `runtime` from here
+/// on.
+///
+/// # Errors
+///
+/// [`Unstarted::Unrun`], where the system lets one not be heard.
+fn signals(runtime: &Runtime) -> Result<(Signal, Signal), Error> {
+    let _entered = runtime.enter();
+    let unrun = |_| Error::Unstarted(Unstarted::Unrun);
+    Ok((
+        signal(SignalKind::interrupt()).map_err(unrun)?,
+        signal(SignalKind::terminate()).map_err(unrun)?,
+    ))
 }
 
 /// Makes the space of `start` on `machine` where it is new, and the roles of its charter stand in
@@ -302,13 +323,14 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
 /// the store's time read, which may move the store's clock forward, the clock `held` where it is
 /// one starting at it, the start refused on the system's clock where the store keeps a time ahead
 /// of it; the mark raised to this build's spelling, judged again ([`mark::marked`]); then the space
-/// made and the charter applied. A start refused for its clock leaves the mark as it was.
+/// made, the charter applied, and the place its ledger then stands at, from which the log tells
+/// what lands ([`landed`]). A start refused for its clock leaves the mark as it was.
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
     machine: &Machine<S, A>,
     held: Option<&HeldClock>,
-) -> Result<Vec<Event>, Error> {
+) -> Result<(Vec<Event>, Through), Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
     let unmade = |error: &store::Error| unmade(start.storage(), error);
     let ahead = |holds| {
@@ -347,7 +369,9 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         return Err(ahead(holds));
     }
     runtime.block_on(machine.make()).map_err(failed)?;
-    charter::applied(runtime, machine, start.charter())
+    let charted = charter::applied(runtime, machine, start.charter())?;
+    let present = runtime.block_on(machine.present()).map_err(failed)?;
+    Ok((charted, present))
 }
 
 impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
@@ -367,6 +391,7 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
             signals: (mut interrupt, mut terminate),
             drain,
             repeats,
+            landed,
             ..
         } = *self;
         let mut why = None;
@@ -385,6 +410,7 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
         };
         let edge = a2a::served(edge.map(|(edge, _)| edge), told.clone());
         let ran = runtime.block_on(a2a::both(api, edge, asked, &stop));
+        landed.ended(&runtime, ENDING);
         runtime.shutdown_timeout(ENDING);
         repeats.ended();
         ran?;
@@ -420,36 +446,6 @@ fn rung(doors: &Doors) -> Result<DoorHttp, Unread> {
         Caps::STANDARD,
         doors.token.clone(),
     ))
-}
-
-/// Returns the identity seam's adapter that `identity` names: development's, over its token; or
-/// the OIDC adapter over its issuers, on the system's clock.
-///
-/// # Errors
-///
-/// The OIDC adapter's words, naming the issuer and why, where it cannot be made: a prefix or an
-/// address of keys that the settings' check has refused before, or a client it could not make.
-fn identified(identity: &Identity) -> Result<Arc<dyn machine::Identity>, String> {
-    Ok(match identity {
-        Identity::Development(token) => Arc::new(Development::new(token.as_str())),
-        Identity::Issuers(issuers) => {
-            Arc::new(Oidc::new(trusted(issuers), Box::new(clock::seconds))?)
-        }
-    })
-}
-
-/// Returns the adapter's issuers that `issuers`, as the settings name them, are: each its `iss`,
-/// the address of its keys, its audience, its prefix and the organisation its tokens must name.
-fn trusted(issuers: &[cli::serve::settings::Issuer]) -> Vec<Issuer> {
-    (issuers.iter())
-        .map(|issuer| Issuer {
-            issuer: issuer.issuer.clone(),
-            jwks: issuer.jwks.clone(),
-            audience: issuer.audience.clone(),
-            prefix: issuer.prefix.clone(),
-            org: issuer.org.clone(),
-        })
-        .collect()
 }
 
 /// Returns the listener that `bind` gives at `address`, on `runtime`, and the port it holds.

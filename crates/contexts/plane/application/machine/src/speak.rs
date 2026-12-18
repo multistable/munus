@@ -34,6 +34,7 @@ mod asks;
 mod cards;
 mod charter;
 mod forms;
+pub(crate) mod landed;
 mod late;
 mod limits;
 mod message;
@@ -45,6 +46,7 @@ mod under;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use landed::{Landed, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::{Awaited, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
@@ -121,10 +123,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 ///
 /// # Errors
 ///
-/// Not built, naming what the machine reads, for an act this version does not know, one the
-/// machine does not read from the wire, a form of one it reads that it does not, a seat not written
-/// `<role>/<key>`, a take of a seat made as the owner, an act that names a capacity or states the
-/// generation it read, and one that says a hold it is made under where none is read.
+/// Not built, naming what the machine reads, for an act this version does not know, one the machine does not read from the wire, a form of one it reads that it does not, a seat not written `<role>/<key>`,
+/// a take of a seat made as the owner, an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read.
 pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
     if act.capacity.is_some() {
         return Err(Failed::NotBuilt(

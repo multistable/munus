@@ -29,23 +29,25 @@ fn ready(future: impl Future<Output = ()>) -> bool {
         .is_ready()
 }
 
-/// Returns whether the follower of `dev` and the courier's loop each return at once, in that order.
-fn looked(seam: &Seam) -> (bool, bool) {
+/// Returns whether the follower of `dev`, what tells the log of its acts and the courier's loop
+/// each return at once, in that order.
+fn looked(seam: &Seam) -> (bool, bool, bool) {
     (
         ready(seam.nudged(&space("dev"), Time(0))),
+        ready(seam.landed(&space("dev"), Time(0))),
         ready(seam.nudged_any(Time(0))),
     )
 }
 
-/// A nudge of a space reaches its follower and the courier's loop, each once, and neither takes
-/// the other's.
+/// A nudge of a space reaches its follower, what tells the log of its acts and the courier's loop,
+/// each once, and none takes another's.
 ///
 /// Scenario: the seam of the space `dev` on the held clock. Each listener looks once before any
 /// nudge; the machine nudges `dev`, and each looks twice, the follower first; it nudges `dev`
 /// again, and each looks once, the loop first.
 ///
 /// Expected behavior:
-/// - before the nudge neither returns;
+/// - before the nudge none returns;
 /// - after it each returns at its first look and not at its second;
 /// - after the second nudge each returns at once, whichever looks first.
 #[test]
@@ -58,11 +60,12 @@ fn a_nudge_reaches_the_space_s_follower_and_the_courier_s_loop_each_once() {
     let second = looked(&seam);
     seam.nudge(&space("dev"));
     let any_first = ready(seam.nudged_any(Time(0)));
+    let landed_next = ready(seam.landed(&space("dev"), Time(0)));
     let follower_after = ready(seam.nudged(&space("dev"), Time(0)));
 
-    assert_eq!(before, (false, false));
-    assert_eq!((first, second), ((true, true), (false, false)));
-    assert_eq!((any_first, follower_after), (true, true));
+    assert_eq!(before, (false, false, false));
+    assert_eq!((first, second), ((true, true, true), (false, false, false)));
+    assert_eq!((any_first, landed_next, follower_after), (true, true, true));
 }
 
 /// A move of the held clock nudges every listener, and a nudge of a space not served reaches the
@@ -72,8 +75,8 @@ fn a_nudge_reaches_the_space_s_follower_and_the_courier_s_loop_each_once() {
 /// the machine nudges the space `eng`, which the seam does not serve, and each looks.
 ///
 /// Expected behavior:
-/// - after the move both return;
-/// - after the nudge of `eng` the loop returns and the follower of `dev` does not.
+/// - after the move each returns;
+/// - after the nudge of `eng` the loop returns and neither listener of `dev` does.
 #[test]
 fn a_move_of_the_clock_nudges_every_listener_and_another_space_the_loop_alone() {
     let seam = Seam::new(&[space("dev")], Clock::Held);
@@ -83,8 +86,8 @@ fn a_move_of_the_clock_nudges_every_listener_and_another_space_the_loop_alone() 
     seam.nudge(&space("eng"));
     let other = looked(&seam);
 
-    assert_eq!(moved, (true, true));
-    assert_eq!(other, (false, true));
+    assert_eq!(moved, (true, true, true));
+    assert_eq!(other, (false, false, true));
 }
 
 /// On the system's clock, a listener that no nudge reaches returns once the system's time
