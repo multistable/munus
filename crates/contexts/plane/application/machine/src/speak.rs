@@ -12,8 +12,7 @@
 //! made as the owner stops, a registration saying the seat it takes. What each act states is read
 //! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
-//! capacity or states a generation stop as not built before the plane reads them, writing nothing;
-//! and so does one that says a hold it is made `under` where none is read (`speak/under.rs`).
+//! capacity or states a generation stop as not built before the plane reads them, writing nothing; and so does one that says a hold it is made `under` where none is read (`speak/under.rs`).
 //!
 //! A refusal of an act is answered once the plane has counted it and committed what fell due on its
 //! author's own facts on its way, such as the end of a hold of its author's whose term ran out
@@ -299,8 +298,7 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
-/// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or
-/// any other, that says an incarnation a new start replaced (§3.3).
+/// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or any other, that says an incarnation a new start replaced (§3.3).
 const REASONS: [Reasoned; 53] = [
     ("id_conflict", conflict),
     ("pair", |_| Ok(Refusal::pair())),
