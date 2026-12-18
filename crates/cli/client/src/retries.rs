@@ -177,7 +177,7 @@ where
 
 /// The longest a call runs, thirty years: a deadline past it is one that never comes, as tokio
 /// takes one.
-const NEVER: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
+const NEVER: Duration = Duration::from_hours(24 * 365 * 30);
 
 /// What a call tells, once, as it starts to try again after a refused connection: how long it goes
 /// on trying.

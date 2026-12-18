@@ -268,11 +268,7 @@ impl Client {
             None
         };
         match withheld {
-            Some(withheld) => Err(Failure::unsure(
-                Class::Withheld(withheld),
-                retry,
-                Landed::Maybe,
-            )),
+            Some(withheld) => Err(Failure::unsure(Class::Withheld(withheld), retry).maybe_landed()),
             None => self.acted(retry, Landed::Maybe),
         }
     }
@@ -371,7 +367,7 @@ impl Client {
         let body = serde_json::to_string(shape)
             .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
         self.call(path, &body, held, Landed::No)
-            .map_err(|ended| Failure::ended(ended.class, ended.landed))
+            .map_err(Ended::of_call)
     }
 
     /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call; a body past the wire's bound is withheld, and nothing is sent.

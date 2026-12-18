@@ -12,7 +12,6 @@ use std::fmt;
 use wire::Problem;
 
 use crate::retry::Retry;
-use crate::verdict::Landed;
 
 /// The longest a wait is, in seconds, which [`Client::LONGEST_WAIT`](crate::Client::LONGEST_WAIT) gives.
 pub(crate) const LONGEST_WAIT: u16 = 300;
@@ -42,34 +41,35 @@ pub(crate) const LONGEST_TOKEN: usize = 8 * 1024;
 pub struct Failure {
     class: Class,
     retry: Option<Box<Retry>>,
-    landed: Landed,
+    landed: bool,
 }
 
 impl Failure {
-    /// Returns the failure of a call that hands back no retry and no attempt of which may have
-    /// landed: one never sent, or an act that the server decided.
+    /// Returns the failure of a call that hands back no retry: a signal, a read or a wait, each
+    /// made again as it was, or an act that the server decided; no attempt of it may have landed
+    /// until [`Failure::maybe_landed`] says one may.
     pub(crate) const fn of(class: Class) -> Self {
-        Self::ended(class, Landed::No)
-    }
-
-    /// Returns the failure of a call that hands back no retry, a signal, a read or a wait, each
-    /// made again as it was, where `landed` says whether an attempt of it may have landed.
-    pub(crate) const fn ended(class: Class, landed: Landed) -> Self {
         Self {
             class,
             retry: None,
-            landed,
+            landed: false,
         }
     }
 
     /// Returns the failure of the act that `retry` holds, left unsure, which hands that retry
-    /// back, where `landed` says whether an attempt of it may have landed.
-    pub(crate) fn unsure(class: Class, retry: &Retry, landed: Landed) -> Self {
+    /// back; no attempt of it may have landed until [`Failure::maybe_landed`] says one may.
+    pub(crate) fn unsure(class: Class, retry: &Retry) -> Self {
         Self {
             class,
             retry: Some(Box::new(retry.clone())),
-            landed,
+            landed: false,
         }
+    }
+
+    /// Returns the same failure, of a call an attempt of which may have landed.
+    pub(crate) const fn maybe_landed(mut self) -> Self {
+        self.landed = true;
+        self
     }
 
     /// Says whether an attempt of the call may have landed, over every attempt made of it and not
@@ -100,8 +100,8 @@ impl Failure {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn may_have_landed(&self) -> bool {
-        self.landed == Landed::Maybe
+    pub const fn may_have_landed(&self) -> bool {
+        self.landed
     }
 
     /// Returns the class of the failure, which an exit class is made from.

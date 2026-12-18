@@ -2,9 +2,12 @@
 //! The tests of what a failure of the client says once sorted: whether no server answers, or the
 //! call is unsure.
 
-use client::{Class, Transport};
+use std::net::SocketAddr;
 
-use super::Unanswered;
+use client::{Class, Retry, Server, Transport};
+use wire::{Act, ActName, MadeAs, Text};
+
+use super::{Landed, Unanswered};
 
 /// A failure with no connection is unreached only where no attempt of its call may have landed.
 ///
@@ -26,11 +29,16 @@ fn a_failure_with_no_connection_is_unreached_only_where_no_attempt_may_have_land
         Transport::Unreached,
     ];
 
+    let server = Server::from(SocketAddr::from(([127, 0, 0, 1], 7117)));
+    let dev = Text::new("dev").unwrap();
+    let act = Act::new(Text::new("a1").unwrap(), ActName::Attend, MadeAs::Owner);
+    let retry = Retry::of(&server, None, &dev, &act).unwrap();
+
     for transport in ends {
         let class = Class::Transport(transport);
-        let sorted = [false, true].map(|landed| {
+        let sorted = [Landed::No, Landed::Maybe].map(|landed| {
             (
-                Unanswered::of_act(&class, true, landed),
+                Unanswered::of_act(&class, Some(&retry), landed),
                 Unanswered::of_called(&class, landed),
             )
         });

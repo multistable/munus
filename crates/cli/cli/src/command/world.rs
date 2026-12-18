@@ -74,13 +74,14 @@ impl Unanswered {
     /// retry back; and a fault where the client sent nothing it could send again.
     #[must_use]
     pub fn of(failure: &Failure) -> Self {
-        let kept = failure.retry().is_some();
-        Self::of_act(failure.class(), kept, failure.may_have_landed())
+        Self::of_act(failure.class(), failure.retry(), Landed::of(failure))
     }
 
-    /// Returns what an act's failure of `class` says, where `kept` says whether it hands the act's
-    /// retry back, and `landed` whether an attempt of it may have landed: [`Unanswered::of`]'s.
-    fn of_act(class: &Class, kept: bool, landed: bool) -> Self {
+    /// Returns what an act's failure of `class` says, which hands back `retry`, where it keeps
+    /// the act's, and where `landed` says whether an attempt of it may have landed:
+    /// [`Unanswered::of`]'s.
+    fn of_act(class: &Class, retry: Option<&Retry>, landed: Landed) -> Self {
+        let kept = retry.is_some();
         let refused = |refusal: &Refusal| Self::Refused {
             refusal: Box::new(refusal.clone()),
             kept,
@@ -115,12 +116,12 @@ impl Unanswered {
     /// a fault for an answer of no shape, or a call the client withheld.
     #[must_use]
     pub fn of_call(failure: &Failure) -> Self {
-        Self::of_called(failure.class(), failure.may_have_landed())
+        Self::of_called(failure.class(), Landed::of(failure))
     }
 
     /// Returns what the failure of `class` of a call that is no act says, where `landed` says
     /// whether an attempt of it may have reached the server: [`Unanswered::of_call`]'s.
-    fn of_called(class: &Class, landed: bool) -> Self {
+    fn of_called(class: &Class, landed: Landed) -> Self {
         let refused = |refusal: &Refusal| Self::Refused {
             refusal: Box::new(refusal.clone()),
             kept: false,
@@ -143,12 +144,33 @@ impl Unanswered {
 /// made for another cause; and none before it may have landed. Not where the call was never
 /// sent, or no whole answer came; nor where an earlier attempt's answer was lost, whatever the
 /// last met.
-const fn unreached(transport: Transport, landed: bool) -> bool {
+const fn unreached(transport: Transport, landed: Landed) -> bool {
     match transport {
         Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => {
-            !landed
+            matches!(landed, Landed::No)
         }
         Transport::Unsent | Transport::Dropped | Transport::Late => false,
+    }
+}
+
+/// Whether an attempt of a call that failed may have landed, over every attempt made of it, as
+/// the client says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Landed {
+    /// No attempt may have: none reached the server, or each was answered with its decision.
+    No,
+    /// An attempt may have landed.
+    Maybe,
+}
+
+impl Landed {
+    /// Returns what `failure` says of its call's attempts.
+    const fn of(failure: &Failure) -> Self {
+        if failure.may_have_landed() {
+            Self::Maybe
+        } else {
+            Self::No
+        }
     }
 }
 
