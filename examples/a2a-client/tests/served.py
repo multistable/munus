@@ -47,13 +47,53 @@ def program() -> Path:
     raise RuntimeError(f"`cargo build -p munus` named no program: {built.stderr}")
 
 
-def section(page: str, heading: str) -> list[str]:
-    """Every `sh` block of the page's section under `heading`, as `## Try it`, in order: up to the
-    next heading of its level or above."""
+#: The fences a session's section may hold: what a person types, and what the page shows it print.
+FENCES = ("sh", "json")
+
+
+def fenced(page: str, heading: str, language: str) -> list[str]:
+    """Every block in `language` of the page's section under `heading`, as `## Try it`, in order:
+    up to the next heading of its level or above. A block of the section fenced otherwise than
+    `FENCES` says is refused, naming its fence, since no suite would read it."""
     level = len(heading.split(" ", 1)[0])
     under = page.split(f"\n{heading}\n", 1)[1]
     under = re.split(rf"\n#{{1,{level}}} ", under, maxsplit=1)[0]
-    return re.findall(r"```sh\n(.*?)```", under, flags=re.DOTALL)
+    blocks = re.findall(r"```([^\n]*)\n(.*?)```", under, flags=re.DOTALL)
+    unread = [fence for fence, _ in blocks if fence not in FENCES]
+    if unread:
+        raise ValueError(
+            f"`{heading}` holds a block fenced `{unread[0]}`, which no suite reads: fence it `sh` or `json`."
+        )
+    return [block for fence, block in blocks if fence == language]
+
+
+def section(page: str, heading: str) -> list[str]:
+    """Every `sh` block of the page's section under `heading`: what a person types."""
+    return fenced(page, heading, "sh")
+
+
+def shown(page: str, heading: str) -> list[list[str]]:
+    """Every `json` block of the page's section under `heading`, each as its lines: what the page
+    shows its commands print."""
+    return [block.splitlines() for block in fenced(page, heading, "json")]
+
+
+def documents(printed: str) -> list[str]:
+    """Each JSON document that `printed` holds, as it was printed, in order. A line that is not
+    JSON is no document; a document with no newline after it, as `curl` prints a card, is cut from
+    the one printed after it."""
+    reader = json.JSONDecoder()
+    found = []
+    for line in printed.splitlines():
+        at = 0
+        while line.startswith("{", at):
+            try:
+                end = reader.raw_decode(line, at)[1]
+            except json.JSONDecodeError:
+                break
+            found.append(line[at:end])
+            at = end
+    return found
 
 
 def rewritten(blocks: list[str], served: Served, binding: str) -> str:
@@ -70,6 +110,35 @@ def rewritten(blocks: list[str], served: Served, binding: str) -> str:
     if binding == "HTTP+JSON":
         called += " --binding HTTP+JSON"
     return re.sub(r"uv run client\.py (\S+)", lambda found: found.expand(called), script)
+
+
+def pattern(line: str, served: Served) -> re.Pattern[str]:
+    """A line the page shows, as a printed document must match it whole: `…` stands for any text,
+    and the server's addresses for those the page names, as `rewritten` puts them."""
+    named = line.replace("http://127.0.0.1:7117", served.api).replace("http://127.0.0.1:7118", served.a2a)
+    return re.compile(".*".join(re.escape(part) for part in named.split("…")))
+
+
+def unprinted(page: list[list[str]], printed: list[str], served: Served) -> list[str]:
+    """Each block of `page`, as `shown` gives them, that `printed`, as `documents` gives it, does
+    not hold, in order: a block's lines, each its `pattern`, must match documents one after
+    another, after those the block before it matched."""
+    unmatched, after = [], 0
+    for block in page:
+        patterns = [pattern(line, served) for line in block]
+        starts = [
+            start
+            for start in range(after, len(printed) - len(patterns) + 1)
+            if all(
+                each.fullmatch(document)
+                for each, document in zip(patterns, printed[start : start + len(patterns)], strict=True)
+            )
+        ]
+        if starts:
+            after = starts[0] + len(patterns)
+        else:
+            unmatched.append("\n".join(block))
+    return unmatched
 
 
 class Served:
@@ -96,12 +165,15 @@ class Served:
         )
         try:
             assert self.process.stdout is not None
-            ready = json.loads(self.process.stdout.readline())
+            line = self.process.stdout.readline().decode().rstrip("\n")
+            ready = json.loads(line)
             assert ready["event"] == "server.ready", ready
         except BaseException:
             self.stop()
             raise
         self.here = here
+        #: Its first line, `server.ready`, as it printed it.
+        self.ready = line
         self.api: str = ready["api"]
         self.a2a: str = ready["a2a"]
         self.port = self.api.rsplit(":", 1)[1]

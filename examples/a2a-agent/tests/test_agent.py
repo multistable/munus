@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from served import PAGE, Served, program, rewritten, section
+from served import PAGE, Served, documents, program, rewritten, section, shown, unprinted
 
 #: The example's folder.
 EXAMPLE = Path(__file__).resolve().parents[1]
@@ -92,14 +92,18 @@ def ran(script: str, served: Served) -> tuple[int, str]:
 @pytest.mark.parametrize("binding", ["JSONRPC", "HTTP+JSON"])
 def test_the_page_s_session_with_the_agent_runs_as_written(served: Served, binding: str) -> None:
     """The page's "Try it with an agent" runs as written, after its "Try it", against a fresh
-    server, and comes to what it says.
+    server, prints what the page shows, and comes to what it says.
 
     Scenario: each `sh` block of the two sections, in order, as one script under `sh -eu`, with the
     changes `with_the_agent` names and no other, the example client calling over `binding`; then
+    what the server and the script printed, against each `json` block of the two sections; then
     the tasks it made, read by munus and by the example client.
 
     Expected behavior:
     - every command exits 0, within the sessions' time;
+    - the sections show 8 outputs and 5, and hold no block fenced otherwise than `sh` or `json`;
+    - each output the two sections show was printed, in its order, as `unprinted` matches it: its
+      `…` standing for what it leaves out, a block's lines one after another;
     - the front's first line is `front.ready`, naming the agent `Sums`, called over JSON-RPC, at
       `agent/sums`; its last is `front.stopped`;
     - ana's task-7 was asked `in which base?` by `agent/sums`, and ended answered `4` by it;
@@ -111,6 +115,10 @@ def test_the_page_s_session_with_the_agent_runs_as_written(served: Served, bindi
     code, printed = ran(script, served)
 
     assert code == 0, printed
+    page = PAGE.read_text()
+    sessions = [shown(page, "## Try it"), shown(page, "### Try it with an agent")]
+    assert [len(shows) for shows in sessions] == [8, 5]
+    assert unprinted(sessions[0] + sessions[1], documents(f"{served.ready}\n{printed}"), served) == []
     front = [json.loads(line) for line in (served.here / "front.jsonl").read_text().splitlines()]
     ready = {key: front[0][key] for key in ("event", "card", "binding", "seat")}
     assert ready == {"event": "front.ready", "card": "Sums", "binding": "JSONRPC", "seat": "agent/sums"}

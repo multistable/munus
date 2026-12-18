@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from served import CLIENT, EXAMPLE, PAGE, Served, program, rewritten, section
+from served import CLIENT, EXAMPLE, PAGE, Served, documents, program, rewritten, section, shown, unprinted
 
 #: How long the whole session may take, its every command included.
 SESSION = 120
@@ -37,20 +37,25 @@ def served(munus: Path) -> Iterator[Served]:
 
 @pytest.mark.parametrize("binding", ["JSONRPC", "HTTP+JSON"])
 def test_the_page_s_session_runs_as_written(served: Served, binding: str) -> None:
-    """The page's "Try it" runs as written against a fresh server, and comes to what it says.
+    """The page's "Try it" runs as written against a fresh server, prints what the page shows,
+    and comes to what it says.
 
     Scenario: each `sh` block of the section, in order, as one script under `sh -eu`, with the
-    changes `rewritten` names and no other, over `binding`; then the tasks it made, read by the
-    example.
+    changes `rewritten` names and no other, over `binding`; then what the server and the script
+    printed, against each `json` block of the section; then the tasks it made, read by the example.
 
     Expected behavior:
     - every command exits 0, within the session's time;
+    - the section shows 8 outputs, and holds no block fenced otherwise than `sh` or `json`;
+    - each output the section shows was printed, in its order, as `unprinted` matches it: its
+      `…` standing for what it leaves out, a block's lines one after another;
     - task-1 asked back, and was completed with the answer `4` as its one artifact;
     - task-4 was canceled;
     - the stream of task-5 began with the task submitted and ended with it completed, `10` its
       artifact;
     - task-6, the message bob only saw, is completed, with no artifact and no status message."""
-    script = rewritten(section(PAGE.read_text(), "## Try it"), served, binding)
+    page = PAGE.read_text()
+    script = rewritten(section(page, "## Try it"), served, binding)
 
     ran = subprocess.run(
         ["sh", "-eu", "-c", script],
@@ -62,6 +67,9 @@ def test_the_page_s_session_runs_as_written(served: Served, binding: str) -> Non
     )
 
     assert ran.returncode == 0, ran.stdout + ran.stderr
+    shows = shown(page, "## Try it")
+    assert len(shows) == 8
+    assert unprinted(shows, documents(f"{served.ready}\n{ran.stdout}"), served) == []
     agent = f"{served.a2a}/a2a/dev/agent/bob"
     asked = served.client("get-task", agent, "task-1", "--binding", binding)
     assert asked["status"]["state"] == "TASK_STATE_COMPLETED"
