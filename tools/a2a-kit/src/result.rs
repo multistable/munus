@@ -7,16 +7,21 @@
 //!
 //! The words: `pass`; `departure`, a failure the design names; `doesn't apply`, a skip the card
 //! explains, or a binding the card declares not; `not tested by the kit`, a requirement it lists
-//! with no automated test. A failure, and a skip the
-//! card does not explain, read `fail`, which no file may hold.
+//! with no automated test. A failure reads `fail`, and a skip that nothing explains `no result`,
+//! which no file may hold.
+//!
+//! A case that the report ties to no requirement has a word of its own beside them, the kit's:
+//! `passed`, or `skipped` where a list of ours explains it. A case tied to a requirement is in
+//! that requirement's word, so one skipped beside another that passed is not named.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+pub mod cases;
 mod file;
 mod lists;
-pub mod skips;
 
+use cases::Cases;
 pub use file::{claim, differs, written};
 pub use lists::{CARD, DEPARTURES, OURS};
 use lists::{CARD_ONLY, OWN};
@@ -54,12 +59,26 @@ pub struct Word {
     pub level: String,
 }
 
-/// The result: each requirement, by its id, and its word on each binding, in `BINDINGS`' order.
-pub type Result = BTreeMap<String, Vec<Word>>;
+/// The result: the word of everything the kit ran or lists.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Result {
+    /// Each requirement, by its id, and its word on each binding, in `BINDINGS`' order.
+    pub requirements: BTreeMap<String, Vec<Word>>,
+    /// Each case that the kit's report ties to no requirement, by its address, and its word.
+    pub untied: BTreeMap<String, Word>,
+}
 
 /// The word of a case the kit skipped on a binding for a reason that is neither the card's nor a
 /// known one: no word of the result, and a run that holds one has no result.
 pub const NO_RESULT: &str = "no result";
+
+/// Why a requirement reads `fail` that the kit did not fail: nothing is known to prove it.
+pub const UNTESTED: &str = "the kit does not test it, and no test of ours is named";
+
+/// Why a requirement reads `fail` that the kit recorded on another binding and not on this one,
+/// where the run holds its case here, skipped or failed: it stopped before it recorded the
+/// requirement, which is munus's to mend. With no such case, the reason is [`UNTESTED`].
+pub const UNRECORDED: &str = "the kit recorded it on another binding, and its case on this one stopped before it recorded it";
 
 /// Returns the start of `id` that a list names, and its reason, where one does.
 fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
@@ -69,14 +88,15 @@ fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
 }
 
 /// Returns the word of `id` on `binding`, whose report reads `status` there, and `ran` on some
-/// binding, the requirement's own status `requirement`. The kit's own status comes first: a case it
-/// passed is `pass`, and a case it failed is `fail`, whatever list it is on, but the one departure
-/// named; the lists speak only of a case the kit skipped or did not run.
+/// binding, the requirement's own status `requirement`, its case here `skipped` or `stopped` as the
+/// run's cases say. The kit's own status comes first: a case it passed is `pass`, and a case it
+/// failed is `fail`, whatever list it is on, but the one departure named; the lists speak only of
+/// a case the kit skipped or did not run.
 fn word(
     (id, binding): (&str, &str),
     (status, ran): (Option<&str>, bool),
     requirement: &str,
-    skipped: Option<&str>,
+    (skipped, stopped): (Option<&str>, bool),
 ) -> Word {
     let made = |word: &str, reason: &str| Word {
         word: word.to_owned(),
@@ -103,14 +123,9 @@ fn word(
     if let Some(reason) = listed(id, &CARD) {
         return made("doesn't apply", reason);
     }
-    let untested = || {
+    let untested = |reason: &str| {
         ours(id, binding).map_or_else(
-            || {
-                made(
-                    "fail",
-                    "the kit does not test it, and no test of ours is named",
-                )
-            },
+            || made("fail", reason),
             |ours| made("not tested by the kit", ours),
         )
     };
@@ -122,28 +137,32 @@ fn word(
         )
     };
     match (status, requirement) {
-        (_, "MANUAL" | "NOT TESTED") => untested(),
+        (_, "MANUAL" | "NOT TESTED") => untested(UNTESTED),
         (Some("SKIPPED"), _) => match ours(id, binding) {
             Some(ours) if ours.contains("§3.1.1") => made("not tested by the kit", ours),
             _ => unknown(skipped),
         },
-        // The kit runs some requirements on one binding alone, and runs no case on the other.
-        (None, _) if ran && skipped.is_none() => untested(),
+        // The kit runs some requirements on one binding alone, which a test of ours holds on the
+        // other; with none named, it is munus's where its case here stopped, and else untested.
+        (None, _) if ran && skipped.is_none() && stopped => untested(UNRECORDED),
+        (None, _) if ran && skipped.is_none() => untested(UNTESTED),
         (_, _) => unknown(skipped),
     }
 }
 
-/// Reads the kit's `compatibility.json`, `report`, into the result.
+/// Reads the kit's `compatibility.json`, `report`, and what came of each of its `cases`, into the
+/// result.
 ///
 /// # Errors
 ///
 /// The words of a report that is not the kit's shape.
-pub fn read(report: &Value, skips: &skips::Skips) -> std::result::Result<Result, String> {
+pub fn read(report: &Value, cases: &Cases) -> std::result::Result<Result, String> {
     let requirements = report
         .get("per_requirement")
         .and_then(Value::as_object)
         .ok_or("the report holds no `per_requirement`")?;
-    let mut result = Result::new();
+    let mut result = Result::default();
+    let mut tied: Vec<&str> = Vec::new();
     for (id, requirement) in requirements {
         let status = requirement
             .get("status")
@@ -151,7 +170,7 @@ pub fn read(report: &Value, skips: &skips::Skips) -> std::result::Result<Result,
             .unwrap_or_default();
         let transports = requirement.get("transports").and_then(Value::as_object);
         let ran = transports.is_some_and(|transports| !transports.is_empty());
-        let cases: Vec<&str> = (requirement.get("test_ids").and_then(Value::as_array))
+        let its: Vec<&str> = (requirement.get("test_ids").and_then(Value::as_array))
             .map_or_else(Vec::new, |ids| {
                 ids.iter().filter_map(Value::as_str).collect()
             });
@@ -170,46 +189,52 @@ pub fn read(report: &Value, skips: &skips::Skips) -> std::result::Result<Result,
                             .or_else(|| transports.get(CARD_ONLY))
                     })
                     .and_then(Value::as_str);
+                let skipped = cases::skipped(cases, &its, binding);
+                let stopped = cases::stopped(cases, &its, binding);
                 Word {
                     level: level.to_owned(),
-                    ..word(
-                        (id, binding),
-                        (on, ran),
-                        status,
-                        skips::on(skips, &cases, binding),
-                    )
+                    ..word((id, binding), (on, ran), status, (skipped, stopped))
                 }
             })
             .collect();
-        result.insert(id.clone(), words);
+        result.requirements.insert(id.clone(), words);
+        tied.extend(its);
     }
+    result.untied = (cases::untied(cases, &tied).into_iter())
+        .map(|(address, case)| (address.to_owned(), cases::alone(address, case)))
+        .collect();
     Ok(result)
 }
 
-/// Returns the result's failures: each requirement and binding whose word is `fail`.
+/// Returns what reads `word` in the result, each with its reason: every requirement on a binding,
+/// and every case tied to none.
 #[must_use]
-pub fn failures(result: &Result) -> Vec<String> {
-    let mut failed = Vec::new();
-    for (id, words) in result {
-        for ((_, binding), word) in BINDINGS.iter().zip(words) {
-            if word.word == "fail" {
-                failed.push(format!("{id} {binding}: {}", word.reason));
-            }
-        }
-    }
-    failed
+pub fn reads(result: &Result, word: &str) -> Vec<String> {
+    let tied = (result.requirements.iter()).flat_map(|(id, words)| {
+        (BINDINGS.iter().zip(words))
+            .map(move |((_, binding), word)| (format!("{id} {binding}"), word))
+    });
+    let untied = (result.untied.iter()).map(|(case, word)| (case.clone(), word));
+    tied.chain(untied)
+        .filter(|(_, one)| one.word == word)
+        .map(|(named, one)| format!("{named}: {}", one.reason))
+        .collect()
 }
 
-/// Returns the result's table as the run prints it: one line for each requirement.
+/// Returns the result's table as the run prints it: one line for each requirement, then one for
+/// each case tied to none.
 #[must_use]
 pub fn table(result: &Result) -> String {
     let mut out = String::new();
-    for (id, words) in result {
+    for (id, words) in &result.requirements {
         let _ = write!(out, "{id:<26}");
         for ((_, binding), word) in BINDINGS.iter().zip(words) {
             let _ = write!(out, " {binding} {:<22}", word.word);
         }
         out.push('\n');
+    }
+    for (case, word) in &result.untied {
+        let _ = writeln!(out, "of no requirement: {case} {}", word.word);
     }
     out
 }
@@ -217,29 +242,27 @@ pub fn table(result: &Result) -> String {
 /// Returns how many of each word the result holds, in a line.
 #[must_use]
 pub fn counted(result: &Result) -> String {
-    let count = |must: bool| {
+    let count = |words: &mut dyn Iterator<Item = &Word>| {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for word in result
-            .values()
-            .flatten()
-            .filter(|word| (word.level == "MUST") == must)
-        {
+        for word in words {
             *counts.entry(word.word.as_str()).or_default() += 1;
         }
-        counts
-            .iter()
+        (counts.iter())
             .map(|(word, count)| format!("{count} {word}"))
             .collect::<Vec<_>>()
             .join(", ")
     };
+    let all = || result.requirements.values().flatten();
     let musts = result
+        .requirements
         .values()
         .filter(|words| words.iter().any(|word| word.level == "MUST"))
         .count();
     format!(
-        "{musts} MUST requirements, on each binding: {}; the rest: {}",
-        count(true),
-        count(false)
+        "{musts} MUST requirements, on each binding: {}; the rest: {}; cases of no requirement: {}",
+        count(&mut all().filter(|word| word.level == "MUST")),
+        count(&mut all().filter(|word| word.level != "MUST")),
+        count(&mut result.untied.values())
     )
 }
 
@@ -247,8 +270,10 @@ pub fn counted(result: &Result) -> String {
 mod tests {
     use serde_json::{Map, Value, json};
 
-    use super::skips::{self, Skips};
-    use super::{CARD, DEPARTURES, OURS, OWN, failures, read};
+    use super::cases::{self, Cases};
+    use super::lists::UNTIED;
+    use super::{CARD, DEPARTURES, NO_RESULT, OURS, OWN, UNRECORDED, UNTESTED, read, reads};
+    use crate::ending::Ending;
 
     /// Returns a case the kit reports `status` for on both bindings.
     pub(super) fn case(status: &str) -> Value {
@@ -256,9 +281,9 @@ mod tests {
     }
 
     /// Returns the words of `id` in `report`'s result, binding by binding.
-    fn words(report: &Value, id: &str) -> Vec<String> {
-        let result = read(report, &Skips::new()).unwrap_or_default();
-        result.get(id).map_or_else(Vec::new, |words| {
+    pub(super) fn words(report: &Value, id: &str) -> Vec<String> {
+        let result = read(report, &Cases::new()).unwrap_or_default();
+        result.requirements.get(id).map_or_else(Vec::new, |words| {
             words.iter().map(|word| word.word.clone()).collect()
         })
     }
@@ -297,7 +322,7 @@ mod tests {
             ["not tested by the kit", "not tested by the kit"]
         );
         assert_eq!(
-            failures(&read(&report, &Skips::new()).unwrap_or_default()),
+            reads(&read(&report, &Cases::new()).unwrap_or_default(), "fail"),
             Vec::<String>::new()
         );
     }
@@ -352,10 +377,10 @@ mod tests {
                 "test_ids": ["t.py::TestCard::test_extended_card_not_supported_jsonrpc"] }
         }});
 
-        let result = read(&report, &skips::read(junit)).unwrap_or_default();
+        let result = read(&report, &cases::read(junit)).unwrap_or_default();
 
         let said = |id: &str| -> Vec<(String, String)> {
-            result[id]
+            result.requirements[id]
                 .iter()
                 .map(|word| (word.word.clone(), word.reason.clone()))
                 .collect()
@@ -371,10 +396,96 @@ mod tests {
         assert_eq!(said("CORE-CAP-003")[1].0, "not tested by the kit");
     }
 
-    /// The lists are pinned: the departure, what the card explains, the requirements of one
-    /// binding, and the starts of the requirements our own tests hold.
+    /// A requirement whose cases on a binding stopped before they recorded it is munus's failure,
+    /// and no list's.
     ///
-    /// Scenario: the four lists, by their starts.
+    /// Scenario: the report of a munus whose `SubscribeToTask` answers 500: STREAM-ORDER-002,
+    /// which the kit records on gRPC alone, skipped; its cases over JSON-RPC and HTTP+JSON skipped
+    /// before they recorded it, munus's answer the kit's reason.
+    ///
+    /// Expected behavior:
+    /// - the requirement reads `fail` on each binding, its case stopped before it recorded it;
+    /// - the run is a finding, at the exit 1, that names it on each binding, and the two skipped
+    ///   cases beside it;
+    /// - its fix is to mend munus, and names no list of ours.
+    #[test]
+    fn a_requirement_whose_cases_stopped_before_recording_it_is_munus_s_failure() {
+        let skipped = r#"<skipped message="Stream 1 subscribe failed: [500] The program met a fault of its own"/>"#;
+        let junit = ["jsonrpc", "http_json"].map(|binding| {
+            format!(r#"<testcase classname="tests.compatibility.core.test_streaming.TestOrder" name="test_order[{binding}]">{skipped}</testcase>"#)
+        }).concat();
+        let report = json!({ "per_requirement": {
+            "STREAM-ORDER-002": { "status": "SKIPPED", "level": "MUST", "transports": { "grpc": "SKIPPED" },
+                "test_ids": ["tests/compatibility/core/test_streaming.py::TestOrder::test_order[grpc]"] }
+        }});
+
+        let result = read(&report, &cases::read(&junit)).unwrap_or_default();
+        let ending = Ending::judged(reads(&result, "fail"), reads(&result, NO_RESULT));
+
+        assert_eq!(
+            reads(&result, "fail"),
+            [
+                format!("STREAM-ORDER-002 jsonrpc: {UNRECORDED}"),
+                format!("STREAM-ORDER-002 http_json: {UNRECORDED}")
+            ]
+        );
+        let (exit, line, fix) = ending
+            .map_or_default(|ending| (ending.exit(), ending.to_string(), ending.fix().to_owned()));
+        assert_eq!(exit, 1);
+        assert!(
+            line.starts_with("a2a-kit: 2 failed: STREAM-ORDER-002 jsonrpc")
+                && line.contains(
+                    "core.test_streaming.TestOrder.test_order[http_json]: Stream 1 subscribe failed"
+                ),
+            "{line}"
+        );
+        assert!(
+            fix.starts_with("Mend munus") && !fix.contains("OURS"),
+            "{fix}"
+        );
+    }
+
+    /// A requirement that the kit does not test on a binding, by its own list or with no case
+    /// there, is a test of ours to name, and not munus's to mend.
+    ///
+    /// Scenario: two requirements that no list of ours names: NEW-ONE-001, which the kit records
+    /// over JSON-RPC alone, by a case named for that binding, the run holding no case of it over
+    /// HTTP+JSON; and NEW-TWO-001, which the kit lists as NOT TESTED.
+    ///
+    /// Expected behavior:
+    /// - NEW-ONE-001 is `pass`, then `fail` as untested, never as stopped before it recorded it;
+    /// - NEW-TWO-001 is `fail` as untested on each binding;
+    /// - the run is a finding, at the exit 1, whose fix is to name a test of ours in `OURS`.
+    #[test]
+    fn a_requirement_the_kit_does_not_test_here_is_ours_to_name() {
+        let junit = r#"<testcase classname="tests.compatibility.core.test_new.TestNew" name="test_new_jsonrpc" />"#;
+        let report = json!({ "per_requirement": {
+            "NEW-ONE-001": { "status": "PASS", "level": "MUST", "transports": { "jsonrpc": "PASS" },
+                "test_ids": ["tests/compatibility/core/test_new.py::TestNew::test_new_jsonrpc"] },
+            "NEW-TWO-001": { "status": "NOT TESTED", "level": "MUST", "transports": {}, "test_ids": [] }
+        }});
+
+        let result = read(&report, &cases::read(junit)).unwrap_or_default();
+        let ending = Ending::judged(reads(&result, "fail"), reads(&result, NO_RESULT));
+
+        assert_eq!(reads(&result, "pass"), ["NEW-ONE-001 jsonrpc: "]);
+        assert_eq!(
+            reads(&result, "fail"),
+            [
+                format!("NEW-ONE-001 http_json: {UNTESTED}"),
+                format!("NEW-TWO-001 jsonrpc: {UNTESTED}"),
+                format!("NEW-TWO-001 http_json: {UNTESTED}")
+            ]
+        );
+        let (exit, fix) = ending.map_or_default(|ending| (ending.exit(), ending.fix().to_owned()));
+        assert_eq!(exit, 1);
+        assert!(fix.contains("`OURS`"), "{fix}");
+    }
+
+    /// The lists are pinned: the departure, what the card explains, the requirements of one
+    /// binding, the starts of the requirements our own tests hold, and the cases of none.
+    ///
+    /// Scenario: the five lists, by their starts.
     ///
     /// Expected behavior:
     /// - each is, asserted whole, the list below; a change to one is a change to this test.
@@ -397,6 +508,15 @@ mod tests {
             ]
         );
         assert_eq!(starts(&OWN), ["JSONRPC-", "HTTP_JSON-"]);
+        assert_eq!(
+            UNTIED.map(|(start, ..)| start),
+            [
+                "core_operations.test_requirements.test_should_requirement[no-requirements-",
+                "core_operations.test_task_history.TestHistoryContent.test_history_content_matches_sent_messages[",
+                "core_operations.test_task_history.TestHistoryOrdering.test_history_messages_in_chronological_order[",
+                "jsonrpc.test_error_codes.TestJsonRpcErrorCodeMappings.test_content_type_not_supported_error",
+            ]
+        );
         assert_eq!(
             OURS.iter().map(|(start, _, _)| *start).collect::<Vec<_>>(),
             [

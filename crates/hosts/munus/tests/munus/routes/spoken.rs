@@ -4,8 +4,12 @@
 
 use std::collections::BTreeMap;
 
+use client::Class;
 use machine::Speak;
-use wire::{AgentSeat, Fact, FactKind, MadeAs, Pull, Read, Seen, Signal, Signalled, Text, Thing};
+use wire::{
+    AgentSeat, Fact, FactKind, MadeAs, Open, Pull, Read, Reason, Seen, Signal, Signalled, Text,
+    Thing,
+};
 
 use super::served::{World, act, dev};
 
@@ -102,6 +106,64 @@ fn each_route_through_the_client_answers_as_the_machine_does_in_process() {
         r#"{"nothing":{}}"#
     );
     assert!(matches!(seen[2], Seen::Nothing(_)));
+}
+
+/// A runtime with two turns open at its seat sends there over the API: naming one, or none, it is
+/// answered a receipt, and saying nothing, the plane's refusal, never as an act not built.
+///
+/// Scenario: a space served over HTTP, where ana sent bo two messages, opening `task-1` and
+/// `task-2`, and bo took both. Through the client: bo pulls `task-1` in the turn `u1` and `task-2`
+/// in the turn `u2`, attending neither; then sends to `agent/ana` naming `u1`, naming `u2`, saying
+/// `turn: none`, and saying nothing of his turn (§10).
+///
+/// Expected behavior:
+/// - the first three are each answered a receipt, which opens a task: `task-3`, `task-4` and
+///   `task-5`;
+/// - the last is refused 409 `turn_unnamed`.
+#[test]
+fn a_send_among_two_open_turns_is_answered_by_what_it_says_of_its_turn() {
+    let world = World::new("routes-two-turns", &["ana", "bo"]);
+    let (ana, bo) = (world.client("ana"), world.client("bo"));
+    for (n, turn) in [("1", "u1"), ("2", "u2")] {
+        let sent = SEND.replace("a1", &format!("a{n}"));
+        let sent = sent.replace("status?", &format!("status {n}?"));
+        ana.act(&dev(), &act(&sent)).unwrap();
+        let taken = TAKE.replace("b2", &format!("t{n}"));
+        let taken = taken.replace("task-1", &format!("task-{n}"));
+        bo.act(&dev(), &act(&taken)).unwrap();
+        let pull = Pull::new(
+            AgentSeat::new(text("agent/bo")),
+            text(turn),
+            vec![text(&format!("task-{n}"))],
+        );
+        bo.signal(&dev(), &Signal::Pull(pull)).unwrap();
+    }
+    let send = |id: &str, turn: &str| {
+        let line = format!(
+            r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/bo"}},"declared":["agent/ana"{turn}],"content":"{id}"}}"#
+        );
+        bo.act(&dev(), &act(&line))
+    };
+
+    let landed = [
+        send("s1", r#",["turn","u1"]"#),
+        send("s2", r#",["turn","u2"]"#),
+        send("s3", r#",["turn","none"]"#),
+    ]
+    .map(|sent| sent.map(|receipt| receipt.opened).unwrap());
+    let unnamed = send("s4", "").unwrap_err();
+
+    assert_eq!(
+        landed,
+        ["task-3", "task-4", "task-5"].map(|task| vec![Fact::new(FactKind::Task, text(task))])
+    );
+    let Class::Refused(problem) = unnamed.class() else {
+        panic!("a refusal was expected: {unnamed:?}");
+    };
+    assert_eq!(
+        (problem.status(), problem.refusal().reason()),
+        (409, &Open::Known(Reason::TurnUnnamed))
+    );
 }
 
 /// A read of what its reader may not see is answered as one of what does not exist, byte for

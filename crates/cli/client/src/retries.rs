@@ -8,8 +8,10 @@
 //! drawn at random between nothing and its cap ("full jitter"), so that clients
 //! that failed together do not come back together. A call that the server
 //! holds asks, in each attempt, for the whole seconds that are left of it, so
-//! that it ends within its own time whenever an attempt dropped. Time is read
-//! from tokio's timers alone.
+//! that it ends within its own time whenever an attempt dropped. An answer
+//! that asks for a pause in `Retry-After`, as a `busy` does, is tried again no
+//! sooner than that; one that asks past the call's deadline ends it at once,
+//! as the deadline would. Time is read from tokio's timers alone.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -52,6 +54,22 @@ impl Retries {
     };
 }
 
+/// An attempt that came to no answer of its call's shape: how, and the pause its answer asked for
+/// before the next attempt, where it asked one.
+#[derive(Clone, Debug)]
+pub(crate) struct Missed {
+    /// How it failed.
+    pub(crate) class: Class,
+    /// The pause its answer asked for, by `Retry-After`.
+    pub(crate) asked: Option<Duration>,
+}
+
+impl From<Class> for Missed {
+    fn from(class: Class) -> Self {
+        Self { class, asked: None }
+    }
+}
+
 /// Returns the answer of the first attempt that `attempt` makes whole, or how the call ended: by a failure the server decided, the last attempt's, or the one that stood when the deadline passed.
 ///
 /// `held` is how long the call holds the server, which every time is given
@@ -59,7 +77,7 @@ impl Retries {
 /// of it, which `attempt` is called with. `landed` is what was known of an act
 /// before the call. `told` is told once, the first time the call is tried again after a refused
 /// connection, how long it goes on trying.
-pub(crate) async fn tried<T, F, A>(
+pub(crate) async fn tried<T, F, A, E>(
     retries: &Retries,
     held: Duration,
     mut landed: Landed,
@@ -67,7 +85,8 @@ pub(crate) async fn tried<T, F, A>(
 ) -> Result<T, Ended>
 where
     F: FnMut(Duration) -> A,
-    A: Future<Output = Result<T, Class>>,
+    A: Future<Output = Result<T, E>>,
+    E: Into<Missed>,
 {
     let mut standing: Option<Class> = None;
     let calls = async {
@@ -81,10 +100,13 @@ where
             let left = left(held, now.duration_since(*begun.get_or_insert(now)));
             let timed =
                 tokio::time::timeout(retries.answer.saturating_add(left), attempt(left)).await;
-            let failed = match timed {
+            let Missed {
+                class: failed,
+                asked,
+            } = match timed {
                 Ok(Ok(answer)) => return Ok(answer),
-                Ok(Err(class)) => class,
-                Err(_) => Class::Transport(Transport::Late),
+                Ok(Err(missed)) => missed.into(),
+                Err(_) => Class::Transport(Transport::Late).into(),
             };
             landed = landed.after(&failed);
             made = made.saturating_add(1);
@@ -102,10 +124,20 @@ where
             } else {
                 refusing = None;
             }
+            // A pause the answer asked for past the deadline ends the call at once, as the
+            // deadline would; one of its own is cut by the deadline as it comes.
+            let cut = (begun.unwrap_or(now)).checked_add(retries.deadline.saturating_add(held));
+            if let (Some(asked), Some(cut)) = (asked, cut)
+                && Instant::now()
+                    .checked_add(asked)
+                    .is_none_or(|then| then > cut)
+            {
+                return Err(failed);
+            }
+            let wait = pause(retries, made, draw()).max(asked.unwrap_or_default());
             // While refusals go on, no pause outlasts the time they may, and no attempt starts
             // after it: the call ends at that time, not a pause later.
             let ends = refusing.and_then(|since| since.checked_add(retries.refused));
-            let wait = pause(retries, made, draw());
             let wait = ends.map_or(wait, |ends| {
                 wait.min(ends.saturating_duration_since(Instant::now()))
             });

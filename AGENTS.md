@@ -27,6 +27,7 @@ The root hub: read it first; the hub nearest a changed file adds to it.
 <!-- begin generated map -->
 - [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
 - [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification.
+- [`examples/`](examples/AGENTS.md): programs on other protocols' own libraries, which work with munus and know nothing of it.
 - [`models/`](models/AGENTS.md): the executable model of the kernel, in Python: the oracle that the code is tested against.
 - [`sdk/`](sdk/AGENTS.md): other languages' clients.
 - [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.

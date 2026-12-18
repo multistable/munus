@@ -86,6 +86,7 @@ impl Machine {
             needle.to_owned(),
             Output {
                 code: Some(code),
+                signal: None,
                 stdout: stdout.to_owned(),
                 stderr: stderr.to_owned(),
             },
@@ -118,6 +119,7 @@ impl System for Machine {
         if shown.starts_with("cargo metadata") {
             return Ok(Output {
                 code: Some(0),
+                signal: None,
                 stdout: METADATA.to_owned(),
                 stderr: String::new(),
             });
@@ -129,6 +131,7 @@ impl System for Machine {
             .map(|(_, output)| output.clone());
         Ok(answer.unwrap_or(Output {
             code: Some(0),
+            signal: None,
             stdout: String::new(),
             stderr: String::new(),
         }))

@@ -15,8 +15,8 @@
 //! out, and not when the program ends in time.
 
 use std::io::Read;
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -34,8 +34,8 @@ const DRAIN: Duration = Duration::from_secs(2);
 /// Names what a wait for a program gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Waited {
-    /// It ended: its exit code, `None` when a signal ended it.
-    Ended(Option<i32>),
+    /// It ended: its exit code, or the signal that ended it.
+    Ended(Option<i32>, Option<i32>),
     /// The time ran out first, and it runs still.
     Running,
 }
@@ -57,10 +57,11 @@ pub(super) trait Started {
 /// not.
 pub(super) fn wait(started: &mut dyn Started, left: Duration) -> Ended {
     match started.ended_within(left) {
-        Waited::Ended(code) => {
+        Waited::Ended(code, signal) => {
             let (stdout, stderr) = started.printed();
             return Ended::Exited(Output {
                 code,
+                signal,
                 stdout,
                 stderr,
             });
@@ -73,6 +74,7 @@ pub(super) fn wait(started: &mut dyn Started, left: Duration) -> Ended {
     let (stdout, stderr) = started.printed();
     Ended::Cut(Output {
         code: None,
+        signal: None,
         stdout,
         stderr,
     })
@@ -91,8 +93,8 @@ fn killer(id: u32) -> [String; 3] {
 pub(super) struct Process {
     /// The program's id, which is its group's too.
     id: u32,
-    /// Gives the program's exit code once it has ended.
-    ended: mpsc::Receiver<Option<i32>>,
+    /// Gives how the program ended once it has.
+    ended: mpsc::Receiver<Option<ExitStatus>>,
     /// Gives one value for each of the two streams once it is closed.
     drained: mpsc::Receiver<()>,
     /// What it has printed on standard output.
@@ -126,9 +128,8 @@ impl Process {
         let id = child.id();
         let (sent, ended) = mpsc::channel();
         thread::spawn(move || {
-            let code = child.wait().ok().and_then(|status| status.code());
             // The receiver is gone when the wait was given up.
-            let _ = sent.send(code);
+            let _ = sent.send(child.wait().ok());
         });
         Ok(Self {
             id,
@@ -167,13 +168,16 @@ fn text(read: &Arc<Mutex<Vec<u8>>>) -> String {
 
 impl Started for Process {
     fn ended_within(&mut self, left: Duration) -> Waited {
-        let Ok(code) = self.ended.recv_timeout(left) else {
+        let Ok(status) = self.ended.recv_timeout(left) else {
             return Waited::Running;
         };
         for _ in 0..2 {
             let _ = self.drained.recv_timeout(DRAIN);
         }
-        Waited::Ended(code)
+        Waited::Ended(
+            status.and_then(|status| status.code()),
+            status.and_then(|status| status.signal()),
+        )
     }
 
     fn kill(&mut self) {
@@ -209,9 +213,9 @@ mod tests {
         fn ended_within(&mut self, left: Duration) -> Waited {
             self.waits.push(left);
             match (self.ends, self.killed) {
-                (true, _) => Waited::Ended(Some(0)),
+                (true, _) => Waited::Ended(Some(0), None),
                 (false, 0) => Waited::Running,
-                (false, _) => Waited::Ended(None),
+                (false, _) => Waited::Ended(None, Some(9)),
             }
         }
 
@@ -246,6 +250,7 @@ mod tests {
             ended,
             Ended::Exited(Output {
                 code: Some(0),
+                signal: None,
                 stdout: "out\n".to_owned(),
                 stderr: "err\n".to_owned(),
             })
@@ -281,6 +286,7 @@ mod tests {
             ended,
             Ended::Cut(Output {
                 code: None,
+                signal: None,
                 stdout: "out\n".to_owned(),
                 stderr: "err\n".to_owned(),
             })

@@ -13,9 +13,11 @@
 //! those its reader has.
 
 use store::{Anchor, Beside, Ledger};
-use wire::{Natural, Text};
+use wire::{Natural, Open, Position, Seen, Text, Waited};
 
+use super::Awaited;
 use super::with_messages::{Pick, TaskWithMessages};
+use crate::machine::follower::On;
 use crate::machine::{Failed, Machine};
 use crate::wait::CEILING;
 
@@ -47,7 +49,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let length = seconds.min(CEILING.0);
         let deadline =
             kernel::shape::ledger::Time(began.0.saturating_add(length).saturating_add(1));
-        let mut listening = self.follower.listen(on, deadline);
+        let mut listening = self.follower.listen(On::Facts(on), deadline);
         loop {
             let Some((found, _)) = self.task_with(principal, read, pick).await? else {
                 return Ok(None);
@@ -59,6 +61,57 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             (&mut listening).await;
         }
     }
+}
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Waits on the task `read` names until it changes past what its waiter saw: `joined` messages
+    /// joined to it, and the position `seen`. Whoever is shown the task may wait so, its holder or
+    /// not, since a read of it tells as much. Answered at once where it already
+    /// has: `ended` where it has ended, `changed` where any other count of messages joined it or it
+    /// reads in another position; else held as [`Machine::task_changes`] holds, and answered so once it
+    /// changes, or `not_ended` once `seconds` pass, at most the ceiling of a wait, the machine's
+    /// own 60 where none is given. `nothing` where its waiter is shown no such task. It writes
+    /// nothing, and a reply that came while no wait was held answers the next at once, since the
+    /// waiter names what it saw, not when it began to wait.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::task_changes`].
+    pub async fn changed_since(
+        &self,
+        principal: &Text,
+        read: &wire::Read,
+        (joined, seen, seconds): (usize, Position, Option<u64>),
+    ) -> Result<Awaited, Failed> {
+        let pick = Pick::After(joined);
+        let Some((found, _)) = self.task_with(principal, read, pick).await? else {
+            return Ok(Awaited::Answered(Waited::Nothing));
+        };
+        let length = seconds.unwrap_or(crate::wait::DEFAULT.0);
+        let found = if moved(&found, joined, seen) || length == 0 {
+            found
+        } else {
+            let past = (joined, found.at.clone(), length);
+            match self.task_changes(principal, read, past).await? {
+                Some(found) => found,
+                None => return Ok(Awaited::Answered(Waited::Nothing)),
+            }
+        };
+        let changed = moved(&found, joined, seen);
+        let ended = found.task.ending.is_some();
+        let sight = vec![Seen::Task(found.task)];
+        Ok(Awaited::Answered(match (ended, changed) {
+            (true, _) => Waited::Ended(sight),
+            (false, true) => Waited::Changed(sight),
+            (false, false) => Waited::NotEnded(sight),
+        }))
+    }
+}
+
+/// Returns whether `found` moved past what its waiter saw: any other count of messages than
+/// `joined` joined it, or it reads in another position than `seen`.
+fn moved(found: &TaskWithMessages, joined: usize, seen: Position) -> bool {
+    found.task.joined_messages.len() != joined || found.task.position != Open::Known(seen)
 }
 
 /// Returns whether `found` changed past the revision `after`, where its reader had the first

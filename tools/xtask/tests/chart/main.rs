@@ -436,7 +436,7 @@ fn a_missing_helm_is_a_failed_tool_with_the_pin_s_fix() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `helm` failed: The program `helm` was not found on `PATH`. — fix: Install helm 4.3.2 and put it on `PATH`; `cargo xtask doctor` shows the version."
+            "tool `helm` failed: The program `helm` was not found on `PATH`. — fix: Install helm 4.3.3 and put it on `PATH`; `cargo xtask doctor` shows the version."
         ]
     );
 }

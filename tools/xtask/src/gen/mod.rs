@@ -106,6 +106,17 @@ pub const GENERATORS: &[Generator] = &[
         mend: "Undo the change to an extension's schema that a reader of its released address cannot read, or give the change a new address, its next version, then run `cargo xtask gen`, which writes the schemas under `docs/a2a/` from `munus_api_a2a::schemas`, and commit what it writes",
     },
     Generator {
+        package: "munus-api-a2a",
+        example: "tables",
+        watches: &[
+            "crates/contexts/plane/api/api-a2a/",
+            "crates/wire/",
+            "docs/a2a.md",
+        ],
+        held: &[],
+        mend: "Run `cargo xtask gen`, which writes the tables of states, operations and errors of `docs/a2a.md`, each between its markers, from the edge's own tables (`munus_api_a2a::tables`), and commit what it writes",
+    },
+    Generator {
         package: "munus-cli",
         example: "words",
         watches: &["docs/spec/kernel.md", "crates/cli/cli/", "docs/settings.md"],
@@ -318,7 +329,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - their names are, in order, `munus-wire schemas`, `munus-wire reasons`,
-    ///   `munus-cli`, `replay`, `xtask hubs` and `xtask copies`.
+    ///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
+    ///   `replay`, `xtask hubs` and `xtask copies`.
     #[test]
     fn a_generator_is_named_by_its_crate_and_by_its_example_where_its_crate_has_two() {
         let names: Vec<String> = GENERATORS.iter().map(Generator::name).collect();
@@ -328,7 +340,8 @@ mod tests {
             [
                 "munus-wire schemas",
                 "munus-wire reasons",
-                "munus-api-a2a",
+                "munus-api-a2a extensions",
+                "munus-api-a2a tables",
                 "munus-cli",
                 "replay",
                 "xtask hubs",

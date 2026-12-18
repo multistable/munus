@@ -48,7 +48,8 @@ RULES = [
       "A party whose record lets a gated act pass reads", "`id`, `digest` |", "P9 |", "P15 |"]),
     ("`watch`, `redact`, storage horizons, legal holds, and the signal `wait`", "§1.3, §7, §9", "the acts; the ledger",
      ["`watch` leaves a subscription", "A notice that a subscription serves is an arrival", "That wake is decided when the courier", "`redact` removes content", "Entries are kept from a stated horizon",
-      "A kind declares how long its evidence is kept", "`redact` is an act, and a legal hold", "A **wait** names a message", "Every wait has a deadline."]),
+      "A kind declares how long its evidence is kept", "`redact` is an act, and a legal hold", "A **wait** names a message", "A wait on a task may ask",
+      "A wait on a message may ask", "A wait may also name the seat", "Every wait has a deadline."]),
 ]
 
 

@@ -25,7 +25,7 @@ workspace = true
 # workspace already builds for rustls, with the features rustls takes.
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 # A token's parts and a key's numbers, base64url with no padding.
-base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 identity.workspace = true
 # An issuer's keys, read from the address its settings pin, over rustls with
 # the platform's roots, as object_store already builds it: no proxy, no

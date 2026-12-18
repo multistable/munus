@@ -281,10 +281,10 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 25, 14, 5 and 4.
+///   are its `rust`, as many for each shape as it holds: 27, 14, 5 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
-    assert_eq!(refused::<Act>(ACT_INVALID), Ok(25));
+    assert_eq!(refused::<Act>(ACT_INVALID), Ok(27));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(14));
     assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(5));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));

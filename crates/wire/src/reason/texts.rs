@@ -110,7 +110,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::UnknownSpace => "The server serves no space of this name.",
         Reason::NotBuilt => "The plane has not built what the call asks for.",
         Reason::Unavailable => call::UNAVAILABLE_MESSAGE,
-        Reason::Busy => "The server holds as many waits as it takes, so it did not hold this one.",
+        Reason::Busy => {
+            "The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one."
+        }
         Reason::BuiltIn => {
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats."
         }
@@ -190,6 +192,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NoServer => reach::NO_SERVER_MESSAGE,
         Reason::NoCredential => reach::NO_CREDENTIAL_MESSAGE,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_MESSAGE,
+        Reason::AgentUnfit => reach::AGENT_UNFIT_MESSAGE,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_MESSAGE,
         Reason::StoreAhead => start::STORE_AHEAD_MESSAGE,
     }
@@ -344,6 +347,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoServer => reach::NO_SERVER,
         Reason::NoCredential => reach::NO_CREDENTIAL,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE,
+        Reason::AgentUnfit => reach::AGENT_UNFIT,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED,
         Reason::StoreAhead => start::STORE_AHEAD,
     }

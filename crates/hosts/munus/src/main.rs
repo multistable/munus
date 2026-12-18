@@ -14,5 +14,6 @@ fn main() -> ExitCode {
         |name| std::env::var_os(name),
         &cli::SystemClock,
         &serve::Composed,
+        &a2a::front::Fronts,
     )
 }

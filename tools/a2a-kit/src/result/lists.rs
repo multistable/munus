@@ -192,9 +192,35 @@ pub const OURS: [(&str, &str, &str); 30] = [
     ),
 ];
 
+/// Why the kit skips each case that its report ties to no requirement: the start of the case's
+/// address, what the kit's own reason holds, and what explains it, a test of ours named as in
+/// [`OURS`] among it. A case skipped for another reason is not explained by its entry.
+pub const UNTIED: [(&str, &str, &str); 4] = [
+    (
+        "core_operations.test_requirements.test_should_requirement[no-requirements-",
+        "No requirements at this level",
+        "no case: the kit's mark that no requirement of the level SHOULD is left to its runner",
+    ),
+    (
+        "core_operations.test_task_history.TestHistoryContent.test_history_content_matches_sent_messages[",
+        "This task has ended",
+        "the case of CORE-HIST-006, whose row says what holds it",
+    ),
+    (
+        "core_operations.test_task_history.TestHistoryOrdering.test_history_messages_in_chronological_order[",
+        "This task has ended",
+        "the case of CORE-HIST-005, whose row says what holds it",
+    ),
+    (
+        "jsonrpc.test_error_codes.TestJsonRpcErrorCodeMappings.test_content_type_not_supported_error",
+        "Server did not return an error for wrong Content-Type",
+        "conforms::a_request_s_own_media_type_is_not_judged; the kit sends a request as `text/plain`, and §3.3.2 ties the error it waits for to a message part's media type",
+    ),
+];
+
 #[cfg(test)]
 mod tests {
-    use super::OURS;
+    use super::{OURS, UNTIED};
 
     /// The files of `api-a2a`'s tests that rows name, each by its module's path, as compiled in.
     const FILES: [(&str, &str); 10] = [
@@ -274,7 +300,8 @@ mod tests {
 
     /// Each test of ours a row names is one the tree holds, as a `#[test]` that is not ignored.
     ///
-    /// Scenario: every name of the form `file::test` in [`OURS`], on each binding.
+    /// Scenario: every name of the form `file::test` in [`OURS`], on each binding, and in
+    /// [`UNTIED`].
     ///
     /// Expected behavior:
     /// - each is a function of that name in `api-a2a`'s tests, at that file, marked `#[test]` and
@@ -284,6 +311,7 @@ mod tests {
         let names = OURS
             .iter()
             .flat_map(|(_, jsonrpc, http_json)| [*jsonrpc, *http_json])
+            .chain(UNTIED.iter().map(|(_, _, why)| *why))
             .filter(|reason| !reason.starts_with("doesn't apply"))
             .flat_map(|reason| reason.split([';', ' ']))
             .filter(|word| word.contains("::"));

@@ -8,15 +8,21 @@
 //! the session's file: a new turn nonce, no turn named or open,
 //! and the acts an earlier session at the key left unsure, kept for the next start to settle. A
 //! second start at the same key so repoints the seat to itself. The take's retry is kept before
-//! its first attempt, as every act's is ([`super::act`]).
+//! its first attempt, as every act's is ([`super::act`]). Beside it, `front`, which takes a seat as
+//! it does for a runtime that fronts an agent of another protocol.
+
+pub mod front;
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
 
+use client::Client;
 use serde_json::{Map, Value, json};
-use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text};
+use wire::{
+    Act, ActName, AgentSeat, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text,
+};
 
-use super::act::{self, Credential, keep, kept_first};
+use super::act::{self, Credential, credential, keep, kept_first};
 use super::file::{Reach, Session, Sessions, state_directory};
 use super::kept::says;
 use super::key::{KEY_LONGEST, Origin, key, worktree};
@@ -31,7 +37,7 @@ use crate::{Command, Error, Ran, Tree, World, act_id};
 const PATH: &str = "register";
 
 /// The role whose seat a session takes where the line names none.
-const ROLE: &str = "agent";
+pub(crate) const ROLE: &str = "agent";
 
 /// The leaf's template.
 const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--incarnation <incarnation>] [--port <port>] [--space <space>]";
@@ -41,7 +47,7 @@ const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--ke
 /// holds a credential, can provoke: the plane's refusals of the take, an answer lost, a key at
 /// which no session can be kept, and a credential none names, the command could not get or the
 /// server did not take.
-const UNPROVOKED: [Reason; 11] = [
+pub(crate) const UNPROVOKED: [Reason; 11] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
@@ -142,7 +148,7 @@ fn parameters() -> Value {
 /// Returns the schemas of the options by which a leaf reaches a running server as a start does:
 /// `--data`, a development server's data directory, whose token each call reads, with `--port`;
 /// or `--server`, a served munus's URL; and `--space`, with its default.
-pub(super) fn reaching() -> Map<String, Value> {
+pub(crate) fn reaching() -> Map<String, Value> {
     let options = json!({
         "data": {
             "description": "The data directory of a development server, a `munus serve` on this machine, whose token each call reads; never the token itself. Not with `--server`.",
@@ -372,7 +378,7 @@ impl Reached {
 /// take's retry is kept in the file at the key before its first attempt, with the session it
 /// begins: in the session kept there, where one is, or in a file of its own until the take lands;
 /// the same line run again sends that retry again.
-fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
+pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let key = key(world, args.get("key").and_then(Value::as_str))?;
     let role = option(args, "role", ROLE);
     let reached = Reached::by(world, args, TEMPLATE)?;
@@ -426,4 +432,31 @@ fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "register": shown }))
+}
+
+/// Returns a client of the server the session at `key` registered at, seated at its seat, with its
+/// space: its credential read or got at this call, never kept.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `no_session` where none is kept at `key`, and the refusals of a
+/// credential; [`Error::Session`] where the state directory is none, or the session's server is no
+/// URL a client calls.
+pub(crate) fn seated(world: &World, key: &str) -> Result<(Client, Text), Stopped> {
+    let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
+    let session = (sessions.read(key)?).ok_or_else(|| match Text::new(key) {
+        Ok(key) => Stopped::Refused(Box::new(Refusal::no_session(&key))),
+        Err(fault) => Stopped::from(fault),
+    })?;
+    let given = credential(world, &sessions, &session)?;
+    let server: client::Server = session.server.parse().map_err(|_| Error::Session)?;
+    let made = match (&session.reach, session.principal()) {
+        (Reach::Local { .. }, Some(principal)) => {
+            Client::new(server, given.as_str(), &Text::new(principal)?)
+        }
+        (Reach::Local { .. } | Reach::Served, _) => Client::issued(server, given.as_str()),
+    };
+    let client = made.map_err(|_| Error::Session)?;
+    let seat = AgentSeat::new(Text::new(&session.seat)?);
+    Ok((client.seated(seat), Text::new(&session.space)?))
 }

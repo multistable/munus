@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The identity seam at the edge: what a call presents is handed to the seam whole; the principal
 //! the seam names is the one the machine is asked by, and what it asserts the act carries; each refusal of an issuer's token is
-//! answered before the route with its status and its check; and a production server takes any
-//! host and says its mode.
+//! answered before the route with its status and its check; a wait is held no longer than the
+//! credential it came with; and a production server takes any host and says its mode.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use machine::{Check, Identified, Identifying, Identity, Presented, Unidentified};
 use munus_api_http::{Clock, Mode};
-use wire::{Open, Reason};
+use wire::{Open, Reason, Waited};
 
 use crate::routes::{ACT, READ, a_seat, answering};
+use crate::scripted::{Holds, Scripted as Machine};
 use crate::served::{Call, QUICK, Served};
 
 /// An adapter of the seam that answers every call one way, and keeps what each presented.
@@ -32,12 +34,21 @@ impl Identity for Scripted {
 /// Returns a server over a machine that answers every call, in `mode`, whose seam answers
 /// `answer`, and the seam.
 fn served(answer: Result<Identified, Unidentified>, mode: Mode) -> (Served, Arc<Scripted>) {
+    served_over(answering(a_seat()), answer, mode)
+}
+
+/// Returns a server over `machine`, in `mode`, whose seam answers `answer`, and the seam.
+fn served_over(
+    machine: Machine,
+    answer: Result<Identified, Unidentified>,
+    mode: Mode,
+) -> (Served, Arc<Scripted>) {
     let seam = Arc::new(Scripted {
         answer,
         presented: Mutex::new(Vec::new()),
     });
     let identity: Arc<dyn Identity> = seam.clone();
-    let served = Served::over(answering(a_seat()), QUICK, Clock::System, (identity, mode));
+    let served = Served::over(machine, QUICK, Clock::System, (identity, mode));
     (served, seam)
 }
 
@@ -211,4 +222,50 @@ fn a_production_server_takes_any_host_and_says_its_mode() {
         &Open::Known(Reason::ForeignHost)
     );
     assert_eq!(refused.header("munus-mode"), Some("development"));
+}
+
+/// A wait is held no longer than its caller's credential: once it stops holding, the wait is
+/// answered as it then stands, as a wait of no length on the same read is.
+///
+/// Scenario: a server over a machine that holds every wait but one of no length, which it answers
+/// `nothing` at once, whose seam names every call `ana`, her credential holding for 300 ms more;
+/// ana waits sixty seconds on `t1`.
+///
+/// Expected behavior:
+/// - the wait is answered 200, `nothing`, the answer of a wait of no length;
+/// - the machine was asked the wait for 60 seconds, then for 0.
+#[test]
+fn a_wait_is_held_no_longer_than_its_caller_s_credential() {
+    let machine = answering(a_seat()).waiting(Ok(Waited::Nothing), Holds::Held);
+    let identified = Identified {
+        lasts: Some(Duration::from_millis(300)),
+        ..named("ana")
+    };
+    let (served, _) = served_over(machine, Ok(identified), Mode::Development);
+    let wait = r#"{"as":{"seat":"agent/ana"},"of":{"task":"t1"}}"#;
+
+    let answered = served
+        .call("POST", "/v1/spaces/dev/waits?seconds=60", wait)
+        .send();
+
+    assert_eq!(
+        (
+            answered.status,
+            String::from_utf8_lossy(&answered.raw).ends_with(r#"{"waited":"nothing","seen":[]}"#)
+        ),
+        (200, true),
+        "{answered:?}"
+    );
+    let asked: Vec<String> = (served.machine.asked().into_iter())
+        .filter(|asked| asked.call == "waited")
+        .map(|asked| {
+            asked
+                .value
+                .rsplit(" for ")
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(asked, ["60", "0"]);
 }

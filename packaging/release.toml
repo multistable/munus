@@ -21,7 +21,7 @@ pypi-client-project = "munus-client"
 # nothing and states its own `0.0.N`, one N for every internal crate, raised by
 # one at every release whether it changed or not.
 stable-crates = ["munus", "munus-client", "munus-wire"]
-internal-crates = ["munus-anchor-file", "munus-api-a2a", "munus-api-http", "munus-anchor-object", "munus-cli", "munus-door", "munus-door-http", "munus-egress", "munus-identity", "munus-identity-oidc", "munus-kernel", "munus-kit", "munus-listen", "munus-machine", "munus-postgres-address", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite"]
+internal-crates = ["munus-a2a", "munus-anchor-file", "munus-api-a2a", "munus-api-http", "munus-anchor-object", "munus-cli", "munus-door", "munus-door-http", "munus-egress", "munus-identity", "munus-identity-oidc", "munus-kernel", "munus-kit", "munus-listen", "munus-machine", "munus-postgres-address", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite"]
 
 # The scope on npm. The package that chooses a platform is `<scope>/munus`;
 # each platform's package is `<scope>/<npm>`.
@@ -51,7 +51,7 @@ python = "3.14.10"
 # same digest, since Docker Hub throttles the runners' anonymous pulls.
 [image]
 buildx = "0.39.1"
-base = "gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab"
+base = "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
 buildkit = "mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 
 [[platform]]

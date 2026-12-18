@@ -18,12 +18,13 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 
 | Reason | Code | What happened |
 |---|---|---|
+| [`agent_unfit`](reasons/agent_unfit.md) | `generic` | The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use. |
 | [`anchor_unmatched`](reasons/anchor_unmatched.md) | `generic` | The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued. |
 | [`answer_a_copy`](reasons/answer_a_copy.md) | `refused` | The answer names a set of copies, which no answer completes. |
 | [`budget_without_task`](reasons/budget_without_task.md) | `invalid_input` | The act states a budget, and opens no task to carry it. |
 | [`built_in`](reasons/built_in.md) | `refused` | The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats. |
 | [`burst`](reasons/burst.md) | `refused` | A message would pass the burst, the limit on what one principal says within a minute. |
-| [`busy`](reasons/busy.md) | `transient` | The server holds as many waits as it takes, so it did not hold this one. |
+| [`busy`](reasons/busy.md) | `transient` | The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one. |
 | [`cancel_the_root`](reasons/cancel_the_root.md) | `refused` | The act would cancel or amend one copy of a set under a line. |
 | [`cap`](reasons/cap.md) | `refused` | The send would pass the cap of gated tasks at an address it names. |
 | [`capacity_ended`](reasons/capacity_ended.md) | `refused` | The act names a capacity, a hold or a grant, that has ended or is not its author's. |

@@ -44,7 +44,7 @@ uv = "0.13.6"
 reuse = "6.3.0"
 zizmor = "1.32.0"
 betterleaks = "1.10.0"
-helm = "4.3.2"
+helm = "4.3.3"
 cargo-cyclonedx = "0.5.10"
 cargo-about = "0.9.3"
 twine = "7.0.0"
@@ -73,13 +73,13 @@ jscpd = "sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c
 pnpm = "sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0"
 uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
 betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
-helm = "sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983"
+helm = "sha256:6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
 
 [dev-dependencies]
 # The validator that holds each example on the pages of munus's A2A extensions to
 # its published schema; pinned exactly, as `cli`'s tests pin it, and taking no
 # feature: the schemas carry no reference to fetch.
-jsonschema = { version = "=0.60.2", default-features = false }
+jsonschema = { version = "=0.64.1", default-features = false }
 
 # The images of containers a stage starts, each by a tag and the digest of its
 # index of platforms; `doctor` asks none, since no program of the machine says

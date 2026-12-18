@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "The Python client hashes a number in an act as the wire does, so that it knows the receipt of an act whose content holds one: a float as ECMAScript writes it, `0.00001` and `28073824637542850` where it wrote `1e-05` and `28073824637542848`, and a whole number past 64 bits as the double the wire reads, where it wrote all its digits; such an act was sent until the client's deadline, then raised `Unsure`. A number the wire's reader refuses raises `Malformed` before anything is sent, as the server words its refusal: saying what the reader says of it, of several such numbers the one the reader names, with the reason's page."

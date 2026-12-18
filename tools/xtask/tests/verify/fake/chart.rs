@@ -22,7 +22,7 @@ pub const PASSED: &str = r#"{"ok":true,"command":"config check","result":{"confi
 /// What helm and the server answer on a clean machine.
 pub fn answers() -> Vec<(&'static str, Answer)> {
     vec![
-        ("helm version", exits(0, "v4.3.2")),
+        ("helm version", exits(0, "v4.3.3")),
         ("helm template", exits(0, RENDERED)),
         ("config check --config", exits(0, PASSED)),
     ]

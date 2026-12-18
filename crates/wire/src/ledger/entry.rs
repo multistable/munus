@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ledger::content::check_numbers;
+use crate::ledger::digest::check_numbers;
 use crate::{
     Act, ActName, ActOutcome, Author, Content, Digest, FactKind, Natural, Open, Text, expect,
 };
@@ -70,7 +70,7 @@ impl Fact {
 /// digest, with the content's digest where the act had content; the outcome,
 /// with the time at which a reaction was due; and every fact it made or
 /// changed. An entry never changes. Every value of `declared` is free: each
-/// whole number in it lies within ±9007199254740991.
+/// whole number of 64 bits in it lies within ±9007199254740991.
 ///
 /// # Examples
 ///
@@ -167,7 +167,7 @@ impl Entry {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`](crate::Error::NotHashable) when the act's `declared` or content holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`](crate::Error::NotHashable) when the act's `declared` or content holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///

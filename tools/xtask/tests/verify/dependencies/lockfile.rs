@@ -234,6 +234,7 @@ fn every_cargo_that_verify_starts_asserts_the_lockfile_but_those_whose_module_sa
             "cargo package -p munus-wire --list --offline --allow-dirty --locked",
             "cargo package -p munus-wire --offline --allow-dirty --locked",
             "cargo run --quiet --message-format json -p munus-api-a2a --example extensions -- --check",
+            "cargo run --quiet --message-format json -p munus-api-a2a --example tables -- --check",
             "cargo run --quiet --message-format json -p munus-cli --example words -- --check",
             "cargo run --quiet --message-format json -p munus-wire --example reasons -- --check",
             "cargo run --quiet --message-format json -p munus-wire --example schemas -- --check",

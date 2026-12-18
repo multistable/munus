@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A fact's content, which the plane never interprets, and the rule on the whole numbers a free value may hold.
+//! A fact's content, which the plane never interprets.
 
 use std::borrow::Cow;
 
@@ -9,18 +9,17 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::Error;
-use crate::ledger::digest::{self, Digest};
-
-/// The largest whole number that a free value holds as a JSON number: 2^53 − 1, the last that a double holds with every whole number below it.
-const LARGEST: u64 = (1 << 53) - 1;
+use crate::ledger::digest::{self, Digest, check_numbers};
 
 /// The content of a fact: any JSON value, which the plane never interprets (§1.2).
 ///
 /// It travels apart from the envelope, so that `redact` can remove it and
 /// leave the entry (§7), and the act's digest covers it through the
-/// content's own digest. A whole number in it lies within ±9007199254740991:
-/// a number of 64 bits travels as a string, and the reader refuses one past
-/// that as a JSON number.
+/// content's own digest. A whole number of 64 bits in it lies within
+/// ±9007199254740991: a number of 64 bits travels as a string, and the reader
+/// refuses one past that as a JSON number. The reader reads a whole number
+/// past 64 bits as the nearest double, as it reads any number past a double's
+/// precision, so two that one double holds are one content, with one digest.
 ///
 /// # Examples
 ///
@@ -57,6 +56,32 @@ impl Content {
         Self(value)
     }
 
+    /// Returns the content that holds `value`, as the wire's reader reads a content: one that holds
+    /// a whole number of 64 bits past ±9007199254740991 as a JSON number is refused, in the
+    /// reader's own words, which name that number. A door that makes a content of what it read in
+    /// another form reads it here, before any digest is taken of it.
+    ///
+    /// # Errors
+    ///
+    /// What the reader says of `value`, where it holds a whole number of 64 bits past
+    /// ±9007199254740991 as a JSON number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::Content;
+    /// use serde_json::json;
+    ///
+    /// assert_eq!(Content::read(json!([9_007_199_254_740_991_u64])), Ok(Content::new(json!([9_007_199_254_740_991_u64]))));
+    /// let said = "the number `-9007199254740992` is a whole number past ±9007199254740991, which travels as a string";
+    /// assert_eq!(Content::read(json!({ "count": -9_007_199_254_740_992_i64 })), Err(said.to_owned()));
+    /// assert_eq!(serde_json::from_value::<Content>(json!(-9_007_199_254_740_992_i64)).map_err(|error| error.to_string()), Err(said.to_owned()));
+    /// ```
+    pub fn read(value: Value) -> Result<Self, String> {
+        check_numbers(&value)?;
+        Ok(Self(value))
+    }
+
     /// Returns the value the content holds.
     ///
     /// # Examples
@@ -74,7 +99,7 @@ impl Content {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`] when the value holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`] when the value holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///
@@ -91,7 +116,7 @@ impl Content {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`] when the value holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`] when the value holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///
@@ -106,34 +131,9 @@ impl Content {
     }
 }
 
-/// Says why `value` cannot travel as a free value of the kernel's words: it
-/// holds a whole number past ±9007199254740991 as a JSON number.
-pub(crate) fn check_numbers(value: &Value) -> Result<(), String> {
-    match value {
-        Value::Number(number) => {
-            let past = number.as_u64().is_some_and(|whole| whole > LARGEST)
-                || number
-                    .as_i64()
-                    .is_some_and(|whole| whole.unsigned_abs() > LARGEST);
-            if past {
-                Err(format!(
-                    "the number `{number}` is a whole number past ±9007199254740991, which travels as a string"
-                ))
-            } else {
-                Ok(())
-            }
-        }
-        Value::Array(items) => items.iter().try_for_each(check_numbers),
-        Value::Object(fields) => fields.values().try_for_each(check_numbers),
-        Value::Null | Value::Bool(_) | Value::String(_) => Ok(()),
-    }
-}
-
 impl<'de> Deserialize<'de> for Content {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = Value::deserialize(deserializer)?;
-        check_numbers(&value).map_err(D::Error::custom)?;
-        Ok(Self(value))
+        Self::read(Value::deserialize(deserializer)?).map_err(D::Error::custom)
     }
 }
 

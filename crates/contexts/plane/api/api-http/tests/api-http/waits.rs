@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use munus_api_http::Stop;
-use wire::{Open, Position, Reason, Seen, TaskSeen, Waited};
+use wire::{Open, Position, Reason, Refusal, Seen, TaskSeen, Waited};
 
 use crate::routes::{ACT, READ, a_seat, answering};
 use crate::scripted::Holds;
@@ -265,6 +265,84 @@ fn past_their_share_a_wait_is_refused_busy_and_an_act_is_still_served() {
     assert_eq!(answered, [200; 6]);
 }
 
+/// A wait on a seat takes `seconds` alone: one that names `until`, whatever its value, is refused
+/// `malformed`, saying what a seat's wait takes, before the machine is asked; one that names
+/// `seconds` alone is asked.
+///
+/// Scenario: a server over a machine that answers every wait `nothing`; ana waits on her own seat
+/// with `until=asked`, then with `until=ended`, then with `until=changed&joined=0&position=working`,
+/// then with `seconds=0` alone.
+///
+/// Expected behavior:
+/// - the first three are answered 400 `malformed`, saying that a wait on a seat takes `seconds`
+///   alone, and no `until`;
+/// - the third is answered 200, and the machine was asked that wait alone.
+#[test]
+fn a_wait_on_a_seat_that_names_until_is_refused_malformed() {
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(Waited::Nothing), Holds::AtOnce),
+        QUICK,
+    );
+    let seat = r#"{"as":{"seat":"agent/ana"},"of":{"seat":"agent/ana"}}"#;
+    let path = |query: &str| format!("/v1/spaces/dev/waits?{query}");
+
+    let asked = served.call("POST", &path("until=asked"), seat).send();
+    let ended = served
+        .call("POST", &path("until=ended&seconds=5"), seat)
+        .send();
+    let changed = served
+        .call(
+            "POST",
+            &path("until=changed&joined=0&position=working"),
+            seat,
+        )
+        .send();
+    let seconds = served.call("POST", &path("seconds=0"), seat).send();
+
+    for refused in [&asked, &ended, &changed] {
+        let problem = refused.problem();
+        assert_eq!(
+            (refused.status, problem.refusal().reason()),
+            (400, &Open::Known(Reason::Malformed))
+        );
+        let said = problem.refusal().details()["said"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(
+            said.starts_with("a wait on a seat takes `seconds` alone, and no `until`"),
+            "{said}"
+        );
+    }
+    assert_eq!(seconds.status, 200);
+    let waits = (served.machine.asked().iter())
+        .filter(|asked| asked.call == "waited" || asked.call == "changed_since")
+        .count();
+    assert_eq!(waits, 1);
+}
+
+/// A wait the plane refuses is answered its refusal, 409, as an act it refuses is: a wait on a
+/// seat its waiter does not attend, `not_holder`.
+///
+/// Scenario: a server over a machine that refuses every wait `not_holder`; ana waits on `t1`.
+///
+/// Expected behavior:
+/// - the wait is answered 409 `not_holder`.
+#[test]
+fn a_wait_the_plane_refuses_is_answered_its_refusal() {
+    let served = Served::start(
+        answering(a_seat()).refusing_waits(Refusal::not_holder()),
+        QUICK,
+    );
+
+    let refused = served.post("waits", WAIT).send();
+
+    assert_eq!(
+        (refused.status, refused.problem().refusal().reason()),
+        (409, &Open::Known(Reason::NotHolder))
+    );
+}
+
 /// A drain holds no wait that comes during it: the wait is refused `busy`, 503, its `Retry-After`
 /// what is left of the drain, before the machine is asked it; a read is still served.
 ///
@@ -296,5 +374,93 @@ fn a_wait_that_comes_during_a_drain_is_refused_busy_until_the_drain_is_over() {
     let waited = (served.machine.asked().iter()).any(|asked| asked.call == "waited");
     assert!(!waited, "the machine was asked the wait");
     assert_eq!(read_of.status, 200);
+    assert!(ran.is_ok(), "{ran:?}");
+}
+
+/// A wait until a task changes is asked of the machine with what its caller saw, the messages
+/// joined and the position, and its seconds, and answered what the machine answers; one that lacks
+/// what it saw is refused `malformed` before the machine is asked.
+///
+/// Scenario: a server over a machine that answers every wait at once, `t1` ended; ana waits on `t1`
+/// `until=changed&joined=2&position=working&seconds=30`, then `until=changed&position=working`.
+///
+/// Expected behavior:
+/// - the first is answered 200, `ended`, and the machine was asked it past 2 joined and `working`,
+///   for 30 seconds, and asked no other wait;
+/// - the second is answered 400 `malformed`.
+#[test]
+fn a_wait_until_a_change_is_asked_with_what_its_caller_saw() {
+    let served = Served::start(
+        answering(a_seat()).waiting(Ok(ended()), Holds::AtOnce),
+        QUICK,
+    );
+    let path = |query: &str| format!("/v1/spaces/dev/waits?{query}");
+
+    let answered = served
+        .call(
+            "POST",
+            &path("until=changed&joined=2&position=working&seconds=30"),
+            WAIT,
+        )
+        .send();
+    let lacking = served
+        .call("POST", &path("until=changed&position=working"), WAIT)
+        .send();
+
+    assert_eq!(answered.status, 200);
+    assert!(
+        String::from_utf8_lossy(&answered.raw).contains(r#"{"waited":"ended""#),
+        "{answered:?}"
+    );
+    let asked: Vec<(&str, String)> = (served.machine.asked().into_iter())
+        .filter(|asked| asked.call == "waited" || asked.call == "changed_since")
+        .map(|asked| (asked.call, asked.value))
+        .collect();
+    assert_eq!(
+        asked,
+        [(
+            "changed_since",
+            format!("{WAIT} past 2 joined and \"working\" for 30")
+        )]
+    );
+    assert_eq!(
+        (lacking.status, lacking.problem().refusal().reason()),
+        (400, &Open::Known(Reason::Malformed))
+    );
+}
+
+/// A drain holds no wait until a change that comes during it, as it holds no other wait: it is
+/// refused `busy`, 503, before the machine is asked it.
+///
+/// Scenario: a server over a machine that holds every wait, stopped to drain for a second and a
+/// half; once `/readyz` fails, ana waits on `t1` `until=changed&joined=0&position=working`.
+///
+/// Expected behavior:
+/// - the wait is answered 503 `busy`, with `Retry-After: 2`, and the machine is asked no wait;
+/// - the run returns without a failure.
+#[test]
+fn a_wait_until_a_change_that_comes_during_a_drain_is_refused_busy() {
+    let mut served = Served::start(answering(a_seat()).waiting(Ok(ended()), Holds::Held), QUICK);
+
+    served.stopping(Stop::Draining(Duration::from_millis(1_500)));
+    let draining = eventually(|| served.call("GET", "/readyz", "").send().status == 503);
+    let busy = served
+        .call(
+            "POST",
+            "/v1/spaces/dev/waits?until=changed&joined=0&position=working",
+            WAIT,
+        )
+        .send();
+    let ran = served.ran();
+
+    assert!(draining, "`/readyz` was never answered 503");
+    assert_eq!(
+        (busy.status, busy.problem().refusal().reason()),
+        (503, &Open::Known(Reason::Busy))
+    );
+    assert_eq!(busy.header("retry-after"), Some("2"));
+    let asked = (served.machine.asked().iter())
+        .any(|asked| asked.call == "waited" || asked.call == "changed_since");
+    assert!(!asked, "the machine was asked the wait");
     assert!(ran.is_ok(), "{ran:?}");
 }

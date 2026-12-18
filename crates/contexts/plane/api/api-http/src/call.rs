@@ -22,8 +22,8 @@ use hyper::body::Incoming;
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
-use machine::{Acted, Failed, Heard, Identity, Speak, Unidentified};
-use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text};
+use machine::{Acted, Awaited, Failed, Heard, Identity, Speak, Unidentified};
+use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text, Thing};
 
 use crate::answer::{self, Mode};
 use crate::bounds::Bounds;
@@ -74,6 +74,8 @@ enum Admitted {
         principal: Text,
         /// The attributes the identity seam asserts for it, by name.
         asserted: BTreeMap<String, String>,
+        /// How long its credential still holds, where it runs out.
+        lasts: Option<Duration>,
     },
 }
 
@@ -104,6 +106,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 call,
                 principal,
                 asserted,
+                lasts,
             }) => match self.whole(&head, body).await? {
                 Ok(bytes) => {
                     let called = Called {
@@ -111,6 +114,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         principal: &principal,
                         asserted: &asserted,
                         query: head.uri.query(),
+                        lasts,
                     };
                     self.called(called, &bytes).await
                 }
@@ -201,6 +205,7 @@ impl<M: Speak> Serving<M> {
             call,
             principal,
             asserted: identified.asserted,
+            lasts: identified.lasts,
         })
     }
 
@@ -251,20 +256,58 @@ impl<M: Speak> Serving<M> {
             }
             Call::Wait => {
                 let read: Read = shaped(serde_json::from_slice(bytes))?;
+                if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
+                    return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
+                }
+                if let Some(past) = wait::changed(called.query).map_err(Refused::Malformed)? {
+                    return self.changed(principal, &read, past, called.lasts).await;
+                }
                 let waiting = wait::parameters(called.query).map_err(Refused::Malformed)?;
                 let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
                 let held = self.machine.waited_until(principal, &read, waiting);
-                let waited = match raced(pin!(self.phases.draining()), held).await {
-                    Raced::Done(waited) => waited,
-                    // A drain stops holding: the wait is answered as one of no length would be,
-                    // what is seen now, `not_ended` where nothing came.
-                    Raced::Stopped(()) => {
-                        let now = (Some(0), waiting.1);
-                        self.machine.waited_until(principal, &read, now).await
-                    }
-                };
-                written(serde_json::to_string(&waited.map_err(|f| self.failed(f))?))
+                let now = || (self.machine).waited_until(principal, &read, (Some(0), waiting.1));
+                self.hold(called.lasts, held, now).await
             }
+        }
+    }
+
+    /// Answers a wait for a change of the task `read` names, past `past`: held in the waits' share
+    /// as any wait, and answered at a drain's start or its token's end as one of no length would
+    /// be, what is seen now.
+    async fn changed(
+        &self,
+        principal: &Text,
+        read: &Read,
+        (joined, position, seconds): (usize, wire::Position, Option<u64>),
+        lasts: Option<Duration>,
+    ) -> Result<String, Refused> {
+        let _held = self.waits.take(&self.phases).map_err(Refused::Busy)?;
+        let held = self
+            .machine
+            .changed_since(principal, read, (joined, position, seconds));
+        let now = || (self.machine).changed_since(principal, read, (joined, position, Some(0)));
+        self.hold(lasts, held, now).await
+    }
+
+    /// Holds a wait, `held`, until it is answered, or until a drain's start or its token's end
+    /// stops the hold: then it is answered as one of no length would be, what `now` makes: what is seen now,
+    /// `not_ended` where nothing came.
+    async fn hold<F: Future<Output = Result<Awaited, Failed>>>(
+        &self,
+        lasts: Option<Duration>,
+        held: impl Future<Output = Result<Awaited, Failed>>,
+        now: impl FnOnce() -> F,
+    ) -> Result<String, Refused> {
+        let awaited = match raced(pin!(self.phases.unheld(lasts)), held).await {
+            Raced::Done(awaited) => awaited,
+            Raced::Stopped(()) => now().await,
+        };
+        match awaited.map_err(|f| self.failed(f))? {
+            Awaited::Answered(waited) => written(serde_json::to_string(&waited)),
+            Awaited::Refused(refusal) => Err(Refused::Plane {
+                refusal,
+                rule: None,
+            }),
         }
     }
 
@@ -292,6 +335,8 @@ struct Called<'a> {
     asserted: &'a BTreeMap<String, String>,
     /// Its route's query, which gives a wait's length.
     query: Option<&'a str>,
+    /// How long its credential still holds, where it runs out: a wait is held no longer.
+    lasts: Option<Duration>,
 }
 
 /// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once

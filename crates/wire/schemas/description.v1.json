@@ -2099,6 +2099,25 @@
           "if": {
             "properties": {
               "reason": {
+                "const": "agent_unfit"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
                 "const": "store_ahead"
               }
             },
@@ -2313,7 +2332,7 @@
         {
           "type": "string",
           "const": "busy",
-          "description": "The server holds as many waits as it takes, so it did not hold this one."
+          "description": "The server holds as many waits as it takes, or is stopping and holds none, so it did not hold this one."
         },
         {
           "type": "string",
@@ -2664,6 +2683,11 @@
           "type": "string",
           "const": "credential_refused",
           "description": "The server did not take the credential that the command sent."
+        },
+        {
+          "type": "string",
+          "const": "agent_unfit",
+          "description": "The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use."
         },
         {
           "type": "string",
@@ -5062,6 +5086,31 @@
               "details": {
                 "required": [
                   "source"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "agent_unfit"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "why",
+                  "named"
                 ]
               }
             }

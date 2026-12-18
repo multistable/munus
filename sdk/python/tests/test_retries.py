@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """An act's id kept across its attempts: an act whose answer is lost is sent again, the same bytes
 under the same id, and lands once; an act whose every answer is lost hands back its retry, which
-sent again lands once; and a retry kept as JSON is the retry it was."""
+sent again lands once; and a retry kept as JSON is the retry it was. A call answered `busy` is
+tried again no sooner than its `Retry-After` asks, and fails at once where that is past its
+deadline."""
 
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from proxy import Proxy
 
-from munus_client import Client, Retry, Unsure
+from munus_client import Client, Retry, Unreachable, Unsure
 
 
 def test_an_act_whose_answer_is_lost_is_sent_again_under_its_id_and_lands_once(server, seats):
@@ -82,3 +85,64 @@ def test_a_retry_kept_as_json_is_the_retry_it_was():
     retry = Retry("http://127.0.0.1:1", "dev", "ana", "a1", "sha256:" + "0" * 64, b'{"id":"a1"}')
 
     assert Retry.from_json(retry.to_json()) == retry
+
+
+def busy(seconds: int) -> bytes:
+    """A whole answer `busy`, 503, of the code `transient`, that asks for a pause of `seconds`."""
+    body = json.dumps({"status": 503, "code": "transient", "reason": "busy"}).encode()
+    head = (
+        "HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/problem+json\r\n"
+        f"retry-after: {seconds}\r\ncontent-length: {len(body)}\r\nconnection: close\r\n\r\n"
+    )
+    return head.encode() + body
+
+
+def test_a_busy_answer_is_tried_again_no_sooner_than_its_retry_after_asks(server, seats):
+    """A call answered `busy` with `Retry-After: 1` is tried again no sooner than a second later,
+    though the client's own pause is a hundredth of a second, at most a tenth.
+
+    Scenario: ana reads her seat through a proxy that answers the first call `busy`, asking for a
+    pause of a second, and passes the next to the server; the client's pause starts at 0.01 s and
+    grows to 0.1 s at most, its deadline five seconds.
+
+    Expected behavior:
+    - the read is answered her seat;
+    - the proxy heard two calls, the second at least a second after the first.
+    """
+    ana, from_, _ = seats
+    proxy = Proxy(server.api, lose=1)
+    proxy.instead = busy(1)
+    client = Client(proxy.url, lambda: server.token, principal=ana, deadline=5.0, pause=0.01, longest=0.1)
+    try:
+        seen = client.read(from_, {"seat": from_})
+    finally:
+        proxy.close()
+
+    assert "seat" in seen, seen
+    assert len(proxy.times) == 2
+    assert proxy.times[1] - proxy.times[0] >= 1.0, proxy.times
+
+
+def test_a_pause_asked_past_the_deadline_is_not_waited(server, seats):
+    """A call answered `busy` with a pause past its deadline fails at once, and is not tried again.
+
+    Scenario: ana reads her seat through a proxy that answers every call `busy`, asking for a
+    pause of a minute; the client's deadline is a second.
+
+    Expected behavior:
+    - the read raises `Unreachable`, well within the second;
+    - the proxy heard one call.
+    """
+    ana, from_, _ = seats
+    proxy = Proxy(server.api, lose=1_000)
+    proxy.instead = busy(60)
+    client = Client(proxy.url, lambda: server.token, principal=ana, deadline=1.0, pause=0.01, longest=0.1)
+    began = time.monotonic()
+    try:
+        with pytest.raises(Unreachable):
+            client.read(from_, {"seat": from_})
+    finally:
+        proxy.close()
+
+    assert time.monotonic() - began < 0.5
+    assert len(proxy.times) == 1

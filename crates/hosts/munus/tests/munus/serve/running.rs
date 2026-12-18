@@ -27,7 +27,7 @@ pub const START: Duration = Duration::from_secs(30);
 pub const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
 
 /// What a stream of the server has written so far, and the word of each new write.
-struct Stream {
+pub struct Stream {
     /// Every byte written so far.
     written: Arc<Mutex<Vec<u8>>>,
     /// A word for each write, until the stream closes.
@@ -36,7 +36,7 @@ struct Stream {
 
 impl Stream {
     /// Reads `from` on a thread of its own, as it is written.
-    fn read(mut from: impl std::io::Read + Send + 'static) -> Self {
+    pub fn read(mut from: impl std::io::Read + Send + 'static) -> Self {
         let written = Arc::new(Mutex::new(Vec::new()));
         let (tell, wrote) = channel();
         let keeping = Arc::clone(&written);
@@ -56,7 +56,7 @@ impl Stream {
     }
 
     /// Returns what was written so far, as text.
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         String::from_utf8_lossy(&written).into_owned()
     }
@@ -69,7 +69,7 @@ impl Stream {
 
     /// Waits until what was written holds `wanted`, or the stream closes, or nothing more comes
     /// within `quiet`; returns whether it holds it.
-    fn until_quiet(&self, wanted: impl Fn(&str) -> bool, quiet: Duration) -> bool {
+    pub fn until_quiet(&self, wanted: impl Fn(&str) -> bool, quiet: Duration) -> bool {
         loop {
             if wanted(&self.text()) {
                 return true;

@@ -15,12 +15,11 @@
 //! - `contextId` alone, naming anything else: nothing, in a conversation of the client's own name,
 //!   which every answer of its task gives back.
 
-use std::future::pending;
 use std::pin::pin;
 
 use listen::{Holding, Raced, raced};
 use machine::wait::CEILING;
-use machine::{Acted, Speak};
+use machine::{Acted, Awaited, Speak};
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, ActOutcome, Content, FactKind, MadeAs, Open, Read, Receipt, Seen};
 use wire::{Reason, Until, Waited, Wake};
@@ -118,16 +117,8 @@ impl<M: Speak> Serving<M> {
         if posted.holding.is_some() {
             // The server stops holding at its drain's start, or once the caller's token stops
             // holding, and answers the task as it stands.
-            let expired = async {
-                match caller.lasts {
-                    Some(lasts) => tokio::time::sleep(lasts).await,
-                    None => pending().await,
-                }
-            };
-            let stop = async {
-                raced(pin!(self.phases.draining()), expired).await;
-            };
-            if let Raced::Done(held) = raced(pin!(stop), self.holding(caller, &task)).await {
+            let unheld = pin!(self.phases.unheld(caller.lasts));
+            if let Raced::Done(held) = raced(unheld, self.holding(caller, &task)).await {
                 held?;
             }
         }
@@ -297,9 +288,10 @@ impl<M: Speak> Serving<M> {
                 .waited_until(&caller.principal, &read, waiting)
                 .await;
             match waited.map_err(|failed| self.failed(&failed))? {
-                Waited::NotEnded(_) => {}
-                Waited::Nothing => return Err(Refused::TaskNotFound),
-                Waited::Ended(_) | Waited::Asked(_) | _ => return Ok(()),
+                Awaited::Answered(Waited::NotEnded(_)) => {}
+                Awaited::Answered(Waited::Nothing) => return Err(Refused::TaskNotFound),
+                Awaited::Refused(_) => return Err(Refused::Munus(Reason::InternalError, None)),
+                Awaited::Answered(Waited::Ended(_) | Waited::Asked(_) | _) => return Ok(()),
             }
         }
     }
