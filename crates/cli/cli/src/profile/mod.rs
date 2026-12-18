@@ -19,9 +19,9 @@
 //! `MUNUS_TOKEN` holds one, which this module never reads; whether it is set alone. Since the
 //! `credential` key is where one written by mistake would be, its value is never shown in a
 //! refusal: `invalid_setting` gives its kind alone; and its first word is shown only where it names a
-//! program ([`Source::shown`]). A user and a password in a server's URL are never shown either.
-//! Getting it is `credential`'s; the form that the
-//! line, the variable and the profile ask for is `form`'s.
+//! program ([`Source::shown`]). One may be written in any other key or variable too, so no refusal
+//! repeats a text: it says how long it is, or gives a URL's scheme, host and port alone. Getting it
+//! is `credential`'s; the form that the line, the variable and the profile ask for is `form`'s.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -30,6 +30,7 @@ use client::Server;
 use toml::de::{DeTable, DeValue};
 use wire::{Refusal, Text};
 
+use crate::address;
 use crate::bound::{ARGUMENT, cut};
 use form::{Form, OUTPUT};
 
@@ -98,13 +99,13 @@ impl Origin {
     }
 }
 
-/// A value of a setting that is not understood: the setting, as it is named, the value as it was
-/// set, and what the setting takes, which `invalid_setting` carries.
+/// A value of a setting that is not understood: the setting, as it is named, what was set, and what
+/// the setting takes, which `invalid_setting` carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unread {
     /// The setting, as it is named: a variable, or a key of the profile's file after its path.
     pub setting: String,
-    /// The value, as it was set.
+    /// What was set, in words where it was a text, which may be a credential.
     pub value: String,
     /// What the setting takes.
     pub expected: String,
@@ -170,7 +171,7 @@ impl Profile {
             .map(|value| {
                 let form = Form::named(&value).ok_or_else(|| Unread {
                     setting: OUTPUT.to_owned(),
-                    value: value.clone(),
+                    value: told(&value),
                     expected: Form::expected(),
                 })?;
                 Ok((form, Origin::Environment))
@@ -198,13 +199,13 @@ impl Profile {
             profile.file = Some((path, origin, Read::Absent));
             return Ok(profile);
         };
-        profile.file = Some((path, origin, Read::Read));
+        profile.file = Some((path.clone(), origin, Read::Read));
         profile.server = profile
             .server
             .or(file.server.map(|one| (one, Origin::File)));
         profile.space = (profile.space).or(file.space.map(|one| (one, Origin::File)));
         profile.source = (profile.source).or(file.command.map(|words| {
-            let command = Source::command(words, variable("PATH"));
+            let command = Source::command(words, variable("PATH"), path);
             (command, Origin::File)
         }));
         profile.wait = file.wait;
@@ -263,20 +264,9 @@ impl Profile {
 pub fn served(setting: &str, value: &str) -> Result<Server, Unread> {
     value.parse::<Server>().map_err(|_| Unread {
         setting: setting.to_owned(),
-        value: shown(&nameless(value)),
+        value: address::origin(value).unwrap_or_else(|| address::NO_URL.to_owned()),
         expected: URL.to_owned(),
     })
-}
-
-/// Returns `url` with the user and the password before its host, where it holds any, written as
-/// [`postgres_address::HIDDEN`], as one in a database's address is.
-fn nameless(url: &str) -> String {
-    let Some((before, host)) = url.rsplit_once('@') else {
-        return url.to_owned();
-    };
-    let scheme =
-        (before.split_once("://")).map_or(String::new(), |(scheme, _)| format!("{scheme}://"));
-    format!("{scheme}{}@{host}", postgres_address::HIDDEN)
 }
 
 /// Returns the space that `value`, the setting `setting`'s, names: a text of 1 to
@@ -292,7 +282,7 @@ fn spaced(setting: &str, value: &str) -> Result<String, Unread> {
     }
     Err(Unread {
         setting: setting.to_owned(),
-        value: shown(value),
+        value: told(value),
         expected: named(),
     })
 }
@@ -302,13 +292,13 @@ fn named() -> String {
     format!("a text of 1 to {ARGUMENT} characters")
 }
 
-/// Returns a text as a refusal shows it, an empty one in words, since a refusal's value is never
-/// empty.
-fn shown(text: &str) -> String {
-    if text.is_empty() {
-        "an empty text".to_owned()
-    } else {
-        text.to_owned()
+/// Returns what a refusal says of a text that was set: how long it is, never the text, as a
+/// credential may have been written there by mistake.
+fn told(text: &str) -> String {
+    match text.chars().count() {
+        0 => "an empty text".to_owned(),
+        1 => "a text of 1 character".to_owned(),
+        count => format!("a text of {count} characters"),
     }
 }
 
@@ -363,7 +353,7 @@ fn filed(path: &Path, origin: Origin) -> Result<Option<Filed>, Unread> {
         Err(_) => {
             return Err(Unread {
                 setting: PROFILE.to_owned(),
-                value: shown,
+                value: "a path to no file that this user can read".to_owned(),
                 expected: "the path of a profile file that this user can read".to_owned(),
             });
         }
@@ -485,10 +475,11 @@ fn kind(value: &DeValue<'_>) -> String {
     .to_owned()
 }
 
-/// Returns a TOML value as a refusal shows it: a text as it is, any other kind by its kind.
+/// Returns a TOML value as a refusal shows it: a text as [`told`] does, a whole number and a truth
+/// as they are, any other kind by its kind.
 fn written(value: &DeValue<'_>) -> String {
     match value {
-        DeValue::String(text) => shown(text),
+        DeValue::String(text) => told(text),
         DeValue::Integer(number) => number.as_str().to_owned(),
         DeValue::Float(_) => "a number with a fraction".to_owned(),
         DeValue::Boolean(yes) => yes.to_string(),

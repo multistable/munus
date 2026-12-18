@@ -4,7 +4,7 @@
 //! program goes, where it names none, as it may be the credential itself.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The variable that holds a served munus's credential itself, which nothing prints.
 pub const TOKEN: &str = "MUNUS_TOKEN";
@@ -27,14 +27,16 @@ pub enum Source {
         /// Whether its first word names a program: a file by its path, or by its name in a folder of
         /// `PATH`.
         found: bool,
+        /// The profile's file, which names it.
+        file: PathBuf,
     },
 }
 
 impl Source {
-    /// Returns the command of `words`, its program looked for as the system does that starts it: by
-    /// its path, or by its name in the folders of `path`, what `PATH` holds, or of [`FOLDERS`] where
-    /// it is unset.
-    pub(super) fn command(words: Vec<String>, path: Option<OsString>) -> Self {
+    /// Returns the command of `words`, which the profile's `file` names, its program looked for as
+    /// the system does that starts it: by its path, or by its name in the folders of `path`, what
+    /// `PATH` holds, or of [`FOLDERS`] where it is unset.
+    pub(super) fn command(words: Vec<String>, path: Option<OsString>, file: PathBuf) -> Self {
         let found = words.first().is_some_and(|program| {
             if program.contains('/') {
                 return Path::new(program).is_file();
@@ -42,7 +44,7 @@ impl Source {
             let folders = path.unwrap_or_else(|| FOLDERS.into());
             std::env::split_paths(&folders).any(|folder| folder.join(program).is_file())
         });
-        Self::Command { words, found }
+        Self::Command { words, found, file }
     }
 
     /// Returns what it is shown as, in a refusal or by `config show`: `MUNUS_TOKEN`; the command's
@@ -52,9 +54,9 @@ impl Source {
     pub fn shown(&self) -> &str {
         match self {
             Self::Variable => TOKEN,
-            Self::Command { words, found: true } => {
-                words.first().map_or(CREDENTIAL, String::as_str)
-            }
+            Self::Command {
+                words, found: true, ..
+            } => words.first().map_or(CREDENTIAL, String::as_str),
             Self::Command { found: false, .. } => CREDENTIAL,
         }
     }

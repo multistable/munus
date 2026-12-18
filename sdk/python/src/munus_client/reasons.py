@@ -725,7 +725,7 @@ REASONS: dict[str, Reason] = {
         "credential_unusable",
         "generic",
         "The command got no credential that it can send.",
-        "Where `source` is `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, set that to the credential alone; where a command, run it yourself and sign in, or raise `credential_wait` if it timed out. Then call again.",
+        "Where `source` is the profile's `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, put the credential alone; where a command, run it and sign in, or raise `credential_wait` if it timed out. Then call again.",
         ("source", "why"),
     ),
     "credential_refused": Reason(

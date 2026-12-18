@@ -27,6 +27,7 @@ mod limits;
 mod once;
 mod postgres;
 pub mod schema;
+mod shown;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -35,7 +36,7 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use wire::{Refusal, Text};
 
 pub use charter::{Charter, Eligible, Role};
@@ -338,35 +339,6 @@ impl Settings {
     pub fn check(&self) -> Result<(), Box<Refusal>> {
         let mut broken = rules(self).into_iter().flatten();
         broken.next().map_or(Ok(()), Err)
-    }
-
-    /// Returns each setting, its value or null, and where it came from, by its path, in the
-    /// table's order: what `munus config show` prints. A secret's value is never shown: it is
-    /// `(hidden)` where it is set, as is the path to a secret's file where no file is there, a
-    /// relative path read in `directory`, since the secret itself may have been written in its place;
-    /// and an address of a database is shown with every credential in it redacted, as it may hold
-    /// one before the check refuses it.
-    #[must_use]
-    pub fn shown(&self, directory: Option<&Path>) -> Value {
-        let shown: Map<String, Value> = (self.values.iter())
-            .map(|(setting, value, source)| {
-                let value = match (setting.kind, value) {
-                    (Kind::Secret, Some(_)) => Value::from(postgres_address::HIDDEN),
-                    (Kind::SecretFile, Some(Value::String(named)))
-                        if !within(directory, named).is_file() =>
-                    {
-                        Value::from(postgres_address::HIDDEN)
-                    }
-                    (Kind::Database, Some(Value::String(address))) => {
-                        Value::from(postgres_address::redacted(address))
-                    }
-                    (_, value) => value.clone().unwrap_or(Value::Null),
-                };
-                let held = json!({ "value": value, "source": source.word() });
-                (setting.path.to_owned(), held)
-            })
-            .collect();
-        Value::Object(shown)
     }
 
     /// Returns the setting at `path`, with its value and source.

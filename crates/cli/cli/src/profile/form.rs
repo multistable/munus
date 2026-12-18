@@ -214,8 +214,8 @@ mod tests {
     /// - unset and empty, the variable asks for no form;
     /// - `json` asks for JSON;
     /// - `human` asks for the readable form;
-    /// - `Human` is not understood, and given back as it was set;
-    /// - `1` is not understood, and given back as it was set.
+    /// - `Human` and `1` are not understood, and each is given back by its length alone, as a
+    ///   credential may have been written there by mistake.
     #[test]
     fn the_variable_asks_for_either_form_and_refuses_any_other_value() {
         assert_eq!(settings(&[]).form(), Ok(None));
@@ -235,11 +235,17 @@ mod tests {
         };
         assert_eq!(
             refused("Human"),
-            Err(("MUNUS_OUTPUT".to_owned(), "Human".to_owned()))
+            Err((
+                "MUNUS_OUTPUT".to_owned(),
+                "a text of 5 characters".to_owned()
+            ))
         );
         assert_eq!(
             refused("1"),
-            Err(("MUNUS_OUTPUT".to_owned(), "1".to_owned()))
+            Err((
+                "MUNUS_OUTPUT".to_owned(),
+                "a text of 1 character".to_owned()
+            ))
         );
     }
 

@@ -19,6 +19,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Read as _;
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
@@ -27,7 +28,7 @@ use std::time::Duration;
 
 use wire::{Refusal, Text};
 
-use super::{Source, TOKEN};
+use super::{CREDENTIAL, Source, TOKEN};
 use crate::bound::cut;
 
 /// The longest credential, in bytes, as `credential_unusable` says: 8 KiB, far past any issuer's.
@@ -40,9 +41,15 @@ const LONGEST: usize = 8 * 1024;
 /// `\r\n`; one more byte is more than a credential, and the command is ended there.
 const READ: usize = LONGEST + 2;
 
-/// Why a command whose first word names no program gave no credential: what that word must be, and
-/// never the word, which may be the credential itself.
-const NO_PROGRAM: &str = "its first word names no program: it must be one, by its path or its name on `PATH`, and never the credential itself";
+/// Returns why a command whose first word names no program gave no credential: the profile's `file`
+/// and key that hold the word, and what it must be; never the word, which may be the credential
+/// itself.
+fn no_program(file: &Path) -> String {
+    format!(
+        "the first word of `{CREDENTIAL}` in `{}` names no program: it must be one, by its path or its name on `PATH`, and never the credential itself",
+        cut(&file.to_string_lossy())
+    )
+}
 
 /// How often a command that has closed its output is looked at again, until it ends or its time
 /// runs out.
@@ -225,7 +232,9 @@ fn fetch(source: &Source, words: &[String], wait: u16) -> Result<Got, Ungot> {
         .stderr(Stdio::null());
     grouped(&mut command);
     let mut child = command.spawn().map_err(|error| match source {
-        Source::Command { found: false, .. } => fail(NO_PROGRAM),
+        Source::Command {
+            found: false, file, ..
+        } => fail(&no_program(file)),
         Source::Command { found: true, .. } | Source::Variable => {
             fail(&format!("it could not be started: {}", error.kind()))
         }
@@ -443,6 +452,7 @@ mod tests {
         let source = Source::Command {
             words: vec!["issuer".to_owned()],
             found: true,
+            file: "profile.toml".into(),
         };
         let got = Got {
             text: "first".to_owned(),

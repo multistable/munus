@@ -68,8 +68,14 @@ const SOURCE: (&str, &str) = (
     "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential.",
 );
 
+/// The key of a credential that could not be got: as [`SOURCE`], or the profile's own key.
+const UNGOT_SOURCE: (&str, &str) = (
+    "source",
+    "Where the credential came from: the program of the profile's `credential` command, as the profile names it; `MUNUS_TOKEN`; or `credential`, the profile's key, where that command's first word names no program; never the credential.",
+);
+
 const CREDENTIAL_UNUSABLE: &[(&str, &str)] = &[
-    SOURCE,
+    UNGOT_SOURCE,
     (
         "why",
         "Why it gave no credential, in words; never what it printed.",
@@ -98,7 +104,10 @@ const INVALID_SETTING: &[(&str, &str)] = &[
         "setting",
         "The setting, as it is named, such as `MUNUS_OUTPUT`.",
     ),
-    ("value", "The value, as it was set."),
+    (
+        "value",
+        "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, any other text by its length.",
+    ),
     ("expected", "The values that the setting takes."),
 ];
 

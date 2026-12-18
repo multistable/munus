@@ -171,8 +171,8 @@ fn config_show_gives_each_value_of_the_profile_with_where_it_came_from() -> Resu
 ///
 /// Expected behavior:
 /// - each is refused `invalid_setting`, naming the file's path and its key, the file's path,
-///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and the value as it was set, or the kind it is: for
-///   `credential`, its kind alone, `a text`;
+///   `MUNUS_PROFILE` or `MUNUS_SERVER`, and what was set: a number as it is, a URL's scheme and
+///   host, and any other text in words alone, as `a text of 4 characters`;
 /// - the last answers in the readable form.
 #[test]
 fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<(), Failed> {
@@ -198,7 +198,7 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "output = \"loud\"\n",
             vec![],
             format!("{shown}: output"),
-            "loud".to_owned(),
+            "a text of 4 characters".to_owned(),
         ),
         (
             "credential = \"signer token\"\n",
@@ -223,13 +223,13 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "",
             vec![("MUNUS_PROFILE", &missing)],
             "MUNUS_PROFILE".to_owned(),
-            missing.clone(),
+            "a path to no file that this user can read".to_owned(),
         ),
         (
             "",
             vec![("MUNUS_SERVER", "127.0.0.1:7117")],
             "MUNUS_SERVER".to_owned(),
-            "127.0.0.1:7117".to_owned(),
+            "a text that is no URL".to_owned(),
         ),
     ];
 

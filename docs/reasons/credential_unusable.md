@@ -10,7 +10,7 @@ The profile's `credential` command names no program as its first word, as where 
 
 ## What to do
 
-Where `source` is `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, set that to the credential alone; where a command, run it yourself and sign in, or raise `credential_wait` if it timed out. Then call again.
+Where `source` is the profile's `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, put the credential alone; where a command, run it and sign in, or raise `credential_wait` if it timed out. Then call again.
 
 ## Details
 
@@ -18,7 +18,7 @@ A refusal for this reason carries these keys in its `details`:
 
 | Key | What it holds |
 |---|---|
-| `source` | Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential. |
+| `source` | Where the credential came from: the program of the profile's `credential` command, as the profile names it; `MUNUS_TOKEN`; or `credential`, the profile's key, where that command's first word names no program; never the credential. |
 | `why` | Why it gave no credential, in words; never what it printed. |
 
 ## See also
