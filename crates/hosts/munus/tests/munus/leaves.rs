@@ -5,10 +5,12 @@
 //! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to another, its take, its answer, its refusal, its release
 //! and its cancel; and `again`, which sends a kept act byte for byte. Each leaf runs as a process of its own, with a state directory
 //! of the test's own and the key each session is kept at, as an agent runs it. What a session that
-//! starts again is shown of what its address still holds is in `leaves/started_again.rs`, and what
-//! the session it replaced is refused in `leaves/replaced.rs`.
+//! starts again is shown of what its address still holds is in `leaves/started_again.rs`, what a
+//! replica that joins another is, in `leaves/replicas.rs`, and what the acts of one that a newer
+//! start replaced are answered, in `leaves/replaced.rs`.
 
 mod replaced;
+mod replicas;
 mod started_again;
 
 use std::path::{Path, PathBuf};

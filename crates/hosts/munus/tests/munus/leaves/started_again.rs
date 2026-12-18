@@ -30,8 +30,14 @@ impl Fleet {
     /// the sessions of `ana` and `bo` at it.
     pub(super) fn started(name: &str) -> Self {
         let place = Place::made(name);
-        let (running, port) = served(&place);
-        let port = port.to_string();
+        let (running, _) = served(&place);
+        Self::over(place, running)
+    }
+
+    /// Declares the role `agent` at `running`, which keeps its store in `place`, and starts the
+    /// sessions of `ana` and `bo` at it.
+    pub(super) fn over(place: Place, running: Running) -> Self {
+        let port = running.address().port().to_string();
         let ruled = leaf(&place, "setup", &rule_of(&port, &["agent"]));
         assert_eq!(ruled["ok"], true, "{ruled}");
         let mut fleet = Self {
