@@ -200,23 +200,27 @@ def test_of_several_numbers_the_reader_refuses_the_one_it_names_first_is_named()
 
     Scenario: ana's sends to bo, each holding two numbers the reader refuses: a content whose keys
     are `b` then `a`, holding 2^60 then 2^61, which UTF-16 orders the other way; a content holding
-    2^60 then not a number; a content holding 2^60 beside a pair that states 2^62; a content
-    holding infinity beside that pair; a content holding 2^60 beside a pair that states not a
-    number, given before the pair, then after it; and the first two contents, each held alone.
+    2^60 then not a number; a content holding 2^60 then 10^400, a whole number past a double; a
+    content holding 2^60 beside a pair that states 2^62; a content holding infinity beside that
+    pair; a content holding 2^60 beside a pair that states not a number, given before the pair,
+    then after it; and the first three contents, each held alone.
 
     Expected behavior:
     - the acts raise `Malformed`, saying what the reader says of 2^60, in the text's order of keys;
-      `expected value`, since what the parser refuses comes before a whole number is judged; 2^60,
-      a content's whole number judged before what the act states; `expected value`, for infinity;
-      2^60, the content judged once read, before the parser meets the pair after it; and `expected
-      value`, the pair met before the content;
-    - each content held alone names what the reader says of it: 2^60, and `expected value`.
+      `expected value`, since what the parser refuses comes before a whole number is judged;
+      `number out of range`, for 10^400, a whole number the parser refuses too; 2^60, a content's
+      whole number judged before what the act states; `expected value`, for infinity; 2^60, the
+      content judged once read, before the parser meets the pair after it; and `expected value`,
+      the pair met before the content;
+    - each content held alone names what the reader says of it: 2^60, `expected value` and `number
+      out of range`.
     """
     past = f"the number `{2**60}` is a whole number past ±9007199254740991, which travels as a string"
-    keyed, unparsed = {"b": 2**60, "a": 2**61}, [2**60, float("nan")]
+    keyed, unparsed, huge = {"b": 2**60, "a": 2**61}, [2**60, float("nan")], [2**60, 10**400]
     sends = [
         ({"declared": ["agent/bo"], "content": keyed}, past),
         ({"declared": ["agent/bo"], "content": unparsed}, "expected value"),
+        ({"declared": ["agent/bo"], "content": huge}, "number out of range"),
         ({"declared": ["agent/bo", ["n", 2**62]], "content": {"n": 2**60}}, past),
         ({"declared": ["agent/bo", ["n", 2**62]], "content": {"n": float("inf")}}, "expected value"),
         ({"content": {"n": 2**60}, "declared": ["agent/bo", ["n", float("nan")]]}, past),
@@ -230,7 +234,7 @@ def test_of_several_numbers_the_reader_refuses_the_one_it_names_first_is_named()
         named.append(refused.value.details["said"])
 
     assert named == [words for _, words in sends]
-    assert [said(keyed), said(unparsed)] == [past, "expected value"]
+    assert [said(keyed), said(unparsed), said(huge)] == [past, "expected value", "number out of range"]
 
 
 def test_an_act_that_holds_such_numbers_is_known_by_its_receipt_at_its_first_attempt(server, seats):
@@ -265,9 +269,9 @@ def test_an_act_the_wire_refuses_is_refused_as_the_server_refuses_it_and_never_s
     Scenario: ana sends bo, through a proxy, a content holding 2^53, then one holding 10^400, then
     one holding not a number; then acts holding two numbers the reader refuses: a content whose
     keys are `b` then `a`, holding 2^60 then 2^61; a content holding 2^60 then not a number; a
-    content holding 2^60 beside a pair that states 2^62; and a content holding 2^60 beside a pair
-    that states not a number, given after the pair, then before it; each act's bytes, as the client
-    writes them, also sent to the server with no client.
+    content holding 2^60 then 10^400; a content holding 2^60 beside a pair that states 2^62; and a
+    content holding 2^60 beside a pair that states not a number, given after the pair, then before
+    it; each act's bytes, as the client writes them, also sent to the server with no client.
 
     Expected behavior:
     - the client raises `Malformed` for each, and the proxy passed no call;
@@ -283,6 +287,7 @@ def test_an_act_the_wire_refuses_is_refused_as_the_server_refuses_it_and_never_s
         {"declared": [to], "content": {"n": float("nan")}},
         {"declared": [to], "content": {"b": 2**60, "a": 2**61}},
         {"declared": [to], "content": [2**60, float("nan")]},
+        {"declared": [to], "content": [2**60, 10**400]},
         {"declared": [to, ["n", 2**62]], "content": {"n": 2**60}},
         {"declared": [to, ["n", float("nan")]], "content": {"n": 2**60}},
         {"content": {"n": 2**60}, "declared": [to, ["n", float("nan")]]},
