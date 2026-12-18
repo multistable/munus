@@ -11,6 +11,7 @@ mod bounds;
 mod head;
 mod held;
 mod race;
+mod stall;
 
 pub use accept::{Answers, Phase, Phases, Stop, run};
 pub use body::{Came, Cut, read_off, whole};
