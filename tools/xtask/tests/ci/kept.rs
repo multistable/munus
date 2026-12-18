@@ -46,6 +46,7 @@ impl System for Machine {
             .find(|(asked, _, _)| *asked == line)
             .map(|(_, code, stdout)| Output {
                 code: Some(*code),
+                signal: None,
                 stdout: stdout.clone(),
                 stderr: String::new(),
             })

@@ -10,6 +10,10 @@
 # that proves it there, or why it does not apply; each named test is held to
 # the tree.
 #
+# After the requirements, a row for each of the kit's cases that its report
+# ties to none of them, by the case's address: `kit` is what came of it, and
+# `why` what explains a skip.
+#
 # The run's shim, between the kit and munus on their container's loopback, changes three things,
 # each a departure of the run and not of munus:
 # 1. it adds the development token, which the kit never sends;
@@ -761,3 +765,35 @@ level="MUST"
 jsonrpc="pass"
 http_json="not tested by the kit"
 why="bindings::no_version_and_an_empty_one_are_read_as_0_3_and_refused"
+
+["core_operations.test_requirements.test_should_requirement[no-requirements-grpc]"]
+kit="skipped"
+why="no case: the kit's mark that no requirement of the level SHOULD is left to its runner"
+
+["core_operations.test_requirements.test_should_requirement[no-requirements-http_json]"]
+kit="skipped"
+why="no case: the kit's mark that no requirement of the level SHOULD is left to its runner"
+
+["core_operations.test_requirements.test_should_requirement[no-requirements-jsonrpc]"]
+kit="skipped"
+why="no case: the kit's mark that no requirement of the level SHOULD is left to its runner"
+
+["core_operations.test_task_history.TestHistoryContent.test_history_content_matches_sent_messages[http_json]"]
+kit="skipped"
+why="the case of CORE-HIST-006, whose row says what holds it"
+
+["core_operations.test_task_history.TestHistoryContent.test_history_content_matches_sent_messages[jsonrpc]"]
+kit="skipped"
+why="the case of CORE-HIST-006, whose row says what holds it"
+
+["core_operations.test_task_history.TestHistoryOrdering.test_history_messages_in_chronological_order[http_json]"]
+kit="skipped"
+why="the case of CORE-HIST-005, whose row says what holds it"
+
+["core_operations.test_task_history.TestHistoryOrdering.test_history_messages_in_chronological_order[jsonrpc]"]
+kit="skipped"
+why="the case of CORE-HIST-005, whose row says what holds it"
+
+["jsonrpc.test_error_codes.TestJsonRpcErrorCodeMappings.test_content_type_not_supported_error"]
+kit="skipped"
+why="conforms::a_request_s_own_media_type_is_not_judged; the kit sends a request as `text/plain`, and §3.3.2 ties the error it waits for to a message part's media type"
