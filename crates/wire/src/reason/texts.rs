@@ -263,7 +263,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
         }
         Reason::NotHeld => {
-            "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped."
+            "The runtime pulled right after it answered the task's bell `taken`, before munus had recorded that reply: the task is its own a moment later. The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped."
         }
         Reason::FetchUnnamed => {
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."

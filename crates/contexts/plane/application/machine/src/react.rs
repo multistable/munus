@@ -11,21 +11,14 @@
 //! question of `React` asks after.
 
 use kernel::react::React;
-use kernel::shape::ask::{Answers, Held, Question, Reacted};
-
+use kernel::shape::ask::{Answers, Reacted};
 use kernel::shape::ledger::Bookmark;
 use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Halt, ROUNDS, Rounds, UNASSERTED, capped, overtaken};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, UNASSERTED, capped, overtaken};
 use crate::machine::{Failed, Machine, Pass};
 use crate::spell;
-
-/// The words of a hold the pass holds whose end returns what is in hand under it, where it holds
-/// more seats than one: the machine reads no tasks in hand under such a hold (§3.3, rule 5; §8.2,
-/// step 1).
-const SOURCED: &str = "the end of a hold of more seats than one, under which the machine reads no \
-                       tasks in hand to return (§3.3, rule 5; §8.2, step 1)";
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Passes over the space once, as the courier: the kernel's `React` decides what has fallen
@@ -101,44 +94,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Passes once, from the store's time. Where the kernel asks only what the machine has not
-    /// built, and what it asks names a fact due, a hold whose tasks in hand the machine does not
-    /// read, that fact is held and the pass decided again without it, until it gives its output or
-    /// stops at what names no fact left to hold.
+    /// Passes once, from the store's time.
     async fn pass(&self) -> Result<Pass, Halt> {
         let now = self.store.time().await?;
         let space = self.setting.space.clone();
-        let mut held: Vec<Held> = Vec::new();
-        loop {
-            let mut asking = self.asking(&self.setting.owner, &UNASSERTED, now).await?;
-            asking.left = held.iter().map(|held| held.fact.clone()).collect();
-            match self.rounds::<React>(&space, &mut asking).await? {
-                Rounds::Gave(mut reacted, known) => {
-                    held.append(&mut reacted.held);
-                    reacted.held = held;
-                    return self.land(reacted, &mut asking, &known).await;
-                }
-                Rounds::Stopped(what, unanswered) => {
-                    let more: Vec<Held> = (unanswered.iter())
-                        .filter_map(|question| {
-                            if let Question::Sourced(id) = question {
-                                Some(id)
-                            } else {
-                                None
-                            }
-                        })
-                        .filter(|id| !held.iter().any(|held| held.fact == **id))
-                        .map(|id| Held {
-                            fact: id.clone(),
-                            words: SOURCED,
-                        })
-                        .collect();
-                    if more.is_empty() {
-                        return Err(Halt::Failed(Failed::NotBuilt(what)));
-                    }
-                    held.extend(more);
-                }
-            }
+        match self
+            .converse::<React>(&space, &self.setting.owner, &UNASSERTED, now)
+            .await?
+        {
+            Conversed::Gave {
+                output,
+                mut asking,
+                known,
+            } => self.land(output, &mut asking, &known).await,
+            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
         }
     }
 

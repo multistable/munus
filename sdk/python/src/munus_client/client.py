@@ -517,8 +517,9 @@ class Client:
         """Waits, made as `seat`, on that seat until a task waits there for a holder, or `seconds`
         have passed, the server's 60 where none are given: answers `waiting`, or `not_ended`, with
         the seat as it then stands, its `waiting` the tasks a runtime takes before it pulls new
-        work. A waiter that does not attend the seat is refused `not_holder`, as an act made as it
-        is (`wait`)."""
+        work. A wait names no task held: a runtime that starts again reads its seat first, whose
+        `held` names them (`read`). A waiter that does not attend the seat is refused `not_holder`,
+        as an act made as it is (`wait`)."""
         return self.wait(seat, {"seat": seat}, seconds=seconds)
 
     def wait_changed(

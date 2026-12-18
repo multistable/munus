@@ -5,8 +5,7 @@
 //! reads the time again and starts anew from an empty table, so that nothing is decided on
 //! answers read at two heads, or at a time from before the head it reads. A question
 //! the machine has not built is left unanswered; a round whose every question is such stops the
-//! act as not built, naming them. The courier's pass may leave facts out of what is answered as
-//! due, to decide again without what it holds (`react`).
+//! act as not built, naming them.
 //!
 //! A conversation keeps what it read by id at its one head, so that no fact and no id's entries
 //! are read twice in it; and the questions of a round that read by id are read together, in one
@@ -105,8 +104,6 @@ pub(crate) struct Asking<'a> {
     /// The clauses of the charter the store holds for the space, once a question read them: one
     /// read of each for the conversation, at its one head, whatever questions need them.
     pub(crate) charter: Option<Vec<Clause>>,
-    /// The facts left out of what is answered as due: what the courier's pass holds.
-    pub(crate) left: Vec<Id>,
     /// What the conversation read of the facts' table by id, at its one head: the bytes kept under
     /// each id, or none where nothing is.
     pub(crate) rows: BTreeMap<Id, Option<Vec<u8>>>,
@@ -199,14 +196,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         now: Time,
     ) -> Result<Conversed<'a, D::Output>, Halt> {
         let mut asking = self.asking(acting, asserted, now).await?;
-        Ok(match self.rounds::<D>(happened, &mut asking).await? {
-            Rounds::Gave(output, known) => Conversed::Gave {
+        let (mut ended, known) = self
+            .rounds_each::<D>(std::slice::from_ref(happened), &mut asking)
+            .await?;
+        match ended.pop() {
+            Some(Ended::Gave(output)) => Ok(Conversed::Gave {
                 output,
                 asking: Box::new(asking),
                 known,
-            },
-            Rounds::Stopped(what, _) => Conversed::Stopped(what),
-        })
+            }),
+            Some(Ended::Stopped(what)) => Ok(Conversed::Stopped(what)),
+            None => Err(Halt::fault("one decider came to no end".to_owned())),
+        }
     }
 
     /// What a conversation as `acting`, for which the seam asserts `asserted`, at `now` reads at,
@@ -229,27 +230,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             pinned: None,
             handed: BTreeMap::new(),
             charter: None,
-            left: Vec::new(),
             rows: BTreeMap::new(),
             recorded: BTreeMap::new(),
             stood: Stood::default(),
         })
-    }
-
-    /// The rounds of one conversation, from an empty table.
-    pub(crate) async fn rounds<D: Decider>(
-        &self,
-        happened: &D::Happened,
-        asking: &mut Asking<'_>,
-    ) -> Result<Rounds<D::Output>, Halt> {
-        let (mut ended, known) = self
-            .rounds_each::<D>(std::slice::from_ref(happened), asking)
-            .await?;
-        match ended.pop() {
-            Some(Ended::Gave(output)) => Ok(Rounds::Gave(output, known)),
-            Some(Ended::Stopped(what, questions)) => Ok(Rounds::Stopped(what, questions)),
-            None => Err(Halt::fault("one decider came to no end".to_owned())),
-        }
     }
 
     /// The rounds of one conversation with a decider of the kind `D` for each of `happened`, side by
@@ -276,7 +260,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 {
                     Asked::Output(output) => *end = Some(Ended::Gave(output)),
                     Asked::NotBuilt(what) => {
-                        *end = Some(Ended::Stopped(what.0.to_owned(), Vec::new()));
+                        *end = Some(Ended::Stopped(what.0.to_owned()));
                     }
                     Asked::Questions(questions) => asked.push((end, questions)),
                 }
@@ -304,7 +288,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 {
                     let named: Vec<String> = questions.iter().map(kind).collect();
                     let words = format!("the machine answers no question `{}`", named.join("`, `"));
-                    *end = Some(Ended::Stopped(words, questions));
+                    *end = Some(Ended::Stopped(words));
                 }
             }
         }
@@ -330,19 +314,9 @@ pub(crate) fn capped(failed: &Failed) -> bool {
 pub(crate) enum Ended<O> {
     /// Its output.
     Gave(O),
-    /// The words of what was not built, and the questions of the last round where the machine
-    /// answered none of them; none where the decider stopped at a check.
-    Stopped(String, Vec<Question>),
-}
-
-/// What the rounds of one conversation came to.
-#[derive(Debug)]
-pub(crate) enum Rounds<O> {
-    /// The output, and the answers it was decided on.
-    Gave(O, Box<Answers>),
-    /// The words of what was not built, and the questions of the last round where the machine
-    /// answered none of them; none where the decider stopped at a check.
-    Stopped(String, Vec<Question>),
+    /// The words of what was not built: a check the decider stopped at, or the questions of its
+    /// last round, where the machine answered none of them.
+    Stopped(String),
 }
 
 /// The name of a question's kind.
