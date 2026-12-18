@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, NextAction, Path, Reason, Refusal, Text};
+use wire::{Effect, Leaf, Natural, NextAction, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::Noting;
@@ -86,6 +86,9 @@ pub struct Fronting {
     /// The registration its seat was taken under, whose card it states: what the agent's card
     /// says, read at start.
     pub hold: String,
+    /// The incarnation of it the start was answered with, as its session keeps it, which each of
+    /// its acts says it is made under; none where munus said none.
+    pub incarnation: Option<Natural>,
     /// The server its seat was taken at, munus's, as a note names it.
     pub server: String,
     /// The space it serves in.
@@ -324,8 +327,9 @@ fn checked(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         "allow": allow,
         "at_once": at_once,
     });
-    if let (Some(token), Some(fields)) = (token, front.as_object_mut()) {
-        fields.insert("agent_token".to_owned(), json!(token.to_string_lossy()));
+    if let Some(fields) = front.as_object_mut() {
+        fields
+            .extend(token.map(|token| ("agent_token".to_owned(), json!(token.to_string_lossy()))));
     }
     Ok(json!({ "front": front }))
 }
@@ -356,11 +360,13 @@ pub(crate) fn started(answered: &Answered, world: &World) -> Result<Option<Front
     let at_once = (start.get("at_once").and_then(Value::as_u64))
         .and_then(|n| u16::try_from(n).ok())
         .ok_or(Error::Json)?;
+    let (key, hold) = (text("key")?, text("hold")?);
     Ok(Some(Fronting {
         card: text("card")?,
-        key: text("key")?,
+        incarnation: session::incarnation(world, &key, &hold).map(Natural::from),
+        key,
         seat: text("seat")?,
-        hold: text("hold")?,
+        hold,
         server: text("server")?,
         space: text("space")?,
         state: PathBuf::from(text("state")?),

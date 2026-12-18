@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use client::Retry;
 use munus_cli::{Call, Plane, Unanswered};
+use serde_json::Value;
 use wire::{
     Act, CardKept, CursorKept, FactKind, HeadSeen, MessageSeen, Natural, Position, PullKept, Read,
     Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Until, Waited,
@@ -37,7 +38,8 @@ impl Drop for Root {
 /// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
 /// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
 /// first time it hears its id; refuses a pull of `task-late` into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`; and
-/// answers every other with a receipt of the next hold, `hold-1` first. An act sent again is
+/// answers every other with a receipt of the next hold, `hold-1` first, a take of a seat's at the
+/// incarnation of the same number. An act sent again is
 /// answered as it would be first. It holds its place's
 /// directory, so that a tree made in the place keeps it.
 #[derive(Debug)]
@@ -151,6 +153,9 @@ impl Answering {
         let hold = Text::new(&format!("hold-{number}"))
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
         receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
+        if word(act) == "take" && act.declared.iter().any(Value::is_string) {
+            receipt.incarnation = Some(Natural::from(number as u64));
+        }
         if on.contains("opens") {
             let task = Text::new("task-1").map_err(|said| Unanswered::Fault(said.to_string()))?;
             receipt.opened.push(wire::Fact::new(FactKind::Task, task));

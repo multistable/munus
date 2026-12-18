@@ -93,8 +93,8 @@ pub fn checks(
     let registration = attending.registration();
     let at = *round.need::<kind::Revision>(())?;
     let lapsed = task::fallen::chained(&attending, at, now, round)?;
-    if task::standing(&attending, &lapsed)?.is_none() {
-        return Ok(lapsed.carried(refused("not_holder", None)));
+    if let Err(code) = task::standing(&attending, &lapsed)? {
+        return Ok(lapsed.carried(refused(code, None)));
     }
     let key = (
         registration.id.clone(),

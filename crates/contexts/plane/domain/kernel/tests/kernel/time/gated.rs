@@ -88,6 +88,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
                 refers: Referred::One(Id("gated-1".to_owned())),
                 outcome: Some(Outcome::Gated),
                 wake: None,
+                incarnation: None,
             }),
             signals: Vec::new(),
             worked: None,

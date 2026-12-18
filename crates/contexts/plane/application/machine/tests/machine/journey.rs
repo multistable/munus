@@ -131,6 +131,7 @@ fn one_message_goes_from_a_send_to_its_ending_which_its_sender_reads() {
             refers: Referred::One(id("task-1")),
             outcome: Some(kernel::shape::ledger::Outcome::Admitted),
             wake: None,
+            incarnation: None,
         })
     );
     assert_eq!(
