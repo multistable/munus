@@ -17,7 +17,8 @@ use wire::{Refusal, Text};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Kept {
-    /// For each munus task sent on, by its id, the agent's task.
+    /// For each munus task sent on, by its id, the agent's task; and each the agent kept no task of
+    /// whose end munus did not take.
     pub(crate) tasks: BTreeMap<String, Sent>,
     /// For each munus thread, by its id, the agent's context.
     pub(crate) threads: BTreeMap<String, String>,
@@ -27,7 +28,9 @@ pub(crate) struct Kept {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sent {
-    /// The agent's task.
+    /// The agent's task; none where the agent kept none, having answered or refused the munus task's
+    /// message at once, and munus took no end of it: a later start makes that end again, and never
+    /// sends the task on.
     pub(crate) task: String,
     /// The agent's context.
     pub(crate) context: String,

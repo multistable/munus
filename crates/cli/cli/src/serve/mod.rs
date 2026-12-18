@@ -64,7 +64,8 @@ pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, 
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
 pub use event::{
-    Applied, Change, Event, Failed, Failure, FrontReady, Limit, LimitApplied, Ready, Why,
+    Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit, LimitApplied, Ready,
+    Why,
 };
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;

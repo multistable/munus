@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """An act's digest as the wire computes it: the known answers that every language reproduces, read
 from the wire's own file; a number written as ECMAScript writes a double; a whole number judged by
-the wire's rule, refused as the wire refuses it or read as the double the wire reads; and, live, an
-act that holds such numbers known by its receipt at its first attempt, and one the wire refuses
-refused as the server refuses it, and never sent."""
+the wire's rule, refused as the wire refuses it or read as the double the wire reads; of several
+numbers the reader refuses, the one it names first named; and, live, an act that holds such numbers
+known by its receipt at its first attempt, and one the wire refuses refused as the server refuses
+it, and never sent."""
 
 from __future__ import annotations
 
@@ -193,6 +194,49 @@ def test_a_float_that_json_cannot_hold_is_refused_as_the_wire_refuses_it():
     ]
 
 
+def test_of_several_numbers_the_reader_refuses_the_one_it_names_first_is_named():
+    """Of several numbers the wire's reader refuses in an act, the client names the one the reader
+    names first, as it reads the act in the order `json` writes it.
+
+    Scenario: ana's sends to bo, each holding two numbers the reader refuses: a content whose keys
+    are `b` then `a`, holding 2^60 then 2^61, which UTF-16 orders the other way; a content holding
+    2^60 then not a number; a content holding 2^60 then 10^400, a whole number past a double; a
+    content holding 2^60 beside a pair that states 2^62; a content holding infinity beside that
+    pair; a content holding 2^60 beside a pair that states not a number, given before the pair,
+    then after it; and the first three contents, each held alone.
+
+    Expected behavior:
+    - the acts raise `Malformed`, saying what the reader says of 2^60, in the text's order of keys;
+      `expected value`, since what the parser refuses comes before a whole number is judged;
+      `number out of range`, for 10^400, a whole number the parser refuses too; 2^60, a content's
+      whole number judged before what the act states; `expected value`, for infinity; 2^60, the
+      content judged once read, before the parser meets the pair after it; and `expected value`,
+      the pair met before the content;
+    - each content held alone names what the reader says of it: 2^60, `expected value` and `number
+      out of range`.
+    """
+    past = f"the number `{2**60}` is a whole number past ±9007199254740991, which travels as a string"
+    keyed, unparsed, huge = {"b": 2**60, "a": 2**61}, [2**60, float("nan")], [2**60, 10**400]
+    sends = [
+        ({"declared": ["agent/bo"], "content": keyed}, past),
+        ({"declared": ["agent/bo"], "content": unparsed}, "expected value"),
+        ({"declared": ["agent/bo"], "content": huge}, "number out of range"),
+        ({"declared": ["agent/bo", ["n", 2**62]], "content": {"n": 2**60}}, past),
+        ({"declared": ["agent/bo", ["n", 2**62]], "content": {"n": float("inf")}}, "expected value"),
+        ({"content": {"n": 2**60}, "declared": ["agent/bo", ["n", float("nan")]]}, past),
+        ({"declared": ["agent/bo", ["n", float("nan")]], "content": {"n": 2**60}}, "expected value"),
+    ]
+
+    named = []
+    for held, _ in sends:
+        with pytest.raises(Malformed) as refused:
+            digest.of({"id": "a1", "act": "send", "as": {"seat": "agent/ana"}, **held})
+        named.append(refused.value.details["said"])
+
+    assert named == [words for _, words in sends]
+    assert [said(keyed), said(unparsed), said(huge)] == [past, "expected value", "number out of range"]
+
+
 def test_an_act_that_holds_such_numbers_is_known_by_its_receipt_at_its_first_attempt(server, seats):
     """An act whose content holds a number Python writes otherwise than ECMAScript is known by its
     receipt at its first attempt.
@@ -223,33 +267,47 @@ def test_an_act_the_wire_refuses_is_refused_as_the_server_refuses_it_and_never_s
     never sent.
 
     Scenario: ana sends bo, through a proxy, a content holding 2^53, then one holding 10^400, then
-    one holding not a number; each act's bytes, as the client writes them, also sent to the server
-    with no client.
+    one holding not a number; then acts holding two numbers the reader refuses: a content whose
+    keys are `b` then `a`, holding 2^60 then 2^61; a content holding 2^60 then not a number; a
+    content holding 2^60 then 10^400; a content holding 2^60 beside a pair that states 2^62; and a
+    content holding 2^60 beside a pair that states not a number, given after the pair, then before
+    it; each act's bytes, as the client writes them, also sent to the server with no client.
 
     Expected behavior:
     - the client raises `Malformed` for each, and the proxy passed no call;
-    - for each, the server answers a problem of status 400 whose code, reason, title, fix and
-      `said` are the client's, `said` with the place in the line after it.
+    - for each, the server answers a problem of status 400 whose page, code, reason, title, fix
+      and `said` are the client's, `said` with the place in the line after it.
     """
     ana, from_, to = seats
     proxy = Proxy(server.api, lose=0)
     client = Client(proxy.url, lambda: server.token, principal=ana)
-    held = (2**53, 10**400, float("nan"))
+    held = [
+        {"declared": [to], "content": {"n": 2**53}},
+        {"declared": [to], "content": {"n": 10**400}},
+        {"declared": [to], "content": {"n": float("nan")}},
+        {"declared": [to], "content": {"b": 2**60, "a": 2**61}},
+        {"declared": [to], "content": [2**60, float("nan")]},
+        {"declared": [to], "content": [2**60, 10**400]},
+        {"declared": [to, ["n", 2**62]], "content": {"n": 2**60}},
+        {"declared": [to, ["n", float("nan")]], "content": {"n": 2**60}},
+        {"content": {"n": 2**60}, "declared": [to, ["n", float("nan")]]},
+    ]
+    acts = [{"act": "send", "as": {"seat": from_}, **stated} for stated in held]
     try:
         raised = []
-        for number in held:
+        for act in acts:
             with pytest.raises(Malformed) as refused:
-                client.send(from_, to, {"n": number})
+                client.act(act)
             raised.append(refused.value)
     finally:
         proxy.close()
 
     assert proxy.bodies == []
-    for index, (number, mine) in enumerate(zip(held, raised, strict=True)):
-        act = {"id": f"unsent-{index}", "act": "send", "as": {"seat": from_}, "declared": [to], "content": {"n": number}}
-        status, problem = posted(server, ana, json.dumps(act, separators=(",", ":")).encode())
+    for index, (act, mine) in enumerate(zip(acts, raised, strict=True)):
+        status, problem = posted(server, ana, json.dumps({"id": f"unsent-{index}", **act}, separators=(",", ":")).encode())
         assert status == 400
-        assert (problem["code"], problem["reason"], problem["title"], problem["fix"]) == (
+        assert (problem["type"], problem["code"], problem["reason"], problem["title"], problem["fix"]) == (
+            mine.page,
             mine.code,
             mine.reason,
             mine.message,

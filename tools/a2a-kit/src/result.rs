@@ -75,8 +75,9 @@ pub const NO_RESULT: &str = "no result";
 /// Why a requirement reads `fail` that the kit did not fail: nothing is known to prove it.
 pub const UNTESTED: &str = "the kit does not test it, and no test of ours is named";
 
-/// Why a requirement reads `fail` that the kit recorded on another binding and not on this one:
-/// its case here stopped before it recorded the requirement, which is munus's to mend.
+/// Why a requirement reads `fail` that the kit recorded on another binding and not on this one,
+/// where the run holds its case here, skipped or failed: it stopped before it recorded the
+/// requirement, which is munus's to mend. With no such case, the reason is [`UNTESTED`].
 pub const UNRECORDED: &str = "the kit recorded it on another binding, and its case on this one stopped before it recorded it";
 
 /// Returns the start of `id` that a list names, and its reason, where one does.
@@ -87,14 +88,15 @@ fn listed<'a>(id: &str, list: &'a [(&'a str, &'a str)]) -> Option<&'a str> {
 }
 
 /// Returns the word of `id` on `binding`, whose report reads `status` there, and `ran` on some
-/// binding, the requirement's own status `requirement`. The kit's own status comes first: a case it
-/// passed is `pass`, and a case it failed is `fail`, whatever list it is on, but the one departure
-/// named; the lists speak only of a case the kit skipped or did not run.
+/// binding, the requirement's own status `requirement`, its case here `skipped` or `stopped` as the
+/// run's cases say. The kit's own status comes first: a case it passed is `pass`, and a case it
+/// failed is `fail`, whatever list it is on, but the one departure named; the lists speak only of
+/// a case the kit skipped or did not run.
 fn word(
     (id, binding): (&str, &str),
     (status, ran): (Option<&str>, bool),
     requirement: &str,
-    skipped: Option<&str>,
+    (skipped, stopped): (Option<&str>, bool),
 ) -> Word {
     let made = |word: &str, reason: &str| Word {
         word: word.to_owned(),
@@ -141,8 +143,9 @@ fn word(
             _ => unknown(skipped),
         },
         // The kit runs some requirements on one binding alone, which a test of ours holds on the
-        // other; with none named, the case here stopped before it recorded the requirement.
-        (None, _) if ran && skipped.is_none() => untested(UNRECORDED),
+        // other; with none named, it is munus's where its case here stopped, and else untested.
+        (None, _) if ran && skipped.is_none() && stopped => untested(UNRECORDED),
+        (None, _) if ran && skipped.is_none() => untested(UNTESTED),
         (_, _) => unknown(skipped),
     }
 }
@@ -186,14 +189,11 @@ pub fn read(report: &Value, cases: &Cases) -> std::result::Result<Result, String
                             .or_else(|| transports.get(CARD_ONLY))
                     })
                     .and_then(Value::as_str);
+                let skipped = cases::skipped(cases, &its, binding);
+                let stopped = cases::stopped(cases, &its, binding);
                 Word {
                     level: level.to_owned(),
-                    ..word(
-                        (id, binding),
-                        (on, ran),
-                        status,
-                        cases::skipped(cases, &its, binding),
-                    )
+                    ..word((id, binding), (on, ran), status, (skipped, stopped))
                 }
             })
             .collect();
@@ -272,7 +272,7 @@ mod tests {
 
     use super::cases::{self, Cases};
     use super::lists::UNTIED;
-    use super::{CARD, DEPARTURES, NO_RESULT, OURS, OWN, UNRECORDED, read, reads};
+    use super::{CARD, DEPARTURES, NO_RESULT, OURS, OWN, UNRECORDED, UNTESTED, read, reads};
     use crate::ending::Ending;
 
     /// Returns a case the kit reports `status` for on both bindings.
@@ -443,6 +443,43 @@ mod tests {
             fix.starts_with("Mend munus") && !fix.contains("OURS"),
             "{fix}"
         );
+    }
+
+    /// A requirement that the kit does not test on a binding, by its own list or with no case
+    /// there, is a test of ours to name, and not munus's to mend.
+    ///
+    /// Scenario: two requirements that no list of ours names: NEW-ONE-001, which the kit records
+    /// over JSON-RPC alone, by a case named for that binding, the run holding no case of it over
+    /// HTTP+JSON; and NEW-TWO-001, which the kit lists as NOT TESTED.
+    ///
+    /// Expected behavior:
+    /// - NEW-ONE-001 is `pass`, then `fail` as untested, never as stopped before it recorded it;
+    /// - NEW-TWO-001 is `fail` as untested on each binding;
+    /// - the run is a finding, at the exit 1, whose fix is to name a test of ours in `OURS`.
+    #[test]
+    fn a_requirement_the_kit_does_not_test_here_is_ours_to_name() {
+        let junit = r#"<testcase classname="tests.compatibility.core.test_new.TestNew" name="test_new_jsonrpc" />"#;
+        let report = json!({ "per_requirement": {
+            "NEW-ONE-001": { "status": "PASS", "level": "MUST", "transports": { "jsonrpc": "PASS" },
+                "test_ids": ["tests/compatibility/core/test_new.py::TestNew::test_new_jsonrpc"] },
+            "NEW-TWO-001": { "status": "NOT TESTED", "level": "MUST", "transports": {}, "test_ids": [] }
+        }});
+
+        let result = read(&report, &cases::read(junit)).unwrap_or_default();
+        let ending = Ending::judged(reads(&result, "fail"), reads(&result, NO_RESULT));
+
+        assert_eq!(reads(&result, "pass"), ["NEW-ONE-001 jsonrpc: "]);
+        assert_eq!(
+            reads(&result, "fail"),
+            [
+                format!("NEW-ONE-001 http_json: {UNTESTED}"),
+                format!("NEW-TWO-001 jsonrpc: {UNTESTED}"),
+                format!("NEW-TWO-001 http_json: {UNTESTED}")
+            ]
+        );
+        let (exit, fix) = ending.map_or_default(|ending| (ending.exit(), ending.fix().to_owned()));
+        assert_eq!(exit, 1);
+        assert!(fix.contains("`OURS`"), "{fix}");
     }
 
     /// The lists are pinned: the departure, what the card explains, the requirements of one

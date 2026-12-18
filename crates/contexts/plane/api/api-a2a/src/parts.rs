@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use a2a::Part;
 use serde_json::{Map, Value};
-use wire::Content;
+use wire::{Content, Reason};
 
 use crate::refused::Refused;
 
@@ -146,15 +146,15 @@ fn texts(listed: &Value) -> Option<Vec<String>> {
 /// else an object of its parts and, where it names any, its references, which [`said`] gives back
 /// as they came. A part is read before A2A's types read it, since they keep one content of a part
 /// that has two and drop the other in silence, and read bytes that are no base64 of RFC 4648's
-/// own alphabet, padded, as other bytes. No reader judges what a part holds here, so the digest
-/// alone refuses a whole number past ±9007199254740991 in a part's data, when the machine reads the
-/// send.
+/// own alphabet, padded, as other bytes. What it says is then read as the wire's reader reads a
+/// content ([`Content::read`]), as munus's HTTP API reads it before the machine does.
 ///
 /// # Errors
 ///
 /// [`Refused::InvalidParameters`] where it holds no part, a part holds no content or two, a text
 /// that is no string, bytes that are no padded base64, or anything A2A's types would write back
-/// otherwise, or its references are no list of texts.
+/// otherwise, or its references are no list of texts; [`Refused::Munus`], `malformed`, with what
+/// the reader says, where what it says holds a whole number of 64 bits past ±9007199254740991.
 pub(crate) fn content(message: &Map<String, Value>) -> Result<(Content, Vec<String>), Refused> {
     let invalid =
         |field: &'static str, why: &str| Refused::InvalidParameters(field, why.to_owned());
@@ -208,7 +208,9 @@ pub(crate) fn content(message: &Map<String, Value>) -> Result<(Content, Vec<Stri
         beside.insert(PARTS.to_owned(), Value::Array(listed.clone()));
         Value::Object(beside)
     });
-    Ok((Content::new(value), media))
+    let content =
+        Content::read(value).map_err(|said| Refused::Munus(Reason::Malformed, Some(said)))?;
+    Ok((content, media))
 }
 
 /// Returns what `message` gives beside its parts that munus keeps, by key: its references, the

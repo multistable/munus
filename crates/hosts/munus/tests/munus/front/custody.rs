@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
 use super::place::{CARRIED, Place, eventually, on_both};
-use super::proxy::{Proxy, STOP};
+use super::proxy::{Proxy, STOP, Switched};
 
 /// Words munus refuses cost a task those words alone: past its limit of messages the front still
 /// ends each task the agent failed, without the agent's word, and has no work done again.
@@ -172,6 +172,47 @@ fn a_refusal_munus_has_not_built_leaves_the_task_to_its_deadline() {
     });
 }
 
+/// A message the agent refused for good, whose refusal munus did not take, is not sent again: the
+/// task stays in the state file, and the next start makes its refusal again, asking the agent
+/// nothing.
+///
+/// Scenario: over each binding, behind a proxy that answers the front's `refuse` 501, `not_built`:
+/// ana sends `refuse`, which the agent refuses for good; once the log says that munus did not take
+/// the front's refusal, the front is stopped, and started again with munus itself before it.
+///
+/// Expected behavior:
+/// - the next start ends the task refused `failed`, its last word the first start's, which names
+///   the agent's refusal;
+/// - the agent was sent one message;
+/// - between the two starts the task was open at munus, and the state file named it.
+#[test]
+fn a_message_the_agent_refused_is_not_sent_again_where_munus_took_no_refusal() {
+    on_both("refused-left", |place, agent| {
+        let proxy = Proxy::not_building(place.running.address().port(), "refuse");
+        let mut front = place.front_at(agent, &[], proxy.port.to_string());
+        front.ready();
+
+        let task = place.send("ana", "k1", &json!("refuse"), &[]);
+        let untaken = format!("{task}: munus did not take its refusal");
+        let left = eventually(CARRIED, || front.written().contains(&untaken));
+        let written = front.stopped();
+        let position = place.task("ana", &task)["position"].clone();
+        let kept = place.kept();
+        let again = place.front(agent, &[]);
+        again.ready();
+        let (how, words, _) = place.refused("ana", &task);
+
+        let after = again.written();
+        assert!(left, "{written}");
+        assert_eq!(how, "refused failed", "{after}");
+        let named = (words.as_str()).is_some_and(|words| words.starts_with("The agent refused"));
+        assert!(named, "{words}");
+        assert_eq!(agent.sends().len(), 1, "{written} {after}");
+        assert_ne!(position, "closed", "{written}");
+        assert!(kept.contains(&task), "{kept} {written}");
+    });
+}
+
 /// A task released at munus under the front, by a person or at the end of its hold, waits there
 /// again: the front that carries it takes it again and goes on with the task it has at the agent,
 /// at work, with its question open, or still to say anything of it.
@@ -224,6 +265,59 @@ fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     }
     assert!(came && again, "{}", front.written());
     assert_eq!(agent.sends().len(), 4, "{}", front.written());
+}
+
+/// A task taken again at the seat as its carry stops, as one munus no longer holds for the front, is
+/// carried, whichever of the take and the carry's end comes first: it goes on with the same task at
+/// the agent, and is not left with nobody on it until the next start.
+///
+/// Scenario: in each order, ana sends `slow`; once it reads `working`, munus is switched to refuse
+/// the front's takes and to hold its turns' ends, and `bo` releases the task by hand, so that its
+/// carry, which cannot take it again, stops and waits for its turn's end; once the log says so, the
+/// agent is told to finish. Then either takes go through again, and once the front has taken the
+/// task, its stopped carry's turn ends; or the front's next take is held, the turn ends, and half a
+/// second later the take goes through.
+///
+/// Expected behavior:
+/// - in each order, the task ends answered `done: slow`;
+/// - the agent was sent one message.
+#[test]
+fn a_task_taken_again_as_its_carry_stops_is_carried() {
+    std::thread::scope(|scope| {
+        for (order, take) in [("take-first", None), ("end-first", Some(Switched::Held))] {
+            scope.spawn(move || {
+                let place = Place::made(&format!("retaken-{order}"));
+                let agent = Agent::start(Ids::Forgotten);
+                let proxy = Proxy::passing(place.running.address().port());
+                let front = place.front_at(&agent, &[], proxy.port.to_string());
+                front.ready();
+                let task = place.send("ana", "l1", &json!("slow"), &[]);
+                let working = place.reads("ana", &task, "working");
+
+                proxy.switch("take", Some(Switched::Refused));
+                proxy.switch("attend", Some(Switched::Held));
+                place.acted("bo", ("release", "l2"), &json!(["task", task]));
+                let lost = format!("{task}: munus no longer holds it for this front");
+                let stopped = eventually(CARRIED, || front.written().contains(&lost));
+                agent.finish();
+                proxy.switch("take", take);
+                let before = proxy.ids("take").len();
+                let taken = eventually(CARRIED, || proxy.ids("take").len() > before);
+                proxy.switch("attend", None);
+                if take.is_some() {
+                    let _ended = eventually(Duration::from_millis(500), || false);
+                    proxy.switch("take", None);
+                }
+                let (ended, answer) = place.ended("ana", &task);
+
+                let written = front.written();
+                assert!(working && stopped && taken, "{order}: {written}");
+                let done = Some(json!("done: slow"));
+                assert_eq!(answer, done, "{order}: {ended} {written}");
+                assert_eq!(agent.sends().len(), 1, "{order}: {written}");
+            });
+        }
+    });
 }
 
 /// A task released at munus as the front reports it is reported again once it is taken again,

@@ -167,7 +167,7 @@ impl Entry {
     ///
     /// # Errors
     ///
-    /// [`Error::NotHashable`](crate::Error::NotHashable) when the act's `declared` or content holds a whole number past ±9007199254740991.
+    /// [`Error::NotHashable`](crate::Error::NotHashable) when the act's `declared` or content holds a whole number of 64 bits past ±9007199254740991.
     ///
     /// # Examples
     ///

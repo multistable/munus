@@ -199,7 +199,8 @@ fn a_message_no_task_holds_is_said_in_the_log() {
 ///
 /// Expected behavior:
 /// - the front made the send three times, and the question joined the task once;
-/// - the log says that munus did not take the question once, then that it did, once, and no more;
+/// - the log says that munus did not take the question once, as a failure, then that it did, once,
+///   as `front.through`, and no more;
 /// - the task ends answered `done: ask warm`.
 #[test]
 fn a_question_held_back_is_told_once_and_once_as_it_goes_through() {
@@ -220,7 +221,8 @@ fn a_question_held_back_is_told_once_and_once_as_it_goes_through() {
     assert!(held && asked, "{ended} {written}");
     assert_eq!(proxy.ids("send").len(), 3, "{written}");
     assert_eq!(written.matches("burst").count(), 1, "{written}");
-    assert_eq!(written.matches("front.failed").count(), 2, "{written}");
+    assert_eq!(written.matches("front.failed").count(), 1, "{written}");
+    assert_eq!(written.matches("front.through").count(), 1, "{written}");
     assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
     let joined = place.joined("ana", &task);
     assert_eq!(joined, ["note", "which tone?", "warm", "done: ask warm"]);
