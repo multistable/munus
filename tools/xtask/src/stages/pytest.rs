@@ -467,6 +467,7 @@ mod tests {
     fn a_lock_that_does_not_match_the_project_is_a_finding_at_the_lock() {
         let output = Output {
             code: Some(2),
+            signal: None,
             stdout: String::new(),
             stderr: "error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided. To update the lockfile, run `uv lock`.\n".to_owned(),
         };

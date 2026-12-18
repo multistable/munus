@@ -30,6 +30,7 @@ impl System for Recording {
         }
         Ok(Output {
             code: Some(0),
+            signal: None,
             stdout: String::new(),
             stderr: String::new(),
         })
