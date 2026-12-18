@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Fixture issuers: each a key made by the test, a server of its key set on a port of the
-//! loopback address that counts its reads and can be made to fail, and the tokens it signs; and
-//! the adapter over them, on a clock the test moves.
+//! loopback address that counts its reads and can be made to fail or to hang, and the tokens it
+//! signs; and the adapter over them, on a clock the test moves.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::rsa::KeySize;
@@ -135,12 +136,14 @@ pub fn signed(signer: &Signer, header: &Value, claims: &Value) -> String {
     format!("{unsigned}.{signature}")
 }
 
-/// What a server of a key set answers, and how often it was read.
+/// What a server of a key set answers, and whether it holds each request unanswered until told.
 struct Answering {
     /// The status of its answer's line.
     status: u16,
     /// Its answer's body.
     body: String,
+    /// Whether it holds each request unanswered.
+    hanging: bool,
 }
 
 /// A server of a key set on a port of the loopback address, which counts its reads, until it is
@@ -150,6 +153,8 @@ pub struct KeySet {
     at: SocketAddr,
     /// What it answers.
     answering: Arc<Mutex<Answering>>,
+    /// Wakes the requests it holds unanswered once it is told what to answer.
+    told: Arc<Condvar>,
     /// How many requests it has read.
     reads: Arc<AtomicUsize>,
     /// Whether it should stop.
@@ -166,11 +171,14 @@ impl KeySet {
         let answering = Arc::new(Mutex::new(Answering {
             status: 200,
             body: json!({ "keys": keys }).to_string(),
+            hanging: false,
         }));
+        let told = Arc::new(Condvar::new());
         let reads = Arc::new(AtomicUsize::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::spawn({
-            let (answering, reads, stop) = (answering.clone(), reads.clone(), stop.clone());
+            let (answering, told) = (answering.clone(), told.clone());
+            let (reads, stop) = (reads.clone(), stop.clone());
             move || {
                 for stream in listener.incoming() {
                     if stop.load(Ordering::SeqCst) {
@@ -178,7 +186,7 @@ impl KeySet {
                     }
                     if let Ok(stream) = stream {
                         reads.fetch_add(1, Ordering::SeqCst);
-                        answer(&stream, &answering);
+                        answer(&stream, &answering, &told);
                     }
                 }
             }
@@ -186,6 +194,7 @@ impl KeySet {
         Self {
             at,
             answering,
+            told,
             reads,
             stop,
             thread: Some(thread),
@@ -197,9 +206,20 @@ impl KeySet {
         format!("http://{}{path}", self.at)
     }
 
-    /// Makes it answer `status` with `body` from now on.
+    /// Makes it answer `status` with `body` from now on, and the requests it holds at once.
     pub fn answer(&self, status: u16, body: String) {
-        *self.answering.lock().unwrap() = Answering { status, body };
+        *self.answering.lock().unwrap() = Answering {
+            status,
+            body,
+            hanging: false,
+        };
+        self.told.notify_all();
+    }
+
+    /// Makes it hold each request unanswered, the one it reads and those after, until it is told
+    /// what to answer.
+    pub fn hang(&self) {
+        self.answering.lock().unwrap().hanging = true;
     }
 
     /// Makes it answer 200 with `keys` from now on.
@@ -215,6 +235,7 @@ impl KeySet {
 
 impl Drop for KeySet {
     fn drop(&mut self) {
+        self.answer(503, String::new());
         self.stop.store(true, Ordering::SeqCst);
         let _woken = TcpStream::connect(self.at);
         if let Some(thread) = self.thread.take() {
@@ -223,15 +244,18 @@ impl Drop for KeySet {
     }
 }
 
-/// Reads a request's head from `stream`, and writes what `answering` says.
-fn answer(stream: &TcpStream, answering: &Mutex<Answering>) {
+/// Reads a request's head from `stream`, and writes what `answering` says, once it is not hanging.
+fn answer(stream: &TcpStream, answering: &Mutex<Answering>, told: &Condvar) {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
         line.clear();
     }
     let (status, body) = {
-        let answering = answering.lock().unwrap();
+        let held = answering.lock().unwrap();
+        let answering = told
+            .wait_while(held, |answering| answering.hanging)
+            .unwrap();
         (answering.status, answering.body.clone())
     };
     let mut written = stream;
@@ -354,11 +378,11 @@ impl Fixture {
 /// The adapter over fixture issuers, on a clock the test moves, and a runtime to ask it on.
 pub struct Adapter {
     /// The adapter.
-    pub oidc: Oidc,
+    pub oidc: Arc<Oidc>,
     /// The time its clock reads.
     now: Arc<AtomicU64>,
     /// The runtime it is asked on.
-    runtime: tokio::runtime::Runtime,
+    pub runtime: tokio::runtime::Runtime,
 }
 
 impl Adapter {
@@ -374,7 +398,7 @@ impl Adapter {
             Box::new(move || now.load(Ordering::SeqCst))
         };
         Self {
-            oidc: Oidc::new(issuers, clock).unwrap(),
+            oidc: Arc::new(Oidc::new(issuers, clock).unwrap()),
             now,
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -402,25 +426,41 @@ impl Adapter {
                 .collect()
         };
         let presented = Presented::new(bytes(authorization), bytes(stated));
-        let identified = self.runtime.block_on(self.oidc.identify(&presented));
-        identified.map(|identified| Identified {
-            lasts: None,
-            ..identified
-        })
+        self.answered(&presented).map(unlasting)
     }
 
     /// Returns how long the token `token`, carried as `Bearer`, still holds by what the adapter
     /// answers: [`Adapter::presented`] answers the rest, and leaves that out, as it changes with
     /// the clock.
-    pub fn lasting(&self, token: &str) -> Option<std::time::Duration> {
-        let presented = Presented::new(vec![format!("Bearer {token}").into_bytes()], Vec::new());
-        let identified = self.runtime.block_on(self.oidc.identify(&presented));
+    pub fn lasting(&self, token: &str) -> Option<Duration> {
+        let identified = self.answered(&bearer(token));
         identified.ok().and_then(|identified| identified.lasts)
+    }
+
+    /// Returns what it answers `presented`, once every read of keys it began has ended, so that a
+    /// read begun beside a call is counted before the test reads on.
+    fn answered(&self, presented: &Presented) -> Result<Identified, Unidentified> {
+        let identified = self.runtime.block_on(self.oidc.identify(presented));
+        assert!(self.settled(), "a read of keys has not ended");
+        identified
     }
 
     /// Returns what it answers a call that carries `token` as `Bearer` and states no principal.
     pub fn identify(&self, token: &str) -> Result<Identified, Unidentified> {
         self.presented(&[&format!("Bearer {token}")], &[])
+    }
+}
+
+/// Returns what carries `token` as `Bearer`, stating no principal.
+pub fn bearer(token: &str) -> Presented {
+    Presented::new(vec![format!("Bearer {token}").into_bytes()], Vec::new())
+}
+
+/// Returns `identified` but for how long its token still holds, which changes with the clock.
+pub fn unlasting(identified: Identified) -> Identified {
+    Identified {
+        lasts: None,
+        ..identified
     }
 }
 

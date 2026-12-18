@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-identity-oidc"]
+text = "`munus serve` with `identity.kind = \"oidc\"` checks a token whose key it holds at once, also once its issuer's keys are due to be read again, and reads them beside the call, where a server of keys that answered slowly or not at all held up every token of its issuer, up to five seconds once a minute; only a token whose `kid` the keys lack, or whose issuer has no keys in use, waits for a read, and all such tokens share the one in flight."

@@ -16,7 +16,7 @@
 //! does not read on; and it answers at most [`PAGES`] pages of it, then unavailable, so that a loop
 //! that reads the list without end fails its test, never hangs it. It counts the reads made at a
 //! head, and passes the feed through to a follower, which saves no cursor; its pages can be made
-//! short or too old, and its time made to fail, so that a follower meets what the port allows.
+//! short, too old or to fail, and its time made to fail, so that a follower meets what the port allows.
 //! It counts the reads of its time, one for each try of a call. What it answers wrongly once a
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
@@ -110,7 +110,8 @@ pub struct Moving<S> {
 }
 
 /// What the feed and the time answer: the pages asked for, the most entries a page gives where
-/// not none, the next pages to answer too old, and the next calls of the time to fail.
+/// not none, the next pages to answer too old, the page to fail, and the next calls of the time to
+/// fail.
 #[derive(Default)]
 struct Feeding {
     /// The pages of the feed asked for.
@@ -119,6 +120,8 @@ struct Feeding {
     short: AtomicUsize,
     /// The next pages to answer that the place is too old.
     too_old: AtomicUsize,
+    /// Which page from here on to fail, unavailable, where not none.
+    unfed: AtomicUsize,
     /// The next calls of the time to fail, unavailable.
     failing: AtomicUsize,
 }
@@ -140,6 +143,7 @@ impl<S> Moving<S> {
                 pages: AtomicUsize::new(0),
                 short: AtomicUsize::new(0),
                 too_old: AtomicUsize::new(0),
+                unfed: AtomicUsize::new(0),
                 failing: AtomicUsize::new(0),
             },
             times: AtomicUsize::new(0),
@@ -170,6 +174,11 @@ impl<S> Moving<S> {
     /// Answers the next `pages` pages of the feed that the place is too old, as after a restore.
     pub fn too_old(&self, pages: usize) {
         self.feeding.too_old.store(pages, Ordering::SeqCst);
+    }
+
+    /// Fails the page of the feed that is the `page`th from now on, unavailable.
+    pub fn fail_feed(&self, page: usize) {
+        self.feeding.unfed.store(page, Ordering::SeqCst);
     }
 
     /// Fails the next `calls` calls of the time, unavailable, as a store that does not answer.
