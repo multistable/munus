@@ -11,6 +11,7 @@ mod records;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Time};
 use rusqlite::Connection;
@@ -18,7 +19,7 @@ use store::{Beside, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, 
 
 use super::{exported, image, imported, restored};
 use crate::courier::tests::{Still, answered, space};
-use crate::scratch::Scratch;
+use crate::scratch::{Scratch, own};
 use crate::{Clock, Embedded, File, Memory};
 
 /// Returns the bookmark of a generation and a revision.
@@ -74,9 +75,9 @@ fn steps(store: &Embedded<Still>, last: u64) {
     }
 }
 
-/// Returns a handle on a new store in memory under the name given.
+/// Returns a handle on a new store in memory of the calling test's own under the name given.
 fn memory(name: &str) -> Embedded<Still> {
-    Memory::new(name, Still).unwrap().open().unwrap()
+    Memory::new(&own(name), Still).unwrap().open().unwrap()
 }
 
 /// Returns the era and the head of `a` a store reads.
@@ -504,6 +505,25 @@ fn a_signal_decided_at_a_revision_a_restore_lost_and_the_plane_issued_again_move
 
     assert_eq!(lost, due(100));
     assert_eq!(issued, due(60));
+}
+
+/// Two tests at once in one process that each make a store in memory under one name keep one each.
+///
+/// Scenario: a store under the name `at once` holds one step; meanwhile another thread, which is
+/// what another test of the same process runs on, makes a store under the same name.
+///
+/// Expected behavior:
+/// - the second is made while the first stands, and reads no step;
+/// - the first reads its step still.
+#[test]
+fn two_tests_that_make_a_store_under_one_name_at_once_keep_one_each() {
+    let first = memory("at once");
+    steps(&first, 1);
+
+    let second = thread::spawn(|| read(&memory("at once"))).join().ok();
+
+    assert_eq!(second, Some((Era(0), at(0, 0))));
+    assert_eq!(read(&first), (Era(0), at(1, 1)));
 }
 
 /// A clock that reads what it is set to.
