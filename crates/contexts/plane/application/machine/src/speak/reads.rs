@@ -28,6 +28,7 @@ mod task;
 mod with_messages;
 
 pub use sent::{Naming, SentTask, TasksSent};
+pub(super) use task::ended;
 pub use with_messages::TaskWithMessages;
 
 use kernel::project::owner::OwnerRead;

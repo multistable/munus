@@ -73,6 +73,8 @@ A hand with no reply runs out at its wait, and the plane records `unknown`. That
 
 The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
 
+A pull takes nothing. The task is the runtime's once munus has recorded its `taken`, some milliseconds after the runtime sent it, so a pull that comes before is refused `not_held` and fetches nothing. The runtime still has the task: it makes the same pull again. One that takes the task before it answers the bell never meets this, since its take lands first. A take after the `taken` was recorded is answered `not_built`, the task being the runtime's already.
+
 ## A wake's call
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.

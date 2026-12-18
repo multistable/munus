@@ -41,7 +41,8 @@ pub(crate) use show::command as show;
 
 use wire::{NextAction, Outcome, Reason, Refusal, Text};
 
-use crate::{Error, Ran};
+use crate::bound::ARGUMENT;
+use crate::{Error, Ran, shell};
 
 /// Why a leaf of a session stopped short of its result: a refusal, which it answers, or a fault
 /// of the program, which the outermost writer answers.
@@ -111,6 +112,25 @@ fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
         )),
         _ => None,
     })
+}
+
+/// Returns the read of `task`, the task of the act that `receipt` answers, where the act came too
+/// late: the receipt says that the task had already ended, and the read how, when and by whose
+/// answer; none for an act in its time, and for a task whose id is no word a line takes.
+pub(crate) fn late(
+    receipt: &wire::Receipt,
+    task: Option<&str>,
+) -> Result<Option<NextAction>, Error> {
+    (task.filter(|task| receipt.late.is_some() && task.chars().count() <= ARGUMENT))
+        .map(|task| {
+            Ok(NextAction::new(
+                Text::new(&shell::line(["read", "task", task]))?,
+                Text::new(
+                    "Read how the task had ended: this act came too late, and counts for nothing",
+                )?,
+            ))
+        })
+        .transpose()
 }
 
 /// Returns what the leaf at `path` ran to with `args` where it answers an act's receipt: the
