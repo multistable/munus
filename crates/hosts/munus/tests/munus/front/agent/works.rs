@@ -11,7 +11,8 @@
 //! - `reject` and `fail`, at its first read; `break`, a failure in the answer itself;
 //! - `slow`, work until the agent is told to finish, or the task is canceled;
 //! - `now`, an answer at once; `purge`, one whose task is then forgotten; `huge`, an answer at once past 1 MiB;
-//! - `talk`, an answer in a message, with no task; `talk late`, one once told to finish;
+//! - `talk`, an answer in a message, with no task; `talk late`, one once told to finish; `talk deep`,
+//!   one whose data is nested [`DEEP`] levels;
 //! - `vanish`, a task forgotten at its first read, as by an agent that restarted in between;
 //! - `refuse`, an error for good; `garble`, an answer in no shape; `mumble`, one that holds the
 //!   words [`MARKED`] where a task should be;
@@ -32,6 +33,10 @@ pub const MARKED: &str = "jane doe 4711";
 
 /// What the agent says in a message, in answer to one on a task.
 pub const CHATS: &str = "warm like tea, or like wool?";
+
+/// How deep the data of `talk deep` is nested: with the five levels of a JSON-RPC answer around it,
+/// 127, the deepest that JSON is read.
+pub const DEEP: usize = 122;
 
 /// What the agent says to a call: its result, or an error.
 pub type Said = Result<Value, Error>;
@@ -217,7 +222,12 @@ impl Works {
         let context = (message["contextId"].as_str())
             .map_or_else(|| format!("agent-context-{number}"), str::to_owned);
         if text.starts_with("talk") {
-            let said = json!({ "messageId": format!("agent-message-{number}"), "contextId": context, "role": "ROLE_AGENT", "parts": [{ "text": format!("said: {text}") }] });
+            let part = if text == "talk deep" {
+                json!({ "data": (0..DEEP).fold(Value::Null, |within, _| json!([within])) })
+            } else {
+                json!({ "text": format!("said: {text}") })
+            };
+            let said = json!({ "messageId": format!("agent-message-{number}"), "contextId": context, "role": "ROLE_AGENT", "parts": [part] });
             return Ok(json!({ "message": said }));
         }
         let task = format!("agent-task-{number}");
