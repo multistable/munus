@@ -54,7 +54,8 @@ const PAGE: usize = 64;
 ///
 /// It keeps one last look for each listener: the follower of each space, and the loop across the
 /// spaces. A nudge is kept for each until it looks, so that the one taking it leaves it for the
-/// other.
+/// other. A host that tells its log what lands ([`tell`]) nudges that loop with the space's
+/// follower, by a listener of its own.
 pub trait Nudge {
     /// Nudges the follower of `space` and the courier's loop: the machine landed a step there. It
     /// returns at once; a nudge given while a listener does not wait is kept for its next wait.

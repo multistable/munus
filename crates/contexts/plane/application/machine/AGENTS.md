@@ -42,7 +42,7 @@ Owns:
 - **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
 - **passes**: what one call of the courier's loop came to (`courier::Passes`): each space's pass, and where it stopped short of the list.
 - **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.
-- **nudge**: a landed step's word, through the host's seam, to its space's follower and the courier's loop (`follow::Nudge`); never the text's `wake`.
+- **nudge**: a landed step's word, through the host's seam, to its space's followers and the courier's loop (`follow::Nudge`); never the text's `wake`.
 
 Reads from below: entry, fact, id, keys, verdict, reacted, heard, question, head, era, anchor, step, turn, pull, cursor, feed, heartbeat, as the kernel and the store's port name them.
 
