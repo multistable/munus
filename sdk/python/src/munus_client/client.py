@@ -76,6 +76,34 @@ def _seconds(retry_after: str) -> float:
     return float(retry_after) if retry_after.isdigit() else 0.0
 
 
+def _address(server: str) -> tuple[str, int]:
+    """The host and the port `server` names, a URL `http://<host>:<port>`. Raises `ValueError` for
+    any other text, and for a URL with a user, a password, a query or a fragment, saying what a
+    server is and nothing of the text, which may hold a secret."""
+    try:
+        parts = urlsplit(server)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        # What it says may quote the text.
+        host = port = None
+    else:
+        if parts.scheme != "http" or "@" in parts.netloc or parts.query or parts.fragment:
+            host = None
+    if not host or not port:
+        raise ValueError("a server is `http://<host>:<port>`, with no user, query or fragment")
+    return host, port
+
+
+def _bearer(token: str) -> str:
+    """What `authorization` says with `token`, the white space round it left out, as a file that
+    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, saying why
+    and nothing of the token."""
+    token = token.strip()
+    if not all("!" <= character <= "~" for character in token):
+        raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")
+    return f"Bearer {token}"
+
+
 class WaitedWithAnswer(Waited):
     """What a wait answers, as the wire gives it, and beside it what the answer says."""
 
@@ -125,8 +153,9 @@ class Client:
     """A client of one munus server, in one space, as one principal.
 
     `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
-    at every attempt; `principal` is stated in development, and left out where the token says who
-    calls. `timeout` bounds one attempt, and `deadline` every attempt of one call.
+    at every attempt, and the white space round what it gives is left out; `principal` is stated in
+    development, and left out where the token says who calls. `timeout` bounds one attempt, and
+    `deadline` every attempt of one call.
     """
 
     def __init__(
@@ -141,9 +170,7 @@ class Client:
         pause: float = 0.05,
         longest: float = 1.0,
     ) -> None:
-        parts = urlsplit(server)
-        if parts.scheme != "http" or not parts.hostname or not parts.port:
-            raise ValueError(f"a server is `http://<host>:<port>`, not `{server}`")
+        self._host, self._port = _address(server)
         self.server = server
         self.token = token
         self.principal = principal
@@ -152,8 +179,6 @@ class Client:
         self.deadline = deadline
         self.pause = pause
         self.longest = longest
-        self._host = parts.hostname
-        self._port = parts.port
         #: Each act a turn watches, by id, until the turn forgets it: its receipt once `again` has
         #: answered one, none until then.
         self._watched: dict[str, Receipt | None] = {}
@@ -593,7 +618,7 @@ class Client:
         next, none where it asks none."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
-            "authorization": f"Bearer {self.token()}",
+            "authorization": _bearer(self.token()),
             "content-type": "application/json",
             "accept": ACCEPTED,
         }
