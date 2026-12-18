@@ -108,6 +108,8 @@ A session can die after a pull showed it a task. The task stays open, and the ad
 
 A runtime that asked a question on a task it holds hears the reply the same way, by one held call: a wait on the task `until` it changes past what the runtime saw, naming how many messages had `joined` it and the `position` it read (`/v1`'s waits take `until=changed&joined=<n>&position=<position>`; the Rust client's `wait_changed`, the Python client's `wait_changed`). It is answered `changed`, with the task, once a message joins it past those or it reads in another position, `ended` once it has ended, or `not_ended` once its seconds pass; at once where that has already happened, so a reply that came between two waits is never lost, and a wait that names every message it has is held until another comes. Whoever sees the task may wait on it so, its sender too.
 
+An answer of a task that had already ended, or a `munus report --complete` of one, as where its sender canceled it or its deadline passed, is recorded and counts for nothing: the line is still `ok`, its receipt's `late` says how the task had ended, `canceled` say, and its next action reads the task.
+
 Later, `munus read task <task>` shows the task with the ids of its messages, `answer` among them, and `munus read message <message>` what one says. A message is shown to the two seats it is between and to nobody else, the space's owner included: any other reader is answered `nothing`, as for an id that names nothing.
 
 ## Say more on a task, and ask back
@@ -154,5 +156,5 @@ The server makes each line stand as the space's owner at every start, before it 
 ## Not in this release
 
 - No hooks: the program does not yet start, or follow, a session from an agent's own tool; that comes in a later release.
-- No production store: a production server lets a call in by an issuer's token alone, as [the settings](settings.md) say, but keeps what it serves in a data directory, as development does.
+- No second server beside the first: a production server keeps what it serves in a data directory or on Postgres, as [the settings](settings.md) say, and [the chart](chart.md) runs one.
 - No Windows build.

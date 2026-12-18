@@ -2,13 +2,17 @@
 //! Every leaf that exists, run as the built program against a running `munus serve --data`: a
 //! session's start in an empty charter, which declares its role; the owner's `rule`, a fleet's
 //! setup, among them a role open to the principals it names alone, and the charter's refusals of a
-//! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to another, its take, its answer, its refusal, its release
-//! and its cancel; and `again`, which sends a kept act byte for byte. Each leaf runs as a process of its own, with a state directory
-//! of the test's own and the key each session is kept at, as an agent runs it. What a session that
-//! starts again is shown of what its address still holds is in `leaves/started_again.rs`, what a
-//! replica that joins another is, in `leaves/replicas.rs`, and what the acts of one that a newer
-//! start replaced are answered, in `leaves/replaced.rs`.
+//! start and of a rule (`not_eligible`, `undeclared`, `no_power`); a send from one session to
+//! another, its take, its answer, its refusal, its release and its cancel; an answer that came after
+//! its task ended, told so, in `leaves/late.rs`; and `again`, which sends a kept act byte for byte.
+//! Each leaf runs as a process of its own, with a state directory of the test's own and the key
+//! each session is kept at, as an agent runs it. What a session that starts again is shown of what
+//! its address still holds is in `leaves/started_again.rs`, what a replica that joins another is,
+//! in `leaves/replicas.rs`, and what the acts of one that a newer start replaced are answered, in
+//! `leaves/replaced.rs`.
 
+mod kept;
+mod late;
 mod replaced;
 mod replicas;
 mod started_again;
@@ -16,12 +20,11 @@ mod started_again;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use client::Retry;
 use serde_json::{Value, json};
-use wire::{Act, ActName, Content, MadeAs, Text};
 
 use crate::booked::booked;
 use crate::serve::running::Running;
+use kept::kept;
 
 /// A directory of the test's own, open to its user alone, removed when dropped.
 struct Place(PathBuf);
@@ -214,37 +217,6 @@ fn every_act_leaf_runs_against_a_running_munus_and_again_lands() {
     assert_eq!(again["ok"], true, "{again}");
     assert_eq!(again["result"]["id"], id.as_str());
     assert_eq!(shown["result"]["session"]["unsure"], json!([]), "{shown}");
-}
-
-/// Keeps in `ana`'s session's file a send to `agent/bo` that was never sent, as a lost answer
-/// leaves an act, and returns its id.
-fn kept(place: &Place, port: &str) -> String {
-    let id = "0123456789abcdef0123456789abcdef";
-    let mut act = Act::new(
-        Text::new(id).unwrap(),
-        ActName::Send,
-        MadeAs::Seat(Text::new("agent/ana").unwrap()),
-    );
-    act.declared = vec![json!("agent/bo")];
-    act.content = Some(Content::new(json!("kept")));
-    let server = format!("http://127.0.0.1:{port}").parse().unwrap();
-    let retry = Retry::of(
-        &server,
-        Some(&Text::new("ana").unwrap()),
-        &Text::new("dev").unwrap(),
-        &act,
-    )
-    .unwrap();
-    let sessions = cli::session::Sessions::of(&place.path().join("state"));
-    let mut session = sessions.read("ana").unwrap().unwrap();
-    session.unsure.push(cli::session::Kept {
-        id: id.to_owned(),
-        says: r#"{"args":{"text":"kept","to":"agent/bo"},"leaf":"send"}"#.to_owned(),
-        retry,
-        start: None,
-    });
-    sessions.write(&session, &cli::SystemRandom).unwrap();
-    id.to_owned()
 }
 
 /// A start at a role that the charter does not declare, once the charter declares one, is refused:

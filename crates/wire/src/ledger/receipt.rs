@@ -4,15 +4,19 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Act, ActOutcome, Digest, Error, Fact, Natural, Open, Text, WakeDecision, expect};
+use crate::{
+    Act, ActOutcome, Digest, Ending, Error, Fact, Natural, Open, Text, WakeDecision, expect,
+};
 
-/// What a write returns: its outcome, what it opened or holds and a wake's decision; and what a retry under its id is answered with (§13, Observations).
+/// What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).
 ///
 /// Its outcome is that of a send to one seat, for the task or the set of
 /// copies it opened, or of the gated act it made; none for what a selection
 /// opened, an ask, a joined message or a copy under a line (§13, the read
 /// `{receipt}`). Its signature awaits the model (§10), and is not yet a
-/// field.
+/// field. An `answer`, or a `report` that completes, of a task that had
+/// already ended is recorded as late and counts for nothing (§4.5): its
+/// receipt says how the task ended, as `late`.
 ///
 /// # Examples
 ///
@@ -49,6 +53,10 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub incarnation: Option<Natural>,
+    /// How its task had already ended, for an act that came too late: recorded, and counting for nothing (§4.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Open<Ending>")]
+    pub late: Option<Open<Ending>>,
 }
 
 /// How a receipt's fields are read.
@@ -71,12 +79,15 @@ struct ReceiptFields {
     /// The incarnation, where its act took a seat.
     #[serde(default, deserialize_with = "expect::present")]
     incarnation: Option<Natural>,
+    /// How its task had already ended, where it came too late.
+    #[serde(default, deserialize_with = "expect::present")]
+    late: Option<Open<Ending>>,
 }
 
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
 
 impl Receipt {
-    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake and no incarnation.
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, and not late.
     ///
     /// # Errors
     ///
@@ -99,6 +110,7 @@ impl Receipt {
             opened: Vec::new(),
             wake: None,
             incarnation: None,
+            late: None,
         })
     }
 }

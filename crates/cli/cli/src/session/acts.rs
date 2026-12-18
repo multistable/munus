@@ -11,7 +11,7 @@ use wire::{Act, Effect, FactKind, Leaf, NextAction, Open, Path, Reason, Refusal,
 
 use super::act::{Make, acted};
 use super::made::{SEND, answer, cancel, refuse, release, report, send, take};
-use super::{receipted, receipted_then};
+use super::{late, receipted_then};
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::{Command, Error, Ran, Resolve, Run, Tree, shell};
 
@@ -386,10 +386,14 @@ fn one(leaf: &Leaf, words: &[&str], name: &str) -> Result<Map<String, Value>, Bo
     }
 }
 
-/// Runs the act that the leaf at `path` makes with `make`, and gives its receipt.
+/// Runs the act that the leaf at `path` makes with `make`, and gives its receipt, with the read of
+/// its task where it came too late.
 fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
     let came = acted(tree.world(), path, &args, make);
-    receipted(path, args, came)
+    let task = args.get("task").and_then(Value::as_str).map(str::to_owned);
+    receipted_then(path, args, came, |receipt| {
+        Ok(late(receipt, task.as_deref())?.into_iter().collect())
+    })
 }
 
 /// Runs `send`, and offers the wait on each task its receipt says it opened, by that task's id:

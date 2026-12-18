@@ -69,6 +69,29 @@ def test_a_take_then_an_answer_completes_the_task(server):
     assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
 
 
+def test_the_receipt_of_an_answer_that_came_too_late_says_how_the_task_had_ended(server):
+    """An answer of a task that had already ended is recorded, and its receipt says how it ended.
+
+    Scenario: ana sends bo two tasks; bo takes both; ana cancels the first; bo answers each.
+
+    Expected behavior:
+    - the first answer's receipt says `late`, `canceled`, and the task reads canceled;
+    - the second's, in its time, has no `late`.
+    """
+    ana, from_, bo, to, task = sent(server)
+    other = ana.send(from_, to, f"and the other? {uuid.uuid4().hex}")["opened"][0]["fact"]
+    bo.take(to, task)
+    bo.take(to, other)
+    ana.act({"act": "cancel", "as": {"seat": from_}, "declared": [["task", task]]})
+
+    late = bo.answer(to, task, "all well")
+    in_time = bo.answer(to, other, "all well")
+
+    assert late["late"] == "canceled"
+    assert ana.read_task(from_, task)["task"]["ending"] == "canceled"
+    assert "late" not in in_time
+
+
 def test_a_question_waits_for_its_reply_and_each_is_one_message_under_a_retry(server):
     """A task's holder asks its sender a question on the task, reads the reply and answers: one task
     from start to end, however often the question is sent.
