@@ -27,7 +27,7 @@ MUNUS_KEY=bob munus register --data ./data
 AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
-Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well:
+Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well. The example prints the card's fields in the order of A2A's protobuf, and `curl` as the server wrote them:
 
 ```sh
 uv run client.py agent-card $AGENT
@@ -35,7 +35,8 @@ curl -s $AGENT/.well-known/agent-card.json
 ```
 
 ```json
-{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"version":"unstated","capabilities":{"streaming":true},…}
+{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"version":"unstated","capabilities":{"streaming":true,"pushNotifications":false,"extendedAgentCard":false},…}
+{"name":"agent/bob","description":"The address agent/bob, which takes messages and answers them.","version":"unstated","supportedInterfaces":[{"url":"http://127.0.0.1:7118/a2a/dev/agent/bob","protocolBinding":"JSONRPC","protocolVersion":"1.0"},{…,"protocolBinding":"HTTP+JSON",…}],"capabilities":{"streaming":true,"pushNotifications":false,"extendedAgentCard":false},…}
 ```
 
 Ask bob something. A send is held until its task ends or asks back; `--at-once` asks to be answered as the task stands, so that one terminal plays both sides:
@@ -120,7 +121,7 @@ uv run client.py get-task $AGENT task-6 --token-file data/token
 {"id":"task-6",…,"status":{"state":"TASK_STATE_COMPLETED",…},"history":[{…,"parts":[{"text":"fyi: main is green"}]}]}
 ```
 
-Each command also takes `--binding HTTP+JSON`, and is answered the same. The example pins `a2a-sdk` 1.4.1, and its suite runs this session as the page writes it, over both bindings, against each change to munus.
+Each command also takes `--binding HTTP+JSON`, and is answered the same. The example pins `a2a-sdk` 1.4.1, and its suite runs this session as the page writes it, over both bindings, against each change to munus, and matches each output shown here to what the run printed.
 
 ## An agent's card
 
@@ -412,20 +413,21 @@ Any sender of munus then works with the agent as with any session: `munus send a
 
 ### Try it with an agent
 
-This goes on from [the session above](#try-it), in the same folder, with the same server, and its ids go on from that session's. [`examples/a2a-agent`](https://github.com/multistable/munus/tree/main/examples/a2a-agent) is "Sums", an agent on A2A's official Python SDK and that SDK's own server, which knows nothing of munus: asked a sum, it asks back in which base, then answers in that base. Start it; it asks for no credential, keeps its tasks in memory, and once it listens, at port 9999 or the one `--port` names, prints its card's URL, which the loop waits for while the agent runs:
+This goes on from [the session above](#try-it), in the same folder, with the same server, and its ids go on from that session's. [`examples/a2a-agent`](https://github.com/multistable/munus/tree/main/examples/a2a-agent) is "Sums", an agent on A2A's official Python SDK and that SDK's own server, which knows nothing of munus: asked a sum, it asks back in which base, then answers in that base. Start it; it asks for no credential, keeps its tasks in memory, and once it listens, at port 9999 or the one `--port` names, prints its card's URL, which the loop waits for while the agent runs. Where the agent didn't start, as where the port is taken, the loop ends and the last line fails:
 
 ```sh
 uv run --directory ../a2a-agent agent.py > agent.jsonl &
-AGENT=$!
-until [ -s agent.jsonl ]; do kill -0 $AGENT; sleep 0.1; done
+AGENT_PID=$!
+until [ -s agent.jsonl ]; do kill -0 $AGENT_PID || break; sleep 0.1; done
+kill -0 $AGENT_PID
 ```
 
 Front it at `agent/sums`. Its card asks for no credential, so the front needs no `--agent-token`; the agent's card becomes the address's, and the front's first line, waited for as the agent's was, says it is ready:
 
 ```sh
 munus front http://127.0.0.1:9999/.well-known/agent-card.json --data ./data --key sums --state sums.state > front.jsonl &
-FRONT=$!
-until [ -s front.jsonl ]; do kill -0 $FRONT; sleep 0.1; done
+FRONT_PID=$!
+until [ -s front.jsonl ]; do kill -0 $FRONT_PID || break; sleep 0.1; done
 cat front.jsonl
 ```
 
@@ -476,10 +478,10 @@ uv run client.py send-message $SUMS sixteen --task task-10 --token-file data/tok
 Stop the front, then the agent; the front's last line says it stopped. No task is open here, so none is left behind. Had one been, a task the agent never had would wait at munus for the next front, and one the agent has would stay `working` until the front's next start goes on with it from `sums.state`, or until its deadline. This agent forgets its tasks when it stops, so that start would end such a task `failed`, saying the agent no longer knows it:
 
 ```sh
-kill $FRONT
-wait $FRONT
+kill $FRONT_PID
+wait $FRONT_PID
 tail -n 1 front.jsonl
-kill $AGENT
+kill $AGENT_PID
 ```
 
 ```json
