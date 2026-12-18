@@ -164,3 +164,29 @@ impl<M: Speak + 'static> Server<M> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::BOUNDS;
+
+    /// The edge's bound on a stall is a head's time, 10 s, as the HTTP API's is, so that a caller
+    /// that stops reading its answer holds its place no longer than one that stops sending its head.
+    ///
+    /// Scenario: the bounds the edge holds its callers to.
+    ///
+    /// Expected behavior:
+    /// - the bound on a stall is the bound on a head's time, 10 s.
+    #[test]
+    fn the_edge_s_bound_on_a_stall_is_a_head_s_time() {
+        let bounds = BOUNDS;
+
+        let (stall, head) = (bounds.stall_time, bounds.head_time);
+
+        assert_eq!(
+            (stall, head),
+            (Duration::from_secs(10), Duration::from_secs(10))
+        );
+    }
+}

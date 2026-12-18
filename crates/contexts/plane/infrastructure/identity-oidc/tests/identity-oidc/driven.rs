@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The adapter driven while a read of keys is in flight: a call answered within a second or not,
 //! calls asked at once, and the runtime driven until what the test waits on holds, each at most
-//! [`LONGEST`], so that a read that hangs fails a test and never holds it.
+//! [`LONGEST`], as is a call the fixture asks, so that a read that hangs fails a test and never
+//! holds it.
 
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use tokio::task::JoinHandle;
 use crate::fixture::{Adapter, bearer, unlasting};
 
 /// The longest a test drives the adapter while it waits on what the adapter does.
-const LONGEST: Duration = Duration::from_secs(2);
+pub const LONGEST: Duration = Duration::from_secs(2);
 
 /// A call asked of the adapter as a task of its own, and what it answers.
 pub type Call = JoinHandle<Result<Identified, Unidentified>>;
@@ -67,6 +68,6 @@ impl Adapter {
 
 /// Returns what `future` gives within `longest`, none where it has not by then; awaited on the
 /// runtime, whose clock times it.
-async fn within<F: Future>(longest: Duration, future: F) -> Option<F::Output> {
+pub async fn within<F: Future>(longest: Duration, future: F) -> Option<F::Output> {
     tokio::time::timeout(longest, future).await.ok()
 }

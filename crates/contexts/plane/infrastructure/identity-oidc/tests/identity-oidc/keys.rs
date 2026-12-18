@@ -3,11 +3,13 @@
 //! they are old, never twice within the floor; the last keys kept while a read fails, until they
 //! are an hour old; and a read that hangs, which holds up only the calls that wait for it.
 
-use identity::{Check, Unidentified};
+use std::task::{Context, Poll, Waker};
+
+use identity::{Check, Identity as _, Unidentified};
 use munus_identity_oidc::{FLOOR, FRESH, KEPT};
 use serde_json::json;
 
-use crate::fixture::{Adapter, Fixture, PLATFORM, Signer, principal, signed};
+use crate::fixture::{Adapter, Fixture, PLATFORM, Signer, bearer, principal, signed};
 
 /// A token naming a `kid` the keys lack reads the set again at most once within the floor, which
 /// counts from the last read tried, so that tokens naming keys at random cost one read a minute
@@ -104,12 +106,15 @@ fn a_new_key_is_found_and_old_keys_are_read_again() {
 /// token of the issuer is refused as unavailable, naming the issuer; and taken again once the keys
 /// can be read.
 ///
-/// Scenario: the platform's issuer, its token taken at the start; its set then answers 500; tokens
-/// issued as they are read, once the keys are old, a second short of the hour, and at the hour;
-/// the set then answers again, and a token is read past the floor.
+/// Scenario: the platform's issuer, its token taken at the start, and again at the floor; its set
+/// then answers 500; tokens issued as they are read, once the keys are old, a second later, a
+/// second short of the hour, and at the hour; the set then answers again, and a token is read past
+/// the floor.
 ///
 /// Expected behavior:
-/// - once old, the token is taken, the failed read tried once;
+/// - at the floor the token is taken, and the keys, not yet old, are not read;
+/// - once old, the token is taken, the failed read tried once beside it;
+/// - a second later the token is taken, and nothing is read within the floor of that read;
 /// - a second short of the hour it is taken;
 /// - at the hour it is refused unavailable for `https://platform.example/auth`;
 /// - once the set answers, past the floor, it is taken.
@@ -122,9 +127,13 @@ fn keys_that_cannot_be_read_are_kept_for_an_hour_then_refused() {
         adapter.identify(&platform.token_at("operator:7", seconds))
     };
     assert_eq!(at(0), Ok(principal("pl:operator:7")));
+    assert_eq!(at(FLOOR), Ok(principal("pl:operator:7")));
+    assert_eq!(platform.keys.reads(), 1);
 
     platform.keys.answer(500, String::new());
     assert_eq!(at(FRESH), Ok(principal("pl:operator:7")));
+    assert_eq!(platform.keys.reads(), 2);
+    assert_eq!(at(FRESH + 1), Ok(principal("pl:operator:7")));
     assert_eq!(platform.keys.reads(), 2);
     assert_eq!(at(KEPT - 1), Ok(principal("pl:operator:7")));
     assert_eq!(
@@ -279,4 +288,30 @@ fn a_hanging_read_never_delays_another_issuer() {
         Some(Ok(principal("eks:system:serviceaccount:runtime:registrar")))
     );
     assert!(waiting.iter().all(|call| !call.is_finished()));
+}
+
+/// With no runtime current, no read can begin, and a call that would wait for one is answered at
+/// its first poll: the read ends as it begins, and the call, which waits for that end, is woken by
+/// it, never left waiting with nothing to wake it.
+///
+/// Scenario: the platform's issuer, its keys never read; a call of its token is polled once, with
+/// no runtime current.
+///
+/// Expected behavior:
+/// - that poll answers it, refused unavailable for `https://platform.example/auth`;
+/// - the set is not read.
+#[test]
+fn with_no_runtime_a_call_that_would_wait_is_answered_at_its_first_poll() {
+    let platform = Fixture::platform();
+    let adapter = Adapter::over(&[&platform]);
+    let presented = bearer(&platform.token("operator:7"));
+
+    let mut call = adapter.oidc.identify(&presented);
+    let polled = call.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+
+    assert_eq!(
+        polled,
+        Poll::Ready(Err(Unidentified::Unavailable(PLATFORM.to_owned())))
+    );
+    assert_eq!(platform.keys.reads(), 0);
 }

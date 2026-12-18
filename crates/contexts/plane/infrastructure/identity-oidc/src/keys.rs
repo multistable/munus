@@ -184,6 +184,9 @@ impl Keys {
                 held.tried = Some(now);
             }
             let waits = held.reading && !known;
+            // Made here, under the lock and before `begin`, so it is woken by the read's end
+            // however soon that comes: `notify_waiters` wakes only a `Notified` made before it, and
+            // with no runtime the read ends inside `begin`.
             (key, begins, waits.then(|| self.shared.ended.notified()))
         };
         if begins {
