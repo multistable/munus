@@ -15,9 +15,11 @@ use crate::ledger::digest::{self, Digest, check_numbers};
 ///
 /// It travels apart from the envelope, so that `redact` can remove it and
 /// leave the entry (§7), and the act's digest covers it through the
-/// content's own digest. A whole number in it lies within ±9007199254740991:
-/// a number of 64 bits travels as a string, and the reader refuses one past
-/// that as a JSON number.
+/// content's own digest. A whole number of 64 bits in it lies within
+/// ±9007199254740991: a number of 64 bits travels as a string, and the reader
+/// refuses one past that as a JSON number. The reader reads a whole number
+/// past 64 bits as the nearest double, as it reads any number past a double's
+/// precision, so two that one double holds are one content, with one digest.
 ///
 /// # Examples
 ///

@@ -115,6 +115,11 @@
     "rust": "the number `-9007199254740992` is a whole number past ±9007199254740991, which travels as a string"
   },
   {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[],\"content\":{\"count\":18446744073709551615}}",
+    "because": "A whole number of 64 bits past 2^53 - 1, the largest of 64 bits among them, in an act's content travels as a string.",
+    "rust": "the number `18446744073709551615` is a whole number past ±9007199254740991, which travels as a string"
+  },
+  {
     "example": "{\"id\":\"a1\",\"id\":\"a2\",\"act\":\"attend\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[]}",
     "because": "An act gives its id once.",
     "rust": "duplicate field `id`"

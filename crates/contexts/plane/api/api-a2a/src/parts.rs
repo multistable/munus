@@ -146,7 +146,9 @@ fn texts(listed: &Value) -> Option<Vec<String>> {
 /// else an object of its parts and, where it names any, its references, which [`said`] gives back
 /// as they came. A part is read before A2A's types read it, since they keep one content of a part
 /// that has two and drop the other in silence, and read bytes that are no base64 of RFC 4648's
-/// own alphabet, padded, as other bytes.
+/// own alphabet, padded, as other bytes. No reader judges what a part holds here, so the digest
+/// alone refuses a whole number past ±9007199254740991 in a part's data, when the machine reads the
+/// send.
 ///
 /// # Errors
 ///
