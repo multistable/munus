@@ -26,7 +26,9 @@ use crate::{Colour, Error, Form, Unstarted};
 /// server whose port nobody would learn; `server.stopped` is written last,
 /// after everything held, its teller waiting up to a second too, and then
 /// leaving whatever the writer could not write, so that a standard output
-/// nobody reads never keeps the program from ending.
+/// nobody reads never keeps the program from ending. A front's log is the same,
+/// with `front.ready` and `front.stopped`; where the front ends in a refusal, the
+/// log is ended before it, with no line of its own, in the same bound.
 pub struct Log {
     /// The form every event is written in.
     form: Form,
@@ -37,12 +39,14 @@ pub struct Log {
     /// The stream, standard output in the program, until the log opens and its writer's thread
     /// takes it.
     out: Mutex<Option<Box<dyn Write + Send>>>,
+    /// How long a line that is waited for may take to be written: [`WRITTEN`], in the program.
+    within: Duration,
 }
 
-/// How long a teller of `server.ready` or `server.stopped` waits for the writer to have written
-/// it: past it, a server serves with its ready line still to write, and a program that stopped
-/// ends with its last lines unwritten.
-const WRITTEN: Duration = Duration::from_secs(1);
+/// How long a teller of `server.ready` or `server.stopped`, or whoever ends a front's log before a
+/// refusal, waits for the writer to have written it: past it, a server serves with its ready line
+/// still to write, and a program that stopped ends with its last lines unwritten.
+pub(super) const WRITTEN: Duration = Duration::from_secs(1);
 
 /// What a log and its writer's thread share: what is held, and a word each time it moves.
 struct Shared {
@@ -91,7 +95,16 @@ impl Log {
                 moved: Condvar::new(),
             }),
             out: Mutex::new(Some(out.0)),
+            within: WRITTEN,
         }
+    }
+
+    /// Returns the log, waiting `within` for a line that is waited for: a test that is about the
+    /// order of the lines gives it longer than a busy machine can hold a thread back.
+    #[cfg(test)]
+    pub(super) fn waiting(mut self, within: Duration) -> Self {
+        self.within = within;
+        self
     }
 
     /// Returns the state the log shares with its writer, locked.
@@ -121,6 +134,28 @@ impl Log {
         Ok(())
     }
 
+    /// Holds `line` as the log's last, and waits up to [`WRITTEN`] for the writer to have written
+    /// it, after every line held, and ended.
+    fn last(&self, line: String) -> Result<(), Error> {
+        self.opened(|queue| queue.stopped(line))?;
+        self.awaited(|state| state.stopped.take(), Err(Error::Unread))
+    }
+
+    /// Ends the log with no line of its own, so that what is written to its stream next is the
+    /// stream's last: every line held is written first, and none told once it has ended is. A log
+    /// that never opened writes nothing, and is left so.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unread`] where the writer had not written what was held within [`WRITTEN`]: it may
+    /// hold the stream still, and whoever writes to it waits as long.
+    pub(super) fn ended(&self) -> Result<(), Error> {
+        if !self.state().queue.is_open() {
+            return Ok(());
+        }
+        self.last(String::new())
+    }
+
     /// Waits up to [`WRITTEN`] for what `came` takes from the state, and returns it; `late` where
     /// the writer has not written it by then.
     fn awaited(
@@ -132,7 +167,7 @@ impl Log {
         let (_state, _waited) = self
             .shared
             .moved
-            .wait_timeout_while(self.state(), WRITTEN, |state| {
+            .wait_timeout_while(self.state(), self.within, |state| {
                 came_to = came(state);
                 came_to.is_none()
             })
@@ -151,10 +186,7 @@ impl Logs for Log {
                 self.opened(|queue| queue.ready(line))?;
                 self.awaited(|state| state.ready.take(), Ok(()))
             }
-            Event::Stopped(_) | Event::FrontStopped(_) => {
-                self.opened(|queue| queue.stopped(line))?;
-                self.awaited(|state| state.stopped.take(), Err(Error::Unread))
-            }
+            Event::Stopped(_) | Event::FrontStopped(_) => self.last(line),
             Event::CharterApplied(_)
             | Event::CharterExtra(_)
             | Event::LimitApplied(_)
