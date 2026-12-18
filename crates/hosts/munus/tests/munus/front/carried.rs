@@ -7,7 +7,7 @@
 //! for the front, which ends it.
 
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -185,8 +185,12 @@ fn a_report_munus_refuses_is_made_once_and_the_task_goes_on() {
 /// sends `slow`; once the agent has it, it is told to finish.
 ///
 /// Expected behavior:
-/// - the task ends answered `done: slow`;
+/// - the task ends answered `done: slow`, no sooner than the first pause, a second, after it was sent;
 /// - the front made no wait on it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this test measures on the system's clock that the front paused before it read the agent"
+)]
 #[test]
 fn a_task_in_a_position_this_build_does_not_know_is_read_a_pause_apart() {
     let place = Place::made("unknown-position");
@@ -194,20 +198,23 @@ fn a_task_in_a_position_this_build_does_not_know_is_read_a_pause_apart() {
     let proxy = Proxy::renaming_taken(place.running.address().port());
     let front = place.front_at(&agent, &[], proxy.port.to_string());
     front.ready();
+    let began = Instant::now();
     let task = place.send("ana", "p1", &json!("slow"), &[]);
     let sent = eventually(CARRIED, || agent.sends().len() == 1);
 
     agent.finish();
     let (ended, answer) = place.ended("ana", &task);
+    let took = began.elapsed();
 
     let written = front.written();
     assert!(sent, "{written}");
     assert_eq!(answer, Some(json!("done: slow")), "{ended} {written}");
     let waits = proxy.ids("wait");
+    assert!(waits.is_empty(), "{waits:?}: {written}");
     let read = agent.called("GetTask").len();
     assert!(
-        waits.is_empty(),
-        "{waits:?}, the agent read {read} times: {written}"
+        took >= Duration::from_secs(1),
+        "the agent read {read} times in {took:?}: {written}"
     );
 }
 
@@ -247,12 +254,13 @@ fn an_answer_munus_did_not_take_as_the_task_left_is_made_when_it_comes_back() {
 /// A refusal of the task's first message by the agent, which munus did not take as the task left the
 /// front, is made once the front has the task again: the agent is not sent the message again.
 ///
-/// Scenario: behind a proxy that refuses the front's refusals `not_holder`, as munus does on a task
-/// another holds, ana sends `refuse`, which the agent refuses for good; once the log says that munus
-/// no longer holds the task for the front, refusals go through again, and `bo` releases the task by
-/// hand, so that the front takes it again.
+/// Scenario: behind a proxy that refuses the front's messages `not_holder`, as munus does on a task
+/// another holds, ana sends `refuse`, which the agent refuses for good, and whose refusal the front
+/// cannot tell her; once the log says that munus no longer holds the task for the front, messages go
+/// through again, and `bo` releases the task by hand, so that the front takes it again.
 ///
 /// Expected behavior:
+/// - no message joined the task as it left the front;
 /// - the task ends refused `failed`, its last word the one that names the agent's refusal;
 /// - the agent was sent one message.
 #[test]
@@ -262,17 +270,18 @@ fn a_refusal_munus_did_not_take_as_the_task_left_is_made_when_it_comes_back() {
     let proxy = Proxy::passing(place.running.address().port());
     let front = place.front_at(&agent, &[], proxy.port.to_string());
     front.ready();
-    proxy.switch("refuse", Some(Switched::Refused));
+    proxy.switch("send", Some(Switched::Refused));
     let task = place.send("ana", "g1", &json!("refuse"), &[]);
     let lost = format!("{task}: munus no longer holds it for this front");
     let stopped = eventually(CARRIED, || front.written().contains(&lost));
+    let told = place.joined("ana", &task);
 
-    proxy.switch("refuse", None);
+    proxy.switch("send", None);
     place.acted("bo", ("release", "g2"), &json!(["task", task]));
     let (how, words, _) = place.refused("ana", &task);
 
     let written = front.written();
-    assert!(stopped, "{written}");
+    assert!(stopped && told.is_empty(), "{told:?} {written}");
     assert_eq!(how, "refused failed", "{written}");
     let named = (words.as_str()).is_some_and(|words| words.starts_with("The agent refused"));
     assert!(named, "{words} {written}");
