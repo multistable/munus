@@ -175,6 +175,77 @@ fn what_the_agent_said_at_once_is_forgotten_once_the_task_ends_at_munus() {
     }
 }
 
+/// What the agent said at once outlives a wait for the task's end that runs out: the front waits
+/// again, and what it kept is still the task's answer when the task comes back.
+///
+/// Scenario: ana sends `talk`, whose answer munus refuses `not_holder`, as on a task another holds;
+/// the front's first wait for the task's end runs out, the task open still, answered `not_ended`;
+/// once the front waits again, answers go through, and `bo` releases the task by hand, so that the
+/// front takes it again.
+///
+/// Expected behavior:
+/// - the front waits again for the task's end, and the state file still holds what the agent said;
+/// - the task ends answered `said: talk`, and the agent was sent one message.
+#[test]
+fn what_the_agent_said_at_once_outlives_a_wait_for_the_end_that_runs_out() {
+    let place = Place::made("kept-run-out");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::passing(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    proxy.switch("answer", Some(Switched::Refused));
+    proxy.switch("end", Some(Switched::RunOut));
+    let task = place.send("ana", "w1", &json!("talk"), &[]);
+    let again = eventually(CARRIED, || proxy.ids("end").len() == 2);
+    let kept = place.kept();
+
+    proxy.switch("answer", None);
+    place.acted("bo", ("release", "w2"), &json!(["task", task]));
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(again, "{:?} {kept} {written}", proxy.ids("end"));
+    assert!(kept.contains("said: talk"), "{kept} {written}");
+    assert_eq!(answer, Some(json!("said: talk")), "{ended} {written}");
+    assert_eq!(agent.sends().len(), 1, "{written}");
+}
+
+/// A task that leaves the front more than once with what the agent said kept has one wait for its
+/// end at munus, not one for each time it left.
+///
+/// Scenario: ana sends `talk`, whose answer munus refuses `not_holder`, as on a task another holds;
+/// once the front waits for the task's end, `bo` releases the task by hand, so that the front takes
+/// it again and loses it again, and once more; then ana cancels the task.
+///
+/// Expected behavior:
+/// - the front lost the task three times, and forgot it as it ended;
+/// - munus was asked for one wait for its end.
+#[test]
+fn a_task_lost_more_than_once_has_one_wait_for_its_end() {
+    let place = Place::made("kept-one-wait");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::passing(place.running.address().port());
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    proxy.switch("answer", Some(Switched::Refused));
+    let task = place.send("ana", "o1", &json!("talk"), &[]);
+    let lost = format!("{task}: munus no longer holds it for this front");
+    let times = || front.written().matches(&lost).count();
+    let waits = eventually(CARRIED, || proxy.ids("end").len() == 1);
+
+    for (id, lost) in [("o2", 2), ("o3", 3)] {
+        place.acted("bo", ("release", id), &json!(["task", task]));
+        eventually(CARRIED, || times() == lost);
+    }
+    place.acted("ana", ("cancel", "o4"), &json!(["task", task]));
+    let forgotten = eventually(CARRIED, || !place.kept().contains(&task));
+
+    let written = front.written();
+    assert!(waits && times() == 3, "{} {written}", times());
+    assert!(forgotten, "{} {written}", place.kept());
+    assert_eq!(proxy.ids("end"), [task], "{written}");
+}
+
 /// What the agent said at once and munus refused for good leaves the state file before the front
 /// goes on, and the task stays named there, so that the agent is never sent it again.
 ///

@@ -15,7 +15,7 @@
 //! answer until the test lets it go; and started to rename a position, it says a task taken as in
 //! one no build knows. Whatever it was started as, the test may switch how it answers the front's
 //! acts of a name while the front runs: refused, or held until it is switched back. Each wait of
-//! the front's on a task is told by the position it names.
+//! the front's on a task is told too, and the test may have one for a task's end run out (`waits`).
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -26,6 +26,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use wire::{Problem, Refusal, Text};
+
+mod waits;
 
 /// The proxy, until the test ends.
 pub struct Proxy {
@@ -42,7 +44,7 @@ pub struct Proxy {
 }
 
 /// What the proxy heard of the front, in order: each act, by its name and its id; and each wait on
-/// a task, as `wait` and the position it names.
+/// a task, as `wait` and the position it names, or as `end` and the task whose end it waits for.
 type Heard = Mutex<Vec<(String, String)>>;
 
 /// How the proxy answers the front's acts of each name the test switched.
@@ -58,6 +60,8 @@ pub enum Switched {
     Refused,
     /// Each is held, unpassed, until the test switches the name to another answer, then passed.
     Held,
+    /// Of `end`: the next wait for a task's end runs out at once, and each after it passes.
+    RunOut,
 }
 
 /// What the proxy changes of the calls it passes on.
@@ -187,7 +191,7 @@ impl Proxy {
     }
 
     /// The ids of the front's acts named `name` that it heard, in order; with `wait`, the position
-    /// each wait of the front's on a task named.
+    /// each wait of the front's on a task named; with `end`, the task of each wait for an end.
     pub fn ids(&self, name: &str) -> Vec<String> {
         (self.acts.lock().unwrap().iter())
             .filter(|(named, _)| named == name)
@@ -282,10 +286,9 @@ fn handled(
         | Passes::TakenRenamed => request,
         Passes::CardsMisnamed | Passes::CardsRefusedAnew => misnamed(&request),
     };
-    // A wait on a task says until when, and one on a seat does not.
+    let request = waits::waited(request, heard, switched);
     let line = request.lines().next().unwrap_or_default();
-    wait_told(line, heard);
-    if passes == Passes::NoSeatWaits && line.contains("/waits?") && !line.contains("until=") {
+    if passes == Passes::NoSeatWaits && waits::on_seat(&request) {
         answers(stream, 501, Refusal::not_built(&Text::new(STOP).unwrap()));
         return;
     }
@@ -392,16 +395,6 @@ fn unanswered(passes: Passes, name: &str) -> bool {
         | Passes::NoSeatWaits
         | Passes::AnsweringLate(_)
         | Passes::TakenRenamed => false,
-    }
-}
-
-/// Tells `heard` of the wait on a task that the request line `line` makes, where it makes one:
-/// `wait`, and the position it names.
-fn wait_told(line: &str, heard: &Heard) {
-    let named = line.split_once("position=").map(|(_, rest)| rest);
-    if let Some(position) = named.and_then(|rest| rest.split([' ', '&']).next()) {
-        let mut heard = heard.lock().unwrap();
-        heard.push(("wait".to_owned(), position.to_owned()));
     }
 }
 
