@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import Closed, NotBuilt, NotEligible, TurnEnded
+from munus_client.reasons import Closed, Full, NotEligible, TurnEnded
 
 import pytest
 
@@ -403,19 +403,22 @@ def test_a_registration_s_door_and_card_are_kept(server):
     assert card["registration"] == hold
 
 
-def test_a_release_of_a_registration_is_refused_as_not_built(server):
-    """A release of a registration's hold is refused `not_built`, as the plane has not built it.
+def test_a_released_registration_leaves_its_seat_to_another_principal(server):
+    """A registration of a prefix ends at its release, and another principal takes the seat.
 
-    Scenario: a runtime registers `review/cases`, then releases the hold its take began.
+    Scenario: one runtime registers a seat under `review`; a second tries to, then the first
+    releases the hold its take began, and the second registers the seat again.
 
     Expected behavior:
-    - the release raises `NotBuilt`, whose `stop` names what is not built.
+    - the second's first try is refused `full`, and its second begins a hold of its own.
     """
-    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    first, second = (server.client(f"runtime-{uuid.uuid4().hex[:8]}") for _ in range(2))
     seat = f"review/cases-{uuid.uuid4().hex[:8]}"
-    hold = runtime.register(seat)["opened"][0]["fact"]
+    hold = first.register(seat)["opened"][0]["fact"]
 
-    with pytest.raises(NotBuilt) as refused:
-        runtime.release(seat, hold=hold)
+    with pytest.raises(Full):
+        second.register(seat)
+    first.release(seat, hold=hold)
+    anew = second.register(seat)["opened"][0]["fact"]
 
-    assert refused.value.details["stop"]
+    assert anew != hold
