@@ -35,7 +35,8 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent; in
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
+leaves an act unsure where an attempt before it may have landed; in
 development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
@@ -265,6 +266,12 @@ class Client:
                 why = missing.why
                 if missing.nowhere:
                     raise Unsure(retry, why) from None
+            except ValueError as unsendable:
+                # A token this attempt cannot send sends nothing, but an attempt before it may
+                # have landed: the act is then unsure, never refused as though nothing was sent.
+                if landed:
+                    raise Unsure(retry, f"{unsendable}, after an attempt that may have landed") from None
+                raise
             else:
                 if status == 200 and isinstance(answer, dict) and problem is None:
                     if answer.get("id") == retry.id and answer.get("digest") == retry.digest:

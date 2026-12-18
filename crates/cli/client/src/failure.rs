@@ -322,13 +322,16 @@ pub enum Unsendable {
 
 impl fmt::Display for Unsendable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Token => "The token holds a control character, which a header cannot carry.",
-            Self::LongToken => "The token is longer than the 8192 bytes a call carries.",
-            Self::Principal => {
-                "The principal holds a control character, which a header cannot carry."
-            }
-        })
+        match self {
+            Self::Token => formatter
+                .write_str("The token holds a control character, which a header cannot carry."),
+            Self::LongToken => write!(
+                formatter,
+                "The token is longer than the {LONGEST_TOKEN} bytes a call carries."
+            ),
+            Self::Principal => formatter
+                .write_str("The principal holds a control character, which a header cannot carry."),
+        }
     }
 }
 
