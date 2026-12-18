@@ -193,7 +193,9 @@ impl Carry<'_> {
             let mut seen = self.taken_on().await?;
             if let Some(waits) = waits.filter(|waits| self.sent.put.as_ref() != Some(&waits.key)) {
                 self.put(&seen, waits).await?;
-                seen = self.held().await?;
+                // Read taken on as before it: a question held back changes nothing at munus, and a
+                // release between the two reads leaves the task taken, which only a report moves.
+                seen = self.taken_on().await?;
             }
             let answered = match self.relay(&seen).await? {
                 Relayed::Sent(answered) => {
