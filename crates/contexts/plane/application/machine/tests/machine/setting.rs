@@ -10,6 +10,7 @@ mod chartered;
 mod limits;
 
 use std::collections::BTreeMap;
+use std::thread;
 
 use kernel::acts::Stated;
 use kernel::acts::rule::{Limited, Rule};
@@ -322,4 +323,29 @@ fn a_machine_is_ready_where_its_anchor_and_its_store_answer() {
             Ok(())
         ]
     );
+}
+
+/// Two tests at once in one process that each make a space under one name keep a store each.
+///
+/// Scenario: a space made under the name `at once` stands, and its owner has declared `agent`;
+/// meanwhile another thread, which is what another test of the same process runs on, makes a space
+/// under the same name.
+///
+/// Expected behavior:
+/// - the second is made while the first stands, and its ledger holds no entry of the first's;
+/// - the first's holds its one entry still.
+#[test]
+fn two_tests_that_make_a_space_under_one_name_at_once_keep_a_store_each() {
+    let mut first = World::new("at once", lines());
+    let declared = first.act("owner", None, declare());
+
+    let second = thread::spawn(|| World::new("at once", lines()).contents().len())
+        .join()
+        .ok();
+
+    assert!(
+        matches!(declared, Ok(Admission::Landed { .. })),
+        "{declared:?}"
+    );
+    assert_eq!((second, first.contents().len()), (Some(0), 1));
 }
