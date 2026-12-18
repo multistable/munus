@@ -6,9 +6,10 @@ wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.
 **Whether an act was recorded.** An act carries the id its author made before it was first sent,
 and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
 recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
-`Client.again` sends again under its id. The verdict is over every attempt, as the Rust client's
-(`crates/cli/client`), and a retry that `Client.again` sends may have landed before, by this client
-or another, so an attempt of it is always taken to have landed before the first:
+`Client.again` sends again under its id. The verdict is over every attempt, as the command line's
+(`crates/cli/cli`, over the Rust client of `crates/cli/client`), and a retry that `Client.again`
+sends may have landed before, by this client or another, so an attempt of it is always taken to
+have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
 - a problem of 409, the plane's own refusal, `superseded` among them, whatever came before: not
