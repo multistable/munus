@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::agent::{Agent, Ids};
 use super::place::{CARRIED, Place, eventually, on_both};
-use super::proxy::{Proxy, STOP};
+use super::proxy::{Proxy, STOP, Switched};
 
 /// Words munus refuses cost a task those words alone: past its limit of messages the front still
 /// ends each task the agent failed, without the agent's word, and has no work done again.
@@ -264,6 +264,59 @@ fn a_task_released_under_the_front_goes_on_with_the_same_task_at_the_agent() {
     }
     assert!(came && again, "{}", front.written());
     assert_eq!(agent.sends().len(), 4, "{}", front.written());
+}
+
+/// A task taken again at the seat as its carry stops, as one munus no longer holds for the front, is
+/// carried, whichever of the take and the carry's end comes first: it goes on with the same task at
+/// the agent, and is not left with nobody on it until the next start.
+///
+/// Scenario: in each order, ana sends `slow`; once it reads `working`, munus is switched to refuse
+/// the front's takes and to hold its turns' ends, and `bo` releases the task by hand, so that its
+/// carry, which cannot take it again, stops and waits for its turn's end; once the log says so, the
+/// agent is told to finish. Then either takes go through again, and once the front has taken the
+/// task, its stopped carry's turn ends; or the front's next take is held, the turn ends, and half a
+/// second later the take goes through.
+///
+/// Expected behavior:
+/// - in each order, the task ends answered `done: slow`;
+/// - the agent was sent one message.
+#[test]
+fn a_task_taken_again_as_its_carry_stops_is_carried() {
+    std::thread::scope(|scope| {
+        for (order, take) in [("take-first", None), ("end-first", Some(Switched::Held))] {
+            scope.spawn(move || {
+                let place = Place::made(&format!("retaken-{order}"));
+                let agent = Agent::start(Ids::Forgotten);
+                let proxy = Proxy::passing(place.running.address().port());
+                let front = place.front_at(&agent, &[], proxy.port.to_string());
+                front.ready();
+                let task = place.send("ana", "l1", &json!("slow"), &[]);
+                let working = place.reads("ana", &task, "working");
+
+                proxy.switch("take", Some(Switched::Refused));
+                proxy.switch("attend", Some(Switched::Held));
+                place.acted("bo", ("release", "l2"), &json!(["task", task]));
+                let lost = format!("{task}: munus no longer holds it for this front");
+                let stopped = eventually(CARRIED, || front.written().contains(&lost));
+                agent.finish();
+                proxy.switch("take", take);
+                let before = proxy.ids("take").len();
+                let taken = eventually(CARRIED, || proxy.ids("take").len() > before);
+                proxy.switch("attend", None);
+                if take.is_some() {
+                    let _ended = eventually(Duration::from_millis(500), || false);
+                    proxy.switch("take", None);
+                }
+                let (ended, answer) = place.ended("ana", &task);
+
+                let written = front.written();
+                assert!(working && stopped && taken, "{order}: {written}");
+                let done = Some(json!("done: slow"));
+                assert_eq!(answer, done, "{order}: {ended} {written}");
+                assert_eq!(agent.sends().len(), 1, "{order}: {written}");
+            });
+        }
+    });
 }
 
 /// A state file that can no longer be written costs nothing while the front runs: what it would

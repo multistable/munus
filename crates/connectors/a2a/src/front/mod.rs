@@ -14,6 +14,7 @@
 mod carry;
 mod ending;
 mod give;
+mod held;
 mod munus;
 mod said;
 mod start;
@@ -30,10 +31,11 @@ use std::time::Duration;
 use cli::front::{Front, Fronting};
 use cli::serve::{Event, Failed as Told, Failure, FrontReady, Logs, Why};
 use cli::{Error, Noting};
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 use wire::{Open, Reason, Refusal};
 
-use self::give::{Given, carried_out, chosen, give_back};
+use self::give::{Given, chosen, give_back};
+use self::held::Held;
 use self::munus::{Missed, Munus, Says, says};
 use self::state::State;
 use crate::Agent;
@@ -308,41 +310,6 @@ async fn signalled(stop: watch::Sender<Option<Why>>) {
     }
 }
 
-/// The tasks the front holds at the agent, and what is told as one leaves them.
-#[derive(Clone, Default)]
-struct Held {
-    /// The tasks.
-    tasks: Arc<Mutex<BTreeSet<String>>>,
-    /// Told as one leaves.
-    room: Arc<Notify>,
-}
-
-impl Held {
-    /// Whether `task` is among them.
-    fn has(&self, task: &str) -> bool {
-        self.tasks.lock().is_ok_and(|held| held.contains(task))
-    }
-
-    /// Whether they are as many as `at_once`, or more.
-    fn full(&self, at_once: u16) -> bool {
-        self.tasks.lock().map_or_default(|held| held.len()) >= usize::from(at_once)
-    }
-
-    /// Adds `task`.
-    fn add(&self, task: &str) {
-        if let Ok(mut held) = self.tasks.lock() {
-            held.insert(task.to_owned());
-        }
-    }
-
-    /// Takes `task` out.
-    fn remove(&self, task: &str) {
-        if let Ok(mut held) = self.tasks.lock() {
-            held.remove(task);
-        }
-    }
-}
-
 /// Attends the seat until a signal stops the front: carries again each task the state file names,
 /// then waits on the seat and takes each task that waits there while fewer than its bound are
 /// held at the agent. Returns the signal; the tasks it took and never sent on are released.
@@ -366,7 +333,7 @@ async fn attend(front: Arc<Fronted>) -> Why {
             // reach then keeps those tasks until they are taken back.
             let giving = front.giving();
             let tasks = (held.tasks.lock())
-                .map_or_default(|held| chosen(&held, &front.state.kept(), giving));
+                .map_or_default(|tasks| chosen(&tasks.held, &front.state.kept(), giving));
             give_back(&front, tasks).await;
             return why;
         }
@@ -458,14 +425,17 @@ async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
     }
 }
 
-/// Carries `task` on a task of its own, held among `held` until it ends, its `room` told then.
+/// Carries `task` on a task of its own, held among `held` until it ends, its `room` told then;
+/// carried again where its carry stopped as lost after a seat pass took it again ([`Held::out`]).
 fn launch(front: &Arc<Fronted>, held: &Held, task: String) {
     held.add(&task);
     let (front, held) = (Arc::clone(front), held.clone());
     tokio::spawn(async move {
-        let carried = carry::carry(Arc::clone(&front), task.clone()).await;
-        if let Ok(mut held) = held.tasks.lock() {
-            carried_out(&mut held, &task, carried);
+        loop {
+            let carried = carry::carry(Arc::clone(&front), task.clone()).await;
+            if !held.out(&task, carried) {
+                break;
+            }
         }
         held.room.notify_one();
     });

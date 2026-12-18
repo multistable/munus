@@ -47,8 +47,12 @@ pub(crate) enum Carried {
     /// The front made the task's end at munus: answered, or refused with words its sender can act
     /// on, the agent's or the front's own.
     Ended,
-    /// The task is no longer the front's: munus has its end, or holds it for another.
+    /// The task is no longer the front's: munus has its end.
     Gone,
+    /// munus holds the task for another, set it aside, or has it wait for a holder the front could
+    /// not be: what is kept of it stays, so that the front, handed it again, goes on with the same
+    /// task at the agent.
+    Lost,
     /// munus takes no end of the task from the front: it stands until its deadline, and stays in
     /// the state file, so that the agent is not asked for it again.
     Left,
@@ -142,7 +146,7 @@ pub(crate) async fn carry(front: Arc<Fronted>, task: String) -> Carried {
         Err(Stop::Lost) => {
             front.unsure(&format!("{task}: munus no longer holds it for this front"));
             carry.attended().await;
-            Carried::Gone
+            Carried::Lost
         }
         Err(Stop::Left) => {
             carry.left();

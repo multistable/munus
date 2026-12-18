@@ -9,8 +9,11 @@
 //! and does not pass it on; started to refuse takes, it answers each of the front's takes so,
 //! and started to have an act not built, each of the front's acts of that name. Started to hold an
 //! act back, it answers the front's first two of that name as a limit does; and started as a munus
-//! older than the front, each wait on a seat as one that has not built it.
+//! older than the front, each wait on a seat as one that has not built it. Whatever it was started
+//! as, the test may switch how it answers the front's acts of a name while the front runs: refused,
+//! or held until it is switched back.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,13 +30,27 @@ pub struct Proxy {
     /// Whether the first take was passed on and its answer withheld.
     pub withheld: Arc<AtomicBool>,
     /// Each act of the front's it heard, in order: its name and its id.
-    acts: Arc<Mutex<Vec<(String, String)>>>,
+    acts: Arc<Heard>,
+    /// How it answers the front's acts of each name the test switched.
+    switched: Arc<Mutex<BTreeMap<&'static str, Switched>>>,
     /// What ends the time it refuses connections, before its time.
     back: Sender<()>,
 }
 
+/// Each act of the front's the proxy heard, in order: its name and its id.
+type Heard = Mutex<Vec<(String, String)>>;
+
 /// What a munus that has not built an act says it stopped at.
 pub const STOP: &str = "an act this munus has not built";
+
+/// How the proxy answers the front's acts of a name the test switched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switched {
+    /// Each is answered 409, `not_holder`, as munus answers an act on a task another holds.
+    Refused,
+    /// Each is held, unpassed, until the test switches the name to another answer, then passed.
+    Held,
+}
 
 /// What the proxy changes of the calls it passes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +137,16 @@ impl Proxy {
         Self::started(upstream, Duration::ZERO, Passes::NoSeatWaits)
     }
 
+    /// Answers the front's acts named `act` as `switched` says from now on, or as the proxy was
+    /// started to where it says none.
+    pub fn switch(&self, act: &'static str, switched: Option<Switched>) {
+        let mut each = self.switched.lock().unwrap();
+        match switched {
+            Some(switched) => each.insert(act, switched),
+            None => each.remove(act),
+        };
+    }
+
     /// The ids of the front's acts named `name` that it heard, in order.
     pub fn ids(&self, name: &str) -> Vec<String> {
         (self.acts.lock().unwrap().iter())
@@ -142,12 +169,10 @@ impl Proxy {
         let withheld = Arc::new(AtomicBool::new(false));
         let going_dark = Arc::new(AtomicBool::new(false));
         let acts = Arc::new(Mutex::new(Vec::new()));
+        let switched = Arc::new(Mutex::new(BTreeMap::new()));
         let (back, until) = channel::<()>();
-        let (seen, dark_now, heard) = (
-            Arc::clone(&withheld),
-            Arc::clone(&going_dark),
-            Arc::clone(&acts),
-        );
+        let (seen, dark_now) = (Arc::clone(&withheld), Arc::clone(&going_dark));
+        let heard = (Arc::clone(&acts), Arc::clone(&switched));
         std::thread::spawn(move || {
             let mut listener = listener;
             let (_pace, paced) = channel::<()>();
@@ -165,9 +190,10 @@ impl Proxy {
                     Ok((stream, _)) => {
                         stream.set_nonblocking(false).unwrap();
                         let (seen, dark_now) = (Arc::clone(&seen), Arc::clone(&dark_now));
-                        let heard = Arc::clone(&heard);
+                        let (acts, switched) = (Arc::clone(&heard.0), Arc::clone(&heard.1));
                         std::thread::spawn(move || {
-                            handled(stream, (upstream, passes), (&seen, &dark_now), &heard);
+                            let heard = (&*acts, &*switched);
+                            handled(stream, (upstream, passes), (&seen, &dark_now), heard);
                         });
                     }
                     Err(_) => {
@@ -180,6 +206,7 @@ impl Proxy {
             port,
             withheld,
             acts,
+            switched,
             back,
         }
     }
@@ -188,12 +215,12 @@ impl Proxy {
 /// Passes the call on `stream` to munus at `upstream` and its answer back; the first take it
 /// hears, `seen` not yet set, it passes on and answers nothing, closing the connection, and sets
 /// `dark_now` so that the proxy refuses connections for a while. Each act of the front's is told to
-/// `heard`.
+/// `heard`, and answered as `switched` says where the test switched its name.
 fn handled(
     stream: TcpStream,
     (upstream, passes): (u16, Passes),
     (seen, dark_now): (&AtomicBool, &AtomicBool),
-    heard: &Mutex<Vec<(String, String)>>,
+    (heard, switched): (&Heard, &Mutex<BTreeMap<&str, Switched>>),
 ) {
     let Some(request) = read_request(&stream) else {
         return;
@@ -226,10 +253,17 @@ fn handled(
     let (name, id) = (act["act"].as_str(), act["id"].as_str());
     let mut take = false;
     if let (Some(name), Some(id)) = (name, id.filter(|id| id.starts_with("front-"))) {
-        let mut heard = heard.lock().unwrap();
-        heard.push((name.to_owned(), id.to_owned()));
-        let made = heard.iter().filter(|(named, _)| named == name).count();
-        let refusal = if passes == Passes::NoTakes && name == "take" {
+        let made = {
+            let mut heard = heard.lock().unwrap();
+            heard.push((name.to_owned(), id.to_owned()));
+            heard.iter().filter(|(named, _)| named == name).count()
+        };
+        let (_pace, paced) = channel::<()>();
+        while switched.lock().unwrap().get(name) == Some(&Switched::Held) {
+            let _paused = paced.recv_timeout(Duration::from_millis(5));
+        }
+        let refused = switched.lock().unwrap().get(name) == Some(&Switched::Refused);
+        let refusal = if refused || (passes == Passes::NoTakes && name == "take") {
             Some((409, Refusal::not_holder()))
         } else if matches!(passes, Passes::NotBuilt(at) if at == name) {
             Some((501, Refusal::not_built(&Text::new(STOP).unwrap())))
