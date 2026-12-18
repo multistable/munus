@@ -265,10 +265,7 @@ fn the_rate_counts_each_copy_and_a_pair_counts_copies_to_one_seat_once() {
         ),
         other => panic!("not admitted: {other:?}"),
     }
-    assert_eq!(
-        next,
-        Ok(Err(past("limit for a pair", (1, 86_400), None)))
-    );
+    assert_eq!(next, Ok(Err(past("limit for a pair", (1, 86_400), None))));
 }
 
 /// The limit for a pair counts the exchanges between two seats in either direction, and no other
@@ -290,10 +287,7 @@ fn a_pair_counts_its_exchanges_in_either_direction_and_no_other_pair() {
     let other = by(&mut world, "bo", to("cy", "c"));
 
     assert!(admitted(&first), "{first:?}");
-    assert_eq!(
-        back,
-        Ok(Err(past("limit for a pair", (1, 86_400), None)))
-    );
+    assert_eq!(back, Ok(Err(past("limit for a pair", (1, 86_400), None))));
     assert!(admitted(&other), "{other:?}");
 }
 
@@ -386,10 +380,7 @@ fn an_ask_counts_each_expected_member_against_the_rate_and_once_against_its_pair
     }
     assert_eq!(added, Ok(Err(past("rate", (2, 3_600), Some(3_600)))));
     assert!(admitted(&asked), "{asked:?}");
-    assert_eq!(
-        sent,
-        Ok(Err(past("limit for a pair", (1, 86_400), None)))
-    );
+    assert_eq!(sent, Ok(Err(past("limit for a pair", (1, 86_400), None))));
 }
 
 /// An addition counts once against the pair of the asker's seat with itself, and an ask meets the
