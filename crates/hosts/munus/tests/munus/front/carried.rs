@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a carry comes to beyond the journey: two senders of one act id each answered their own, a
-//! munus that goes away lived through, a take it never answered carried once, a refusal it never
-//! answered found made, a question gone on with after its state file was lost, and a munus too old
-//! for the front, which ends it.
+//! munus that goes away lived through, a take it never answered carried once, a report it refuses
+//! gone on without, a refusal it never answered found made, a question gone on with after its state
+//! file was lost, and a munus too old for the front, which ends it.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -144,6 +144,35 @@ fn a_take_munus_made_and_never_answered_is_carried_once() {
     );
     assert_eq!(answer, Some(json!("done: now")), "{written}");
     assert_eq!(agent.sends().len(), 1);
+}
+
+/// A report munus refuses is made once, and the task goes on without it: the agent's question is put,
+/// and its answer ends the task.
+///
+/// Scenario: behind a proxy that answers each of the front's reports 501, `not_built`, ana sends
+/// `ask`, and replies `warm` once the question reaches her.
+///
+/// Expected behavior:
+/// - the task ends answered `done: ask warm`;
+/// - the front made the report once.
+#[test]
+fn a_report_munus_refuses_is_made_once_and_the_task_goes_on() {
+    let place = Place::made("unreported");
+    let agent = Agent::start(Ids::Forgotten);
+    let proxy = Proxy::not_building(place.running.address().port(), "report");
+    let front = place.front_at(&agent, &[], proxy.port.to_string());
+    front.ready();
+    let task = place.send("ana", "u1", &json!("ask"), &[]);
+    let asked = place.reads("ana", &task, "input_required");
+
+    let about = [json!(["about", ["task", task]])];
+    place.send("ana", "u2", &json!("warm"), &about);
+    let (ended, answer) = place.ended("ana", &task);
+
+    let written = front.written();
+    assert!(asked, "{written}");
+    assert_eq!(answer, Some(json!("done: ask warm")), "{ended} {written}");
+    assert_eq!(proxy.ids("report").len(), 1, "{written}");
 }
 
 /// A refusal munus took just before the front crashed ended the task: the next start, which reads
