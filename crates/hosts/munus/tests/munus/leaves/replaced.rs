@@ -3,12 +3,14 @@
 //! running munus: each session keeps its file in a state directory of its own, as two machines do.
 //! Its acts are refused and change nothing, and the newer session goes on with its tasks; and a
 //! session whose registration ended is refused under the one begun since, though both count the
-//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself").
+//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself"). A start anew at a
+//! key that another session's file holds keeps none of what that session left unsure.
 
 use serde_json::{Value, json};
 
+use super::kept::kept_take;
 use super::started_again::Fleet;
-use super::{Place, leaf};
+use super::{Place, leaf, leaf_named};
 use crate::serve::running::{act, dev};
 
 /// Starts a session of `bo`'s at `fleet`'s server whose file is kept in `elsewhere`, and returns
@@ -97,4 +99,39 @@ fn a_session_whose_registration_ended_is_refused_under_the_one_begun_since() {
     assert_ne!(later, again.as_str());
     assert_eq!(former["error"]["reason"], "not_holder", "{former}");
     assert_eq!(live["ok"], true, "{live}");
+}
+
+/// A start anew at a key whose file another session, named by `MUNUS_SESSION` or by none, holds
+/// keeps none of what that session left unsure: what landed is recorded, and the rest, made under
+/// the start it replaced, would be refused. So its pull takes the task that a lost take named.
+///
+/// Scenario: a running munus; `ana` sends `bo` `status?`; `bo`'s session keeps a take of it, made
+/// under its start, as a lost answer leaves it; a session of `bo`'s named `b` starts anew at the
+/// same key and state directory, then pulls.
+///
+/// Expected behavior:
+/// - the newer session's file keeps no act;
+/// - its pull takes the task and shows it, with what `ana` said.
+#[test]
+fn a_start_anew_keeps_none_of_another_session_s_unsure_acts_and_takes_their_task() {
+    let fleet = Fleet::started("another-s");
+    let task = fleet.sent("status?");
+    kept_take(&fleet.place, &fleet.port, &task);
+
+    let words = ["register", "--data", "data", "--port", &fleet.port];
+    let started = leaf_named(&fleet.place, "bo", Some("b"), &words);
+    let sessions = cli::session::Sessions::of(&fleet.place.path().join("state"));
+    let unsure = sessions.read("bo").unwrap().unwrap().unsure;
+    let pulled = leaf_named(&fleet.place, "bo", Some("b"), &["pull"]);
+
+    assert_eq!(started["ok"], true, "{started}");
+    assert!(
+        unsure.is_empty(),
+        "{:?}",
+        unsure.iter().map(|kept| &kept.says).collect::<Vec<_>>()
+    );
+    assert_eq!(pulled["ok"], true, "{pulled}");
+    let shown = &pulled["result"]["pull"]["shown"];
+    assert_eq!(shown[0]["task"], task.as_str(), "{pulled}");
+    assert_eq!(shown[0]["message"]["text"], "status?", "{pulled}");
 }

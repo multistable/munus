@@ -342,7 +342,9 @@ pub(crate) fn renewed<T>(
 /// Settles what came of the act that `kept` keeps, in the session at `key`: a receipt, or a
 /// refusal that no earlier attempt can undo, removes it, and a start that landed begins its
 /// session with the hold its receipt opened, and goes on with the acts the one before it left
-/// unsure where both are the same `MUNUS_SESSION`'s ([`Session::goes_on`]); a lost answer keeps it. A take of a task that landed
+/// unsure where both are the same `MUNUS_SESSION`'s ([`Session::goes_on`]); a start anew drops
+/// those another left, each recorded where it landed and refused where not, made under the start
+/// it replaced, and a rejoin keeps them as they are; a lost answer keeps it. A take of a task that landed
 /// names the task among those the session took and the open turn's pulls name, sent first or
 /// again; an answer, a refuse or a release that landed ends its task, which no pull names then. A file left with no hold and
 /// nothing kept, a start that never landed, is removed.
@@ -384,7 +386,9 @@ pub(crate) fn settled(
                 begun.hold = Some(opened.clone().ok_or(Error::Plane)?);
                 begun.incarnation = incarnation;
                 let own = session.session == begun.session;
+                let keeps = own || !begun.inherits;
                 begun.unsure = (session.unsure.into_iter())
+                    .filter(|_| keeps)
                     .map(|kept| if own { begun.goes_on(kept) } else { kept })
                     .collect();
                 session = begun;

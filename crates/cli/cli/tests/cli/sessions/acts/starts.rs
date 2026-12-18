@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a session's acts say they are made under across its starts: what it left unsure goes on
-//! under its own new start alone, and while a start's answer is lost, the hold its acts say.
+//! under its own new start, a start anew ends what another session left, and while a start's
+//! answer is lost, the hold its acts say.
 
 use munus_cli::session::SESSION;
 use serde_json::{Value, json};
 
 use super::given;
-use crate::sessions::{Failed, Place, answered};
+use crate::sessions::{Failed, KEY, Place, answered};
 
 /// A session that starts anew goes on with what it left unsure, sent again under the new start,
 /// so that munus never refuses it for the start its own session replaced; while the answer of a
@@ -59,18 +60,19 @@ fn an_act_left_unsure_goes_on_under_its_session_s_new_start() -> Result<(), Fail
     Ok(())
 }
 
-/// A start anew goes on only with what its own session left unsure: an act that another session
-/// at the key, named by `MUNUS_SESSION`, left unsure stays under that session's start, so that
-/// munus refuses it once the new start replaced that one.
+/// A start anew ends what another session at its key, named by `MUNUS_SESSION`, left unsure: it
+/// keeps none of it, since what landed is recorded and the rest, made under the start this one
+/// replaced, would be refused.
 ///
 /// Scenario: at the key `ana`, a session named `a` starts, and its `munus send agent/once --text
-/// status` loses its answer; a session named `b` starts at the same key, and sends that act again
-/// with `munus again <id>`.
+/// status` loses its answer; a session named `b` starts anew at the same key, then runs `munus
+/// again <id>`.
 ///
 /// Expected behavior:
-/// - the act is sent again under `a`'s start, `hold-1` at 1.
+/// - the file keeps no act;
+/// - `again` is refused `unknown_name`, and sends nothing.
 #[test]
-fn a_start_anew_goes_on_with_none_of_another_session_s_unsure_acts() -> Result<(), Failed> {
+fn a_start_anew_ends_what_another_session_left_unsure() -> Result<(), Failed> {
     let place = Place::new("another-s")?;
     let (a, b) = (
         place.tree(&[(SESSION, Some("a"))])?,
@@ -81,12 +83,11 @@ fn a_start_anew_goes_on_with_none_of_another_session_s_unsure_acts() -> Result<(
     let sent = answered(&a, &["send", "agent/once", "--text", "status"])?;
     let id = (sent["error"]["details"]["id"].as_str()).ok_or("an id")?;
     answered(&b, &["register", "--data", "data"])?;
-    answered(&b, &["again", id])?;
+    let again = answered(&b, &["again", id])?;
 
-    let retried: Value = serde_json::from_str(&place.plane.again()[0])?;
-    assert_eq!(
-        retried["under"],
-        json!({ "hold": "hold-1", "incarnation": "1" })
-    );
+    let kept = place.kept(KEY)?.ok_or("a session")?;
+    assert!(kept.unsure.is_empty(), "{:?}", kept.unsure);
+    assert_eq!(again["error"]["reason"], "unknown_name", "{again}");
+    assert_eq!(place.plane.again(), Vec::<String>::new());
     Ok(())
 }
