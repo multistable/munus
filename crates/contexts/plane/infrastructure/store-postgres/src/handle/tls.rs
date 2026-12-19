@@ -398,17 +398,20 @@ mod tests {
                 Ok(_) | Err(_) => "read".to_owned(),
             })
             .collect();
-        let read: Vec<(bool, Option<String>, Option<String>, Option<String>)> = (holding.iter())
-            .map(|url| {
-                let (config, _) = read(url).unwrap();
-                let named = |name: Option<&str>| name.map(str::to_owned);
+        let configs: Vec<tokio_postgres::Config> =
+            (holding.iter()).map(|url| read(url).unwrap().0).collect();
+        let passwords: Vec<Option<&[u8]>> = (configs.iter())
+            .map(tokio_postgres::Config::get_password)
+            .collect();
+        let named = |name: Option<&str>| name.map(str::to_owned);
+        let read: Vec<[Option<String>; 3]> = (configs.iter())
+            .map(|config| {
                 let application = named(config.get_application_name());
-                (
-                    config.get_password().is_none(),
+                [
                     named(config.get_user()),
                     named(config.get_dbname()),
                     application,
-                )
+                ]
             })
             .collect();
 
@@ -417,14 +420,15 @@ mod tests {
             refused.iter().all(|why| why.contains("holds a password")),
             "{refused:?}"
         );
+        assert_eq!(passwords, vec![None; 4]);
         let some = |text: &str| Some(text.to_owned());
         assert_eq!(
             read,
             [
-                (true, some("me@corp"), some("munus"), None),
-                (true, None, some("munus"), some("a@b")),
-                (true, some("munus"), some("mu@nus"), None),
-                (true, some("munus"), some("munus"), some("me@corp")),
+                [some("me@corp"), some("munus"), None],
+                [None, some("munus"), some("a@b")],
+                [some("munus"), some("mu@nus"), None],
+                [some("munus"), some("munus"), some("me@corp")],
             ]
         );
     }
