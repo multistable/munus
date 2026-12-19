@@ -133,7 +133,7 @@ fn a_server_s_start_lines_on_a_kept_directory_are_what_their_snapshots_hold_in_b
     for (form, asks) in FORMS {
         let words: Vec<&str> = line.iter().chain(asks).copied().collect();
         let mut running = Running::start_in(&folder, &words);
-        let ready = running.out_once(|text| text.contains("token"));
+        let ready = running.out_when(|text| text.contains("token"));
         assert!(!ready.contains("127.0.0.1:0\""), "{ready}");
         assert!(!ready.contains("127.0.0.1:0\n"), "{ready}");
         let status = running.signalled("TERM").unwrap();
