@@ -69,6 +69,9 @@ pub fn redacted(text: &str) -> Option<String> {
 /// part, all but the scheme is hidden, and nothing follows: where a `/` stands before that `@`, which
 /// may then be a path's; where an `@` follows the first `?` or `#`, which may then be a password's;
 /// and where the rest is no URL with a host.
+///
+/// `munus-postgres-address` keeps the twin of the first two for a database's address (`unsure`),
+/// since a crate of `utils` imports nothing of the workspace: a change to one is a change to both.
 fn parted(text: &str) -> Option<(String, String)> {
     let (scheme, rest) = text.split_once("://")?;
     if !schemed(scheme) {
