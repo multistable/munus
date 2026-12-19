@@ -5,4 +5,6 @@
 #[cfg(test)]
 mod door;
 #[cfg(test)]
+mod nobody;
+#[cfg(test)]
 mod rings;
