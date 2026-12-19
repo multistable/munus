@@ -8,6 +8,7 @@ use door::{Door as _, Rang, Unrung};
 use munus_door_http::{Caps, DoorHttp, Policy, digest};
 
 use crate::door::Scripted;
+use crate::nobody::nobody;
 
 /// A bell's bytes, as the wire spells one.
 const BELL: &str =
@@ -170,7 +171,8 @@ fn a_bell_carries_no_token_where_none_is_named_and_rings_nothing_without_one() {
 ///
 /// Scenario: doors that answer `500`; `302` with a `Location` at a door that answers `taken`; that
 /// hold the bell unanswered, rung within a fifth of a second; and that answer a body of 2 KiB
-/// under a cap of 1 KiB; and a port where nothing listens.
+/// under a cap of 1 KiB; and a port where nothing listens, held for the test so that no other
+/// socket is given it.
 ///
 /// Expected behavior:
 /// - the statuses 500 and 302, the latter's `Location` never rung;
@@ -183,10 +185,8 @@ fn every_failure_of_a_door_is_no_reply() {
     let redirect = Scripted::answering(Some(302), &format!("location: {}\r\n", target.url), "");
     let held = Scripted::answering(None, "", "");
     let large = Scripted::answering(Some(200), "", &"a".repeat(2_048));
-    let closed = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}/bell", listener.local_addr().unwrap())
-    };
+    let nobody = nobody();
+    let closed = format!("http://{}/bell", nobody.address());
 
     let rangs = [
         rung(&door, &failed.url, SECOND),
