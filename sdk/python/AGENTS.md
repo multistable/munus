@@ -41,4 +41,4 @@ MUNUS_BIN=<program> uv run pytest -q   # the suite, against that program, or the
 
 ## Pointers
 
-- [The Rust client](../../crates/cli/client/AGENTS.md), whose rules on an act's retry this client keeps
+- [The Rust client](../../crates/cli/client/AGENTS.md), whose rules on an act's retry this client keeps but one: the plane's refusal, a 409 that is the wire's, decides an act whatever came before, as [the command line](../../crates/cli/cli/AGENTS.md) sorts it
