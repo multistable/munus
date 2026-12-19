@@ -55,6 +55,7 @@ pub mod settings;
 mod start;
 mod store;
 mod token;
+mod warning;
 
 use std::num::NonZeroU32;
 
@@ -75,6 +76,7 @@ pub use start::{Clock, LOOPBACK, PORT, Serve};
 pub(crate) use start::{OWNER, SPACE};
 pub use store::Storage;
 pub use token::Token;
+pub use warning::Warning;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
