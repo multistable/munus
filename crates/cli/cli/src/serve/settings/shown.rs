@@ -25,8 +25,8 @@ impl Settings {
     /// table's order: what `munus config show` prints. It hides the value of a secret; the path to
     /// a secret's file where no file is there, a relative path read in `directory`; every
     /// credential in the address of a database; and the user, the password and the query of a URL,
-    /// an issuer's `jwks` that is no URL, and its `issuer` that is none but holds an `@`: a setting
-    /// may hold one before the check refuses it.
+    /// a principal of `a2a.callers` among them, an issuer's `jwks` that is no URL, and its `issuer`
+    /// that is none but holds an `@`: a setting may hold one before the check refuses it.
     #[must_use]
     pub fn shown(&self, directory: Option<&Path>) -> Value {
         let shown: Map<String, Value> = (self.values.iter())
@@ -42,6 +42,14 @@ impl Settings {
                     (Kind::Database, Some(Value::String(address))) => {
                         Value::from(postgres_address::redacted(address))
                     }
+                    (Kind::Callers, Some(Value::Object(callers))) => Value::Object(
+                        (callers.iter())
+                            .map(|(principal, acts)| {
+                                let shown = address::redacted(principal);
+                                (shown.unwrap_or_else(|| principal.clone()), addressed(acts))
+                            })
+                            .collect(),
+                    ),
                     (_, Some(value)) => addressed(value),
                 };
                 let held = json!({ "value": value, "source": source.word() });
