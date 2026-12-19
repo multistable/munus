@@ -68,7 +68,7 @@ Owns:
 - **invariant**: a property a journey holds, pass or fail, under injected faults, in the kit's words and mapped to §11.
 - **run**: one journey through one driver, under nothing or one fault: held, broke or not built.
 - **tier**: in process, or through a running munus, the headline.
-- **line**: the scoreboard as one line a person reads and one JSON object an agent reads.
+- **scoreboard**: what the runs came to, as one line a person reads and one JSON object an agent reads.
 
 Reads from below: nothing.
 
