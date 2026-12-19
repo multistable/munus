@@ -6,7 +6,7 @@ name = "munus-store"
 description = "The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.5"
+version = "0.0.6"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "fixed"
 breaks = false
-surfaces = ["munus serve", "a2a"]
-text = "A caller that stops reading its answer no longer holds its connection for ever: once nothing more of the answer has been taken for 10 seconds, the server closes it, the answer cut short. Before, 128 callers that each asked for a long message and read nothing silenced the server, its `/livez` too, until they closed. Each byte a caller takes starts the 10 seconds again, but one that reads less than the systems give back at a time, up to 256 KiB on Linux and on macOS, within them may be cut off as one that stopped. A wait or a stream held open with nothing to send is held as before."
+surfaces = ["munus serve", "a2a", "munus-api-http"]
+text = "A caller that stops reading its answer no longer holds its connection for ever: once nothing more of the answer has been taken for 10 seconds, the server closes it, the answer cut short. Before, 128 callers that each asked for a long message and read nothing silenced the server, its `/livez` too, until they closed. Each byte a caller takes starts the 10 seconds again, but one that reads less than the systems give back at a time, up to 256 KiB on Linux and on macOS, within them may be cut off as one that stopped. A wait or a stream held open with nothing to send is held as before. `munus-api-http`'s `Bounds` holds the 10 seconds as `stall_time`."
