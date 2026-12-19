@@ -38,12 +38,6 @@ fn told(running: &Running, count: usize) -> Vec<Value> {
     after_ready(&running.out_when(|text| text.lines().count() > count))
 }
 
-/// Returns the lines `running` wrote after its ready line, each read as JSON, once nothing more
-/// came for a while: what a start that tells nothing after it has told.
-fn untold(running: &Running) -> Vec<Value> {
-    after_ready(&running.out_once(|_| false))
-}
-
 /// Returns the lines of `text` after its first, the ready line, each read as JSON.
 fn after_ready(text: &str) -> Vec<Value> {
     (text.lines().skip(1))
@@ -173,8 +167,9 @@ fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
 ///
 /// Expected behavior:
 /// - the second start is refused `port_taken`;
-/// - the third listens, and writes no line after its ready line: each line was set before the
-///   second start's bind.
+/// - the third listens, ends 0 when it is stopped, and wrote no `charter.applied` line before its
+///   end: each line was set before the second start's bind. Its log is read whole once it ended,
+///   so a line a busy machine held back is in it.
 #[test]
 fn a_start_refused_at_its_port_made_its_limits_stand_before_it_bound() {
     let data = missing("munus-limits-bound");
@@ -184,14 +179,18 @@ fn a_start_refused_at_its_port_made_its_limits_stand_before_it_bound() {
     let mut second = started(&port, Some(&data), LIMITS);
     second.ended();
     let printed = second.out_once(|_| false);
-    let third = started("0", Some(&data), LIMITS);
+    let mut third = started("0", Some(&data), LIMITS);
     let ready = third.ready();
-    let lines = untold(&third);
+    let stopped = third.signalled("TERM");
+    let applied: Vec<Value> = (after_ready(&third.out_once(|_| false)).into_iter())
+        .filter(|line| line["event"] == "charter.applied")
+        .collect();
 
     let line: Value = serde_json::from_str(&printed).unwrap();
     assert_eq!(line["error"]["reason"], "port_taken", "{printed}");
     assert!(ready.is_some(), "{}", third.err());
-    assert_eq!(lines, Vec::<Value>::new());
+    assert_eq!(stopped.and_then(|status| status.code()), Some(0));
+    assert_eq!(applied, Vec::<Value>::new());
 }
 
 /// Limits alone declare no role: a space's first take declares its own, as a space with no
