@@ -103,9 +103,10 @@ impl fmt::Display for Unserved {
 impl std::error::Error for Unserved {}
 // jscpd:ignore-end
 
-impl<M: Speak + 'static> Server<M> {
+impl<M> Server<M> {
     /// Returns the edge that accepts calls on `listener` and asks `machine` each, letting a call in
-    /// by `identity`, and standing as `facing` says, within [`BOUNDS`].
+    /// by `identity`, and standing as `facing` says, within [`BOUNDS`]. Building it asks nothing of
+    /// the machine.
     #[must_use]
     pub fn new(
         listener: TcpListener,
@@ -127,7 +128,9 @@ impl<M: Speak + 'static> Server<M> {
             },
         }
     }
+}
 
+impl<M: Speak + 'static> Server<M> {
     /// Returns the same edge, telling `tell` of each call the machine took to no answer but what it
     /// has not built, whose words the answer carries, and of each principal it finds no seat for. So
     /// the host writes what no answer says where its operator reads it.
@@ -167,9 +170,61 @@ impl<M: Speak + 'static> Server<M> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::time::Duration;
 
-    use super::BOUNDS;
+    use listen::{Phases, Unheld};
+    use machine::Development;
+    use wire::Text;
+
+    use super::{BOUNDS, Server};
+    use crate::caller::{Callers, Others};
+    use crate::facing::{Cards, Declares, Facing, Hosts};
+
+    /// An edge built by `Server::new` holds its callers to [`BOUNDS`], which its listener is given,
+    /// and its held calls to their share of its connections.
+    ///
+    /// Scenario: an edge built on a listener of `127.0.0.1` over a machine that is asked nothing;
+    /// then as many calls held as `listen::share` gives of `BOUNDS`' connections, and one more.
+    ///
+    /// Expected behavior:
+    /// - the bounds its listener is given and those its calls are held to are both `BOUNDS`;
+    /// - each of those calls is held, and the one more is refused, the share full.
+    #[test]
+    fn an_edge_is_built_within_its_bounds() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .build()
+            .unwrap();
+        let listener = (runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))).unwrap();
+        let identity = Arc::new(Development::new("dev_00112233445566778899aabbccddee"));
+        let facing = Facing {
+            space: Text::new("dev").unwrap(),
+            base: "https://here.example".to_owned(),
+            hosts: Hosts::Loopback,
+            callers: Callers {
+                named: [].into(),
+                others: Others::Nobody,
+            },
+            cards: Cards::Anyone,
+            root: None,
+            issuers: Vec::new(),
+            declares: Declares::Charter,
+        };
+        let edge = Server::new(listener, Arc::new(()), identity, facing);
+        let (phases, share) = (Phases::new(), listen::share(BOUNDS.connections));
+
+        let held: Vec<_> = (0..=share)
+            .map(|_| edge.serving.held.take(&phases))
+            .collect();
+
+        assert_eq!((edge.bounds, edge.serving.bounds), (BOUNDS, BOUNDS));
+        assert!(held.iter().take(share).all(Result::is_ok));
+        assert_eq!(
+            held.last().and_then(|last| last.as_ref().err()),
+            Some(&Unheld::Full)
+        );
+    }
 
     /// The edge's bound on a stall is a head's time, 10 s, as the HTTP API's is, so that a caller
     /// that stops reading its answer holds its place no longer than one that stops sending its head.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus-api-http", "munus-api-a2a"]
+text = "`Server::new` of `munus-api-http` and of `munus-api-a2a` takes a machine of any type, since building a server asks nothing of it; running one still needs a machine that speaks. `munus-api-http`'s `Bounds` no longer says that a caller still reading its answer keeps its place while it reads: as the listener's says, a caller's reads give room back some at a time, up to 256 KiB on Linux and on macOS, so one that reads less than that within `stall_time` may be cut off as one that stopped."
