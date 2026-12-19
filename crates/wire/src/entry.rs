@@ -210,7 +210,7 @@ impl ReasonEntry {
     /// ```
     /// let entry = munus_wire::ReasonEntry::from(munus_wire::Reason::Full);
     /// assert_eq!(entry.also()[0].0.as_str(), "holders");
-    /// assert!(munus_wire::ReasonEntry::from(munus_wire::Reason::Pair).also().is_empty());
+    /// assert!(munus_wire::ReasonEntry::from(munus_wire::Reason::Repeat).also().is_empty());
     /// ```
     #[must_use]
     pub fn also(&self) -> &[(Name, Text)] {

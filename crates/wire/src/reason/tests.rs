@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::Reason;
-use crate::{Code, Name, Refusal, Text};
+use crate::{Code, Name, Natural, Refusal, Text};
 
 /// Returns `text` as a [`Text`].
 fn text(text: &str) -> Text {
@@ -56,6 +56,11 @@ fn members_in_the_schema() -> Vec<(String, String)> {
         .collect()
 }
 
+/// `refusal`, of the rate or the burst, with the line it is past and from when the guard admits it.
+fn windowed(refusal: &Refusal) -> Refusal {
+    refusal.at_line(&text("l"), Some(Natural::from(1)))
+}
+
 /// A refusal made by each reason's constructor, by a match that the
 /// compiler holds whole.
 #[expect(
@@ -74,7 +79,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
         Reason::InternalError => Refusal::internal_error(),
         Reason::IdConflict => Refusal::id_conflict(Some(&text("t"))),
-        Reason::Pair => Refusal::pair(),
+        Reason::Pair => Refusal::pair().at_line(&text("l"), None),
         Reason::TurnEnded => Refusal::turn_ended(),
         Reason::Repeat => Refusal::repeat(),
         Reason::NotHolder => Refusal::not_holder(),
@@ -126,8 +131,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
         Reason::CharterRefused => Refusal::charter_refused(&text("agent"), &text("c")),
         Reason::LimitRefused => Refusal::limit_refused(&text("rate"), &text("c")),
-        Reason::Rate => Refusal::rate(),
-        Reason::Burst => Refusal::burst(),
+        Reason::Rate => windowed(&Refusal::rate()),
+        Reason::Burst => windowed(&Refusal::burst()),
         Reason::Hops => Refusal::hops(),
         Reason::Cap => Refusal::cap(),
         Reason::Share => Refusal::share(),

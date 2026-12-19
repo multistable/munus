@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{missed, refused};
+use crate::admit::entry::{missed, refusal, refused};
 use crate::admit::nearest::nearest;
 use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
@@ -388,7 +388,8 @@ fn guarded(
 
 /// Returns the refusal of a message, said as `counting`, past `guard` among `rules` at `now`, where
 /// `guard` is one of the guards on messages that count what is said: `rate`, `burst` or `pair`,
-/// under the guard by its name (§6.7, §8.1); none where it is not past it, and for any other guard.
+/// under the guard by its name (§6.7, §8.1), with the line it is past and from when the guard admits
+/// it; none where it is not past it, and for any other guard.
 ///
 /// # Errors
 ///
@@ -404,7 +405,7 @@ pub(crate) fn on_messages(
         return Ok(None);
     };
     Ok(messages::past(counting, guard, rules, now, round)?
-        .then(|| refused(code, Some(guard.name()))))
+        .map(|values| refusal(code, Some(guard.name()), values)))
 }
 
 /// Returns the refusal `hops`, under the guard `hops`, of a send or an ask whose task, opened under
