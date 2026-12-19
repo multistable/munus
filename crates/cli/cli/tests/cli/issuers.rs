@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The issuers a server trusts, through `serve` and `config check` alike: production starts with an
 //! issuer and is refused without one; each rule of `identity.issuers` refuses its case naming the
-//! change; and a production start's result says its issuers and no token.
+//! change; a production start's result says its issuers and no token; and `config check` warns of
+//! each issuer named with no `org`, whose tokens are taken as a workload's.
 
 use serde_json::{Value, json};
 
@@ -431,5 +432,59 @@ fn a_production_start_says_its_issuers_and_no_token() -> Result<(), Failed> {
     );
     assert_eq!(std::fs::read_to_string(folder.join("kept/lock"))?, "");
     assert!(!folder.join("kept/token").exists());
+    Ok(())
+}
+
+/// `config check` warns of each issuer named with no `org`, by its place and its prefix, that its
+/// tokens are taken as a workload's and three claims go unchecked, and of no issuer with one.
+///
+/// Scenario: in a folder of its own, a file of production with `oidc` trusting the platform's
+/// issuer, of the prefix `pl` and no `org`; a platform's issuer of the prefix `pf` and the `org`
+/// `acme`; and a cluster's, of the prefix `eks` and no `org`; then `munus config check --config
+/// munus.toml`. In another, the issuer of `pf` alone, the owner `pf:operator:7`.
+///
+/// Expected behavior:
+/// - the first passes, its `config` asserted whole: the mode `production`, `passed`, and two
+///   warnings of the setting `identity.issuers`, of the issuer at place 0, `pl`, then at place 2,
+///   `eks`, each saying that `org` and `principal_kind` are not checked and `run` neither checked
+///   nor asserted, and its fix to add `org`, the space's organisation, for a person's, an
+///   operator's or a run's tokens, nothing for a workload's;
+/// - the second passes, its `config` the mode and `passed` alone, with no `warnings`.
+#[test]
+fn config_check_warns_of_each_issuer_named_with_no_org_and_of_none_with_one() -> Result<(), Failed>
+{
+    let checked = |name: &str, text: String| -> Result<Value, Failed> {
+        let folder = fresh(&format!("issuers-{name}"))?;
+        let data = folder.join("kept").to_string_lossy().into_owned();
+        std::fs::write(folder.join("munus.toml"), text.replace("{data}", &data))?;
+        let tree = tree(&folder, &[])?;
+        answered(&tree, &["config", "check", "--config", "munus.toml"])
+    };
+    let wide = format!("{PRODUCTION}{OIDC}");
+
+    let three = checked("warned", format!("{wide}{PLATFORM}{MINTING}{CLUSTER}"))?;
+    let minting = checked("minting", format!("{wide}{MINTING}").replace("pl:", "pf:"))?;
+
+    let warned = |place: u8, prefix: &str| {
+        json!({
+            "setting": "identity.issuers",
+            "says": format!("The issuer at place {place}, of the prefix `{prefix}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `org` and `principal_kind` are not checked, and `run` is neither checked nor asserted, so a guard that counts by `run` counts all of an agent's runs as one."),
+            "fix": "If its tokens are a person's, an operator's or a run's, add `org`, the space's organisation, which they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.",
+        })
+    };
+    assert_eq!(
+        three["result"]["config"],
+        json!({
+            "mode": "production",
+            "check": "passed",
+            "warnings": [warned(0, "pl"), warned(2, "eks")],
+        }),
+        "{three}"
+    );
+    assert_eq!(
+        minting["result"]["config"],
+        json!({ "mode": "production", "check": "passed" }),
+        "{minting}"
+    );
     Ok(())
 }

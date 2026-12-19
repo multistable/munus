@@ -18,7 +18,7 @@
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Text};
 
-use super::settings::Mode;
+use super::settings::{Issuer, Mode};
 use super::start::api;
 use super::store::stored;
 use super::{Identity, PATH, Serve};
@@ -28,11 +28,13 @@ mod charter;
 mod failed;
 mod front;
 mod landed;
+mod why;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
+pub use why::Why;
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -81,6 +83,10 @@ pub enum Event {
     /// for the words given, so none is named; the start went on, since they only tell the log:
     /// `charter.unread`.
     LimitsUnread(String),
+    /// An issuer the start trusts that is named with no `org`, by its prefix: its tokens are taken
+    /// as a workload's, unheld to [`Issuer::UNCHECKED`], which the event names: `issuer.unchecked`,
+    /// once at the start.
+    IssuerUnchecked(String),
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
     CourierFailed(Failed),
@@ -129,11 +135,12 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 20] = [
+    pub const NAMES: [&'static str; 21] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
         "charter.unread",
+        "issuer.unchecked",
         "courier.failed",
         "courier.held",
         "follower.failed",
@@ -160,6 +167,7 @@ impl Event {
             Self::CharterApplied(_) | Self::LimitApplied(_) => "charter.applied",
             Self::CharterExtra(_) | Self::LimitExtra(_) => "charter.extra",
             Self::LimitsUnread(_) => "charter.unread",
+            Self::IssuerUnchecked(_) => "issuer.unchecked",
             Self::CourierFailed(_) => "courier.failed",
             Self::CourierHeld(_) => "courier.held",
             Self::FollowerFailed(_) => "follower.failed",
@@ -207,6 +215,10 @@ impl Event {
             Self::LimitsUnread(cause) => {
                 value.insert("cause".to_owned(), json!(cause));
                 value.insert("note".to_owned(), json!(UNREAD));
+            }
+            Self::IssuerUnchecked(prefix) => {
+                value.insert("prefix".to_owned(), json!(prefix));
+                value.insert("unchecked".to_owned(), json!(Issuer::UNCHECKED));
             }
             Self::CourierFailed(failed)
             | Self::CourierHeld(failed)
@@ -322,32 +334,6 @@ impl Ready {
     }
 }
 
-/// Why a server stopped.
-///
-/// # Examples
-///
-/// ```
-/// assert_eq!(munus_cli::serve::Why::Interrupted.name(), "interrupted");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Why {
-    /// It was interrupted, as by `SIGINT`.
-    Interrupted,
-    /// It was asked to end, as by `SIGTERM`.
-    Terminated,
-}
-
-impl Why {
-    /// Returns the reason's name, as `server.stopped` says it.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Interrupted => "interrupted",
-            Self::Terminated => "terminated",
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Map, json};
@@ -375,7 +361,7 @@ mod tests {
     /// start of a line with no option and a token that the test gives, a role of the charter
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
     /// which share the two names of a role's, lines of the charter the store's could not be read
-    /// for, a courier's failure, what
+    /// for, an issuer named with no `org`, a courier's failure, what
     /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
     /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
@@ -384,7 +370,7 @@ mod tests {
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
     ///   `bell.refused`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
     ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
     ///   `front.through` and `front.stopped`, none twice.
@@ -392,6 +378,7 @@ mod tests {
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
+        let translator = failed("agent/translator", Failure::Refused, "task-1: failed");
         let each = [
             Event::Ready(Ready::new(&serve, 7117, Some(7118))),
             Event::CharterApplied(Applied {
@@ -413,6 +400,7 @@ mod tests {
                 value: "6".to_owned(),
             }),
             Event::LimitsUnread("the store failed: unavailable".to_owned()),
+            Event::IssuerUnchecked("eks".to_owned()),
             Event::CourierFailed(failed("dev", Failure::Store, "unavailable")),
             Event::CourierHeld(failed("dev", Failure::NotBuilt, "a step not built")),
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
@@ -426,11 +414,7 @@ mod tests {
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
             Event::FrontReady(fronted()),
-            Event::FrontFailed(failed(
-                "agent/translator",
-                Failure::Refused,
-                "task-1: failed",
-            )),
+            Event::FrontFailed(translator),
             Event::FrontThrough(FrontThrough {
                 seat: "agent/translator".to_owned(),
                 note: "task-1: munus took its question, which a limit had held back".to_owned(),
@@ -451,6 +435,7 @@ mod tests {
                 "charter.applied",
                 "charter.extra",
                 "charter.unread",
+                "issuer.unchecked",
                 "courier.failed",
                 "courier.held",
                 "follower.failed",
