@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a seat that holds a task's seat sees of the task (§8.3): "each seat that holds it, which
 //! may take it", by a live hold of its own that covers the seat, a region's included, with no
-//! capacity named; and nothing by an ended hold, a hold of a neighbouring region, or a
-//! principal's registration, which no seat holds.
+//! capacity named, but not its budget; and nothing by an ended hold, a hold of a neighbouring
+//! region, or a principal's registration, which no seat holds.
 
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing, unseen};
 use munus_kernel::saying::task::Position;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
-use munus_kernel::shape::ledger::{Generation, Id, Revision, Time};
+use munus_kernel::shape::ledger::{Generation, Id, Meter, Revision, Time};
 use munus_kernel::shape::parties::{Chain, Credential};
 use munus_kernel::shape::seats::{Ended, Ending, Hold, Holder, Live, Region, Seat, Token};
 
@@ -122,6 +122,32 @@ fn a_seat_that_holds_a_task_s_seat_by_a_live_region_sees_it_naming_no_capacity()
 
     assert_eq!(kinds(&rounds), ["Principal", "Chain Task Shown", "Held"]);
     assert_eq!(seen, Ok(whole()));
+}
+
+/// A seat that holds a task's seat reads none of the task's budget, which the task's stakeholders
+/// alone read.
+///
+/// Scenario: `agent/ana` holds `hold-7`, live, of every seat under `review/cases`; ana reads, as
+/// `agent/ana`, the budget of `key-task`, at `review/cases/case-1`, on `money` (§1.5, §8.3).
+///
+/// Expected behavior:
+/// - the read stops as not built, as no stakeholder's.
+#[test]
+fn a_seat_that_holds_a_task_s_seat_reads_none_of_its_budget() {
+    let ana = seat("agent", "ana");
+    let held = vec![Hold::Live(hold(Holder::Seat(ana.clone()), under("cases")))];
+    let mut world = holding(held);
+    let money = (Id("key-task".to_owned()), Meter(name("money")));
+    world.put::<kind::Budget>(money.clone(), None);
+    let mut budget = read("ana", ana);
+    budget.of = Thing::Budget(money.0, money.1);
+
+    let (seen, _) = converse::<Project>(&budget, &world);
+
+    assert_eq!(
+        seen,
+        Err(NotBuilt("a reader that is no stakeholder of what it reads"))
+    );
 }
 
 /// A seat sees nothing of a task by a hold that has ended, nor by a live hold of a neighbouring
