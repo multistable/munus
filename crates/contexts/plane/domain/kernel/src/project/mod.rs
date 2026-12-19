@@ -7,7 +7,8 @@
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them, and a seat's party
-//! reads the wakes owed at it (`wakes`); a gated act's
+//! reads the wakes owed at it (`wakes`); a seat that holds a task's seat reads the task (`held`);
+//! a gated act's
 //! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
 //! the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it at the
 //! grade of its audience as well, which a send stamps as theirs alone at the grade of content
@@ -19,6 +20,7 @@
 
 mod door;
 mod gated;
+mod held;
 pub mod owner;
 mod turns;
 mod wakes;
@@ -215,7 +217,10 @@ impl Decider for Project {
                     round.read::<kind::Holders>(holder.clone());
                 }
             }
-            Thing::Task(id) => turn::read_task(id, round),
+            Thing::Task(id) => {
+                turn::read_task(id, round);
+                held::reads(id, &read.reader.seat, round);
+            }
             Thing::Turn(registration, incarnation, name) => {
                 round.read::<kind::Turn>((registration.clone(), *incarnation, name.clone()));
                 round.read::<kind::Hold>(registration.clone());
@@ -274,7 +279,7 @@ impl Decider for Project {
             Thing::Task(id) => match round.need::<kind::Task>(id.clone())? {
                 None => Ok(Seen::Nothing),
                 Some(found) => {
-                    stakeholder(task::envelope(found), &party)?;
+                    held::sees(found, &party, round)?;
                     task_seen(found, now, round)
                 }
             },

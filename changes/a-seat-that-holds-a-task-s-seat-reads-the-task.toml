@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-kernel", "munus-api-http", "munus read", "munus-client (Python)"]
+text = "A seat that holds a task's seat by a live hold of its own, a binding of that seat or of a region over it, read nothing of the task unless the read named that hold as its capacity, though the specification lets each seat that holds a task's seat see the task, as the plane already lets it take the task and send about it (§8.3). Now it reads the task naming no capacity. Nobody else reads more: not a seat whose hold has ended, nor one whose hold covers a neighbouring region, nor a region's own seat by a principal's registration of the region, which is no seat's hold; that runtime reads a task under the region as the task's own seat, as before. A task's budget and its messages are read as before, by the parties their envelopes name."
