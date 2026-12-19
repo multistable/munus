@@ -132,25 +132,52 @@ mod tests {
     use super::refused;
     use crate::operation::Operation;
 
-    /// A refusal by the rate or the burst, which the plane gave with its line and the second this
-    /// guard admits the act, reaches an A2A caller with neither, so its text promises nothing the
-    /// error does not carry: it neither names a second as given, nor says that no wait does.
+    /// A refusal by the rate, the burst or a pair, which the plane gave with its line, and for the
+    /// rate and the burst the second this guard admits the act, reaches an A2A caller with neither,
+    /// so its text promises nothing the error does not carry: it never names a second as given, nor
+    /// says that no wait does.
     ///
     /// Scenario: the plane refuses a send `rate`, and apart `burst`, at a line of 2 an hour, from
-    /// 3600; the A2A front answers each as `SendMessage` refused.
+    /// 3600; and apart `pair`, at a line of 20 a day, with no second; the A2A front answers each as
+    /// `SendMessage` refused.
     ///
     /// Expected behavior:
     /// - the error's metadata carries the reason alone, no `line` and no `until`;
-    /// - its message is the reason's message and fix, which says to wait until the window holds
-    ///   fewer messages, names `until` only where it is given, and never says that no wait does.
+    /// - its message is the reason's message and fix, which never says that no wait does;
+    /// - for the rate and the burst it says to wait until the window holds fewer messages, and names
+    ///   `until` only where it is given; for the pair it says to send again once the pair's window
+    ///   holds fewer exchanges, and names `until` only to say that none is given.
     #[test]
     fn a_rate_refusal_over_a2a_promises_nothing_its_error_does_not_carry() {
+        let given = "Where `until` is given";
         let refusals = [
-            (Refusal::rate(), Reason::Rate),
-            (Refusal::burst(), Reason::Burst),
+            (
+                Refusal::rate(),
+                Reason::Rate,
+                "2/1h",
+                Some(3_600_u64),
+                "Wait until",
+                given,
+            ),
+            (
+                Refusal::burst(),
+                Reason::Burst,
+                "2/1h",
+                Some(3_600),
+                "Wait until",
+                given,
+            ),
+            (
+                Refusal::pair(),
+                Reason::Pair,
+                "20/1d",
+                None,
+                "Send again once",
+                "No `until` is given",
+            ),
         ];
-        for (refusal, reason) in refusals {
-            let refusal = refusal.at_line(&Text::new("2/1h").unwrap(), Some(Natural::from(3_600)));
+        for (refusal, reason, line, until, waits, naming) in refusals {
+            let refusal = refusal.at_line(&Text::new(line).unwrap(), until.map(Natural::from));
             let rule = Some(Text::new(reason.name()).unwrap());
             let error = refused(&Acted::Refused { refusal, rule }, Operation::SendMessage).error();
 
@@ -158,10 +185,10 @@ mod tests {
             assert_eq!(metadata, [&json!({ "reason": reason.name() })]);
             let message = error.message;
             assert_eq!(message, format!("{} {}", reason.message(), reason.fix()));
-            assert!(message.contains("Wait until"), "{message}");
+            assert!(message.contains(waits), "{message}");
             assert!(!message.contains("no wait"), "{message}");
-            let given = message.matches("Where `until` is given").count();
-            assert_eq!(message.matches("`until`").count(), given, "{message}");
+            let named = message.matches(naming).count();
+            assert_eq!(message.matches("`until`").count(), named, "{message}");
         }
     }
 }

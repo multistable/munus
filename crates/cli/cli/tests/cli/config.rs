@@ -196,6 +196,54 @@ fn config_show_gives_each_value_and_where_it_came_from() -> Result<(), Failed> {
     Ok(())
 }
 
+/// `config show` gives a principal of `a2a.callers` as it gives any other value, and the address it
+/// acts as too: a URL with no user or password, or by its scheme alone in doubt; and any other text
+/// as it was set, a principal that holds an `@` among them, since it names who calls.
+///
+/// Scenario: a text the run makes, as the password of a user before `h.example` in two principals
+/// of `MUNUS_A2A_CALLERS`, written after `https://`, and after `https://` with `pass#` before it;
+/// and in the address the principal `app:agent:7` acts as, `https://` and a path after the host.
+/// Beside them the principal `app:user:alice@h.example`. Then `munus config show`.
+///
+/// Expected behavior:
+/// - `a2a.callers` is `https://(hidden)@h.example`, `https://(hidden)` and
+///   `app:user:alice@h.example`, each with the address it acts as, and `app:agent:7` acting as
+///   `https://(hidden)@h.example/x`, from `environment`;
+/// - the text is in no part of the answer.
+#[test]
+fn config_show_gives_a_caller_s_principal_with_no_password() -> Result<(), Failed> {
+    let folder = fresh("callers")?;
+    let planted = format!("planted{}", std::process::id());
+    let user = format!("me:{planted}");
+    let marked = format!("me:pass#{planted}");
+    let callers = serde_json::json!({
+        format!("https://{user}@h.example"): "client/1",
+        format!("https://{marked}@h.example"): "client/2",
+        "app:user:alice@h.example": "client/3",
+        "app:agent:7": format!("https://{user}@h.example/x"),
+    })
+    .to_string();
+    let tree = tree(&folder, &[("MUNUS_A2A_CALLERS", &callers)])?;
+
+    let shown = answered(&tree, &["config", "show"])?;
+
+    assert_eq!(
+        shown["result"]["config"]["a2a.callers"],
+        serde_json::json!({
+            "value": {
+                "https://(hidden)@h.example": "client/1",
+                "https://(hidden)": "client/2",
+                "app:user:alice@h.example": "client/3",
+                "app:agent:7": "https://(hidden)@h.example/x",
+            },
+            "source": "environment",
+        }),
+        "{shown}"
+    );
+    assert!(!shown.to_string().contains(&planted), "{shown}");
+    Ok(())
+}
+
 /// A refused setting says, in the house's form, to give the start up and tell the person, and
 /// names the change.
 ///

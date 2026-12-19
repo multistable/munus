@@ -22,8 +22,8 @@
 //! real seconds, so a wait would hold the run to the client's limit; every read it makes is
 //! answered at once. An act sent again is the act first sent, byte for byte: through the client's
 //! retry of it where its call was left unsure, never as a new act. What the server answers that
-//! the kit does not read, each cursor's kept position and each act's outcome, is kept for the line
-//! to compare with the in-process tier.
+//! the kit does not read, each cursor's kept position and each act's outcome, is kept for the
+//! scoreboard to compare with the in-process tier.
 //!
 //! The client makes one attempt of each call, and is called on the run's own thread, never inside
 //! an asynchronous runtime. A fault is armed in the relay between the client and the server
