@@ -79,7 +79,7 @@ fn unchecked(place: usize, issuer: &Issuer) -> Warning {
     Warning {
         setting: "identity.issuers".to_owned(),
         says: format!(
-            "The issuer at place {place}, of the prefix `{}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `{org}` and `{kind}` are not checked, and `{run}` is neither checked nor asserted, so a guard that counts by `{run}` counts all of its runs as one.",
+            "The issuer at place {place}, of the prefix `{}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `{org}` and `{kind}` are not checked, and `{run}` is neither checked nor asserted, so a guard that counts by `{run}` counts all of an agent's runs as one.",
             issuer.prefix
         ),
         fix: "If its tokens are a person's, an operator's or a run's, add `org`, the space's organisation, which they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.".to_owned(),

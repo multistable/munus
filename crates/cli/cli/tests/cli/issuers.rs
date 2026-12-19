@@ -468,7 +468,7 @@ fn config_check_warns_of_each_issuer_named_with_no_org_and_of_none_with_one() ->
     let warned = |place: u8, prefix: &str| {
         json!({
             "setting": "identity.issuers",
-            "says": format!("The issuer at place {place}, of the prefix `{prefix}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `org` and `principal_kind` are not checked, and `run` is neither checked nor asserted, so a guard that counts by `run` counts all of its runs as one."),
+            "says": format!("The issuer at place {place}, of the prefix `{prefix}`, names no `org`, so its tokens are taken as a workload's, which assert nothing: `org` and `principal_kind` are not checked, and `run` is neither checked nor asserted, so a guard that counts by `run` counts all of an agent's runs as one."),
             "fix": "If its tokens are a person's, an operator's or a run's, add `org`, the space's organisation, which they must name, so that each is checked; if they are a workload's, as a cluster's, nothing is needed.",
         })
     };
