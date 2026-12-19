@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the wire answers that the kit does not read, kept by the paired driver and the driver
-//! through a running munus, call by call, so that the line compares it across the tiers as it
-//! compares the rest: each cursor's kept position and each act's outcome. A journey reads a cursor
+//! through a running munus, call by call, so that the scoreboard compares it across the tiers as
+//! it compares the rest: each cursor's kept position and each act's outcome. A journey reads a cursor
 //! as done and a receipt as its task, so a server that answered either otherwise would leave every
 //! journey's outcome as it was.
 
