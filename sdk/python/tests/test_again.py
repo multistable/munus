@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A retry sent again is an act that may have landed: an earlier call of it, by this client or
 another, may have been recorded. So an answer that says nothing of its id leaves it unsure, never
-refused as not recorded: a second 401, as of a token that has lapsed; a refusal of 429, or a 409
-that is not the wire's, as a proxy's; and a token too long to send. The plane's own refusal, 409, is
+refused as not recorded: a second 401, as of a token that has lapsed; a refusal of 429, a 409
+that is not the wire's, as a proxy's, or one for a reason the client does not know; and a token too
+long to send. The plane's own refusal, 409, is
 its decision on the act's id, which it reads first: it is raised as itself, whether the act is sent
 again or an attempt of it was lost. A take that `again` settles keeps the hold it began."""
 
@@ -49,6 +50,21 @@ def conflict() -> bytes:
     """A whole answer of 409 with RFC 9457's bare problem, which is not the wire's refusal, as
     something in front of the server may give."""
     return answered("409 Conflict", {"type": "about:blank", "title": "Conflict", "status": 409})
+
+
+def unknown() -> bytes:
+    """A whole answer of 409 with the wire's refusal, each of its fields given, whose reason this
+    client's registry does not know, as a newer server's may be."""
+    problem = {
+        "type": "https://example.org/reasons/unheard",
+        "status": 409,
+        "title": "A reason this client does not know.",
+        "code": "refused",
+        "reason": "unheard",
+        "details": {},
+        "fix": "Read the server's reasons.",
+    }
+    return answered("409 Conflict", problem)
 
 
 def test_a_retry_answered_401_twice_is_unsure(server, seats):
@@ -118,6 +134,34 @@ def test_a_retry_refused_409_by_a_proxy_is_unsure(server, seats):
     try:
         retry = lost(server, ana, seats, proxy)
         proxy.held, proxy.instead = 1_000, conflict()
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, lambda: server.token, principal=ana).again(retry)
+    finally:
+        proxy.close()
+
+    assert raised.value.retry == retry
+    assert server.unattended(to) == "1"
+
+
+def test_a_retry_refused_409_for_a_reason_the_client_does_not_know_is_unsure(server, seats):
+    """A retry answered 409 with the wire's refusal for a reason this client's registry does not
+    know is unsure, not refused: the client cannot tell it from a body something in front of the
+    server wrote.
+
+    Scenario: ana's send to bo lands, every answer lost, and hands back its retry; she sends it
+    again through the same proxy, which now passes no call on and answers every call 409 with a
+    problem that gives each of the wire's fields, of the reason `unheard`, which the registry does
+    not name.
+
+    Expected behavior:
+    - `again` raises `Unsure` with the same retry;
+    - one task waits at bo's seat.
+    """
+    ana, _, to = seats
+    proxy = Proxy(server.api, lose=1_000)
+    try:
+        retry = lost(server, ana, seats, proxy)
+        proxy.held, proxy.instead = 1_000, unknown()
         with pytest.raises(Unsure) as raised:
             Client(proxy.url, lambda: server.token, principal=ana).again(retry)
     finally:

@@ -7,9 +7,11 @@ wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.
 and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
 recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
 `Client.again` sends again under its id. The verdict is over every attempt, and sorts a refusal as
-the command line does (`crates/cli/cli`, over the Rust client of `crates/cli/client`), but for a
-second 401 at a served munus, which the command line answers `credential_refused`, keeping the act;
-and a retry that `Client.again` sends may have landed before, by this client or another, so an
+the command line does (`crates/cli/cli`, over the Rust client of `crates/cli/client`), but in two
+places, each after an attempt that may have landed: a second 401 at a served munus, which the
+command line answers `credential_refused`, keeping the act; and a 409 whose reason this client's
+registry does not know, which the command line raises as the refusal, and this client leaves
+unsure. A retry that `Client.again` sends may have landed before, by this client or another, so an
 attempt of it is always taken to have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
