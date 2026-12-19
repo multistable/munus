@@ -169,7 +169,8 @@ fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
 /// - the second start is refused `port_taken`;
 /// - the third listens, ends 0 when it is stopped, and wrote no `charter.applied` line before its
 ///   end: each line was set before the second start's bind. Its log is read whole once it ended,
-///   so a line a busy machine held back is in it.
+///   so a line a busy machine held back is in it, or, held past the bound on its stop line, makes
+///   it end 1.
 #[test]
 fn a_start_refused_at_its_port_made_its_limits_stand_before_it_bound() {
     let data = missing("munus-limits-bound");
