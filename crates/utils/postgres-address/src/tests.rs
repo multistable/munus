@@ -13,6 +13,12 @@ fn planted() -> String {
     ["planted", "word"].join("-")
 }
 
+/// Returns the planted password with a `?`, a `#`, an `@` and a `/` in turn at its middle: a mark
+/// that a password may hold as typed, and that may end a user's part where a reader looks for one.
+fn marked() -> [String; 4] {
+    ['?', '#', '@', '/'].map(|mark| ["planted", "word"].join(&mark.to_string()))
+}
+
 /// A key given twice is refused, in the query or in the head and the query, whatever its case or
 /// encoding, and in the form `key=value` too.
 ///
@@ -60,14 +66,17 @@ fn a_key_given_twice_is_refused_whatever_its_case_or_encoding() {
 /// A password is refused in every form an address can hold one.
 ///
 /// Scenario: a password in the user's part, an empty one there, the key `password`, written
-/// `PASSWORD` and `pass%77ord`, and `password=` in the form `key=value`.
+/// `PASSWORD` and `pass%77ord`, and `password=` in the form `key=value`; then a password in the
+/// user's part that holds a `?`, a `#`, an `@` and a `/` in turn, each of which the driver reads
+/// as the password's, since it takes the user's part to the first `@`.
 ///
 /// Expected behavior:
-/// - each is refused as `Password`.
+/// - each is refused as `Password`, the four marked ones too, never as a malformed part or a key
+///   that names a piece of the password.
 #[test]
 fn a_password_is_refused_in_every_form() {
     let secret = planted();
-    let given = [
+    let mut given = vec![
         format!("postgresql://munus:{secret}@db/munus"),
         "postgresql://munus:@db/munus".to_owned(),
         format!("{AT}?password={secret}"),
@@ -75,10 +84,11 @@ fn a_password_is_refused_in_every_form() {
         format!("{AT}?pass%77ord={secret}"),
         format!("host=db user=munus password={secret}"),
     ];
+    given.extend(marked().map(|secret| format!("postgresql://munus:{secret}@db/munus")));
 
     let read: Vec<Result<(), Unread>> = given.iter().map(|text| read(text).map(drop)).collect();
 
-    assert_eq!(read, vec![Err(Unread::Password); 6]);
+    assert_eq!(read, vec![Err(Unread::Password); 10]);
 }
 
 /// A key the store does not read is refused naming it, and a part that does not read as malformed,
@@ -154,6 +164,50 @@ fn an_address_read_is_written_again_for_the_driver() {
     assert_eq!(
         pairs.written(&["sslmode"]),
         "host='db' user='munus' application_name='a b'"
+    );
+}
+
+/// A password that holds a mark that may end a user's part is never printed, in part or whole: an
+/// address whose user's part cannot be told with certainty is said by its scheme alone, as
+/// `munus-cli` says a URL a person typed.
+///
+/// Scenario: the planted password with a `?`, a `#`, an `@` and a `/` at its middle, each in the
+/// user's part of an address; one under `postgres://` with a `/`; and an address with no
+/// password whose query holds an `@`.
+///
+/// Expected behavior:
+/// - the `?`, the `#` and the `/` give `postgresql://(hidden)`, where an `@` follows a `?` or a
+///   `#`, or a `/` stands before the last `@`, and the `postgres://` one `postgres://(hidden)`;
+/// - the `@` gives the address with its password `(hidden)`, the last `@` ending the user's part;
+/// - the query's `@` gives `postgresql://(hidden)` too, since it may be a password's;
+/// - no piece of the password is printed.
+#[test]
+fn a_password_that_holds_a_mark_is_never_printed_in_part() {
+    let [question, hash, at, slash] = marked();
+    let said = [
+        redacted(&format!("postgresql://munus:{question}@db/munus")),
+        redacted(&format!("postgresql://munus:{hash}@db/munus")),
+        redacted(&format!("postgresql://munus:{at}@db/munus")),
+        redacted(&format!("postgresql://munus:{slash}@db/munus")),
+        redacted(&format!("postgres://munus:{slash}@db/munus")),
+        redacted(&format!("{AT}?application_name=me@corp")),
+    ];
+
+    assert_eq!(
+        said,
+        [
+            format!("postgresql://{HIDDEN}"),
+            format!("postgresql://{HIDDEN}"),
+            format!("postgresql://munus:{HIDDEN}@db/munus"),
+            format!("postgresql://{HIDDEN}"),
+            format!("postgres://{HIDDEN}"),
+            format!("postgresql://{HIDDEN}"),
+        ]
+    );
+    assert!(
+        said.iter()
+            .all(|said| !said.contains("planted") && !said.contains("word")),
+        "{said:?}"
     );
 }
 

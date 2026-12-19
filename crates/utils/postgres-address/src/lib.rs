@@ -8,8 +8,9 @@
 //! one key; and it refuses the address ([`Unread`]) where a key is given twice, in the query or in
 //! the head and the query both, so that no two readers take different values of one key; where it
 //! names a key the store does not read ([`KEYS`]); and where it holds a password, in its user's
-//! part or as the key `password`, since an address is said where a password must not be. Every
-//! reader of an address, the settings' check and the store alike, reads it through [`read`].
+//! part, which the driver takes to its first `@`, or as the key `password`, since an address is
+//! said where a password must not be. Every reader of an address, the settings' check and the
+//! store alike, reads it through [`read`].
 //!
 //! [`Address::written`] writes it again for the driver, each key in lower case, leaving out the
 //! keys its reader keeps for itself; [`redacted`] writes any text that may be an address with every
@@ -155,7 +156,9 @@ impl Address {
 ///
 /// # Errors
 ///
-/// [`Unread::Password`] where it holds a password; [`Unread::Twice`] where it gives a key twice;
+/// [`Unread::Password`] where it holds a password: a `:` in the user's part of a URI, all that
+/// precedes its first `@`, as the driver reads it, whatever `?`, `#` or `/` that part holds, or
+/// the key `password`; [`Unread::Twice`] where it gives a key twice;
 /// [`Unread::Unknown`] where it names a key the store does not read; [`Unread::Malformed`] where it
 /// is in neither form, or a part of it does not decode.
 ///
@@ -173,6 +176,9 @@ impl Address {
 pub fn read(text: &str) -> Result<Address, Unread> {
     let (head, given) = match SCHEMES.iter().find_map(|scheme| text.strip_prefix(scheme)) {
         Some(rest) => {
+            if (rest.split_once('@')).is_some_and(|(user, _)| user.contains(':')) {
+                return Err(Unread::Password);
+            }
             let (before, query) = rest.split_once('?').unwrap_or((rest, ""));
             let named = headed(before)?;
             let head = text.split_once('?').map_or(text, |(head, _)| head);
@@ -318,7 +324,10 @@ fn paired(text: &str) -> Result<Vec<(String, String)>, Unread> {
 
 /// Returns `text`, which may be an address, with every credential written as [`HIDDEN`]: the
 /// password of a URI's user's part, and the value of each key `password` or `sslpassword`, whatever
-/// its case or encoding, in either form; whether or not the rest of it reads.
+/// its case or encoding, in either form; whether or not the rest of it reads. A URI whose user's
+/// part cannot be told with certainty is its scheme and [`HIDDEN`] alone, since a password may hold
+/// any character: where a `/` or a `\` stands before the last `@` ahead of its first `?` or `#`,
+/// or an `@` follows that first `?` or `#`.
 ///
 /// # Examples
 ///
@@ -332,6 +341,10 @@ fn paired(text: &str) -> Result<Vec<(String, String)>, Unread> {
 /// assert_eq!(said, format!("postgresql://munus@db/munus?PassWord={HIDDEN}&x=1"));
 /// let said = redacted(&format!("host=db password = '{secret} x'"));
 /// assert_eq!(said, format!("host=db password={HIDDEN}"));
+/// for marked in [format!("{secret}?x"), format!("{secret}/x")] {
+///     let said = redacted(&format!("postgresql://munus:{marked}@db/munus"));
+///     assert_eq!(said, format!("postgresql://{HIDDEN}"));
+/// }
 /// ```
 #[must_use]
 pub fn redacted(text: &str) -> String {
@@ -345,6 +358,9 @@ pub fn redacted(text: &str) -> String {
         .iter()
         .find_map(|scheme| text.strip_prefix(scheme).map(|rest| (*scheme, rest)))
     {
+        if unsure(rest) {
+            return format!("{scheme}{HIDDEN}");
+        }
         let (before, query) = rest
             .split_once('?')
             .map_or((rest, None), |(b, q)| (b, Some(q)));
@@ -390,4 +406,18 @@ pub fn redacted(text: &str) -> String {
         Err(_) if text.to_lowercase().contains("password") => HIDDEN.to_owned(),
         Err(_) => text.to_owned(),
     }
+}
+
+/// Whether the user's part of `rest`, a URI's text after its scheme, cannot be told with certainty,
+/// a password holding any character, an `@` among them: where a `/` or a `\` stands before the
+/// last `@` ahead of its first `?` or `#`, which may then be a path's; or where an `@` follows that
+/// first `?` or `#`, which may then be a password's. Elsewhere the last `@` ahead of them ends it.
+///
+/// The twin of the rule by which `munus-cli` hides a URL a person typed (`bound::address`), kept
+/// here since a crate of `utils` imports nothing of the workspace, and one named for a Postgres
+/// address is no home of a rule for every URL: a change to one is a change to both.
+fn unsure(rest: &str) -> bool {
+    let (before, tail) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+    (before.rsplit_once('@')).is_some_and(|(user, _)| user.contains(['/', '\\']))
+        || tail.contains('@')
 }

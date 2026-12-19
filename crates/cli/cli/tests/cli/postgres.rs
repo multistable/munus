@@ -306,25 +306,32 @@ fn each_rule_of_a_store_on_postgres_refuses_its_case_through_serve_check_and_mig
 ///
 /// Scenario: development settings of a store on Postgres, a password the run makes given in
 /// `MUNUS_STORE_PASSWORD`; then in the address's user's part, as `?password=`, as `?PASSWORD=` and
-/// as `?pass%77ord=`. For each, `config show`, `config check`, `serve` and `migrate`, each with
-/// `--config munus.toml`.
+/// as `?pass%77ord=`; then in the user's part another password the run makes, its two halves
+/// around a `?`, a `#`, an `@` and a `/` in turn. For each, `config show`, `config check`, `serve`
+/// and `migrate`, each with `--config munus.toml`.
 ///
 /// Expected behavior:
-/// - no answer of any holds the password;
+/// - no answer of any holds the password, nor either half of the marked one;
 /// - `config show` gives the password of the environment as `(hidden)`, and the start says it is
 ///   given in `MUNUS_STORE_PASSWORD`;
-/// - each address holding the password is refused `settings_refused` by `config check`.
+/// - each address holding a password is refused `settings_refused` by `config check`, the four
+///   marked ones too.
 #[test]
 fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
     let planted = planted();
+    let halves = [["tu", "lip"].concat(), ["bu", "lb"].concat()];
     let address = "postgresql://munus@db.example:5432/munus";
-    let forms = [
+    let mut forms = vec![
         address.to_owned(),
         address.replace("munus@", &format!("munus:{planted}@")),
         format!("{address}?password={planted}"),
         format!("{address}?PASSWORD={planted}"),
         format!("{address}?pass%77ord={planted}"),
     ];
+    forms.extend(['?', '#', '@', '/'].map(|mark| {
+        let marked = halves.join(&mark.to_string());
+        address.replace("munus@", &format!("munus:{marked}@"))
+    }));
     let mut printed = Vec::new();
     let mut checked = Vec::new();
     for (count, url) in forms.iter().enumerate() {
@@ -345,7 +352,9 @@ fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
     }
 
     for answer in &printed {
-        assert!(!answer.to_string().contains(&planted), "{answer}");
+        let said = answer.to_string();
+        let held = [planted.as_str(), &halves[0], &halves[1]];
+        assert!(held.iter().all(|piece| !said.contains(piece)), "{answer}");
     }
     assert_eq!(
         printed[0]["result"]["config"]["store.password"],
@@ -356,16 +365,9 @@ fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
         json!("MUNUS_STORE_PASSWORD")
     );
     let refused = json!("settings_refused");
-    assert_eq!(
-        checked,
-        [
-            Value::Null,
-            refused.clone(),
-            refused.clone(),
-            refused.clone(),
-            refused
-        ]
-    );
+    let mut expected = vec![Value::Null];
+    expected.extend(std::iter::repeat_n(refused, 8));
+    assert_eq!(checked, expected);
     Ok(())
 }
 
