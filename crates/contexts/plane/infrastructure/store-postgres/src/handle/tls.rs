@@ -349,6 +349,90 @@ mod tests {
         }
     }
 
+    /// The store refuses an address exactly where the driver would read a password from it, and
+    /// reads one that holds none, though an `@` stands in its query, its database's name or its
+    /// bundle's path: the driver takes a URI's user's part to its first `@`, and the store hands
+    /// it the head as given and the query encoded.
+    ///
+    /// Scenario: a password the run makes in the user's part, its halves around a `?`, a `#`, an
+    /// `@` and a `/` in turn; an empty password; a host and port with no user before the database
+    /// `mu@nus`; then a host and port with no user before `?user=me@corp`; an IPv6 host and port
+    /// before `?application_name=a@b`; the user `munus` before the database `mu@nus`; and
+    /// `?application_name=me@corp` after that user.
+    ///
+    /// Expected behavior:
+    /// - the driver reads a password from each of the first seven as written, and the store refuses
+    ///   each as `Unopened::Unread`, naming a password;
+    /// - the store reads each of the last four, and the driver, given what the store hands it, reads
+    ///   no password from any, the user `me@corp`, the database `mu@nus` and the application
+    ///   `me@corp` among what it reads.
+    #[test]
+    fn the_store_refuses_an_address_exactly_where_the_driver_reads_a_password() {
+        let halved = |mark: &str| ["planted", "word"].join(mark);
+        let mut taking: Vec<String> = ["?", "#", "@", "/"]
+            .iter()
+            .map(|mark| format!("postgresql://munus:{}@127.0.0.1:5432/munus", halved(mark)))
+            .collect();
+        taking.push("postgresql://munus:@127.0.0.1:5432/munus".to_owned());
+        taking.push(format!(
+            "postgresql://munus:{}@127.0.0.1:5432/munus",
+            halved("-")
+        ));
+        taking.push("postgresql://127.0.0.1:5432/mu@nus".to_owned());
+        let holding = [
+            "postgresql://127.0.0.1:5432/munus?user=me@corp",
+            "postgresql://[::1]:5432/munus?application_name=a@b",
+            "postgresql://munus@127.0.0.1:5432/mu@nus",
+            "postgresql://munus@127.0.0.1:5432/munus?application_name=me@corp",
+        ];
+
+        let driven: Vec<bool> = (taking.iter())
+            .map(|url| {
+                (url.parse::<tokio_postgres::Config>())
+                    .is_ok_and(|config| config.get_password().is_some())
+            })
+            .collect();
+        let refused: Vec<String> = (taking.iter())
+            .map(|url| match read(url) {
+                Err(Unopened::Unread { why }) => why,
+                Ok(_) | Err(_) => "read".to_owned(),
+            })
+            .collect();
+        let configs: Vec<tokio_postgres::Config> =
+            (holding.iter()).map(|url| read(url).unwrap().0).collect();
+        let passwords: Vec<Option<&[u8]>> = (configs.iter())
+            .map(tokio_postgres::Config::get_password)
+            .collect();
+        let named = |name: Option<&str>| name.map(str::to_owned);
+        let read: Vec<[Option<String>; 3]> = (configs.iter())
+            .map(|config| {
+                let application = named(config.get_application_name());
+                [
+                    named(config.get_user()),
+                    named(config.get_dbname()),
+                    application,
+                ]
+            })
+            .collect();
+
+        assert_eq!(driven, vec![true; 7]);
+        assert!(
+            refused.iter().all(|why| why.contains("holds a password")),
+            "{refused:?}"
+        );
+        assert_eq!(passwords, vec![None; 4]);
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            read,
+            [
+                [some("me@corp"), some("munus"), None],
+                [None, some("munus"), some("a@b")],
+                [some("munus"), some("mu@nus"), None],
+                [some("munus"), some("munus"), some("me@corp")],
+            ]
+        );
+    }
+
     /// An address names TLS the store speaks, or is refused before any file is read: no
     /// `sslmode`, or `disable`, is no TLS; a weaker mode, `verify-full` with no bundle, the
     /// bundle `system`, and a bundle with no TLS, are each refused, in either form; and an address

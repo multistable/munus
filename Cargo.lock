@@ -1413,6 +1413,7 @@ dependencies = [
  "hmac-sha256",
  "munus-door",
  "munus-egress",
+ "socket2",
  "tokio",
 ]
 

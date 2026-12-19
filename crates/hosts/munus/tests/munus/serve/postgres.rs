@@ -6,12 +6,14 @@
 //! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
 //! changes streamed over A2A (`streams`); and a store a later release wrote, refused (`ahead`). Each test makes a schema of its own, which the store never
-//! makes.
+//! makes. A start dials the address its settings name, as they name it, at a listener of the
+//! test's own and no Postgres (`dialed`).
 
 mod ahead;
 mod asked;
 mod burst;
 mod charter;
+mod dialed;
 mod gate;
 mod journey;
 mod limits;
