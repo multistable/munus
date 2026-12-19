@@ -19,7 +19,7 @@ use super::a2a::A2a;
 use super::doors::Doors;
 use super::identity::Identity;
 use super::settings::{Charter, Kind, Layers, Mode, Settings};
-use super::store::{self, Storage, stored};
+use super::store::{self, Storage};
 use super::{Token, locked};
 use crate::Error;
 use crate::command::Postgres;
@@ -322,7 +322,7 @@ impl Serve {
         value.insert("drain".to_owned(), json!(self.drain));
         value.insert("space".to_owned(), json!(self.space));
         value.insert("owner".to_owned(), json!(self.owner));
-        stored(&mut value, &self.storage);
+        store::kept(&mut value, &self.storage);
         value.insert("clock".to_owned(), json!(self.clock.name()));
         self.identity.whole(&mut value);
         value.insert("doors".to_owned(), self.doors.value());

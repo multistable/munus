@@ -307,15 +307,16 @@ fn each_rule_of_a_store_on_postgres_refuses_its_case_through_serve_check_and_mig
 /// Scenario: development settings of a store on Postgres, a password the run makes given in
 /// `MUNUS_STORE_PASSWORD`; then in the address's user's part, as `?password=`, as `?PASSWORD=` and
 /// as `?pass%77ord=`; then in the user's part another password the run makes, its two halves
-/// around a `?`, a `#`, an `@` and a `/` in turn. For each, `config show`, `config check`, `serve`
-/// and `migrate`, each with `--config munus.toml`.
+/// around a `?`, a `#`, an `@` and a `/` in turn; then those halves around an `&` as the value of
+/// `?password=` and of `?sslpassword=`. For each, `config show`, `config check`, `serve` and
+/// `migrate`, each with `--config munus.toml`.
 ///
 /// Expected behavior:
 /// - no answer of any holds the password, nor either half of the marked one;
 /// - `config show` gives the password of the environment as `(hidden)`, and the start says it is
 ///   given in `MUNUS_STORE_PASSWORD`;
 /// - each address holding a password is refused `settings_refused` by `config check`, the four
-///   marked ones too.
+///   marked ones and the two `&` ones too.
 #[test]
 fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
     let planted = planted();
@@ -332,6 +333,9 @@ fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
         let marked = halves.join(&mark.to_string());
         address.replace("munus@", &format!("munus:{marked}@"))
     }));
+    forms.extend(
+        ["password", "sslpassword"].map(|key| format!("{address}?{key}={}", halves.join("&"))),
+    );
     let mut printed = Vec::new();
     let mut checked = Vec::new();
     for (count, url) in forms.iter().enumerate() {
@@ -366,7 +370,7 @@ fn a_password_planted_in_any_form_is_never_printed() -> Result<(), Failed> {
     );
     let refused = json!("settings_refused");
     let mut expected = vec![Value::Null];
-    expected.extend(std::iter::repeat_n(refused, 8));
+    expected.extend(std::iter::repeat_n(refused, 10));
     assert_eq!(checked, expected);
     Ok(())
 }

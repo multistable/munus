@@ -90,11 +90,25 @@ impl Postgres {
         })
     }
 
-    /// Returns it as a start's value writes it.
+    /// Returns it as the start's line says it: each address as a person reads it, `redacted`'s.
     fn value(&self) -> Value {
+        self.written(redacted)
+    }
+
+    /// Returns it as a start's value keeps it for [`Postgres::read`] to read back: each address as
+    /// the settings name it, which the start connects with, never a rendering made for a person.
+    fn whole(&self) -> Value {
+        self.written(str::to_owned)
+    }
+
+    /// Returns it as a start writes it, each address as `addressed` gives it.
+    fn written(&self, addressed: fn(&str) -> String) -> Value {
         let mut value = Map::new();
-        value.insert("url".to_owned(), json!(redacted(&self.url)));
-        value.insert("migrate_url".to_owned(), json!(redacted(&self.migrate_url)));
+        value.insert("url".to_owned(), json!(addressed(&self.url)));
+        value.insert(
+            "migrate_url".to_owned(),
+            json!(addressed(&self.migrate_url)),
+        );
         match &self.password {
             Some(Password::File(file)) => {
                 value.insert("password_file".to_owned(), json!(shown(file)));
@@ -189,6 +203,16 @@ pub(super) fn stored(value: &mut Map<String, Value>, storage: &Storage) {
     }
 }
 
+/// Writes into `value` where `storage` keeps what is served, as [`stored`] does, but each address
+/// of a store on Postgres as its settings name it: what the start's value keeps for [`read`] to read
+/// back, since the start connects with it; the start's line says them through [`stored`].
+pub(super) fn kept(value: &mut Map<String, Value>, storage: &Storage) {
+    stored(value, storage);
+    if let Storage::Postgres(postgres) = storage {
+        value.insert("postgres".to_owned(), postgres.whole());
+    }
+}
+
 /// Returns where a start's value `start` says it keeps what it serves.
 ///
 /// # Errors
@@ -217,17 +241,20 @@ mod tests {
     use std::path::PathBuf;
 
     use postgres_address::HIDDEN;
+    use serde_json::{Map, Value};
 
+    use super::{Storage, kept, read};
+    use crate::Error;
     use crate::command::Postgres;
 
-    /// A start says no credential of its store's addresses, even of one the settings' check would
-    /// have refused.
+    /// A start's line says no credential of its store's addresses, even of one the settings' check
+    /// would have refused.
     ///
     /// Scenario: a store on Postgres whose `url` holds a password the run makes in its user's
     /// part, and whose `migrate_url` holds it as `?PassWord=`.
     ///
     /// Expected behavior:
-    /// - the start's value holds no password, each address's `(hidden)`.
+    /// - the line's value holds no password, each address's `(hidden)`.
     #[test]
     fn a_start_says_no_credential_of_its_addresses() {
         let planted = ["planted", "word"].join("-");
@@ -251,5 +278,56 @@ mod tests {
             )
         );
         assert!(!said.to_string().contains(&planted));
+    }
+
+    /// A start keeps each address of its store as its settings name it, for the start to read back
+    /// and connect with, though an `@` stands in its query, its database's name or its bundle's
+    /// path, and though its line gives one by its scheme alone.
+    ///
+    /// Scenario: a store on Postgres at `?application_name=me@corp`, at the database `mu@nus`, and
+    /// with `sslrootcert=/etc/a@b.pem`, its `migrate_url` a host and port with no user before
+    /// `?user=me@corp`; each written as a start's value keeps it, then read back; and each written
+    /// as the start's line says it.
+    ///
+    /// Expected behavior:
+    /// - each reads back as the store it was, its addresses as the settings named them;
+    /// - the line gives each `migrate_url` as `postgresql://(hidden)`.
+    #[test]
+    fn a_start_keeps_its_addresses_as_its_settings_name_them() {
+        let at = "postgresql://munus@db:5432";
+        let urls = [
+            format!("{at}/munus?application_name=me@corp"),
+            format!("{at}/mu@nus"),
+            format!("{at}/munus?sslmode=verify-full&sslrootcert=/etc/a@b.pem"),
+        ];
+        let data = PathBuf::from("/var/lib/munus");
+        let stores: Vec<Postgres> = (urls.iter())
+            .map(|url| Postgres {
+                url: url.clone(),
+                migrate_url: "postgresql://db:5432/munus?user=me@corp".to_owned(),
+                password: None,
+                schema: "munus".to_owned(),
+                pool: 4,
+                timeout: 5,
+                data: data.clone(),
+            })
+            .collect();
+
+        let read: Vec<Result<Storage, Error>> = (stores.iter())
+            .map(|store| {
+                let mut value = Map::new();
+                kept(&mut value, &Storage::Postgres(Box::new(store.clone())));
+                read(&Value::Object(value))
+            })
+            .collect();
+        let said: Vec<Value> = (stores.iter())
+            .map(|store| store.value()["migrate_url"].clone())
+            .collect();
+
+        let expected: Vec<Result<Storage, Error>> = (stores.into_iter())
+            .map(|store| Ok(Storage::Postgres(Box::new(store))))
+            .collect();
+        assert_eq!(read, expected);
+        assert_eq!(said, vec![serde_json::json!("postgresql://(hidden)"); 3]);
     }
 }

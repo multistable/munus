@@ -6,8 +6,8 @@ The crate `postgres-address`, of the row `utils`: it imports nothing of the work
 ## Rules
 
 - **An address is read once, by `read`, whatever reads it:** a key decoded and in lower case, given twice, is refused, so that no reader takes the first `sslmode` and another the last. Held by `src/tests.rs`.
-- **Only the keys the store reads are taken, and a password in any form is refused:** in the user's part, which the driver takes to the first `@`, or as the key `password`. Held by `src/tests.rs`.
-- **What a person reads of an address is `redacted`'s,** every credential replaced, whether or not the address reads, and all but its scheme where its user's part cannot be told, by the twin of `munus-cli`'s rule for a URL (`bound/address.rs`): a change to one is a change to both. Held by `src/tests.rs`.
+- **Only the keys the store reads are taken, and a password in any form is refused:** in the user's part, which the driver takes to the first `@` of what the store hands it, or as the key `password`; a refusal names no part where a password may stand. Held by `src/tests.rs`.
+- **What a person reads of an address is `redacted`'s,** an address that reads as written, since it holds no credential then, unless its user's part is in doubt; any other with every credential replaced, and all but its scheme where its user's part cannot be told, by the twin of `munus-cli`'s rule for a URL (`bound/address.rs`): a change to one is a change to both. Held by `src/tests.rs`.
 
 ## Commands
 
