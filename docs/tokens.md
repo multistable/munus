@@ -21,7 +21,7 @@ org = "acme"
 - `prefix` names its principals: its token for `operator:7` is the principal `pf:operator:7`.
 - `org` is the organisation its tokens must name, the space's. It makes the issuer a platform's: its tokens are held to the rules below, and only its tokens assert a run.
 
-A workload's issuer, such as a cluster's, is named with no `org`. Its tokens name their principal and assert nothing: a runtime that registers and pulls is known by its cluster's token.
+A workload's issuer, such as a cluster's, is named with no `org`. Its tokens name their principal and assert nothing: a runtime that registers and pulls is known by its cluster's token. So a platform's issuer named with no `org` would hold its tokens to none of the checks of `org`, `principal_kind` and `run` below: `munus config check` warns of each issuer named with no `org`, and a start says each once in its log, `issuer.unchecked`, naming its prefix and those three. Neither changes what is admitted.
 
 ## The token
 
