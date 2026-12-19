@@ -177,15 +177,15 @@ impl Ledger for Postgres {
             .map_err(fault)?;
         drop(client);
         let (era, head) = headed(rows.first())?;
-        let mut amounts = Vec::new();
+        let mut appended = Vec::new();
         for row in &rows {
             let (time, amount): (Option<i64>, Option<i64>) = (column(row, 4)?, column(row, 5)?);
             if let Some((time, amount)) = time.zip(amount) {
-                amounts.push((Time(natural(time)?), amount));
+                appended.push((Time(natural(time)?), amount));
             }
         }
-        let sum = measure::summed(&amounts, window, now);
-        Ok(Summed { era, head, sum })
+        let amounts = measure::held(&appended, window, now);
+        Ok(Summed { era, head, amounts })
     }
 
     async fn served(&self, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {

@@ -10,11 +10,16 @@ The principal has said, within the rate's window, as many messages as its line a
 
 ## What to do
 
-Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.
+Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `line` | The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried. |
+| `until` | The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows. |
 
 ## See also
 

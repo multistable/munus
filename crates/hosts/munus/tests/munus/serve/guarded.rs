@@ -2,7 +2,8 @@
 //! Acts the plane refuses by a guard of §6.7, or at a seat whose places are held, through the built
 //! program: each answered its own reason, with its rule and its details, never `not_built`. The
 //! eleventh send at one instant is past the burst, the thirty-first within an hour past the rate,
-//! and another principal's take of a seat a registration of a prefix holds finds it full.
+//! each saying its line and the second its guard admits again, and another principal's take of a
+//! seat a registration of a prefix holds finds it full.
 
 use client::{Class, Failure};
 use serde_json::json;
@@ -70,10 +71,15 @@ fn said(problem: &Problem) -> (u16, Open<Reason>, Option<String>, serde_json::Va
 /// Expected behavior:
 /// - the first ten are answered their receipts;
 /// - the eleventh is refused `burst`, with the status 409 of a refusal, by the guard `burst`,
-///   with no details, and the registry's message and fix of its reason.
+///   with the registry's message and fix of its reason;
+/// - its details name the guard's line, `10/1m`, and, as `until`, the second a minute after the
+///   ten, when the first of them leaves the window.
 #[test]
 fn the_eleventh_send_at_one_instant_is_refused_burst() {
     let running = started();
+    let (status, now) = moved(&running, 0);
+    assert_eq!(status, 200);
+    let start = now.unwrap();
 
     let sent: Vec<bool> = (0..10).map(|n| send(&running, n).is_ok()).collect();
     let past = problem(send(&running, 10));
@@ -85,7 +91,7 @@ fn the_eleventh_send_at_one_instant_is_refused_burst() {
             409,
             Open::Known(Reason::Burst),
             Some("burst".to_owned()),
-            json!({}),
+            json!({"line": "10/1m", "until": (start + 60).to_string()}),
             true
         )
     );
@@ -101,8 +107,10 @@ fn the_eleventh_send_at_one_instant_is_refused_burst() {
 ///
 /// Expected behavior:
 /// - the first thirty are answered their receipts;
-/// - the thirty-first is refused `rate`, with the status 409, by the guard `rate`, with no
-///   details, and the registry's message and fix of its reason.
+/// - the thirty-first is refused `rate`, with the status 409, by the guard `rate`, with the
+///   registry's message and fix of its reason;
+/// - its details name the guard's line, `30/1h`, and, as `until`, the second an hour after the
+///   first ten, when they leave the window.
 #[test]
 fn the_thirty_first_send_within_an_hour_is_refused_rate() {
     let running = started();
@@ -127,7 +135,7 @@ fn the_thirty_first_send_within_an_hour_is_refused_rate() {
             409,
             Open::Known(Reason::Rate),
             Some("rate".to_owned()),
-            json!({}),
+            json!({"line": "30/1h", "until": (start + 3_600).to_string()}),
             true
         )
     );

@@ -12,7 +12,7 @@ use kernel::shape::rules::{Bound, Line};
 use munus_machine::{Acted, Admission, Failed, Standing};
 use store::Error;
 use store_suite::Point as Lost;
-use wire::{Refusal, Text};
+use wire::{Natural, Refusal, Text};
 
 use super::{Names, receipt, spoken};
 use crate::space::{DAY, World, agent, declare, declare_for, name, register, take};
@@ -81,7 +81,9 @@ fn sending(id: &str, text: &str) -> String {
 ///
 /// Expected behavior:
 /// - the first send is answered its receipt, naming `task-1`, admitted;
-/// - the second is refused `pair`, of the code `refused`, by the guard `limit for a pair`;
+/// - the second is refused `pair`, of the code `refused`, by the guard `limit for a pair`, at its
+///   line, `1/1d`, with no second it is admitted from: a pair's count may hold a send its
+///   author may not read;
 /// - the third is refused `id_conflict`, by no guard: another act under an id one is recorded
 ///   under, naming under `recorded` the task `task-1` that act opened, as a retry of it would see
 ///   it (§8.1, step 2; §9, clause 3);
@@ -113,7 +115,7 @@ fn a_refusal_carries_its_reason_and_the_guard_that_refused() {
     assert_eq!(
         past,
         Ok(Acted::Refused {
-            refusal: Refusal::pair(),
+            refusal: Refusal::pair().at_line(&Text::new("1/1d").unwrap(), None),
             rule: Some(Text::new("limit for a pair").unwrap()),
         })
     );
@@ -246,7 +248,8 @@ fn a_rule_that_declares_the_role_owner_is_refused_built_in_whoever_makes_it() {
 /// Expected behavior:
 /// - the first send is answered its receipt, naming `task-1`, admitted;
 /// - the second is refused `rate`, of the code `refused`, by the guard `rate`, with the wire's
-///   message and fix of its reason, never as not built.
+///   message and fix of its reason, never as not built, at its line, `1/1h`, admitted from 3600,
+///   an hour after the first.
 #[test]
 fn a_message_past_the_rate_is_refused_rate_by_the_guard_rate() {
     let world = registered("spoken-rate", one_in("rate", 3_600));
@@ -262,7 +265,8 @@ fn a_message_past_the_rate_is_refused_rate_by_the_guard_rate() {
     assert_eq!(
         past,
         Ok(Acted::Refused {
-            refusal: Refusal::rate(),
+            refusal: Refusal::rate()
+                .at_line(&Text::new("1/1h").unwrap(), Some(Natural::from(3_600))),
             rule: Some(Text::new("rate").unwrap()),
         })
     );

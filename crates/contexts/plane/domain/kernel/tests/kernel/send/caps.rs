@@ -21,6 +21,7 @@ use munus_kernel::shape::rules::{Bound, Clause, Share};
 use crate::saying::acts::{AGENTS, bare, by, send, words};
 use crate::saying::world::{Came, World};
 use crate::send::hops::{budgeted_chain, under};
+use crate::send::messages::past;
 use crate::send::selection::{ruled, seats, selected};
 use crate::talk::{lined, name, per, seat};
 use crate::time::waits::gating;
@@ -333,7 +334,7 @@ fn the_caps_come_after_the_guards_on_messages_and_before_the_budget() {
     world.lines = caps(0, None, None);
     let budgeted = by(&mut world, "bo", Stated::Send(drawing));
 
-    assert_eq!(rated, Ok(Err(ruled("rate", "rate"))));
+    assert_eq!(rated, Ok(Err(past("rate", (0, 60), None))));
     assert_eq!(capped, Ok(Err(open_tasks("cap"))));
     assert_eq!(
         budgeted,

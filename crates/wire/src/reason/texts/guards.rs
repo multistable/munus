@@ -14,7 +14,7 @@ pub(super) const RATE_MESSAGE: &str =
 pub(super) const RATE: &str = "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.";
 
 /// What to do about `rate`.
-pub(super) const RATE_FIX: &str = "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.";
+pub(super) const RATE_FIX: &str = "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `burst`.
 pub(super) const BURST_MESSAGE: &str =
@@ -24,7 +24,7 @@ pub(super) const BURST_MESSAGE: &str =
 pub(super) const BURST: &str = "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.";
 
 /// What to do about `burst`.
-pub(super) const BURST_FIX: &str = "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.";
+pub(super) const BURST_FIX: &str = "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `hops`.
 pub(super) const HOPS_MESSAGE: &str =
