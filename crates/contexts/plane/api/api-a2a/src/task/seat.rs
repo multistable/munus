@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act made as a caller ([`Serving::acted`]), its seat taken first where it attends none, as the
 //! registry's fix for `not_holder` says; and the refusal of an act the plane refused, as the
-//! operation that made it answers one ([`refused`]).
+//! operation that made it answers one ([`refused`]), its details dropped.
 
 use std::fmt::Write as _;
 
@@ -121,4 +121,47 @@ pub(crate) fn digested(word: &str, named: &[&str]) -> Result<Text, Refused> {
 /// Returns the refusal of a fault of the edge's own.
 fn fault() -> Refused {
     Refused::Munus(Reason::InternalError, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use machine::Acted;
+    use serde_json::json;
+    use wire::{Natural, Reason, Refusal, Text};
+
+    use super::refused;
+    use crate::operation::Operation;
+
+    /// A refusal by the rate or the burst, which the plane gave with its line and the second this
+    /// guard admits the act, reaches an A2A caller with neither, so its text promises nothing the
+    /// error does not carry: it neither names a second as given, nor says that no wait does.
+    ///
+    /// Scenario: the plane refuses a send `rate`, and apart `burst`, at a line of 2 an hour, from
+    /// 3600; the A2A front answers each as `SendMessage` refused.
+    ///
+    /// Expected behavior:
+    /// - the error's metadata carries the reason alone, no `line` and no `until`;
+    /// - its message is the reason's message and fix, which says to wait until the window holds
+    ///   fewer messages, names `until` only where it is given, and never says that no wait does.
+    #[test]
+    fn a_rate_refusal_over_a2a_promises_nothing_its_error_does_not_carry() {
+        let refusals = [
+            (Refusal::rate(), Reason::Rate),
+            (Refusal::burst(), Reason::Burst),
+        ];
+        for (refusal, reason) in refusals {
+            let refusal = refusal.at_line(&Text::new("2/1h").unwrap(), Some(Natural::from(3_600)));
+            let rule = Some(Text::new(reason.name()).unwrap());
+            let error = refused(&Acted::Refused { refusal, rule }, Operation::SendMessage).error();
+
+            let metadata: Vec<_> = error.details.iter().map(|info| &info["metadata"]).collect();
+            assert_eq!(metadata, [&json!({ "reason": reason.name() })]);
+            let message = error.message;
+            assert_eq!(message, format!("{} {}", reason.message(), reason.fix()));
+            assert!(message.contains("Wait until"), "{message}");
+            assert!(!message.contains("no wait"), "{message}");
+            let given = message.matches("Where `until` is given").count();
+            assert_eq!(message.matches("`until`").count(), given, "{message}");
+        }
+    }
 }

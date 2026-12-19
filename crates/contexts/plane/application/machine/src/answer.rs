@@ -170,8 +170,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers one group of a measure over a window read at a time: the store's sum of what the
-    /// space's steps appended to it in the window (§1.4).
+    /// Answers one group of a measure over a window read at a time: what the space's steps appended
+    /// to it in the window, as the store reads it (§1.4).
     async fn summed(
         &self,
         asking: &mut Asking<'_>,
@@ -183,7 +183,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .sum(&self.setting.space, measure, group, *window, *now)
             .await?;
         asking.pin(summed.era, summed.head)?;
-        known.put::<kind::Sum>(key.clone(), summed.sum);
+        known.put::<kind::Sum>(key.clone(), summed.amounts);
         Ok(())
     }
 

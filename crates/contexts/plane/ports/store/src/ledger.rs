@@ -48,14 +48,14 @@ pub trait Ledger {
     /// [`Error::NotBuilt`] when the store has not built the call.
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send;
 
-    /// Reads one group of a measure over a window at `now` (§1.4): the sum of the amounts the
-    /// space's steps appended to the group, each at the time of its step's last entry, that the
-    /// window holds, as the kernel's `ledger::measure::summed` sums them, in the order of their
-    /// steps and, within a step, in the order the step names them. A window holds nothing
+    /// Reads one group of a measure over a window at `now` (§1.4): the amounts the space's steps
+    /// appended to the group, each at the time of its step's last entry, that the window holds, as
+    /// the kernel's `ledger::measure::held` holds them, in the order of their steps and, within a
+    /// step, in the order the step names them. A window holds nothing
     /// recorded after `now`; a rolling one what was recorded less
     /// than its length before `now`, a fixed one what was recorded from its start and before its
     /// end. It says the era and the space's head it was read at; a group to which nothing was
-    /// appended sums to 0.
+    /// appended holds nothing, and sums to 0.
     ///
     /// # Errors
     ///
@@ -254,14 +254,22 @@ pub struct Read {
 }
 
 /// Holds one group of a measure read over a window, with the era and the head it was read at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summed {
     /// The store's era.
     pub era: Era,
     /// The space's head: the bookmark of its last entry.
     pub head: Bookmark,
-    /// The sum of what the window holds.
-    pub sum: i64,
+    /// Each amount the window holds, at the time of its step, in the order they were appended.
+    pub amounts: Vec<(Time, i64)>,
+}
+
+impl Summed {
+    /// Returns the sum of what the window holds.
+    #[must_use]
+    pub fn sum(&self) -> i64 {
+        kernel::ledger::measure::summed(&self.amounts)
+    }
 }
 
 /// Holds one fact or entry as it was written.

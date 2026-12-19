@@ -322,15 +322,18 @@ pub fn clauses<'s>(state: &'s State, scope: &'s Scope) -> impl Iterator<Item = &
 }
 
 /// Returns one group of a measure over a window, read at a time, off what the state's verdicts
-/// appended to it: the sum of what the window holds (§1.4).
+/// appended to it: each amount the window holds (§1.4).
 #[must_use]
-pub fn summed(state: &State, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
+pub fn window_holds(
+    state: &State,
+    key: &(Measure, Vec<Grouped>, Window, Time),
+) -> Vec<(Time, i64)> {
     let (measure, group, window, now) = key;
     let rows = state
         .measures
         .get(&(measure.clone(), group.clone()))
         .map_or(&[][..], Vec::as_slice);
-    crate::ledger::measure::summed(rows, *window, *now)
+    crate::ledger::measure::held(rows, *window, *now)
 }
 
 /// Returns each fact of `state` whose one due time has come by `at`, in the order of their ids:

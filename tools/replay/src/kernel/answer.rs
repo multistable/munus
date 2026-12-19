@@ -139,7 +139,7 @@ fn answered(
         Question::Without(key) => without(space, question, key, into)?,
         Question::Gated(id) => into.put::<kind::Gated>(id.clone(), gated::found(space, id)),
         Question::Sum(key) => {
-            into.put::<kind::Sum>(key.clone(), ledger::state::summed(&space.state, key));
+            into.put::<kind::Sum>(key.clone(), ledger::state::window_holds(&space.state, key));
         }
         Question::Budget(key) => {
             into.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());

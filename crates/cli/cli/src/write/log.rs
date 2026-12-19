@@ -192,6 +192,7 @@ impl Logs for Log {
             | Event::LimitApplied(_)
             | Event::LimitExtra(_)
             | Event::LimitsUnread(_)
+            | Event::IssuerUnchecked(_)
             | Event::CourierFailed(_)
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)

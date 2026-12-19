@@ -4,8 +4,9 @@
 //! decisions; the one lookup by which an act's and a signal's refusal each find a reason; and the
 //! reason of each code of the kernel's, a signal's among them.
 
-use kernel::shape::ledger::{Amount, Id, Name, Outcome, Space};
+use kernel::shape::ledger::{Amount, Id, Name, Outcome, Space, Time};
 use kernel::shape::machine::{Decision, Receipt as Answered, Referred, Refusal, Values};
+use kernel::shape::rules::Bound;
 use kernel::shape::task::Deferral;
 use wire::{Act, ActOutcome, Fact, FactKind, Open, Reason, Text};
 
@@ -155,7 +156,8 @@ fn each_reason_of_the_plane_is_the_answer_to_the_kernel_s_code_of_its_name() {
 
 /// The kernel's refusal of `code`, by the guard `rule` where one refused, carrying the values the
 /// kernel's refusal of that code carries: the fact recorded for `id_conflict`, what is left for
-/// `over_budget`, and none for the others.
+/// `over_budget`, the line of 10 a minute and 120 for the rate and the burst, that line alone for a
+/// pair, and none for the others.
 fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
     Refusal {
         code: Name(code.to_owned()),
@@ -163,9 +165,62 @@ fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
         values: match code {
             "id_conflict" => Values::Recorded(Id("task-1".to_owned())),
             "over_budget" => Values::Left(Amount(4)),
+            "rate" | "burst" => past(Some(Time(120))),
+            "pair" => past(None),
             _ => Values::None,
         },
     }
+}
+
+/// The values of a refusal past a line of 10 a minute, admitted again from `until`.
+fn past(until: Option<Time>) -> Values {
+    Values::Past {
+        line: Bound::PerWindow {
+            count: 10,
+            window: Time(60),
+        },
+        until,
+    }
+}
+
+/// A refusal by a guard on messages carries its line as the settings write it, and from when the
+/// guard admits the act where the kernel says so; the kernel's refusal that says neither is a fault.
+///
+/// Scenario: the kernel's refusal `burst`, by the guard `burst`, past a line of 10 a minute, admitted
+/// from 120; the same admitted by no wait; and one that carries no values.
+///
+/// Expected behavior:
+/// - the first's details are `{"line":"10/1m","until":"120"}`;
+/// - the second's are `{"line":"10/1m"}`;
+/// - the third stops as a fault, naming what it lacks.
+#[test]
+fn a_refusal_by_a_guard_on_messages_says_its_line_and_from_when() {
+    let details = |values: Values| {
+        let came = refused(&Refusal {
+            code: Name("burst".to_owned()),
+            rule: Some(Name("burst".to_owned())),
+            values,
+        });
+        came.map(|acted| match acted {
+            Acted::Refused { refusal, .. } => serde_json::Value::Object(refusal.details().clone()),
+            Acted::Receipt(_) => serde_json::Value::Null,
+        })
+    };
+
+    assert_eq!(
+        details(past(Some(Time(120)))),
+        Ok(serde_json::json!({ "line": "10/1m", "until": "120" }))
+    );
+    assert_eq!(
+        details(past(None)),
+        Ok(serde_json::json!({ "line": "10/1m" }))
+    );
+    assert_eq!(
+        details(Values::None),
+        Err(Failed::Fault(
+            "the kernel refused a message past a line that it does not say".to_owned()
+        ))
+    );
 }
 
 /// An act the plane refused `undeclared` carries the declared names nearest the one it gave, as

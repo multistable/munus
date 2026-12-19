@@ -360,7 +360,7 @@ mod session {
     /// The usual causes of `no_session`.
     pub(super) const NO_SESSION: &str = "Where `MUNUS_KEY` is unset, the key is the worktree's name, and the command runs in another worktree than the session's. Or `MUNUS_KEY` differs from the one the session's start set. Or no session's start has run for this agent, or the session's file was removed.";
     /// The usual causes of `not_running`.
-    pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
+    pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.";
     /// The usual causes of `nothing_to_wait_on`.
     pub(super) const NOTHING_TO_WAIT_ON: &str = "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).";
     /// The usual causes of `token_unreadable`.

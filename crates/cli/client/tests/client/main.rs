@@ -5,10 +5,13 @@
 //! wait held, answered and dropped; the verdict on an act, over all its attempts; the receipt the
 //! plane makes of an act whatever it carries; the literal retry as a value that a later client
 //! sends; and a call past the bound on a body, withheld. The address at which nothing listens,
-//! which the tests of a refused connection call, holds its port while they do.
+//! which the tests of a refused connection call, holds its port while they do; the address that
+//! answers no attempt to connect keeps its listener's queue full while they call it.
 
 #[cfg(test)]
 mod bound;
+#[cfg(test)]
+mod connect;
 #[cfg(test)]
 mod failures;
 #[cfg(test)]

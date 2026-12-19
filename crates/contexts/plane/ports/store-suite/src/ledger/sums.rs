@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use kernel::ledger::measure::summed;
+use kernel::ledger::measure::held;
 use kernel::shape::ledger::{Digest, Grouped, Measure, Name, Space, Time, Window};
 use store::{Appended, Era, Ledger, Summed};
 
@@ -158,7 +158,7 @@ where
                     let due = Summed {
                         era,
                         head,
-                        sum: summed(rows, window, Time(now)),
+                        amounts: held(rows, window, Time(now)),
                     };
                     judge::equal(&what, &answered("sum", found)?, &due)?;
                 }
@@ -170,7 +170,7 @@ where
             let due = Summed {
                 era,
                 head: at(1, 1),
-                sum: 10_000,
+                amounts: vec![(Time(12), 10_000)],
             };
             let what = format!("the sum of `m` for {seat:?} in `b` over {wide:?} read at 45");
             judge::equal(&what, &answered("sum", found)?, &due)?;

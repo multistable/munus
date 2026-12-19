@@ -10,8 +10,8 @@ use munus_kernel::acts::{Answering, Asking, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::ask::{Addition, Answer, Member};
 use munus_kernel::saying::send::Send;
-use munus_kernel::shape::ledger::{Appended, Digest, Grouped, Id, Measure, Time};
-use munus_kernel::shape::machine::Refusal;
+use munus_kernel::shape::ledger::{Appended, Digest, Grouped, Id, Measure, Outcome, Time};
+use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::Party;
 use munus_kernel::shape::rules::Clause;
 use munus_kernel::shape::saying::ClosingRule;
@@ -72,14 +72,21 @@ pub(crate) fn said(who: &str, reach: i64, pairs: &[(&str, &str)]) -> Vec<Appende
     appended
 }
 
-/// The refusal of a message past the guard `guard`, with its code.
-fn past(guard: &str) -> Refusal {
+/// The refusal of a message past the guard `guard`, with its code, at its line of `count` in
+/// `window` seconds, which admits the message from `until`, where a wait does.
+pub(crate) fn past(guard: &str, (count, window): (u32, u64), until: Option<u64>) -> Refusal {
     let code = if guard == "limit for a pair" {
         "pair"
     } else {
         guard
     };
-    ruled(code, guard)
+    Refusal {
+        values: Values::Past {
+            line: per(count, window),
+            until: until.map(Time),
+        },
+        ..ruled(code, guard)
+    }
 }
 
 /// Returns whether an act came to be admitted.
@@ -118,8 +125,83 @@ fn the_rate_refuses_a_message_past_its_line_in_its_window_and_a_refused_one_coun
         other => panic!("not admitted: {other:?}"),
     }
     assert!(admitted(&b), "{b:?}");
-    assert_eq!(c, Ok(Err(past("rate"))));
+    assert_eq!(c, Ok(Err(past("rate", (2, 60), Some(60)))));
     assert!(admitted(&d), "{d:?}");
+}
+
+/// A refusal by the rate says its line, and from when the guard that refused admits the message:
+/// read from what its author's own principal said, and never from another party's messages.
+///
+/// Scenario: under the rate's line of 2 a minute alone, ana sends to bo at 0 and 20, and cy, another
+/// principal, to bo at 10 and 25; ana sends to di at 30 (§6.7, §8.3).
+///
+/// Expected behavior:
+/// - ana's send at 30 is refused `rate` at its line, admitted from 60, when her own first leaves the
+///   window; counting cy's would have said 80.
+#[test]
+fn a_refusal_says_from_when_its_guard_admits_reading_no_other_party_s_messages() {
+    let mut rated = world(vec![lined("rate", per(2, 60))]);
+    let at = |world: &mut World, (time, who, point): (u64, &str, &str)| {
+        world.now = Time(time);
+        by(world, who, to(point, &format!("{who} at {time}")))
+    };
+
+    for said in [
+        (0, "ana", "bo"),
+        (10, "cy", "bo"),
+        (20, "ana", "bo"),
+        (25, "cy", "bo"),
+    ] {
+        assert!(admitted(&at(&mut rated, said)), "{said:?}");
+    }
+    let rate = at(&mut rated, (30, "ana", "di"));
+
+    assert_eq!(rate, Ok(Err(past("rate", (2, 60), Some(60)))));
+}
+
+/// A pair's refusal says its line and no second, though a send its author may not read is in its
+/// window, whether the send it refuses is to one seat or to a selection: when the window frees
+/// would tell when the other party made it.
+///
+/// Scenario: under a pair's line of 1 a day alone, and a charter that gates a send on cy's
+/// approval, bo sends to ana at 100, then, in another world, at 4321; each waits gated, which ana
+/// may not read while it waits (§8.3). With the gate gone, ana sends to bo at 5000 (§6.7: a gated
+/// message counts when it is admitted), then to a selection of bo and di, which counts in two
+/// pairs, bo's full.
+///
+/// Expected behavior:
+/// - each of bo's sends is admitted gated;
+/// - ana's send, and then her selection, are each refused `pair` at its line, with no `until` in
+///   either world: a second would have been 86500 or 90721, a day after bo's gated send.
+#[test]
+fn a_pair_s_refusal_says_no_second_with_a_gated_send_its_author_may_not_read_in_its_window() {
+    for made in [100, 4_321] {
+        let mut world = world(vec![lined("limit for a pair", per(1, 86_400))]);
+        world.charter = vec![crate::time::waits::gating(&["cy"])];
+        world.now = Time(made);
+        let gated = by(&mut world, "bo", to("ana", "gated"));
+        world.charter = Vec::new();
+        world.now = Time(5_000);
+        let refused = by(&mut world, "ana", to("bo", "hello"));
+        let selection = by(
+            &mut world,
+            "ana",
+            selected(&seats(&["bo", "di"]), None, 0, None),
+        );
+
+        let outcome = match &gated {
+            Ok(Ok(verdict)) => verdict.act.as_ref().map(|entry| entry.outcome).ok(),
+            Ok(Err(_)) | Err(_) => None,
+        };
+        assert_eq!(outcome, Some(Outcome::Gated), "{gated:?}");
+        for refused in [refused, selection] {
+            assert_eq!(
+                refused,
+                Ok(Err(past("limit for a pair", (1, 86_400), None))),
+                "{made}"
+            );
+        }
+    }
 }
 
 /// With the defaults, a selection of more than ten addresses is refused by the burst, and one of
@@ -146,7 +228,7 @@ fn with_the_defaults_a_selection_of_eleven_is_refused_by_the_burst_and_one_of_te
         selected(&seats(&all[..10]), None, 0, None),
     );
 
-    assert_eq!(eleven, Ok(Err(past("burst"))));
+    assert_eq!(eleven, Ok(Err(past("burst", (10, 60), None))));
     let pairs: Vec<(String, String)> = all[..10]
         .iter()
         .map(|point| ("agent/ana".to_owned(), format!("agent/{point}")))
@@ -184,7 +266,7 @@ fn the_rate_counts_each_copy_and_a_pair_counts_copies_to_one_seat_once() {
     let next = by(&mut paired, "ana", copied("b", 1));
 
     assert!(admitted(&copies), "{copies:?}");
-    assert_eq!(after, Ok(Err(past("rate"))));
+    assert_eq!(after, Ok(Err(past("rate", (2, 3_600), Some(3_600)))));
     match &paired_copies {
         Ok(Ok(verdict)) => assert_eq!(
             verdict.measures,
@@ -192,7 +274,7 @@ fn the_rate_counts_each_copy_and_a_pair_counts_copies_to_one_seat_once() {
         ),
         other => panic!("not admitted: {other:?}"),
     }
-    assert_eq!(next, Ok(Err(past("limit for a pair"))));
+    assert_eq!(next, Ok(Err(past("limit for a pair", (1, 86_400), None))));
 }
 
 /// The limit for a pair counts the exchanges between two seats in either direction, and no other
@@ -214,7 +296,7 @@ fn a_pair_counts_its_exchanges_in_either_direction_and_no_other_pair() {
     let other = by(&mut world, "bo", to("cy", "c"));
 
     assert!(admitted(&first), "{first:?}");
-    assert_eq!(back, Ok(Err(past("limit for a pair"))));
+    assert_eq!(back, Ok(Err(past("limit for a pair", (1, 86_400), None))));
     assert!(admitted(&other), "{other:?}");
 }
 
@@ -253,9 +335,9 @@ fn the_guards_on_messages_come_after_repeats_in_the_order_rate_burst_pair() {
         refused,
         [
             Ok(Err(ruled("repeat", "repeats"))),
-            Ok(Err(past("rate"))),
-            Ok(Err(past("burst"))),
-            Ok(Err(past("limit for a pair"))),
+            Ok(Err(past("rate", (1, 3_600), Some(3_600)))),
+            Ok(Err(past("burst", (1, 60), Some(60)))),
+            Ok(Err(past("limit for a pair", (1, 86_400), None))),
         ]
     );
 }
@@ -297,7 +379,7 @@ fn an_ask_counts_each_expected_member_against_the_rate_and_once_against_its_pair
     let asked = by(&mut paired, "ana", ask(&["cy", "di"]));
     let sent = by(&mut paired, "ana", to("bo", "a"));
 
-    assert_eq!(three, Ok(Err(past("rate"))));
+    assert_eq!(three, Ok(Err(past("rate", (2, 3_600), None))));
     match &two {
         Ok(Ok(verdict)) => assert_eq!(
             verdict.measures,
@@ -305,9 +387,9 @@ fn an_ask_counts_each_expected_member_against_the_rate_and_once_against_its_pair
         ),
         other => panic!("not admitted: {other:?}"),
     }
-    assert_eq!(added, Ok(Err(past("rate"))));
+    assert_eq!(added, Ok(Err(past("rate", (2, 3_600), Some(3_600)))));
     assert!(admitted(&asked), "{asked:?}");
-    assert_eq!(sent, Ok(Err(past("limit for a pair"))));
+    assert_eq!(sent, Ok(Err(past("limit for a pair", (1, 86_400), None))));
 }
 
 /// An addition counts once against the pair of the asker's seat with itself, and an ask meets the
@@ -354,8 +436,9 @@ fn an_addition_counts_the_asker_s_seat_paired_with_itself_and_an_ask_meets_its_p
 
     assert!(admitted(&asked), "{asked:?}");
     assert!(admitted(&to_herself), "{to_herself:?}");
-    assert_eq!(added, Ok(Err(past("limit for a pair"))));
-    assert_eq!(after, Ok(Err(past("limit for a pair"))));
+    let a_day = past("limit for a pair", (1, 86_400), None);
+    assert_eq!(added, Ok(Err(a_day.clone())));
+    assert_eq!(after, Ok(Err(a_day)));
     let mut herself = said("ana", 1, &[]);
     herself.push(Appended {
         measure: Measure {
@@ -510,8 +593,11 @@ fn an_amendment_s_message_and_a_joined_message_count_once_and_refuse_past_a_line
         ),
         other => panic!("not admitted: {other:?}"),
     }
-    assert_eq!(amended, Ok(Err(past("limit for a pair"))));
-    assert_eq!(burst, Ok(Err(past("burst"))));
+    assert_eq!(
+        amended,
+        Ok(Err(past("limit for a pair", (2, 86_400), None)))
+    );
+    assert_eq!(burst, Ok(Err(past("burst", (1, 60), Some(60)))));
 }
 
 /// A gated send counts when it is admitted, gated.
@@ -539,7 +625,7 @@ fn a_gated_send_counts_when_it_is_admitted() {
         ),
         other => panic!("not admitted: {other:?}"),
     }
-    assert_eq!(next, Ok(Err(past("rate"))));
+    assert_eq!(next, Ok(Err(past("rate", (1, 3_600), Some(3_600)))));
 }
 
 /// A selection reads the sum of each of its pairs in one round, before it compares any.

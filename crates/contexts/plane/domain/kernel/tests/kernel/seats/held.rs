@@ -334,7 +334,11 @@ fn of_two_takes_of_the_last_place_in_either_order_the_first_lands_and_the_second
 fn held_by(values: &Values, who: &str) -> bool {
     match values {
         Values::Holders(holders) => holders.contains(&Holder::Principal(principal(who))),
-        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Left(_) => false,
+        Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Left(_)
+        | Values::Past { line: _, until: _ } => false,
     }
 }
 

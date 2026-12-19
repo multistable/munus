@@ -320,8 +320,8 @@ fn a_wait_past_the_longest_is_withheld_and_the_longest_is_sent() {
 ///
 /// Expected behavior:
 /// - the first fails `refused` within 2 s, not at its deadline, and told once, of 300 ms;
-/// - the second fails at its deadline, refused or late as the cut finds it, having tried again
-///   until then.
+/// - the second fails at its deadline, having tried again until then: refused, or not connected
+///   where the cut finds it connecting, and never late, as no attempt was answered.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -349,11 +349,11 @@ fn refused_connections_end_a_call_at_its_stated_time_and_tell_once() {
     assert_eq!(failure.class(), &Class::Transport(Transport::Refused));
     assert!(took < Duration::from_secs(2), "{took:?}");
     assert_eq!(*told.lock().unwrap(), [Duration::from_millis(300)]);
-    // At its deadline the call is cut, between attempts or inside one.
+    // At its deadline the call is cut, between attempts or as one connects.
     assert!(
         matches!(
             failed_late.class(),
-            Class::Transport(Transport::Refused | Transport::Late)
+            Class::Transport(Transport::Refused | Transport::Unconnected)
         ),
         "{failed_late:?}"
     );
