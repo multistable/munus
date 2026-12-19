@@ -70,9 +70,8 @@ pub const BOUNDS: Bounds = Bounds {
 pub struct Server<M> {
     /// The listener it accepts connections on.
     listener: TcpListener,
-    /// The bounds it holds its callers to.
-    bounds: Bounds,
-    /// What every connection shares.
+    /// What every connection shares, the bounds it holds its callers to and gives its listener
+    /// among it.
     serving: Serving<M>,
 }
 
@@ -103,10 +102,26 @@ impl fmt::Display for Unserved {
 impl std::error::Error for Unserved {}
 // jscpd:ignore-end
 
-impl<M> Server<M> {
+impl<M> Serving<M> {
+    /// Returns what every connection of an edge over `machine` shares, letting a call in by
+    /// `identity` and standing as `facing` says: the bounds [`BOUNDS`], which the edge gives its
+    /// listener, and the calls held open to their share of its connections.
+    fn new(machine: Arc<M>, identity: Arc<dyn Identity>, facing: Facing) -> Self {
+        Self {
+            machine,
+            identity,
+            facing,
+            bounds: BOUNDS,
+            held: Held::new(listen::share(BOUNDS.connections)),
+            phases: Phases::new(),
+            told: None,
+        }
+    }
+}
+
+impl<M: Speak + 'static> Server<M> {
     /// Returns the edge that accepts calls on `listener` and asks `machine` each, letting a call in
-    /// by `identity`, and standing as `facing` says, within [`BOUNDS`]. Building it asks nothing of
-    /// the machine.
+    /// by `identity`, and standing as `facing` says, within [`BOUNDS`].
     #[must_use]
     pub fn new(
         listener: TcpListener,
@@ -116,21 +131,10 @@ impl<M> Server<M> {
     ) -> Self {
         Self {
             listener,
-            bounds: BOUNDS,
-            serving: Serving {
-                machine,
-                identity,
-                facing,
-                bounds: BOUNDS,
-                held: Held::new(listen::share(BOUNDS.connections)),
-                phases: Phases::new(),
-                told: None,
-            },
+            serving: Serving::new(machine, identity, facing),
         }
     }
-}
 
-impl<M: Speak + 'static> Server<M> {
     /// Returns the same edge, telling `tell` of each call the machine took to no answer but what it
     /// has not built, whose words the answer carries, and of each principal it finds no seat for. So
     /// the host writes what no answer says where its operator reads it.
@@ -144,7 +148,6 @@ impl<M: Speak + 'static> Server<M> {
     /// of its connections.
     #[must_use]
     pub fn bounded(mut self, bounds: Bounds) -> Self {
-        self.bounds = bounds;
         self.serving.bounds = bounds;
         self.serving.held = Held::new(listen::share(bounds.connections));
         self
@@ -161,9 +164,8 @@ impl<M: Speak + 'static> Server<M> {
         if self.serving.facing.hosts == Hosts::Loopback && at.ip() != Ipv4Addr::LOCALHOST {
             return Err(Unserved::NotLoopback(at));
         }
-        let phases = self.serving.phases.clone();
-        let answers = Arc::new(self.serving);
-        listen::run(self.listener, answers, self.bounds, phases, stop).await;
+        let (bounds, phases) = (self.serving.bounds, self.serving.phases.clone());
+        listen::run(self.listener, Arc::new(self.serving), bounds, phases, stop).await;
         Ok(())
     }
 }
@@ -177,26 +179,22 @@ mod tests {
     use machine::Development;
     use wire::Text;
 
-    use super::{BOUNDS, Server};
+    use super::{BOUNDS, Serving};
     use crate::caller::{Callers, Others};
     use crate::facing::{Cards, Declares, Facing, Hosts};
 
-    /// An edge built by `Server::new` holds its callers to [`BOUNDS`], which its listener is given,
-    /// and its held calls to their share of its connections.
+    /// What every connection of an edge shares, as `Server::new` builds it, holds its callers to
+    /// [`BOUNDS`], which the edge gives its listener, and its held calls to their share of its
+    /// connections.
     ///
-    /// Scenario: an edge built on a listener of `127.0.0.1` over a machine that is asked nothing;
+    /// Scenario: what an edge's connections share, built over a machine that is asked nothing;
     /// then as many calls held as `listen::share` gives of `BOUNDS`' connections, and one more.
     ///
     /// Expected behavior:
-    /// - the bounds its listener is given and those its calls are held to are both `BOUNDS`;
+    /// - its bounds are `BOUNDS`;
     /// - each of those calls is held, and the one more is refused, the share full.
     #[test]
     fn an_edge_is_built_within_its_bounds() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_io()
-            .build()
-            .unwrap();
-        let listener = (runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))).unwrap();
         let identity = Arc::new(Development::new("dev_00112233445566778899aabbccddee"));
         let facing = Facing {
             space: Text::new("dev").unwrap(),
@@ -211,14 +209,12 @@ mod tests {
             issuers: Vec::new(),
             declares: Declares::Charter,
         };
-        let edge = Server::new(listener, Arc::new(()), identity, facing);
+        let serving = Serving::new(Arc::new(()), identity, facing);
         let (phases, share) = (Phases::new(), listen::share(BOUNDS.connections));
 
-        let held: Vec<_> = (0..=share)
-            .map(|_| edge.serving.held.take(&phases))
-            .collect();
+        let held: Vec<_> = (0..=share).map(|_| serving.held.take(&phases)).collect();
 
-        assert_eq!((edge.bounds, edge.serving.bounds), (BOUNDS, BOUNDS));
+        assert_eq!(serving.bounds, BOUNDS);
         assert!(held.iter().take(share).all(Result::is_ok));
         assert_eq!(
             held.last().and_then(|last| last.as_ref().err()),
