@@ -2,4 +2,4 @@
 kind = "security"
 breaks = false
 surfaces = ["munus config show"]
-text = "`munus config show` gives each principal of `a2a.callers` as it gives an address anywhere else: a URL with no user, password, query or fragment, or by its scheme alone where its user's part is in doubt; `(hidden: no URL)` where it is no URL but holds an `@`; and any other as it was set. It gave each principal as it was set, so a password written in one was printed."
+text = "`munus config show` gives each principal of `a2a.callers` as it gives any other value: a URL with no user, password, query or fragment, or by its scheme alone where its user's part is in doubt, and any other text as it was set. It gave each principal as it was set, so a password written in one that is a URL was printed."

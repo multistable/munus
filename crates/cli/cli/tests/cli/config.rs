@@ -196,17 +196,19 @@ fn config_show_gives_each_value_and_where_it_came_from() -> Result<(), Failed> {
     Ok(())
 }
 
-/// `config show` gives a principal of `a2a.callers` as it gives an address anywhere else, never
-/// its password: a URL with no user or password, or by its scheme alone in doubt; `(hidden: no
-/// URL)` where it is none but holds an `@`; and a name as it is.
+/// `config show` gives a principal of `a2a.callers` as it gives any other value, and the address it
+/// acts as too: a URL with no user or password, or by its scheme alone in doubt; and any other text
+/// as it was set, a principal that holds an `@` among them, since it names who calls.
 ///
-/// Scenario: a text the run makes, as the password of a user before `h.example` in three principals
-/// of `MUNUS_A2A_CALLERS`: written after `https://`; after `https://` with `pass#` before it; and
-/// with no scheme. Beside them the principal `app:agent:7`. Then `munus config show`.
+/// Scenario: a text the run makes, as the password of a user before `h.example` in two principals
+/// of `MUNUS_A2A_CALLERS`, written after `https://`, and after `https://` with `pass#` before it;
+/// and in the address the principal `app:agent:7` acts as, `https://` and a path after the host.
+/// Beside them the principal `app:user:alice@h.example`. Then `munus config show`.
 ///
 /// Expected behavior:
-/// - `a2a.callers` is `https://(hidden)@h.example`, `https://(hidden)`, `(hidden: no URL)` and
-///   `app:agent:7`, each with the address it acts as, from `environment`;
+/// - `a2a.callers` is `https://(hidden)@h.example`, `https://(hidden)` and
+///   `app:user:alice@h.example`, each with the address it acts as, and `app:agent:7` acting as
+///   `https://(hidden)@h.example/x`, from `environment`;
 /// - the text is in no part of the answer.
 #[test]
 fn config_show_gives_a_caller_s_principal_with_no_password() -> Result<(), Failed> {
@@ -217,8 +219,8 @@ fn config_show_gives_a_caller_s_principal_with_no_password() -> Result<(), Faile
     let callers = serde_json::json!({
         format!("https://{user}@h.example"): "client/1",
         format!("https://{marked}@h.example"): "client/2",
-        format!("{user}@h.example"): "client/3",
-        "app:agent:7": "client/7",
+        "app:user:alice@h.example": "client/3",
+        "app:agent:7": format!("https://{user}@h.example/x"),
     })
     .to_string();
     let tree = tree(&folder, &[("MUNUS_A2A_CALLERS", &callers)])?;
@@ -231,8 +233,8 @@ fn config_show_gives_a_caller_s_principal_with_no_password() -> Result<(), Faile
             "value": {
                 "https://(hidden)@h.example": "client/1",
                 "https://(hidden)": "client/2",
-                "(hidden: no URL)": "client/3",
-                "app:agent:7": "client/7",
+                "app:user:alice@h.example": "client/3",
+                "app:agent:7": "https://(hidden)@h.example/x",
             },
             "source": "environment",
         }),
