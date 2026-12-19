@@ -17,11 +17,12 @@ use wire::{Act, AgentSeat, Text};
 /// The longest a test waits for a server to say something, or to end.
 pub const WITHIN: Duration = Duration::from_secs(3);
 
-/// The longest a test waits for a server's start: its ready line, its first, ends the wait as it
-/// is written, and a server that ends first closes its output, which ends the wait too. So the
-/// wait is on those events, and this bound is met only by a server that neither starts nor ends,
-/// as a start that syncs its directory on a busy machine takes seconds where it takes milliseconds
-/// alone.
+/// The longest a test waits for a server's start, or for a line it must write: its ready line,
+/// its first, or the line, ends the wait as it is written, and a server that ends first closes its
+/// output, which ends the wait too. So the wait is on those events, and this bound is met only by
+/// a server that neither writes it nor ends, as a start that syncs its directory on a busy machine
+/// takes seconds where it takes milliseconds alone, and a busy machine may hold a server's writer
+/// for seconds between two lines.
 pub const START: Duration = Duration::from_secs(30);
 
 /// The owner's `rule` of the role `agent`, whose seats are keys, open to any principal.
@@ -196,9 +197,19 @@ impl Running {
     }
 
     /// Returns what the server has written to standard output so far, waiting until it holds
-    /// `wanted` or [`WITHIN`] passes with nothing more.
+    /// `wanted` or [`WITHIN`] passes with nothing more: a read of what came by then, as once the
+    /// server ended, or of no more coming.
     pub fn out_once(&self, wanted: impl Fn(&str) -> bool) -> String {
         self.out.until(wanted);
+        self.out.text()
+    }
+
+    /// Returns what the server has written to standard output once it holds `wanted`, what it
+    /// must write: the wait ends as it is written, or as the output closes, and [`START`] with
+    /// nothing written is met only by a server that does neither. So a test waits on the line
+    /// itself, never on a stretch of [`WITHIN`]'s silence, which measures how busy the machine is.
+    pub fn out_when(&self, wanted: impl Fn(&str) -> bool) -> String {
+        self.out.until_quiet(wanted, START);
         self.out.text()
     }
 

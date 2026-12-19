@@ -33,9 +33,19 @@ fn started(port: &str, data: Option<&Path>, limits: &str) -> Running {
 }
 
 /// Returns the lines `running` wrote after its ready line, each read as JSON, once it wrote
-/// `count` of them, or nothing more came.
+/// `count` of them, which it must.
 fn told(running: &Running, count: usize) -> Vec<Value> {
-    let text = running.out_once(|text| text.lines().count() > count);
+    after_ready(&running.out_when(|text| text.lines().count() > count))
+}
+
+/// Returns the lines `running` wrote after its ready line, each read as JSON, once nothing more
+/// came for a while: what a start that tells nothing after it has told.
+fn untold(running: &Running) -> Vec<Value> {
+    after_ready(&running.out_once(|_| false))
+}
+
+/// Returns the lines of `text` after its first, the ready line, each read as JSON.
+fn after_ready(text: &str) -> Vec<Value> {
     (text.lines().skip(1))
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
@@ -176,7 +186,7 @@ fn a_start_refused_at_its_port_made_its_limits_stand_before_it_bound() {
     let printed = second.out_once(|_| false);
     let third = started("0", Some(&data), LIMITS);
     let ready = third.ready();
-    let lines = told(&third, 1);
+    let lines = untold(&third);
 
     let line: Value = serde_json::from_str(&printed).unwrap();
     assert_eq!(line["error"]["reason"], "port_taken", "{printed}");
