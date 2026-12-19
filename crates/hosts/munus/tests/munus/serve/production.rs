@@ -237,7 +237,7 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
         assert_eq!(problem["reason"], reason, "{line}");
         assert_eq!(problem["details"][key], value, "{line}");
     }
-    let out = running.out_once(|text| text.contains("\"issuer.unchecked\""));
+    let out = running.out_when(|text| text.contains("\"issuer.unchecked\""));
     let told: Vec<Value> = (out.lines())
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|line| line["event"] == "issuer.unchecked")

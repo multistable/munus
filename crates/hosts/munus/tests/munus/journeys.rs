@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's journeys against the program's own crates, in process, through the driver of
-//! `journeys/driver.rs`; a pull made before its take, through the same driver; and the kit's line,
-//! `kit.line.txt` and `kit.line.json` in `snapshots/`, held both ways: a journey that stops
-//! holding fails, and so does one that newly holds until the line is written again. The line's
-//! runs in process are made through the paired driver of `journeys/driver/paired.rs`, which
-//! compares each answer as the kit reads it through the wire's words and as the kernel's, and the
-//! two ledgers; a difference it finds fails the line too, and its own test holds that each run
-//! comes to what it comes to through the in-process driver alone. A run that breaks, in either
-//! tier, fails the line, which is never written over it. Its runs through a running munus
-//! are made through the driver of `journeys/driver/http.rs`, which starts the built program for
-//! each run and calls it over HTTP through the client; a run that holds in one tier and breaks in
-//! the other fails the line, as does a cursor's kept position or an act's outcome that differs
-//! between them, and a run not built through a running munus at a step, or for a reason, the kit
-//! does not declare (`scoreboard::DECLARED`); one not built at a declared step is written in the
-//! line with the step and its reason. The floors
-//! the line reports are read from their files,
-//! `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a change to
-//! any of them is a change to the line; the first rung's part of the machine's floor is counted
-//! over the vectors of that folder that the first rung's slice holds. Each run, in either tier, is
-//! made on a thread of its own, and the floors are read and judged on threads of their own meanwhile
-//! (`journeys/driver/apart.rs`), so the line takes about as long as its slowest run.
-//! `SNAPSHOTS=overwrite` writes the line again from the runs, on purpose; `verify` never does.
+//! `journeys/driver.rs`; a pull made before its take, through the same driver; and the kit's
+//! scoreboard, `kit.line.txt` and `kit.line.json` in `snapshots/`, held both ways: a journey that
+//! stops holding fails, and so does one that newly holds until the scoreboard is written again. The
+//! scoreboard's runs in process are made through the paired driver of `journeys/driver/paired.rs`,
+//! which compares each answer as the kit reads it through the wire's words and as the kernel's, and
+//! the two ledgers; a difference it finds fails the scoreboard too, and its own test holds that
+//! each run comes to what it comes to through the in-process driver alone. A run that breaks, in
+//! either tier, fails the scoreboard, which is never written over it. Its runs through a running
+//! munus are made through the driver of `journeys/driver/http.rs`, which starts the built program
+//! for each run and calls it over HTTP through the client; a run that holds in one tier and breaks
+//! in the other fails the scoreboard, as does a cursor's kept position or an act's outcome that
+//! differs between them, and a run not built through a running munus at a step, or for a reason,
+//! the kit does not declare (`scoreboard::DECLARED`); one not built at a declared step is written
+//! in the scoreboard with the step and its reason. The floors the scoreboard reports are read from
+//! their files, `spec/passed.txt`, `spec/machine-passed.txt` and the folder `spec/vectors`, so a
+//! change to any of them is a change to the scoreboard; the first rung's part of the machine's
+//! floor is counted over the vectors of that folder that the first rung's slice holds. Each run, in
+//! either tier, is made on a thread of its own, and the floors are read and judged on threads of
+//! their own meanwhile (`journeys/driver/apart.rs`), so the scoreboard takes about as long as its
+//! slowest run. `SNAPSHOTS=overwrite` writes the scoreboard again from the runs, on purpose;
+//! `verify` never does.
 
 mod driver;
 
@@ -54,7 +54,7 @@ fn vectors() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/vectors")
 }
 
-/// The folder of the line's two files.
+/// The folder of the scoreboard's two files.
 fn snapshots() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/munus/snapshots")
 }
@@ -115,7 +115,7 @@ fn floors() -> Floors {
 
 /// Each run that holds in process and breaks through a running munus, or breaks in process and
 /// holds through it, and each pair of runs in the kit's order that are not of one journey under one
-/// thing, in words; a run not built in either tier is no such difference, and the line writes its
+/// thing, in words; a run not built in either tier is no such difference, and the scoreboard writes its
 /// step and the driver's words.
 fn split(in_process: &[scoreboard::Run], through: &[scoreboard::Run]) -> Vec<String> {
     let broke = |came: &Came| matches!(came, Came::Broke { .. });
@@ -410,7 +410,7 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
     );
 }
 
-/// The kit's line, in both forms, is what its two files hold.
+/// The kit's scoreboard, in both forms, is what its two files hold.
 ///
 /// Scenario: every journey run in process through the paired driver, each run on a thread of its
 /// own, which makes each call in two spaces, through the wire's words and as the kernel's, and
@@ -434,7 +434,7 @@ fn the_aside_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// - each run through a running munus that holds has the same kept positions and outcomes, call
 ///   by call, as in process, and each that does not the same up to its stop;
 /// - no run breaks, in either tier: each runs the program's own code, so a run that breaks is a
-///   fault to mend, and never a line to write;
+///   fault to mend, and never a score to write;
 /// - no run holds in process and breaks through a running munus, or breaks in process and holds
 ///   through it;
 /// - every run not built through a running munus stops at a step the kit declares, for the reason
@@ -452,12 +452,12 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
     assert_eq!(
         differences,
         Vec::<String>::new(),
-        "The wire and in process differ, so the line is not written."
+        "The wire and in process differ, so the scoreboard is not written."
     );
     assert_eq!(
         unread,
         Vec::<String>::new(),
-        "A cursor's kept position or an act's outcome differs between the tiers, so the line is not written."
+        "A cursor's kept position or an act's outcome differs between the tiers, so the scoreboard is not written."
     );
     let broke: Vec<String> = (runs.iter().chain(&through))
         .filter(|run| matches!(run.came, Came::Broke { .. }))
@@ -474,12 +474,12 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
     assert_eq!(
         broke,
         Vec::<String>::new(),
-        "A run broke, which is a fault of the program to mend and never a line to write, so the line is not written."
+        "A run broke, which is a fault of the program to mend and never a score to write, so the scoreboard is not written."
     );
     let split = split(&runs, &through);
     assert!(
         split.is_empty(),
-        "A run holds in one tier and breaks in the other, so the line is not written: {split:#?}"
+        "A run holds in one tier and breaks in the other, so the scoreboard is not written: {split:#?}"
     );
     let board = Scoreboard {
         runs: [runs, through].concat(),
@@ -497,7 +497,7 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
         .collect();
     assert!(
         undeclared.is_empty(),
-        "A run through a running munus is not built at a step the kit does not declare, so the line is not written: {undeclared:#?}"
+        "A run through a running munus is not built at a step the kit does not declare, so the scoreboard is not written: {undeclared:#?}"
     );
     let forms = [
         ("kit.line.txt", board.text()),
@@ -516,6 +516,6 @@ fn the_kit_s_line_is_what_its_two_files_hold() {
     }
     assert!(
         differ.is_empty(),
-        "The kit's line differs from its files: {differ:#?}. Read the change, then run `SNAPSHOTS=overwrite cargo nextest run -p munus journeys` to write them again."
+        "The kit's scoreboard differs from its files: {differ:#?}. Read the change, then run `SNAPSHOTS=overwrite cargo nextest run -p munus journeys` to write them again."
     );
 }

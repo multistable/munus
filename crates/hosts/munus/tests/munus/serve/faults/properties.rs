@@ -44,7 +44,7 @@ pub fn broken(journey: &Journey) -> Vec<String> {
     let seed = journey.model.plan.seed;
     let mut broken = Vec::new();
     let ends = |text: &str| text.matches(r#""event":"task.ended""#).count();
-    let told = (journey.running).out_once(|text| ends(text) == journey.model.tasks.len());
+    let told = (journey.running).out_when(|text| ends(text) == journey.model.tasks.len());
     let (said, other) = said(&told);
     if other != 1 || !journey.running.err().is_empty() {
         broken.push(format!(

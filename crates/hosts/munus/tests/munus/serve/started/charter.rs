@@ -39,9 +39,9 @@ fn started(port: &str, data: Option<&Path>, roles: &str) -> Running {
 }
 
 /// Returns the lines `running` wrote after its ready line, each read as JSON, once it wrote
-/// `count` of them, or nothing more came.
+/// `count` of them, which it must.
 fn told(running: &Running, count: usize) -> Vec<Value> {
-    let text = running.out_once(|text| text.lines().count() > count);
+    let text = running.out_when(|text| text.lines().count() > count);
     (text.lines().skip(1))
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()

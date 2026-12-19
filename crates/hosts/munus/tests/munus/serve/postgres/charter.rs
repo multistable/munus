@@ -4,8 +4,8 @@
 
 use serde_json::Value;
 
-use super::super::drain::eventually;
-use super::super::running::Running;
+use super::super::drain::eventually_within;
+use super::super::running::{Running, START};
 use super::sql::Database;
 use super::{emptied, folders, migrated, named, settings};
 
@@ -48,7 +48,7 @@ fn two_starts_at_once_with_one_charter_declare_each_role_once() {
     let starts = [(); 2].map(|()| Running::start_in(&folder, &["--config", "munus.toml"]));
     let ready = starts.each_ref().map(Running::ready);
     let told = || starts.each_ref().map(applied);
-    let written = eventually(|| told().iter().map(Vec::len).sum::<usize>() >= 2);
+    let written = eventually_within(START, || told().iter().map(Vec::len).sum::<usize>() >= 2);
     let mut said = told();
     said.sort();
 
