@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each word of the specification's table of words (§12) has exactly one type in the kernel,
-//! and the kernel gives a type no word that the table lacks. The table is read from
+//! Each word of the specification's table of words (§12) has exactly one row in `WORDS`, and no
+//! row of `WORDS` names a word that the table lacks. The table is read from
 //! `docs/spec/kernel.md` as the crate is built, with the repository's one reader of it, which
 //! `cli` writes its words with; built outside the repository, the tests do not build. Each
 //! reaction of the courier's closed sum has its word of §8.2, in §8.2's order, read from the same
@@ -52,15 +52,15 @@ fn faults(rows: &[(String, String)], words: &[(&str, &str)]) -> Vec<String> {
     faults
 }
 
-/// Each word of the table of words has exactly one type, and each type's word is in the table.
+/// Each word of the table of words has exactly one row in `WORDS`, and each row's word is in the
+/// table.
 ///
 /// Scenario: the table of words of §12, read from `docs/spec/kernel.md` as the
 /// repository holds it, and the kernel's `WORDS`, each word with its type.
 ///
 /// Expected behavior:
 /// - the table read is the one of §12;
-/// - no word lacks a type or has two, and no type's word is missing from the
-///   table.
+/// - no word lacks a row or has two, and no row's word is missing from the table.
 #[test]
 fn each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table() {
     let table = spec::table(TEXT).unwrap();
