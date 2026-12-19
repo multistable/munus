@@ -339,9 +339,11 @@ fn ordered(world: &mut World, made: &Made) -> (Result<String, NotBuilt>, Vec<Act
         Ok(_) => "admitted".to_owned(),
         Err(refusal) => match refusal.values {
             Values::Nearest(names) => format!("{} {names:?}", refusal.code.0),
-            Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => {
-                refusal.code.0
-            }
+            Values::None
+            | Values::Recorded(_)
+            | Values::Left(_)
+            | Values::Holders(_)
+            | Values::Past { line: _, until: _ } => refusal.code.0,
         },
     });
     let added = world.state.entries[before..]

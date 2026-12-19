@@ -186,7 +186,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
 
 /// Reads one group of a measure over a window at `now`, in one transaction, with the era and the
 /// head it was read at: every amount appended to the group, at its time and in the order of the
-/// steps, summed by the kernel's own function.
+/// steps, held in the window by the kernel's own function.
 fn sum(
     connection: &mut Connection,
     space: &Space,
@@ -221,8 +221,8 @@ fn sum(
             .collect::<Result<Vec<_>, Error>>()?
     };
     at.commit().map_err(fault)?;
-    let sum = measure::summed(&rows, window, now);
-    Ok(Summed { era, head, sum })
+    let amounts = measure::held(&rows, window, now);
+    Ok(Summed { era, head, amounts })
 }
 
 /// Runs `read` in one transaction, and returns what it gave with the era and the head it was read

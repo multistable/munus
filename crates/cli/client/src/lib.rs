@@ -55,13 +55,16 @@
 //! | a problem of 500 to 599 but 501, or of any status with the code `transient` | unsure | unsure: it may have landed |
 //! | an answer that is not the shape: another status, a body that is neither a receipt nor a problem, a problem that says another status than the answer's, or a receipt of another id or digest | unsure | unsure: it may have landed |
 //! | no whole answer: the connection dropped, or the answer was late | unsure | unsure: it may have landed |
-//! | no connection, or no request that could be sent | unsure | unsure, as no answer came, though nothing landed |
+//! | no connection: refused, not made in time, a host that cannot be reached; or no request that could be sent | unsure | unsure, as no answer came, though nothing landed |
 //! | a retry withheld from another server or principal | unsure, as it was | never read so |
 //! | an act withheld, its body past [`BODY_BOUND`] | unsure, as it was | sure: not recorded, as nothing was sent |
 //! | an act withheld, as no server could read it | never read so | sure: not recorded, as nothing was sent |
 //!
 //! A retry may have been sent before, by this process or by another that read
-//! it, so the first column is always [`Client::again`]'s.
+//! it, so the first column is always [`Client::again`]'s. Which column a call
+//! ended in, [`Failure::may_have_landed`] says: a call that made no connection
+//! in its first column may still have landed, so a caller says that no server
+//! answers only in the second.
 //!
 //! [`Receipt`]: wire::Receipt
 //! [`Signalled`]: wire::Signalled

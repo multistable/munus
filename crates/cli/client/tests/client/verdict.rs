@@ -9,7 +9,7 @@ use munus_client::Class;
 use wire::{Act, ActName, Problem, Receipt, Refusal, Text};
 
 use crate::given::{
-    ID_CONFLICT, PAIR, act, classes, client, once, receipt, shape, space, transient, written,
+    ID_CONFLICT, PAIR, act, classes, client, once, read, receipt, shape, space, transient, written,
 };
 use crate::scripted::{Scripted, Step};
 
@@ -109,22 +109,26 @@ fn once_an_attempt_may_have_landed_an_answer_not_about_the_act_s_id_leaves_it_un
 /// Scenario: a first attempt that ends in each way that a call tries again and that may have
 /// landed: the connection closed with no answer; no answer in time; and 503 with a problem whose
 /// code is `transient`, a commit the server is unsure of. The second is answered 404, a space not
-/// served.
+/// served. The act `a1` is sent so, and the task `t1` read so.
 ///
 /// Expected behavior:
-/// - each act fails refused with that 404, and hands back its retry.
+/// - each act fails refused with that 404, and hands back its retry;
+/// - the act and the read each say that an attempt of theirs may have landed.
 #[test]
 fn each_attempt_that_may_have_landed_counts_however_it_ended() {
     let unserved = refused(Refusal::unknown_name(&space()), 404);
     for first in [Step::Drop, Step::Silent, Step::Answer(503, transient())] {
         let script = vec![first.clone(), Step::Answer(404, unserved.1.clone())];
-        let server = Scripted::start(script);
-        let brief = client(server.address()).answer_within(Duration::from_millis(50));
+        let (server, reader) = (Scripted::start(script.clone()), Scripted::start(script));
+        let brief = |at| client(at).answer_within(Duration::from_millis(50));
 
-        let failure = brief.act(&space(), &act()).unwrap_err();
+        let failure = brief(server.address()).act(&space(), &act()).unwrap_err();
+        let unread = brief(reader.address()).read(&space(), &read()).unwrap_err();
 
         assert_eq!(failure.class(), &class(&unserved), "{first:?}");
         assert!(failure.retry().is_some(), "{first:?}");
+        let landed = (failure.may_have_landed(), unread.may_have_landed());
+        assert_eq!(landed, (true, true), "{first:?}");
     }
 }
 

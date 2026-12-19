@@ -14,6 +14,7 @@ pub mod scripted;
 
 mod about;
 mod starts;
+mod unreached;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};

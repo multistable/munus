@@ -177,11 +177,11 @@ questions! {
     /// itself out (§5, §6.7).
     Without, without: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time, crate::shape::ledger::Id)
         => i64;
-    /// One group of a measure over a window, read at a time: the sum of what verdicts appended
-    /// to the group in the steps the window holds; a count over live facts is a `Measure`
-    /// (§1.4).
+    /// One group of a measure over a window, read at a time: what verdicts appended to the group
+    /// in the steps the window holds, each amount at its step's time and in their order, whose sum
+    /// the measure is (`ledger::measure::summed`); a count over live facts is a `Measure` (§1.4).
     Sum, sum: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Window, crate::shape::ledger::Time)
-        => i64;
+        => alloc::vec::Vec<(crate::shape::ledger::Time, i64)>;
     /// A task, by its id (§4.2).
     Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
     /// The tasks a holder has in hand under a hold, whose custody's source it is: those its end

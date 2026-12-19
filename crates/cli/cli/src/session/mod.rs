@@ -85,7 +85,7 @@ pub(crate) fn ran(
         {
             Ok(crate::answer::followed(Some(args), *refusal, Vec::new()))
         }
-        Err(Stopped::Refused(refusal)) => match following(&refusal)? {
+        Err(Stopped::Refused(refusal)) => match following(path, &refusal)? {
             Some(next) => Ok(crate::answer::followed(Some(args), *refusal, vec![next])),
             None => crate::answer::helped(path, Some(args), *refusal),
         },
@@ -93,10 +93,12 @@ pub(crate) fn ran(
     }
 }
 
-/// Returns what follows `refusal` where it is not the leaf's help: `munus again <id>` for an act
-/// left unsure, which sends it again under its id; and `munus session`, which lists the unsure
-/// acts, for an id that `again` finds no act kept under.
-fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
+/// Returns what follows `refusal` of the leaf at `path` where it is not the leaf's help as it
+/// stands: `munus again <id>` for an act left unsure, which sends it again under its id; `munus
+/// session`, which lists the unsure acts, for an id that `again` finds no act kept under; and, for
+/// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
+/// saying that instant.
+fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error> {
     let detail = |key: &str| {
         refusal
             .details()
@@ -112,6 +114,17 @@ fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
             Text::new("munus session")?,
             Text::new("List the session's acts whose answer was lost")?,
         )),
+        (wire::Open::Known(Reason::Rate | Reason::Burst | Reason::Pair), _) => {
+            match detail("until") {
+                Some(until) => Some(NextAction::new(
+                    crate::line::help(path)?.command,
+                    Text::new(&format!(
+                        "Show the form that `{path}` takes, to make the act again from {until}, in the ledger's seconds, when the guard that refused admits it"
+                    ))?,
+                )),
+                None => None,
+            }
+        }
         _ => None,
     })
 }

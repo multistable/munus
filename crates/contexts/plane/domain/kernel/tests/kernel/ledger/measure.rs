@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use munus_kernel::ledger::measure::{
-    Fraction, Kind, Summary, counted, folded, holds, summed, within,
+    Fraction, Kind, Summary, counted, folded, frees, held, holds, summed, within,
 };
 use munus_kernel::shape::ledger::{Counts, Grouped, Id, Keys, Measure, Name, Time, Window};
 use munus_kernel::shape::parties::Principal;
@@ -182,10 +182,41 @@ fn a_window_holds_what_was_recorded_less_than_its_length_before_and_the_read_sum
         to: Time(100),
     };
 
-    assert_eq!(summed(&rows, Window::Rolling(Time(60)), now), 12);
+    assert_eq!(summed(&held(&rows, Window::Rolling(Time(60)), now)), 12);
     assert!(!holds(Window::Rolling(Time(100)), now, Time(0)));
-    assert_eq!(summed(&rows, Window::Rolling(Time(100)), now), 14);
-    assert_eq!(summed(&rows, fixed, now), 6);
+    assert_eq!(summed(&held(&rows, Window::Rolling(Time(100)), now)), 14);
+    assert_eq!(summed(&held(&rows, fixed, now)), 6);
+}
+
+/// A rolling window frees when the newest amount that has to leave it does, and never where the
+/// line is below 0.
+///
+/// Scenario: amounts 1, 2 and 1 appended at the times 10, 30 and 30, then 3 at 50, read over a
+/// rolling window of 60 seconds (§1.4, §6.7), to hold at most 7, 6, 4, 3, 2, 0 and -1, and the same
+/// amounts given in another order.
+///
+/// Expected behavior:
+/// - at most 7, the window holds no more already: it frees at none;
+/// - at most 6, the amount at 10 has to leave: at 70;
+/// - at most 4 and 3, the two at 30 too, which leave together, whichever is counted first: at 90;
+/// - at most 2 and 0, the one at 50 too: at 110;
+/// - at most -1, never;
+/// - the order the amounts are given in changes none of these.
+#[test]
+fn a_rolling_window_frees_when_the_newest_amount_that_has_to_leave_it_does() {
+    let rows = [(Time(10), 1), (Time(30), 2), (Time(30), 1), (Time(50), 3)];
+    let mut shuffled = rows;
+    shuffled.reverse();
+    let length = Time(60);
+
+    for given in [rows, shuffled] {
+        let freed = [7, 6, 4, 3, 2, 0, -1].map(|most| frees(&given, length, most));
+        let at = |time| Some(Time(time));
+        assert_eq!(
+            freed,
+            [None, at(70), at(90), at(90), at(110), at(110), None]
+        );
+    }
 }
 
 /// A read holds nothing recorded after the time it is read at, in either kind of window.
@@ -212,7 +243,7 @@ fn a_read_holds_nothing_recorded_after_the_time_it_is_read_at() {
 
     for window in windows {
         assert!(!holds(window, now, Time(70)), "{window:?}");
-        assert_eq!(summed(&rows, window, now), 1, "{window:?}");
+        assert_eq!(summed(&held(&rows, window, now)), 1, "{window:?}");
     }
 }
 
