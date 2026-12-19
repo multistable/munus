@@ -11,7 +11,8 @@ use std::time::Duration;
 /// needs, so that a caller that stops sending, or stops reading, holds its place for no longer than
 /// a bound, nor makes the server hold what it sends: callers that take every connection and send
 /// nothing still hold them for `head_time`. An answer that fits the systems' buffers gives its place
-/// back, read or not, and one that is still read holds it while it is.
+/// back, read or not; a longer one holds it while it is read, but a caller that reads it slowly may
+/// be cut off, as [`stall_time`](Self::stall_time) says.
 ///
 /// # Examples
 ///
@@ -40,8 +41,11 @@ pub struct Bounds {
     /// closed with no answer.
     pub body_time: Duration,
     /// The longest an answer waits for its caller to read before any more of it is taken: past it,
-    /// the connection is closed, the answer cut short. A caller that goes on reading is served,
-    /// and nothing to write, as while a wait is held, is no stall.
+    /// the connection is closed, the answer cut short. It runs only while there is an answer to
+    /// write, so a wait held with nothing to send is no stall, and each byte the connection takes
+    /// starts it again. A caller's reads give room back some at a time, up to 256 KiB on Linux and
+    /// on macOS, so one that reads less than that within the bound may be cut off as one that
+    /// stopped.
     pub stall_time: Duration,
     /// The most connections the server holds at once: past it, it accepts the next only when one
     /// has closed.
