@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """A retry sent again is an act that may have landed: an earlier call of it, by this client or
 another, may have been recorded. So an answer that says nothing of its id leaves it unsure, never
-refused as not recorded: a second 401, as of a token that has lapsed; a refusal of 429; and a token
-too long to send. The plane's own refusal, 409, is its decision on the act's id, which it reads
-first: it is raised as itself, whether the act is sent again or an attempt of it was lost."""
+refused as not recorded: a second 401, as of a token that has lapsed; a refusal of 429, or a 409
+that is not the wire's, as a proxy's; and a token too long to send. The plane's own refusal, 409, is
+its decision on the act's id, which it reads first: it is raised as itself, whether the act is sent
+again or an attempt of it was lost. A take that `again` settles keeps the hold it began."""
 
 from __future__ import annotations
 
@@ -27,15 +28,27 @@ def lost(server, ana: str, seats: tuple[str, str, str], proxy: Proxy) -> Retry:
     return unsure.value.retry
 
 
-def limited() -> bytes:
-    """A whole answer of 429 with a problem whose code is `refused`, as a limit in front of the
-    server may give."""
-    body = json.dumps({"status": 429, "code": "refused", "reason": "rate"}).encode()
+def answered(line: str, problem: dict[str, object]) -> bytes:
+    """A whole answer whose status line is `line`, with `problem` as its body, of the type of RFC
+    9457's problem."""
+    body = json.dumps(problem).encode()
     head = (
-        "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/problem+json\r\n"
+        f"HTTP/1.1 {line}\r\ncontent-type: application/problem+json\r\n"
         f"content-length: {len(body)}\r\nconnection: close\r\n\r\n"
     )
     return head.encode() + body
+
+
+def limited() -> bytes:
+    """A whole answer of 429 with a problem whose code is `refused`, as a limit in front of the
+    server may give."""
+    return answered("429 Too Many Requests", {"status": 429, "code": "refused", "reason": "rate"})
+
+
+def conflict() -> bytes:
+    """A whole answer of 409 with RFC 9457's bare problem, which is not the wire's refusal, as
+    something in front of the server may give."""
+    return answered("409 Conflict", {"type": "about:blank", "title": "Conflict", "status": 409})
 
 
 def test_a_retry_answered_401_twice_is_unsure(server, seats):
@@ -67,7 +80,8 @@ def test_a_retry_refused_429_is_unsure(server, seats):
     """A retry answered 429, a refusal that says nothing of its id, is unsure, not refused.
 
     Scenario: ana's send to bo lands, every answer lost, and hands back its retry; she sends it
-    again through the same proxy, which now answers every call 429, `rate`, of the code `refused`.
+    again through the same proxy, which now passes no call on and answers every call 429, `rate`,
+    of the code `refused`.
 
     Expected behavior:
     - `again` raises `Unsure` with the same retry, naming `rate`;
@@ -77,13 +91,39 @@ def test_a_retry_refused_429_is_unsure(server, seats):
     proxy = Proxy(server.api, lose=1_000)
     try:
         retry = lost(server, ana, seats, proxy)
-        proxy.lose, proxy.instead = 1_000, limited()
+        proxy.held, proxy.instead = 1_000, limited()
         with pytest.raises(Unsure) as raised:
             Client(proxy.url, lambda: server.token, principal=ana).again(retry)
     finally:
         proxy.close()
 
     assert raised.value.retry == retry and "`rate`" in raised.value.why
+    assert server.unattended(to) == "1"
+
+
+def test_a_retry_refused_409_by_a_proxy_is_unsure(server, seats):
+    """A retry answered 409 with a problem that is not the wire's refusal, which something in front
+    of the server gave having read no id, is unsure, not refused.
+
+    Scenario: ana's send to bo lands, every answer lost, and hands back its retry; she sends it
+    again through the same proxy, which now passes no call on and answers every call 409 with RFC
+    9457's bare problem, `about:blank`, `Conflict`, which names no reason.
+
+    Expected behavior:
+    - `again` raises `Unsure` with the same retry;
+    - one task waits at bo's seat.
+    """
+    ana, _, to = seats
+    proxy = Proxy(server.api, lose=1_000)
+    try:
+        retry = lost(server, ana, seats, proxy)
+        proxy.held, proxy.instead = 1_000, conflict()
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, lambda: server.token, principal=ana).again(retry)
+    finally:
+        proxy.close()
+
+    assert raised.value.retry == retry
     assert server.unattended(to) == "1"
 
 
@@ -179,4 +219,37 @@ def test_an_act_whose_first_attempt_was_lost_raises_the_plane_s_refusal(server, 
 
     first, second = proxy.bodies[passed:]
     assert first == second
+    assert server.unattended(to) == "0"
+
+
+def test_a_take_settled_by_again_keeps_the_hold_it_began(server, seats):
+    """A take of a seat whose answer was lost, which `again` settles, keeps the hold it began: the
+    client's later acts as the seat are made under it, so that a newer start fences them.
+
+    Scenario: bo's client registers at his seat through a proxy that loses every answer until the
+    client's deadline, though the server took the take, which hands back its retry; with the proxy
+    passing answers again, he sends the retry again. Another client of his then starts anew at his
+    seat, and bo's first client sends ana a task.
+
+    Expected behavior:
+    - `again` answers the take's receipt, which opened its hold;
+    - the send raises `Superseded`;
+    - nothing waits at ana's seat.
+    """
+    _, to, at = seats
+    bo = at.removeprefix("agent/")
+    proxy = Proxy(server.api, lose=1_000)
+    try:
+        client = Client(proxy.url, lambda: server.token, principal=bo, deadline=0.5, pause=0.01, longest=0.1)
+        with pytest.raises(Unsure) as unsure:
+            client.register(at)
+        proxy.lose = 0
+        receipt = client.again(unsure.value.retry)
+        server.client(bo).register(at)
+        with pytest.raises(Superseded):
+            client.send(at, to, "status?")
+    finally:
+        proxy.close()
+
+    assert receipt["id"] == unsure.value.retry.id and len(receipt["opened"]) == 1
     assert server.unattended(to) == "0"

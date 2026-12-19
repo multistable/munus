@@ -6,20 +6,23 @@ wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.
 **Whether an act was recorded.** An act carries the id its author made before it was first sent,
 and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
 recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
-`Client.again` sends again under its id. The verdict is over every attempt, as the command line's
-(`crates/cli/cli`, over the Rust client of `crates/cli/client`), and a retry that `Client.again`
-sends may have landed before, by this client or another, so an attempt of it is always taken to
-have landed before the first:
+`Client.again` sends again under its id. The verdict is over every attempt, and sorts a refusal as
+the command line does (`crates/cli/cli`, over the Rust client of `crates/cli/client`), but for a
+second 401 at a served munus, which the command line answers `credential_refused`, keeping the act;
+and a retry that `Client.again` sends may have landed before, by this client or another, so an
+attempt of it is always taken to have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
-- a problem of 409, the plane's own refusal, `superseded` among them, whatever came before: not
-  recorded, since the server reads the act's id before it, and answers a retry of an act recorded
-  under it with its receipt; and so a problem of 400 to 499 whose reason is `id_conflict`;
+- a problem of 409 that is the wire's refusal, each of its fields given and its reason one the
+  registry knows (`reasons.REFUSALS`), the plane's own, `superseded` among them, whatever came
+  before: not recorded, since the server reads the act's id before it, and answers a retry of an
+  act recorded under it with its receipt; and so such a problem of 400 to 499 whose reason is
+  `id_conflict`;
 - a first 401: the token may have lapsed between its minting and its arrival, so it is read again
   and the act sent once more, at once;
 - a second 401, any other problem of 400 to 499, which a server gives before it reads the act's
-  id, or a proxy before it, or 501: not recorded where no attempt before it may have landed, else
-  unsure;
+  id, or a proxy before it, a 409 that is not the wire's among them, or 501: not recorded where no
+  attempt before it may have landed, else unsure;
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure;
@@ -81,7 +84,9 @@ ACCEPTED = "application/json, application/problem+json"
 WAIT = 60
 
 #: The status of the plane's own refusal of an act, which the server gives once it has read the
-#: act's id: its decision on that id, whatever an attempt before it did, as the command line's.
+#: act's id: its decision on that id, whatever an attempt before it did, as the command line's,
+#: where its problem is the wire's refusal (`_planes`); a 409 of anything in front of the server has
+#: read no id, and decides nothing.
 PLANE = 409
 
 #: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
@@ -131,6 +136,14 @@ class WaitedWithAnswer(Waited):
 
     answer: NotRequired[MessageSeen]
     """The message that answered the one task the wait saw, its `text` what the answer says; left out where that task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `Client.read_message` of the task's `answer` then raises."""
+
+
+def _planes(problem: dict[str, Any]) -> bool:
+    """Whether `problem` is the wire's refusal, as the plane gives it: each of its fields given, a
+    text `type`, `title`, `code` and `fix` and an object `details`, and a reason the registry knows
+    (`reasons.REFUSALS`); a problem of anything in front of the server is not."""
+    texts = all(isinstance(problem.get(field), str) for field in ("type", "title", "code", "fix"))
+    return texts and isinstance(problem.get("details"), dict) and problem.get("reason") in REFUSALS
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -241,9 +254,9 @@ class Client:
         """Sends `retry` again, byte for byte, and answers the act's receipt; where a turn watches
         the act (`watch`), the client keeps that receipt for it (`settled`), whatever an earlier
         `again` raised. A retry may have been sent before, by this client or another, so it is sent
-        as an act that may have landed: only its receipt, or the plane's refusal, 409, makes it
-        sure, and a second 401, a refusal given before the act's id is read, as a proxy's 429, or a
-        token it cannot send, leaves it unsure."""
+        as an act that may have landed: only its receipt, or the plane's refusal, a 409 that is the
+        wire's, makes it sure, and a second 401, a refusal given before the act's id is read, as a
+        proxy's 429 or 409, or a token it cannot send, leaves it unsure."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         return self._kept(retry, landed=True)
@@ -318,7 +331,8 @@ class Client:
                     raise Unauthenticated("the server did not take the call's token, read twice")
                 elif problem is not None:
                     reason, code = problem.get("reason"), problem.get("code")
-                    if status == PLANE or (400 <= status < 500 and reason == "id_conflict"):
+                    decided = status == PLANE or (400 <= status < 500 and reason == "id_conflict")
+                    if decided and _planes(problem):
                         raise refusal(problem)
                     if (400 <= status < 500 or status == 501) and code != "transient":
                         if landed:
