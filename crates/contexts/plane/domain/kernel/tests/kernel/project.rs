@@ -19,6 +19,7 @@ use crate::talk::{
 };
 
 mod budget;
+mod held;
 mod owner;
 
 /// What ana's send of `x` to bo opened.
@@ -79,6 +80,7 @@ fn reading() -> Answers {
         );
     }
     world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);
+    world.put::<kind::Held>(cy, Vec::new());
     world.put::<kind::Task>(Id("task-1".to_owned()), Some(opened.task));
     world.put::<kind::Shown>(Id("task-1".to_owned()), Vec::new());
     world.put::<kind::Task>(Id("task-9".to_owned()), None);
@@ -199,8 +201,8 @@ fn a_stakeholder_sees_a_message_a_hold_a_seat_and_its_head_and_nothing_of_what_i
 /// reads, or that reads a seat other than its own, stops as not built.
 ///
 /// Scenario: a table of reads: cy reads `task-1` as `agent/ana`, which cy does not attend;
-/// cy reads `task-1` as `agent/cy`, though the task names ana and bo alone; and cy reads the
-/// head of `agent/ana`. What varies is the read.
+/// cy reads `task-1` as `agent/cy`, though the task names ana and bo alone and cy's seat holds
+/// neither; and cy reads the head of `agent/ana`. What varies is the read.
 ///
 /// Expected behavior:
 /// - each stops as not built, in the specification's words, and sees nothing.
@@ -306,6 +308,7 @@ fn lending() -> Answers {
             binding: Some(binding.clone()),
         }),
     );
+    world.put::<kind::Held>(ana.clone(), vec![Hold::Live(binding.clone())]);
     let team = declare::role(
         name("team"),
         &Declaration {
