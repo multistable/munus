@@ -5,7 +5,7 @@
 //! to that digest, and what it says, read by its author's key; any other reader's read of it stops
 //! as not built, as the kernel stops it; it expires when it says, else at its deadline, else a day
 //! after it is made; and one whose expiry is already past when it is made is made, waiting, and
-//! ends expired at the courier's next pass.
+//! ends expired at the courier's next pass, its author's head told `ending`.
 
 use munus_machine::{Acted, Failed};
 use wire::{
@@ -13,7 +13,10 @@ use wire::{
     Receipt, Seen, Selection,
 };
 
+use kernel::shape::turn::Item;
+
 use super::selected::{acted, text, world};
+use super::{head, to_ana};
 use crate::space::answered;
 
 /// The receipt of what an act came to; a failure names what it came to.
@@ -253,13 +256,14 @@ fn a_plan_expires_when_it_says_else_at_its_deadline_else_a_day_after_it_is_made(
 /// courier's next pass.
 ///
 /// Scenario: a space where ana and bo are registered, at the time 1000; ana plans a notice to
-/// `agent/bo` stating the expiry 500, which has passed; ana reads its gated act; the courier passes
-/// over the space once; ana reads it again (§5, §6.2, §8.2).
+/// `agent/bo` stating the expiry 500, which has passed; ana reads its gated act and her head; the
+/// courier passes over the space once; ana reads both again (§5, §6.2, §8.2).
 ///
 /// Expected behavior:
 /// - the plan is answered, as made, expiring at 500;
-/// - the first read says it waits, expiring at 500;
-/// - after the courier's pass, the read says it expired, at 500.
+/// - the first read says it waits, expiring at 500, and her head has been served nothing;
+/// - after the courier's pass, the read says it expired, at 500, and her head is served `ending`
+///   of `gated act-1`, alone.
 #[test]
 fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_next_pass() {
     let world = world("planned-past", 10, &["ana", "bo"]);
@@ -268,12 +272,16 @@ fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_n
 
     let answer = receipt(acted(&world, "ana", &line));
     let before = state(&gated(&world, "ana", "gated act-1"));
+    let told_before = head(&world);
     world.react().unwrap();
     let after = state(&gated(&world, "ana", "gated act-1"));
+    let told_after = head(&world);
 
     let expires = Natural::from(500);
     let answered = answer.plan.and_then(|plan| plan.expires);
     assert_eq!(answered, Some(expires.clone()));
     assert_eq!(before, (Open::Known(GatedState::Waiting), expires.clone()));
     assert_eq!(after, (Open::Known(GatedState::Expired), expires));
+    assert_eq!(told_before, []);
+    assert_eq!(told_after, [to_ana(Item::Ending, "gated act-1")]);
 }
