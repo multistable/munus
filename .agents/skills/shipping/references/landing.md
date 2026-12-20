@@ -30,19 +30,26 @@ and then landed as any other. Nobody of the project wrote its branch, so:
   ```sh
   gh pr checkout <n>          # its branch
   git merge origin/main       # never a rebase
-  cargo xtask remainder $(git rev-parse HEAD^1) $(git rev-parse HEAD)
+  git rev-parse HEAD HEAD^1   # the merge's id, then its first parent's
+  cargo xtask remainder <its first parent's id> <the merge's id>
   cargo xtask verify
   git push
   ```
 
-  Where `remainder` says that nothing came from elsewhere, git made the
-  merge with no conflict: leave its commit's message as git writes it, with
-  no `Co-Authored-By` line. The sixth step's sentence on a merge of `main`
-  says why such a commit carries none, and `land` asks the merge's message
-  to end with that line wherever a commit of the pull request carries one.
-  Where it shows a difference, somebody resolved a conflict, you or a merge
-  driver of the machine's: the same sentence says what that makes of you,
-  the table of "Who answers for a contribution", in `CONTRIBUTING.md`, gives
+  `remainder` and `land` need the git that the sixth step names. Run
+  `remainder` only where `git merge` made a commit: where it says
+  "Already up to date.", `HEAD` is your own last commit, and there is no
+  merge to read. Where `remainder` says that nothing came from elsewhere,
+  git made the merge with no conflict: leave its commit's message as git
+  writes it, with no `Co-Authored-By` line. The sixth step's sentence on a
+  merge of `main` says why such a commit carries none, and `land` asks the
+  merge's message to end with that line wherever a commit of the pull
+  request carries one. Where it shows a difference, somebody resolved a
+  conflict, you or a merge driver or setting of the user's or of the
+  system's; one in the checkout's own `.git/config` or
+  `.git/info/attributes` counts as git's own, and shows nothing: the same
+  sentence says what that makes of you, the table of "Who answers for a
+  contribution", in `CONTRIBUTING.md`, gives
   the line that the merge's commit then ends with, and that part is read
   before a record names the head.
 

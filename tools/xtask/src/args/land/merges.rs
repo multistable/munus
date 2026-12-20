@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The merges of a pull request, judged by plain git: `CONTRIBUTING.md`'s
 //! sixth step counts a merge of `main` as no writing of the change where
-//! git's own merge makes it, with no merge driver or setting of the
-//! machine's, and `land` says of each merge it does not make where it
-//! differs.
+//! git's own merge makes it, with no merge driver or setting of the user's
+//! or of the system's, and `land` says of each merge it does not make where
+//! it differs. The checkout's own `.git/config` and `.git/info/attributes`
+//! count, as git's own (`system/git.rs`).
 //!
 //! For each commit that GitHub lists of the pull request with more than one
 //! parent, by GitHub's own answer:
@@ -11,15 +12,21 @@
 //! - with more than two parents, a note: no merge of `main` has three;
 //! - with neither parent in `main`'s history, a note: it merges no commit of
 //!   `main`;
-//! - otherwise plain git merges its two parents (`merge-tree --write-tree`,
-//!   which writes a tree at a conflict too, with its markers). Where it
-//!   merges them with no conflict, exiting 0, and its tree is the merge's
-//!   own, git made the merge, and there is no note. Otherwise the note names
-//!   the files in which the two trees differ, whether a hand resolved a
-//!   conflict, a driver of the machine's did, or a clean merge carries a
-//!   change of its own; and a conflict whose tree is the merge's is noted
-//!   all the same, since a conflict can name no file, as a folder that one
-//!   side renamed and the other added to does.
+//! - otherwise plain git merges its two parents (`merge-tree --write-tree
+//!   -z`, which writes a tree at a conflict too, and lists each file in
+//!   conflict after it, each name as it is, ended by a NUL). Where it
+//!   merges them with no conflict, exiting 0, and its tree's id is the
+//!   merge's own, git made the merge, and there is no note. Otherwise the
+//!   note names the files in which the two trees differ, whether a hand
+//!   resolved a conflict, a driver of the user's or of the system's did, or
+//!   a clean merge carries a change of its own; two trees whose ids differ
+//!   where no file does are said so; and a conflict whose tree is the
+//!   merge's is noted all the same, by the files git lists in conflict,
+//!   since that tree is git's as it wrote it at the conflict.
+//!
+//! A file's name is shown with each control character but the tab in caret
+//! form, as `cat -v` shows it ([`visible`]): a name the change chose never
+//! moves or wipes what a terminal shows beside it.
 //!
 //! Each is a note and never a refusal: `land` cannot know who resolved what,
 //! nor who read it. The record at the head answers for that, and the note
@@ -88,7 +95,8 @@ pub fn notes(
 /// # Errors
 ///
 /// Returns a failure of `git` when git cannot say whether the checkout holds
-/// an id, or the fetch does not answer.
+/// an id, or the fetch does not answer; and the tool's own where the
+/// repository tells the fetch that it holds no commit of an id.
 pub fn fetched(
     system: &dyn System,
     root: &Path,
@@ -114,10 +122,32 @@ pub fn fetched(
         "--no-auto-maintenance",
         address,
     ];
-    args.extend(lacked);
+    args.extend(lacked.iter().copied());
     ask_git(system, &args, root)
         .map(|_| ())
-        .map_err(|unanswered| failed(&unanswered, "the pull request's commits were fetched"))
+        .map_err(|unanswered| {
+            unheld(&unanswered, address, &lacked)
+                .unwrap_or_else(|| failed(&unanswered, "the pull request's commits were fetched"))
+        })
+}
+
+/// Returns the tool's refusal of an id that the repository at `address`
+/// told the fetch it holds no commit of, `not our ref`, among `lacked`:
+/// the one id it names, or the one id that was fetched.
+fn unheld(unanswered: &Unanswered, address: &str, lacked: &[&str]) -> Option<ToolFailure> {
+    let Ok(output) = &unanswered.left else {
+        return None;
+    };
+    let refused = (output.stderr.lines()).find(|line| line.contains("not our ref"))?;
+    let named = (lacked.iter()).find(|id| refused.contains(**id));
+    let id = named.or_else(|| lacked.first().filter(|_| lacked.len() == 1))?;
+    Some(ToolFailure::new(
+        "xtask",
+        &format!(
+            "`{id}` names no commit that the repository at `{address}` holds, nor one that the checkout holds."
+        ),
+        "Give each commit's own full id, which `git rev-parse <name>^{commit}` prints, of a commit that the repository holds",
+    ))
 }
 
 /// Returns the note of `merge` where plain git does not make it, and none
@@ -161,23 +191,65 @@ fn judged(
     let judged = differing(system, root, source, (one, other), &merge.tree)
         .map_err(|unanswered| failed(&unanswered, &during))?;
     let opening = format!(
-        "The commit `{commit}` merges `{MAIN}` into the branch, and git's own merge of its parents, with no driver or setting of the machine's,"
+        "The commit `{commit}` merges `{MAIN}` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count),"
     );
-    let named: Vec<String> = (judged.files.iter())
-        .map(|file| format!("`{file}`"))
-        .collect();
-    Ok(match (judged.clean, named.is_empty()) {
-        (true, true) => None,
-        (false, true) => Some(format!(
-            "{opening} stops at a conflict that names no file, such as a folder that one side renamed and the other added to, and gives its tree all the same: whoever made the merge settled that conflict, and it is read before a record names the head; {}",
-            whole(head)
-        )),
-        (_, false) => Some(format!(
-            "{opening} does not give its tree: it differs in {}. That part was written by a hand or a tool, and is read before a record names the head; {}",
-            named.join(", "),
-            whole(head)
-        )),
-    })
+    let said = match (judged.same, judged.clean, judged.files.is_empty()) {
+        (true, true, _) => return Ok(None),
+        (true, false, _) => format!(
+            "{opening} stops at a conflict{}, and its tree, as git wrote it at that conflict, is the merge's: nothing in it was resolved, and it is read before a record names the head",
+            in_conflict(&named(&judged.conflicts))
+        ),
+        (false, _, true) => format!(
+            "{opening} does not give its tree: the two trees' ids differ, though no file does, as where a tree holds an empty folder. It is read before a record names the head"
+        ),
+        (false, _, false) => format!(
+            "{opening} does not give its tree: it differs in {}. That part was written by a hand or a tool, and is read before a record names the head",
+            named(&judged.files)
+        ),
+    };
+    Ok(Some(format!("{said}; {}", whole(head))))
+}
+
+/// Returns each of `files` by name, shown visibly, between backticks.
+#[must_use]
+pub fn named(files: &[String]) -> String {
+    (files.iter())
+        .map(|file| format!("`{}`", visible(file)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Returns where a conflict is, after "a conflict": ` in` and the files
+/// that git lists in conflict, or that it names no file, such as a folder
+/// that one side renamed and the other added to.
+#[must_use]
+pub fn in_conflict(named: &str) -> String {
+    if named.is_empty() {
+        " that names no file, such as a folder that one side renamed and the other added to"
+            .to_owned()
+    } else {
+        format!(" in {named}")
+    }
+}
+
+/// Returns `text` with each control character but the tab in caret form,
+/// as `cat -v` shows it: `^@` to `^_` for the first 32, `^?` for the 127th,
+/// and `M-` before the caret form of a control character past it; so that
+/// a byte of the change never moves, colours or wipes what a terminal shows.
+#[must_use]
+pub fn visible(text: &str) -> String {
+    let caret = |code: u32| match code {
+        127 => "^?".to_owned(),
+        _ => format!("^{}", char::from_u32(code + 64).unwrap_or('?')),
+    };
+    text.chars()
+        .map(|character| match u32::from(character) {
+            9 => "\t".to_owned(),
+            code @ (0..32 | 127) => caret(code),
+            code @ 128..160 => format!("M-{}", caret(code - 128)),
+            _ => character.to_string(),
+        })
+        .collect()
 }
 
 /// Returns the clause that names the command which shows a head whole
@@ -197,13 +269,17 @@ pub fn attributes_of(source: &str) -> String {
 }
 
 /// Holds plain git's own merge of two commits: the tree it writes, at a
-/// conflict too with its markers, and whether it merged them with none.
+/// conflict too with its markers, whether it merged them with none, and the
+/// files it lists in conflict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Merged {
     /// The id of the tree it writes.
     pub tree: String,
     /// Whether it exited 0: a merge is clean only so.
     pub clean: bool,
+    /// Each file that git lists in conflict after the tree, once, in its
+    /// order.
+    pub conflicts: Vec<String>,
 }
 
 /// Returns plain git's own merge of `one` and `other` in the repository at
@@ -225,14 +301,23 @@ pub fn merged(
         "merge-tree",
         "--write-tree",
         "--no-messages",
+        "-z",
         one,
         other,
     ];
     let output = ask_plain(system, &args, root, &[0, 1])?;
-    match output.stdout.lines().next().map(str::trim) {
+    let mut lines = output.stdout.split('\0');
+    match lines.next().map(str::trim) {
         Some(tree) if !tree.is_empty() => Ok(Merged {
             tree: tree.to_owned(),
             clean: output.code == Some(0),
+            conflicts: lines.fold(Vec::new(), |mut files, line| {
+                let file = line.split_once('\t').map(|(_, file)| file.to_owned());
+                if let Some(file) = file.filter(|file| !files.contains(file)) {
+                    files.push(file);
+                }
+                files
+            }),
         }),
         Some(_) | None => Err(Unanswered {
             asked: Invocation::plain(&args, root, &[]).args,
@@ -245,8 +330,12 @@ pub fn merged(
 /// merge's tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
+    /// Whether its tree's id is the merge's tree's.
+    pub same: bool,
     /// Whether plain git merged the parents with no conflict.
     pub clean: bool,
+    /// Each file that it lists in conflict.
+    pub conflicts: Vec<String>,
     /// Each file in which its tree differs from the merge's, in git's order.
     pub files: Vec<String>,
 }
@@ -268,7 +357,9 @@ pub fn differing(
     let own = merged(system, root, source, parents)?;
     if own.tree == tree {
         return Ok(Judged {
+            same: true,
             clean: own.clean,
+            conflicts: own.conflicts,
             files: Vec::new(),
         });
     }
@@ -289,10 +380,15 @@ pub fn differing(
         .map(str::to_owned)
         .collect();
     Ok(Judged {
+        same: false,
         clean: own.clean,
+        conflicts: own.conflicts,
         files,
     })
 }
+
+/// The exit by which git refuses an option or a command it does not know.
+const USAGE: i32 = 129;
 
 /// Returns git's failure for a question that it did not answer while
 /// `during` happened, a clause such as "the merge `ab12` was judged".
@@ -302,10 +398,37 @@ pub fn failed(unanswered: &Unanswered, during: &str) -> ToolFailure {
         "Run `{}` in the checkout to read its error",
         unanswered.shown()
     );
-    let fix = if unanswered.command() == "merge-tree" {
-        format!("{run}; plain git's judging, with `--attr-source`, needs git 2.41 or later")
+    let usage = matches!(&unanswered.left, Ok(output) if output.code == Some(USAGE));
+    let fix = if usage {
+        format!(
+            "{run}; plain git's judging needs git 2.43 or later: `--attr-source` came in 2.41, and `merge-tree` crashed with it until 2.43"
+        )
     } else {
         run
     };
     ToolFailure::new("git", &unanswered.sentence(during), &fix)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::visible;
+
+    /// Text is shown with each control character but the tab in caret form.
+    ///
+    /// Scenario: a text that holds, among plain letters and a tab, a NUL, a
+    /// carriage return, an escape, a line feed, a delete and the control
+    /// character U+009B, which some terminals read as an escape and `[`;
+    /// and a text with no control character, accents among it.
+    ///
+    /// Expected behavior:
+    /// - the first is shown `^@`, `^M`, `^[`, `^J`, `^?` and `M-^[` for each,
+    ///   in place, the tab and the letters as they are;
+    /// - the second is shown as it is.
+    #[test]
+    fn text_is_shown_with_each_control_character_but_the_tab_in_caret_form() {
+        let text = "a\0b\rc\u{1b}[2Kd\ne\u{7f}f\u{9b}1A\tg";
+
+        assert_eq!(visible(text), "a^@b^Mc^[[2Kd^Je^?fM-^[1A\tg");
+        assert_eq!(visible("café, naïve"), "café, naïve");
+    }
 }

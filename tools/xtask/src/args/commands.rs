@@ -87,7 +87,7 @@ pub const COMMANDS: &[Listed] = &[
         word: "remainder",
         takes: "READ HEAD",
         options: &[],
-        does: "Shows all of the commit HEAD that a reader of the commit READ has not read: how HEAD differs from git's own merge, with no driver or setting of the machine's, of READ with the `main` that HEAD holds, or one line that says nothing does; then the message of each commit that HEAD holds and neither READ nor `main` holds.",
+        does: "Shows all of the commit HEAD that a reader of the commit READ has not read: how HEAD differs from git's own merge, with no setting of the user's or of the system's (the checkout's own `.git/config` and `.git/info/attributes` count), of READ with the `main` that HEAD holds, or one line that says nothing does; then the message of each commit that HEAD holds and neither READ nor `main` holds.",
         read: remainder_ids,
     },
     Listed {

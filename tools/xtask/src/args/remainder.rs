@@ -10,22 +10,31 @@
 //! commit: what differs is everything in the head that came neither from the
 //! commit that was read nor from `main`, the commits added since the read
 //! and each part of a merge of `main` that a hand or a tool wrote, in one
-//! diff. Where nothing differs and git's own merge met no conflict, the head
-//! is the commit that was read with `main` merged in by git alone; where it
-//! met one that names no file, the one line says that whoever made the head
-//! settled it.
+//! diff. Where the head's tree is git's own merge's, by its id, and that
+//! merge met no conflict, the head is the commit that was read with `main`
+//! merged in by git alone; where it met one, the one line names the files
+//! git lists in conflict, whose markers the head then holds; where the ids
+//! differ and no file does, the one line says so.
 //!
 //! `main` is GitHub's answer, as `land`'s check 0 takes it; the `main` the
 //! head holds is git's merge base of the head and that commit. Each id the
-//! checkout lacks is fetched as `land` fetches one ([`merges::fetched`]).
-//! Each id given is peeled to its commit and compared with itself, so the id
-//! of a tag is refused. Then plain git merges the commit that was read with
-//! that base (`merge-tree --write-tree`, which writes a tree at a conflict
-//! too, with its markers), diffs that tree against the head's, and lists the
-//! messages (`rev-list`), every call through plain git
+//! checkout lacks is fetched as `land` fetches one ([`merges::fetched`]),
+//! and one that the repository holds no commit of is refused. Each id given
+//! is peeled to its commit and compared with itself, so the id of a tag is
+//! refused. Then plain git merges the commit that was read with that base
+//! (`merge-tree --write-tree`, which writes a tree at a conflict too, with
+//! its markers), reads the head's tree's id, diffs the two trees, and lists
+//! the messages (`rev-list`), every call through plain git
 //! ([`crate::system::ask_plain`]). The merge and the diff read attributes
 //! from that base, a commit of `main`, never from the checkout, which may be
 //! the change's own ([`merges::attributes_of`]).
+//!
+//! The diff is taken as text (`--text`), so that no byte of a file, a NUL
+//! among them, and no setting of the checkout's makes git say only that
+//! two files differ; and each line it prints, of the diff and of the
+//! messages, shows each control character but the tab in caret form
+//! ([`merges::visible`]), so that the change never moves, colours or wipes
+//! what a terminal shows beside it.
 //!
 //! It is a read, not a check: it exits 0 whatever it shows, and other than 0
 //! only where a tool failed or an id is refused.
@@ -98,11 +107,15 @@ pub fn answer(
         .to_owned();
     let own = merges::merged(system, root, &base, (read, &base))
         .map_err(|unanswered| failed(&unanswered, during))?;
-    let (from, tree) = (merges::attributes_of(&base), format!("{head}^{{tree}}"));
+    let tree = format!("{head}^{{tree}}");
+    let tree_of_head = ask_plain(system, &["rev-parse", &tree], root, &[0])
+        .map_err(|unanswered| failed(&unanswered, during))?;
+    let from = merges::attributes_of(&base);
     let args = [
         from.as_str(),
         "diff-tree",
         "-p",
+        "--text",
         "--no-ext-diff",
         "--no-textconv",
         &own.tree,
@@ -116,21 +129,22 @@ pub fn answer(
         short(read),
         short(&base)
     );
-    let mut lines = match (diff.trim().is_empty(), own.clean) {
-        (true, true) => vec![format!(
-            "`{}` is {merge}: nothing in it came from elsewhere.",
-            short(head)
-        )],
-        (true, false) => vec![format!(
-            "`{}` is the tree of {merge}, but that merge stops at a conflict that names no file, such as a folder that one side renamed and the other added to: whoever made the head settled it, and it is read before a record names the head.",
-            short(head)
-        )],
-        (false, _) => {
-            let mut shown = vec![format!(
-                "`{}` differs from {merge}, as follows; each part is read before a record names the head.",
-                short(head)
-            )];
-            shown.extend(diff.lines().map(str::to_owned));
+    let said = |what: String| vec![format!("`{}` {what}", short(head))];
+    let same = tree_of_head.stdout.trim() == own.tree;
+    let mut lines = match (diff.is_empty(), same, own.clean) {
+        (true, true, true) => said(format!("is {merge}: nothing in it came from elsewhere.")),
+        (true, true, false) => said(format!(
+            "is the tree of {merge}, which stops at a conflict{}: the head holds that tree as git wrote it at that conflict, nothing in it resolved, and it is read before a record names the head.",
+            merges::in_conflict(&merges::named(&own.conflicts))
+        )),
+        (true, false, _) => said(format!(
+            "differs from {merge} in its tree's id alone, as where a tree holds an empty folder: no file differs."
+        )),
+        (false, _, _) => {
+            let mut shown = said(format!(
+                "differs from {merge}, as follows; each part is read before a record names the head."
+            ));
+            shown.extend(each_line(&diff));
             shown
         }
     };
@@ -152,9 +166,17 @@ pub fn answer(
             short(head),
             short(read)
         ));
-        lines.extend(messages.trim_end().lines().map(str::to_owned));
+        lines.extend(each_line(messages.trim_end()));
     }
     Ok(lines)
+}
+
+/// Returns each line of `text`, split at its line feeds alone, each shown
+/// visibly ([`merges::visible`]): a carriage return in a line is shown, never
+/// taken for its end.
+fn each_line(text: &str) -> Vec<String> {
+    let text = text.strip_suffix('\n').unwrap_or(text);
+    text.split('\n').map(merges::visible).collect()
 }
 
 /// Passes where `id` is a commit's own id, peeled by plain git; refuses the

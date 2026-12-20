@@ -13,7 +13,8 @@
 //! | the names that begin `GIT_CONFIG` removed | `merge.directoryRenames` given through `GIT_CONFIG_COUNT`, and a driver given through `GIT_CONFIG_PARAMETERS`, as a `git -c` above the tool leaves it |
 //! | `GIT_NO_REPLACE_OBJECTS=1` | a replacement of `main`'s commit |
 //! | `GIT_GRAFT_FILE=/dev/null` | a grafts file at git's default path |
-//! | `--attr-source=<a commit of main>` | a `.gitattributes` in the head's own tree, the checkout at the head: `merge=union` for `land`'s judging, `-diff` for `remainder`'s diff |
+//! | `--attr-source=<a commit of main>` | a `.gitattributes` in the head's own tree, the checkout at the head: `merge=union` for `land`'s judging, the merge `remainder` reads against |
+//! | `--text`, in `remainder`'s diff | a NUL byte in a file's line, and `-diff` in the change's own attributes, which `--attr-source` alone also keeps out |
 //!
 //! `GIT_CONFIG_NOSYSTEM=1` and `GIT_ATTR_NOSYSTEM=1` are held by their words
 //! alone, in `system/git.rs`'s test of `Invocation::plain`: the system's
@@ -42,6 +43,7 @@ use xtask::args::land::merges;
 use xtask::system::{Invocation, OsSystem, Output, RunError, System};
 
 mod read;
+mod shown;
 mod ways;
 
 /// The variables of every git that lays a scratch repository out, beside
@@ -237,10 +239,22 @@ impl Scratch {
     /// tree is that git's merge of the two, and its parents `side` and
     /// `main`.
     fn merged_by(&self, machine: &Planted, (side, main): (&str, &str)) -> io::Result<Commit> {
-        let args = ["merge-tree", "--write-tree", "--no-messages", side, main];
+        let args = [
+            "merge-tree",
+            "--write-tree",
+            "--no-messages",
+            "-z",
+            side,
+            main,
+        ];
         let printed = (machine.run(&Invocation::new("git", &args, &self.repo)))
             .map_err(|error| io::Error::other(format!("{error:?}")))?;
-        let tree = printed.stdout.lines().next().unwrap_or_default().to_owned();
+        let tree = printed
+            .stdout
+            .split('\0')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         let id = self.laid(&[
             "commit-tree",
             &tree,
@@ -273,7 +287,7 @@ impl Scratch {
 /// git's own merge of its parents in `files`.
 fn differs(merge: &Commit, files: &str) -> String {
     format!(
-        "The commit `{}` merges `main` into the branch, and git's own merge of its parents, with no driver or setting of the machine's, does not give its tree: it differs in {files}. That part was written by a hand or a tool, and is read before a record names the head; `cargo xtask remainder <the commit that was read> {}` shows it with all else added since the read.",
+        "The commit `{}` merges `main` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count), does not give its tree: it differs in {files}. That part was written by a hand or a tool, and is read before a record names the head; `cargo xtask remainder <the commit that was read> {}` shows it with all else added since the read.",
         short(&merge.id),
         merge.id
     )

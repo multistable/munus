@@ -45,7 +45,10 @@
 //! the change and whoever lands it wrote none of it. Every agent of the
 //! project posts from one account,
 //! so the record's line shows only that the head has not moved since that
-//! account posted it (`docs/review.md`).
+//! account posted it (`docs/review.md`). Nor a merge made under a setting or
+//! a driver in the checkout's own `.git/config` or `.git/info/attributes`:
+//! plain git reads those too (`system/git.rs`), so such a merge is judged as
+//! git's own.
 
 pub mod checkout;
 pub mod current;

@@ -356,7 +356,7 @@ fn landable() -> Fake {
         .answering(key::HELD, exits(0, ""))
         .answering(&format!("{} {FIRST}", key::ON_MAIN), exits(1, ""))
         .answering(&format!("{} {MAIN}", key::ON_MAIN), exits(0, ""))
-        .answering(key::MERGE_TREE, exits(0, &format!("{MERGED_TREE}\n")))
+        .answering(key::MERGE_TREE, exits(0, &format!("{MERGED_TREE}\0")))
         .answering(key::MERGE, exits(0, ""))
         .answering(key::MERGED, merged())
         .answering(key::WALK, exits(0, ""))

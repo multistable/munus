@@ -17,7 +17,7 @@ use crate::{
 /// merge differs from it in `files`.
 fn differs(files: &str) -> String {
     format!(
-        "note: The commit `5555555555` merges `main` into the branch, and git's own merge of its parents, with no driver or setting of the machine's, does not give its tree: it differs in {files}. That part was written by a hand or a tool, and is read before a record names the head; `cargo xtask remainder <the commit that was read> {HEAD}` shows it with all else added since the read."
+        "note: The commit `5555555555` merges `main` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count), does not give its tree: it differs in {files}. That part was written by a hand or a tool, and is read before a record names the head; `cargo xtask remainder <the commit that was read> {HEAD}` shows it with all else added since the read."
     )
 }
 
@@ -77,7 +77,7 @@ fn a_merge_of_main_that_plain_git_makes_gets_no_note_and_is_judged_by_plain_git_
             format!("{PLAIN} merge-base --is-ancestor {FIRST} {MAIN}"),
             format!("{PLAIN} merge-base --is-ancestor {MAIN} {MAIN}"),
             format!(
-                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages {FIRST} {MAIN}"
+                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages -z {FIRST} {MAIN}"
             ),
         ]
     );
@@ -164,7 +164,7 @@ fn every_merge_is_judged_and_of_two_the_one_plain_git_does_not_make_gets_the_one
             key::MERGE_TREE,
             vec![
                 exits(1, &conflicted(&["a.rs"])),
-                exits(0, "8ee8888888888888888888888888888888888888\n"),
+                exits(0, "8ee8888888888888888888888888888888888888\0"),
             ],
         )
         .answering(key::DIFF_TREE, exits(0, &listed(&["a.rs"])));
@@ -177,63 +177,94 @@ fn every_merge_is_judged_and_of_two_the_one_plain_git_does_not_make_gets_the_one
         fake.lines(key::MERGE_TREE),
         [
             format!(
-                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages {FIRST} {MAIN}"
+                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages -z {FIRST} {MAIN}"
             ),
             format!(
-                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages {second} {MAIN}"
+                "{PLAIN} --attr-source={MAIN} merge-tree --write-tree --no-messages -z {second} {MAIN}"
             ),
         ]
     );
 }
 
-/// A merge that plain git makes clean but that carries a change of its own gets a note.
+/// A merge that plain git makes clean but that carries a change of its own gets a note, its files shown visibly, and one whose tree's id alone differs gets its own.
 ///
 /// Scenario: the machine on which the pull request merges, but plain git's
 /// own merge of the merge's parents, which exits 0, gives another tree than
-/// the merge's: the merge holds `src/own.rs`, which neither parent does.
+/// the merge's: the merge holds `src/own.rs`, which neither parent does,
+/// and a file whose name holds an escape sequence and a carriage return;
+/// then the same, but the comparison of the two trees lists no file, as
+/// where the merge's tree holds an empty folder.
 ///
 /// Expected behavior:
-/// - `land` exits 0, having merged;
-/// - its one note names the merge and `src/own.rs`.
+/// - each exits 0, having merged;
+/// - the first's one note names the merge and the two files, the second's
+///   with its control characters in caret form;
+/// - the second's one note says the two trees' ids differ though no file
+///   does.
 #[test]
 fn a_merge_that_plain_git_makes_clean_but_that_carries_a_change_of_its_own_gets_a_note() {
-    let fake = landable()
-        .answering(key::MERGE_TREE, exits(0, &format!("{OTHER_TREE}\n")))
-        .answering(key::DIFF_TREE, exits(0, &listed(&["src/own.rs"])));
+    let other = || landable().answering(key::MERGE_TREE, exits(0, &format!("{OTHER_TREE}\0")));
+    let fake = other().answering(
+        key::DIFF_TREE,
+        exits(0, &listed(&["src/own.rs", "src/a\u{1b}[2K\r.rs"])),
+    );
+    let empty = other().answering(key::DIFF_TREE, exits(0, ""));
 
+    let ids = run(LAND, &empty);
     let run = run(LAND, &fake);
 
     assert_eq!(run.exit, Exit::Clean);
-    assert_eq!(run.err, [differs("`src/own.rs`")]);
+    assert_eq!(run.err, [differs("`src/own.rs`, `src/a^[[2K^M.rs`")]);
+    assert_eq!(ids.exit, Exit::Clean);
+    assert_eq!(
+        ids.err,
+        [format!(
+            "note: The commit `5555555555` merges `main` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count), does not give its tree: the two trees' ids differ, though no file does, as where a tree holds an empty folder. It is read before a record names the head; `cargo xtask remainder <the commit that was read> {HEAD}` shows it with all else added since the read."
+        )]
+    );
 }
 
-/// A merge whose tree is the one plain git writes at a conflict gets a note, though no file differs.
+/// A merge whose tree is the one plain git writes at a conflict gets a note, though no file differs, that names the files git lists in conflict.
 ///
 /// Scenario: the machine on which the pull request merges, but plain git's
-/// own merge of the merge's parents stops at a conflict that names no file,
-/// as a folder that one side renamed and the other added to does: it exits
-/// 1, and the tree it writes is the merge's own.
+/// own merge of the merge's parents stops at a conflict: it exits 1, and the
+/// tree it writes is the merge's own. First the conflict names no file, as
+/// a folder that one side renamed and the other added to does; then git
+/// lists `a.rs` and `b.rs` in conflict, each for each of its stages.
 ///
 /// Expected behavior:
-/// - `land` exits 0, having merged;
+/// - each exits 0, having merged;
 /// - its one note names the merge and says that git's own merge stops at a
-///   conflict that names no file, which whoever made the merge settled;
+///   conflict, that names no file or in `a.rs` and `b.rs`, each named once,
+///   and that its tree, as git wrote it, is the merge's, nothing in it
+///   resolved;
 /// - no two trees are compared, since they are one.
 #[test]
 fn a_merge_whose_tree_is_the_one_plain_git_writes_at_a_conflict_gets_a_note_though_no_file_differs()
 {
-    let fake = landable().answering(key::MERGE_TREE, exits(1, &format!("{MERGED_TREE}\n")));
+    let listing = conflicted(&["a.rs", "b.rs"]).replacen(OTHER_TREE, MERGED_TREE, 1);
+    let cases = [
+        (
+            format!("{MERGED_TREE}\0"),
+            " that names no file, such as a folder that one side renamed and the other added to",
+        ),
+        (listing, " in `a.rs`, `b.rs`"),
+    ];
 
-    let run = run(LAND, &fake);
+    for (answer, conflict) in cases {
+        let fake = landable().answering(key::MERGE_TREE, exits(1, &answer));
 
-    assert_eq!(run.exit, Exit::Clean);
-    assert_eq!(
-        run.err,
-        [format!(
-            "note: The commit `5555555555` merges `main` into the branch, and git's own merge of its parents, with no driver or setting of the machine's, stops at a conflict that names no file, such as a folder that one side renamed and the other added to, and gives its tree all the same: whoever made the merge settled that conflict, and it is read before a record names the head; `cargo xtask remainder <the commit that was read> {HEAD}` shows it with all else added since the read."
-        )]
-    );
-    assert!(!fake.ran(key::DIFF_TREE));
+        let run = run(LAND, &fake);
+
+        assert_eq!(run.exit, Exit::Clean);
+        assert_eq!(
+            run.err,
+            [format!(
+                "note: The commit `5555555555` merges `main` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count), stops at a conflict{conflict}, and its tree, as git wrote it at that conflict, is the merge's: nothing in it was resolved, and it is read before a record names the head; `cargo xtask remainder <the commit that was read> {HEAD}` shows it with all else added since the read."
+            )]
+        );
+        assert!(!fake.ran(key::DIFF_TREE));
+    }
 }
 
 /// A merge of no commit of `main`, and a merge of three parents, each get their own note.

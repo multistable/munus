@@ -5,9 +5,10 @@
 //! (`remainder`).
 //!
 //! What git answers here is made by hand, in the shape git printed in a
-//! scratch repository: `merge-tree --write-tree --no-messages` prints a tree
-//! and, at a conflict, a line for each stage of each file in conflict, and
-//! exits 1; `diff-tree -z --name-only` ends each path with a NUL. What plain
+//! scratch repository: `merge-tree --write-tree --no-messages -z` prints a
+//! tree and, at a conflict, an entry for each stage of each file in
+//! conflict, each ended by a NUL, and exits 1; `diff-tree -z --name-only`
+//! ends each path with a NUL. What plain
 //! git does on git itself is `tests/system/plain.rs`'s.
 
 mod failures;
@@ -34,17 +35,18 @@ pub fn address() -> String {
         .unwrap_or_default()
 }
 
-/// What `merge-tree --write-tree --no-messages` prints at a conflict in
-/// `files`, its tree first: one line for each side of each file.
+/// What `merge-tree --write-tree --no-messages -z` prints at a conflict in
+/// `files`, its tree first: an entry for each side of each file, each ended
+/// by a NUL.
 pub fn conflicted(files: &[&str]) -> String {
     let sides = files.iter().flat_map(|file| {
         (1..=3).map(move |stage| {
             format!(
-                "100644 {stage}{stage}{stage}{stage}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {stage}\t{file}\n"
+                "100644 {stage}{stage}{stage}{stage}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {stage}\t{file}\0"
             )
         })
     });
-    [format!("{OTHER_TREE}\n")]
+    [format!("{OTHER_TREE}\0")]
         .into_iter()
         .chain(sides)
         .collect::<Vec<_>>()

@@ -3,7 +3,9 @@
 //! of some of a tree's files, which the licence check reads, and the lock on it,
 //! held while that check runs (`licence.rs`); and where `land` and `remainder`
 //! rest on what git does: a merge judged by plain git, whatever the machine's
-//! git is given, and the fetch of a commit (`plain.rs`). These tests touch
+//! git is given, and the fetch of a commit (`plain.rs`), and on the names of
+//! the machine's environment, which plain git starts without some of. These
+//! tests touch
 //! files, and those of git start git, each in a folder of its own under the
 //! build folder.
 
@@ -197,4 +199,21 @@ fn a_copy_is_held_until_it_is_let_go() {
 
     assert!(during.is_none(), "{during:?}");
     assert!(after.is_some());
+}
+
+/// The machine names each variable of the environment it was started with, one the harness sets among them.
+///
+/// Scenario: the machine itself is asked the names of its environment's
+/// variables, in a test that cargo or nextest started; each sets
+/// `CARGO_MANIFEST_DIR` for the test it runs.
+///
+/// Expected behavior:
+/// - the names hold `CARGO_MANIFEST_DIR` and `PATH`, so that a program that
+///   must start without some of them, as plain git does, is given each.
+#[test]
+fn the_machine_names_each_variable_of_its_environment() {
+    let names = OsSystem.names();
+
+    let held = |name: &str| names.iter().any(|held| held == name);
+    assert!(held("CARGO_MANIFEST_DIR") && held("PATH"), "{names:?}");
 }

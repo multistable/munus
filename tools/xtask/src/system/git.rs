@@ -21,9 +21,12 @@
 //! own merge is. It reads no settings of the user's or of the system's, none
 //! given by a git above the tool or by the environment, no attributes of the
 //! user's or of the system's, no attributes of another tree, and no
-//! replacement ref or grafts file. Left in force are the checkout's own
-//! `.git/config` and `.git/info/attributes`, and git's version: a judging
-//! call's `--attr-source` needs git 2.41. A judging call reads the tree's
+//! replacement ref or grafts file; and it speaks English (`LC_ALL=C`),
+//! since a line it prints is known by its first words. Left in force are
+//! the checkout's own `.git/config` and `.git/info/attributes`, and git's
+//! version: a judging
+//! call's `--attr-source` needs git 2.43, since the option came in 2.41 and
+//! `merge-tree` crashed with it until 2.43. A judging call reads the tree's
 //! `.gitattributes` from a commit of `main` that it names
 //! (`args/land/merges.rs`), and never from the checkout. A checkout owned
 //! by another user is refused, since `safe.directory` lives in the settings
@@ -48,13 +51,16 @@ pub const NO_USER_ATTRIBUTES: &str = "core.attributesFile=/dev/null";
 
 /// The variables that plain git is started with, beside [`OPTIONAL_LOCKS`]:
 /// no settings of the user's or of the system's, no attributes of the
-/// system's, and no replacement ref or grafts file.
-pub const PLAIN: [(&str, &str); 5] = [
+/// system's, no replacement ref or grafts file, and git's own words in
+/// English, `LC_ALL=C`, since the tool knows a line git prints, of a
+/// failure or a conflict, by its first words.
+pub const PLAIN: [(&str, &str); 6] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_ATTR_NOSYSTEM", "1"),
     ("GIT_NO_REPLACE_OBJECTS", "1"),
     ("GIT_GRAFT_FILE", "/dev/null"),
+    ("LC_ALL", "C"),
 ];
 
 impl Invocation {
@@ -137,18 +143,24 @@ impl Unanswered {
 
     /// Returns the tool's one sentence for a git that did not answer while
     /// something was read, which `during` says as a clause, such as "the
-    /// branch was read". A git that failed gives its reason: git ends a
-    /// failure with a hint on its usage, so the reason is its line that
-    /// opens with `fatal:`, or else its last words.
+    /// branch was read". A git that a signal ended is said so, with the
+    /// signal. A git that failed gives its reason: git ends a failure with a
+    /// hint on its usage, so the reason is its line that opens with
+    /// `unknown option`, which an older git prints for an option it lacks,
+    /// else its line that opens with `fatal:`, or else its last words.
     #[must_use]
     pub fn sentence(&self, during: &str) -> String {
         let command = self.command();
         match &self.left {
+            Ok(Output {
+                signal: Some(signal),
+                ..
+            }) => format!("`git {command}` was ended by the signal {signal} while {during}."),
             Ok(output) => {
-                let said = output
-                    .stderr
-                    .lines()
-                    .find(|line| line.starts_with("fatal:"))
+                let line =
+                    |opening: &str| (output.stderr.lines()).find(|line| line.starts_with(opening));
+                let said = line("unknown option")
+                    .or_else(|| line("fatal:"))
                     .map_or_else(|| output.last_words(), str::to_owned);
                 if said.is_empty() {
                     format!("`git {command}` failed while {during}.")
@@ -305,8 +317,8 @@ mod tests {
     ///   --write-tree a b`, and runs in `/r`;
     /// - it sets `GIT_OPTIONAL_LOCKS` to `0`, `GIT_CONFIG_GLOBAL` to
     ///   `/dev/null`, `GIT_CONFIG_NOSYSTEM` and `GIT_ATTR_NOSYSTEM` to `1`,
-    ///   `GIT_NO_REPLACE_OBJECTS` to `1` and `GIT_GRAFT_FILE` to `/dev/null`,
-    ///   in that order;
+    ///   `GIT_NO_REPLACE_OBJECTS` to `1`, `GIT_GRAFT_FILE` to `/dev/null`
+    ///   and `LC_ALL` to `C`, in that order;
     /// - it starts without the five that begin `GIT_CONFIG` or are
     ///   `GIT_ATTR_SOURCE`, in the order they were given, and keeps `HOME`
     ///   and `GIT_DIR`.
@@ -346,6 +358,7 @@ mod tests {
                 ("GIT_ATTR_NOSYSTEM", "1"),
                 ("GIT_NO_REPLACE_OBJECTS", "1"),
                 ("GIT_GRAFT_FILE", "/dev/null"),
+                ("LC_ALL", "C"),
             ]
         );
         assert_eq!(

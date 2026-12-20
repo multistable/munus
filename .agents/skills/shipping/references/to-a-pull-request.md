@@ -52,18 +52,24 @@ moves:
 ```sh
 git fetch origin main
 git merge origin/main        # never a rebase; resolve a conflict here, and commit the merge
-cargo xtask remainder $(git rev-parse HEAD^1) $(git rev-parse HEAD)   # what of the merge git did not make
+git rev-parse HEAD HEAD^1    # the merge's id, then its first parent's
+cargo xtask remainder <its first parent's id> <the merge's id>   # what of the merge git did not make
 cargo xtask verify           # again, after the merge
 git push -u origin <branch>
 ```
 
-The sixth step of `CONTRIBUTING.md` says what a merge of `main` is to the
-change, with a conflict and with none, and `remainder` says which this one
-is: one line that nothing came from elsewhere where git made it alone, and
-otherwise what a hand or a merge driver of the machine's resolved, which
-makes it a commit of yours that ends as "Who answers for a contribution"
-says. Its commit is read like any other that is added after a read. Where
-resolving it changed a test, the trailer that answers for the test goes in
+`remainder` needs the git that the sixth step of `CONTRIBUTING.md` names.
+Run `remainder` only where `git merge` made a commit: where it says
+"Already up to date.", `HEAD` is your own last commit. The sixth step of
+`CONTRIBUTING.md` says what a merge of `main` is to the change, with a
+conflict and with none, and `remainder` says which this one is: one line
+that nothing came from elsewhere where git made it alone, and otherwise
+what a hand or a merge driver or setting of the user's or of the system's
+resolved, which makes it a commit of yours that ends as "Who answers for a
+contribution" says; one in the checkout's own `.git/config` or
+`.git/info/attributes` counts as git's own, and shows nothing. Its commit
+is read like any other that is added after a read. Where resolving it
+changed a test, the trailer that answers for the test goes in
 the merge commit's own message, and `cargo xtask land` gathers it with the
 rest, as the text of `tools/xtask/src/args/land/message.rs` says.
 
