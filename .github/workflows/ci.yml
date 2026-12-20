@@ -9,8 +9,8 @@
 # of jobs from GitHub's API and is green only when every due job succeeded, a
 # job skipped, cancelled, timed out or missing being no success; `ci shape`
 # holds this file to its shape. Every version is read from its pin's one home
-# (`cargo xtask ci pins`, `rust-toolchain.toml`, `site/package.json`), and
-# `cargo xtask doctor` passes before `verify` runs. What to read when a job is
+# (`cargo xtask ci pins`, `rust-toolchain.toml`), and `cargo xtask doctor`
+# passes before `verify` runs. What to read when a job is
 # red is in that job's summary. No job holds a secret, and none runs on
 # `pull_request_target`. There is no path filter: a run always reports
 # `ci-ok`, and the plan decides inside it what a change is due.

@@ -139,37 +139,40 @@ fn a_missing_pnpm_is_a_failed_tool_with_the_pin_s_fix() {
     );
 }
 
-/// A missing Node is a tool failure, with the pin's fix.
+/// A missing Node stops the portal's build, as a tool failure with the pin's
+/// fix.
 ///
-/// Scenario: outside git, `pnpm install` exits 127, saying, as pnpm 10.15.1
-/// did with no Node on `PATH`, that `node` is no such file.
+/// Scenario: outside git, with pnpm 12.26.0, the pin's pnpm, which is one
+/// program that needs no Node, and no Node on `PATH`: `pnpm install` passes,
+/// and `pnpm run build` exits 127 with what it printed so on standard error,
+/// the script's line, the shell's word that `node` is not found, and pnpm's
+/// line on the script's exit.
 ///
 /// Expected behavior:
-/// - `verify --fast` exits 2;
-/// - its one tool line says that `pnpm install` ended with code 127, quotes
-///   what it printed, and gives the fix to install the Node and pnpm that
-///   the pins name;
-/// - the portal's build did not run.
+/// - `verify --fast` exits 2, and reports no finding;
+/// - its one tool line, of `node`, says that the build ended with code 127,
+///   the shell's code for a program it did not find, quotes the shell's
+///   line, and gives the fix to install the Node and pnpm that the pins name.
 #[test]
-fn a_missing_node_is_a_failed_tool_with_the_pin_s_fix() {
-    // What pnpm 10.15.1, a script of Node's, answered with no Node on `PATH`.
+fn a_missing_node_stops_the_build_as_a_failed_tool_with_the_pin_s_fix() {
+    // What pnpm 12.26.0 printed for the portal's build with no Node on `PATH`.
     let without_node = Answer::Exits(
         127,
         String::new(),
-        "env: node: No such file or directory\n".to_owned(),
+        "$ node build.mjs /r/target/xtask/site\n/bin/sh: node: command not found\n[ELIFECYCLE] Command failed with exit code 127.\n".to_owned(),
     );
-    let fake = Fake::clean().answering("pnpm install", without_node);
+    let fake = Fake::clean().answering("pnpm run build", without_node);
 
     let run = run("verify --fast", &fake);
 
     assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(run.out, Vec::<String>::new());
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `pnpm` failed: `pnpm install` ended with code 127. It printed: env: node: No such file or directory. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
+            "tool `node` failed: `pnpm run build /r/target/xtask/site` ended with code 127, the shell's code for a program it did not find. It printed: /bin/sh: node: command not found. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
         ]
     );
-    assert!(!fake.ran("pnpm run build"));
 }
 
 /// An install that pnpm 12 refuses is a tool failure that quotes pnpm's code

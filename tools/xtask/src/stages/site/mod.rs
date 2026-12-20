@@ -40,6 +40,11 @@ pub const INSTALL: &str = "Install the Node and pnpm that `[package.metadata.pin
 /// pnpm's code for a lockfile that does not match the manifest.
 const OUTDATED: &str = "ERR_PNPM_OUTDATED_LOCKFILE";
 
+/// The shell's exit for a program it did not find. pnpm 12 is one program
+/// that needs no Node, so the build's script, `node build.mjs`, is where a
+/// missing Node is first met.
+const MISSING: i32 = 127;
+
 /// The portal's build.
 #[derive(Clone, Copy, Debug)]
 pub struct Site;
@@ -81,6 +86,9 @@ impl Stage for Site {
             Ok(output) => output,
             Err(failed) => return failed,
         };
+        if output.code == Some(MISSING) {
+            return missing(&output, &build);
+        }
         let list = system
             .read(&folder.join(PAGES))
             .map_or_default(|text| report::List::read(&text, &context.root));
@@ -103,6 +111,19 @@ fn invocation(args: &[&str], folder: &std::path::Path) -> Invocation {
     Invocation::new("pnpm", args, folder)
         .with_env("NO_COLOR", "1")
         .with_env("NO_UPDATE_NOTIFIER", "1")
+}
+
+/// The failure of a build whose shell found no program to run: Node's, with
+/// the pins' fix, quoting the shell's own line where it printed one.
+fn missing(output: &Output, build: &Invocation) -> Outcome {
+    let said = (output.stderr.lines().map(str::trim))
+        .find(|line| line.ends_with("not found"))
+        .map_or_else(|| output.last_words(), str::to_owned);
+    let what = format!(
+        "`{}` ended with code {MISSING}, the shell's code for a program it did not find. It printed: {said}",
+        build.short()
+    );
+    Outcome::failed(ToolFailure::new("node", &what, INSTALL))
 }
 
 /// What an install that pnpm refused says: a lockfile that does not match is

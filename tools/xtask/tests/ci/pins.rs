@@ -66,11 +66,12 @@ fn ci_pins_prints_node_pnpm_and_node_floor_from_the_table() {
 /// Scenario: the repository's workflow, its setup of Node given, in place of
 /// the pins' output, what varies: `node-version-file: site/package.json`;
 /// nothing; `node-version: "26"`; the pins' output and
-/// `node-version-file: .nvmrc` beside it; and the output of another step, as
-/// the release's jobs give theirs.
+/// `node-version-file: .nvmrc` beside it; an expression that opens with the
+/// pins' output and gives `'20'`; and the output of another step, as the
+/// release's jobs give theirs.
 ///
 /// Expected behavior:
-/// - each of the first four gives one finding, that the setup of Node is not
+/// - each of the first five gives one finding, that the setup of Node is not
 ///   given its version by a step's output alone;
 /// - the other step's output gives none.
 #[test]
@@ -80,6 +81,7 @@ fn a_setup_of_node_that_reads_a_file_or_states_no_version_is_refused() {
         "",
         "          node-version: \"26\"\n",
         "          node-version: ${{ steps.pins.outputs.node }}\n          node-version-file: .nvmrc\n",
+        "          node-version: ${{ steps.pins.outputs.node && '20' }}\n",
     ] {
         let found = planted(FROM_THE_PINS, given);
 

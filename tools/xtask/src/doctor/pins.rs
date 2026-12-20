@@ -5,7 +5,7 @@
 //! `packageManager` or `devEngines`, from which pnpm fetches and runs the
 //! version it names, checked by no checksum of the repository's, and
 //! `engines.pnpm`, which stops every install by any other pnpm. `engines.node`
-//! is no second home: it is what a published package promises its users.
+//! is not refused: no manifest here states one.
 
 use serde_json::Value;
 

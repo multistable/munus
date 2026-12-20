@@ -398,8 +398,7 @@ fn step(found: &mut Found<'_>, step: &Value, holder: Holder) {
         let output = step
             .pointer("/with/node-version")
             .and_then(Value::as_str)
-            .map(str::trim)
-            .is_some_and(|given| given.starts_with("${{ steps.") && given.ends_with("}}"));
+            .is_some_and(one_output);
         let file = step.pointer("/with/node-version-file").is_some();
         if uses.starts_with("actions/setup-node@") && (file || !output) {
             found.at(
@@ -432,6 +431,22 @@ fn pinned(value: &str) -> bool {
         || value
             .rsplit_once('@')
             .is_some_and(|(_, commit)| full_id(commit))
+}
+
+/// Returns whether `given` is one step's one output and nothing else,
+/// `${{ steps.<id>.outputs.<name> }}`: an expression that holds more can give
+/// another version.
+fn one_output(given: &str) -> bool {
+    let inner = given
+        .trim()
+        .strip_prefix("${{")
+        .and_then(|rest| rest.strip_suffix("}}"));
+    let words: Vec<&str> = inner.map_or_else(Vec::new, |inner| inner.trim().split('.').collect());
+    let named = |word: &str| {
+        !word.is_empty()
+            && (word.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    };
+    matches!(words[..], ["steps", id, "outputs", name] if named(id) && named(name))
 }
 
 #[cfg(test)]

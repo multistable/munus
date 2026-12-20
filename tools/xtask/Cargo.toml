@@ -35,8 +35,9 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 # (`cargo-cyclonedx`, `cargo-about`, the wheel's validators `twine`, `check-wheel-contents`
 # and `wheel`, and `pypi-attestations`); `verify` runs `reuse` at exactly this version.
 # `node` and `pnpm` are the Node and the pnpm that install and build the
-# portal and perch, here and nowhere else: no `package.json` states either
-# (`doctor` holds it), and the workflows install each at exactly its pin.
+# portal and perch, and the workflows install each at exactly its pin. Node's
+# exact version is this table's alone, and no `package.json` names a package
+# manager or a version of pnpm (`doctor` holds it).
 # `node-floor` is the oldest Node that the repository's code for Node runs
 # on, which no run of `doctor` checks.
 [package.metadata.pins]

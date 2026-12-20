@@ -3,9 +3,9 @@
 //!
 //! The compiler's pin lives in `rust-toolchain.toml`, its one home, which
 //! rustup also reads. Every other pin lives in `[package.metadata.pins]` of
-//! this crate's manifest, Node's and pnpm's among them, and a project's
-//! `package.json` that states a version of either beside it is a finding of
-//! `PIN-001` at that line ([`pins`]). A tool whose version differs from its
+//! this crate's manifest, Node's exact version and pnpm's among them, and a
+//! project's `package.json` that names a package manager or a version of
+//! pnpm is a finding of `PIN-001` at that line ([`pins`]). A tool whose version differs from its
 //! pin is a finding of `PIN-001`, with the fix; a tool that cannot say its
 //! version has failed. Each target that `targets` of `rust-toolchain.toml`
 //! names is pinned there too, and one that the compiler in use has not
@@ -311,7 +311,7 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
         for project in pins::PROJECTS {
             outcome
                 .findings
-                .extend(homed(&read(project.to_owned()), &manifest.path));
+                .extend(second_homes(&read(project.to_owned()), &manifest.path));
         }
         outcome.findings.extend(toolchain::unnamed(&toolchain.text));
         for target in toolchain::targets(&toolchain.text) {
@@ -403,7 +403,7 @@ fn compare(
 
 /// The finding of each second home of Node's or pnpm's version that the
 /// project's manifest, `project`, states beside the pins of `manifest`.
-fn homed(project: &Pins, manifest: &str) -> Vec<Finding> {
+fn second_homes(project: &Pins, manifest: &str) -> Vec<Finding> {
     pins::homes(&project.text)
         .into_iter()
         .map(|(key, line)| {
