@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-kernel", "munus-store", "munus-store-embedded", "munus-store-postgres"]
+text = "A seat that a selection names reads the task opened at it and the selection's message, as the message's author does, where the kernel took a selection as naming no seat (§4.7, §8.3); a seat outside the selection reads neither, as before. A store keeps a selection as how many seats it holds and its digest, which freezes them, not as its seats, so that a fact naming a selection of a thousand seats lands on Postgres, whose index refused it as too long. No released server admits a send to a selection, so no store holds a selection in its earlier form, and neither the spelling nor a store's schema changes."

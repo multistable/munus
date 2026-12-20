@@ -462,12 +462,10 @@ fn budget_seen(
         .map_or(Seen::Nothing, Seen::Budget))
 }
 
-/// Holds that the party reading is a stakeholder that the envelope names.
+/// Holds that the party reading is a stakeholder that the envelope names: one of the seats a party
+/// of it names ([`Party::seats`]), each seat of a selection among them.
 fn stakeholder(envelope: &Envelope, party: &As<'_>) -> Result<(), Stop> {
-    let named = |named: &Party| match named {
-        Party::Seat(seat) => party.is(seat),
-        Party::Selection(_) | Party::Scope(_) | Party::Plane(_) => false,
-    };
+    let named = |named: &Party| named.seats().iter().any(|seat| party.is(seat));
     if envelope.parties.iter().any(|(_, party)| named(party)) {
         Ok(())
     } else {
