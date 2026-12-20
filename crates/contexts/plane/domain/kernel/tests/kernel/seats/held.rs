@@ -114,7 +114,8 @@ impl Reached {
                 | Stated::Amend(_)
                 | Stated::Attend(_)
                 | Stated::Witness(_)
-                | Stated::Assign(_),
+                | Stated::Assign(_)
+                | Stated::Apply(_),
                 _,
             ) => {}
         }
@@ -338,7 +339,8 @@ fn held_by(values: &Values, who: &str) -> bool {
         | Values::Nearest(_)
         | Values::Recorded(_)
         | Values::Left(_)
-        | Values::Past { line: _, until: _ } => false,
+        | Values::Past { line: _, until: _ }
+        | Values::State(_) => false,
     }
 }
 

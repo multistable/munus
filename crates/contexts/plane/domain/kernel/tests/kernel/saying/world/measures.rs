@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The measures over live facts the world counts from its own state, as a store keeps them: each
 //! fact under the keys the kernel gives it (`ledger::keys::of`), and one group of a measure counted
-//! over those keys by the kernel's own count, every fact counting whatever its age. The world states
-//! no predicate of its own.
+//! over those keys by the kernel's own count, every fact counting whatever its age but where the
+//! world's lines set the repeats guard's, whose length is the window the repeats guard is counted
+//! in, as a store keeps it. The world states no predicate of its own.
 
 use munus_kernel::ledger::keys::{self, With};
 use munus_kernel::ledger::measure;
+use munus_kernel::rules::guards::{self, Guard};
 use munus_kernel::saying::task;
 use munus_kernel::seats::{read, region};
-use munus_kernel::shape::ledger::{Fact, Grouped, Id, Keys, Measure, Time};
+use munus_kernel::shape::ledger::{Fact, Grouped, Id, Keys, Measure, Time, Window};
+use munus_kernel::shape::rules::Bound;
 use munus_kernel::shape::seats::Hold;
 
 use super::World;
@@ -43,11 +46,23 @@ impl World {
         let counted = measure::counted(
             keyed.iter().map(|(id, keys)| (*id, keys)),
             (measure, group),
-            None,
+            self.window(measure),
             now,
             without,
         );
         i64::try_from(counted).unwrap_or(i64::MAX)
+    }
+}
+
+impl World {
+    /// The window `measure` is counted in: the length of the repeats guard's line among the world's
+    /// lines, where they set one, for the repeats guard; none for any other measure.
+    fn window(&self, measure: &Measure) -> Option<Window> {
+        let line = guards::line(&self.lines, Guard::Repeats).ok().flatten();
+        match (line.map(|line| &line.bound), *measure == guards::repeats()) {
+            (Some(Bound::Length(length)), true) => Some(Window::Rolling(*length)),
+            (Some(_) | None, _) => None,
+        }
     }
 }
 

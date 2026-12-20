@@ -2783,6 +2783,59 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "plan_digest"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {},
+            "required": []
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "plan_ended"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "refused"
+          },
+          "details": {
+            "properties": {
+              "state": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -3361,6 +3414,16 @@
           "type": "string",
           "const": "copies_on_a_selection",
           "description": "The send to a selection states copies other than one."
+        },
+        {
+          "type": "string",
+          "const": "plan_digest",
+          "description": "The apply names no plan its author made as the seat it acts as."
+        },
+        {
+          "type": "string",
+          "const": "plan_ended",
+          "description": "The apply names a plan that no longer waits."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

@@ -21,6 +21,7 @@ use crate::acts::Made;
 use crate::admit::due::Fallen;
 use crate::admit::entry::{admitted, stating};
 use crate::admit::send::gated::GATED;
+use crate::admit::send::guarded::Reading;
 use crate::admit::send::{guarded, under};
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
@@ -115,7 +116,8 @@ pub fn made(
         to,
         reach: u32::try_from(to.len()).unwrap_or(u32::MAX),
     };
-    if let Some(refusal) = guarded::guarded(&counting, send, parent, rules, now, round)? {
+    let reading = Reading::Made(parent);
+    if let Some(refusal) = guarded::guarded(&counting, send, reading, rules, now, round)? {
         return Ok(refusal);
     }
     let id = round.need::<kind::Made>((Name(GATED.into()), 1))?.clone();
@@ -124,12 +126,10 @@ pub fn made(
     let selection = round.need::<kind::Digest>(to.to_vec())?.clone();
     let at = crate::ledger::order::next(fallen.after(*round.need::<kind::Revision>(())?));
     let mut declared = made.stated.declared();
-    declared
-        .fields
-        .push((Name("plan".into()), Said::Digest(digest.clone())));
-    declared
-        .fields
-        .push((Name("waits".into()), Said::Waits(Waits::Apply)));
+    declared.fields.extend([
+        (Name("plan".into()), Said::Digest(digest.clone())),
+        (Name("waits".into()), Said::Waits(Waits::Apply)),
+    ]);
     declared.fields.sort_by(|one, other| one.0.cmp(&other.0));
     let author = acting.author(&InCapacity::Alone);
     let mut entry = stating(made, author.clone(), declared, at, now, &[]);

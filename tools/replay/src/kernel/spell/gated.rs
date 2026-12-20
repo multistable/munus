@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's words for a gated act in the kernel's: the gate a send states, the expiry it states,
-//! and an approval of a gated act.
+//! an approval of a gated act, and an apply of a plan.
 //!
 //! The kernel's send states no gate: an act waits because a rule says so (§5), so the kit's `gate`
 //! states what a rule of the space decided, and the driver answers the rules that may match the
 //! send with one clause of the charter that gates so ([`gate`]). A gate after a set is not built.
 
 use kernel::acts::{Stated, Witnessed};
-use kernel::shape::ledger::{Name, Time};
+use kernel::shape::ledger::{Digest, Name, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Gate;
 use serde_json::{Map, Value};
@@ -73,6 +73,21 @@ pub fn approval(step: &Map<String, Value>) -> Result<Stated, String> {
     beyond(step, &["gated"])?;
     id(step.get("gated").unwrap_or(&Value::Null))
         .map(|gated| Stated::Witness(Witnessed::Approval(gated)))
+}
+
+/// An apply of the plan its author's step names by its field `plan`, the plan's digest as the step
+/// writes it once its names are replaced: a digest the plane answered, or a text that names no
+/// plan, which the kernel refuses (§5).
+///
+/// # Errors
+///
+/// The words of a field beyond it, or of a plan that is no text.
+pub fn apply(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["plan"])?;
+    let plan = step.get("plan").unwrap_or(&Value::Null);
+    plan.as_str()
+        .map(|digest| Stated::Apply(Digest(digest.to_owned())))
+        .ok_or_else(|| format!("the plan `{plan}`"))
 }
 
 #[cfg(test)]

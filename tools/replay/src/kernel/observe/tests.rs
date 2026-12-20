@@ -24,6 +24,28 @@ fn seat(role: &str, point: &str) -> Seat {
     }
 }
 
+/// Returns the verdict of an act that recorded `entry` alone: no fact, so its effects are empty,
+/// and nothing that fell due or follows.
+fn alone(entry: Entry) -> Verdict {
+    Verdict {
+        act: Ok(entry),
+        receipt: None,
+        due: Vec::new(),
+        facts: Vec::new(),
+        heads: Vec::new(),
+        measures: Vec::new(),
+        budgets: Vec::new(),
+        landed: None,
+        follows: Vec::new(),
+        turns: Vec::new(),
+        signals: Vec::new(),
+        worked: None,
+        doors: Vec::new(),
+        ended: Vec::new(),
+        retried: false,
+    }
+}
+
 /// An author's capacity is written as it was named: a hold or a grant by its id, a seat as
 /// `<role>/<point>`.
 ///
@@ -65,13 +87,14 @@ fn an_author_s_capacity_is_written_as_it_was_named() {
 ///
 /// Scenario: the values a refusal carries beside its code (§8.1, §13): none; no nearest name;
 /// the nearest names `agent` and `agents`; the id `task-1` recorded under the act's id; 10 left
-/// of a budget; and who holds a full seat's places, in this order: the seat `agent/cy`, holding
-/// a binding, the principal ana, holding a registration, and the seat `agent/bo`.
+/// of a budget; who holds a full seat's places, in this order: the seat `agent/cy`, holding a
+/// binding, the principal ana, holding a registration, and the seat `agent/bo`; and how a plan
+/// stopped waiting, `expired` (§5).
 ///
 /// Expected behavior:
 /// - none, and no nearest name, write nothing;
-/// - the others write `nearest`, `recorded`, `left` and `holders`, with the names, the id and
-///   the number;
+/// - the others write `nearest`, `recorded`, `left`, `holders` and `state`, with the names, the
+///   id, the number and the word;
 /// - the holders are written in the order given, a seat as `<role>/<point>` and a principal by
 ///   its name: `agent/cy`, `ana`, `agent/bo`.
 #[test]
@@ -96,6 +119,10 @@ fn each_kind_of_a_refusal_s_values_is_written_under_its_key() {
             Holder::Seat(seat("agent", "bo")),
         ])),
         Some(("holders", json!(["agent/cy", "ana", "agent/bo"])))
+    );
+    assert_eq!(
+        values(&Values::State(Name("expired".to_owned()))),
+        Some(("state", json!("expired")))
     );
 }
 
@@ -187,24 +214,7 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
         outcome: Outcome::Admitted,
         effects: Vec::new(),
     };
-    // The entry alone: the verdict carries no fact, so its effects are empty.
-    let verdict = Verdict {
-        act: Ok(entry),
-        receipt: None,
-        due: Vec::new(),
-        facts: Vec::new(),
-        heads: Vec::new(),
-        measures: Vec::new(),
-        budgets: Vec::new(),
-        landed: None,
-        follows: Vec::new(),
-        turns: Vec::new(),
-        signals: Vec::new(),
-        worked: None,
-        doors: Vec::new(),
-        ended: Vec::new(),
-        retried: false,
-    };
+    let verdict = alone(entry);
 
     let observed = observation(&verdict).unwrap();
 
@@ -318,6 +328,42 @@ fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows
             "author": {"principal": "bo", "seat": "agent/bo", "capacity": null},
             "act": "take", "declared": [], "outcome": "admitted", "effects": [],
         }))
+    );
+}
+
+/// An act whose own entry is the plane's was admitted, and what it recorded is the plane's: an
+/// apply whose plan's pass failed records only the plane's `end` of the plan, applied (§5, §13).
+///
+/// Scenario: a verdict whose act holds the plane's `end`, applied and due at 0, at revision 7.
+///
+/// Expected behavior:
+/// - the observation's outcome is `admitted`;
+/// - its one entry is the `end`, written by `plane`, `applied`, with `due` 0.
+#[test]
+fn an_act_whose_own_entry_is_the_planes_is_observed_admitted() {
+    let end = Entry {
+        generation: Generation(1),
+        revision: Revision(7),
+        time: Time(0),
+        author: Author::Plane(kernel::shape::parties::Plane),
+        act: Act::Reaction(Reaction::End),
+        declared: Declared::default(),
+        id: Id("end-1".to_owned()),
+        digest: Digest("d".to_owned()),
+        outcome: Outcome::Applied { due: Time(0) },
+        effects: Vec::new(),
+    };
+    let verdict = alone(end);
+
+    let observed = observation(&verdict).unwrap();
+
+    assert_eq!(observed.outcome, "admitted");
+    assert_eq!(
+        observed.entries,
+        [json!({
+            "generation": 1, "revision": 7, "time": 0, "author": "plane", "act": "end",
+            "declared": [], "outcome": "applied", "effects": [], "due": 0, "id": "end-1",
+        })]
     );
 }
 

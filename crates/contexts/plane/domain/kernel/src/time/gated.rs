@@ -11,8 +11,8 @@
 use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
-use crate::saying::send::{self, Addressed, Send};
-use crate::shape::act::{self, Ended, Ending, Gated, Passed, Turned, Waiting};
+use crate::saying::send::{self, Addressed, Closing, Send, Topic};
+use crate::shape::act::{self, Ended, Ending, Gated, Passed, Plan, Turned, Waiting};
 use crate::shape::ledger::{Budget, Id, Time};
 use crate::shape::parties::Author;
 use crate::shape::seats::Seat;
@@ -159,10 +159,7 @@ pub fn sent(made: &act::Send) -> Send {
             .iter()
             .map(|given| (given.meter.clone(), given.amount))
             .collect(),
-        turn: made.turn.as_ref().map(|turned| match turned {
-            Turned::Turn(name) => Said::Turn(name.clone()),
-            Turned::None => Said::None,
-        }),
+        turn: made.turn.as_ref().map(said),
         parent: made.parent.clone(),
         about: None,
         context: None,
@@ -171,5 +168,44 @@ pub fn sent(made: &act::Send) -> Send {
         set: None,
         wake: made.wake,
         plan: false,
+    }
+}
+
+/// Returns the send that a plan's pass makes in its author's name, as its making fixed it (§5): to
+/// the selection of its seats in their order, with its content, its tasks' deadline counted from
+/// its admission, the turn it stated and the parent its turn gave it; and what else it states that
+/// a selection takes, copies, what it is about, its line and the name of its conversation, each as
+/// its digest covers it, for its pass to check as a selection's. A plan states no budget, no time
+/// to reply by and no wake, since a plan that does is not built.
+#[must_use]
+pub fn planned(plan: &Plan) -> Send {
+    Send {
+        to: Addressed::Selection(plan.form.to.clone()),
+        content: plan.form.content.clone(),
+        deadline: Some(plan.deadline),
+        expires: None,
+        budget: Vec::new(),
+        turn: plan.turn.as_ref().map(said),
+        parent: plan.parent.clone(),
+        about: plan.form.about.clone().map(Topic::Fact),
+        context: plan.form.context.clone(),
+        reply_by: None,
+        copies: plan.form.copies,
+        set: plan.form.set.as_ref().map(|closing| Closing {
+            line: closing.line,
+            rest: closing.rest,
+            default: closing.default,
+        }),
+        wake: false,
+        plan: false,
+    }
+}
+
+/// Returns what a gated act kept of what its send said of its turn, said again as a send says it
+/// (§10).
+fn said(turned: &Turned) -> Said {
+    match turned {
+        Turned::Turn(name) => Said::Turn(name.clone()),
+        Turned::None => Said::None,
     }
 }
