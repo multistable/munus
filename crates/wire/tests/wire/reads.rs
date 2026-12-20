@@ -2,6 +2,7 @@
 //! The wire's read side as it travels: the examples of a signal, a read, what is seen and what a wait answers, the spelling of the sums they name, and the compatibility rule on their schemas.
 
 mod cards;
+mod gated;
 mod messages;
 
 use munus_wire::{
@@ -39,6 +40,7 @@ fn seen_key(seen: &Seen) -> &str {
         Seen::Head(_) => Seen::HEAD,
         Seen::Hold(_) => Seen::HOLD,
         Seen::Card(_) => Seen::CARD,
+        Seen::Gated(_) => Seen::GATED,
         Seen::Nothing(_) => Seen::NOTHING,
         Seen::Unknown(key, _) => key.as_str(),
         _ => "a kind that this test does not name",
@@ -150,13 +152,13 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// Scenario: the reads that every language reads as valid, one a line: of a
 /// task, of a seat's head, of a seat, of a message, of a set in a capacity
 /// named, of a seat made as the scope's owner, of a budget, a thing this
-/// version does not know, of a hold, and of an address's card; each but the
-/// owner's made as a seat (§8.3, §12, §13).
+/// version does not know, of a hold, of an address's card, and of a gated act
+/// by its id; each but the owner's made as a seat (§5, §8.3, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the things read are, in order, a task, a head, a seat, a message, a set,
-///   a seat, the key `budget`, kept with its value, a hold and a card;
+///   a seat, the key `budget`, kept with its value, a hold, a card and a gated act;
 /// - one read names a seat as its capacity, and the others none;
 /// - the sixth read is made as the owner, and each other as a seat.
 #[test]
@@ -172,6 +174,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
             Thing::Head(_) => Thing::HEAD,
             Thing::Hold(_) => Thing::HOLD,
             Thing::Card(_) => Thing::CARD,
+            Thing::Gated(_) => Thing::GATED,
             Thing::Unknown(key, _) => key.as_str(),
             _ => "a thing that this test does not name",
         })
@@ -179,7 +182,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
     assert_eq!(
         things,
         [
-            "task", "head", "seat", "message", "set", "seat", "budget", "hold", "card"
+            "task", "head", "seat", "message", "set", "seat", "budget", "hold", "card", "gated"
         ]
     );
     let capacities: Vec<bool> = reads
@@ -188,7 +191,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
         .collect();
     assert_eq!(
         capacities,
-        [false, false, false, false, true, false, false, false, false]
+        [false, false, false, false, true, false, false, false, false, false]
     );
     let owners: Vec<bool> = reads
         .iter()
@@ -196,7 +199,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
         .collect();
     assert_eq!(
         owners,
-        [false, false, false, false, false, true, false, false, false]
+        [false, false, false, false, false, true, false, false, false, false]
     );
 }
 
@@ -210,13 +213,14 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// prefix at its first incarnation; nothing there; a message with no more than its seat and its
 /// kind; an answer with all that is seen of a message, one with no `text`, and one with its `text`
 /// and its `context`; a task an answer ended, with its seats, its times and its messages, one its
-/// seat took on, and one a question stops; a set, a thing seen this version does not know; and a
-/// card that says all it may and one that says nothing (§3.3, §4.5, §4.6, §8.3, §12, §13).
+/// seat took on, and one a question stops; a set, a thing seen this version does not know; a
+/// card that says all it may and one that says nothing; and two gated acts, a plan that waits and
+/// one whose state this version does not know (§3.3, §4.5, §4.6, §5, §8.3, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, four
-///   messages, three tasks, the key `set`, kept with its value, and two cards;
+///   messages, three tasks, the key `set`, kept with its value, two cards and two gated acts;
 /// - the tasks' positions are `waiting`, `closed`, `closed`, the text
 ///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
 ///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
@@ -234,7 +238,8 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         keys,
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
-            "message", "message", "message", "task", "task", "task", "set", "card", "card"
+            "message", "message", "message", "task", "task", "task", "set", "card", "card", "gated",
+            "gated"
         ]
     );
     let tasks: Vec<_> = seen
@@ -586,7 +591,7 @@ fn nothing_there_enters_what_is_seen_as_no_break() {
     let seen: Seen = serde_json::from_str(line).unwrap();
 
     assert_eq!(added, Vec::<String>::new());
-    assert_eq!(before["anyOf"][0]["oneOf"].as_array().unwrap().len(), 6);
+    assert_eq!(before["anyOf"][0]["oneOf"].as_array().unwrap().len(), 7);
     let left = &before["anyOf"][1]["propertyNames"]["not"]["enum"];
     assert!(!left.as_array().unwrap().contains(&json!("nothing")));
     assert!(matches!(seen, Seen::Nothing(_)));

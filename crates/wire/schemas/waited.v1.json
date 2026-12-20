@@ -86,7 +86,7 @@
       "description": "The name of a wait's answer, as `waited` spells it."
     },
     "Seen": {
-      "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`.",
+      "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated` or `nothing`.",
       "anyOf": [
         {
           "oneOf": [
@@ -165,6 +165,18 @@
             {
               "type": "object",
               "properties": {
+                "gated": {
+                  "$ref": "#/$defs/GatedSeen"
+                }
+              },
+              "required": [
+                "gated"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
                 "nothing": {
                   "$ref": "#/$defs/NothingSeen"
                 }
@@ -190,6 +202,7 @@
                 "head",
                 "hold",
                 "card",
+                "gated",
                 "nothing"
               ]
             }
@@ -822,6 +835,197 @@
         "summary"
       ],
       "description": "One thing an address can be asked for: its id, what it is, and where they help a name for a person, words it is found by, and examples of what to ask (§12)."
+    },
+    "GatedSeen": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/OpenGatedState",
+          "description": "Where it stands: `waiting`, `passed`, `ended` or `expired`."
+        },
+        "waits": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it waits for, as its entry's `waits` writes it: `apply`, for a plan, its author's own `apply` of its digest."
+        },
+        "expires": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it expires, or expired, an instant of the ledger's time in seconds."
+        },
+        "plan": {
+          "$ref": "#/$defs/PlanSeen",
+          "description": "The plan it is, where it is one: its digest, its count, its selection's digest, its epoch and the form its digest is made of."
+        },
+        "text": {
+          "description": "What its author said in it, the content its act carried, which the plane never interprets."
+        }
+      },
+      "required": [
+        "state",
+        "waits",
+        "expires"
+      ],
+      "description": "What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, what it waits for, when it expires, and, for a plan, the plan with the form its digest is made of and what its author said."
+    },
+    "OpenGatedState": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GatedState"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "GatedState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "It waits at its gate."
+        },
+        {
+          "type": "string",
+          "const": "passed",
+          "description": "It passed, and took effect."
+        },
+        {
+          "type": "string",
+          "const": "ended",
+          "description": "It ended without passing, at its pass or otherwise, and not by its expiry."
+        },
+        {
+          "type": "string",
+          "const": "expired",
+          "description": "It expired without passing."
+        }
+      ],
+      "description": "Where a gated act stands (§5; §13, the read `{gated}` `state`)."
+    },
+    "PlanSeen": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Its digest, which its author's `apply` names."
+        },
+        "count": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many tasks it would open, one at each of its seats."
+        },
+        "selection": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Its selection's digest: its seats, in their order (§4.7)."
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The epoch of the rules it was made against."
+        },
+        "expires": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it expires, an instant of the ledger's time in seconds: present on the answer to the `send` that made it, absent on a read of it, which states it beside it as the gated act's own `expires`."
+        },
+        "form": {
+          "$ref": "#/$defs/Plan",
+          "description": "The very form its digest is made of, whose hashed form any reader may make and hash again: present on a read of it, absent on the answer to the `send` that made it."
+        }
+      },
+      "required": [
+        "digest",
+        "count",
+        "selection",
+        "epoch"
+      ],
+      "description": "What a plan's answer and a read of the plan say of it (§5): its digest, how many tasks it would open, its selection's digest and the epoch it was made against; with when it expires on its answer, and the very form its digest is made of on a read."
+    },
+    "Plan": {
+      "type": "object",
+      "properties": {
+        "as": {
+          "$ref": "#/$defs/MadeAs",
+          "description": "The seat it is made as."
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Its seats, in the order stated: one seat's plan is a plan of a selection of that seat (§5)."
+        },
+        "content": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of its content, which the plane compares and never reads."
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The epoch of the rules it is made against (§5, §6.1)."
+        },
+        "stated": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Each other pair it states, each a name and a text, in the order of their names: `about`, the fact it is about, by its id; `context`, the name its author gives the conversation; `deadline`, an instant of the ledger's time in seconds. None where it states none of them, and never a pair at its default."
+        }
+      },
+      "required": [
+        "as",
+        "to",
+        "content",
+        "epoch",
+        "stated"
+      ],
+      "description": "What a plan's digest covers, its form (§5): the seat it is made as, its seats in the order stated, the digest of its content, the epoch of the rules it is made against, and each other pair it states, by its name and its value, in the order of their names; so that the same send stating any of them otherwise is another plan."
+    },
+    "MadeAs": {
+      "description": "What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "string",
+          "const": "owner"
+        }
+      ]
     },
     "NothingSeen": {
       "type": "object",

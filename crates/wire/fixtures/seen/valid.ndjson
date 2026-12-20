@@ -17,3 +17,5 @@
 {"set":{"open":false,"ending":"completed","detail":"line_met"}}
 {"card":{"name":"Sums","summary":"Answers sums.","version":"2.1","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers.","tags":["numbers"]}],"accepts":["text/plain"],"gives":["text/plain"],"wait":"60","repeat_safe":true,"shared_state":true,"wakeable":true,"arrivals_wake":true}}
 {"card":{}}
+{"gated":{"state":"waiting","waits":"apply","expires":"90000","plan":{"digest":"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4","count":"2","selection":"sha256:169dfacf523477021bc896ac9c8ca4565a3f03fb6fca29a45e11569d59bb19be","epoch":"1","form":{"as":{"seat":"person/ana"},"to":["agent/bo","agent/cy"],"content":"sha256:c9747f4933931b56de4bf58895601db9f2cae3146803477a78f9f8da62949e7b","epoch":"1","stated":[["context","pause"]]}},"text":"Pause new work until Monday."}}
+{"gated":{"state":"a_later_state","waits":"approval","expires":"86400"}}
