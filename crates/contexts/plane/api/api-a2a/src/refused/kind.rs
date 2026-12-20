@@ -288,6 +288,8 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::DoorUnreachable,
             Reason::SelectionCap,
             Reason::SelectionRepeats,
+            Reason::EmptySelection,
+            Reason::AboutOnASelection,
             Reason::LineBelowOne,
             Reason::LineOverOneCopy,
             Reason::LinePastCopies,

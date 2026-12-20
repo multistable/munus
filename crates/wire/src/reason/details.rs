@@ -249,6 +249,8 @@ impl Reason {
             | Self::Malformed
             | Self::DoorUnreachable
             | Self::SelectionRepeats
+            | Self::EmptySelection
+            | Self::AboutOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies
@@ -438,6 +440,8 @@ impl Reason {
             | Self::Share
             | Self::SelectionCap
             | Self::SelectionRepeats
+            | Self::EmptySelection
+            | Self::AboutOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies

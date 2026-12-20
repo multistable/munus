@@ -244,6 +244,10 @@ pub enum Reason {
     AgentUnfit,
     /// A later release of munus has written this store, in a form this one does not read.
     StoreAhead,
+    /// The send names a selection of no seats.
+    EmptySelection,
+    /// The send to a selection states a fact it is about.
+    AboutOnASelection,
 }
 
 impl Reason {
@@ -357,6 +361,8 @@ impl Reason {
         Self::CredentialRefused,
         Self::AgentUnfit,
         Self::StoreAhead,
+        Self::EmptySelection,
+        Self::AboutOnASelection,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -474,6 +480,8 @@ impl Reason {
             Self::AgentUnfit => "agent_unfit",
             Self::CredentialRefused => "credential_refused",
             Self::StoreAhead => "store_ahead",
+            Self::EmptySelection => "empty_selection",
+            Self::AboutOnASelection => "about_on_a_selection",
         }
     }
 }

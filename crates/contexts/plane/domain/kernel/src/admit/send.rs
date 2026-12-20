@@ -7,9 +7,9 @@
 //! says whether it joins a task, and opens none, or opens its own.
 //!
 //! A send to a selection meets each check once for each address, in the order its seats are
-//! stated, and the first address that refuses refuses it whole. It states no capacity, is about no
-//! fact and is gated by no rule, which the reference model's send to a selection takes none of:
-//! each stops it as not built.
+//! stated, and the first address that refuses refuses it whole. One about a fact, or of no seats,
+//! is refused by its shape (`opens`); one in a capacity it names, or gated by a rule, stops as not
+//! built.
 
 use alloc::vec::Vec;
 
@@ -191,7 +191,7 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] at each check of
 /// §8.1 that a send meets and that is not built here, and for a send to a selection in a capacity
-/// it names or about a fact.
+/// it names.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -240,22 +240,17 @@ pub fn checks(
     Ok(fallen.carried(decided))
 }
 
-/// Stops a send to a selection that names a capacity, or that is about a fact, as not built: the
-/// reference model's send to a selection takes neither (§4.7).
+/// Stops a send to a selection that names a capacity as not built (§2, §4.7).
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for each.
+/// [`Stop::NotBuilt`] for it.
 fn unbuilt(made: &Made, send: &Send) -> Result<(), Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
-    match (&send.to, &made.capacity, &send.about) {
-        (Addressed::Selection(_), Some(_), _) => {
-            not_built("a send to a selection in a capacity it names (§4.7)")
-        }
-        (Addressed::Selection(_), None, Some(_)) => {
-            not_built("a send to a selection about a fact (§4.7)")
-        }
-        (Addressed::Selection(_), None, None) | (Addressed::Seat(_), _, _) => Ok(()),
+    match (&send.to, &made.capacity) {
+        (Addressed::Selection(_), Some(_)) => Err(Stop::NotBuilt(NotBuilt(
+            "a send to a selection in a capacity it names (§4.7)",
+        ))),
+        (Addressed::Selection(_), None) | (Addressed::Seat(_), _) => Ok(()),
     }
 }
 

@@ -11,7 +11,7 @@ mod order;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::rules::guards;
 use munus_kernel::saying::parent::Said as Turned;
-use munus_kernel::saying::send::{Addressed, Closing, Send, Topic};
+use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -504,21 +504,20 @@ fn each_address_of_a_selection_is_given_the_budget_and_the_send_draws_their_sum(
     );
 }
 
-/// A selection of no seats, one that states copies, one in a capacity it names, one about a fact,
-/// one that a rule gates, and one with a wake owed at an address stop as not built.
+/// A selection that states copies, one in a capacity it names, one that a rule gates, and one with
+/// a wake owed at an address stop as not built.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, where ana sent `x` to di, ana sends `x`
-/// to a selection of no seats; to the selection of `agent/bo` and `agent/cy` in two copies, in the
-/// capacity of `hold-9`, and about `task-1`; under a charter's clause that gates a send on an
-/// approval, to the same selection; and, that clause gone and cy's registration given a card
-/// that says arrivals wake it, to the selection of `agent/bo` and `agent/cy` (§4.7, §5, §8.4,
-/// rule 7; the reference model's send to a selection takes none of these).
+/// to the selection of `agent/bo` and `agent/cy` in two copies, and in the capacity of `hold-9`;
+/// under a charter's clause that gates a send on an approval, to the same selection; and, that
+/// clause gone and cy's registration given a card that says arrivals wake it, to the selection of
+/// `agent/bo` and `agent/cy` (§4.7, §5, §8.4, rule 7; none of these is built for a selection).
 ///
 /// Expected behavior:
-/// - each stops as not built, in words that name what is not built: no seats, copies, a capacity,
-///   a fact it is about, a gate, and a wake at the second address.
+/// - each stops as not built, in words that name what is not built: copies, a capacity, a gate,
+///   and a wake at the second address.
 #[test]
-fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_built() {
+fn a_selection_s_copies_a_capacity_a_gate_or_a_wake_is_not_built() {
     let mut world = World::new(&AGENTS, &[]);
     world.must(
         "ana",
@@ -536,14 +535,8 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
     let mut capacity = made("ana", Some(seat("agent", "ana")), "act-9", with(|_| {}));
     capacity.capacity = Some(Capacity::Hold(id("hold-9")));
 
-    let none = by(&mut world, "ana", selected(&[], None, 0, None));
     let copies = by(&mut world, "ana", with(|send| send.copies = 2));
     let lent = world.decided(&capacity);
-    let about = by(
-        &mut world,
-        "ana",
-        with(|send| send.about = Some(Topic::Fact(Id("task-1".to_owned())))),
-    );
     world.charter = vec![Clause {
         name: name("two eyes"),
         scope: scope(),
@@ -568,10 +561,6 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
 
     let stopped = |what: &'static str| Err(NotBuilt(what));
     assert_eq!(
-        none,
-        stopped("a send to a selection of no seats, which opens no task (§4.7)")
-    );
-    assert_eq!(
         copies,
         stopped("a send to a selection that states copies, which are for a single seat (§4.7)")
     );
@@ -579,7 +568,6 @@ fn a_selection_of_no_seats_copies_a_capacity_a_fact_a_gate_or_a_wake_is_not_buil
         lent,
         stopped("a send to a selection in a capacity it names (§4.7)")
     );
-    assert_eq!(about, stopped("a send to a selection about a fact (§4.7)"));
     assert_eq!(
         gated,
         stopped("a gated send to a selection, whose pass opens a task at each seat")

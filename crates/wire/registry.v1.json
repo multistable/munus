@@ -960,6 +960,22 @@
         "holds": "The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes.",
         "reads": "The newest version or spelling this release reads, as a whole number."
       }
+    },
+    {
+      "name": "empty_selection",
+      "code": "invalid_input",
+      "message": "The send names a selection of no seats.",
+      "causes": "A send to a selection names an empty list of seats, as one made from a file, a query or a list that held nobody does. A selection opens a task at each seat it names, so one of none would tell no one (§4.7).",
+      "fix": "Make the send again naming at least one seat; where there is no one to tell, give it up.",
+      "details": {}
+    },
+    {
+      "name": "about_on_a_selection",
+      "code": "invalid_input",
+      "message": "The send to a selection states a fact it is about.",
+      "causes": "A send to a selection states `about`, whatever it names, an id that names no fact included. A message about a fact joins that fact's one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).",
+      "fix": "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
+      "details": {}
     }
   ]
 }

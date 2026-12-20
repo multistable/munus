@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The order in which a selection meets the checks that its addresses and its shape share (§8.1):
-//! a refusal is the first check's, and of a lookup, the first address's that misses.
+//! a refusal is the first check's, and of a lookup, the first address's that misses; what it is
+//! about, and a selection of no seats, among them.
 
+use munus_kernel::acts::Stated;
+use munus_kernel::saying::send::Topic;
+use munus_kernel::shape::ledger::Id;
 use munus_kernel::shape::machine::{Refusal, Values};
+use munus_kernel::shape::saying::ClosingRule;
 use munus_kernel::shape::seats::Seat;
 
 use super::selected;
-use crate::saying::acts::{AGENTS, by, refusal};
+use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::World;
 use crate::talk::{name, seat};
 
@@ -58,4 +63,83 @@ fn a_selection_is_refused_undeclared_with_the_nearest_roles_of_its_first_address
             values: Values::Nearest(vec![name("agent")]),
         }))
     );
+}
+
+/// A selection about a fact is refused once its addresses are looked up and before its repeated
+/// seats are, whatever the fact it names.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, where ana sent `x` to bo as `task-1`, ana
+/// sends `x` about `task-1` to the selection of `agent/bo` and `agent/cy`; about `t99`, which names
+/// no fact, to the same selection; about `task-1` to the selection of `agent/bo` and `agnt/cy`,
+/// whose role `agnt` is not declared; and about `task-1` to the selection of `agent/bo` twice (§4.7:
+/// one that states what it is about is refused, an id that names nothing included; §8.1: the
+/// lookups, then a selection's shape, what it is about before its repeated seats).
+///
+/// Expected behavior:
+/// - about `task-1`, and about `t99`, it is refused `about_on_a_selection`, under no guard;
+/// - with an address whose role is not declared, the lookup comes first: `undeclared`, with
+///   `agent` as the nearest declared role;
+/// - naming `agent/bo` twice, it is refused `about_on_a_selection`, before its repeated seat.
+#[test]
+fn a_selection_about_a_fact_is_refused_after_its_lookups_and_before_its_repeated_seats() {
+    let mut world = World::new(&AGENTS, &[]);
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+    let about = |to: &[Seat], fact: &str| {
+        let mut stated = selected(to, None, 0, None);
+        if let Stated::Send(send) = &mut stated {
+            send.about = Some(Topic::Fact(Id(fact.to_owned())));
+        }
+        stated
+    };
+    let both = [seat("agent", "bo"), seat("agent", "cy")];
+
+    let on_a_task = by(&mut world, "ana", about(&both, "task-1"));
+    let on_nothing = by(&mut world, "ana", about(&both, "t99"));
+    let missed = by(&mut world, "ana", about(&[seat("agent", "bo"), seat("agnt", "cy")], "task-1"));
+    let twice = by(&mut world, "ana", about(&[seat("agent", "bo"), seat("agent", "bo")], "task-1"));
+
+    assert_eq!(on_a_task, Ok(Err(refusal("about_on_a_selection"))));
+    assert_eq!(on_nothing, Ok(Err(refusal("about_on_a_selection"))));
+    assert_eq!(
+        missed,
+        Ok(Err(Refusal {
+            code: name("undeclared"),
+            rule: None,
+            values: Values::Nearest(vec![name("agent")]),
+        }))
+    );
+    assert_eq!(twice, Ok(Err(refusal("about_on_a_selection"))));
+}
+
+/// A selection of no seats is refused once the seat it is made as is attended and what it is
+/// about is decided, and before its line.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to a selection of no
+/// seats; then, as `agent/bo`, which ana does not attend, to a selection of no seats; then to a
+/// selection of no seats about `task-9`; then to a selection of no seats under the line
+/// `k_of_n(2)`, which asks for more tasks than it opens (§4.7: a selection of no seats is refused;
+/// §8.1: the seat acted as, then a selection's shape, what it is about first, then its line).
+///
+/// Expected behavior:
+/// - with nothing else wrong, it is refused `empty_selection`, under no guard;
+/// - made as a seat its author does not attend, it is refused `not_holder` first;
+/// - about a fact, it is refused `about_on_a_selection` first;
+/// - under a line past its tasks, it is refused `empty_selection`, not `line_past_copies`.
+#[test]
+fn a_selection_of_no_seats_is_refused_after_its_seat_and_its_fact_and_before_its_line() {
+    let mut world = World::new(&AGENTS, &[]);
+    let mut about = selected(&[], None, 0, None);
+    if let Stated::Send(send) = &mut about {
+        send.about = Some(Topic::Fact(Id("task-9".to_owned())));
+    }
+
+    let none = by(&mut world, "ana", selected(&[], None, 0, None));
+    let unattended = world.act("ana", Some(seat("agent", "bo")), selected(&[], None, 0, None));
+    let about = by(&mut world, "ana", about);
+    let lined = by(&mut world, "ana", selected(&[], Some(ClosingRule::KOfN(2)), 0, None));
+
+    assert_eq!(none, Ok(Err(refusal("empty_selection"))));
+    assert_eq!(unattended, Ok(Err(refusal("not_holder"))));
+    assert_eq!(about, Ok(Err(refusal("about_on_a_selection"))));
+    assert_eq!(lined, Ok(Err(refusal("empty_selection"))));
 }
