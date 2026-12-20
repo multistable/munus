@@ -172,3 +172,37 @@ pub(super) fn chunk(reader: &mut impl BufRead) -> std::io::Result<Option<Vec<u8>
     reader.read_line(&mut end)?;
     Ok(Some(chunk))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::Message;
+
+    /// A request reaches munus with the token's line last in its head, and, where the run names
+    /// extensions, a line `a2a-extensions` of them just before it, nothing else of it changed.
+    ///
+    /// Scenario: a post with a body of its length, forwarded with the token `t`, naming no
+    /// extension, then naming custody and send.
+    ///
+    /// Expected behavior:
+    /// - with none, the kit's head, the token's line and the body;
+    /// - naming them, the same with `a2a-extensions: <the two>` alone added, before the token's.
+    #[test]
+    fn a_run_that_names_extensions_forwards_them_before_the_token() {
+        let sent = b"POST /a2a HTTP/1.1\r\nhost: munus\r\ncontent-length: 2\r\n\r\n{}";
+        let message = Message::read(&mut Cursor::new(&sent[..])).unwrap().unwrap();
+        let named = "https://w3id.org/munus/a2a/custody/v1, https://w3id.org/munus/a2a/send/v1";
+
+        let none = message.forwarded("t", None, None);
+        let both = message.forwarded("t", Some(named), None);
+
+        let head = "POST /a2a HTTP/1.1\r\nhost: munus\r\ncontent-length: 2\r\n";
+        let token = "authorization: Bearer t\r\n\r\n{}";
+        assert_eq!(String::from_utf8(none).unwrap(), format!("{head}{token}"));
+        assert_eq!(
+            String::from_utf8(both).unwrap(),
+            format!("{head}a2a-extensions: {named}\r\n{token}")
+        );
+    }
+}

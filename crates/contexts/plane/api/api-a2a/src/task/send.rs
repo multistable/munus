@@ -155,12 +155,6 @@ impl<M: Speak> Serving<M> {
         let message = (named.get("message").and_then(Value::as_object))
             .ok_or_else(|| invalid("message", "it is the message sent, an object"))?;
         let answering = answering(named)?;
-        let asks = asks(named, &caller.named)
-            .map_err(|(field, form)| Refused::InvalidParameters(field, form.to_owned()))?;
-        if asks.deadline.is_some() && message.get("taskId").is_some_and(|task| !task.is_null()) {
-            let why = "none, on a message that joins a task, which has no deadline of its own: the task's stands";
-            return Err(Refused::InvalidParameters(DEADLINE, why.to_owned()));
-        }
         if message.get("role") != Some(&json!("ROLE_USER")) {
             return Err(invalid("message.role", "a client's message is `ROLE_USER`"));
         }
@@ -168,6 +162,14 @@ impl<M: Speak> Serving<M> {
             .ok_or_else(|| invalid("message.messageId", "it is the message's id, a text"))?;
         let (content, media) = content(message)?;
         self.readable(agent, &media).await?;
+        // What send's extension asks is read once the message is found in its own form, so that a
+        // call refused for anything else is refused alike whatever it names.
+        let asks = asks(named, &caller.named)
+            .map_err(|(field, form)| Refused::InvalidParameters(field, form.to_owned()))?;
+        if asks.deadline.is_some() && message.get("taskId").is_some_and(|task| !task.is_null()) {
+            let why = "none, on a message that joins a task, which has no deadline of its own: the task's stands";
+            return Err(Refused::InvalidParameters(DEADLINE, why.to_owned()));
+        }
         let about = self.about(agent, caller, message).await?;
         let holding = if answering.at_once && holds == Holds::UnlessAtOnce {
             None

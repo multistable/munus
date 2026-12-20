@@ -167,10 +167,13 @@ pub(crate) fn custody(task: &TaskSeen) -> Value {
     })
 }
 
-/// Returns `at`, in the ledger's seconds, as A2A's types write a time; none where it is past what
-/// they hold.
+/// Returns `at`, in the ledger's seconds, as A2A's types write a time; none where RFC 3339 cannot
+/// write it, past the last second of the year 9999.
 fn instant(at: &Natural) -> Option<String> {
     let at = chrono::DateTime::from_timestamp(i64::try_from(at.get()).ok()?, 0)?;
+    if chrono::Datelike::year(&at) > 9999 {
+        return None;
+    }
     serde_json::to_value(at).ok()?.as_str().map(str::to_owned)
 }
 
@@ -285,7 +288,9 @@ mod tests {
     use hyper::Request;
     use hyper::header::HeaderValue;
 
-    use super::{BASE, Extension, Named, Operation, seconds};
+    use wire::Natural;
+
+    use super::{BASE, Extension, Named, Operation, instant, seconds};
 
     /// Each extension's address is exactly what it was released as, under the one base.
     ///
@@ -381,5 +386,25 @@ mod tests {
         assert_eq!(read(serde_json::json!(1_797_498_000)), None);
         assert_eq!(read(serde_json::json!("2026-12-17")), None);
         assert_eq!(read(serde_json::json!("2026-12-17 09:00:00Z")), None);
+    }
+
+    /// A deadline is told as RFC 3339 writes a time, up to the last second it writes, and is not
+    /// told past it.
+    ///
+    /// Scenario: the ledger's seconds of `9999-12-31T23:59:59Z`, the second after it, and the
+    /// most the ledger holds.
+    ///
+    /// Expected behavior:
+    /// - the first is that instant; the other two are told as none.
+    #[test]
+    fn a_deadline_rfc_3339_cannot_write_is_not_told() {
+        let told = |at: u64| instant(&Natural::from(at));
+
+        assert_eq!(
+            told(253_402_300_799).as_deref(),
+            Some("9999-12-31T23:59:59Z")
+        );
+        assert_eq!(told(253_402_300_800), None);
+        assert_eq!(told(u64::MAX), None);
     }
 }

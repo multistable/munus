@@ -13,6 +13,7 @@ use crate::cards::declared;
 use crate::edge::{Answer, BO, Call, Edge, development};
 use crate::scripted::{Scripted, receipt};
 use crate::sends::{asked, asking};
+use crate::streams::{Streamed, ended_machine};
 
 mod examples;
 mod reads;
@@ -108,6 +109,64 @@ fn parts(answer: &Answer) -> (Vec<String>, Value) {
     (head, serde_json::from_str(answer.body()).unwrap())
 }
 
+/// What a call was told: its status; its head's lines after the first, as written; its
+/// `A2A-Extensions`; its body's JSON, or a stream's events in order; and an answer's every byte.
+#[derive(Debug, PartialEq)]
+struct Told {
+    /// Its status.
+    status: u16,
+    /// Its head's lines after the first.
+    head: Vec<String>,
+    /// The value of its `A2A-Extensions`, none where it has none.
+    echoed: Option<String>,
+    /// Its body's JSON, or the list of a stream's events.
+    body: Value,
+    /// An answer's every byte; none for a stream, whose keep-alive comments fall where time lets.
+    raw: Option<String>,
+}
+
+impl Told {
+    /// What `answer`, read whole, told.
+    fn of(answer: &Answer) -> Self {
+        let (head, _) = answer.0.split_once("\r\n\r\n").unwrap();
+        Self::read(head, answer.json(), Some(answer.0.clone()))
+    }
+
+    /// What the stream `call` opens told, read to its end.
+    fn streamed(call: &Call) -> Self {
+        let mut stream = Streamed::of(call.held());
+        let events = stream.ended();
+        Self::read(&stream.head(), Value::Array(events), None)
+    }
+
+    /// What a head `head` and a body `body` tell.
+    fn read(head: &str, body: Value, raw: Option<String>) -> Self {
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let head: Vec<String> = head.lines().skip(1).map(str::to_owned).collect();
+        let echoed = (head.iter())
+            .filter_map(|line| line.split_once(": "))
+            .find(|(name, _)| name.eq_ignore_ascii_case("a2a-extensions"))
+            .map(|(_, value)| value.to_owned());
+        Self {
+            status,
+            head,
+            echoed,
+            body,
+            raw,
+        }
+    }
+
+    /// Its head's lines but its length and its `A2A-Extensions`, which naming an extension changes.
+    fn kept(&self) -> Vec<&String> {
+        (self.head.iter())
+            .filter(|line| {
+                let line = line.to_ascii_lowercase();
+                !line.starts_with("content-length:") && !line.starts_with("a2a-extensions:")
+            })
+            .collect()
+    }
+}
+
 /// The reads of `task-1` and the lists of bo's tasks, on both bindings, made on `edge`.
 fn calls(edge: &Edge) -> Vec<(&'static str, Call)> {
     let task = json!({ "id": "task-1" });
@@ -125,110 +184,140 @@ fn calls(edge: &Edge) -> Vec<(&'static str, Call)> {
     ]
 }
 
-/// Returns the machine every operation is answered over: `task-1` asked a question by bo, its send
-/// `m1` answered with a receipt that decided a wake, and its cancel answered, each as often as
-/// asked.
-fn every() -> Scripted {
+/// Returns the receipt of the send `m1`, which opened `task-1` and deferred the wake it asked.
+fn decided() -> Acted {
     let mut decided = receipt("m1", &[("message", "m1"), ("task", "task-1")]);
     if let Acted::Receipt(receipt) = &mut decided {
         receipt.wake = Some(Wake::new(WakeDecision::Deferred));
     }
+    decided
+}
+
+/// Returns the machine every operation is answered over: `task-1` asked a question by bo, its send
+/// `m1` answered with [`decided`], and its cancel answered, each as often as asked.
+fn every() -> Scripted {
     asked(0)
-        .acting("m1", vec![decided])
+        .acting("m1", vec![decided()])
         .acting("cancel", vec![receipt("cancel", &[])])
+}
+
+/// Returns the machine a stream is answered over: the send `m1` answered with [`decided`], and
+/// `task-1` waiting, then answered `4` by bo and completed, which ends its stream.
+fn streaming() -> Scripted {
+    ended_machine().acting("m1", vec![decided()])
+}
+
+/// What each operation is told on fresh edges, naming `named`: `task-1` read and listed, a message
+/// sent and `task-1` canceled, over each binding, as [`every`] scripts them; then a message
+/// streamed over each binding and `task-1` subscribed to over JSON-RPC, as [`streaming`] scripts
+/// them, each stream read to its end. HTTP+JSON's subscription is `reads.rs`'s.
+fn table(named: Option<&str>) -> Vec<(&'static str, Told)> {
+    let name = |call: Call| match named {
+        Some(named) => call.with("a2a-extensions", named),
+        None => call,
+    };
+    let send = asking(&json!({}));
+    let edge = Edge::start(every(), development());
+    let mut called = calls(&edge);
+    called.push(("SendMessage, JSON-RPC", edge.rpc(BO, "SendMessage", &send)));
+    called.push((
+        "CancelTask, HTTP+JSON",
+        edge.call("POST", &format!("{BO}/tasks/task-1:cancel")),
+    ));
+    let cancel = json!({ "id": "task-1" });
+    called.push(("CancelTask, JSON-RPC", edge.rpc(BO, "CancelTask", &cancel)));
+    let mut told: Vec<(&'static str, Told)> = (called.into_iter())
+        .map(|(at, call)| (at, Told::of(&name(call).send())))
+        .collect();
+    let rest = Edge::start(every(), development());
+    let posted = (rest.call("POST", &format!("{BO}/message:send")))
+        .with("content-type", "application/json")
+        .carrying(&send.to_string());
+    told.push(("SendMessage, HTTP+JSON", Told::of(&name(posted).send())));
+    let streamed = |at: &'static str, call: fn(&Edge) -> Call| {
+        let edge = Edge::start(streaming(), development());
+        (at, Told::streamed(&name(call(&edge))))
+    };
+    told.push(streamed("SendStreamingMessage, JSON-RPC", |edge| {
+        edge.rpc(BO, "SendStreamingMessage", &asking(&json!({})))
+    }));
+    told.push(streamed("SendStreamingMessage, HTTP+JSON", |edge| {
+        (edge.call("POST", &format!("{BO}/message:stream")))
+            .carrying(&asking(&json!({})).to_string())
+    }));
+    told.push(streamed("SubscribeToTask, JSON-RPC", |edge| {
+        edge.rpc(BO, "SubscribeToTask", &json!({ "id": "task-1" }))
+    }));
+    told
 }
 
 /// A call that names every extension is answered as one that names none, but for what sits under
 /// their addresses and the header that echoes them; one that names only addresses munus lacks is
-/// answered as one that names none, byte for byte.
+/// answered as one that names none, byte for byte, or, streamed, event for event.
 ///
-/// Scenario: on fresh edges over one script, `task-1` read and listed, a message sent and the
-/// task canceled, each over JSON-RPC and HTTP+JSON: with no header, with every extension named,
-/// and with a header of strangers and of a `v2` of ours.
+/// Scenario: on fresh edges, `task-1` read and listed, a message sent and the task canceled, each
+/// over JSON-RPC and HTTP+JSON; a message streamed over both, and `task-1` subscribed to over
+/// JSON-RPC, each to its end: with no header, with every extension named, and with a header of
+/// strangers and of a `v2` of ours.
 ///
 /// Expected behavior:
-/// - with every one named, the answer is 200, echoes those its operation carries (custody, and
-///   send on a send), and is the answer with none once our keys are taken out;
-/// - the task's custody and the send's decision on its wake are there;
-/// - with strangers alone, the answer is byte for byte the one with none, and echoes nothing.
+/// - with every one named, the answer is 200, echoes exactly those its operation carries (custody,
+///   and send on a send, streamed or not), and is the answer with none once our keys are taken
+///   out, each event of a stream the event with none;
+/// - the task's custody, and the send's decision on its wake on a send's task and on a streamed
+///   send's first task, are there;
+/// - with strangers alone, the answer is byte for byte the one with none, a stream's events the
+///   same, and nothing is echoed.
 #[test]
 fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_by_them_alone() {
-    let send = asking(&json!({}));
-    let cancel = json!({ "id": "task-1" });
-    let ask = |named: Option<&str>| -> Vec<(&'static str, Answer)> {
-        let edge = Edge::start(every(), development());
-        let mut called = calls(&edge);
-        called.push(("SendMessage, JSON-RPC", edge.rpc(BO, "SendMessage", &send)));
-        called.push((
-            "CancelTask, HTTP+JSON",
-            edge.call("POST", &format!("{BO}/tasks/task-1:cancel")),
-        ));
-        called.push(("CancelTask, JSON-RPC", edge.rpc(BO, "CancelTask", &cancel)));
-        let edge_rest = Edge::start(every(), development());
-        let rest = edge_rest
-            .call("POST", &format!("{BO}/message:send"))
-            .with("content-type", "application/json")
-            .carrying(&send.to_string());
-        called.push(("SendMessage, HTTP+JSON", rest));
-        (called.into_iter())
-            .map(|(name, call)| {
-                let call = match named {
-                    Some(named) => call.with("a2a-extensions", named),
-                    None => call,
-                };
-                (name, call.send())
-            })
-            .collect()
-    };
     let strangers = format!(
         "https://example.com/ext/v1, {BASE}custody/v2, {}",
         uri("Send")
     );
 
-    let none = ask(None);
-    let every = ask(Some(&all()));
-    let strange = ask(Some(&strangers));
+    let none = table(None);
+    let every = table(Some(&all()));
+    let strange = table(Some(&strangers));
 
     for ((name, none), (_, named)) in none.iter().zip(&every) {
-        assert_eq!(none.status(), 200, "{name}: {none:?}");
-        assert_eq!(none.header("a2a-extensions"), None, "{name}");
-        let used = if name.starts_with("SendMessage") {
+        assert_eq!(
+            (none.status, &none.echoed),
+            (200, &None),
+            "{name}: {none:?}"
+        );
+        let used = if name.starts_with("Send") {
             ["custody", "send"].map(uri).join(", ")
         } else {
             uri("custody")
         };
-        assert_eq!(
-            named.header("a2a-extensions"),
-            Some(used.as_str()),
-            "{name}"
-        );
-        let (head, body) = parts(none);
-        let (named_head, named_body) = parts(named);
-        assert_eq!(head, named_head, "{name}");
-        assert_eq!(body, bare(&named_body), "{name}");
-        assert_ne!(body, named_body, "{name}: naming them changed nothing");
+        assert_eq!(named.echoed.as_deref(), Some(used.as_str()), "{name}");
+        assert_eq!(none.kept(), named.kept(), "{name}");
+        assert_eq!(none.body, bare(&named.body), "{name}");
+        assert_ne!(none.body, named.body, "{name}: naming them changed nothing");
     }
     for ((name, none), (_, strange)) in none.iter().zip(&strange) {
         assert_eq!(none, strange, "{name}");
     }
-    let task = &every[0].1.json()["result"];
+    let told = |name: &str| &every.iter().find(|(at, _)| *at == name).unwrap().1.body;
     assert_eq!(
-        task["metadata"][uri("custody")],
+        told("GetTask, JSON-RPC")["result"]["metadata"][uri("custody")],
         json!({ "position": "input_required", "deadline": "1970-01-02T00:01:40Z" })
     );
-    let listed = &every[2].1.json()["result"]["tasks"][0];
+    let listed = &told("ListTasks, JSON-RPC")["result"]["tasks"][0];
     assert_eq!(
         listed["metadata"][uri("custody")]["position"],
         "input_required"
     );
-    let answered = every
-        .iter()
-        .find(|(name, _)| *name == "SendMessage, JSON-RPC")
-        .unwrap();
-    assert_eq!(
-        answered.1.json()["result"]["task"]["metadata"][uri("send")],
-        json!({ "wake": { "decision": "deferred" } })
-    );
+    let decided = json!({ "wake": { "decision": "deferred" } });
+    let first = &told("SendStreamingMessage, JSON-RPC")[0]["result"];
+    let rest_first = &told("SendStreamingMessage, HTTP+JSON")[0];
+    for task in [
+        &told("SendMessage, JSON-RPC")["result"]["task"],
+        &first["task"],
+        &rest_first["task"],
+    ] {
+        assert_eq!(task["metadata"][uri("send")], decided, "{task}");
+    }
 }
 
 /// Each extension named alone is told alone, and echoed alone; both named are told both, and a

@@ -4,9 +4,9 @@
 
 use serde_json::{Value, json};
 
-use super::{all, bare, uri};
+use super::{Told, all, bare, uri};
 use crate::edge::{BO, Edge, development};
-use crate::streams::{Streamed, ended_machine};
+use crate::streams::ended_machine;
 use crate::tasks::machine;
 
 /// Custody says where a task stands and how it ended, in the wire's own words, and its deadline.
@@ -75,7 +75,8 @@ fn custody_says_the_position_and_how_it_ended() {
 /// once naming every extension, once naming none.
 ///
 /// Expected behavior:
-/// - the head echoes custody alone, which a subscription carries;
+/// - the head echoes exactly custody, which a subscription carries, and the head with none named
+///   echoes nothing;
 /// - the first task carries custody `waiting`; the artifact none of ours; the terminal status
 ///   custody `closed`, `completed` with the detail `answer`, and no deadline; the last task
 ///   custody;
@@ -89,25 +90,19 @@ fn a_stream_carries_custody_on_each_status() {
             Some(named) => call.with("a2a-extensions", named),
             None => call,
         };
-        let mut streamed = Streamed::of(call.held());
-        let events = streamed.ended();
-        (streamed.head(), events)
+        let told = Told::streamed(&call);
+        (
+            told.echoed,
+            told.body.as_array().cloned().unwrap_or_default(),
+        )
     };
 
-    let (head, named) = stream(Some(&all()));
-    let (plain_head, none) = stream(None);
+    let (echoed, named) = stream(Some(&all()));
+    let (plain_echoed, none) = stream(None);
 
-    let used = uri("custody");
-    assert!(
-        head.to_ascii_lowercase()
-            .contains(&format!("a2a-extensions: {used}")),
-        "{head}"
-    );
-    assert!(
-        !plain_head.to_ascii_lowercase().contains("a2a-extensions"),
-        "{plain_head}"
-    );
     let custody = uri("custody");
+    assert_eq!(echoed, Some(custody.clone()));
+    assert_eq!(plain_echoed, None);
     assert_eq!(
         named[0]["task"]["metadata"][&custody]["position"],
         "waiting"

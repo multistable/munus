@@ -158,3 +158,35 @@ fn a_refused_call_says_nothing_through_an_extension_and_a_gated_send_only_its_wa
     );
     assert_eq!(parts(&none), (parts(&named).0, bare(&named.json())));
 }
+
+/// A message refused for a reason of its own is refused in the same bytes whatever the call
+/// names, though what it asks under send's address is not in its form either.
+///
+/// Scenario: the guest sends `m1` in an agent's role, asking under send's address a deadline of
+/// 3, over JSON-RPC and over HTTP+JSON, naming every extension and naming none.
+///
+/// Expected behavior:
+/// - each is refused for `message.role`, the same bytes either way, with no `A2A-Extensions`, and
+///   nothing is sent.
+#[test]
+fn a_message_refused_for_its_own_reason_is_refused_alike_whatever_it_names() {
+    let mut params = asking(&json!({}));
+    params["message"]["role"] = json!("ROLE_AGENT");
+    params["metadata"] = json!({ uri("send"): { "deadline": 3 } });
+    let edge = Edge::start(every(), development());
+    let refused = [
+        edge.rpc(BO, "SendMessage", &params),
+        (edge.call("POST", &format!("{BO}/message:send")))
+            .with("content-type", "application/json")
+            .carrying(&params.to_string()),
+    ];
+
+    for call in refused {
+        let none = call.clone().send();
+        let named = call.with("a2a-extensions", &all()).send();
+        assert!(none.body().contains("message.role"), "{none:?}");
+        assert_eq!(named.header("a2a-extensions"), None, "{named:?}");
+        assert_eq!(named, none);
+    }
+    assert_eq!(acts(&edge), Vec::<Value>::new());
+}

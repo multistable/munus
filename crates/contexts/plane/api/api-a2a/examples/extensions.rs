@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Writes the schema of each of the edge's A2A extensions, `docs/a2a/<name>/v1.json` (send's two, `v1.request.json` and
-//! `v1.answer.json`), beside its
-//! page, from `munus_api_a2a::schemas`: the edge's generator, which `cargo xtask gen` runs.
+//! Writes the schema of each of the edge's A2A extensions, `docs/a2a/<name>/v1.json` (send's three,
+//! `v1.request.json`, `v1.answer.json` and `v1.params.json`), beside its page, from
+//! `munus_api_a2a::schemas`: the edge's generator, which `cargo xtask gen` runs.
 //!
 //! An extension's address is for ever, and a change its readers can't read takes a new one
 //! (A2A 1.0, §4.6.3). So each schema is judged by the wire's own rules for its released schemas
