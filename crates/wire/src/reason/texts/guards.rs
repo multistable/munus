@@ -2,9 +2,9 @@
 //! The texts of the plane's reasons about the guards of §6.7 and the shape of a send of several
 //! (§4.7): the rate, the burst, the line on hops, the caps on gated tasks and their shares, the
 //! line on selections, a selection's repeated seat, one of no seats, one about a fact and one that
-//! states copies, and a send's line and copies. A guard's fix names what clears it, its window or what the address holds, and else tells the person who
-//! runs munus, since only the space's owner sets another line; a fix about a send's shape says how
-//! to make it again.
+//! states copies, and a send's line and copies. A guard's fix names what clears it, its window or
+//! what the address holds, and else tells the person who runs munus, since only the space's owner
+//! sets another line; a fix about a send's shape says how to make it again.
 
 /// The message of `rate`.
 pub(super) const RATE_MESSAGE: &str =
