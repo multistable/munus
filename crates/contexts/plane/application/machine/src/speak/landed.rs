@@ -18,7 +18,6 @@ use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Closed;
-use serde_json::Value;
 use wire::{ActName, Content, Detail, Digest, Ending};
 
 use super::reads;
@@ -71,8 +70,7 @@ pub(crate) fn landed(
     let id = if derived(entry) {
         None
     } else {
-        let id = Content::new(Value::String(entry.id.0.clone())).digest();
-        Some(id.map_err(|error| Failed::Fault(format!("the digest of an entry's id: {error}")))?)
+        Some(super::text_digest(&entry.id.0)?)
     };
     Ok(Landed {
         act: word(entry.act),
