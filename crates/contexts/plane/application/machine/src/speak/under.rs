@@ -57,6 +57,7 @@ const fn reads(stated: &Stated) -> bool {
         | Stated::Amend(_)
         | Stated::Witness(_)
         | Stated::Assign(_)
-        | Stated::Revoke(_) => false,
+        | Stated::Revoke(_)
+        | Stated::Apply(_) => false,
     }
 }

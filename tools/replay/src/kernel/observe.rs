@@ -27,14 +27,18 @@ use crate::kernel::observe::reads::{hold_read, holder, set_head, set_read, task_
 use crate::kernel::spell::text;
 
 /// Returns the observation a verdict gives (§13): its outcome, its refusal, its receipt and the
-/// entries it appends.
+/// entries it appends. An act whose own entry is the plane's was admitted, and recorded only what
+/// the plane did on its way: an apply whose plan's pass failed records the plane's `end` (§5).
 ///
 /// # Errors
 ///
 /// A [`Fault`] for an entry whose effect names a fact the verdict does not carry.
 pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     let (outcome, refusal) = match &verdict.act {
-        Ok(entry) => (outcome(entry.outcome), None),
+        Ok(entry) => match entry.author {
+            Author::Plane(_) => ("admitted", None),
+            Author::Principal { .. } | Author::Owner(_) => (outcome(entry.outcome), None),
+        },
         Err(refusal) => {
             let mut said = Map::new();
             said.insert("code".to_owned(), json!(refusal.code.0));
@@ -206,7 +210,8 @@ fn said(said: &Said) -> Value {
 const UNDECLARED: &str = "undeclared";
 
 /// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
-/// no nearest name, and none for the line a message is past, which §13 does not observe (§8.1).
+/// no nearest name, and none for the line a message is past, which §13 does not observe (§8.1);
+/// how a plan stopped waiting as `state` (§5).
 fn values(values: &Values) -> Option<(&'static str, Value)> {
     match values {
         Values::None | Values::Past { line: _, until: _ } => None,
@@ -217,6 +222,7 @@ fn values(values: &Values) -> Option<(&'static str, Value)> {
         Values::Recorded(id) => Some(("recorded", json!(id.0))),
         Values::Left(left) => Some(("left", json!(left.0))),
         Values::Holders(holders) => Some(("holders", holders.iter().map(holder).collect())),
+        Values::State(state) => Some(("state", json!(state.0))),
     }
 }
 

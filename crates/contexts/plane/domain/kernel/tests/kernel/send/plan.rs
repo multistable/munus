@@ -2,8 +2,8 @@
 //! A plan of a send (`--plan`, §5), decided by admission over a space that answers from its own
 //! state: recorded gated and changing nothing until its author's own `apply` of its digest; its
 //! checks at its making, which are a send's guards on messages and no lookup of its addresses; the
-//! keys and the sight of a plan that waits; and, in `making`, what its making does not read and
-//! does not build.
+//! keys and the sight of a plan that waits; in `making`, what its making does not read and does
+//! not build; and, in `apply`, its author's `apply` and its pass.
 
 use munus_kernel::acts::Stated;
 use munus_kernel::ledger::keys::{self, With};
@@ -20,6 +20,7 @@ use munus_kernel::shape::machine::{Planned, Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Party};
 use munus_kernel::shape::seats::Seat;
 
+mod apply;
 mod making;
 
 use super::hops::{chain, hops};

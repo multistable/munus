@@ -10,9 +10,9 @@ use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
 use munus_kernel::shape::ask::{Answers, Question, kind};
 use munus_kernel::shape::hand::Hands;
-use munus_kernel::shape::ledger::{Entry, Generation, Id, Time};
-use munus_kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
-use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
+use munus_kernel::shape::ledger::{Generation, Id, Time};
+use munus_kernel::shape::parties::{Attributes, Capacity, Chain, Principal};
+use munus_kernel::shape::seats::{Hold, Holder, Region};
 
 use super::facts::{as_gated, as_hold, as_message, as_set, as_task, copies, waiting};
 use super::{World, digest, plan_digest};
@@ -40,7 +40,7 @@ impl World {
                 let found = state
                     .entries
                     .iter()
-                    .find(|entry| entry.id == key.2 && by(entry, &key.0, key.1.as_ref()));
+                    .find(|entry| munus_kernel::acts::is_recorded_under(entry, key));
                 known.put::<kind::Entry>(key.clone(), found.cloned());
             }
             Question::Owner(_) => known.put::<kind::Owner>(scope(), Some(principal("owner"))),
@@ -278,19 +278,5 @@ impl World {
                 wait: Time(30),
                 at_once: 1,
             })
-    }
-}
-
-/// Whether `entry` is `who`'s act as `at`, or as none for the owner.
-fn by(entry: &Entry, who: &Principal, at: Option<&Seat>) -> bool {
-    match &entry.author {
-        Author::Principal {
-            principal,
-            seat,
-            capacity: _,
-            chain: _,
-        } => at.is_some_and(|at| principal == who && seat == at),
-        Author::Owner(owner) => at.is_none() && owner == who,
-        Author::Plane(_) => false,
     }
 }

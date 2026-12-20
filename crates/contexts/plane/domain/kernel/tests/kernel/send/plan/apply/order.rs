@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The order of an apply's refusals where two hold at once (§5; §8.1): whose plan it is before the
+//! seat it is made as, and the seat before how the plan stands; and the property that an apply
+//! opens exactly its plan's addresses, in their order, or none.
+
+use munus_kernel::saying::send::Send;
+use munus_kernel::saying::task;
+use munus_kernel::shape::ledger::{Digest, Id, Time};
+use munus_kernel::shape::seats::Seat;
+
+use super::{applied, ended, made_plan, released, to};
+use crate::saying::acts::{AGENTS, refusal};
+use crate::saying::world::World;
+use crate::send::selection::seats;
+
+/// The points of the seats a property's selections are drawn from.
+const POOL: [&str; 5] = ["bo", "cy", "di", "eve", "fay"];
+
+/// Returns every selection of 1 to 4 distinct points of [`POOL`], each in every order.
+fn orders() -> Vec<Vec<&'static str>> {
+    let mut all: Vec<Vec<&'static str>> = vec![Vec::new()];
+    let mut found = Vec::new();
+    for _ in 0..4 {
+        all = all
+            .iter()
+            .flat_map(|drawn| {
+                POOL.iter()
+                    .filter(|point| !drawn.contains(point))
+                    .map(|point| {
+                        let mut longer = drawn.clone();
+                        longer.push(point);
+                        longer
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        found.extend(all.iter().cloned());
+    }
+    found
+}
+
+/// An apply opens exactly the tasks its plan counted, one at each of its addresses in their order,
+/// or none: where a check fails at its pass, nothing opens at any address.
+///
+/// Scenario: for every selection of 1 to 4 of the agents' seats of bo, cy, di, eve and fay, in
+/// every order, ana plans `x` to it, once plainly and once stating 2 copies, which a selection does
+/// not take, and applies it, each in a space of its own (§4.7; §5).
+///
+/// Expected behavior:
+/// - there are 205 selections;
+/// - each plain plan's apply opens one task at each address, in the order of the selection, and
+///   answers with exactly those tasks;
+/// - each plan stating copies opens none.
+#[test]
+fn an_apply_opens_exactly_its_plans_addresses_in_order_or_none() {
+    let space = World::new(&AGENTS, &[]);
+    let selections = orders();
+
+    assert_eq!(selections.len(), 205);
+    for points in selections {
+        for copies in [1, 2] {
+            let mut world = space.clone();
+            let plan = made_plan(
+                &mut world,
+                Send {
+                    copies,
+                    ..to(&points, "x")
+                },
+            );
+
+            let came = applied(&mut world, "ana", "ana", &plan);
+
+            let verdict = came.expect("built").expect("admitted");
+            let opened: Vec<(Id, Seat)> = (verdict.facts.iter())
+                .filter_map(task::of)
+                .map(|found| (task::id(found).clone(), task::to(found).clone()))
+                .collect();
+            let addresses: Vec<Seat> = opened.iter().map(|(_, at)| at.clone()).collect();
+            let want = if copies == 1 {
+                seats(&points)
+            } else {
+                Vec::new()
+            };
+            assert_eq!(addresses, want, "{points:?}, {copies} copies");
+            assert_eq!(world.tasks().len(), want.len(), "{points:?}, {copies}");
+            let answered: Vec<Id> = match verdict.receipt.map(|receipt| receipt.refers) {
+                Some(munus_kernel::shape::machine::Referred::Several(ids)) => ids,
+                Some(munus_kernel::shape::machine::Referred::One(id)) => vec![id],
+                Some(_) | None => Vec::new(),
+            };
+            let ids: Vec<Id> = opened.into_iter().map(|(id, _)| id).collect();
+            assert_eq!(answered, ids, "{points:?}, {copies} copies");
+        }
+    }
+}
+
+/// Whose plan an apply finds comes before the seat it is made as: a digest its author never made,
+/// or another's plan, is refused `plan_digest` by an author that holds the seat no longer.
+///
+/// Scenario: ana plans `x` to `agent/bo` and releases her registration; she applies a digest she
+/// never made as `agent/ana`; bo, who holds `agent/ana` neither, applies ana's plan as `agent/ana`
+/// (§5; §8.1).
+///
+/// Expected behavior:
+/// - both are refused `plan_digest`, not `not_holder`.
+#[test]
+fn whose_plan_it_is_comes_before_the_seat_it_is_applied_as() {
+    let mut world = World::new(&AGENTS, &[]);
+    let plan = made_plan(&mut world, to(&["bo"], "x"));
+    released(&mut world, "ana");
+
+    let never = applied(&mut world, "ana", "ana", &Digest("sha:none".to_owned()));
+    let anothers = applied(&mut world, "bo", "ana", &plan);
+
+    assert_eq!(never, Ok(Err(refusal("plan_digest"))));
+    assert_eq!(anothers, Ok(Err(refusal("plan_digest"))));
+}
+
+/// The seat an apply is made as comes before how its plan stands: an author that holds the seat no
+/// longer is refused `not_holder`, whether its plan passed or its expiry has come.
+///
+/// Scenario: in one space ana plans `x` to `agent/bo`, applies it, releases her registration and
+/// applies it again; in another she plans `x` to `agent/bo`, expiring at 5, releases her
+/// registration, and applies it at 10 (§5; §8.1).
+///
+/// Expected behavior:
+/// - both later applies are refused `not_holder`, not `plan_ended`.
+#[test]
+fn the_seat_an_apply_is_made_as_comes_before_how_its_plan_stands() {
+    let mut passed = World::new(&AGENTS, &[]);
+    let plan = made_plan(&mut passed, to(&["bo"], "x"));
+    applied(&mut passed, "ana", "ana", &plan)
+        .expect("built")
+        .expect("admitted");
+    released(&mut passed, "ana");
+    let mut expired = World::new(&AGENTS, &[]);
+    let expiring = made_plan(
+        &mut expired,
+        Send {
+            expires: Some(Time(5)),
+            ..to(&["bo"], "x")
+        },
+    );
+    released(&mut expired, "ana");
+    expired.now = Time(10);
+
+    let after_pass = applied(&mut passed, "ana", "ana", &plan);
+    let after_expiry = applied(&mut expired, "ana", "ana", &expiring);
+
+    assert_eq!(after_pass, Ok(Err(refusal("not_holder"))));
+    assert_eq!(after_expiry, Ok(Err(refusal("not_holder"))));
+}
+
+/// Whose plan an apply finds comes before how the plan stands: another principal's apply of a
+/// plan that passed is refused `plan_digest`, and its author's `plan_ended`.
+///
+/// Scenario: ana plans `x` to `agent/bo` and applies it; bo applies it as `agent/ana`; ana applies
+/// it again (§5; §8.1).
+///
+/// Expected behavior:
+/// - bo's apply is refused `plan_digest`; ana's `plan_ended`, carrying the state `passed`.
+#[test]
+fn whose_plan_it_is_comes_before_how_it_stands() {
+    let mut world = World::new(&AGENTS, &[]);
+    let plan = made_plan(&mut world, to(&["bo"], "x"));
+    applied(&mut world, "ana", "ana", &plan)
+        .expect("built")
+        .expect("admitted");
+
+    let anothers = applied(&mut world, "bo", "ana", &plan);
+    let own = applied(&mut world, "ana", "ana", &plan);
+
+    assert_eq!(anothers, Ok(Err(refusal("plan_digest"))));
+    assert_eq!(own, Ok(Err(ended("passed"))));
+}

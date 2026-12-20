@@ -101,3 +101,7 @@ next:
     Describe a reason of this code
   munus describe reason undeclared_meter
     Describe a reason of this code
+  munus describe reason plan_digest
+    Describe a reason of this code
+  munus describe reason plan_ended
+    Describe a reason of this code

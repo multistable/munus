@@ -773,6 +773,20 @@ REASONS: dict[str, Reason] = {
         "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
         (),
     ),
+    "plan_digest": Reason(
+        "plan_digest",
+        "refused",
+        "The apply names no plan its author made as the seat it acts as.",
+        "Give the apply up, and read the digest the plan's admission answered; apply only a digest that answer gave, as the seat that made the plan.",
+        (),
+    ),
+    "plan_ended": Reason(
+        "plan_ended",
+        "refused",
+        "The apply names a plan that no longer waits.",
+        "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
+        ("state",),
+    ),
 }
 
 
@@ -1400,6 +1414,18 @@ class CopiesOnASelection(Refused):
     reason = "copies_on_a_selection"
 
 
+class PlanDigest(Refused):
+    """`plan_digest`: The apply names no plan its author made as the seat it acts as."""
+
+    reason = "plan_digest"
+
+
+class PlanEnded(Refused):
+    """`plan_ended`: The apply names a plan that no longer waits."""
+
+    reason = "plan_ended"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1506,4 +1532,6 @@ REFUSALS: dict[str, type[Refused]] = {
     "empty_selection": EmptySelection,
     "about_on_a_selection": AboutOnASelection,
     "copies_on_a_selection": CopiesOnASelection,
+    "plan_digest": PlanDigest,
+    "plan_ended": PlanEnded,
 }

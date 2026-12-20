@@ -129,6 +129,38 @@ impl Refusal {
         Self::new(Reason::NoSuchFact, &[])
     }
 
+    /// Returns the plane's refusal for `plan_digest`: the apply names no plan its author made as the seat it acts as; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::plan_digest().code(), Code::Refused);
+    /// ```
+    #[must_use]
+    pub fn plan_digest() -> Self {
+        Self::new(Reason::PlanDigest, &[])
+    }
+
+    /// Returns the plane's refusal of an apply of a plan that no longer waits; it declares `state`,
+    /// how the plan stopped waiting: `passed`, `expired`, or the code its pass was refused with.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::plan_ended(&Text::new("expired")?);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["state"], "expired");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn plan_ended(state: &Text) -> Self {
+        Self::new(Reason::PlanEnded, &[state])
+    }
+
     /// Returns the plane's refusal for `no_change`: the act would change nothing; it declares no key.
     ///
     /// # Examples

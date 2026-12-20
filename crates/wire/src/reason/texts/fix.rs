@@ -167,6 +167,8 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::NotARegistration => acts::NOT_A_REGISTRATION_FIX,
         Reason::CapacityEnded => acts::CAPACITY_ENDED_FIX,
         Reason::NoSuchFact => acts::NO_SUCH_FACT_FIX,
+        Reason::PlanDigest => acts::PLAN_DIGEST_FIX,
+        Reason::PlanEnded => acts::PLAN_ENDED_FIX,
         Reason::NoChange => acts::NO_CHANGE_FIX,
         Reason::NoOffer => acts::NO_OFFER_FIX,
         Reason::CancelTheRoot => acts::CANCEL_THE_ROOT_FIX,
