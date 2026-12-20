@@ -85,7 +85,7 @@ impl Decider for React {
                 | Fact::Hold(Hold::Ended(_))
                 | Fact::Role(_)
                 | Fact::Message(_)
-                | Fact::Gated(_)
+                | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
