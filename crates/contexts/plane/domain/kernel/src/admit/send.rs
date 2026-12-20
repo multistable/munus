@@ -176,12 +176,13 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// 3); what falls due on its author's chain, recorded first and carried whatever follows, an
 /// author whose registration ended on the way refused `not_holder` (step 4); each address's role
 /// (§3.1); the capacity it names, a live hold of its seat, or refused with the nearest of those it
-/// holds (§2; step 5); its shape, a selection's repeated seats and then its size, its copies
-/// against the places of its address, then its line (§4.7); its parent and turn by §10's table,
-/// and the hold of its parent where it states a budget; the guards in force, of which repeats
-/// refuses a message said again to an address while the first is unattended there, a message
-/// counting once whatever its copies, and the caps on open tasks gate a task or refuse the send
-/// whole (§6.7); what its budget draws, for every task, from the nearest budget at or above its
+/// holds (§2; step 5); its shape: for a selection, what it is about, whether it names any seat,
+/// its repeated seats, its size, then copies other than one; for a seat, its copies against the
+/// places of its address; then its line (§4.7); its parent and turn by §10's table, and the hold
+/// of its parent where it states a budget; the guards in force, of which repeats refuses a
+/// message said again to an address while the first is unattended there, a message counting once
+/// whatever its copies, and the caps on open tasks gate a task or refuse the send whole (§6.7);
+/// what its budget draws, for every task, from the nearest budget at or above its
 /// parent (§1.5); and the wake it owes its address, decided (§8.4, rule 7). Each of its tasks is
 /// stamped with its depth and its nearest budgets, and each that a cap gates waits there. Admitted
 /// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about
