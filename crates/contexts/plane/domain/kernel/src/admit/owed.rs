@@ -296,7 +296,8 @@ pub fn amend(
         reach: 1,
     };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(refusal) = crate::admit::send::on_messages(&counting, guard, rules, now, round)?
+        if let Some(refusal) =
+            crate::admit::send::guarded::on_messages(&counting, guard, rules, now, round)?
         {
             return Ok(found.fallen.carried(refusal));
         }
