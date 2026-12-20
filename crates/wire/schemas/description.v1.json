@@ -2132,6 +2132,63 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "empty_selection"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "about_on_a_selection"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "copies_on_a_selection"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              }
+            }
+          }
         }
       ]
     },
@@ -2693,6 +2750,21 @@
           "type": "string",
           "const": "store_ahead",
           "description": "A later release of munus has written this store, in a form this one does not read."
+        },
+        {
+          "type": "string",
+          "const": "empty_selection",
+          "description": "The send names a selection of no seats."
+        },
+        {
+          "type": "string",
+          "const": "about_on_a_selection",
+          "description": "The send to a selection states a fact it is about."
+        },
+        {
+          "type": "string",
+          "const": "copies_on_a_selection",
+          "description": "The send to a selection states copies other than one."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -5138,6 +5210,72 @@
                   "holds",
                   "reads"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "empty_selection"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              },
+              "details": {
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "about_on_a_selection"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              },
+              "details": {
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "copies_on_a_selection"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              },
+              "details": {
+                "required": []
               }
             }
           }
