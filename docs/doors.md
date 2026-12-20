@@ -94,7 +94,7 @@ A send owes a wake where it asks for one, or where a card at its address says ar
 - once a card by prefix says arrivals wake it, a send to a selection that holds a key it covers is refused, though it asks for no wake;
 - at an address that two or more principals serve, by a registration of exactly the seat or by a prefix, a send that owes a wake is refused where a card among theirs says it may be woken.
 
-A send to a selection opens a task at each of its addresses, and each is rung as a send to that address alone would be: a bell for each hand, its `address` the key the task is for, and nothing of what was said. A door by prefix that serves many of them has no more hands outstanding than its `at_once`, so the keys behind it are rung in turn as it replies. A send to a selection owes no wake: the command line refuses `--wake` beside more than one address, and a send that asks for one anyway is refused as not built.
+A send to a selection opens a task at each of its addresses, and each is rung as a send to that address alone would be: a bell for each hand, its `address` the key the task is for, and nothing of what was said. A door by prefix that serves many of them has no more hands outstanding than its `at_once`, so the keys behind it are rung in turn as it replies. A send to a selection owes no wake: the command line refuses `--wake` beside more than one address, and a send that asks for one anyway is refused as not built. How long a list may be, what it is counted against and what it costs, `charter.limits` in [`settings.md`](settings.md) says.
 
 For each call of a granted wake, munus sends a `POST` to the door's URL, the same URL a bell comes to, with the same headers as a bell. The body is the call as JSON, of the wire's shape `call`:
 
