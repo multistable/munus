@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
-//! A reason is added by a change to this file, one to its texts in `reason/texts.rs`, one to
-//! its keys in `reason/details.rs` and one to `refusal.rs` or `refusal/`: a member of
-//! [`Reason`], its place in [`Reason::ALL`] and an arm in each `match` below, which the
-//! compiler then asks for, here; its message, its causes and its fix, an arm each, and the keys
+//! A reason is added by a change to this file, one to its name in `reason/name.rs`, one to its
+//! texts in `reason/texts.rs`, one to its keys in `reason/details.rs` and one to `refusal.rs` or
+//! `refusal/`: a member of [`Reason`] and its place in [`Reason::ALL`], here; its name, its
+//! message, its causes and its fix, an arm each, which the compiler then asks for, and the keys
 //! of its details, an arm, there; and its constructor on [`Refusal`](crate::Refusal), beside
 //! the others. The tests of this module hold that the list is whole, that no two members share
 //! a name, that each member's description in the schema is its message, and that each
@@ -12,6 +12,7 @@
 //! Its reference pages, `docs/reasons/`, are written from it by the example `reasons`.
 
 mod details;
+mod name;
 mod texts;
 
 use schemars::JsonSchema;
@@ -367,127 +368,6 @@ impl Reason {
         Self::AboutOnASelection,
         Self::CopiesOnASelection,
     ];
-
-    /// Returns the reason's name, which is how it is spelt on the wire.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// assert_eq!(munus_wire::Reason::MissingOption.name(), "missing_option");
-    /// ```
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm for each reason of the registry, so that the compiler asks for a new one's"
-    )]
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::UnknownCommand => "unknown_command",
-            Self::UnknownOption => "unknown_option",
-            Self::MissingOption => "missing_option",
-            Self::InvalidValue => "invalid_value",
-            Self::InvalidUsage => "invalid_usage",
-            Self::UnknownName => "unknown_name",
-            Self::TimedOut => "timed_out",
-            Self::InvalidSetting => "invalid_setting",
-            Self::InternalError => "internal_error",
-            Self::IdConflict => "id_conflict",
-            Self::Pair => "pair",
-            Self::TurnEnded => "turn_ended",
-            Self::Repeat => "repeat",
-            Self::NotHolder => "not_holder",
-            Self::NotCustodian => "not_custodian",
-            Self::NotOwed => "not_owed",
-            Self::NoSuchTurn => "no_such_turn",
-            Self::NotHeld => "not_held",
-            Self::FetchUnnamed => "fetch_unnamed",
-            Self::Unauthenticated => "unauthenticated",
-            Self::ForeignHost => "foreign_host",
-            Self::UnknownRoute => "unknown_route",
-            Self::WrongMethod => "wrong_method",
-            Self::TooLarge => "too_large",
-            Self::Malformed => "malformed",
-            Self::UnknownSpace => "unknown_space",
-            Self::NotBuilt => "not_built",
-            Self::Unavailable => "unavailable",
-            Self::Busy => "busy",
-            Self::BuiltIn => "built_in",
-            Self::PortTaken => "port_taken",
-            Self::DataUnusable => "data_unusable",
-            Self::StoreUnopened => "store_unopened",
-            Self::VolumeFull => "volume_full",
-            Self::NoSession => "no_session",
-            Self::NotRunning => "not_running",
-            Self::NothingToWaitOn => "nothing_to_wait_on",
-            Self::Unsure => "unsure",
-            Self::TokenUnreadable => "token_unreadable",
-            Self::KeyUnusable => "key_unusable",
-            Self::Closed => "closed",
-            Self::NotEligible => "not_eligible",
-            Self::Undeclared => "undeclared",
-            Self::NoPower => "no_power",
-            Self::Chartered => "chartered",
-            Self::LimitChartered => "limit_chartered",
-            Self::SettingsRefused => "settings_refused",
-            Self::DoorUnreachable => "door_unreachable",
-            Self::TokenRefused => "token_refused",
-            Self::KeysUnavailable => "keys_unavailable",
-            Self::Superseded => "superseded",
-            Self::StoreUntrusted => "store_untrusted",
-            Self::SchemaUnmigrated => "schema_unmigrated",
-            Self::SchemaLocked => "schema_locked",
-            Self::DatabaseRefused => "database_refused",
-            Self::AnchorUnmatched => "anchor_unmatched",
-            Self::CharterRefused => "charter_refused",
-            Self::LimitRefused => "limit_refused",
-            Self::Rate => "rate",
-            Self::Burst => "burst",
-            Self::Hops => "hops",
-            Self::Cap => "cap",
-            Self::Share => "share",
-            Self::SelectionCap => "selection_cap",
-            Self::SelectionRepeats => "selection_repeats",
-            Self::LineBelowOne => "line_below_one",
-            Self::LineOverOneCopy => "line_over_one_copy",
-            Self::LinePastCopies => "line_past_copies",
-            Self::MoreCopiesThanPlaces => "more_copies_than_places",
-            Self::Full => "full",
-            Self::Gated => "gated",
-            Self::Taken => "taken",
-            Self::Revoked => "revoked",
-            Self::OneCopyEach => "one_copy_each",
-            Self::NotARegistration => "not_a_registration",
-            Self::CapacityEnded => "capacity_ended",
-            Self::NoSuchFact => "no_such_fact",
-            Self::NoChange => "no_change",
-            Self::NoOffer => "no_offer",
-            Self::CancelTheRoot => "cancel_the_root",
-            Self::NotSetAside => "not_set_aside",
-            Self::ReasonClass => "reason_class",
-            Self::AnswerACopy => "answer_a_copy",
-            Self::NotAnAsk => "not_an_ask",
-            Self::NotAsked => "not_asked",
-            Self::NotDistinct => "not_distinct",
-            Self::TurnUnnamed => "turn_unnamed",
-            Self::ParentWithoutTurn => "parent_without_turn",
-            Self::NotFetched => "not_fetched",
-            Self::ParentUnnamed => "parent_unnamed",
-            Self::OverBudget => "over_budget",
-            Self::Overrun => "overrun",
-            Self::BudgetWithoutTask => "budget_without_task",
-            Self::UndeclaredMeter => "undeclared_meter",
-            Self::NegativeCost => "negative_cost",
-            Self::NoServer => "no_server",
-            Self::NoCredential => "no_credential",
-            Self::CredentialUnusable => "credential_unusable",
-            Self::AgentUnfit => "agent_unfit",
-            Self::CredentialRefused => "credential_refused",
-            Self::StoreAhead => "store_ahead",
-            Self::EmptySelection => "empty_selection",
-            Self::AboutOnASelection => "about_on_a_selection",
-            Self::CopiesOnASelection => "copies_on_a_selection",
-        }
-    }
 }
 
 impl<'de> Deserialize<'de> for Open<Reason> {
