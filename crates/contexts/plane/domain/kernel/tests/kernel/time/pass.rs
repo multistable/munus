@@ -114,7 +114,9 @@ fn closed(carrier: &str, amount: i64) -> Carried {
 #[test]
 fn the_owner_s_approval_lets_a_gated_send_pass_in_its_author_s_own_send() {
     let mut held = waiting();
-    let Opens::Send(opened) = &mut held.opens;
+    let Opens::Send(opened) = &mut held.opens else {
+        panic!("the act opens no send");
+    };
     opened.budgets = vec![holding("gated-1", 4).budget];
     let (decided, rounds) = converse::<Admit>(
         &approval("owner", None),
@@ -222,7 +224,9 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
         (waiting(), 1, repeat, "repeat"),
     ] {
         let mut held = held;
-        let Opens::Send(opened) = &mut held.opens;
+        let Opens::Send(opened) = &mut held.opens else {
+            panic!("the act opens no send");
+        };
         opened.budgets = vec![holding("gated-1", 4).budget];
         let mut world = approving(Gated::Waiting(held.clone()), counted);
         world.put::<kind::Hold>(Id("desk-1".to_owned()), Some(revoked.clone()));

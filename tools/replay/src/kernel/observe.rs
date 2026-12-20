@@ -16,10 +16,9 @@ use kernel::shape::act::Act;
 use kernel::shape::ask::{Heard, Reacted, Replied, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
-use kernel::shape::machine::{Decision, Referred, Values};
+use kernel::shape::machine::Values;
 use kernel::shape::parties::{Author, Capacity, Party};
 use kernel::shape::seats::Hold;
-use kernel::shape::task::Deferral;
 use kernel::shape::turn::Item;
 use serde_json::{Map, Value, json};
 
@@ -50,21 +49,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
             ("refused", Some(Value::Object(said)))
         }
     };
-    let receipt = verdict.receipt.as_ref().map(|receipt| {
-        let mut said = Map::new();
-        let refers = match &receipt.refers {
-            Referred::One(id) | Referred::Message(id) => json!(id.0),
-            Referred::Several(ids) => json!(ids.iter().map(|id| id.0.as_str()).collect::<Vec<_>>()),
-        };
-        said.insert("ref".to_owned(), refers);
-        if let Some(outcome) = receipt.outcome {
-            said.insert("outcome".to_owned(), json!(self::outcome(outcome)));
-        }
-        if let Some(decision) = receipt.wake {
-            said.insert("wake".to_owned(), wake(decision));
-        }
-        Value::Object(said)
-    });
+    let receipt = verdict.receipt.as_ref().map(receipt::said);
     let entries = verdict
         .entries()
         .map(|entry| self::entry(entry, &verdict.facts))
@@ -75,25 +60,6 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
         receipt,
         entries,
     })
-}
-
-/// A wake's decision as a receipt says it (§8.4, rule 7; §13): `{decision, why}`, why none for a
-/// wake granted or to be decided at the pass, and `fold` for one folded.
-fn wake(decision: Decision) -> Value {
-    let (decision, why) = match decision {
-        Decision::AtThePass => ("at the pass", None),
-        Decision::Granted => ("granted", None),
-        Decision::Folded => ("folded", Some("fold")),
-        Decision::Deferred(why) => (
-            "deferred",
-            Some(match why {
-                Deferral::Guard => "guard",
-                Deferral::Share => "share",
-                Deferral::Card => "card",
-            }),
-        ),
-    };
-    json!({"decision": decision, "why": why})
 }
 
 /// Returns the observation of a step that decides nothing: `ok`, and no entry.
@@ -270,7 +236,8 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -478,5 +445,6 @@ const fn item(item: Item) -> &'static str {
 mod gated;
 mod lines;
 pub mod reads;
+mod receipt;
 #[cfg(test)]
 mod tests;

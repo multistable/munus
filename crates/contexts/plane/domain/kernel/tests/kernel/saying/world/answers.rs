@@ -15,7 +15,7 @@ use munus_kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principa
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
 
 use super::facts::{as_gated, as_hold, as_message, as_set, as_task, copies, waiting};
-use super::{World, digest};
+use super::{World, digest, plan_digest};
 use crate::talk::{line, name, principal, scope};
 
 impl World {
@@ -242,6 +242,16 @@ impl World {
                 known.put::<kind::Made>(key.clone(), Id(format!("{}-{}", key.0.0, count + key.1)));
             }
             Question::Digest(seats) => known.put::<kind::Digest>(seats.clone(), digest(seats)),
+            Question::PlanDigest(form) => {
+                known.put::<kind::PlanDigest>(form.clone(), plan_digest(form));
+            }
+            Question::Plan(key) => {
+                let found = (state.plans.get(key))
+                    .and_then(|id| state.facts.get(id))
+                    .and_then(as_gated)
+                    .cloned();
+                known.put::<kind::Plan>(key.clone(), found);
+            }
             Question::Due(at) => {
                 known.put::<kind::Due>(*at, munus_kernel::ledger::state::due(state, *at));
             }

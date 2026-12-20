@@ -11,6 +11,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
+use crate::admit::send::guarded::on_messages;
 use crate::admit::send::sight::{Seer, Thread};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
@@ -296,8 +297,7 @@ pub fn amend(
         reach: 1,
     };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(refusal) = crate::admit::send::on_messages(&counting, guard, rules, now, round)?
-        {
+        if let Some(refusal) = on_messages(&counting, guard, rules, now, round)? {
             return Ok(found.fallen.carried(refusal));
         }
     }

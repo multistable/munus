@@ -53,6 +53,7 @@ pub fn send(to: &Seat, budget: Vec<(Meter, Amount)>) -> Send {
         copies: 1,
         set: None,
         wake: false,
+        plan: false,
     }
 }
 

@@ -80,7 +80,8 @@ impl Walk {
                 | Fact::Gated(_)
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_) => None,
+                | Fact::Clause(_)
+                | Fact::PlanIndex(_) => None,
             })
             .collect()
     }
@@ -171,7 +172,8 @@ impl Walk {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
     }
 
@@ -226,7 +228,8 @@ impl Walk {
                 | Fact::Gated(_)
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_) => None,
+                | Fact::Clause(_)
+                | Fact::PlanIndex(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
@@ -246,7 +249,8 @@ impl Walk {
                 | Fact::Gated(_)
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_),
+                | Fact::Clause(_)
+                | Fact::PlanIndex(_),
             )
             | None => None,
         }
@@ -338,6 +342,8 @@ impl Walk {
             | Question::Nearest(_)
             | Question::Condition(_)
             | Question::Digest(_)
+            | Question::PlanDigest(_)
+            | Question::Plan(_)
             | Question::Draw(_) => panic!("the walk answers no {question:?}"),
         }
     }

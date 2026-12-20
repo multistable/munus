@@ -12,7 +12,7 @@
 //! of what the state's verdicts appended to its group, by the kernel's own read of a window,
 //! and a budget is as the last verdict that moved it put it. The revision the answers are read at is the last
 //! entry's, in the space's one generation. A selection's digest is the text of its seats in their
-//! order, which the kit compares as an id, by what it stands for.
+//! order, and a plan's the text of its form: the kit compares each as an id, by what it stands for.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -100,6 +100,10 @@ pub fn answer(
 /// # Errors
 ///
 /// As [`answer`].
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each kind of question, closed"
+)]
 fn answered(
     space: &Kernel,
     handed: &mut Handed,
@@ -169,6 +173,10 @@ fn answered(
         | Question::RunOut(_) => doors::answer(space, question, into),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),
+        Question::PlanDigest(form) => {
+            into.put::<kind::PlanDigest>(form.clone(), gated::plan_digest(form));
+        }
+        Question::Plan(key) => into.put::<kind::Plan>(key.clone(), gated::planned(space, key)),
         Question::Due(at) => into.put::<kind::Due>(*at, ledger::state::due(state, *at)),
         Question::Entries(id) => {
             into.put::<kind::Entries>(id.clone(), facts::recorded_under(space, id));

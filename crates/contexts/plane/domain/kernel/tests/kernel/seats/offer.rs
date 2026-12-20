@@ -359,7 +359,8 @@ fn ordered(world: &mut World, made: &Made) -> (Result<String, NotBuilt>, Vec<Act
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Clause(_)
-        | Fact::Set(_) => false,
+        | Fact::Set(_)
+        | Fact::PlanIndex(_) => false,
     });
     (came, added, live)
 }

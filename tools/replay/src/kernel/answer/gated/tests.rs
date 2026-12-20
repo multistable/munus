@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's answers about gated acts: the act by its id, the repeats guard's count of the
-//! messages that wait at their gates, and the rules a step that states a gate is answered with.
+//! The driver's answers about gated acts: the act by its id, a plan by its seat and its digest, a
+//! plan's digest, the repeats guard's count of the messages that wait at their gates, and the
+//! rules a step that states a gate is answered with.
 
 use kernel::project::Project;
-use kernel::shape::act::{Act, Gated};
+use kernel::shape::act::{Act, Form, Gated, Opens};
 use kernel::shape::ask::{Answers, Question, kind};
-use kernel::shape::ledger::{Digest, Grouped, Id, Measure, Name, Space, Time};
+use kernel::shape::ledger::{Digest, Generation, Grouped, Id, Measure, Name, Space, Time};
 use kernel::shape::parties::{Party, Principal};
 use kernel::shape::rules::{Effect, Gate, Layer, Reads, RolloutState, Scope};
 use kernel::shape::seats::Seat;
@@ -13,8 +14,9 @@ use serde_json::{Value, json};
 
 use crate::driver::Built;
 use crate::form::Query;
+use crate::kernel::answer::gated::plan_digest;
 use crate::kernel::answer::{Handed, answer};
-use crate::kernel::tests::gated_send as waiting;
+use crate::kernel::tests::{after, agents, gated_send as waiting, unlined};
 use crate::kernel::{Kernel, Seeing, read, spell};
 
 /// Returns the seat the kit writes as `text`, in the kit's space.
@@ -155,4 +157,88 @@ fn a_step_that_states_a_gate_is_answered_with_one_charter_s_clause_that_gates_so
         )
     );
     assert_eq!(super::ruled(&space, None), Answers::default());
+}
+
+/// A space whose guards have no line but repeats, in which ana and bo registered their agents'
+/// seats and ana planned `x` to `agent/bo`, waiting as `gated act-1`.
+fn planned() -> Kernel {
+    let mut steps = agents(&["ana", "bo"]);
+    steps.push(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "plan": true}));
+    after(&unlined(), &steps)
+}
+
+/// A plan is answered by the seat it was made as and its digest: the plan that seat last made
+/// under it; another seat finds none under the same digest.
+///
+/// Scenario: in the space where ana's plan of `x` to `agent/bo` waits as `gated act-1`, the driver
+/// answers the plan under `agent/ana` and its digest, and under `agent/bo` and the same digest
+/// (§5).
+///
+/// Expected behavior:
+/// - under `agent/ana` it is `gated act-1`, which waits, opening a plan of that digest;
+/// - under `agent/bo` it is none.
+#[test]
+fn a_plan_is_answered_by_its_seat_and_digest_and_not_for_another_seat() {
+    let space = planned();
+    let Some(Gated::Waiting(made)) = found_waiting(&space) else {
+        panic!("no plan waits");
+    };
+    let Opens::Plan(opened) = &made.opens else {
+        panic!("the act opens no plan");
+    };
+    let own = (seat("agent/ana"), opened.digest.clone());
+    let other = (seat("agent/bo"), opened.digest.clone());
+
+    let found = answered(&space, &Question::Plan(own.clone()));
+    let none = answered(&space, &Question::Plan(other.clone()));
+
+    assert_eq!(
+        found.get::<kind::Plan>(&own),
+        Some(&Some(Gated::Waiting(made.clone())))
+    );
+    assert_eq!(none.get::<kind::Plan>(&other), Some(&None));
+}
+
+/// Returns the gated act `gated act-1` of `space`.
+fn found_waiting(space: &Kernel) -> Option<Gated> {
+    super::found(space, &Id("gated act-1".to_owned()))
+}
+
+/// A plan's digest covers every part of its form: one form has one digest, and forms that differ
+/// in the epoch alone, or in the seat alone, have two.
+///
+/// Scenario: the form of ana's plan of `x` to `agent/bo` against the epoch 1; the same against the
+/// epoch 2; and the same made as `agent/bo` (§5; §9, clause 11).
+///
+/// Expected behavior:
+/// - the form's digest is the same each time it is asked;
+/// - the other two digests differ from it and from each other.
+#[test]
+fn a_plans_digest_covers_its_epoch_and_its_seat() {
+    let form = Form {
+        seat: seat("agent/ana"),
+        to: vec![seat("agent/bo")],
+        content: Digest("x".to_owned()),
+        epoch: Generation(1),
+        deadline: None,
+        copies: 1,
+        about: None,
+        set: None,
+        context: None,
+    };
+    let later = Form {
+        epoch: Generation(2),
+        ..form.clone()
+    };
+    let other = Form {
+        seat: seat("agent/bo"),
+        ..form.clone()
+    };
+
+    let digests = [plan_digest(&form), plan_digest(&later), plan_digest(&other)];
+
+    assert_eq!(plan_digest(&form), digests[0]);
+    assert_ne!(digests[0], digests[1]);
+    assert_ne!(digests[0], digests[2]);
+    assert_ne!(digests[1], digests[2]);
 }

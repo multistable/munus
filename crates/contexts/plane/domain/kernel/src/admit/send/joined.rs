@@ -145,7 +145,7 @@ pub fn checks(
         reach: 1,
     };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(refusal) = super::on_messages(&counting, guard, rules, now, round)? {
+        if let Some(refusal) = super::guarded::on_messages(&counting, guard, rules, now, round)? {
             return Ok(Decided::Verdict(Box::new(on.fallen.carried(refusal))));
         }
     }

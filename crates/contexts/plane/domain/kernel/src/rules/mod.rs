@@ -3,6 +3,8 @@
 //!
 //! [`guards`] names the grammar's guards, says which a send meets, and holds the repeats guard: the
 //! group a message counts in, and when a send is past it; and the line on a selection's size.
+//! [`counted`] holds the groups of the measures over live facts that a task and a gated act count
+//! in.
 //! [`messages`] holds the rate, the burst and the limit for a pair: what a message counts as, when
 //! it is past each, and what it appends. [`caps`] holds the caps on open tasks and each
 //! principal's share of them: where a send's tasks are placed, started or gated, or the send
@@ -12,6 +14,7 @@
 //! decides of a wake a send owes, and what a wake granted appends.
 
 pub mod caps;
+pub mod counted;
 pub mod gate;
 pub mod guards;
 pub mod messages;

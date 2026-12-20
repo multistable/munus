@@ -31,7 +31,9 @@ use crate::seats::{region, work};
 use crate::shape::act::{Act, Ended, Ending, Gated, Opens, Waiting};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time};
+use crate::shape::ledger::{
+    Appended, Budget, Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time,
+};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity};
 use crate::shape::rules::Scope;
@@ -69,7 +71,9 @@ pub struct Passing {
 /// the repeats guard's count besides the act where the guard is in force, the door of each
 /// registration at the address, and what the wake its send owes rests on.
 pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>) {
-    let opened = opened(&waiting.opens);
+    let Ok(opened) = opened(&waiting.opens) else {
+        return;
+    };
     let rules = round.read::<kind::Rules>((Scope::Space(space.clone()), Act::Send));
     if let Some(Capacity::Hold(id)) = capacity(&waiting.author)
         && let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(id.clone())
@@ -79,7 +83,7 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     if let (Some(rules), Some(seat)) = (rules, seat(&waiting.author))
         && guards::met(rules).is_ok_and(|met| met.contains(&Guard::Repeats))
     {
-        round.read::<kind::Without>(repeats(waiting, seat, now));
+        round.read::<kind::Without>(repeats(waiting, opened, seat, now));
     }
     if let (Some(Ok(lines)), Some(principal)) = (
         rules.map(|rules| caps::lines(rules)),
@@ -127,6 +131,7 @@ pub fn pass(
     round: &mut Round<'_>,
 ) -> Result<Passing, Stop> {
     let seat = acted(&waiting)?;
+    let opens = opened(&waiting.opens)?.clone();
     let bound = match capacity(&waiting.author) {
         None => None,
         Some(Capacity::Hold(id)) => match round.need::<kind::Hold>(id.clone())? {
@@ -144,7 +149,7 @@ pub fn pass(
     let rules = round.need::<kind::Rules>((Scope::Space(space.clone()), Act::Send))?;
     let met = guards::met(rules).map_err(Stop::NotBuilt)?;
     if met.contains(&Guard::Repeats)
-        && guards::past(*round.need::<kind::Without>(repeats(&waiting, &seat, now))?)
+        && guards::past(*round.need::<kind::Without>(repeats(&waiting, &opens, &seat, now))?)
     {
         let repeat = crate::shape::machine::Refusal {
             code: Name("repeat".into()),
@@ -161,11 +166,11 @@ pub fn pass(
             round,
         );
     }
-    unbuilt(&waiting, round)?;
+    unbuilt(&opens, round)?;
     let principal = crate::parties::principal(&waiting.author).ok_or(Stop::Fault(Fault(
         "a gated act whose author is no principal",
     )))?;
-    let to = [&opened(&waiting.opens).to];
+    let to = [&opens.to];
     let capped = match caps::placed(&caps::lines(rules)?, principal, &to, now, round)? {
         Ok(placed) => placed.first().copied().flatten(),
         Err(past) => return refused(waiting, past, moved, order, now, round),
@@ -174,8 +179,8 @@ pub fn pass(
         Some(live) => Some(work::kept(role(live, round)?, live, now)),
         None => None,
     };
-    let owes = opened(&waiting.opens).wake.then(|| principal.clone());
-    let mut passing = passed(waiting, seat, capped, order, now, round)?;
+    let owes = opens.wake.then(|| principal.clone());
+    let mut passing = passed(waiting, &opens, seat, capped, order, now, round)?;
     passing.worked = worked;
     if let Some(principal) = owes {
         passing.measures = wake::opened(&mut passing.facts, (rules, &principal), now, round)?;
@@ -236,8 +241,8 @@ fn role<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a door there.
-fn unbuilt(waiting: &Waiting, round: &mut Round<'_>) -> Result<(), Stop> {
-    let holders = round.need::<kind::Holders>(opened(&waiting.opens).to.clone())?;
+fn unbuilt(opens: &crate::shape::act::Send, round: &mut Round<'_>) -> Result<(), Stop> {
+    let holders = round.need::<kind::Holders>(opens.to.clone())?;
     for registration in holders.iter().filter_map(super::registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {
             return Err(Stop::NotBuilt(NotBuilt(
@@ -259,6 +264,7 @@ fn unbuilt(waiting: &Waiting, round: &mut Round<'_>) -> Result<(), Stop> {
 /// [`Stop::Ask`] where an id it makes is not known.
 fn passed(
     waiting: Waiting,
+    opens: &crate::shape::act::Send,
     seat: Seat,
     capped: Option<Past>,
     order: &mut Order,
@@ -274,8 +280,8 @@ fn passed(
         now,
         &[&waiting.id],
     );
-    let made = gated::sent(&waiting.opens);
-    let holds = opened(&waiting.opens).budgets.clone();
+    let made = gated::sent(opens);
+    let holds = opens.budgets.clone();
     let by = Sent {
         act: waiting.act.clone(),
         author: waiting.author.clone(),
@@ -284,10 +290,10 @@ fn passed(
         task: task.clone(),
         budgets: holds.clone(),
         parent: made.parent.clone(),
-        stamp: opened(&waiting.opens).stamp.clone(),
+        stamp: opens.stamp.clone(),
         set: None,
     };
-    let mut opening = send::opened(&made, &opened(&waiting.opens).to, by, now);
+    let mut opening = send::opened(&made, &opens.to, by, now);
     read::parts_mut(&mut opening.task).1.gated = Some(waiting.id.clone());
     let place = order.next();
     let authored = Entry {
@@ -376,8 +382,7 @@ pub fn end(
         &[&waiting.id],
     );
     end.outcome = Outcome::Applied { due: at };
-    let meters: Vec<Meter> = opened(&waiting.opens)
-        .budgets
+    let meters: Vec<Meter> = held(&waiting.opens)
         .iter()
         .map(|given| given.meter.clone())
         .collect();
@@ -407,6 +412,7 @@ pub fn end(
 /// group, the act itself left out (§5, §6.7).
 fn repeats(
     waiting: &Waiting,
+    opened: &crate::shape::act::Send,
     seat: &Seat,
     now: Time,
 ) -> (
@@ -415,7 +421,6 @@ fn repeats(
     Time,
     Id,
 ) {
-    let opened = opened(&waiting.opens);
     (
         guards::repeats(),
         guards::group(seat, &opened.to, &opened.content, None),
@@ -425,9 +430,25 @@ fn repeats(
 }
 
 /// Returns the send a gated act opens at its pass.
-const fn opened(opens: &Opens) -> &crate::shape::act::Send {
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a plan, whose pass is its author's `apply` (§5).
+const fn opened(opens: &Opens) -> Result<&crate::shape::act::Send, Stop> {
     match opens {
-        Opens::Send(send) => send,
+        Opens::Send(send) => Ok(send),
+        Opens::Plan(_) => Err(Stop::NotBuilt(NotBuilt(
+            "the pass of a plan, at its author's `apply` (§5)",
+        ))),
+    }
+}
+
+/// Returns the budget a gated act holds while it waits, on each meter (§1.5): a plan holds none,
+/// since a plan that states a budget is not built.
+const fn held(opens: &Opens) -> &[Budget] {
+    match opens {
+        Opens::Send(send) => send.budgets.as_slice(),
+        Opens::Plan(_) => &[],
     }
 }
 

@@ -58,6 +58,7 @@ pub(crate) fn selected(
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     })
 }
 

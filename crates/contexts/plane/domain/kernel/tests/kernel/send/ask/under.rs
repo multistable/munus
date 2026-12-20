@@ -176,6 +176,7 @@ fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refuse
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     });
     let ask = stated(asking(
         &seat("agent", "bo"),
@@ -248,6 +249,7 @@ fn an_ask_made_in_a_turn_has_its_turn_s_task_as_its_parent() {
         copies: 1,
         set: None,
         wake: false,
+        plan: false,
     };
     world.must("ana", Some(seat("agent", "ana")), Stated::Send(send));
     world.must(

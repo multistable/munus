@@ -53,6 +53,7 @@ pub fn lined(to: &Seat, copies: u32, line: ClosingRule, rest: Rest) -> Stated {
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     })
 }
 
@@ -79,7 +80,8 @@ pub fn set(world: &World, id: &Id) -> Option<Set> {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Clause(_),
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_),
         )
         | None => None,
     }

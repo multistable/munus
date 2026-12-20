@@ -472,6 +472,7 @@ fn parent(verdict: &kernel::shape::ask::Verdict) -> Option<Id> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     })?
 }

@@ -79,6 +79,7 @@ pub fn send() -> Made {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     )
 }

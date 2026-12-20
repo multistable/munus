@@ -78,7 +78,8 @@ fn live_hold(world: &World, holder: &Holder, at: &Seat) -> Id {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap()
 }
@@ -394,7 +395,8 @@ fn an_expiry_that_passes_the_budget_above_carries_its_task_among_what_fell_due()
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .collect();
     assert_eq!(

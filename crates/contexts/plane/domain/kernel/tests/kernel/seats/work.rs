@@ -196,6 +196,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     };
     world.decided(&made)
@@ -256,7 +257,8 @@ fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_),
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_),
         )
         | None => None,
     }

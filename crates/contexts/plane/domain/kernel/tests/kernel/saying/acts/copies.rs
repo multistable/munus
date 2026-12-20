@@ -43,6 +43,7 @@ fn two(to: &Seat) -> Stated {
         copies: 2,
         set: None,
         wake: false,
+        plan: false,
     })
 }
 
