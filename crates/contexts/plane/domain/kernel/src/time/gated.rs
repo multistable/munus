@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
 use crate::saying::send::{self, Addressed, Send};
-use crate::shape::act::{self, Ended, Ending, Gated, Opens, Passed, Turned, Waiting};
+use crate::shape::act::{self, Ended, Ending, Gated, Passed, Turned, Waiting};
 use crate::shape::ledger::{Budget, Id, Time};
 use crate::shape::parties::Author;
 use crate::shape::seats::Seat;
@@ -118,8 +118,8 @@ pub fn opens(
     parent: Option<Id>,
     stamp: Stamp,
     budgets: Vec<Budget>,
-) -> Opens {
-    Opens::Send(act::Send {
+) -> act::Send {
+    act::Send {
         to: to.clone(),
         content: send.content.clone(),
         deadline: send
@@ -127,44 +127,49 @@ pub fn opens(
             .unwrap_or(Time(admitted.0.saturating_add(send::DEADLINE.0))),
         parent,
         stamp,
-        turn: send.turn.as_ref().map(|said| match said {
-            Said::Turn(name) => Turned::Turn(name.clone()),
-            Said::None => Turned::None,
-        }),
+        turn: send.turn.as_ref().map(turned),
         budgets,
         wake: send.wake,
-    })
+    }
 }
 
-/// Returns the send that a gated act's pass makes in its author's name, as `opens` holds it from
+/// Returns what a send said of its turn, restated as a gated act keeps it for its pass (§10).
+#[must_use]
+pub fn turned(said: &Said) -> Turned {
+    match said {
+        Said::Turn(name) => Turned::Turn(name.clone()),
+        Said::None => Turned::None,
+    }
+}
+
+/// Returns the send that a gated send's pass makes in its author's name, as `made` holds it from
 /// its admission (§5): to its address, with its content, the deadline its admission fixed, the
 /// turn it stated, the parent its turn gave it and the budget it gives; about nothing, since a
 /// gated send about a fact is not built, and of one copy under no line, since a gated send of
 /// several is not built either.
 #[must_use]
-pub fn sent(opens: &Opens) -> Send {
-    match opens {
-        Opens::Send(made) => Send {
-            to: Addressed::Seat(made.to.clone()),
-            content: made.content.clone(),
-            deadline: Some(made.deadline),
-            expires: None,
-            budget: made
-                .budgets
-                .iter()
-                .map(|given| (given.meter.clone(), given.amount))
-                .collect(),
-            turn: made.turn.as_ref().map(|turned| match turned {
-                Turned::Turn(name) => Said::Turn(name.clone()),
-                Turned::None => Said::None,
-            }),
-            parent: made.parent.clone(),
-            about: None,
-            context: None,
-            reply_by: None,
-            copies: 1,
-            set: None,
-            wake: made.wake,
-        },
+pub fn sent(made: &act::Send) -> Send {
+    Send {
+        to: Addressed::Seat(made.to.clone()),
+        content: made.content.clone(),
+        deadline: Some(made.deadline),
+        expires: None,
+        budget: made
+            .budgets
+            .iter()
+            .map(|given| (given.meter.clone(), given.amount))
+            .collect(),
+        turn: made.turn.as_ref().map(|turned| match turned {
+            Turned::Turn(name) => Said::Turn(name.clone()),
+            Turned::None => Said::None,
+        }),
+        parent: made.parent.clone(),
+        about: None,
+        context: None,
+        reply_by: None,
+        copies: 1,
+        set: None,
+        wake: made.wake,
+        plan: false,
     }
 }

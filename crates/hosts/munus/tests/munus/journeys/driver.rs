@@ -242,16 +242,16 @@ impl Driver for InProcess {
         match admitted {
             // A retry under its id is answered as the act it retries was (the machine's
             // `Retried`), so it reads as the first answer did.
-            Ok(Admission::Landed { verdict, .. } | Admission::Retried { verdict }) => {
-                match verdict.receipt.map(|receipt| receipt.refers) {
-                    Some(Referred::One(task)) => Answer::Done(Sent { task: Task(task.0) }),
-                    other @ (Some(Referred::Message(_) | Referred::Several(_)) | None) => {
-                        Answer::Failed(format!(
-                            "a send to one seat whose receipt refers to {other:?}"
-                        ))
-                    }
-                }
-            }
+            Ok(Admission::Landed { verdict, .. } | Admission::Retried { verdict }) => match verdict
+                .receipt
+                .map(|receipt| receipt.refers)
+            {
+                Some(Referred::One(task)) => Answer::Done(Sent { task: Task(task.0) }),
+                other @ (Some(Referred::Message(_) | Referred::Several(_) | Referred::Plan(_))
+                | None) => Answer::Failed(format!(
+                    "a send to one seat whose receipt refers to {other:?}"
+                )),
+            },
             Ok(Admission::Refused { verdict, .. }) => refused(&verdict.act),
             Ok(Admission::Chartered { role } | Admission::LimitChartered { line: role }) => {
                 chartered(&role)

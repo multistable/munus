@@ -54,7 +54,8 @@ fn held(term: Option<Time>) -> (World, Id) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap();
     for (to, said) in [(seat("review", "space"), "x"), (seat("agent", "bo"), "y")] {
@@ -75,6 +76,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 copies: 1,
                 set: None,
                 wake: false,
+                plan: false,
             }),
         );
     }
@@ -118,7 +120,8 @@ fn returned(verdict: &Verdict) -> Vec<Standing> {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .map(|found: &Task| {
             let last = task::history(found)

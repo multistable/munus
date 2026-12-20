@@ -28,7 +28,8 @@ pub const fn as_gated(fact: &Fact) -> Option<&Gated> {
         | Fact::Task(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 

@@ -106,7 +106,7 @@ fn asked(world: &mut World, to: Seat, content: &str) -> (Id, Option<Decision>) {
         Ok(Admission::Landed { verdict, .. }) => match verdict.receipt {
             Some(receipt) => match receipt.refers {
                 Referred::One(task) => (task, receipt.wake),
-                other @ (Referred::Message(_) | Referred::Several(_)) => {
+                other @ (Referred::Message(_) | Referred::Several(_) | Referred::Plan(_)) => {
                     panic!("the send opened {other:?}")
                 }
             },

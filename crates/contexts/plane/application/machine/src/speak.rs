@@ -228,6 +228,7 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
         Referred::One(id) => (kind, std::slice::from_ref(id)),
         Referred::Message(id) => (FactKind::Message, std::slice::from_ref(id)),
         Referred::Several(ids) => (kind, ids.as_slice()),
+        Referred::Plan(_) => return Err(Failed::NotBuilt("the answer of a plan".to_owned())),
     };
     for id in ids {
         let fact = Text::new(&id.0)

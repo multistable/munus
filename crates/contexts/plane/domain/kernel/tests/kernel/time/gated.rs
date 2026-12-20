@@ -146,7 +146,9 @@ fn a_gated_send_s_task_keeps_the_deadline_its_author_stated_and_it_expires_when_
     let [Fact::Gated(munus_kernel::shape::act::Gated::Waiting(waiting))] = facts.as_slice() else {
         panic!("no act waits: {facts:?}");
     };
-    let munus_kernel::shape::act::Opens::Send(opens) = &waiting.opens;
+    let munus_kernel::shape::act::Opens::Send(opens) = &waiting.opens else {
+        panic!("the act opens no send: {waiting:?}");
+    };
     assert_eq!(waiting.expires, Time(90));
     assert_eq!(opens.deadline, Time(500));
 }
@@ -188,6 +190,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         })
     };
     let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);

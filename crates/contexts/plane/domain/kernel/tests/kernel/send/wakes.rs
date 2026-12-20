@@ -54,7 +54,8 @@ pub fn registration(world: &World, who: &str) -> Id {
             | Fact::Gated(_)
             | Fact::Set(_)
             | Fact::Offer(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap_or_else(|| panic!("no registration of {at:?}"))
 }

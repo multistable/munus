@@ -36,6 +36,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// [`Halt::Moved`] where a read finds another head than the one pinned; else a
     /// [`Halt::Failed`] where a call of the store fails, a held value does not read back, or the
     /// answer is one the machine has not built for this key.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each kind of question, closed"
+    )]
     pub(crate) async fn answer(
         &self,
         asking: &mut Asking<'_>,
@@ -117,6 +121,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
+            | Question::PlanDigest(_)
+            | Question::Plan(_)
             | Question::Draw(_) => return Ok(false),
         }
         Ok(true)
@@ -331,7 +337,8 @@ pub(crate) fn as_hold(fact: Fact) -> Option<Hold> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -345,7 +352,8 @@ pub(crate) fn as_role(fact: Fact) -> Option<Role> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -359,7 +367,8 @@ pub(crate) fn as_message(fact: Fact) -> Option<Message> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -373,7 +382,8 @@ fn as_gated(fact: Fact) -> Option<Gated> {
         | Fact::Task(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -387,7 +397,8 @@ pub(crate) fn as_clause(fact: Fact) -> Option<Clause> {
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 // jscpd:ignore-end

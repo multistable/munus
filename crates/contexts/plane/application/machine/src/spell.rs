@@ -144,8 +144,8 @@ pub fn read_entry(bytes: &[u8]) -> Result<Entry, Unread> {
 ///
 /// # Errors
 ///
-/// A [`NotSpelled`] naming the kind of a gated act, an offer or a set, and for a clause of a scope
-/// other than a space's.
+/// A [`NotSpelled`] naming the kind of a gated act, an offer, a set or a plan's index, and for a
+/// clause of a scope other than a space's.
 pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
     let (id, kind, value) = match fact {
         Fact::Role(role) => (self::role(&role.name), "role", role.put()),
@@ -160,6 +160,7 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
         Fact::Gated(_) => return Err(NotSpelled("a gated act")),
         Fact::Offer(_) => return Err(NotSpelled("an offer")),
         Fact::Set(_) => return Err(NotSpelled("a set")),
+        Fact::PlanIndex(_) => return Err(NotSpelled("a plan's index")),
     };
     Ok(store::Fact {
         id,

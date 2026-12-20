@@ -27,7 +27,7 @@ use crate::shape::turn::{Item, Served};
 /// author stated as its expiry, should it wait at a gate (§5), what it is about, the name its author
 /// gives its conversation, a time to
 /// reply by (§4.3), how many copies its address is given, the line its copies close as a set by
-/// (§4.7), and whether it asks for a wake (§8.4, rule 7).
+/// (§4.7), whether it asks for a wake (§8.4, rule 7), and whether it is a plan (§5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// Whom it is to: one seat, or a selection.
@@ -63,6 +63,9 @@ pub struct Send {
     pub set: Option<Closing>,
     /// Whether it asks for a wake at its address (§8.4, rule 7).
     pub wake: bool,
+    /// Whether it is a plan, `--plan`: recorded gated, changing nothing, until its author's own
+    /// `apply` of the same digest passes it (§5).
+    pub plan: bool,
 }
 
 /// What a send is about (§4.1, §4.3), and what its author holds it to: the send is refused where the
@@ -319,13 +322,17 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
 pub const fn message_of(fact: &Fact) -> Option<&Message> {
     match fact {
         Fact::Message(found) => Some(found),
+        // jscpd:ignore-start: the closed sum of facts, matched in full so that a kind added later
+        // stops the build here
         Fact::Role(_)
         | Fact::Hold(_)
         | Fact::Task(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
+        // jscpd:ignore-end
     }
 }
 

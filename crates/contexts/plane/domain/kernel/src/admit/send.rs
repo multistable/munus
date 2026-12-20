@@ -15,33 +15,34 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{missed, refusal, refused};
+use crate::admit::entry::{missed, refused};
 use crate::admit::nearest::nearest;
 use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
 use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
-use crate::rules::guards::{self, Guard};
+use crate::rules::guards;
 use crate::rules::messages::{self, Sent};
 use crate::rules::{caps, gate};
-use crate::saying::send::{self as said, Addressed, Send, Topic};
+use crate::saying::send::{self as said, Addressed, Send};
 use crate::saying::{copies, selection};
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Grouped, Id, Measure, Name, Time};
-use crate::shape::parties::Principal;
+use crate::shape::ledger::{Id, Name, Time};
+use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Holder, Seat};
-use crate::shape::task::Task;
 
 pub mod approval;
 pub mod ask;
 mod doors;
 mod gated;
+pub(crate) mod guarded;
 mod joined;
 mod lent;
 pub(crate) mod opens;
 mod pass;
+mod plan;
 pub(crate) mod sight;
 mod under;
 pub(crate) mod wake;
@@ -58,7 +59,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     let Some(seat) = &made.seat else {
         return;
     };
-    if let (Some(about), Addressed::Seat(_)) = (&send.about, &send.to) {
+    if let (Some(about), Addressed::Seat(_), false) = (&send.about, &send.to, send.plan) {
         joined::reads(made, about.id(), principal, round);
         crate::rules::room::reads(seat, now, round);
     }
@@ -67,6 +68,11 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     let attended = round.read::<kind::Holders>(seat.clone());
     if let (Some(chain), Some(Some(held)), Some(attended)) = (chain, held, attended) {
         due::registrations(principal, seat, chain.as_ref(), attended, held, round);
+    }
+    if send.plan {
+        plan::reads(made, send, seat, now, round);
+        turned(made, principal, (seat, chain, attended), round);
+        return;
     }
     let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
@@ -78,7 +84,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         caps::reads(&lines, principal, apart(&send.to, rules), now, round);
     }
     for to in apart(&send.to, rules) {
-        round.read::<kind::Measure>(repeats(seat, to, send, now));
+        round.read::<kind::Measure>(guarded::repeats(seat, to, send, now));
     }
     for (named, _) in send
         .budget
@@ -94,6 +100,23 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     round.read::<kind::Revision>(());
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
+    turned(made, principal, (seat, chain, attended), round);
+    for (to, holders) in holders {
+        if let Some(holders) = holders {
+            doors::reads(to, holders, round);
+        }
+    }
+    wake::reads(send, rules, principal, now, round);
+}
+
+/// Names, once the chain at the seat a send is made as is known, the turn its registration has
+/// open at that seat, and what the capacity it names needs.
+fn turned(
+    made: &Made,
+    principal: &Principal,
+    (seat, chain, attended): (&Seat, Option<&Option<Chain>>, Option<&Vec<Hold>>),
+    round: &mut Round<'_>,
+) {
     if let Some(Some(chain)) = chain {
         let made_under = attended
             .and_then(|attended| acting::made_as(principal, seat, Some(chain), attended).ok())
@@ -102,12 +125,6 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         round.read::<kind::OpenTurn>((made_under.id.clone(), seat.clone()));
         lent::lent(made, seat, chain, round);
     }
-    for (to, holders) in holders {
-        if let Some(holders) = holders {
-            doors::reads(to, holders, round);
-        }
-    }
-    wake::reads(send, rules, principal, now, round);
 }
 
 /// Returns the addresses whose own reads a send names in its first half: its one seat, or each
@@ -200,9 +217,12 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if send.plan {
+        plan::unbuilt(made, send)?;
+    }
     unbuilt(made, send)?;
     let sight = match (&send.about, &send.to) {
-        (Some(about), Addressed::Seat(to)) => {
+        (Some(about), Addressed::Seat(to)) if !send.plan => {
             match joined::checks(made, send, to, about, principal, now, round)? {
                 joined::Decided::Verdict(decided) => return Ok(*decided),
                 joined::Decided::Opens(fallen) => Some(fallen),
@@ -237,7 +257,11 @@ pub fn checks(
         } => !fallen.ended(&binding.id),
         InCapacity::Alone => true,
     });
-    let decided = decided(made, send, &acting, lent, &fallen, now, round)?;
+    let decided = if send.plan {
+        plan::made(made, send, &acting, &fallen, now, round)?
+    } else {
+        decided(made, send, &acting, lent, &fallen, now, round)?
+    };
     Ok(fallen.carried(decided))
 }
 
@@ -293,7 +317,7 @@ fn decided(
         to: said::addresses(&send.to),
         reach: said::tasks(send),
     };
-    if let Some(refusal) = guarded(&counting, send, parent, rules, now, round)? {
+    if let Some(refusal) = guarded::guarded(&counting, send, parent, rules, now, round)? {
         return Ok(refusal);
     }
     let tasks = opens::seats(send);
@@ -345,78 +369,6 @@ fn decided(
     )
 }
 
-/// Returns the refusal of a send, said as `counting`, under `parent` by the guards in force among
-/// `rules`, in admission's order (§6.7, §8.1): `hops` where the task it would open is past the
-/// line, then `repeat`, then the rate, the burst and the limit for a pair; none where it meets
-/// none of them.
-///
-/// # Errors
-///
-/// [`Stop::NotBuilt`] for a rule that may match it and for a guard with a line that is not built;
-/// as `guards::line` for a guard's line; [`Stop::Ask`] where a count or a sum it rests on is not
-/// known.
-fn guarded(
-    counting: &Sent<'_>,
-    send: &Send,
-    parent: Option<&Task>,
-    rules: &[Clause],
-    now: Time,
-    round: &mut Round<'_>,
-) -> Result<Option<Verdict>, Stop> {
-    for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(why) = guards::not_built(guard) {
-            return Err(Stop::NotBuilt(why));
-        }
-        if guard == Guard::Hops
-            && let Some(refusal) = hops(rules, parent)?
-        {
-            return Ok(Some(refusal));
-        }
-        if guard == Guard::Repeats && repeated(counting.from, send, now, round)? {
-            return Ok(Some(refused("repeat", Some(Guard::Repeats.name()))));
-        }
-        if let Some(refusal) = on_messages(counting, guard, rules, now, round)? {
-            return Ok(Some(refusal));
-        }
-    }
-    Ok(None)
-}
-
-/// Returns the refusal of a message, said as `counting`, past `guard` among `rules` at `now`, where
-/// `guard` is one of the guards on messages that count what is said: `rate`, `burst` or `pair`,
-/// under the guard by its name (§6.7, §8.1), with the line it is past and from when the guard admits
-/// it; none where it is not past it, and for any other guard.
-///
-/// # Errors
-///
-/// As `messages::past`.
-pub(crate) fn on_messages(
-    counting: &Sent<'_>,
-    guard: Guard,
-    rules: &[Clause],
-    now: Time,
-    round: &mut Round<'_>,
-) -> Result<Option<Verdict>, Stop> {
-    let Some(code) = messages::code(guard) else {
-        return Ok(None);
-    };
-    Ok(messages::past(counting, guard, rules, now, round)?
-        .map(|values| refusal(code, Some(guard.name()), values)))
-}
-
-/// Returns the refusal `hops`, under the guard `hops`, of a send or an ask whose task, opened under
-/// `parent`, is past the line on hops among `rules` (§6.7, §10); none where it is not, or where hops
-/// has no line.
-///
-/// # Errors
-///
-/// As `guards::line` for the line on hops.
-fn hops(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, Stop> {
-    Ok(guards::hops(rules)?
-        .is_some_and(|line| guards::past_hops(parent, line))
-        .then(|| refused("hops", Some(Guard::Hops.name()))))
-}
-
 /// Returns the refusal of a send to an address whose role is not declared, with the nearest
 /// declared roles, at the first such address in the order stated (§3.1, §8.1); none where each is.
 ///
@@ -431,31 +383,6 @@ fn undeclared(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Sto
         }
     }
     Ok(None)
-}
-
-/// Returns whether the send is past the repeats guard at any of its addresses: the same message,
-/// from the seat it is made as to that address, still unattended there (§6.7).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where a count it rests on is not known.
-fn repeated(seat: &Seat, send: &Send, now: Time, round: &mut Round<'_>) -> Result<bool, Stop> {
-    for to in said::addresses(&send.to) {
-        if guards::past(*round.need::<kind::Measure>(repeats(seat, to, send, now))?) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// The key of the send's group of the repeats guard at the address `to`, at `now`: what it says,
-/// about what (§6.7).
-fn repeats(seat: &Seat, to: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time) {
-    (
-        guards::repeats(),
-        guards::group(seat, to, &send.content, send.about.as_ref().map(Topic::id)),
-        now,
-    )
 }
 
 /// Returns the id of a live registration among the holds of an address.

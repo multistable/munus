@@ -99,15 +99,16 @@ pub fn checks(
 }
 
 /// Returns `found` and what fell due, with its end at its expiry recorded where that has come by
-/// `now` (§5; §8.1, step 4): after the ends of holds, as §8.2 orders them, the plane's `end`,
-/// `expired`, due at the expiry, at the place after what fell due before it; the act ended at its
-/// expiry, its author told, and the draw it held released.
+/// `now` (§5; §8.1, step 4; §8.2, step 2): after the ends of holds, as §8.2 orders them, the
+/// plane's `end`, `expired`, due at the expiry, at the place after what fell due before it; the act
+/// ended at its expiry, its author told, and the draw it held released. An approval records it on
+/// its way, and the courier at its pass.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where a budget the end moves is not known; [`Stop::Fault`] for a budget it holds
 /// that the store does not keep.
-fn expire(
+pub(crate) fn expire(
     found: Gated,
     mut fallen: due::Fallen,
     at: Bookmark,

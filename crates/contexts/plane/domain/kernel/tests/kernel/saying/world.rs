@@ -138,6 +138,20 @@ impl World {
         at: &Seat,
         thing: munus_kernel::project::Thing,
     ) -> munus_kernel::project::Seen {
+        match self.reading(who, at, thing) {
+            Ok(seen) => seen,
+            Err(what) => panic!("not built: {what:?}"),
+        }
+    }
+
+    /// What `who`, reading as `at`, sees of `thing`, decided by projection over the state; or the
+    /// read not built.
+    pub fn reading(
+        &self,
+        who: &str,
+        at: &Seat,
+        thing: munus_kernel::project::Thing,
+    ) -> Result<munus_kernel::project::Seen, NotBuilt> {
         let read = munus_kernel::project::Read {
             reader: munus_kernel::project::Reader {
                 credential: Credential(who.to_owned()),
@@ -152,8 +166,8 @@ impl World {
             match decide::<munus_kernel::project::Project>(&read, self.now, &known)
                 .expect("answers that fit")
             {
-                Asked::Output(seen) => return seen,
-                Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+                Asked::Output(seen) => return Ok(seen),
+                Asked::NotBuilt(what) => return Err(what),
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);
@@ -246,4 +260,9 @@ pub fn digest(seats: &[Seat]) -> munus_kernel::shape::ledger::Digest {
         .map(|seat| format!("{}/{}", seat.role.0, seat.point.0))
         .collect();
     munus_kernel::shape::ledger::Digest(format!("selection:{}", seats.join(",")))
+}
+
+/// The digest of a plan: every part of what its digest covers, as the test's own text of it.
+pub fn plan_digest(form: &munus_kernel::shape::act::Form) -> munus_kernel::shape::ledger::Digest {
+    munus_kernel::shape::ledger::Digest(format!("plan:{form:?}"))
 }

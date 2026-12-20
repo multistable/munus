@@ -301,6 +301,8 @@ pub enum Fact {
     /// A clause in force put by an act, by its scope and its name: an owner's line of §6.7, a
     /// clause of its scope's charter (§6.1, §6.7).
     Clause(crate::shape::rules::Clause),
+    /// The plan a seat last made under a digest, by its seat and that digest (§5).
+    PlanIndex(crate::shape::act::PlanIndex),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).

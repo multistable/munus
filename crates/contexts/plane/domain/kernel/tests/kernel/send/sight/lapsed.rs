@@ -129,7 +129,8 @@ fn bos(world: &World, holder: fn(&Holder) -> bool) -> Id {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .expect("bo's hold")
 }
