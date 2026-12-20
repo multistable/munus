@@ -17,6 +17,7 @@ use munus_machine::{Admission, Failed};
 use crate::space::{DAY, World, agent, answer, declare, lines, principal, register, send, take};
 
 mod spoken;
+mod told;
 pub mod wait;
 
 /// The verdict of an act that landed; a failure names what it came to.
@@ -130,6 +131,7 @@ fn one_message_goes_from_a_send_to_its_ending_which_its_sender_reads() {
             refers: Referred::One(id("task-1")),
             outcome: Some(kernel::shape::ledger::Outcome::Admitted),
             wake: None,
+            incarnation: None,
         })
     );
     assert_eq!(

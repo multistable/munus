@@ -25,6 +25,16 @@
     "wake": {
       "$ref": "#/$defs/Wake",
       "description": "The decision on a wake, for a send that decided one (§13)."
+    },
+    "incarnation": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "For a take of a seat, the incarnation of its registration that the take began or joined, which its runtime says in each act it makes `under` that hold (§3.3). Absent from a retry's answer once a newer start, or the hold's end, has come since."
+    },
+    "late": {
+      "$ref": "#/$defs/OpenEnding",
+      "description": "How its task had already ended, for an act that came too late: recorded, and counting for nothing (§4.5)."
     }
   },
   "required": [
@@ -32,7 +42,7 @@
     "digest",
     "opened"
   ],
-  "description": "What a write returns: its outcome, what it opened or holds and a wake's decision; and what a retry under its id is answered with (§13, Observations).",
+  "description": "What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).",
   "title": "Receipt",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
@@ -243,6 +253,43 @@
         }
       ],
       "description": "The decision on a wake that a receipt carries (§13, `{receipt}` `wake`; §6.7)."
+    },
+    "OpenEnding": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ending"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Ending": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "completed",
+          "description": "By its custodian."
+        },
+        {
+          "type": "string",
+          "const": "refused",
+          "description": "By the seat addressed."
+        },
+        {
+          "type": "string",
+          "const": "canceled",
+          "description": "By the party it is owed to, a party with the power, or its set's close."
+        },
+        {
+          "type": "string",
+          "const": "expired",
+          "description": "By the clock: its deadline passed."
+        }
+      ],
+      "description": "How a task or a set ended, one way of four (§4.5; §13, the read `{task}` `ending`)."
     }
   }
 }

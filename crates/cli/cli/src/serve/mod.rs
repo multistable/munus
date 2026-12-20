@@ -55,6 +55,7 @@ pub mod settings;
 mod start;
 mod store;
 mod token;
+mod warning;
 
 use std::num::NonZeroU32;
 
@@ -64,8 +65,8 @@ pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, 
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
 pub use event::{
-    Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit, LimitApplied, Ready,
-    Why,
+    ActLanded, Applied, Change, Event, Failed, Failure, FrontReady, FrontThrough, Limit,
+    LimitApplied, Ready, TaskEnded, Why,
 };
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
@@ -75,6 +76,7 @@ pub use start::{Clock, LOOPBACK, PORT, Serve};
 pub(crate) use start::{OWNER, SPACE};
 pub use store::Storage;
 pub use token::Token;
+pub use warning::Warning;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};

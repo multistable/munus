@@ -39,6 +39,12 @@
 //! succeeded, a token of that issuer is refused as unavailable. A read follows no redirect, uses
 //! no proxy, waits at most five seconds and takes at most 64 KiB.
 //!
+//! A read runs beside the calls, and one at a time for each issuer. A token whose key is held is
+//! checked at once, once the keys are old too, with a read begun beside it; only a token whose
+//! `kid` the keys lack, or whose issuer has no keys in use, waits for a read, and every such token
+//! shares the one in flight. So an issuer whose keys answer slowly or not at all holds up no token
+//! that its keys held can check, and no token of another issuer.
+//!
 //! The adapter keeps no token and says none: a refusal names the check alone.
 
 mod keys;
@@ -100,6 +106,10 @@ pub struct Issuer {
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 /// The adapter: the issuers it trusts, each with its keys as last read, and its clock.
+///
+/// It reads keys only on the tokio runtime it is asked on: with none current, no read begins, a
+/// token is checked against the keys held, or refused as unavailable where none are, and the read
+/// counts as tried, so the next waits for the floor.
 pub struct Oidc {
     /// Each issuer, with its keys.
     trusted: Vec<(Issuer, Keys)>,

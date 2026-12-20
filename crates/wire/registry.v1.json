@@ -115,7 +115,7 @@
       "fix": "Set the setting to one of the values that `expected` gives, or unset it.",
       "details": {
         "setting": "The setting, as it is named, such as `MUNUS_OUTPUT`.",
-        "value": "The value, as it was set.",
+        "value": "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where an `@` follows a `/`, a `\\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL; any other text by its length.",
         "expected": "The values that the setting takes."
       }
     },
@@ -143,8 +143,11 @@
       "code": "refused",
       "message": "A message would pass the limit on exchanges between two parties.",
       "causes": "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.",
-      "fix": "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.",
-      "details": {}
+      "fix": "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.",
+      "details": {},
+      "also": {
+        "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried."
+      }
     },
     {
       "name": "turn_ended",
@@ -198,8 +201,8 @@
       "name": "not_held",
       "code": "refused",
       "message": "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-      "causes": "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped.",
-      "fix": "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
+      "causes": "The runtime pulled right after it answered the task's bell `taken`, before munus had recorded that reply: the task is its own a moment later. The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped.",
+      "fix": "Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most.",
       "details": {}
     },
     {
@@ -359,7 +362,7 @@
       "name": "not_running",
       "code": "generic",
       "message": "No server answers at the address that the session names.",
-      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.",
+      "causes": "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.",
       "fix": "Give the act up, and tell the person who runs munus that no server answers at the session's address.",
       "details": {
         "server": "The address that the session names, at which no server answered."
@@ -506,9 +509,9 @@
     {
       "name": "superseded",
       "code": "refused",
-      "message": "A newer start of the same registration has replaced the runtime that made the take.",
+      "message": "A newer start of the same registration has replaced the runtime that made the act.",
       "causes": "The same principal started again at the seat, which began a new incarnation of its registration (§3.3). That start fenced every runtime of the older incarnation, this one among them. A fenced runtime must stop, and must not come back under the new incarnation.",
-      "fix": "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+      "fix": "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.",
       "details": {}
     },
     {
@@ -591,16 +594,24 @@
       "code": "refused",
       "message": "A message would pass the rate, the limit on what one principal says within an hour.",
       "causes": "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.",
-      "fix": "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
-      "details": {}
+      "fix": "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
+      "details": {},
+      "also": {
+        "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
+        "until": "The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
+      }
     },
     {
       "name": "burst",
       "code": "refused",
       "message": "A message would pass the burst, the limit on what one principal says within a minute.",
       "causes": "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.",
-      "fix": "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
-      "details": {}
+      "fix": "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
+      "details": {},
+      "also": {
+        "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
+        "until": "The instant of the ledger's time, in seconds, from which the guard that refused would admit the same message, nothing more being said before then; another guard may still refuse it then, with its own `until`: a whole number as a text, left out where no wait is enough, the message alone counting more than the line allows."
+      }
     },
     {
       "name": "hops",
@@ -910,10 +921,10 @@
       "name": "credential_unusable",
       "code": "generic",
       "message": "The command got no credential that it can send.",
-      "causes": "The profile's `credential` command could not be started, was stopped by a signal, exited with another status than 0, did not end within the profile's `credential_wait`, 30 seconds unless it says, and was killed with every program it started, or printed on its standard output nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` holds more than one line, such a character or more than 8 KiB. The command's standard error is never read, and nothing it printed is shown.",
-      "fix": "Where `source` names a command, run it yourself, which says why it printed none, and sign in where it asks; if it timed out, raise `credential_wait`; where it is `MUNUS_TOKEN`, set that to the credential alone. Then call again.",
+      "causes": "The profile's `credential` command names no program as its first word, as where the credential itself was written there; or it could not be started, was stopped by a signal, exited with another status than 0, did not end within the profile's `credential_wait`, 30 seconds unless it says, and was killed with every program it started, or printed on its standard output nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` holds more than one line, such a character or more than 8 KiB. The command's standard error is never read, and nothing it printed is shown.",
+      "fix": "Where `source` is the profile's `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, put the credential alone; where a command, run it and sign in, or raise `credential_wait` if it timed out. Then call again.",
       "details": {
-        "source": "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential.",
+        "source": "Where the credential came from: the program of the profile's `credential` command, as the profile names it; `MUNUS_TOKEN`; or `credential`, the profile's key, where that command's first word names no program; never the credential.",
         "why": "Why it gave no credential, in words; never what it printed."
       }
     },
@@ -949,6 +960,30 @@
         "holds": "The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes.",
         "reads": "The newest version or spelling this release reads, as a whole number."
       }
+    },
+    {
+      "name": "empty_selection",
+      "code": "invalid_input",
+      "message": "The send names a selection of no seats.",
+      "causes": "A send to a selection names an empty list of seats, as one made from a file, a query or a list that held nobody does. A selection opens a task at each seat it names, so one of none would tell no one (§4.7).",
+      "fix": "Make the send again naming at least one seat; where there is no one to tell, give it up.",
+      "details": {}
+    },
+    {
+      "name": "about_on_a_selection",
+      "code": "invalid_input",
+      "message": "The send to a selection states a fact it is about.",
+      "causes": "A send to a selection states `about`, whatever it names, an id that names no fact included. A joined message joins one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).",
+      "fix": "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
+      "details": {}
+    },
+    {
+      "name": "copies_on_a_selection",
+      "code": "invalid_input",
+      "message": "The send to a selection states copies other than one.",
+      "causes": "A send to a selection states `copies` other than one, none included. A selection opens one task at each of its seats, and copies above one are for a send to a single seat (§4.7).",
+      "fix": "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
+      "details": {}
     }
   ]
 }

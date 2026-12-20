@@ -22,7 +22,7 @@ output = "human"
 - `credential_wait` is the most seconds that command runs, a whole number from 1 to 600, 30 by default.
 - `output` is `json`, the default, or `human`, the readable form.
 
-Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key, and the value as it was set, but for `credential`'s, whose kind alone it gives.
+Each is optional, and no other key is taken. A key the profile does not have, a value of the wrong kind, a URL the client does not take, or a file that is no TOML refuses every line `invalid_setting`, naming the file and the key, and what was set, but never a text, since a credential may have been written there by mistake: it gives a text's length, `credential`'s kind alone, and a URL's scheme, host and port, with `(hidden)` in place of a user and a password, and of a path, a query or a fragment, so that what to take off is seen and not what it held; or its scheme alone, where an `@` follows a `/`, a `\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL.
 
 ## The order
 
@@ -34,7 +34,7 @@ Each is optional, and no other key is taken. A key the profile does not have, a 
 | the credential command's time | none | none | `credential_wait` | 30 seconds |
 | the form | `--human` | `MUNUS_OUTPUT` | `output` | `json` |
 
-A flag wins, then the variable, then the file, then the default. `munus config show` gives each value and where it came from, `default`, `file` or `environment`, beside the server's settings, and where the file is looked for; for the credential, it names `MUNUS_TOKEN` or the command's program, never the credential.
+A flag wins, then the variable, then the file, then the default. `munus config show` gives each value and where it came from, `default`, `file` or `environment`, beside the server's settings, and where the file is looked for; for the credential, it names `MUNUS_TOKEN` or the command's program, never the credential. Where the command's first word names no program, by its path or its name on `PATH`, that word is shown nowhere, as it may be the credential itself written in the wrong place: `credential`, the setting, stands for it.
 
 A session keeps the server it registered at. Its later calls go there, each with a credential got as the profile says when it is made.
 
@@ -52,7 +52,7 @@ A credential is one line of visible ASCII characters, at most 8 KiB. A call carr
 |---|---|
 | `no_server` | no `--data`, no `--server`, no `MUNUS_SERVER`, and no `server` in the profile |
 | `no_credential` | a served munus, and neither `MUNUS_TOKEN` nor a `credential` command |
-| `credential_unusable` | the command could not be started, exited with another status than 0, did not end within `credential_wait`, or printed nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` held such a text. `source` says where it came from, and `why` says which, never what it printed |
+| `credential_unusable` | the command's first word names no program, or the command could not be started, exited with another status than 0, did not end within `credential_wait`, or printed nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` held such a text. `source` says where it came from, `MUNUS_TOKEN`, the command's program, or `credential` where the first word names none, and `why` says which, never what it printed |
 | `credential_refused` | the server did not take it: from the command, got again once and refused again; from `MUNUS_TOKEN`, at once |
 
 ## The leaves

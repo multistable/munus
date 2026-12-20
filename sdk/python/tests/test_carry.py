@@ -14,7 +14,7 @@ import uuid
 import pytest
 from turns import beside, calls, sent, through
 
-from munus_client.errors import Unauthenticated, Unsure
+from munus_client.errors import Unsure
 from munus_client.reasons import NoSuchTurn
 
 #: More answers than a test's calls, for a proxy to lose every one.
@@ -174,8 +174,8 @@ def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_
     he reads the turn's carry, and ends the turn once more.
 
     Expected behavior:
-    - the first `again` raises `Unauthenticated`, and the second answers the receipt of the
-      attend's own id;
+    - the first `again` raises `Unsure`, as a retry may have landed before, and the second answers
+      the receipt of the attend's own id;
     - the turn has ended, and the carry names the second alone;
     - the further end answers nothing and sends nothing.
     """
@@ -191,7 +191,7 @@ def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_
         proxy.lose = 0
         retry = unsure.value.retry
         proxy.token = "not-issued-by-this-server"
-        with pytest.raises(Unauthenticated):
+        with pytest.raises(Unsure):
             bo.again(retry)
         proxy.token = None
         receipt = bo.again(retry)

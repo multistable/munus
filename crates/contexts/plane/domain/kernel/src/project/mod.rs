@@ -7,18 +7,20 @@
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them, and a seat's party
-//! reads the wakes owed at it (`wakes`); a gated act's
+//! reads the wakes owed at it (`wakes`); a seat that holds a task's seat reads the task (`held`);
+//! a gated act's
 //! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
 //! the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it at the
 //! grade of its audience as well, which a send stamps as theirs alone at the grade of content
 //! ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never holds.
 //! Every other grade awaits the specification's model, and a reader that is no stakeholder of what
-//! it reads stops as not built. The scope's owner, which holds no seat it attends, reads through a
+//! it reads, but a task's holder, stops as not built. The scope's owner, which holds no seat it attends, reads through a
 //! decider of its own ([`owner::OwnerProject`]): every task of its scope at the grade of the
 //! envelope, and the `owner` seat's head.
 
 mod door;
 mod gated;
+mod held;
 pub mod owner;
 mod turns;
 mod wakes;
@@ -215,7 +217,10 @@ impl Decider for Project {
                     round.read::<kind::Holders>(holder.clone());
                 }
             }
-            Thing::Task(id) => turn::read_task(id, round),
+            Thing::Task(id) => {
+                turn::read_task(id, round);
+                held::reads(id, &read.reader.seat, round);
+            }
             Thing::Turn(registration, incarnation, name) => {
                 round.read::<kind::Turn>((registration.clone(), *incarnation, name.clone()));
                 round.read::<kind::Hold>(registration.clone());
@@ -274,7 +279,7 @@ impl Decider for Project {
             Thing::Task(id) => match round.need::<kind::Task>(id.clone())? {
                 None => Ok(Seen::Nothing),
                 Some(found) => {
-                    stakeholder(task::envelope(found), &party)?;
+                    held::sees(found, &party, round)?;
                     task_seen(found, now, round)
                 }
             },
@@ -457,12 +462,10 @@ fn budget_seen(
         .map_or(Seen::Nothing, Seen::Budget))
 }
 
-/// Holds that the party reading is a stakeholder that the envelope names.
+/// Holds that the party reading is a stakeholder that the envelope names: one of the seats a party
+/// of it names ([`Party::seats`]), each seat of a selection among them.
 fn stakeholder(envelope: &Envelope, party: &As<'_>) -> Result<(), Stop> {
-    let named = |named: &Party| match named {
-        Party::Seat(seat) => party.is(seat),
-        Party::Selection(_) | Party::Scope(_) | Party::Plane(_) => false,
-    };
+    let named = |named: &Party| named.seats().iter().any(|seat| party.is(seat));
     if envelope.parties.iter().any(|(_, party)| named(party)) {
         Ok(())
     } else {

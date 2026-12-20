@@ -17,11 +17,12 @@ use wire::{Act, AgentSeat, Text};
 /// The longest a test waits for a server to say something, or to end.
 pub const WITHIN: Duration = Duration::from_secs(3);
 
-/// The longest a test waits for a server's start: its ready line, its first, ends the wait as it
-/// is written, and a server that ends first closes its output, which ends the wait too. So the
-/// wait is on those events, and this bound is met only by a server that neither starts nor ends,
-/// as a start that syncs its directory on a busy machine takes seconds where it takes milliseconds
-/// alone.
+/// The longest a test waits for a server's start, or for a line it must write, from the wait's
+/// start, whatever else is written meanwhile: its ready line, its first, or the line, ends the
+/// wait as it is written, and a server that ends first closes its output, which ends the wait too.
+/// So the wait is on those events, and this bound is met only by a server that neither writes it
+/// nor ends, as a start that syncs its directory on a busy machine takes seconds where it takes
+/// milliseconds alone, and a busy machine may hold a server's writer for seconds between two lines.
 pub const START: Duration = Duration::from_secs(30);
 
 /// The owner's `rule` of the role `agent`, whose seats are keys, open to any principal.
@@ -86,6 +87,28 @@ impl Stream {
                 return true;
             }
             match self.wrote.recv_timeout(quiet) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                    return wanted(&self.text());
+                }
+            }
+        }
+    }
+
+    /// Waits until what was written holds `wanted`, or the stream closes, or `within` has passed
+    /// since the wait began, however much was written meanwhile; returns whether it holds it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a bound on the whole wait reads the clock, so that later writes do not stretch it"
+    )]
+    pub fn until_within(&self, wanted: impl Fn(&str) -> bool, within: Duration) -> bool {
+        let deadline = std::time::Instant::now() + within;
+        loop {
+            if wanted(&self.text()) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            match self.wrote.recv_timeout(left) {
                 Ok(()) => {}
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                     return wanted(&self.text());
@@ -164,7 +187,7 @@ impl Running {
     /// server's first, so nothing comes before it; none where the server writes another first
     /// line, or none by then.
     pub fn ready_within(&self, within: Duration) -> Option<serde_json::Value> {
-        self.out.until_quiet(|text| text.contains('\n'), within);
+        self.out.until_within(|text| text.contains('\n'), within);
         self.first_line()
     }
 
@@ -196,9 +219,19 @@ impl Running {
     }
 
     /// Returns what the server has written to standard output so far, waiting until it holds
-    /// `wanted` or [`WITHIN`] passes with nothing more.
+    /// `wanted` or [`WITHIN`] passes with nothing more: a read of what came by then, as once the
+    /// server ended, or of no more coming.
     pub fn out_once(&self, wanted: impl Fn(&str) -> bool) -> String {
         self.out.until(wanted);
+        self.out.text()
+    }
+
+    /// Returns what the server has written to standard output once it holds `wanted`, what it
+    /// must write: the wait ends as it is written, or as the output closes, and [`START`] from the
+    /// wait's start is met only by a server that does neither. So a test waits on the line itself,
+    /// never on a stretch of [`WITHIN`]'s silence, which measures how busy the machine is.
+    pub fn out_when(&self, wanted: impl Fn(&str) -> bool) -> String {
+        self.out.until_within(wanted, START);
         self.out.text()
     }
 

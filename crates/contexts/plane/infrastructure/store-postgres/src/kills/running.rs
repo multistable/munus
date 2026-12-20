@@ -8,6 +8,9 @@
 //! keeps, for the lock on the space's head with `FOR UPDATE NOWAIT`: where the held step's
 //! transaction moved the head and is open, the server answers that the lock is not available
 //! (`55P03`), so the step had reached the server and the case cannot hold by having sent nothing.
+//!
+//! A child's end is its transaction's end too ([`Watched::settled`]): the server outlives the
+//! child, and runs to its end a `COMMIT` the child had sent before the signal.
 
 use std::io::{BufRead, BufReader};
 use std::process::Child as Process;
@@ -27,6 +30,9 @@ use super::held::HOLDS_AT;
 
 /// Asks for the lock on the head of the space the workload writes, and does not wait for it.
 const PROBE: &str = "SELECT 1 FROM {s}.head WHERE space = $1 FOR UPDATE NOWAIT";
+
+/// Waits for every transaction that moved the head, and lets its lock go at once.
+const SETTLED: &str = "BEGIN; LOCK TABLE {s}.head IN SHARE MODE; COMMIT";
 
 /// Names whether a child holds itself inside its fourth step, and is ended only once it says
 /// so.
@@ -85,6 +91,16 @@ impl Watched {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(probed);
+    }
+
+    /// Returns once the server has ended the transaction that a killed child left: committed,
+    /// where its `COMMIT` was sent, and else rolled back, so that no commit lands after a read of
+    /// the place. A commit sends `COMMIT` only once its first flight, which moves the head, is
+    /// answered, so a transaction that may still land holds the lock this waits on.
+    async fn settled(&self) -> Result<(), Error> {
+        let text = SETTLED.replace("{s}", &self.schema);
+        let settled = self.client.batch_execute(&text).await;
+        settled.map_err(|_| Error::Unavailable)
     }
 }
 
@@ -201,7 +217,9 @@ impl Child for Running {
                 killed: status.code().is_none(),
             })
         });
-        ended.map_err(|_| Error::Unavailable)
+        let ended = ended.map_err(|_| Error::Unavailable)?;
         // jscpd:ignore-end
+        self.watched.settled().await?;
+        Ok(ended)
     }
 }

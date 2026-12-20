@@ -16,6 +16,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::ledger::measure::summed;
 use crate::rules::caps;
 use crate::rules::guards::{self, Guard};
 use crate::shape::ask::{Fault, Round, Stop, kind};
@@ -125,7 +126,7 @@ pub fn decide(
 ) -> Result<Wake, Stop> {
     let mut sums = Vec::new();
     for key in keys(lines, to, principal, now) {
-        sums.push(*round.need::<kind::Sum>(key)?);
+        sums.push(summed(round.need::<kind::Sum>(key)?));
     }
     let mut sums = sums.into_iter();
     if lines.fold.is_some_and(|fold| fold.0 > 0) && sums.next().is_some_and(|folded| folded > 0) {

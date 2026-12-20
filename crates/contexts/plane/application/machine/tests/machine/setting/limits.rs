@@ -213,9 +213,11 @@ fn a_name_spec_does_not_hold_and_a_limit_by_another_than_the_owner_are_refused()
                 refusal.code.0.clone(),
                 match &refusal.values {
                     Values::Nearest(names) => names.first().map(|first| first.0.clone()),
-                    Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => {
-                        None
-                    }
+                    Values::None
+                    | Values::Recorded(_)
+                    | Values::Left(_)
+                    | Values::Holders(_)
+                    | Values::Past { line: _, until: _ } => None,
                 },
             )
         }),

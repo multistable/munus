@@ -74,6 +74,24 @@ impl fmt::Display for Unserved {
 
 impl std::error::Error for Unserved {}
 
+impl<M> Serving<M> {
+    /// Returns what every connection of a server over `machine` shares, letting a call in by
+    /// `identity`, stating `mode` and reading `clock`: the bounds [`Bounds::STANDARD`], and the
+    /// waits held to their share of them.
+    fn new(machine: Arc<M>, identity: Arc<dyn Identity>, mode: Mode, clock: Clock) -> Self {
+        Self {
+            machine,
+            identity,
+            mode,
+            clock,
+            bounds: Bounds::STANDARD,
+            waits: Held::new(Bounds::STANDARD.waits),
+            told: None,
+            phases: Phases::new(),
+        }
+    }
+}
+
 impl<M: Speak + 'static> Server<M> {
     /// Returns the server that accepts calls on `listener` and asks `machine` each, letting a call
     /// in by `identity`, stating `mode` on every answer, serving the held clock's route where `clock`
@@ -88,16 +106,7 @@ impl<M: Speak + 'static> Server<M> {
     ) -> Self {
         Self {
             listener,
-            serving: Serving {
-                machine,
-                identity,
-                mode,
-                clock,
-                bounds: Bounds::STANDARD,
-                waits: Held::new(Bounds::STANDARD.waits),
-                told: None,
-                phases: Phases::new(),
-            },
+            serving: Serving::new(machine, identity, mode, clock),
         }
     }
 
@@ -155,7 +164,38 @@ fn served_at(mode: Mode, at: SocketAddr) -> Result<(), Unserved> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, Unserved, served_at};
+    use std::sync::Arc;
+
+    use listen::{Phases, Unheld};
+    use machine::Development;
+
+    use super::{Bounds, Clock, Mode, Serving, Unserved, served_at};
+
+    /// What every connection of a server shares, as `Server::new` builds it, holds its callers to
+    /// the standard bounds, which the server gives its listener, and its waits to their share of
+    /// them.
+    ///
+    /// Scenario: what a server's connections share, built over a machine that is asked nothing;
+    /// then as many waits held as the standard bounds give waits, and one more.
+    ///
+    /// Expected behavior:
+    /// - its bounds are `Bounds::STANDARD`;
+    /// - each of those waits is held, and the one more is refused, the share full.
+    #[test]
+    fn a_server_is_built_within_the_standard_bounds() {
+        let identity = Arc::new(Development::new("dev_00112233445566778899aabbccddee"));
+        let serving = Serving::new(Arc::new(()), identity, Mode::Development, Clock::System);
+        let (phases, waits) = (Phases::new(), Bounds::STANDARD.waits);
+
+        let held: Vec<_> = (0..=waits).map(|_| serving.waits.take(&phases)).collect();
+
+        assert_eq!(serving.bounds, Bounds::STANDARD);
+        assert!(held.iter().take(waits).all(Result::is_ok));
+        assert_eq!(
+            held.last().and_then(|last| last.as_ref().err()),
+            Some(&Unheld::Full)
+        );
+    }
 
     /// A server in development serves a listener on `127.0.0.1` alone.
     ///

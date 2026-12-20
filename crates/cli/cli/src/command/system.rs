@@ -14,9 +14,9 @@ use wire::{Act, Read, Receipt, Seen, Signal, Signalled, Until, Waited};
 use super::random::SystemRandom;
 use super::world::{Call, Plane, Unanswered, World};
 
-/// How long a command tries again while the server's address refuses it, from the first refusal:
-/// long enough for a server being started again to listen, short enough that nobody watches
-/// silence. The client's default, the deadline alone, is for a caller that runs for long.
+/// How long a command tries again while the server's address refuses it, or answers no attempt to
+/// connect, from the first such failure: long enough for a server being started again to listen,
+/// short enough that nobody watches silence. The client's default, the deadline alone, is for a caller that runs for long.
 const REFUSED_WITHIN: Duration = Duration::from_secs(10);
 
 /// What is told a note of, once a command: the note's sentence.

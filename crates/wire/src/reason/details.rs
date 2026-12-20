@@ -68,8 +68,14 @@ const SOURCE: (&str, &str) = (
     "Where the credential came from: the program of the profile's `credential` command, as the profile names it, or `MUNUS_TOKEN`; never the credential.",
 );
 
+/// The key of a credential that could not be got: as [`SOURCE`], or the profile's own key.
+const UNGOT_SOURCE: (&str, &str) = (
+    "source",
+    "Where the credential came from: the program of the profile's `credential` command, as the profile names it; `MUNUS_TOKEN`; or `credential`, the profile's key, where that command's first word names no program; never the credential.",
+);
+
 const CREDENTIAL_UNUSABLE: &[(&str, &str)] = &[
-    SOURCE,
+    UNGOT_SOURCE,
     (
         "why",
         "Why it gave no credential, in words; never what it printed.",
@@ -98,7 +104,10 @@ const INVALID_SETTING: &[(&str, &str)] = &[
         "setting",
         "The setting, as it is named, such as `MUNUS_OUTPUT`.",
     ),
-    ("value", "The value, as it was set."),
+    (
+        "value",
+        "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where an `@` follows a `/`, a `\\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL; any other text by its length.",
+    ),
     ("expected", "The values that the setting takes."),
 ];
 
@@ -240,6 +249,9 @@ impl Reason {
             | Self::Malformed
             | Self::DoorUnreachable
             | Self::SelectionRepeats
+            | Self::EmptySelection
+            | Self::AboutOnASelection
+            | Self::CopiesOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies
@@ -306,7 +318,7 @@ impl Reason {
     /// use munus_wire::Reason;
     ///
     /// assert_eq!(Reason::Full.also()[0].0, "holders");
-    /// assert!(Reason::Pair.also().is_empty());
+    /// assert!(Reason::Repeat.also().is_empty());
     /// ```
     #[must_use]
     pub fn also(self) -> &'static [(&'static str, &'static str)] {
@@ -429,6 +441,9 @@ impl Reason {
             | Self::Share
             | Self::SelectionCap
             | Self::SelectionRepeats
+            | Self::EmptySelection
+            | Self::AboutOnASelection
+            | Self::CopiesOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies

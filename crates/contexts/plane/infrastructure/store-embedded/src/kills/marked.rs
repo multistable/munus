@@ -95,7 +95,7 @@ impl Ledger for Marked {
         ready(Ok(Summed {
             era: Era(1),
             head: HEAD,
-            sum: 1,
+            amounts: vec![(Time(1), 1)],
         }))
     }
 

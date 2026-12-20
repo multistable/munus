@@ -41,13 +41,14 @@ pub fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
 /// with its content, one that names a seat as its capacity and the generation
 /// it read, a `witness` under a grant, a `take` under a capacity of a key this
 /// version does not know, an act of a word this version does not know, whose
-/// content is `null`, and an `attend` made as a seat whose text is `owner`;
+/// content is `null`, an `attend` made as a seat whose text is `owner`, and two
+/// made under a hold, one of them naming its incarnation;
 /// each but the `rule` made as a seat (§7, §2, §1.1).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what the acts are made as is, in order, a seat, the owner, and a seat for
-///   each of the six others, the seat `owner` among them;
+///   each of the eight others, the seat `owner` among them;
 /// - the lines hold a capacity of each form, a seat, a grant and one of a key
 ///   this version does not know;
 /// - they hold a generation, a content, and an act of a word this version does
@@ -66,7 +67,7 @@ fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
     assert_eq!(
         made_as,
         [
-            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat"
+            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat"
         ]
     );
     let capacities: Vec<&str> = acts
@@ -170,16 +171,21 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// Scenario: the receipts that every language reads as valid, one a line: an
 /// admitted send that opened a task and was granted a wake; a write that
 /// opened nothing and has no outcome; a gated send whose wake is decided at its
-/// pass; a set whose wake was folded, with its reason; and one whose outcome and
-/// decision are members this version does not know (§13).
+/// pass; a set whose wake was folded, with its reason; one whose outcome and
+/// decision are members this version does not know; two acts that came too
+/// late, one of a canceled task and one of a task whose ending this version does
+/// not know; and a take of a seat's (§13; §4.5).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the outcomes are, in order, `admitted`, none, `gated`, none and the text
-///   `a_later_outcome`;
+/// - the outcomes are, in order, `admitted`, none, `gated`, none, the text
+///   `a_later_outcome`, and none three times;
 /// - the decisions on a wake are, in order, `granted`, none, `at_the_pass`,
-///   `folded` and the text `a_later_decision`;
-/// - one wake carries its reason.
+///   `folded`, the text `a_later_decision`, and none three times;
+/// - one wake carries its reason;
+/// - the sixth and the seventh alone are late, of a task `canceled` and of one
+///   that ended in the text `a_later_ending`;
+/// - the last alone carries its incarnation, 2.
 #[test]
 fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
@@ -187,7 +193,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .iter()
         .map(|receipt| receipt.outcome.as_ref().map_or_default(spelt))
         .collect();
-    assert_eq!(outcomes, ["admitted", "", "gated", "", "a_later_outcome"]);
+    assert_eq!(
+        outcomes,
+        ["admitted", "", "gated", "", "a_later_outcome", "", "", ""]
+    );
     let decisions: Vec<String> = receipts
         .iter()
         .map(|receipt| {
@@ -199,13 +208,31 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         decisions,
-        ["granted", "", "at_the_pass", "folded", "a_later_decision"]
+        [
+            "granted",
+            "",
+            "at_the_pass",
+            "folded",
+            "a_later_decision",
+            "",
+            "",
+            ""
+        ]
     );
+    let said: Vec<Option<u64>> = (receipts.iter())
+        .map(|receipt| receipt.incarnation.as_ref().map(munus_wire::Natural::get))
+        .collect();
+    assert_eq!(said, [None, None, None, None, None, None, None, Some(2)]);
     assert!(
         receipts
             .iter()
             .any(|receipt| receipt.wake.as_ref().is_some_and(|wake| wake.why.is_some()))
     );
+    let late: Vec<String> = receipts
+        .iter()
+        .map(|receipt| receipt.late.as_ref().map_or_default(spelt))
+        .collect();
+    assert_eq!(late, ["", "", "", "", "", "canceled", "a_later_ending", ""]);
 }
 
 /// Every valid field is written back byte for byte, and each type is there.
@@ -281,12 +308,12 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 27, 14, 5 and 4.
+///   are its `rust`, as many for each shape as it holds: 28, 14, 6 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
-    assert_eq!(refused::<Act>(ACT_INVALID), Ok(27));
+    assert_eq!(refused::<Act>(ACT_INVALID), Ok(28));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(14));
-    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(5));
+    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(6));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
 }
 

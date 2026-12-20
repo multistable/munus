@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An issuer's keys: read from the address its settings pin, held by `kid`, and read again when
 //! they are old or lack a token's `kid`, never twice within [`FLOOR`]; the last keys read kept for
-//! [`KEPT`] while a read fails.
+//! [`KEPT`] while a read fails. A read runs beside the calls: one whose key is held never waits
+//! for it, those that wait for it share it, and none is in flight beside another.
 //!
 //! A key set is a JSON object whose `keys` hold JWKs. A key is held where it names a `kid`, is for
 //! signing or says nothing of its use, and is an RSA key, or an EC key on P-256; an `alg` it names
 //! must be RS256 for the one and ES256 for the other. Any other key is passed over, so that a set
 //! that also publishes keys of other kinds is read whole.
 
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use aws_lc_rs::signature::{
@@ -17,7 +19,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::runtime::Handle;
+use tokio::sync::Notify;
 
 use crate::{FLOOR, FRESH, KEPT};
 
@@ -74,8 +77,26 @@ impl Key {
 pub(crate) struct Keys {
     /// The address of the key set.
     address: Url,
-    /// What was last read, held while a read is made, so that two calls never read at once.
+    /// What was last read there, shared with the read in flight, if one is.
+    shared: Arc<Shared>,
+}
+
+/// What an issuer's keys hold, and how the calls that wait for a read learn that it has ended.
+#[derive(Debug, Default)]
+struct Shared {
+    /// What was last read, and whether a read is in flight: locked to look or to change, and never
+    /// across the network.
     held: Mutex<Held>,
+    /// Wakes every call that waits for the read in flight, once it ends.
+    ended: Notify,
+}
+
+impl Shared {
+    /// Returns what is held, locked. Nothing that holds the lock panics, so the lock is never
+    /// poisoned, and what it held is taken as it is if it ever were.
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// What an issuer's keys were when last read, and when.
@@ -87,6 +108,39 @@ struct Held {
     read: Option<u64>,
     /// When a read was last tried, where one has been.
     tried: Option<u64>,
+    /// Whether a read is in flight, so that there is never a second beside it.
+    reading: bool,
+}
+
+impl Held {
+    /// Returns the key that `kid` names at `now`; none where the keys hold no such key.
+    ///
+    /// # Errors
+    ///
+    /// `()` where no keys can be used: none was ever read, or the last read is [`KEPT`] old.
+    fn key(&self, kid: &str, now: u64) -> Result<Option<Key>, ()> {
+        if self
+            .read
+            .is_none_or(|read| now >= read.saturating_add(KEPT))
+        {
+            return Err(());
+        }
+        Ok(self.keys.iter().find(|key| key.kid == kid).cloned())
+    }
+
+    /// Whether a read may begin at `now`: none is in flight, and none was tried within [`FLOOR`].
+    fn due(&self, now: u64) -> bool {
+        !self.reading
+            && self
+                .tried
+                .is_none_or(|tried| now >= tried.saturating_add(FLOOR))
+    }
+
+    /// Whether the keys are [`FRESH`] old at `now`, or none was read.
+    fn old(&self, now: u64) -> bool {
+        self.read
+            .is_none_or(|read| now >= read.saturating_add(FRESH))
+    }
 }
 
 impl Keys {
@@ -100,13 +154,16 @@ impl Keys {
             .map_err(|error| format!("the key set's address `{address}`: {error}"))?;
         Ok(Self {
             address,
-            held: Mutex::new(Held::default()),
+            shared: Arc::new(Shared::default()),
         })
     }
 
-    /// Returns the key that `kid` names at `now`, reading the set again first where the keys are
-    /// [`FRESH`] old or lack it and no read was tried within [`FLOOR`]; none where the set holds
-    /// no such key.
+    /// Returns the key that `kid` names at `now`; none where the set holds no such key.
+    ///
+    /// A key held among keys younger than [`KEPT`] is returned at once; where they are [`FRESH`]
+    /// old, a read begins beside it. A `kid` they lack, or keys that cannot be used, wait for a
+    /// read: the one in flight, or one that begins now. A read begins only where none is in flight
+    /// and none was tried within [`FLOOR`]; otherwise the keys held answer at once.
     ///
     /// # Errors
     ///
@@ -117,28 +174,64 @@ impl Keys {
         kid: &str,
         now: u64,
     ) -> Result<Option<Key>, ()> {
-        let mut held = self.held.lock().await;
-        let old = held
-            .read
-            .is_none_or(|read| now >= read.saturating_add(FRESH));
-        let lacking = !held.keys.iter().any(|key| key.kid == kid);
-        let tried = held
-            .tried
-            .is_some_and(|tried| now < tried.saturating_add(FLOOR));
-        if (old || lacking) && !tried {
-            held.tried = Some(now);
-            if let Some(keys) = read(client, &self.address).await {
-                held.keys = keys;
-                held.read = Some(now);
+        let (key, begins, ended) = {
+            let mut held = self.shared.held();
+            let key = held.key(kid, now);
+            let known = matches!(key, Ok(Some(_)));
+            let begins = held.due(now) && (!known || held.old(now));
+            if begins {
+                held.reading = true;
+                held.tried = Some(now);
             }
+            let waits = held.reading && !known;
+            // Made here, under the lock and before `begin`, so it is woken by the read's end
+            // however soon that comes: `notify_waiters` wakes only a `Notified` made before it, and
+            // with no runtime the read ends inside `begin`.
+            (key, begins, waits.then(|| self.shared.ended.notified()))
+        };
+        if begins {
+            self.begin(client, now);
         }
-        if held
-            .read
-            .is_none_or(|read| now >= read.saturating_add(KEPT))
-        {
-            return Err(());
+        let Some(ended) = ended else {
+            return key;
+        };
+        ended.await;
+        self.shared.held().key(kid, now)
+    }
+
+    /// Begins the read of the set asked for at `now`, a task of the call's runtime that runs beside
+    /// the call; with no runtime, the read ends at once, having read nothing.
+    fn begin(&self, client: &Client, now: u64) {
+        let reading = Reading(Arc::clone(&self.shared));
+        let (client, address) = (client.clone(), self.address.clone());
+        if let Ok(runtime) = Handle::try_current() {
+            drop(runtime.spawn(async move {
+                let keys = read(&client, &address).await;
+                reading.ended(keys, now);
+            }));
         }
-        Ok(held.keys.iter().find(|key| key.kid == kid).cloned())
+    }
+}
+
+/// A read in flight. However it ends, with keys, with none, or dropped with its runtime, it is
+/// no longer in flight, and the calls that wait for it are woken.
+struct Reading(Arc<Shared>);
+
+impl Reading {
+    /// Ends the read begun at `now`, keeping `keys` where they were read.
+    fn ended(self, keys: Option<Vec<Key>>, now: u64) {
+        if let Some(keys) = keys {
+            let mut held = self.0.held();
+            held.keys = keys;
+            held.read = Some(now);
+        }
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.0.held().reading = false;
+        self.0.ended.notify_waiters();
     }
 }
 

@@ -13,6 +13,8 @@
 pub mod scripted;
 
 mod about;
+mod starts;
+mod unreached;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -70,7 +72,7 @@ fn world_of(place: &Place, answering: impl Plane + 'static) -> World {
 /// Expected behavior:
 /// - the plane is given each act whole, as the wire's forms have it: the first send names the open
 ///   turn, the second states its deadline and `turn: none`, the third is made as `owner`; each
-///   other is made as `agent/ana`;
+///   other is made as `agent/ana`, under the session's hold at its incarnation;
 /// - each line prints a receipt of a 32-digit id.
 #[test]
 fn each_act_leaf_makes_its_act_of_the_wire_s_form() -> Result<(), Failed> {
@@ -108,8 +110,14 @@ fn each_act_leaf_makes_its_act_of_the_wire_s_form() -> Result<(), Failed> {
     let as_ana = json!({ "seat": "agent/ana" });
     let task = json!([["task", "task-1"]]);
     let sent = |made_as: &Value, declared: Value| json!({ "act": "send", "as": made_as, "declared": declared, "content": "status" });
+    let under = json!({ "hold": "hold-0", "incarnation": "1" });
+    let mut acts = given(&place)?;
+    let unders: Vec<Value> = (acts.iter_mut())
+        .filter_map(|act| act.as_object_mut()?.remove("under"))
+        .collect();
+    assert_eq!(unders, vec![under; 8], "each act but the one as `owner`");
     assert_eq!(
-        given(&place)?,
+        acts,
         [
             sent(&as_ana, json!(["agent/bo", ["turn", "n-1"]])),
             sent(
@@ -152,7 +160,8 @@ fn send_wake_asks_for_a_wake_and_a_send_without_it_asks_none() -> Result<(), Fai
     answered(&tree, &["send", "agent/bo", "--text", "status", "--wake"])?;
     answered(&tree, &["send", "agent/bo", "--text", "status"])?;
 
-    let sent = json!({ "act": "send", "as": { "seat": "agent/ana" }, "declared": ["agent/bo"], "content": "status" });
+    let under = json!({ "hold": "hold-0", "incarnation": "1" });
+    let sent = json!({ "act": "send", "as": { "seat": "agent/ana" }, "declared": ["agent/bo"], "content": "status", "under": under });
     let mut woken = sent.clone();
     woken["wake"] = json!(true);
     assert_eq!(given(&place)?, [woken, sent]);

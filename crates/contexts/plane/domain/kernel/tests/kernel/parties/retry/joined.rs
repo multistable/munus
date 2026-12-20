@@ -47,6 +47,7 @@ fn joined(message: &Id) -> Receipt {
         refers: Referred::Message(message.clone()),
         outcome: None,
         wake: None,
+        incarnation: None,
     }
 }
 

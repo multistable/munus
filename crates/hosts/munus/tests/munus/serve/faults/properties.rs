@@ -2,23 +2,63 @@
 //! What a door journey holds at its end, as properties of what it saw, each broken one said in
 //! words that name the seed, so that it replays.
 
-use super::Journey;
+use serde_json::Value;
+
 use super::model::{Hand, State, backoff};
 use super::plan::{KEYS, Outcome, WAIT};
+use super::{Journey, view};
+
+/// Returns each ending the log `told` says, as [`view`] writes one after its task's id, in their
+/// order; and how many of its lines say neither an ending nor an act that landed.
+fn said(told: &str) -> (Vec<String>, usize) {
+    let lines: Vec<Value> = (told.lines())
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let mut ended: Vec<String> = (lines.iter())
+        .filter(|line| line["event"] == "task.ended")
+        .map(|line| {
+            let word = |key: &str| line[key].as_str().unwrap_or("-").to_owned();
+            format!(
+                "{} closed {} {}",
+                word("task"),
+                word("ending"),
+                word("detail")
+            )
+        })
+        .collect();
+    ended.sort_unstable();
+    let landed = (lines.iter())
+        .filter(|line| line["event"] == "act.landed")
+        .count();
+    let other = lines.len() - ended.len() - landed;
+    (ended, other)
+}
 
 /// Returns each property `journey` broke: every task ended, as the model has it; no hand left
 /// outstanding; no hand rung twice; no bell for a task after its end; each key's tasks rung in the
 /// order sent; each key tried again, after a hand no reply ended, at its next attempt and no
 /// sooner than a minute after the run-out, doubling to an hour; and the program told nothing but
-/// that it was ready: no pass failed, nothing held, no bell refused, nothing on its error stream.
+/// that it was ready, what landed, and each task's ending once, as the model has it: no pass
+/// failed, nothing held, no bell refused, nothing on its error stream.
 pub fn broken(journey: &Journey) -> Vec<String> {
     let seed = journey.model.plan.seed;
     let mut broken = Vec::new();
-    let told = journey.running.out_once(|text| text.contains('\n'));
-    if told.lines().count() != 1 || !journey.running.err().is_empty() {
+    let ends = |text: &str| text.matches(r#""event":"task.ended""#).count();
+    let told = (journey.running).out_when(|text| ends(text) == journey.model.tasks.len());
+    let (said, other) = said(&told);
+    if other != 1 || !journey.running.err().is_empty() {
         broken.push(format!(
             "seed {seed}: the program told {told}{}",
             journey.running.err()
+        ));
+    }
+    let mut ended: Vec<String> = (journey.ids.iter().zip(&journey.model.tasks))
+        .map(|(id, task)| format!("{id} {}", view(task.state)))
+        .collect();
+    ended.sort_unstable();
+    if said != ended {
+        broken.push(format!(
+            "seed {seed}: the log ended {said:?}, not {ended:?}"
         ));
     }
     for (task, state) in journey.model.tasks.iter().enumerate() {

@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
+use client::Retry;
 use serde_json::{Value, json};
+use wire::{Act, MadeAs, Natural, Text, Under};
 
 use super::kept::Kept;
 
@@ -12,8 +14,8 @@ const FORMAT: u64 = 1;
 
 /// What a session's file holds: where its server is and what it serves, how it reaches it, which
 /// says where its token comes from and who it states it is, the seat and hold it took, the worktree it was registered in
-/// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, and the acts whose
-/// answer was lost, each with its literal retry.
+/// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, whether its first pull of
+/// new work is still to come, and the acts whose answer was lost, each with its literal retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
     /// The key the session is kept at.
@@ -29,6 +31,9 @@ pub struct Session {
     pub seat: String,
     /// The hold its take of the seat began; none while that take's answer is lost.
     pub hold: Option<String>,
+    /// The incarnation of that hold its take was answered with (§3.3); none where it said none, as
+    /// a server written before it, or a retry answered once a newer start had come.
+    pub incarnation: Option<u64>,
     /// The worktree it was registered in, where it was registered in one.
     pub worktree: Option<PathBuf>,
     /// The start's `MUNUS_SESSION`, where one was set.
@@ -54,6 +59,10 @@ pub struct Session {
     pub owed: Vec<String>,
     /// The tasks the session took, by their ids, which a pull of new work takes no more.
     pub taken: Vec<String>,
+    /// Whether the session is still to be shown what its registration held when it started: from
+    /// a start that took the registration anew, whose former runtimes are gone, until its first
+    /// pull of new work is answered. A replica that joined shows nothing the others hold (§3.3).
+    pub inherits: bool,
     /// Its acts whose answer was lost, each kept with its literal retry until an answer decides
     /// it.
     pub unsure: Vec<Kept>,
@@ -90,6 +99,46 @@ impl Session {
         }
     }
 
+    /// Returns the hold that an act made as `made_as` says it is made under, by which munus refuses
+    /// the session's acts once a newer start has replaced it (§3.3, rule 3): the session's, for an
+    /// act made as its seat or as one under it, which a registration of a prefix covers too; none
+    /// for an act made as any other, and while the answer of a start anew is lost, which may have
+    /// replaced it. A start that presents an incarnation changes neither hold nor incarnation.
+    #[must_use]
+    pub fn under(&self, made_as: &MadeAs) -> Option<Under> {
+        let MadeAs::Seat(seat) = made_as else {
+            return None;
+        };
+        let rest = seat.as_str().strip_prefix(&self.seat)?;
+        let anew = |kept: &Kept| (kept.start.as_ref()).and_then(Self::read);
+        let starting =
+            (self.unsure.iter()).any(|kept| anew(kept).is_some_and(|begun| begun.inherits));
+        if starting || !(rest.is_empty() || rest.starts_with('/')) {
+            return None;
+        }
+        let mut under = Under::new(Text::new(self.hold.as_ref()?).ok()?);
+        under.incarnation = self.incarnation.map(Natural::from);
+        Some(under)
+    }
+
+    /// Returns `kept` as this session sends it again, which a start anew at its key began: an act
+    /// that says a hold it is made under says this start's, which goes on with what the one before
+    /// it left unsure. Its id, its digest and what it says stay, since none holds the hold.
+    #[must_use]
+    pub fn goes_on(&self, mut kept: Kept) -> Kept {
+        if let Ok(mut act) = serde_json::from_str::<Act>(kept.retry.body())
+            && act.under.is_some()
+            && let Some(under) = self.under(&act.made_as)
+        {
+            act.under = Some(under);
+            let (server, principal) = (kept.retry.server(), kept.retry.principal());
+            if let Ok(retry) = Retry::of(server, principal, kept.retry.space(), &act) {
+                kept.retry = retry;
+            }
+        }
+        kept
+    }
+
     /// Returns the file's JSON value.
     #[must_use]
     pub fn value(&self) -> Value {
@@ -100,6 +149,7 @@ impl Session {
             "space": self.space,
             "seat": self.seat,
             "hold": self.hold,
+            "incarnation": self.incarnation,
             "worktree": self.worktree.as_ref().map(|path| path.to_string_lossy()),
             "session": self.session,
             "turn": {
@@ -112,6 +162,7 @@ impl Session {
                 "owed": self.owed,
             },
             "taken": self.taken,
+            "inherits": self.inherits,
             "unsure": self.unsure.iter().map(Kept::value).collect::<Vec<Value>>(),
         });
         if let Some(object) = value.as_object_mut() {
@@ -130,7 +181,8 @@ impl Session {
 
     /// Returns the session the JSON value `value` holds, or none where it holds none of this
     /// format: a file with no `reach` reaches a development server, as every file did before a
-    /// session reached a served munus.
+    /// session reached a served munus; and one that does not say whether its session `inherits`
+    /// what its registration held says no, as every session's pulls did before.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -154,6 +206,7 @@ impl Session {
             reach,
             seat: text("seat")?,
             hold: text("hold"),
+            incarnation: value.get("incarnation").and_then(Value::as_u64),
             worktree: path("worktree"),
             session: text("session"),
             nonce: turn.get("nonce").and_then(Value::as_str)?.to_owned(),
@@ -164,6 +217,7 @@ impl Session {
             pulled: texts(turn.get("pulled")),
             owed: texts(turn.get("owed")),
             taken: texts(value.get("taken")),
+            inherits: value.get("inherits").and_then(Value::as_bool) == Some(true),
             unsure: (value.get("unsure")?.as_array()?.iter())
                 .map(Kept::read)
                 .collect::<Option<_>>()?,

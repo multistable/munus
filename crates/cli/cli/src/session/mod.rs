@@ -35,13 +35,16 @@ pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
 pub use register::front;
-pub(crate) use register::{ROLE, UNPROVOKED as UNPROVOKED_TAKE, reaching, registered, seated};
+pub(crate) use register::{
+    ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
+};
 pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;
 
 use wire::{NextAction, Outcome, Reason, Refusal, Text};
 
-use crate::{Error, Ran};
+use crate::bound::ARGUMENT;
+use crate::{Error, Ran, shell};
 
 /// Why a leaf of a session stopped short of its result: a refusal, which it answers, or a fault
 /// of the program, which the outermost writer answers.
@@ -82,7 +85,7 @@ pub(crate) fn ran(
         {
             Ok(crate::answer::followed(Some(args), *refusal, Vec::new()))
         }
-        Err(Stopped::Refused(refusal)) => match following(&refusal)? {
+        Err(Stopped::Refused(refusal)) => match following(path, &refusal)? {
             Some(next) => Ok(crate::answer::followed(Some(args), *refusal, vec![next])),
             None => crate::answer::helped(path, Some(args), *refusal),
         },
@@ -90,10 +93,12 @@ pub(crate) fn ran(
     }
 }
 
-/// Returns what follows `refusal` where it is not the leaf's help: `munus again <id>` for an act
-/// left unsure, which sends it again under its id; and `munus session`, which lists the unsure
-/// acts, for an id that `again` finds no act kept under.
-fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
+/// Returns what follows `refusal` of the leaf at `path` where it is not the leaf's help as it
+/// stands: `munus again <id>` for an act left unsure, which sends it again under its id; `munus
+/// session`, which lists the unsure acts, for an id that `again` finds no act kept under; and, for
+/// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
+/// saying that instant.
+fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error> {
     let detail = |key: &str| {
         refusal
             .details()
@@ -109,8 +114,38 @@ fn following(refusal: &Refusal) -> Result<Option<NextAction>, Error> {
             Text::new("munus session")?,
             Text::new("List the session's acts whose answer was lost")?,
         )),
+        (wire::Open::Known(Reason::Rate | Reason::Burst | Reason::Pair), _) => {
+            match detail("until") {
+                Some(until) => Some(NextAction::new(
+                    crate::line::help(path)?.command,
+                    Text::new(&format!(
+                        "Show the form that `{path}` takes, to make the act again from {until}, in the ledger's seconds, when the guard that refused admits it"
+                    ))?,
+                )),
+                None => None,
+            }
+        }
         _ => None,
     })
+}
+
+/// Returns the read of `task`, the task of the act that `receipt` answers, where the act came too
+/// late: the receipt says that the task had already ended, and the read how, when and by whose
+/// answer; none for an act in its time, and for a task whose id is no word a line takes.
+pub(crate) fn late(
+    receipt: &wire::Receipt,
+    task: Option<&str>,
+) -> Result<Option<NextAction>, Error> {
+    (task.filter(|task| receipt.late.is_some() && task.chars().count() <= ARGUMENT))
+        .map(|task| {
+            Ok(NextAction::new(
+                Text::new(&shell::line(["read", "task", task]))?,
+                Text::new(
+                    "Read how the task had ended: this act came too late, and counts for nothing",
+                )?,
+            ))
+        })
+        .transpose()
 }
 
 /// Returns what the leaf at `path` ran to with `args` where it answers an act's receipt: the

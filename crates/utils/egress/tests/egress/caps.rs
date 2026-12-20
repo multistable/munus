@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use munus_egress::{Caps, Egress, Policy, Unanswered};
 
+use crate::nobody::nobody;
 use crate::scripted::{Answering, Server, run};
 
 /// A fifth of a second: the time a call is given where the test waits for it to run out.
@@ -61,7 +62,8 @@ fn an_answer_past_the_cap_is_refused() {
 /// unreached.
 ///
 /// Scenario: a server that answers a head and ten bytes of a hundred and then holds; one that
-/// answers nothing; and a port where nothing listens; each called within a fifth of a second.
+/// answers nothing; and a port where nothing listens, held for the test so that no other socket
+/// is given it; each called within a fifth of a second.
 ///
 /// Expected behavior:
 /// - the first two are timed out; the third is unreached.
@@ -69,10 +71,8 @@ fn an_answer_past_the_cap_is_refused() {
 fn a_call_not_answered_in_its_time_is_timed_out_and_a_refused_connection_unreached() {
     let stalled = Server::answering(Answering::Stalled);
     let silent = Server::answering(Answering::Silent);
-    let closed = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap()
-    };
+    let nobody = nobody();
+    let closed = nobody.address();
     let egress = egress(8);
     let call = |url: String| run(egress.post(&url, &[], String::new(), SHORT));
 

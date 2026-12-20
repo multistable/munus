@@ -54,7 +54,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
             }
             Question::Begun(region) => self.begun(asking, region, known).await?,
-            Question::Sourced(id) => return self.sourced(asking, id, known).await,
+            Question::Sourced(id) => self.sourced(asking, id, known).await?,
             Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
             Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
             Question::Holders(seat) => self.holders(asking, seat, known).await?,
@@ -170,8 +170,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers one group of a measure over a window read at a time: the store's sum of what the
-    /// space's steps appended to it in the window (§1.4).
+    /// Answers one group of a measure over a window read at a time: what the space's steps appended
+    /// to it in the window, as the store reads it (§1.4).
     async fn summed(
         &self,
         asking: &mut Asking<'_>,
@@ -183,7 +183,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .sum(&self.setting.space, measure, group, *window, *now)
             .await?;
         asking.pin(summed.era, summed.head)?;
-        known.put::<kind::Sum>(key.clone(), summed.sum);
+        known.put::<kind::Sum>(key.clone(), summed.amounts);
         Ok(())
     }
 

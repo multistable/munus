@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A production start of the built program, its identity an issuer's: its ready line says its
-//! mode and its issuers and no token; it takes a call naming any host; and each
+//! mode and its issuers and no token, and its log, once, each issuer named with no `org`; it takes
+//! a call naming any host; and each
 //! call is let in by the issuers its settings name, a development token refused and a token of
 //! the issuer whose keys cannot be read refused as unavailable. The issuer's keys are read from
 //! the address its settings pin, never through a proxy the environment names. Every leaf that
@@ -51,7 +52,8 @@ fn settings(folder: &Path, data: &Path, jwks: &str) {
 }
 
 /// A listener on a port of `127.0.0.1` that counts the connections it accepts and answers each
-/// with `answer`, or closes it where there is none, until it is dropped.
+/// with `answer`, or closes it where there is none or where the request is for another target than
+/// the one it serves, until it is dropped.
 struct Listening {
     /// Its port.
     port: u16,
@@ -67,6 +69,12 @@ impl Listening {
     /// Starts a listener that answers each connection, once its request's head is read, with
     /// `answer`, or closes it at once where `answer` is none.
     fn start(answer: Option<String>) -> Self {
+        Self::serving(answer, None)
+    }
+
+    /// Starts a listener as [`Listening::start`] does, but that answers only a `GET` of `target`,
+    /// a path and its query, where it names one, and closes a connection for any other unanswered.
+    fn serving(answer: Option<String>, target: Option<String>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (accepted, stop) = (
@@ -85,10 +93,17 @@ impl Listening {
                         continue;
                     };
                     accepted.fetch_add(1, Ordering::SeqCst);
-                    let mut line = String::new();
                     let mut reader = BufReader::new(&stream);
+                    let mut asked = String::new();
+                    let _read = reader.read_line(&mut asked);
+                    let mut line = String::new();
                     while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
                         line.clear();
+                    }
+                    let elsewhere = (target.as_deref())
+                        .is_some_and(|target| !asked.starts_with(&format!("GET {target} ")));
+                    if elsewhere {
+                        continue;
                     }
                     let mut written = &stream;
                     let _sent = write!(
@@ -172,7 +187,9 @@ fn called(
 /// - its directory keeps an empty `lock` and no `token`;
 /// - the development token is refused `token_refused`, 401, its check `form`;
 /// - the other issuer's token is refused `token_refused`, its check `issuer`;
-/// - `https://platform.example/auth`'s is refused `keys_unavailable`, 503, naming `https://platform.example/auth`.
+/// - `https://platform.example/auth`'s is refused `keys_unavailable`, 503, naming `https://platform.example/auth`;
+/// - the log says once, `issuer.unchecked`, that the issuer of `pl`, named with no `org`, is unheld
+///   to `org`, `principal_kind` and `run`.
 #[test]
 fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     let data = missing("munus-production");
@@ -220,6 +237,17 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
         assert_eq!(problem["reason"], reason, "{line}");
         assert_eq!(problem["details"][key], value, "{line}");
     }
+    let out = running.out_when(|text| text.contains("\"issuer.unchecked\""));
+    let told: Vec<Value> = (out.lines())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line["event"] == "issuer.unchecked")
+        .collect();
+    let unchecked = ["org", "principal_kind", "run"];
+    assert_eq!(
+        told,
+        [json!({ "event": "issuer.unchecked", "prefix": "pl", "unchecked": unchecked })],
+        "{out}"
+    );
 }
 
 /// The issuer's keys are read from the address its settings pin, and never through a proxy that

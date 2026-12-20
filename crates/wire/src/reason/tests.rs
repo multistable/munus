@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::Reason;
-use crate::{Code, Name, Refusal, Text};
+use crate::{Code, Name, Natural, Refusal, Text};
 
 /// Returns `text` as a [`Text`].
 fn text(text: &str) -> Text {
@@ -56,6 +56,11 @@ fn members_in_the_schema() -> Vec<(String, String)> {
         .collect()
 }
 
+/// `refusal`, of the rate or the burst, with the line it is past and from when the guard admits it.
+fn windowed(refusal: &Refusal) -> Refusal {
+    refusal.at_line(&text("l"), Some(Natural::from(1)))
+}
+
 /// A refusal made by each reason's constructor, by a match that the
 /// compiler holds whole.
 #[expect(
@@ -74,7 +79,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
         Reason::InternalError => Refusal::internal_error(),
         Reason::IdConflict => Refusal::id_conflict(Some(&text("t"))),
-        Reason::Pair => Refusal::pair(),
+        Reason::Pair => Refusal::pair().at_line(&text("l"), None),
         Reason::TurnEnded => Refusal::turn_ended(),
         Reason::Repeat => Refusal::repeat(),
         Reason::NotHolder => Refusal::not_holder(),
@@ -126,8 +131,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
         Reason::CharterRefused => Refusal::charter_refused(&text("agent"), &text("c")),
         Reason::LimitRefused => Refusal::limit_refused(&text("rate"), &text("c")),
-        Reason::Rate => Refusal::rate(),
-        Reason::Burst => Refusal::burst(),
+        Reason::Rate => windowed(&Refusal::rate()),
+        Reason::Burst => windowed(&Refusal::burst()),
         Reason::Hops => Refusal::hops(),
         Reason::Cap => Refusal::cap(),
         Reason::Share => Refusal::share(),
@@ -169,6 +174,9 @@ fn made(reason: Reason) -> Refusal {
         Reason::AgentUnfit => Refusal::agent_unfit(&text("w"), &text("n")),
         Reason::CredentialRefused => Refusal::credential_refused(&text("s")),
         Reason::StoreAhead => Refusal::store_ahead(&text("schema"), &text("14"), &text("13")),
+        Reason::EmptySelection => Refusal::empty_selection(),
+        Reason::AboutOnASelection => Refusal::about_on_a_selection(),
+        Reason::CopiesOnASelection => Refusal::copies_on_a_selection(),
     }
 }
 
@@ -263,7 +271,9 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `no_session` the code `not_found`, `not_running` the code `generic`,
 ///   `unsure` the code `transient`, and `token_unreadable` and `key_unusable` the code
 ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
-///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`.
+///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`; and the
+///   plane's `empty_selection`, `about_on_a_selection` and `copies_on_a_selection`, of a
+///   selection's shape, the code `invalid_input`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -378,6 +388,9 @@ fn each_reason_has_its_one_code() {
             ("credential_refused", Code::Unauthenticated),
             ("agent_unfit", Code::Generic),
             ("store_ahead", Code::Generic),
+            ("empty_selection", Code::InvalidInput),
+            ("about_on_a_selection", Code::InvalidInput),
+            ("copies_on_a_selection", Code::InvalidInput),
         ]
     );
 }

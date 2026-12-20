@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bounds on what a caller may send and hold, in one place: the size of a call's head and
-//! body, the time to send each, the calls held at once; and how much of a caller's own text, or of
-//! a reader's words, a refusal echoes.
+//! body, the time to send each, the time an answer waits to be read, the calls held at once; and
+//! how much of a caller's own text, or of a reader's words, a refusal echoes.
 
 use std::time::Duration;
 
 /// The bounds a server holds every caller to.
 ///
 /// Each is a ceiling a caller meets only by sending more, or more slowly, than any call of the API
-/// needs, so that one caller cannot hold the others up, nor make the server hold what it sends.
+/// needs, so that a caller that stops sending, or stops reading, holds its place for no longer than
+/// a bound, nor makes the server hold what it sends: callers that take every connection and send
+/// nothing still hold them for `head_time`. An answer that fits the systems' buffers gives its place
+/// back, read or not; a longer one holds it while it is read, but a caller that reads it slowly may
+/// be cut off, as [`stall_time`](Self::stall_time) says.
 ///
 /// # Examples
 ///
@@ -36,6 +40,13 @@ pub struct Bounds {
     /// The longest a caller takes to send a whole body, from its head: past it, the connection is
     /// closed with no answer.
     pub body_time: Duration,
+    /// The longest an answer waits for its caller to read before any more of it is taken: past it,
+    /// the connection is closed, the answer cut short. It runs only while there is an answer to
+    /// write, so a wait held with nothing to send is no stall, and each byte the connection takes
+    /// starts it again. A caller's reads give room back some at a time, up to 256 KiB on Linux and
+    /// on macOS, so one that reads less than that within the bound may be cut off as one that
+    /// stopped.
+    pub stall_time: Duration,
     /// The most connections the server holds at once: past it, it accepts the next only when one
     /// has closed.
     pub connections: usize,
@@ -64,6 +75,8 @@ impl Bounds {
     ///   proxy's headers on the way.
     /// - `head_time` and `body_time`, 10 s each: on the loopback address a whole call takes
     ///   milliseconds; a caller that dribbles its bytes holds a connection no longer than this.
+    /// - `stall_time`, 10 s, a head's time: a caller reads its answer as it comes, so one that
+    ///   takes nothing for as long has stopped, and would hold its connection for ever.
     /// - `connections`, 128: a fleet of agents on one machine makes a few calls at once, a wait
     ///   holding one each; it stays below macOS's default limit of 256 open files, which the
     ///   store's files share.
@@ -84,6 +97,7 @@ impl Bounds {
         headers: 32,
         head_time: Duration::from_secs(10),
         body_time: Duration::from_secs(10),
+        stall_time: Duration::from_secs(10),
         connections: 128,
         waits: listen::share(128),
         pass_time: Duration::from_secs(10),
@@ -99,6 +113,7 @@ impl Bounds {
             headers: self.headers,
             head_time: self.head_time,
             body_time: self.body_time,
+            stall_time: self.stall_time,
             connections: self.connections,
             drain_time: self.drain_time,
         }
@@ -121,5 +136,30 @@ pub(crate) fn cut(text: &str, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((end, _)) => format!("{}{MARK}", text.get(..end).unwrap_or_default()),
         None => text.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::Bounds;
+
+    /// The bound on a stall is a head's time, 10 s, and the listener is given it, so that a caller
+    /// that stops reading its answer holds its place no longer than one that stops sending its head.
+    ///
+    /// Scenario: the standard bounds, and those of them the listener holds its callers to.
+    ///
+    /// Expected behavior:
+    /// - the standard bound on a stall is the bound on a head's time, 10 s;
+    /// - the listener's bound on a stall is that same 10 s.
+    #[test]
+    fn the_bound_on_a_stall_is_a_head_s_time_and_the_listener_s() {
+        let standard = Bounds::STANDARD;
+
+        let listening = standard.listening();
+
+        assert_eq!(standard.stall_time, standard.head_time);
+        assert_eq!(listening.stall_time, Duration::from_secs(10));
     }
 }

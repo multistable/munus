@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door's hands answer for (§8.4, rules 2 to 4): a reply counts only for the hand its bell
 //! named, so a late reply to a hand that has ended decides nothing, though the task is handed again
-//! there; a deadline that ends a task as its hand runs out stays its end; and an act that takes a
-//! task ends that task's hand alone, whatever else is outstanding at the door.
+//! there; a deadline that ends a task as its hand runs out stays its end; an act that takes a
+//! task ends that task's hand alone, whatever else is outstanding at the door; and a pull takes
+//! none, so one that comes before the door's `taken` is recorded is refused.
 
 use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
@@ -15,12 +16,13 @@ use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::{Ending, Reason, Task};
+use munus_machine::Failed;
 
 use super::blocked::sent;
 use super::doors::{at, declared, register, registered};
 use munus_machine::Admission;
 
-use crate::space::{World, answered, lines, name, principal, send};
+use crate::space::{World, answered, lines, name, principal, send, take};
 
 /// The key every task here is sent to, but where a test names others.
 fn key() -> Seat {
@@ -240,4 +242,50 @@ fn an_act_ends_only_its_own_task_s_hand_at_a_door_with_several_outstanding() {
         tasks
     );
     assert_eq!(outstanding, [bells[0].clone(), bells[2].clone()]);
+}
+
+/// A runtime that pulls a task before its `taken` is recorded is refused `not_held`, and the same
+/// pull is admitted once it is; one that takes the task before it answers the bell is never refused.
+///
+/// Scenario: the runtime's door open at `agent/run`, two hands at once; ana sends a task to each of
+/// `agent/run/k0` and `agent/run/k1`, and the courier rings both. The runtime pulls the first, its
+/// `taken` is recorded, it makes the same pull again, and then takes the task; it takes the second,
+/// pulls it, and its `taken` comes after (§4.4, §4.6; §8.4, rules 3 and 4).
+///
+/// Expected behavior:
+/// - the first pull is refused `not_held`, and the same pull is admitted after the record;
+/// - a take of the task the runtime has already is not built;
+/// - the pull after the second's take is admitted, the take having ended its hand; its `taken`
+///   then records nothing.
+#[test]
+fn a_pull_before_the_door_s_taken_is_recorded_is_refused_and_admitted_after_it() {
+    let (mut world, registration) = door_world("pulled-early", 2);
+    let [first, second] = ["run/k0", "run/k1"].map(|point| sent(&mut world, at(point), point));
+    let bells = rung(&world, 0);
+    let pulled = |world: &World, point: &str, id: &Id| {
+        let heard = world.pull("runtime", at(point), "turn", &[id.0.as_str()]);
+        heard
+            .unwrap()
+            .kept
+            .map(|_| ())
+            .map_err(|refusal| refusal.code.0)
+    };
+
+    let early = pulled(&world, "run/k0", &first);
+    reply(&world, &registration, &bells[0], Reply::Taken);
+    let recorded = pulled(&world, "run/k0", &first);
+    let again = world.act("runtime", Some(at("run/k0")), take(&first.0));
+    let taken = world.act("runtime", Some(at("run/k1")), take(&second.0));
+    let outstanding = door(&world, &registration).outstanding;
+    let after_take = pulled(&world, "run/k1", &second);
+    let before_reply = world.ledger();
+    reply(&world, &registration, &bells[1], Reply::Taken);
+
+    assert_eq!(early, Err("not_held".to_owned()));
+    assert_eq!(recorded, Ok(()));
+    assert!(matches!(again, Err(Failed::NotBuilt(_))), "{again:?}");
+    assert!(taken.is_ok(), "{taken:?}");
+    assert_eq!(outstanding, []);
+    assert_eq!(after_take, Ok(()));
+    assert_eq!(world.ledger(), before_reply);
 }

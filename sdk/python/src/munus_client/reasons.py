@@ -112,8 +112,9 @@ REASONS: dict[str, Reason] = {
         "pair",
         "refused",
         "A message would pass the limit on exchanges between two parties.",
-        "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`.",
+        "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.",
         (),
+        ("line",),
     ),
     "turn_ended": Reason(
         "turn_ended",
@@ -161,7 +162,7 @@ REASONS: dict[str, Reason] = {
         "not_held",
         "refused",
         "The pull names a task that the puller does not have in custody at the seat it pulls at, so it fetched nothing.",
-        "Make the pull again, in the same turn, a task at a time, giving up each that is refused.",
+        "Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most.",
         (),
     ),
     "fetch_unnamed": Reason(
@@ -393,8 +394,8 @@ REASONS: dict[str, Reason] = {
     "superseded": Reason(
         "superseded",
         "refused",
-        "A newer start of the same registration has replaced the runtime that made the take.",
-        "Give the act up, and tell the person who runs munus that a new start replaced this runtime: it is fenced and must stop. Make no other act under this registration, whatever incarnation it reads.",
+        "A newer start of the same registration has replaced the runtime that made the act.",
+        "Give the act up and stop: a newer start has replaced you at this seat, and goes on with its tasks. Tell the person you work for, and make no other act as this seat.",
         (),
     ),
     "store_untrusted": Reason(
@@ -450,15 +451,17 @@ REASONS: dict[str, Reason] = {
         "rate",
         "refused",
         "A message would pass the rate, the limit on what one principal says within an hour.",
-        "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
+        "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
         (),
+        ("line", "until"),
     ),
     "burst": Reason(
         "burst",
         "refused",
         "A message would pass the burst, the limit on what one principal says within a minute.",
-        "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.",
+        "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
         (),
+        ("line", "until"),
     ),
     "hops": Reason(
         "hops",
@@ -725,7 +728,7 @@ REASONS: dict[str, Reason] = {
         "credential_unusable",
         "generic",
         "The command got no credential that it can send.",
-        "Where `source` names a command, run it yourself, which says why it printed none, and sign in where it asks; if it timed out, raise `credential_wait`; where it is `MUNUS_TOKEN`, set that to the credential alone. Then call again.",
+        "Where `source` is the profile's `credential`, make its first word a program, never the credential; where `MUNUS_TOKEN`, put the credential alone; where a command, run it and sign in, or raise `credential_wait` if it timed out. Then call again.",
         ("source", "why"),
     ),
     "credential_refused": Reason(
@@ -748,6 +751,27 @@ REASONS: dict[str, Reason] = {
         "A later release of munus has written this store, in a form this one does not read.",
         "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
         ("of", "holds", "reads"),
+    ),
+    "empty_selection": Reason(
+        "empty_selection",
+        "invalid_input",
+        "The send names a selection of no seats.",
+        "Make the send again naming at least one seat; where there is no one to tell, give it up.",
+        (),
+    ),
+    "about_on_a_selection": Reason(
+        "about_on_a_selection",
+        "invalid_input",
+        "The send to a selection states a fact it is about.",
+        "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
+        (),
+    ),
+    "copies_on_a_selection": Reason(
+        "copies_on_a_selection",
+        "invalid_input",
+        "The send to a selection states copies other than one.",
+        "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
+        (),
     ),
 }
 
@@ -1053,7 +1077,7 @@ class KeysUnavailable(Refused):
 
 
 class Superseded(Refused):
-    """`superseded`: A newer start of the same registration has replaced the runtime that made the take."""
+    """`superseded`: A newer start of the same registration has replaced the runtime that made the act."""
 
     reason = "superseded"
 
@@ -1358,6 +1382,24 @@ class StoreAhead(Refused):
     reason = "store_ahead"
 
 
+class EmptySelection(Refused):
+    """`empty_selection`: The send names a selection of no seats."""
+
+    reason = "empty_selection"
+
+
+class AboutOnASelection(Refused):
+    """`about_on_a_selection`: The send to a selection states a fact it is about."""
+
+    reason = "about_on_a_selection"
+
+
+class CopiesOnASelection(Refused):
+    """`copies_on_a_selection`: The send to a selection states copies other than one."""
+
+    reason = "copies_on_a_selection"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1461,4 +1503,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "credential_refused": CredentialRefused,
     "agent_unfit": AgentUnfit,
     "store_ahead": StoreAhead,
+    "empty_selection": EmptySelection,
+    "about_on_a_selection": AboutOnASelection,
+    "copies_on_a_selection": CopiesOnASelection,
 }

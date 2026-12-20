@@ -6,7 +6,8 @@
 //! principal it takes the seat as. It takes it under a new act's id, which starts the registration anew and fences any earlier one at
 //! the key (`spec:276`), or, with `--incarnation`, joins the live one as a replica does; and writes
 //! the session's file: a new turn nonce, no turn named or open,
-//! and the acts an earlier session at the key left unsure, kept for the next start to settle. A
+//! whether its first pull shows what the registration holds, as a start anew's does and a
+//! replica's does not, and the acts an earlier session at the key left unsure, kept for the next start to settle. A
 //! second start at the same key so repoints the seat to itself. The take's retry is kept before
 //! its first attempt, as every act's is ([`super::act`]). Beside it, `front`, which takes a seat as
 //! it does for a runtime that fronts an agent of another protocol.
@@ -195,6 +196,10 @@ fn result() -> Value {
                         "type": "string"
                     },
                     "hold": { "type": "string" },
+                    "incarnation": {
+                        "description": "The incarnation of the hold the session acts under, which a replica presents to join it; none where the server says none.",
+                        "type": "string"
+                    },
                     "server": { "type": "string" },
                     "space": { "type": "string" }
                 },
@@ -334,7 +339,7 @@ impl Reached {
 
     /// Returns a file at `key` for this server, calling as `principal` at `seat` where it is a
     /// development server, and as its credential's principal where it is served, holding no hold,
-    /// no turn and no act, its turns named by `nonce`, in `worktree`, under the `MUNUS_SESSION`
+    /// no turn and no act and inheriting nothing, its turns named by `nonce`, in `worktree`, under the `MUNUS_SESSION`
     /// that `world` sets, where it sets one.
     pub(super) fn file(
         &self,
@@ -357,6 +362,7 @@ impl Reached {
             reach,
             seat: seat.to_owned(),
             hold: None,
+            incarnation: None,
             worktree,
             session: (world.variable(super::key::SESSION))
                 .filter(|set| !set.is_empty())
@@ -367,6 +373,7 @@ impl Reached {
             named: Vec::new(),
             shown: Vec::new(),
             taken: Vec::new(),
+            inherits: false,
             unsure: Vec::new(),
             pulled: Vec::new(),
             owed: Vec::new(),
@@ -388,7 +395,9 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
         Origin::Given | Origin::Variable => worktree(world),
     };
     let name = key.text.as_str();
-    let start = reached.file(world, (name, name, &seat), at, nonce(world.random())?);
+    let incarnation = args.get("incarnation").and_then(Value::as_u64);
+    let mut start = reached.file(world, (name, name, &seat), at, nonce(world.random())?);
+    start.inherits = incarnation.is_none();
     let Reached {
         sessions,
         credential,
@@ -406,7 +415,7 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
                 MadeAs::Seat(Text::new(&seat)?),
             );
             act.declared = vec![json!(seat)];
-            if let Some(incarnation) = args.get("incarnation").and_then(Value::as_u64) {
+            if let Some(incarnation) = incarnation {
                 act.declared
                     .push(json!(["incarnation", incarnation.to_string()]));
             }
@@ -424,14 +433,23 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
     let shown: Map<String, Value> = [("key", json!(begun.key)), ("seat", json!(begun.seat))]
         .into_iter()
         .chain(principal)
+        .chain([("hold", json!(hold))])
+        .chain((receipt.incarnation.as_ref()).map(|at| ("incarnation", json!(at))))
         .chain([
-            ("hold", json!(hold)),
             ("server", json!(begun.server)),
             ("space", json!(begun.space)),
         ])
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "register": shown }))
+}
+
+/// Returns the incarnation that the session kept at `key` in `world` holds `hold` at, as its
+/// start was answered; none where it keeps none, or holds another hold.
+pub(crate) fn incarnation(world: &World, key: &str, hold: &str) -> Option<u64> {
+    let sessions = Sessions::at(&state_directory(world)?).ok()?;
+    let session = sessions.read(key).ok()??;
+    (session.hold.as_deref() == Some(hold)).then_some(session.incarnation)?
 }
 
 /// Returns a client of the server the session at `key` registered at, seated at its seat, with its

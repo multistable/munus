@@ -210,7 +210,7 @@ impl ReasonEntry {
     /// ```
     /// let entry = munus_wire::ReasonEntry::from(munus_wire::Reason::Full);
     /// assert_eq!(entry.also()[0].0.as_str(), "holders");
-    /// assert!(munus_wire::ReasonEntry::from(munus_wire::Reason::Pair).also().is_empty());
+    /// assert!(munus_wire::ReasonEntry::from(munus_wire::Reason::Repeat).also().is_empty());
     /// ```
     #[must_use]
     pub fn also(&self) -> &[(Name, Text)] {
@@ -218,7 +218,7 @@ impl ReasonEntry {
     }
 
     /// Returns the entry with the address of its reason's page, which a problem's `type` gives:
-    /// under [`Problem::PAGES`](crate::Problem::PAGES), its name, then `.md`.
+    /// [`Problem::PAGES`](crate::Problem::PAGES), then its name.
     ///
     /// # Examples
     ///
@@ -226,7 +226,7 @@ impl ReasonEntry {
     /// use munus_wire::{Problem, Reason, ReasonEntry};
     ///
     /// let entry = ReasonEntry::from(Reason::Pair).paged();
-    /// assert_eq!(entry.page(), Some(format!("{}pair.md", Problem::PAGES).as_str()));
+    /// assert_eq!(entry.page(), Some(format!("{}pair", Problem::PAGES).as_str()));
     /// assert_eq!(ReasonEntry::from(Reason::Pair).page(), None);
     /// ```
     #[must_use]
@@ -235,7 +235,7 @@ impl ReasonEntry {
             Open::Known(reason) => reason.name(),
             Open::Unknown(text) => text.as_str(),
         };
-        self.page = Text::new(&format!("{}{name}.md", crate::Problem::PAGES)).ok();
+        self.page = Text::new(&format!("{}{name}", crate::Problem::PAGES)).ok();
         self
     }
 

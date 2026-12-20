@@ -7,7 +7,7 @@ name = "munus-identity-oidc"
 description = "The identity seam over OIDC, by each issuer's keys."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.5"
+version = "0.0.6"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -32,8 +32,10 @@ identity.workspace = true
 # redirect followed.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
-# The lock each issuer's keys are held under while they are read.
-tokio = { version = "1.54.1", default-features = false, features = ["sync"] }
+# The lock each issuer's keys are held under, never across a read; the wake of
+# the calls that wait for one; and the task that reads them beside the calls,
+# on the runtime the server runs them on.
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"] }
 
 [dev-dependencies]
 # The runtime the adapter is asked on, and the fixture issuers' servers of

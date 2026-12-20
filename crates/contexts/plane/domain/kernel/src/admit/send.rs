@@ -7,15 +7,15 @@
 //! says whether it joins a task, and opens none, or opens its own.
 //!
 //! A send to a selection meets each check once for each address, in the order its seats are
-//! stated, and the first address that refuses refuses it whole. It states no capacity, is about no
-//! fact and is gated by no rule, which the reference model's send to a selection takes none of:
-//! each stops it as not built.
+//! stated, and the first address that refuses refuses it whole. One about a fact, of no seats, or
+//! that states copies is refused by its shape (`opens`); one in a capacity it names, or gated by a
+//! rule, stops as not built.
 
 use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{missed, refused};
+use crate::admit::entry::{missed, refusal, refused};
 use crate::admit::nearest::nearest;
 use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
@@ -176,12 +176,13 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 /// 3); what falls due on its author's chain, recorded first and carried whatever follows, an
 /// author whose registration ended on the way refused `not_holder` (step 4); each address's role
 /// (§3.1); the capacity it names, a live hold of its seat, or refused with the nearest of those it
-/// holds (§2; step 5); its shape, a selection's repeated seats and then its size, its copies
-/// against the places of its address, then its line (§4.7); its parent and turn by §10's table,
-/// and the hold of its parent where it states a budget; the guards in force, of which repeats
-/// refuses a message said again to an address while the first is unattended there, a message
-/// counting once whatever its copies, and the caps on open tasks gate a task or refuse the send
-/// whole (§6.7); what its budget draws, for every task, from the nearest budget at or above its
+/// holds (§2; step 5); its shape: for a selection, what it is about, whether it names any seat,
+/// its repeated seats, its size, then copies other than one; for a seat, its copies against the
+/// places of its address; then its line (§4.7); its parent and turn by §10's table, and the hold
+/// of its parent where it states a budget; the guards in force, of which repeats refuses a
+/// message said again to an address while the first is unattended there, a message counting once
+/// whatever its copies, and the caps on open tasks gate a task or refuse the send whole (§6.7);
+/// what its budget draws, for every task, from the nearest budget at or above its
 /// parent (§1.5); and the wake it owes its address, decided (§8.4, rule 7). Each of its tasks is
 /// stamped with its depth and its nearest budgets, and each that a cap gates waits there. Admitted
 /// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about
@@ -191,7 +192,7 @@ fn opened(send: &Send, rules: Option<&Vec<Clause>>, round: &mut Round<'_>) {
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] at each check of
 /// §8.1 that a send meets and that is not built here, and for a send to a selection in a capacity
-/// it names or about a fact.
+/// it names.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -218,13 +219,15 @@ pub fn checks(
     let Some(acting) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
         return Ok(refused("not_holder", None));
     };
+    let acting = acting.under(made.under.as_ref());
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
     let fallen = match sight {
         Some(fallen) => fallen,
         None => lent::due(&acting, lent.as_ref(), now, round)?,
     };
-    let Some(acting) = acting.standing(|id| fallen.ended(id)) else {
-        return Ok(fallen.carried(refused("not_holder", None)));
+    let acting = match acting.standing(|id| fallen.ended(id)) {
+        Ok(acting) => acting,
+        Err(code) => return Ok(fallen.carried(refused(code, None))),
     };
     let lent = lent.filter(|lent| match lent {
         InCapacity::Held {
@@ -238,22 +241,17 @@ pub fn checks(
     Ok(fallen.carried(decided))
 }
 
-/// Stops a send to a selection that names a capacity, or that is about a fact, as not built: the
-/// reference model's send to a selection takes neither (§4.7).
+/// Stops a send to a selection that names a capacity as not built (§2, §4.7).
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for each.
+/// [`Stop::NotBuilt`] for it.
 fn unbuilt(made: &Made, send: &Send) -> Result<(), Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
-    match (&send.to, &made.capacity, &send.about) {
-        (Addressed::Selection(_), Some(_), _) => {
-            not_built("a send to a selection in a capacity it names (§4.7)")
-        }
-        (Addressed::Selection(_), None, Some(_)) => {
-            not_built("a send to a selection about a fact (§4.7)")
-        }
-        (Addressed::Selection(_), None, None) | (Addressed::Seat(_), _, _) => Ok(()),
+    match (&send.to, &made.capacity) {
+        (Addressed::Selection(_), Some(_)) => Err(Stop::NotBuilt(NotBuilt(
+            "a send to a selection in a capacity it names (§4.7)",
+        ))),
+        (Addressed::Selection(_), None) | (Addressed::Seat(_), _) => Ok(()),
     }
 }
 
@@ -386,7 +384,8 @@ fn guarded(
 
 /// Returns the refusal of a message, said as `counting`, past `guard` among `rules` at `now`, where
 /// `guard` is one of the guards on messages that count what is said: `rate`, `burst` or `pair`,
-/// under the guard by its name (§6.7, §8.1); none where it is not past it, and for any other guard.
+/// under the guard by its name (§6.7, §8.1), with the line it is past and from when the guard admits
+/// it; none where it is not past it, and for any other guard.
 ///
 /// # Errors
 ///
@@ -402,7 +401,7 @@ pub(crate) fn on_messages(
         return Ok(None);
     };
     Ok(messages::past(counting, guard, rules, now, round)?
-        .then(|| refused(code, Some(guard.name()))))
+        .map(|values| refusal(code, Some(guard.name()), values)))
 }
 
 /// Returns the refusal `hops`, under the guard `hops`, of a send or an ask whose task, opened under

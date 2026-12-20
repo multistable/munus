@@ -20,8 +20,9 @@ use crate::facing::{Facing, Hosts, Told};
 ///
 /// - `body`, 1 MiB: the wire's [`BODY_BOUND`](wire::BODY_BOUND), since a message sent here is an
 ///   act's content;
-/// - `head`, 16 KiB, `headers`, 32, and 10 s to send a head or a body: as the HTTP API's, for a
-///   client of A2A sends about ten headers, and a proxy adds its own;
+/// - `head`, 16 KiB, `headers`, 32, and 10 s to send a head or a body, or for an answer to wait for
+///   its caller to read: as the HTTP API's, for a client of A2A sends about ten headers, and a proxy
+///   adds its own; a stream with nothing to send waits for no one;
 /// - `connections`, 64: the HTTP API of the same process holds 128, and the two together stay
 ///   below macOS's default limit of 256 open files, which the store's files share; of them, calls
 ///   held open take `listen::share` of them together, 48, as the API's waits take theirs, so that
@@ -33,6 +34,7 @@ pub const BOUNDS: Bounds = Bounds {
     headers: 32,
     head_time: Duration::from_secs(10),
     body_time: Duration::from_secs(10),
+    stall_time: Duration::from_secs(10),
     connections: 64,
     drain_time: Duration::from_secs(10),
 };
@@ -68,9 +70,8 @@ pub const BOUNDS: Bounds = Bounds {
 pub struct Server<M> {
     /// The listener it accepts connections on.
     listener: TcpListener,
-    /// The bounds it holds its callers to.
-    bounds: Bounds,
-    /// What every connection shares.
+    /// What every connection shares, the bounds it holds its callers to and gives its listener
+    /// among it.
     serving: Serving<M>,
 }
 
@@ -101,6 +102,23 @@ impl fmt::Display for Unserved {
 impl std::error::Error for Unserved {}
 // jscpd:ignore-end
 
+impl<M> Serving<M> {
+    /// Returns what every connection of an edge over `machine` shares, letting a call in by
+    /// `identity` and standing as `facing` says: the bounds [`BOUNDS`], which the edge gives its
+    /// listener, and the calls held open to their share of its connections.
+    fn new(machine: Arc<M>, identity: Arc<dyn Identity>, facing: Facing) -> Self {
+        Self {
+            machine,
+            identity,
+            facing,
+            bounds: BOUNDS,
+            held: Held::new(listen::share(BOUNDS.connections)),
+            phases: Phases::new(),
+            told: None,
+        }
+    }
+}
+
 impl<M: Speak + 'static> Server<M> {
     /// Returns the edge that accepts calls on `listener` and asks `machine` each, letting a call in
     /// by `identity`, and standing as `facing` says, within [`BOUNDS`].
@@ -113,16 +131,7 @@ impl<M: Speak + 'static> Server<M> {
     ) -> Self {
         Self {
             listener,
-            bounds: BOUNDS,
-            serving: Serving {
-                machine,
-                identity,
-                facing,
-                bounds: BOUNDS,
-                held: Held::new(listen::share(BOUNDS.connections)),
-                phases: Phases::new(),
-                told: None,
-            },
+            serving: Serving::new(machine, identity, facing),
         }
     }
 
@@ -139,7 +148,6 @@ impl<M: Speak + 'static> Server<M> {
     /// of its connections.
     #[must_use]
     pub fn bounded(mut self, bounds: Bounds) -> Self {
-        self.bounds = bounds;
         self.serving.bounds = bounds;
         self.serving.held = Held::new(listen::share(bounds.connections));
         self
@@ -156,9 +164,80 @@ impl<M: Speak + 'static> Server<M> {
         if self.serving.facing.hosts == Hosts::Loopback && at.ip() != Ipv4Addr::LOCALHOST {
             return Err(Unserved::NotLoopback(at));
         }
-        let phases = self.serving.phases.clone();
-        let answers = Arc::new(self.serving);
-        listen::run(self.listener, answers, self.bounds, phases, stop).await;
+        let (bounds, phases) = (self.serving.bounds, self.serving.phases.clone());
+        listen::run(self.listener, Arc::new(self.serving), bounds, phases, stop).await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use listen::{Phases, Unheld};
+    use machine::Development;
+    use wire::Text;
+
+    use super::{BOUNDS, Serving};
+    use crate::caller::{Callers, Others};
+    use crate::facing::{Cards, Declares, Facing, Hosts};
+
+    /// What every connection of an edge shares, as `Server::new` builds it, holds its callers to
+    /// [`BOUNDS`], which the edge gives its listener, and its held calls to their share of its
+    /// connections.
+    ///
+    /// Scenario: what an edge's connections share, built over a machine that is asked nothing;
+    /// then as many calls held as `listen::share` gives of `BOUNDS`' connections, and one more.
+    ///
+    /// Expected behavior:
+    /// - its bounds are `BOUNDS`;
+    /// - each of those calls is held, and the one more is refused, the share full.
+    #[test]
+    fn an_edge_is_built_within_its_bounds() {
+        let identity = Arc::new(Development::new("dev_00112233445566778899aabbccddee"));
+        let facing = Facing {
+            space: Text::new("dev").unwrap(),
+            base: "https://here.example".to_owned(),
+            hosts: Hosts::Loopback,
+            callers: Callers {
+                named: [].into(),
+                others: Others::Nobody,
+            },
+            cards: Cards::Anyone,
+            root: None,
+            issuers: Vec::new(),
+            declares: Declares::Charter,
+        };
+        let serving = Serving::new(Arc::new(()), identity, facing);
+        let (phases, share) = (Phases::new(), listen::share(BOUNDS.connections));
+
+        let held: Vec<_> = (0..=share).map(|_| serving.held.take(&phases)).collect();
+
+        assert_eq!(serving.bounds, BOUNDS);
+        assert!(held.iter().take(share).all(Result::is_ok));
+        assert_eq!(
+            held.last().and_then(|last| last.as_ref().err()),
+            Some(&Unheld::Full)
+        );
+    }
+
+    /// The edge's bound on a stall is a head's time, 10 s, as the HTTP API's is, so that a caller
+    /// that stops reading its answer holds its place no longer than one that stops sending its head.
+    ///
+    /// Scenario: the bounds the edge holds its callers to.
+    ///
+    /// Expected behavior:
+    /// - the bound on a stall is the bound on a head's time, 10 s.
+    #[test]
+    fn the_edge_s_bound_on_a_stall_is_a_head_s_time() {
+        let bounds = BOUNDS;
+
+        let (stall, head) = (bounds.stall_time, bounds.head_time);
+
+        assert_eq!(
+            (stall, head),
+            (Duration::from_secs(10), Duration::from_secs(10))
+        );
     }
 }

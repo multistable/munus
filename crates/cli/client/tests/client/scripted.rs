@@ -147,6 +147,50 @@ pub fn nobody() -> Nobody {
     }
 }
 
+/// An address on the loopback that answers no attempt to connect, held: a listener that never
+/// accepts, its queue full of connections made to it, so that the system drops what a next one
+/// sends, as an address that swallows packets does. A connection that the queue takes is made
+/// within 200 ms; the first that is not marks it full.
+pub struct Swallowing {
+    /// The listener's address.
+    address: SocketAddr,
+    /// The listener and the connections that fill its queue, held so that it stays full.
+    #[expect(dead_code, reason = "held only so that the queue stays full")]
+    held: (Socket, Vec<Socket>),
+}
+
+impl Swallowing {
+    /// The address that answers no attempt to connect.
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+}
+
+/// Holds an address on the loopback that answers no attempt to connect, until the value is dropped.
+pub fn swallowing() -> Swallowing {
+    let listener = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+    listener
+        .bind(&SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    listener.listen(1).unwrap();
+    let address = listener.local_addr().unwrap().as_socket().unwrap();
+    let mut queued = Vec::new();
+    while queued.len() < 64 {
+        let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        if socket
+            .connect_timeout(&address.into(), Duration::from_millis(200))
+            .is_err()
+        {
+            return Swallowing {
+                address,
+                held: (listener, queued),
+            };
+        }
+        queued.push(socket);
+    }
+    panic!("the listener's queue took 64 connections and was never full");
+}
+
 /// Reads one request from `stream`, tells it, and does what `step` says.
 fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<Receiver<()>>) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());

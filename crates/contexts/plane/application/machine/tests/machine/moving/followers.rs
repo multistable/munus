@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed of a [`Moving`] store, passed through to a follower: its pages can be made short or
-//! too old, and what it answers twisted, so that a follower meets what the port allows; it saves no
+//! The feed of a [`Moving`] store, passed through to a follower: its pages can be made short, too
+//! old or to fail, and what it answers twisted, so that a follower meets what the port allows; it saves no
 //! cursor.
 
 use std::sync::atomic::Ordering;
@@ -19,6 +19,8 @@ impl<S: Followers + Sync> Followers for Moving<S> {
     ) -> impl Future<Output = Result<Feed, Error>> + Send {
         self.feeding.pages.fetch_add(1, Ordering::SeqCst);
         let too_old = taken(&self.feeding.too_old);
+        let unfed = self.feeding.unfed.load(Ordering::SeqCst);
+        taken(&self.feeding.unfed);
         let limit = match self.feeding.short.load(Ordering::SeqCst) {
             0 => limit,
             short => limit.min(short),
@@ -27,6 +29,9 @@ impl<S: Followers + Sync> Followers for Moving<S> {
         async move {
             if too_old {
                 return Ok(Feed::TooOld);
+            }
+            if unfed == 1 {
+                return Err(Error::Unavailable);
             }
             let mut page = fed.await?;
             self.twist.fed(&mut page);

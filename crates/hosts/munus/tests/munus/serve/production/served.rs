@@ -23,6 +23,7 @@ use super::{Listening, settings};
 use crate::serve::running::Running;
 
 mod bounded;
+mod unprinted;
 
 /// The issuer the settings trust.
 const ISSUER: &str = "https://platform.example/auth";
@@ -149,24 +150,36 @@ struct Issuer {
     key: EcdsaKeyPair,
     /// The server of its key set.
     keys: Listening,
+    /// The path and the query its key set is served at.
+    at: String,
 }
 
 impl Issuer {
-    /// Makes a key, and serves its key set on a port of `127.0.0.1`.
+    /// Makes a key, and serves its key set on a port of `127.0.0.1` at `/auth/jwks.json`.
     fn new() -> Self {
+        Self::at("/auth/jwks.json")
+    }
+
+    /// Makes a key, and serves its key set on a port of `127.0.0.1` at `at`, a path and its query,
+    /// alone: a request for any other is closed unanswered.
+    fn at(at: &str) -> Self {
         let key = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
         let point = key.public_key().as_ref();
         let jwk = json!({
             "kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": "served-1",
             "x": URL_SAFE_NO_PAD.encode(&point[1..33]), "y": URL_SAFE_NO_PAD.encode(&point[33..65]),
         });
-        let keys = Listening::start(Some(json!({ "keys": [jwk] }).to_string()));
-        Self { key, keys }
+        let keys = Listening::serving(
+            Some(json!({ "keys": [jwk] }).to_string()),
+            Some(at.to_owned()),
+        );
+        let at = at.to_owned();
+        Self { key, keys, at }
     }
 
     /// Returns the URL of its key set.
     fn jwks(&self) -> String {
-        format!("http://127.0.0.1:{}/auth/jwks.json", self.keys.port)
+        format!("http://127.0.0.1:{}{}", self.keys.port, self.at)
     }
 
     /// Returns a credential it signs for the subject `sub` and the audience `aud`, issued at `at`,

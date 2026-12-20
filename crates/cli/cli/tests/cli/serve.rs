@@ -11,10 +11,12 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use munus_cli::serve::{Event, Failed as Failing, Failure, Logs as _, Ready, Serve, Token, Why};
+use munus_cli::serve::{
+    ActLanded, Event, Failed as Failing, Failure, Logs as _, Ready, Serve, TaskEnded, Token, Why,
+};
 use munus_cli::{Colour, Form, Log, Settings, SystemClock};
 use serde_json::{Map, Value, json};
-use wire::Open;
+use wire::{ActName, Content, Detail, Ending, Open};
 
 use crate::census::{census_of, runs_of};
 use crate::planted::Failed;
@@ -411,12 +413,30 @@ fn each_event() -> Result<Vec<Event>, Failed> {
     };
     Ok(vec![
         Event::Ready(Ready::new(&serve, 50_123, Some(50_124))),
+        Event::IssuerUnchecked("eks".to_owned()),
         Event::CourierFailed(failing(Failure::Unsure, "unavailable")),
         Event::FollowerFailed(failing(Failure::NotBuilt, "a read not built")),
         Event::CallFailed(failing(Failure::Fault, "a held value did not read back")),
         Event::CourierFailed(Failing {
             repeated: 12,
             ..failing(Failure::NotBuilt, "a step not built")
+        }),
+        Event::ActLanded(ActLanded {
+            space: "dev".to_owned(),
+            act: ActName::Send,
+            id: Some(Content::new(json!("a1")).digest()?),
+            revision: 4,
+            made_as: Some("agent".to_owned()),
+            to: vec!["agent".to_owned(), "reviewer".to_owned()],
+            opened: vec!["task-1".to_owned()],
+        }),
+        Event::TaskEnded(TaskEnded {
+            space: "dev".to_owned(),
+            task: "task-1".to_owned(),
+            ending: Ending::Completed,
+            detail: Some(Detail::Answer),
+            revision: 7,
+            seconds: 90,
         }),
         Event::Dropped(4),
         Event::Stopped(Why::Terminated),
@@ -476,15 +496,17 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
 /// line, in its order, and nothing else.
 ///
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
-/// `kept` at the port 50123, a courier's failure, a follower's failure, a call's failure, a
-/// courier's failure said again with the count of its repeats, lines the log dropped and a
-/// stop; each written by a server's `Log` as its line and in the readable form, without
-/// colour, told before the stop. The log has standard output alone.
+/// `kept` at the port 50123, an issuer named with no `org`, a courier's failure, a follower's
+/// failure, a call's failure, a courier's failure said again with the count of its repeats, a send
+/// that landed, to two addresses, a task that ended, lines the log dropped and a stop; each written
+/// by a server's `Log` as its line and in the readable form, without colour, told before the stop.
+/// The log has standard output alone.
 ///
 /// Expected behavior:
 /// - each line is one line of JSON, an object whose `event` is the event's name;
 /// - each rendering is, asserted whole, the line's `event` on a line of its own, then each
-///   other field of the line as `  key: value`, in the line's order.
+///   other field of the line as `  key: value`, or a list as `  key:` and each of it under that
+///   as `    - value`, in the line's order.
 #[test]
 fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
     for event in each_event()? {
@@ -497,7 +519,14 @@ fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
         assert_eq!(fields["event"], event.name());
         let mut said = format!("{}\n", event.name());
         for (key, value) in fields.iter().filter(|(key, _)| *key != "event") {
-            writeln!(said, "  {key}: {}", value.as_str().ok_or("a text")?)?;
+            let Value::Array(each) = value else {
+                writeln!(said, "  {key}: {}", value.as_str().ok_or("a text")?)?;
+                continue;
+            };
+            writeln!(said, "  {key}:")?;
+            for one in each {
+                writeln!(said, "    - {}", one.as_str().ok_or("a text")?)?;
+            }
         }
         assert_eq!(rendered, said);
     }

@@ -280,7 +280,7 @@ fn a_replica_s_start_presents_the_live_incarnation_it_read() -> Result<(), Faile
 }
 
 /// A start refused `superseded` offers the replaced runtime no way back: its answer gives the act
-/// up and tells the person who runs munus, and names no next action, not even the leaf's help,
+/// up, stops it and tells the person it works for, and names no next action, not even the leaf's help,
 /// which says how a replica joins (§3.3).
 ///
 /// Scenario: in a place whose `MUNUS_KEY` names `cases` and whose plane refuses every act
@@ -319,13 +319,39 @@ fn a_start_refused_superseded_offers_no_way_back() -> Result<(), Failed> {
     assert_eq!(line["error"]["reason"], "superseded", "{line}");
     let fix = line["fix"].as_str().unwrap_or_default();
     assert!(
-        fix.starts_with("Give the act up, and tell the person who runs munus"),
+        fix.starts_with("Give the act up and stop: a newer start has replaced you"),
         "{line}"
     );
     assert_eq!(line["next_actions"], json!([]), "{line}");
     let said = line.to_string();
     for way_back in ["munus register", "munus read", "--incarnation"] {
         assert!(!said.contains(way_back), "{way_back}: {line}");
+    }
+    Ok(())
+}
+
+/// Each leaf that makes an act a runtime makes about its work says in its description that munus
+/// may refuse it `superseded`, which it relays (§3.3, rule 3).
+///
+/// Scenario: `munus describe` of `send`, `take`, `answer`, `report`, `refuse`, `release`,
+/// `cancel`, `attend`, `again` and `pull`.
+///
+/// Expected behavior:
+/// - each lists `superseded` among its refusals.
+#[test]
+fn each_leaf_of_a_runtime_s_act_lists_superseded() -> Result<(), Failed> {
+    let place = Place::new("lists-superseded")?;
+    let tree = place.tree(&[])?;
+    let leaves = [
+        "send", "take", "answer", "report", "refuse", "release", "cancel", "attend", "again",
+        "pull",
+    ];
+
+    for leaf in leaves {
+        let line = answered(&tree, &["describe", leaf])?;
+        let errors = (line["result"]["leaf"]["errors"].as_array()).ok_or("its refusals")?;
+        let lists = errors.iter().any(|error| error["reason"] == "superseded");
+        assert!(lists, "{leaf}: {line}");
     }
     Ok(())
 }

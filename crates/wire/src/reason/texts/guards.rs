@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The texts of the plane's reasons about the guards of §6.7 and the shape of a send of several
 //! (§4.7): the rate, the burst, the line on hops, the caps on gated tasks and their shares, the
-//! line on selections and a selection's repeated seat, and a send's line and copies. A guard's
-//! fix names what clears it, its window or what the address holds, and else tells the person who
-//! runs munus, since only the space's owner sets another line; a fix about a send's shape says how
-//! to make it again.
+//! line on selections, a selection's repeated seat, one of no seats, one about a fact and one that
+//! states copies, and a send's line and copies. A guard's fix names what clears it, its window or
+//! what the address holds, and else tells the person who runs munus, since only the space's owner
+//! sets another line; a fix about a send's shape says how to make it again.
 
 /// The message of `rate`.
 pub(super) const RATE_MESSAGE: &str =
@@ -14,7 +14,7 @@ pub(super) const RATE_MESSAGE: &str =
 pub(super) const RATE: &str = "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.";
 
 /// What to do about `rate`.
-pub(super) const RATE_FIX: &str = "Wait until the rate's window, an hour by default, holds fewer of this principal's messages, then make the act again; to say more, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.";
+pub(super) const RATE_FIX: &str = "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `burst`.
 pub(super) const BURST_MESSAGE: &str =
@@ -24,7 +24,7 @@ pub(super) const BURST_MESSAGE: &str =
 pub(super) const BURST: &str = "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.";
 
 /// What to do about `burst`.
-pub(super) const BURST_FIX: &str = "Wait until the burst's window, a minute by default, holds fewer of this principal's messages, then make the act again; to say more at once, tell the person who runs munus: the space's owner may set another line, in `charter.limits`.";
+pub(super) const BURST_FIX: &str = "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `hops`.
 pub(super) const HOPS_MESSAGE: &str =
@@ -75,6 +75,36 @@ pub(super) const SELECTION_REPEATS: &str = "A send or an `ask` to a selection na
 /// What to do about `selection_repeats`.
 pub(super) const SELECTION_REPEATS_FIX: &str =
     "Make the act again naming each seat once, and none the set already holds.";
+
+/// The message of `empty_selection`.
+pub(super) const EMPTY_SELECTION_MESSAGE: &str = "The send names a selection of no seats.";
+
+/// The usual causes of `empty_selection`.
+pub(super) const EMPTY_SELECTION: &str = "A send to a selection names an empty list of seats, as one made from a file, a query or a list that held nobody does. A selection opens a task at each seat it names, so one of none would tell no one (§4.7).";
+
+/// What to do about `empty_selection`.
+pub(super) const EMPTY_SELECTION_FIX: &str =
+    "Make the send again naming at least one seat; where there is no one to tell, give it up.";
+
+/// The message of `about_on_a_selection`.
+pub(super) const ABOUT_ON_A_SELECTION_MESSAGE: &str =
+    "The send to a selection states a fact it is about.";
+
+/// The usual causes of `about_on_a_selection`.
+pub(super) const ABOUT_ON_A_SELECTION: &str = "A send to a selection states `about`, whatever it names, an id that names no fact included. A joined message joins one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).";
+
+/// What to do about `about_on_a_selection`.
+pub(super) const ABOUT_ON_A_SELECTION_FIX: &str = "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.";
+
+/// The message of `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION_MESSAGE: &str =
+    "The send to a selection states copies other than one.";
+
+/// The usual causes of `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION: &str = "A send to a selection states `copies` other than one, none included. A selection opens one task at each of its seats, and copies above one are for a send to a single seat (§4.7).";
+
+/// What to do about `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION_FIX: &str = "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.";
 
 /// The message of `line_below_one`.
 pub(super) const LINE_BELOW_ONE_MESSAGE: &str =

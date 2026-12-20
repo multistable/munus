@@ -6,7 +6,7 @@ name = "munus-a2a"
 description = "The client of an A2A agent, over egress: its card read, the interface it prefers chosen, and SendMessage, GetTask and CancelTask over JSON-RPC or HTTP+JSON, each with the agent's credential."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.5"
+version = "0.0.6"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

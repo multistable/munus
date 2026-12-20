@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["docs/doors.md", "docs/install.md", "docs/store.md", "registry.v1"]
+text = "The reason `not_held` names one more cause: a runtime that answered its bell `taken` and pulled before munus had recorded that reply, which munus admits a moment later. Its fix no longer has such a runtime give up the task it has just accepted, and `docs/doors.md` says what a pull meets there. `docs/store.md` no longer says that a hash chain finds a byte changed inside a value, since nothing does today, and `docs/install.md` no longer says that there is no production store: a production server keeps what it serves in a data directory or on Postgres."

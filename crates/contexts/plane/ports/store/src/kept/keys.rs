@@ -12,7 +12,8 @@
 //!
 //! An author is kept as the principal and the seat it named, the scope's owner as its principal,
 //! or the plane: the same principal at the same seat in another capacity, or under another chain
-//! of holds, is the same author of an id (§9, clause 3).
+//! of holds, is the same author of an id (§9, clause 3). A selection is kept as how many seats it
+//! holds and its digest, which freezes the seats (§2, §4.7), and not as the seats themselves.
 
 use crate::Error;
 use kernel::shape::ledger::{Grouped, Name, Signal, Space};
@@ -55,20 +56,17 @@ pub fn entry_author(author: &Author, place: usize) -> String {
     }
 }
 
-/// Returns the form a party is kept in.
+/// Returns the form a party is kept in: a selection's is short at any size, and is never read
+/// back into a party.
 #[must_use]
 pub fn party(party: &Party) -> String {
     match party {
         Party::Seat(one) => format!("seat({})", seat(one)),
-        Party::Selection(selection) => {
-            let mut kept = format!("selection({}*", selection.seats.len());
-            for one in &selection.seats {
-                kept.push_str(&seat(one));
-            }
-            kept.push_str(&text(&selection.digest.0));
-            kept.push(')');
-            kept
-        }
+        Party::Selection(selection) => format!(
+            "selection({}{})",
+            text(&selection.seats.len().to_string()),
+            text(&selection.digest.0)
+        ),
         Party::Scope(scope) => format!("scope({})", self::scope(scope)),
         Party::Plane(_) => "plane()".to_owned(),
     }

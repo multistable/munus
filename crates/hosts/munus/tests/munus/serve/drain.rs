@@ -6,6 +6,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use super::held::{holding, moved};
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
@@ -35,12 +36,17 @@ pub fn status(running: &Running, path: &str) -> String {
 /// Says whether `holds` comes to hold within [`WITHIN`], looked at every few hundredths of a
 /// second.
 pub fn eventually(holds: impl Fn() -> bool) -> bool {
+    eventually_within(WITHIN, holds)
+}
+
+/// Says whether `holds` comes to hold within `within`, looked at every few hundredths of a second.
+pub fn eventually_within(within: Duration, holds: impl Fn() -> bool) -> bool {
     let (_kept, pause) = std::sync::mpsc::channel::<()>();
-    for _ in 0..100 {
+    for _ in 0..within.as_millis() / 30 {
         if holds() {
             return true;
         }
-        let _paused = pause.recv_timeout(std::time::Duration::from_millis(30));
+        let _paused = pause.recv_timeout(Duration::from_millis(30));
     }
     holds()
 }
@@ -182,8 +188,7 @@ fn a_drain_answers_a_seat_s_wait_and_holds_no_new_one() {
     running.killed();
 
     assert!(answered.starts_with("HTTP/1.1 200 OK"), "{answered}");
-    let nothing_waits =
-        r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[]}}]}"#;
+    let nothing_waits = r#"{"waited":"not_ended","seen":[{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}]}"#;
     assert!(answered.ends_with(nothing_waits), "{answered}");
     assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
     assert!(refused.contains(r#""reason":"busy""#), "{refused}");

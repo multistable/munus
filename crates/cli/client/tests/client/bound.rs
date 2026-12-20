@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bound on a body, the wire's `BODY_BOUND`: a call within it is sent, and one past it is
 //! withheld before anything is sent, since the server would refuse it and might be read as a
-//! reset; an act withheld so is sure not to be recorded, and a retry as unsure as it was.
+//! reset; an act withheld so is sure not to be recorded, and a retry as unsure as it was. And the
+//! bound on a token, `Client::LONGEST_TOKEN`: a client of a token past it is refused at its making,
+//! so that no call carries a head the server answers 431, which would leave an act unsure.
 
-use munus_client::{Class, Retry, Withheld};
+use munus_client::{Class, Client, Retry, Unsendable, Withheld};
 use serde_json::json;
 use wire::{BODY_BOUND, MadeAs, Pull, Read, Receipt, Signal, Text, Thing};
 
-use crate::given::{bo, client, principal, sent, space, written};
+use crate::given::{act, bo, client, principal, receipt, sent, space, written};
 use crate::scripted::{Scripted, Step};
 
 /// The act `s1`, written in `length` bytes, whose content is `filler` again and again, then as
@@ -130,5 +132,48 @@ fn a_signal_a_read_and_a_wait_past_the_bound_are_each_withheld() {
             (&Class::Withheld(Withheld::TooLarge), None)
         );
     }
+    assert_eq!(server.rest(), []);
+}
+
+/// A token of the bound's bytes, 8192, is sent whole, and a client of one a byte past it is
+/// refused at its making, as the command line refuses such a credential before it sends.
+///
+/// Scenario: a scripted server that answers the act `a1` with its receipt; a client of a token of
+/// `Client::LONGEST_TOKEN` bytes, as `ana`, sends it; then a client of a token one byte longer is
+/// made, as `ana` and as an issuer's.
+///
+/// Expected behavior:
+/// - the bound is 8192 bytes, so that no token the server reads is refused for its length;
+/// - the act is answered with its receipt, and the server heard the whole token after `Bearer`;
+/// - each longer one is refused `Unsendable::LongToken`, which says the bound, and nothing more is
+///   heard.
+#[test]
+fn a_token_of_the_bound_s_bytes_is_sent_and_a_client_of_one_past_it_is_refused() {
+    let server = Scripted::start(vec![Step::Receipt]);
+    let token = "t".repeat(Client::LONGEST_TOKEN);
+    let longer = format!("{token}t");
+
+    let sent = Client::new(server.address(), &token, &principal())
+        .unwrap()
+        .act(&space(), &act());
+    let heard = server.heard();
+    let made = Client::new(server.address(), &longer, &principal()).map(|_| ());
+    let issued = Client::issued(server.address(), &longer).map(|_| ());
+
+    assert_eq!(Client::LONGEST_TOKEN, 8192);
+    assert_eq!(sent, Ok(receipt()));
+    let authorization = heard
+        .headers
+        .iter()
+        .find(|(name, _)| name == "authorization");
+    assert_eq!(
+        authorization.map(|(_, value)| value.len()),
+        Some("Bearer ".len() + token.len())
+    );
+    assert_eq!(
+        (made, issued),
+        (Err(Unsendable::LongToken), Err(Unsendable::LongToken))
+    );
+    assert!(Unsendable::LongToken.to_string().contains("8192 bytes"));
     assert_eq!(server.rest(), []);
 }

@@ -18,8 +18,8 @@ use crate::{Colour, Error, Form, Unstarted};
 /// server's loops and calls among them, never waits on the stream. A failure
 /// goes to standard output too: the log is one run of lines.
 ///
-/// What is told is held for the writer, at most [`Log::HELD`] failures: a
-/// failure the log has no room for is dropped and counted, and the count
+/// What is told is held for the writer, at most [`Log::HELD`] lines: a line
+/// the log has no room for is dropped and counted, and the count
 /// written as `log.dropped` where its lines would have stood. Nothing is
 /// written before `server.ready`, which is written first, and its teller waits
 /// up to a second for it, so that a stream that cannot be written stops a
@@ -70,7 +70,7 @@ struct State {
 }
 
 impl Log {
-    /// The most failures a log holds for its writer: one told while it holds as many is dropped,
+    /// The most lines a log holds for its writer: one told while it holds as many is dropped,
     /// and counted in `log.dropped`.
     pub const HELD: usize = super::queue::HELD;
 
@@ -192,15 +192,19 @@ impl Logs for Log {
             | Event::LimitApplied(_)
             | Event::LimitExtra(_)
             | Event::LimitsUnread(_)
+            | Event::IssuerUnchecked(_)
             | Event::CourierFailed(_)
             | Event::CourierHeld(_)
             | Event::FollowerFailed(_)
+            | Event::TellerFailed(_)
             | Event::BellRefused(_)
             | Event::WakeRefused(_)
             | Event::CallFailed(_)
             | Event::CallerUnseated(_)
             | Event::FrontFailed(_)
             | Event::FrontThrough(_)
+            | Event::ActLanded(_)
+            | Event::TaskEnded(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);
                 self.shared.moved.notify_all();

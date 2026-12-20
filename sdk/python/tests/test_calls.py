@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import uuid
 
-from munus_client import Client, digest
-from munus_client.reasons import Closed, NotBuilt, NotEligible, TurnEnded
+from munus_client import Client, Unsure, digest
+from munus_client.reasons import Closed, Full, NotEligible, Superseded, TurnEnded
 
 import pytest
+from proxy import Proxy
 
 
 def registered(server, name: str) -> tuple[Client, str]:
@@ -67,6 +68,29 @@ def test_a_take_then_an_answer_completes_the_task(server):
     seen = ana.read_task(from_, task)["task"]
 
     assert (seen["position"], seen["ending"], seen["detail"]) == ("closed", "completed", "answer")
+
+
+def test_the_receipt_of_an_answer_that_came_too_late_says_how_the_task_had_ended(server):
+    """An answer of a task that had already ended is recorded, and its receipt says how it ended.
+
+    Scenario: ana sends bo two tasks; bo takes both; ana cancels the first; bo answers each.
+
+    Expected behavior:
+    - the first answer's receipt says `late`, `canceled`, and the task reads canceled;
+    - the second's, in its time, has no `late`.
+    """
+    ana, from_, bo, to, task = sent(server)
+    other = ana.send(from_, to, f"and the other? {uuid.uuid4().hex}")["opened"][0]["fact"]
+    bo.take(to, task)
+    bo.take(to, other)
+    ana.act({"act": "cancel", "as": {"seat": from_}, "declared": [["task", task]]})
+
+    late = bo.answer(to, task, "all well")
+    in_time = bo.answer(to, other, "all well")
+
+    assert late["late"] == "canceled"
+    assert ana.read_task(from_, task)["task"]["ending"] == "canceled"
+    assert "late" not in in_time
 
 
 def test_a_question_waits_for_its_reply_and_each_is_one_message_under_a_retry(server):
@@ -270,6 +294,88 @@ def test_a_registration_of_a_prefix_reads_as_its_hold_and_a_replica_joins_it(ser
     assert (seen["incarnation"], seen["prefix"], joined) == ("1", True, hold)
 
 
+def test_a_replaced_client_s_acts_are_refused_and_the_newer_one_goes_on(server):
+    """Each act of a client whose registration a newer start replaced is refused, and the newer
+    client goes on with its task.
+
+    Scenario: ana sends bo a task, and bo takes it; another client of bo's registers the same seat;
+    the first answers the task, sends and attends a turn; the second answers it; then the first
+    registers again, and sends.
+
+    Expected behavior:
+    - the first client's answer, send and attend each raise `Superseded`;
+    - the second client's answer lands, and so does the first's send once it has registered again.
+    """
+    _, from_, first, seat, task = sent(server)
+    first.take(seat, task)
+    second = server.client(first.principal)
+
+    second.register(seat)
+    for act in (
+        lambda: first.answer(seat, task, "late"),
+        lambda: first.send(seat, from_, "hi"),
+        lambda: first.attend(seat, "n-1"),
+    ):
+        with pytest.raises(Superseded):
+            act()
+    second.answer(seat, task, "green")
+    first.register(seat)
+    back = first.send(seat, from_, "back")
+
+    assert second.read_task(seat, task)["task"]["ending"] is not None
+    assert back["opened"][0]["kind"] == "task", back
+
+
+def test_a_client_whose_renewal_fails_still_says_its_start(server):
+    """A client whose renewal fails, its answer lost or refused, still says the start it acts
+    under, so that once a newer start has replaced it each of its acts is refused.
+
+    Scenario: ana sends bo a task, and bo takes it; a replica of bo's joins presenting incarnation
+    1, through a proxy, then renews the same way while the proxy loses every answer; another client
+    of bo's starts anew; bo renews presenting incarnation 1; then bo and the replica each answer.
+
+    Expected behavior:
+    - the lost renewal raises `Unsure`, and bo's `Superseded`;
+    - each answer after raises `Superseded`.
+    """
+    _, _, first, seat, task = sent(server)
+    first.take(seat, task)
+    proxy = Proxy(server.api, lose=0)
+    replica = Client(proxy.url, lambda: server.token, principal=first.principal, deadline=1.0, pause=0.01)
+    try:
+        replica.register(seat, incarnation=1)
+        proxy.lose = 1_000
+        with pytest.raises(Unsure):
+            replica.register(seat, incarnation=1)
+        proxy.lose = 0
+        server.client(first.principal).register(seat)
+        with pytest.raises(Superseded):
+            first.register(seat, incarnation=1)
+        for client in (first, replica):
+            with pytest.raises(Superseded):
+                client.answer(seat, task, "late")
+    finally:
+        proxy.close()
+
+
+def test_a_take_of_a_seat_under_one_registered_says_no_start(server):
+    """A take of a seat says no start it is made under, though its client registered a seat above
+    it: it is judged as any take, and the seat that registration covers is full.
+
+    Scenario: a runtime registers `review/cases-…`, whose role matches by prefix; then a seat under
+    it.
+
+    Expected behavior:
+    - the second take raises `Full`.
+    """
+    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    seat = f"review/cases-{uuid.uuid4().hex[:8]}"
+    runtime.register(seat)
+
+    with pytest.raises(Full):
+        runtime.register(f"{seat}/c1")
+
+
 def test_a_rule_naming_principals_admits_each_of_them_alone_and_a_later_rule_replaces_them(server):
     """A role the owner declares for named principals admits each of them and no other, and a later
     rule of the role naming another replaces them, ending no hold.
@@ -380,19 +486,22 @@ def test_a_registration_s_door_and_card_are_kept(server):
     assert card["registration"] == hold
 
 
-def test_a_release_of_a_registration_is_refused_as_not_built(server):
-    """A release of a registration's hold is refused `not_built`, as the plane has not built it.
+def test_a_released_registration_leaves_its_seat_to_another_principal(server):
+    """A registration of a prefix ends at its release, and another principal takes the seat.
 
-    Scenario: a runtime registers `review/cases`, then releases the hold its take began.
+    Scenario: one runtime registers a seat under `review`; a second tries to, then the first
+    releases the hold its take began, and the second registers the seat again.
 
     Expected behavior:
-    - the release raises `NotBuilt`, whose `stop` names what is not built.
+    - the second's first try is refused `full`, and its second begins a hold of its own.
     """
-    runtime = server.client(f"runtime-{uuid.uuid4().hex[:8]}")
+    first, second = (server.client(f"runtime-{uuid.uuid4().hex[:8]}") for _ in range(2))
     seat = f"review/cases-{uuid.uuid4().hex[:8]}"
-    hold = runtime.register(seat)["opened"][0]["fact"]
+    hold = first.register(seat)["opened"][0]["fact"]
 
-    with pytest.raises(NotBuilt) as refused:
-        runtime.release(seat, hold=hold)
+    with pytest.raises(Full):
+        second.register(seat)
+    first.release(seat, hold=hold)
+    anew = second.register(seat)["opened"][0]["fact"]
 
-    assert refused.value.details["stop"]
+    assert anew != hold

@@ -3,10 +3,32 @@
 //! problem's `rule`, and of a send of several whose line or copies it cannot take (§4.7).
 
 use super::Refusal;
-use crate::Reason;
+use crate::{Natural, Reason, Text};
 
 /// The constructors of the plane's refusals by the guards and of a send's shape, one for each reason.
 impl Refusal {
+    /// Returns this refusal of a message past a guard's line, `rate`, `burst` or `pair`, with what its details carry beyond the keys its reason declares: `line`, the line in force, as `charter.limits` writes it; and `until`, the instant of the ledger's time, in seconds, from which the guard that refused admits the message, where a wait does, which a refusal by `pair` never carries.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, Refusal, Text};
+    ///
+    /// let refusal = Refusal::burst().at_line(&Text::new("10/1m")?, Some(Natural::from(1_766_000_060)));
+    /// assert_eq!(refusal.details()["line"], "10/1m");
+    /// assert_eq!(refusal.details()["until"], "1766000060");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn at_line(&self, line: &Text, until: Option<Natural>) -> Self {
+        let mut refusal = self.clone();
+        (refusal.details).insert("line".to_owned(), line.as_str().into());
+        if let Some(until) = until {
+            (refusal.details).insert("until".to_owned(), until.as_str().into());
+        }
+        refusal
+    }
+
     /// Returns the plane's refusal for `rate`: a message would pass the rate, the limit on what one principal says within an hour; it declares no key.
     ///
     /// The guard that refused travels beside the refusal, by its name in
@@ -121,6 +143,48 @@ impl Refusal {
     #[must_use]
     pub fn selection_repeats() -> Self {
         Self::new(Reason::SelectionRepeats, &[])
+    }
+
+    /// Returns the plane's refusal for `empty_selection`: the send names a selection of no seats; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::empty_selection().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn empty_selection() -> Self {
+        Self::new(Reason::EmptySelection, &[])
+    }
+
+    /// Returns the plane's refusal for `about_on_a_selection`: the send to a selection states a fact it is about; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::about_on_a_selection().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn about_on_a_selection() -> Self {
+        Self::new(Reason::AboutOnASelection, &[])
+    }
+
+    /// Returns the plane's refusal for `copies_on_a_selection`: the send to a selection states copies other than one; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::copies_on_a_selection().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn copies_on_a_selection() -> Self {
+        Self::new(Reason::CopiesOnASelection, &[])
     }
 
     /// Returns the plane's refusal for `line_below_one`: the send's line asks for fewer than one copy to close its set; it declares no key.

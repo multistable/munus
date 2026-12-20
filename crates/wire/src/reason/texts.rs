@@ -159,6 +159,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::Share => guards::SHARE_MESSAGE,
         Reason::SelectionCap => guards::SELECTION_CAP_MESSAGE,
         Reason::SelectionRepeats => guards::SELECTION_REPEATS_MESSAGE,
+        Reason::EmptySelection => guards::EMPTY_SELECTION_MESSAGE,
+        Reason::AboutOnASelection => guards::ABOUT_ON_A_SELECTION_MESSAGE,
+        Reason::CopiesOnASelection => guards::COPIES_ON_A_SELECTION_MESSAGE,
         Reason::LineBelowOne => guards::LINE_BELOW_ONE_MESSAGE,
         Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY_MESSAGE,
         Reason::LinePastCopies => guards::LINE_PAST_COPIES_MESSAGE,
@@ -263,7 +266,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The turn was attended before, under another act's id; the seat was taken again since the pull, as by a session that started anew, which ends every turn open there; the turn was pulled as another seat, or by another principal; its pull was never made, or was refused; or its name was mistyped."
         }
         Reason::NotHeld => {
-            "The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped."
+            "The runtime pulled right after it answered the task's bell `taken`, before munus had recorded that reply: the task is its own a moment later. The task was never taken. It has ended, as by a `cancel` since an earlier pull whose answer was lost. It was released, or the hold it was taken under ended. Three turns in a row, by default, fetched it and ended with it unfinished, so at the pull that named it next the plane set it aside (§4.5). The plane tells the puller nothing of that. Another principal has it, or the puller took it as another seat. It is at another seat than the one pulled at. Or its id was mistyped."
         }
         Reason::FetchUnnamed => {
             "The list of tasks is empty: the client found no task to show, or expected a pull to fetch whatever waits at the seat, which a pull never does."
@@ -314,6 +317,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::Share => guards::SHARE,
         Reason::SelectionCap => guards::SELECTION_CAP,
         Reason::SelectionRepeats => guards::SELECTION_REPEATS,
+        Reason::EmptySelection => guards::EMPTY_SELECTION,
+        Reason::AboutOnASelection => guards::ABOUT_ON_A_SELECTION,
+        Reason::CopiesOnASelection => guards::COPIES_ON_A_SELECTION,
         Reason::LineBelowOne => guards::LINE_BELOW_ONE,
         Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY,
         Reason::LinePastCopies => guards::LINE_PAST_COPIES,
@@ -360,7 +366,7 @@ mod session {
     /// The usual causes of `no_session`.
     pub(super) const NO_SESSION: &str = "Where `MUNUS_KEY` is unset, the key is the worktree's name, and the command runs in another worktree than the session's. Or `MUNUS_KEY` differs from the one the session's start set. Or no session's start has run for this agent, or the session's file was removed.";
     /// The usual causes of `not_running`.
-    pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does.";
+    pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.";
     /// The usual causes of `nothing_to_wait_on`.
     pub(super) const NOTHING_TO_WAIT_ON: &str = "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).";
     /// The usual causes of `token_unreadable`.

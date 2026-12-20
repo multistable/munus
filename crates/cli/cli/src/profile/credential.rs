@@ -19,6 +19,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Read as _;
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
@@ -27,18 +28,26 @@ use std::time::Duration;
 
 use wire::{Refusal, Text};
 
-use super::{Source, TOKEN};
+use super::{CREDENTIAL, Source, TOKEN};
 use crate::bound::cut;
 
-/// The longest credential, in bytes, as `credential_unusable` says: 8 KiB, far past any issuer's.
-/// A call carries it in one header, and a server reads a call's head, its line and headers
-/// together, into 16 KiB: a credential of 8 KiB leaves the rest for the call's own headers and a
-/// proxy's, so that none is sent that a server must answer 431, which leaves an act unsure.
-const LONGEST: usize = 8 * 1024;
+/// The longest credential, in bytes, as `credential_unusable` says: the client's longest token,
+/// 8 KiB, so that none is sent that a server must answer 431, which leaves an act unsure.
+const LONGEST: usize = client::Client::LONGEST_TOKEN;
 
 /// The most bytes read from a command: a credential of [`LONGEST`] and the end of its line,
 /// `\r\n`; one more byte is more than a credential, and the command is ended there.
 const READ: usize = LONGEST + 2;
+
+/// Returns why a command whose first word names no program gave no credential: the profile's `file`
+/// and key that hold the word, and what it must be; never the word, which may be the credential
+/// itself.
+fn no_program(file: &Path) -> String {
+    format!(
+        "the first word of `{CREDENTIAL}` in `{}` names no program: it must be one, by its path or its name on `PATH`, and never the credential itself",
+        cut(&file.to_string_lossy())
+    )
+}
 
 /// How often a command that has closed its output is looked at again, until it ends or its time
 /// runs out.
@@ -61,14 +70,14 @@ impl Got {
         &self.text
     }
 
-    /// Returns where it came from, as a refusal names it: `MUNUS_TOKEN`, or the command's program,
-    /// cut; never the credential.
+    /// Returns where it came from, as a refusal names it ([`Source::shown`]), cut; never the
+    /// credential.
     ///
     /// # Errors
     ///
     /// A fault where the program's name is no text.
     pub(crate) fn source(&self) -> Result<Text, wire::Error> {
-        source(&self.source)
+        Text::new(&cut(self.source.shown()))
     }
 }
 
@@ -118,7 +127,7 @@ impl Ungot {
     /// A fault where the program's name is no text.
     pub(crate) fn refusal(self) -> Result<Refusal, wire::Error> {
         Ok(Refusal::credential_unusable(
-            &source(&self.source)?,
+            &Text::new(&cut(self.source.shown()))?,
             &Text::new(&self.why)?,
         ))
     }
@@ -150,7 +159,7 @@ pub(crate) fn got(
                 wait,
             })
         }
-        Source::Command(words) => {
+        Source::Command { words, .. } => {
             let mut kept = (fetched.0.lock()).unwrap_or_else(PoisonError::into_inner);
             if let Some((got, _)) = kept.as_ref() {
                 return Ok(got.clone());
@@ -183,7 +192,7 @@ type Fetch<'run> = dyn Fn(&Source, &[String], u16) -> Result<Got, Ungot> + 'run;
 ///
 /// [`Ungot`] where `fetching` gave none that a call can carry.
 fn renewed(got: &Got, fetched: &Fetched, fetching: &Fetch<'_>) -> Result<Option<Got>, Ungot> {
-    let Source::Command(words) = &got.source else {
+    let Source::Command { words, .. } = &got.source else {
         return Ok(None);
     };
     let mut kept = (fetched.0.lock()).unwrap_or_else(PoisonError::into_inner);
@@ -194,14 +203,6 @@ fn renewed(got: &Got, fetched: &Fetched, fetching: &Fetch<'_>) -> Result<Option<
             *kept = Some((again.clone(), Runs::Twice));
             Ok(Some(again))
         }
-    }
-}
-
-/// Returns what `source` is named as in a refusal: `MUNUS_TOKEN`, or the command's program, cut.
-fn source(source: &Source) -> Result<Text, wire::Error> {
-    match source {
-        Source::Variable => Text::new(TOKEN),
-        Source::Command(words) => Text::new(&cut(words.first().map_or("", String::as_str))),
     }
 }
 
@@ -228,9 +229,14 @@ fn fetch(source: &Source, words: &[String], wait: u16) -> Result<Got, Ungot> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     grouped(&mut command);
-    let mut child = command
-        .spawn()
-        .map_err(|error| fail(&format!("it could not be started: {}", error.kind())))?;
+    let mut child = command.spawn().map_err(|error| match source {
+        Source::Command {
+            found: false, file, ..
+        } => fail(&no_program(file)),
+        Source::Command { found: true, .. } | Source::Variable => {
+            fail(&format!("it could not be started: {}", error.kind()))
+        }
+    })?;
     let (told, heard) = mpsc::channel();
     if let Some(stdout) = child.stdout.take() {
         let printing = told.clone();
@@ -441,7 +447,11 @@ mod tests {
     /// - the command ran once more alone.
     #[test]
     fn a_command_runs_once_and_once_more_in_a_process() {
-        let source = Source::Command(vec!["issuer".to_owned()]);
+        let source = Source::Command {
+            words: vec!["issuer".to_owned()],
+            found: true,
+            file: "profile.toml".into(),
+        };
         let got = Got {
             text: "first".to_owned(),
             source: source.clone(),

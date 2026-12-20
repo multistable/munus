@@ -6,26 +6,38 @@ wire's problem, raised as the refusal of its reason (`errors.Refused`, `reasons.
 **Whether an act was recorded.** An act carries the id its author made before it was first sent,
 and every attempt sends the same bytes. A call ends sure, where an answer says whether the act was
 recorded, or unsure, where none does, raising `errors.Unsure` with the act's `Retry`, which
-`Client.again` sends again under its id. The verdict is over every attempt, as the Rust client's
-(`crates/cli/client`):
+`Client.again` sends again under its id. The verdict is over every attempt, and sorts a refusal as
+the command line does (`crates/cli/cli`, over the Rust client of `crates/cli/client`), but in two
+places, each after an attempt that may have landed: a second 401 at a served munus, which the
+command line answers `credential_refused`, keeping the act; and a 409 whose reason this client's
+registry does not know, which the command line raises as the refusal, and this client leaves
+unsure. A retry that `Client.again` sends may have landed before, by this client or another, so an
+attempt of it is always taken to have landed before the first:
 
 - a receipt that names the act's id and digest: recorded;
-- a problem of 400 to 499 whose reason is `id_conflict`: not recorded;
+- a problem of 409 that is the wire's refusal, each of its fields given and its reason one the
+  registry knows (`reasons.REFUSALS`), the plane's own, `superseded` among them, whatever came
+  before: not recorded, since the server reads the act's id before it, and answers a retry of an
+  act recorded under it with its receipt; and so such a problem of 400 to 499 whose reason is
+  `id_conflict`;
 - a first 401: the token may have lapsed between its minting and its arrival, so it is read again
   and the act sent once more, at once;
-- a second 401, any other problem of 400 to 499, or 501: not recorded where no attempt before it
-  may have landed, else unsure;
+- a second 401, any other problem of 400 to 499, which a server gives before it reads the act's
+  id, or a proxy before it, a 409 that is not the wire's among them, or 501: not recorded where no
+  attempt before it may have landed, else unsure;
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
-  doubles, until it is sure or the client's deadline passes, unsure.
+  doubles, until it is sure or the client's deadline passes, unsure;
+- a host whose name has no address, or to which no route leads: unsure at once, never sent again.
 
 An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
 that: a second where the server is full, what is left of its drain where it is stopping. A pause
 asked past the call's deadline is not waited: the call fails at once, as at the deadline.
 
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
-deadline. A wait is a read held by the server until what it names has ended or its seconds have
-passed: each attempt's timeout, and the call's deadline, are the client's own and those seconds.
+deadline, or at once from a host that cannot be reached. A wait is a read held by the server until
+what it names has ended or its seconds have passed: each attempt's timeout, and the call's
+deadline, are the client's own and those seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
 and gives it beside the ending (`WaitedWithAnswer`).
 
@@ -33,7 +45,9 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh; in development the principal is stated in `munus-principal`, which the server believes
+is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
+leaves an act unsure where an attempt before it may have landed; in
+development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
@@ -44,8 +58,10 @@ later process, sent again is not this client's to know: the turn counts as ended
 
 from __future__ import annotations
 
+import errno
 import http.client
 import json
+import socket
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -69,6 +85,17 @@ ACCEPTED = "application/json, application/problem+json"
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
 
+#: The status of the plane's own refusal of an act, which the server gives once it has read the
+#: act's id: its decision on that id, whatever an attempt before it did, as the command line's,
+#: where its problem is the wire's refusal (`_planes`); a 409 of anything in front of the server has
+#: read no id, and decides nothing.
+PLANE = 409
+
+#: The longest token a call carries, in bytes: 8 KiB, far past any issuer's. A server reads a
+#: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
+#: this is refused before anything is sent, so that an act is never left unsure by it.
+LONGEST_TOKEN = 8 * 1024
+
 
 def _seconds(retry_after: str) -> float:
     """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
@@ -76,11 +103,49 @@ def _seconds(retry_after: str) -> float:
     return float(retry_after) if retry_after.isdigit() else 0.0
 
 
+def _address(server: str) -> tuple[str, int]:
+    """The host and the port `server` names, a URL `http://<host>:<port>`. Raises `ValueError` for
+    any other text, and for a URL with a user, a password, a query or a fragment, saying what a
+    server is and nothing of the text, which may hold a secret."""
+    try:
+        parts = urlsplit(server)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        # What it says may quote the text.
+        host = port = None
+    else:
+        if parts.scheme != "http" or "@" in parts.netloc or parts.query or parts.fragment:
+            host = None
+    if not host or not port:
+        raise ValueError("a server is `http://<host>:<port>`, with no user, query or fragment")
+    return host, port
+
+
+def _bearer(token: str) -> str:
+    """What `authorization` says with `token`, the white space round it left out, as a file that
+    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, or one
+    past `LONGEST_TOKEN` bytes, which a server answers 431, saying why and nothing of the token."""
+    token = token.strip()
+    if not all("!" <= character <= "~" for character in token):
+        raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")
+    if len(token) > LONGEST_TOKEN:
+        raise ValueError(f"the token is longer than the {LONGEST_TOKEN} bytes a call carries")
+    return f"Bearer {token}"
+
+
 class WaitedWithAnswer(Waited):
     """What a wait answers, as the wire gives it, and beside it what the answer says."""
 
     answer: NotRequired[MessageSeen]
     """The message that answered the one task the wait saw, its `text` what the answer says; left out where that task ended otherwise, as its `ending` and `detail` say, or has not ended; where the waiter is not shown that message; and where its read failed for good, as `Client.read_message` of the task's `answer` then raises."""
+
+
+def _planes(problem: dict[str, Any]) -> bool:
+    """Whether `problem` is the wire's refusal, as the plane gives it: each of its fields given, a
+    text `type`, `title`, `code` and `fix` and an object `details`, and a reason the registry knows
+    (`reasons.REFUSALS`); a problem of anything in front of the server is not."""
+    texts = all(isinstance(problem.get(field), str) for field in ("type", "title", "code", "fix"))
+    return texts and isinstance(problem.get("details"), dict) and problem.get("reason") in REFUSALS
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -113,20 +178,39 @@ def _eligible(eligible: Literal["any"] | Sequence[str] | None) -> str | list[str
 
 
 class _NoAnswer(Exception):
-    """No whole answer came: `sent` where the request may have reached the server."""
+    """No whole answer came: `sent` where the request may have reached the server, and `nowhere`
+    where the server's host cannot be reached, which is never tried again."""
 
-    def __init__(self, why: str, sent: bool) -> None:
+    def __init__(self, why: str, sent: bool, nowhere: bool = False) -> None:
         super().__init__(why)
         self.why = why
         self.sent = sent
+        self.nowhere = nowhere
+
+
+#: What a lookup says of a name that has no address; a name server's "try again" is not among it.
+_NO_ADDRESS = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
+
+#: What an attempt to connect says where no route leads to the host.
+_NO_ROUTE = {errno.EHOSTUNREACH, errno.ENETUNREACH}
+
+
+def _nowhere(error: OSError) -> bool:
+    """Whether `error`, of an attempt to connect, says that the host cannot be reached: its name
+    has no address, or no route leads to it."""
+    if isinstance(error, socket.gaierror):
+        return error.errno in _NO_ADDRESS
+    return error.errno in _NO_ROUTE
 
 
 class Client:
     """A client of one munus server, in one space, as one principal.
 
     `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
-    at every attempt; `principal` is stated in development, and left out where the token says who
-    calls. `timeout` bounds one attempt, and `deadline` every attempt of one call.
+    at every attempt, and the white space round what it gives is left out; `principal` is stated in
+    development, and left out where the token says who calls. `timeout` bounds one attempt's
+    connection, and its answer beside what a wait holds; `deadline` bounds every attempt of one
+    call. A host whose name has no address, or to which no route leads, is said at once.
     """
 
     def __init__(
@@ -141,9 +225,7 @@ class Client:
         pause: float = 0.05,
         longest: float = 1.0,
     ) -> None:
-        parts = urlsplit(server)
-        if parts.scheme != "http" or not parts.hostname or not parts.port:
-            raise ValueError(f"a server is `http://<host>:<port>`, not `{server}`")
+        self._host, self._port = _address(server)
         self.server = server
         self.token = token
         self.principal = principal
@@ -152,11 +234,12 @@ class Client:
         self.deadline = deadline
         self.pause = pause
         self.longest = longest
-        self._host = parts.hostname
-        self._port = parts.port
         #: Each act a turn watches, by id, until the turn forgets it: its receipt once `again` has
         #: answered one, none until then.
         self._watched: dict[str, Receipt | None] = {}
+        #: What the acts made as each seat this client registered say they are made under: the hold
+        #: and the incarnation its last start there was answered with.
+        self._under: dict[str, dict[str, str]] = {}
 
     # Acts.
 
@@ -167,18 +250,38 @@ class Client:
             act = {"id": "c-" + uuid.uuid4().hex, **act}
         body = json.dumps(act, separators=(",", ":"), ensure_ascii=False).encode()
         retry = Retry(self.server, self.space, self.principal, act["id"], digest.of(act), body)
-        return self.again(retry)
+        return self._kept(retry, landed=False)
 
     def again(self, retry: Retry) -> Receipt:
         """Sends `retry` again, byte for byte, and answers the act's receipt; where a turn watches
         the act (`watch`), the client keeps that receipt for it (`settled`), whatever an earlier
-        `again` raised."""
+        `again` raised. A retry may have been sent before, by this client or another, so it is sent
+        as an act that may have landed: only its receipt, or the plane's refusal, a 409 that is the
+        wire's, makes it sure, and a second 401, a refusal given before the act's id is read, as a
+        proxy's 429 or 409, or a token it cannot send, leaves it unsure."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
-        receipt = self._sent(retry)
+        return self._kept(retry, landed=True)
+
+    def _kept(self, retry: Retry, *, landed: bool) -> Receipt:
+        """Sends `retry`, where `landed` says whether it may have landed before, and answers the
+        act's receipt, which the client keeps where a turn watches the act; a take of a seat keeps
+        the hold it began (`_begun`)."""
+        receipt = self._sent(retry, landed=landed)
+        self._begun(json.loads(retry.body), receipt)
         if retry.id in self._watched:
             self._watched[retry.id] = receipt
         return receipt
+
+    def _begun(self, act: dict[str, Any], receipt: Receipt) -> None:
+        """Keeps the hold that `receipt` says `act` began, where `act` takes the seat it is made
+        as: what this client's acts as that seat are made under from now on (`_act`)."""
+        seat = act["as"]["seat"] if isinstance(act.get("as"), dict) else None
+        if act["act"] != "take" or seat not in act.get("declared", []):
+            return
+        for opened in receipt.get("opened", [])[:1]:
+            at = {"incarnation": receipt["incarnation"]} if "incarnation" in receipt else {}
+            self._under[seat] = {"hold": opened["fact"], **at}
 
     def watch(self, id: str) -> None:
         """Keeps the receipt that `again` answers of the act `id` from now on, until `forget`: what
@@ -195,10 +298,10 @@ class Client:
         none otherwise."""
         return self._watched.get(id)
 
-    def _sent(self, retry: Retry) -> Receipt:
+    def _sent(self, retry: Retry, *, landed: bool) -> Receipt:
         """Sends `retry`, byte for byte, until it is sure or the deadline passes, and answers the
-        act's receipt."""
-        landed = renewed = False
+        act's receipt; `landed` says whether it may have landed before the call."""
+        renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline
         while True:
@@ -208,6 +311,14 @@ class Client:
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
+                if missing.nowhere:
+                    raise Unsure(retry, why) from None
+            except ValueError as unsendable:
+                # A token this attempt cannot send sends nothing, but an attempt before it may
+                # have landed: the act is then unsure, never refused as though nothing was sent.
+                if landed:
+                    raise Unsure(retry, f"{unsendable}, after an attempt that may have landed") from None
+                raise
             else:
                 if status == 200 and isinstance(answer, dict) and problem is None:
                     if answer.get("id") == retry.id and answer.get("digest") == retry.digest:
@@ -222,7 +333,8 @@ class Client:
                     raise Unauthenticated("the server did not take the call's token, read twice")
                 elif problem is not None:
                     reason, code = problem.get("reason"), problem.get("code")
-                    if 400 <= status < 500 and reason == "id_conflict":
+                    decided = status == PLANE or (400 <= status < 500 and reason == "id_conflict")
+                    if decided and _planes(problem):
                         raise refusal(problem)
                     if (400 <= status < 500 or status == 501) and code != "transient":
                         if landed:
@@ -322,7 +434,10 @@ class Client:
 
     def register(self, seat: str, *, incarnation: int | None = None, id: str | None = None) -> Receipt:
         """Takes `seat` as its principal's registration, made as that seat, presenting the live
-        `incarnation` where a replica joins it (§3.3)."""
+        `incarnation` where a replica joins it (§3.3). Each act this client then makes as the seat,
+        or as one under it, says the start it is made under: once a newer start has replaced it,
+        each is refused, raising `Superseded`, and its runtime stops. A take that fails leaves
+        the client acting under the start it had."""
         declared: list[Any] = [seat]
         if incarnation is not None:
             declared.append(["incarnation", str(incarnation)])
@@ -517,8 +632,9 @@ class Client:
         """Waits, made as `seat`, on that seat until a task waits there for a holder, or `seconds`
         have passed, the server's 60 where none are given: answers `waiting`, or `not_ended`, with
         the seat as it then stands, its `waiting` the tasks a runtime takes before it pulls new
-        work. A waiter that does not attend the seat is refused `not_holder`, as an act made as it
-        is (`wait`)."""
+        work. A wait names no task held: a runtime that starts again reads its seat first, whose
+        `held` names them (`read`). A waiter that does not attend the seat is refused `not_holder`,
+        as an act made as it is (`wait`)."""
         return self.wait(seat, {"seat": seat}, seconds=seconds)
 
     def wait_changed(
@@ -545,10 +661,14 @@ class Client:
 
     # The calls.
 
-    @staticmethod
-    def _act(word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
-        """The act `word`, made as `as_`, stating `declared`, with its content where it has one."""
+    def _act(self, word: str, as_: str, declared: list[Any], id: str | None, **content: Any) -> dict[str, Any]:
+        """The act `word`, made as `as_`, stating `declared`, with its content where it has one, and
+        the hold it is made under, where this client registered that seat or one above it and the
+        act is no take of a seat, which presents its incarnation itself."""
         act: dict[str, Any] = {"act": word, "as": made_as(as_), "declared": declared, **content}
+        above = [seat for seat in self._under if f"{as_}/".startswith(f"{seat}/")]
+        if above and not (word == "take" and as_ in declared):
+            act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 
     def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0) -> Any:
@@ -563,6 +683,8 @@ class Client:
             try:
                 status, problem, answer, asked = self._attempt(route, body, hold=hold)
             except _NoAnswer as missing:
+                if missing.nowhere:
+                    raise Unreachable(missing.why) from None
                 why = missing.why
             else:
                 if status == 200 and problem is None and answer is not None:
@@ -592,18 +714,22 @@ class Client:
         next, none where it asks none."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
-            "authorization": f"Bearer {self.token()}",
+            "authorization": _bearer(self.token()),
             "content-type": "application/json",
             "accept": ACCEPTED,
         }
         if self.principal is not None:
             headers["munus-principal"] = self.principal
-        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout + hold)
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
         try:
             try:
                 connection.connect()
+            except TimeoutError as error:
+                raise _NoAnswer(f"no connection within {self.timeout:g} s", sent=False) from error
             except OSError as error:
-                raise _NoAnswer(f"no connection: {error}", sent=False) from error
+                raise _NoAnswer(f"no connection: {error}", sent=False, nowhere=_nowhere(error)) from error
+            if connection.sock is not None:
+                connection.sock.settimeout(self.timeout + hold)
             try:
                 connection.request("POST", path, body=body, headers=headers)
                 response = connection.getresponse()

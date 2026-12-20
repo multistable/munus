@@ -78,7 +78,7 @@ impl Relay {
 }
 
 /// Returns a CA of its own, named `name`.
-fn issuer(name: &str) -> CertifiedIssuer<'static, KeyPair> {
+pub(super) fn issuer(name: &str) -> CertifiedIssuer<'static, KeyPair> {
     let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.distinguished_name.push(DnType::CommonName, name);

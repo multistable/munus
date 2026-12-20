@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """The bearer token read from the caller's callable at every attempt: an act sent again after a
 lost answer carries the token read for that attempt, and a call answered 401 reads the token again
-and is sent once more, a second 401 raising `Unauthenticated`."""
+and is sent once more, a second 401 raising `Unauthenticated`. A token past `LONGEST_TOKEN` is
+refused before anything is sent, as the command line refuses it, or leaves an act unsure once an
+attempt may have landed. And what the client says of a token or a server it cannot use, which
+never holds any of it."""
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Callable
 
 import pytest
 from proxy import Proxy
 
-from munus_client import Client, Unauthenticated
+from munus_client import LONGEST_TOKEN, Client, Unauthenticated, Unsure
+
+PLANTED = "planted"
+"""The secret a test writes into a server's URL, kept out of the literal, where a scanner would
+read it as one."""
 
 
 def issuer(tokens: list[str]) -> Callable[[], str]:
@@ -26,6 +34,17 @@ def issuer(tokens: list[str]) -> Callable[[], str]:
 def unissued() -> str:
     """A token of the development form that the server never issued."""
     return "dev_" + "0" * 32
+
+
+def said(raised: BaseException) -> str:
+    """The last words of a traceback of `raised`, and what each exception behind it says: never the
+    lines of source a traceback quotes, which are this test's own."""
+    words: list[str] = []
+    behind: BaseException | None = raised
+    while behind is not None:
+        words += [*traceback.format_exception_only(behind), repr(behind)]
+        behind = behind.__cause__ or behind.__context__
+    return "".join(words)
 
 
 def test_an_act_sent_again_after_a_lost_answer_carries_the_token_read_for_that_attempt(server, seats):
@@ -99,3 +118,141 @@ def test_a_second_401_raises_unauthenticated_after_two_attempts(server, seats):
 
     assert (after_send, len(minted)) == (2, 4)
     assert server.unattended(to) == "0"
+
+
+def test_a_token_past_the_longest_is_refused_before_anything_is_sent(server, seats):
+    """A token past `LONGEST_TOKEN` bytes is refused before the call is sent, so an act is never
+    left unsure by the 431 a server answers it; a token of that length is sent.
+
+    Scenario: ana's issuer mints a token of `LONGEST_TOKEN` bytes that the server never issued, then
+    one a byte longer; she sends bo a task with each, through a proxy that counts the calls.
+
+    Expected behavior:
+    - the first raises `Unauthenticated`: the server read the token, and did not take it;
+    - the second raises `ValueError`, naming the bound and nothing of the token, and the proxy
+      passed no call of it;
+    - no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        with pytest.raises(Unauthenticated):
+            Client(proxy.url, lambda: "t" * LONGEST_TOKEN, principal=ana).send(from_, to, "status?")
+        passed = len(proxy.bodies)
+        with pytest.raises(ValueError, match=str(LONGEST_TOKEN)) as raised:
+            Client(proxy.url, lambda: "t" * (LONGEST_TOKEN + 1), principal=ana).send(from_, to, "status?")
+    finally:
+        proxy.close()
+
+    assert len(proxy.bodies) == passed
+    assert "tt" not in str(raised.value)
+    assert server.unattended(to) == "0"
+
+
+def test_a_token_past_the_longest_after_a_lost_answer_leaves_the_act_unsure(server, seats):
+    """Once an attempt may have landed, a token past `LONGEST_TOKEN` bytes leaves the act unsure,
+    with its retry, and never refused as though nothing was sent.
+
+    Scenario: ana's issuer mints `minted-1`, then a token a byte past `LONGEST_TOKEN`; she sends bo
+    a task through a proxy that loses the first answer, and that passes each call on with the
+    server's own token.
+
+    Expected behavior:
+    - the send raises `Unsure` with the act's retry, naming the bound and nothing of the token;
+    - the proxy passed one call alone;
+    - the act landed once: one task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=1, token=server.token)
+    minted = issuer(["minted-1", "q" * (LONGEST_TOKEN + 1)])
+    try:
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, minted, principal=ana).send(from_, to, "status?")
+    finally:
+        proxy.close()
+
+    assert raised.value.retry.id and str(LONGEST_TOKEN) in str(raised.value)
+    assert "qq" not in said(raised.value)
+    assert len(proxy.bodies) == 1
+    assert server.unattended(to) == "1"
+
+
+def test_a_token_read_from_a_file_is_sent_without_its_newline(server, seats):
+    """A token with white space round it, as a file that holds one ends in a newline, is sent
+    without it.
+
+    Scenario: ana's issuer gives the server's own token between a space and a newline; she reads her
+    seat through a proxy.
+
+    Expected behavior:
+    - the read answers her seat;
+    - the proxy took the token alone.
+    """
+    ana, from_, _ = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        seen = Client(proxy.url, lambda: f" {server.token}\n", principal=ana).read(from_, {"seat": from_})
+    finally:
+        proxy.close()
+
+    assert "seat" in seen
+    assert proxy.tokens == [server.token]
+
+
+@pytest.mark.parametrize("inside", ["\n", "\r\n", " ", "\x00", "\u20ac"])
+def test_a_token_a_header_cannot_carry_is_refused_and_never_printed(server, seats, inside):
+    """A token that no header can carry raises `ValueError` before anything is sent, and nothing of
+    it is in what that says.
+
+    Scenario: ana's issuer gives a text of two halves with, between them, a newline, a carriage
+    return and a newline, a space, a NUL or a character beyond ASCII; she sends bo a task.
+
+    Expected behavior:
+    - the send raises `ValueError`, saying what a token may not hold;
+    - neither half is in what it says, nor in the exceptions behind it;
+    - no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    halves = ["planted-first", "planted-second"]
+
+    with pytest.raises(ValueError) as raised:
+        Client(server.api, lambda: inside.join(halves), principal=ana).send(from_, to, "status?")
+
+    words = said(raised.value)
+    assert "which a header cannot carry" in words
+    assert not [half for half in halves if half in words]
+    assert server.unattended(to) == "0"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        f"http://me:{PLANTED}@127.0.0.1",
+        f"http://me:{PLANTED}@127.0.0.1:7117",
+        "http://me:planted",
+        "http://me:p@planted@127.0.0.1:7117",
+        "http://127.0.0.1:7117/?token=planted",
+        "http://127.0.0.1:7117/#planted",
+        "http://[planted",
+        "https://planted:7117",
+        "planted",
+    ],
+)
+def test_a_server_the_client_does_not_take_is_never_printed(written):
+    """A server's URL that the client does not take, a secret in it, is refused in words that repeat
+    none of it.
+
+    Scenario: a client made with a text that holds `planted`: as the password in a URL with no port,
+    with one, with no host, and after an `@` of its own; in a query; in a fragment; in an address
+    that is none; as the host of an `https` URL; and as the whole text.
+
+    Expected behavior:
+    - each raises `ValueError`, saying what a server is;
+    - `planted` is not in what it says, nor in the exceptions behind it.
+    """
+    with pytest.raises(ValueError) as raised:
+        Client(written, lambda: "t")
+
+    words = said(raised.value)
+    assert "a server is `http://<host>:<port>`" in words
+    assert "planted" not in words

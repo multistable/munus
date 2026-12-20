@@ -12,13 +12,14 @@
 //! made as the owner stops, a registration saying the seat it takes. What each act states is read
 //! from its `declared` (`speak/forms.rs`). An act this version does not know, one the machine does
 //! not read from the wire, a form of one it reads that it does not, and an act that names a
-//! capacity or states a generation stop as not built before the plane reads them, writing nothing.
+//! capacity or states a generation stop as not built before the plane reads them, writing nothing; and so does one that says a hold it is made `under` where none is read (`speak/under.rs`).
 //!
 //! A refusal of an act is answered once the plane has counted it and committed what fell due on its
 //! author's own facts on its way, such as the end of a hold of its author's whose term ran out
 //! (§8.1, step 4): as the refusal of the reason its code names, where the wire's registry holds
 //! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
-//! did. Such a stop is no promise that nothing was written.
+//! did. Such a stop is no promise that nothing was written. A late act's receipt says how its task
+//! had ended (`speak/late.rs`).
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
@@ -33,15 +34,20 @@ mod asks;
 mod cards;
 mod charter;
 mod forms;
+pub(crate) mod landed;
+mod late;
 mod limits;
 mod message;
 mod reads;
 mod signals;
 #[cfg(test)]
 mod tests;
+mod under;
+mod valued;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
+pub use landed::{Landed, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::{Awaited, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
@@ -49,10 +55,10 @@ pub use signals::Heard;
 use std::collections::BTreeMap;
 
 use kernel::acts::{Made, Stated, Taking};
-use kernel::shape::ledger::{Digest, Id, Name, Outcome, Space};
+use kernel::shape::ledger::{Digest, Generation, Id, Name, Outcome, Space};
 use kernel::shape::machine::{self, Decision, Referred, Values};
 use kernel::shape::parties::{Attributes, Credential, Principal};
-use kernel::shape::seats::{Holder, Seat};
+use kernel::shape::seats::Seat;
 use kernel::shape::task::Deferral;
 use store::{Anchor, Beside, Ledger};
 use wire::{
@@ -107,7 +113,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map(|(name, value)| (Name(name.clone()), value.clone()))
             .collect();
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
-        acted(act, &made, admission)
+        let late = self.late(&admission).await?;
+        Ok(acted(act, &made, admission)?.saying(late))
     }
 }
 
@@ -117,10 +124,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 ///
 /// # Errors
 ///
-/// Not built, naming what the machine reads, for an act this version does not know, one the
-/// machine does not read from the wire, a form of one it reads that it does not, a seat not written
-/// `<role>/<key>`, a take of a seat made as the owner, and an act that names a capacity or states
-/// the generation it read.
+/// Not built, naming what the machine reads, for an act this version does not know, one the machine does not read from the wire, a form of one it reads that it does not, a seat not written `<role>/<key>`,
+/// a take of a seat made as the owner, an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read.
 pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
     if act.capacity.is_some() {
         return Err(Failed::NotBuilt(
@@ -142,6 +147,7 @@ pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> 
         space: space.clone(),
         seat,
         capacity: None,
+        under: under::read(act, &stated)?,
         id: Id(act.id.as_str().to_owned()),
         digest: Digest(digest.as_str().to_owned()),
         stated,
@@ -207,7 +213,7 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
 /// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
-/// kind its act opens, or the message that joined a task, and the decision on the wake it asked for or owed, where it decided one.
+/// kind its act opens, or the message that joined a task, the decision on the wake it asked for or owed, where it decided one, and the incarnation of the hold a take of a seat began or joined.
 fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
     let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let Some(answered) = answered else {
@@ -236,6 +242,7 @@ fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Resul
         })
     });
     receipt.wake = answered.wake.map(wake);
+    receipt.incarnation = answered.incarnation.map(|Generation(at)| at.into());
     Ok(receipt)
 }
 
@@ -292,11 +299,10 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act's on the scope's built-in role, `owner` (§6.1), and on a built-in meter (§1.5), which no
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
-/// with the declared names nearest the one it gave; and `superseded` a take's that presents an
-/// incarnation a new start replaced (§3.3).
-const REASONS: [Reasoned; 53] = [
-    ("id_conflict", conflict),
-    ("pair", |_| Ok(Refusal::pair())),
+/// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or any other, that says an incarnation a new start replaced (§3.3).
+const REASONS: [Reasoned; 56] = [
+    ("id_conflict", valued::conflict),
+    ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
     ("repeat", |_| Ok(Refusal::repeat())),
     ("not_holder", |_| Ok(Refusal::not_holder())),
@@ -308,29 +314,36 @@ const REASONS: [Reasoned; 53] = [
     ("built_in", |_| Ok(Refusal::built_in())),
     ("closed", |_| Ok(Refusal::closed())),
     ("not_eligible", |_| Ok(Refusal::not_eligible())),
-    ("undeclared", undeclared),
+    ("undeclared", valued::undeclared),
     ("no_power", |_| Ok(Refusal::no_power())),
     ("superseded", |_| Ok(Refusal::superseded())),
-    ("rate", |_| Ok(Refusal::rate())),
-    ("burst", |_| Ok(Refusal::burst())),
+    ("rate", |values| valued::at_line(&Refusal::rate(), values)),
+    ("burst", |values| valued::at_line(&Refusal::burst(), values)),
     ("hops", |_| Ok(Refusal::hops())),
     ("cap", |_| Ok(Refusal::cap())),
     ("share", |_| Ok(Refusal::share())),
     ("selection_cap", |_| Ok(Refusal::selection_cap())),
     ("selection_repeats", |_| Ok(Refusal::selection_repeats())),
+    ("empty_selection", |_| Ok(Refusal::empty_selection())),
+    ("about_on_a_selection", |_| {
+        Ok(Refusal::about_on_a_selection())
+    }),
+    ("copies_on_a_selection", |_| {
+        Ok(Refusal::copies_on_a_selection())
+    }),
     ("line_below_one", |_| Ok(Refusal::line_below_one())),
     ("line_over_one_copy", |_| Ok(Refusal::line_over_one_copy())),
     ("line_past_copies", |_| Ok(Refusal::line_past_copies())),
     ("more_copies_than_places", |_| {
         Ok(Refusal::more_copies_than_places())
     }),
-    ("full", full),
+    ("full", valued::full),
     ("gated", |_| Ok(Refusal::gated())),
     ("taken", |_| Ok(Refusal::taken())),
     ("revoked", |_| Ok(Refusal::revoked())),
     ("one_copy_each", |_| Ok(Refusal::one_copy_each())),
     ("not_a_registration", |_| Ok(Refusal::not_a_registration())),
-    ("capacity_ended", capacity_ended),
+    ("capacity_ended", valued::capacity_ended),
     ("no_such_fact", |_| Ok(Refusal::no_such_fact())),
     ("no_change", |_| Ok(Refusal::no_change())),
     ("no_offer", |_| Ok(Refusal::no_offer())),
@@ -348,7 +361,7 @@ const REASONS: [Reasoned; 53] = [
     ),
     ("not_fetched", |_| Ok(Refusal::not_fetched())),
     ("parent_unnamed", |_| Ok(Refusal::parent_unnamed())),
-    ("over_budget", over_budget),
+    ("over_budget", valued::over_budget),
     ("overrun", |_| Ok(Refusal::overrun())),
     (
         "budget_without_task",
@@ -370,86 +383,6 @@ const REASONS: [Reasoned; 53] = [
 #[must_use]
 pub fn worded(code: &str) -> bool {
     REASONS.iter().any(|(known, _)| *known == code)
-}
-
-/// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
-/// the kernel's refusal carries (§8.1), nearest first; none where it carries none.
-fn undeclared(values: &Values) -> Result<Refusal, Failed> {
-    Ok(Refusal::undeclared(&named(values)?))
-}
-
-/// Returns the refusal `capacity_ended`, with the capacities its author holds at the seat it acts
-/// as, nearest the one it named first, which the kernel's refusal carries (§8.1); none where it
-/// carries none.
-fn capacity_ended(values: &Values) -> Result<Refusal, Failed> {
-    Ok(Refusal::capacity_ended(&named(values)?))
-}
-
-/// Returns the names `values` carries as the nearest of a lookup that missed, each a text, nearest
-/// first; none where it carries none.
-fn named(values: &Values) -> Result<Vec<Text>, Failed> {
-    let nearest = match values {
-        Values::Nearest(names) => names.as_slice(),
-        Values::None | Values::Recorded(_) | Values::Left(_) | Values::Holders(_) => &[],
-    };
-    (nearest.iter())
-        .map(|name| {
-            Text::new(&name.0)
-                .map_err(|error| Failed::Fault(format!("a nearest name `{}`: {error}", name.0)))
-        })
-        .collect()
-}
-
-/// Returns the refusal `full`, naming who holds the seat's places, which the kernel's refusal
-/// carries as its role's `listed` lets the taker read (§3.3): a principal by its name, the agent's
-/// seat of a binding as `<role>/<key>`.
-fn full(values: &Values) -> Result<Refusal, Failed> {
-    let holders = match values {
-        Values::Holders(holders) => holders.as_slice(),
-        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Left(_) => &[],
-    };
-    let named = (holders.iter())
-        .map(|holder| {
-            let said = match holder {
-                Holder::Principal(principal) => principal.0.0.clone(),
-                Holder::Seat(seat) => format!("{}/{}", seat.role.0, seat.point.0),
-            };
-            Text::new(&said).map_err(|error| Failed::Fault(format!("a holder `{said}`: {error}")))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Refusal::full(&named))
-}
-
-/// Returns the refusal `over_budget`, saying what is left of the budget the send would draw on,
-/// which the kernel's refusal carries (§1.5).
-fn over_budget(values: &Values) -> Result<Refusal, Failed> {
-    match values {
-        Values::Left(left) => Text::new(&left.0.to_string())
-            .map(|left| Refusal::over_budget(&left))
-            .map_err(|error| Failed::Fault(format!("what is left `{}`: {error}", left.0))),
-        Values::None | Values::Nearest(_) | Values::Recorded(_) | Values::Holders(_) => {
-            Err(Failed::Fault(
-                "the kernel refused a send `over_budget` that says nothing of what is left"
-                    .to_owned(),
-            ))
-        }
-    }
-}
-
-/// Returns the refusal `id_conflict`, naming what the act recorded under the id refers to, which
-/// the kernel's refusal carries, as a retry would see it (§8.1, step 2; §9, clause 3).
-fn conflict(values: &Values) -> Result<Refusal, Failed> {
-    match values {
-        Values::Recorded(id) => Text::new(&id.0)
-            .map(|recorded| Refusal::id_conflict(Some(&recorded)))
-            .map_err(|error| Failed::Fault(format!("a recorded fact's id `{}`: {error}", id.0))),
-        Values::None | Values::Nearest(_) | Values::Left(_) | Values::Holders(_) => {
-            Err(Failed::Fault(
-                "the kernel refused an act `id_conflict` that names nothing recorded under its id"
-                    .to_owned(),
-            ))
-        }
-    }
 }
 
 /// Returns the wire's answer to an act the kernel refused with `refusal`.

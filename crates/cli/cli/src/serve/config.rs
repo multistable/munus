@@ -6,7 +6,8 @@
 //!
 //! `config check` reads and checks them as `serve` does, through the same two functions
 //! (`super::settled`), so it passes what `serve` starts and refuses what `serve` refuses, with
-//! the same `settings_refused`. `config show` reads them alone (`super::layered`) and gives each
+//! the same `settings_refused`; what it passes may carry warnings (`super::warning`), which change
+//! nothing that is admitted. `config show` reads them alone (`super::layered`) and gives each
 //! setting's value and where it came from, so that a whole its mode refuses can still be read: a
 //! value that no setting takes is refused there too. It gives the command line's profile beside
 //! them (`crate::profile`): where its file is looked for, and the server, the credential's source
@@ -18,7 +19,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
 use super::settings::{MODES, Reading, SETTINGS, Source};
-use super::{OPTIONS, layered, parameters, settled};
+use super::{OPTIONS, Warning, layered, parameters, settled, warning};
 use crate::command::{Ran, options_alone};
 use crate::profile::{self, Origin, Profile};
 use crate::{Command, Error, Form, Tree, answer};
@@ -58,7 +59,8 @@ pub(crate) fn check() -> Result<Command, Error> {
                 "type": "object",
                 "properties": {
                     "mode": { "enum": MODES },
-                    "check": { "const": "passed" }
+                    "check": { "const": "passed" },
+                    "warnings": Warning::listed()
                 },
                 "required": ["mode", "check"],
                 "additionalProperties": false
@@ -172,7 +174,7 @@ fn shown() -> Value {
                     "file": file,
                     "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
                     "space": held(text.clone(), "The space a session's start reaches where `--space` names none, none where none is named: the server's default, `dev`."),
-                    "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`, or the program of the profile's `credential` command; never the credential."),
+                    "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`; the program of the profile's `credential` command; or `credential` where the command's first word names no program, as it may be the credential itself; never the credential."),
                     "credential_wait": held(json!({ "type": "integer", "minimum": 1, "maximum": 600 }), "The most seconds the profile's `credential` command runs before it is killed, with every program it started, and the line refused."),
                     "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
                 },
@@ -185,11 +187,20 @@ fn shown() -> Value {
     })
 }
 
-/// Reads and checks the settings, and gives the mode they run in.
+/// Reads and checks the settings, and gives the mode they run in, and their warnings where they
+/// give any.
 fn checked(tree: &Tree, args: Map<String, Value>) -> Ran {
     match settled(tree.world(), &args, Reading::Serving) {
         Ok(settings) => {
-            let result = json!({ "config": { "mode": settings.mode().word(), "check": "passed" } });
+            let mut config = Map::new();
+            config.insert("mode".to_owned(), json!(settings.mode().word()));
+            config.insert("check".to_owned(), json!("passed"));
+            let warnings = warning::of(&settings);
+            if !warnings.is_empty() {
+                let listed = warnings.iter().map(Warning::value).collect();
+                config.insert("warnings".to_owned(), Value::Array(listed));
+            }
+            let result = json!({ "config": config });
             Ok((Outcome::Result { args, result }, Vec::new()))
         }
         Err(refusal) => answer::helped(CHECK, Some(args), *refusal),
@@ -206,7 +217,8 @@ fn showing(tree: &Tree, args: Map<String, Value>) -> Ran {
         Ok(profile) => profile,
         Err(unread) => return answer::helped(SHOW, Some(args), unread.refusal()?),
     };
-    let result = json!({ "config": settings.shown(), "profile": profiled(&profile) });
+    let shown = settings.shown(tree.world().directory());
+    let result = json!({ "config": shown, "profile": profiled(&profile) });
     Ok((Outcome::Result { args, result }, Vec::new()))
 }
 
@@ -230,11 +242,7 @@ fn profiled(profile: &Profile) -> Value {
         held(json!(server.to_string()), *origin)
     });
     let credential = profile.source().map_or_else(none, |(source, origin)| {
-        let named = match source {
-            profile::Source::Variable => profile::TOKEN,
-            profile::Source::Command(words) => words.first().map_or("", String::as_str),
-        };
-        held(json!(named), *origin)
+        held(json!(source.shown()), *origin)
     });
     let space = (profile.space()).map_or_else(none, |(space, origin)| held(json!(space), *origin));
     let (wait, waited) = profile.wait();

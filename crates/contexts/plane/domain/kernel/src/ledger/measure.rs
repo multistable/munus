@@ -12,6 +12,7 @@
 //! the replayer read by, so that the rule is said once.
 
 use alloc::collections::BTreeSet;
+use alloc::vec::Vec;
 
 use crate::shape::ledger::{Grouped, Id, Keys, Measure, Time, Window};
 use crate::shape::parties::Principal;
@@ -281,13 +282,41 @@ pub fn counted<'k>(
         .len()
 }
 
-/// Returns the sum of the amounts appended to one group of a measure, each at the time of its
-/// step, that `window` holds at `now`: the read of one group over a window (§1.4).
+/// Returns the amounts appended to one group of a measure, each at the time of its step, that
+/// `window` holds at `now`, in the order of `rows`: the read of one group over a window (§1.4).
 #[must_use]
-pub fn summed(rows: &[(Time, i64)], window: Window, now: Time) -> i64 {
+pub fn held(rows: &[(Time, i64)], window: Window, now: Time) -> Vec<(Time, i64)> {
     rows.iter()
         .filter(|(at, _)| holds(window, now, *at))
+        .copied()
+        .collect()
+}
+
+/// Returns the sum of `amounts`, in their order: what a measure over a window reads of one group
+/// is the sum of what the window holds (§1.4).
+#[must_use]
+pub fn summed(amounts: &[(Time, i64)]) -> i64 {
+    amounts
+        .iter()
         .fold(0, |sum, (_, amount)| sum.saturating_add(*amount))
+}
+
+/// Returns from when a rolling window of `length` sums no more than `most` of `amounts`, none of
+/// them below 0 and nothing more being appended: when the newest amount that has to leave it does,
+/// since [`holds`] drops an amount once its length has passed. None where it never does, `most`
+/// being below 0, and none where the amounts sum no more than it already.
+#[must_use]
+pub fn frees(amounts: &[(Time, i64)], length: Time, most: i64) -> Option<Time> {
+    if most < 0 {
+        return None;
+    }
+    let mut newest = amounts.to_vec();
+    newest.sort_unstable_by(|(one, _), (other, _)| other.cmp(one));
+    let mut sum = 0_i64;
+    newest.into_iter().find_map(|(at, amount)| {
+        sum = sum.saturating_add(amount);
+        (sum > most).then(|| Time(at.0.saturating_add(length.0)))
+    })
 }
 
 /// Returns a time as a signed number, as large as one holds where it is larger.

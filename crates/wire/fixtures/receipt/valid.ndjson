@@ -3,3 +3,6 @@
 {"id":"a8","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","outcome":"gated","opened":[{"kind":"gated_act","fact":"g2"}],"wake":{"decision":"at_the_pass"}}
 {"id":"a9","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"set","fact":"s1"}],"wake":{"decision":"folded","why":"a wake granted at that address 3 minutes before"}}
 {"id":"a10","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","outcome":"a_later_outcome","opened":[],"wake":{"decision":"a_later_decision"}}
+{"id":"a11","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"late":"canceled"}
+{"id":"a12","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"late":"a_later_ending"}
+{"id":"a13","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"hold","fact":"hold-1"}],"incarnation":"2"}

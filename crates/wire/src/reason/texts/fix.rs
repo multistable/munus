@@ -44,7 +44,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Make each act under an id of its own, and send a retry exactly as the act was first sent."
         }
         Reason::Pair => {
-            "Send again once the window holds fewer exchanges, or end the loop; the space's owner may set another limit for a pair, in `charter.limits`."
+            "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`."
         }
         Reason::TurnEnded => {
             "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
@@ -89,7 +89,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give an `attend` up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::NotHeld => {
-            "Make the pull again, in the same turn, a task at a time, giving up each that is refused."
+            "Make the pull again, in the same turn, a task at a time, giving up each that is refused, except one whose bell was just answered `taken`: pull that one again a moment later, a few times at most."
         }
         Reason::FetchUnnamed => "Give the pull up.",
         Reason::BuiltIn => "Give the act up: made again, under any id, by anyone, it never lands.",
@@ -152,6 +152,9 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::Share => guards::SHARE_FIX,
         Reason::SelectionCap => guards::SELECTION_CAP_FIX,
         Reason::SelectionRepeats => guards::SELECTION_REPEATS_FIX,
+        Reason::EmptySelection => guards::EMPTY_SELECTION_FIX,
+        Reason::AboutOnASelection => guards::ABOUT_ON_A_SELECTION_FIX,
+        Reason::CopiesOnASelection => guards::COPIES_ON_A_SELECTION_FIX,
         Reason::LineBelowOne => guards::LINE_BELOW_ONE_FIX,
         Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY_FIX,
         Reason::LinePastCopies => guards::LINE_PAST_COPIES_FIX,
