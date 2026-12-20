@@ -244,9 +244,9 @@ impl<'de> Deserialize<'de> for Open<GatedState> {
     }
 }
 
-/// What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, what it
-/// waits for, when it expires, and, for a plan, the plan with the form its digest is made of and
-/// what its author said.
+/// What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, and how it
+/// ended where it is `ended`, what it waits for, when it expires, and, for a plan, the plan with
+/// the form its digest is made of and what its author said.
 ///
 /// Until it passes, only its author sees it. Its `state` is a word of §13's, and a reader keeps a
 /// word it does not know.
@@ -268,6 +268,10 @@ pub struct GatedSeen {
     /// Where it stands: `waiting`, `passed`, `ended` or `expired`.
     #[schemars(with = "Open<GatedState>")]
     pub state: Open<GatedState>,
+    /// How it ended, where its `state` is `ended`, and only there: the word its `end` states (§1.1), for a plan the code of the check that failed at its pass, or `capacity_gone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub ending: Option<Text>,
     /// What it waits for, as its entry's `waits` writes it: `apply`, for a plan, its author's own `apply` of its digest.
     pub waits: Text,
     /// When it expires, or expired, an instant of the ledger's time in seconds.
@@ -288,6 +292,9 @@ pub struct GatedSeen {
 struct GatedSeenFields {
     /// Where it stands.
     state: Open<GatedState>,
+    /// How it ended, where it is `ended`.
+    #[serde(default, deserialize_with = "expect::present")]
+    ending: Option<Text>,
     /// What it waits for.
     waits: Text,
     /// When it expires.
@@ -304,11 +311,12 @@ expect::own_object!(GatedSeen, fields GatedSeenFields, "a gated act seen, which 
 
 impl GatedSeen {
     /// Returns what is seen of a gated act that stands at `state`, waits for `waits` and expires at
-    /// `expires`; neither the plan it is nor what its author said.
+    /// `expires`; neither how it ended, the plan it is, nor what its author said.
     #[must_use]
     pub const fn new(state: Open<GatedState>, waits: Text, expires: Natural) -> Self {
         Self {
             state,
+            ending: None,
             waits,
             expires,
             plan: None,

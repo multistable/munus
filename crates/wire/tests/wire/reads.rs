@@ -218,13 +218,14 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// kind; an answer with all that is seen of a message, one with no `text`, and one with its `text`
 /// and its `context`; a task an answer ended, with its seats, its times and its messages, one its
 /// seat took on, and one a question stops; a set, a thing seen this version does not know; a
-/// card that says all it may and one that says nothing; and two gated acts, a plan that waits and
-/// one whose state this version does not know (§3.3, §4.5, §4.6, §5, §8.3, §12, §13).
+/// card that says all it may and one that says nothing; and three gated acts, a plan that waits,
+/// one whose state this version does not know, and a plan that ended at its pass (§3.3, §4.5,
+/// §4.6, §5, §8.3, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, four
-///   messages, three tasks, the key `set`, kept with its value, two cards and two gated acts;
+///   messages, three tasks, the key `set`, kept with its value, two cards and three gated acts;
 /// - the tasks' positions are `waiting`, `closed`, `closed`, the text
 ///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
 ///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
@@ -243,7 +244,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
             "message", "message", "message", "task", "task", "task", "set", "card", "card",
-            "gated", "gated"
+            "gated", "gated", "gated"
         ]
     );
     let tasks: Vec<_> = seen

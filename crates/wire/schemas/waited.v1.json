@@ -843,6 +843,11 @@
           "$ref": "#/$defs/OpenGatedState",
           "description": "Where it stands: `waiting`, `passed`, `ended` or `expired`."
         },
+        "ending": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How it ended, where its `state` is `ended`, and only there: the word its `end` states (§1.1), for a plan the code of the check that failed at its pass, or `capacity_gone`."
+        },
         "waits": {
           "type": "string",
           "minLength": 1,
@@ -867,7 +872,7 @@
         "waits",
         "expires"
       ],
-      "description": "What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, what it waits for, when it expires, and, for a plan, the plan with the form its digest is made of and what its author said."
+      "description": "What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, and how it ended where it is `ended`, what it waits for, when it expires, and, for a plan, the plan with the form its digest is made of and what its author said."
     },
     "OpenGatedState": {
       "description": "A member, or the text of a member that this version does not know.",

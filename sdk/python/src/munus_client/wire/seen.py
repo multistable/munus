@@ -213,13 +213,14 @@ SeenGated = TypedDict(
     },
 )
 
-# What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, what it waits
-# for, when it expires, and, for a plan, the plan with the form its digest is made of and what its
-# author said.
+# What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, and how it
+# ended where it is `ended`, what it waits for, when it expires, and, for a plan, the plan with the
+# form its digest is made of and what its author said.
 GatedSeen = TypedDict(
     "GatedSeen",
     {
         "state": "OpenGatedState",
+        "ending": NotRequired[str],
         "waits": str,
         "expires": str,
         "plan": NotRequired["PlanSeen"],

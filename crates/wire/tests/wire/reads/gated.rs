@@ -67,8 +67,8 @@ fn a_plan_s_answer_and_the_read_of_a_gated_act_enter_as_no_break() {
 /// is the plan's, and states its expiry once, as the gated act's.
 ///
 /// Scenario: the valid receipt of a plan, which opened its gated act and has no outcome; and the
-/// two valid gated acts seen: a plan that waits for its author's `apply`, with what it says, and
-/// one whose state this version does not know (§5; §13, the reads `{receipt}` and `{gated}`).
+/// first two valid gated acts seen: a plan that waits for its author's `apply`, with what it says,
+/// and one whose state this version does not know (§5; §13, the reads `{receipt}` and `{gated}`).
 ///
 /// Expected behavior:
 /// - the receipt's plan has an expiry, 90000, and no form; it has no outcome, and opens one fact;
@@ -111,8 +111,42 @@ fn a_plan_s_receipt_says_its_expiry_and_a_read_of_it_its_form() {
         seen[0].text,
         Some(Content::new(json!("Pause new work until Monday.")))
     );
-    assert_eq!(seen.len(), 2);
+    assert_eq!(seen.len(), 3);
     assert!(matches!(&seen[1].state, Open::Unknown(word) if word.as_str() == "a_later_state"));
     assert_eq!(seen[1].waits.as_str(), "approval");
     assert!(seen[1].plan.is_none() && seen[1].text.is_none());
+}
+
+/// A gated act that ended without passing, and not by its expiry, says the word its `end` states;
+/// one that waits, or whose state this version does not know, says none; and the field enters the
+/// published shape of what is seen as no break.
+///
+/// Scenario: the schema of what is seen against itself with `ending` taken out of a gated act's
+/// fields, as a client of the version before it reads it; and the three valid gated acts seen: a
+/// plan that waits, one whose state this version does not know, and a plan that ended at its pass
+/// where the check `selection_cap` failed (§1.1, §5; §13, the read `{gated}`).
+///
+/// Expected behavior:
+/// - taking `ending` out is no break, so that a client of the version before reads an ended plan
+///   as a gated act;
+/// - the plan that ended reads `ended`, waits for `apply` and says the ending `selection_cap`;
+/// - the other two say no ending, and write none.
+#[test]
+fn a_gated_act_that_ended_at_its_pass_says_the_word_its_end_states() {
+    let derived = derived::schema("seen").unwrap();
+    let mut before = derived.clone();
+    let fields = &mut before["$defs"]["GatedSeen"]["properties"];
+    fields.as_object_mut().unwrap().remove("ending");
+    let seen = gated().unwrap();
+    let written: Vec<serde_json::Value> = (seen.iter())
+        .map(|gated| serde_json::to_value(gated).unwrap())
+        .collect();
+
+    assert_eq!(breaks(&before, &derived), Vec::<String>::new());
+    assert_eq!(seen[2].state, Open::Known(GatedState::Ended));
+    assert_eq!(seen[2].waits.as_str(), "apply");
+    let endings: Vec<Option<&str>> = (written.iter())
+        .map(|gated| gated.get("ending").and_then(serde_json::Value::as_str))
+        .collect();
+    assert_eq!(endings, [None, None, Some("selection_cap")]);
 }
