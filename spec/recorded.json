@@ -5683,6 +5683,13 @@
   }
  },
  {
+  "test": "tests/test_receipts.py::test_a_retry_of_an_apply_whose_pass_failed_is_answered_as_it_was_first",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_retry_of_an_apply_whose_pass_failed_is_answered_as_it_was_first": 13
+  }
+ },
+ {
   "test": "tests/test_receipts.py::test_a_retry_of_three_copies_at_one_seat_under_its_id_answers_their_message",
   "status": "recorded",
   "vectors": {
@@ -5708,6 +5715,13 @@
   "status": "recorded",
   "vectors": {
    "test_receipts__test_another_act_under_the_id_of_a_send_to_three_seats_is_refused_naming_its_message": 8
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_another_act_under_the_id_of_an_apply_whose_pass_failed_is_refused_naming_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_another_act_under_the_id_of_an_apply_whose_pass_failed_is_refused_naming_nothing": 13
   }
  },
  {

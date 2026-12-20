@@ -2,10 +2,12 @@
 """What an act's receipt names (§4.7, §13): one id. A send that opens one task names the task, and one under a line
 its set; a send that opens several copies with no line, at one seat, across a selection or at a plan's apply, names
 their message, their root. A retry under its id is answered with it, and another act under that id is refused naming
-it (§8.1 step 2, §9 clause 3)."""
+it (§8.1 step 2, §9 clause 3). An apply whose pass failed opened and holds nothing: its retry is answered as it was
+first, and another act under its id is refused naming nothing."""
 import pytest
 
 from kernel import surface as S
+from kernel.entry import brief
 from kernel.world import Refused
 from record.driver import receipt
 
@@ -155,3 +157,50 @@ def test_a_retry_of_a_gated_selection_after_its_pass_answers_its_message_gated_a
     assert (sent, takes) == ({"ref": gid, "outcome": "gated"}, [{"ref": t} for t in opened])
     assert (receipt(again, answer), again.entries == w.entries) == (
         {"ref": message_of(w, opened), "outcome": "gated"}, True)
+
+
+def failed_apply():
+    """A space where ana's plan to `agent/bo` and `agent/di` ended at its pass, applied under the id `a1`: she sent
+    `agent/bo` the same words at 0, planned at 20 under a line on repeats of 10, and the line, set back to a day,
+    refused it at the pass."""
+    w, _ = S.send(base(), "ana", ANA, BO, "again")
+    w = S.tick(S.rule(w, "owner", "limit", repeats=10), 20)
+    w, plan = S.send(w, "ana", ANA, [BO, DI], "again", plan=True)
+    w = S.rule(w, "owner", "limit", repeats=86400)
+    w, opened = S.apply(w, "ana", ANA, plan["plan"], id="a1")
+    return w, plan, opened
+
+
+def test_a_retry_of_an_apply_whose_pass_failed_is_answered_as_it_was_first():
+    """A retry under its id of an `apply` whose pass failed is answered as the apply was first, with nothing opened,
+    and records nothing.
+
+    Scenario: ana sends `agent/bo` the words "again"; the owner sets the line on repeats to 10; at 20 ana plans a send
+    of "again" to `agent/bo` and `agent/di`; the owner sets the line back to a day; ana applies the plan under the id
+    `a1`, which ends it `repeat`, and applies it under `a1` again (§5: a check that fails at the pass ends the act;
+    §8.1 step 2).
+
+    Expected behavior:
+    - the apply opens nothing, and its plan ends `repeat`;
+    - the retry opens nothing, and leaves no entry.
+    """
+    w, plan, opened = failed_apply()
+    again, answer = S.apply(w, "ana", ANA, plan["plan"], id="a1")
+    end = brief(w.entries[-1])
+    assert (opened, end[0], end[2:], answer, again.entries == w.entries) == (None, "end", ("repeat",), None, True)
+
+
+def test_another_act_under_the_id_of_an_apply_whose_pass_failed_is_refused_naming_nothing():
+    """Another act under the id of an `apply` whose pass failed is refused `id_conflict`, and the refusal names no
+    fact, since that apply opened and holds nothing.
+
+    Scenario: as above, ana's apply under `a1` ends its plan `repeat`; she then sends `agent/di` the words "other"
+    under `a1` (§8.1 step 2: another act under an id is refused; `id_conflict`'s `recorded` is null where the act
+    recorded under it opened and holds nothing).
+
+    Expected behavior:
+    - the send is refused `id_conflict`, recording nothing.
+    """
+    w, _, _ = failed_apply()
+    r = refused(S.send, w, "ana", ANA, [DI, ED], "other", id="a1")
+    assert (r.code, r.details["recorded"]) == ("id_conflict", None)
