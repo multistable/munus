@@ -426,25 +426,44 @@ fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
     })
 }
 
-/// Runs `send` to the addresses `listed` reads, and offers the wait on each task its receipt says
-/// it opened, by that task's id: the receipt's own `id` is the act's, which no wait takes.
+/// Runs `send` to the addresses `listed` reads, and offers what [`waits`] makes of its receipt.
 fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let came = listed::addressed(world, &args).and_then(|sent| acted(world, "send", &sent, send));
     receipted_then("send", args, came, waits)
 }
 
-/// Returns the wait on each task that `receipt` says its send opened, where its id is a word a
-/// line takes.
+/// Returns what a send whose receipt is `receipt` offers next, by the id of a task it opened, where
+/// that id is a word a line takes: the wait on its one task; or, where it opened more than one, as a
+/// send to a list does, the read of the first alone, which names the message whose wait lists them
+/// all, so that the line is as long for a thousand addresses as for two. The receipt's own `id` is
+/// the act's, which no wait takes.
 fn waits(receipt: &wire::Receipt) -> Result<Vec<NextAction>, Error> {
-    (receipt.opened.iter())
+    let tasks: Vec<&str> = (receipt.opened.iter())
         .filter(|opened| opened.kind == Open::Known(FactKind::Task))
         .map(|opened| opened.fact.as_str())
-        .filter(|task| task.chars().count() <= ARGUMENT)
-        .map(|task| {
+        .collect();
+    let offered = match tasks.as_slice() {
+        [] => None,
+        [task] => Some((
+            vec!["wait", *task],
+            "Wait until the task has ended, and read its answer",
+        )),
+        [first, ..] => Some((
+            vec!["read", "task", *first],
+            "Read the first task; it names the message to wait on for what became of each address",
+        )),
+    };
+    (offered.into_iter())
+        .filter(|(words, _)| {
+            words
+                .last()
+                .is_some_and(|task| task.chars().count() <= ARGUMENT)
+        })
+        .map(|(words, why)| {
             Ok(NextAction::new(
-                Text::new(&shell::line(["wait", task]))?,
-                Text::new("Wait until the task has ended, and read its answer")?,
+                Text::new(&shell::line(words))?,
+                Text::new(why)?,
             ))
         })
         .collect()

@@ -206,3 +206,45 @@ fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(
     assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
+
+/// A send to a long list offers one next action, the read of its first task, whatever the list's
+/// length, so that its line does not grow with the list; run back, the program takes it.
+///
+/// Scenario: in a place whose session `ana` holds no open turn, `munus send --to-file seats.txt
+/// --text status`, the file holding 300 addresses, `agent/k000` to `agent/k299`, which the plane
+/// answers with a task for each, `task-1` to `task-300`; then the line of its next action.
+///
+/// Expected behavior:
+/// - the receipt names the 300 tasks, and the line one next action alone, `munus read task task-1`,
+///   saying that the first task names the message to wait on for what became of each address;
+/// - that line is refused neither for its usage nor as an unknown name.
+#[test]
+fn a_send_to_a_long_list_offers_one_next_action_the_read_of_its_first_task() -> Result<(), Failed> {
+    let place = Place::new("long")?;
+    let seats = (0..300).map(|key| format!("agent/k{key:03}"));
+    let seats = seats.collect::<Vec<_>>().join("\n");
+    let tree = held(&place, &[("seats.txt", &seats)])?;
+
+    let sent = answered(&tree, &send(&["--to-file", "seats.txt"]))?;
+    let next = sent["next_actions"].as_array().cloned().unwrap_or_default();
+    let command = next.first().and_then(|next| next["command"].as_str());
+    let words =
+        crate::census::words_of(command.ok_or("a next action")?).ok_or("a line of munus")?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let taken = refused(&answered(&tree, &words)?);
+
+    let opened = sent["result"]["opened"].as_array().map(Vec::len);
+    assert_eq!(opened, Some(301), "a hold and 300 tasks: {sent}");
+    assert_eq!(
+        next,
+        [json!({
+            "command": "munus read task task-1",
+            "description": "Read the first task; it names the message to wait on for what became of each address"
+        })]
+    );
+    assert!(
+        !["invalid_usage", "unknown_name"].contains(&taken.0.as_str().unwrap_or_default()),
+        "{taken:?}"
+    );
+    Ok(())
+}

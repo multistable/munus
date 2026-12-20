@@ -10,6 +10,7 @@
 mod card;
 mod said;
 
+use std::cell::OnceCell;
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
@@ -247,12 +248,19 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Runs `read`. A task that an answer ended is followed by the read of that message, which the
-/// scope's owner is not shown.
+/// scope's owner is not shown; and a task that the session's seat sent, by the wait on the message
+/// it copies ([`said::sent`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = answered(tree.world(), &args, seen);
+    let reader = OnceCell::new();
+    let came = answered(tree.world(), &args, |world, session, args, call| {
+        let _ = reader.set(session.seat.clone());
+        seen(world, session, args, call)
+    });
     let next = match &came {
         Ok(seen) if arg(&args, "as") != MadeAs::OWNER => {
-            said::following(seen.pointer("/task/answer"))?
+            let mut next = said::following(seen.pointer("/task/answer"))?;
+            next.extend(said::sent(seen.get("task"), reader.get())?);
+            next
         }
         Ok(_) | Err(_) => Vec::new(),
     };
