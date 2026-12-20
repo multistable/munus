@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "A receipt names what its act opened or holds by one id: a send that opens several copies with no line, at one seat, across a selection or at a plan's apply, names their message, their root (§4.7), where it named each task. A retry under its id is answered with the message, after a gated selection's pass too, with `gated`, and another act under that id is refused `id_conflict` naming it. The kit's vectors that held a list are recorded again in place, and it gains the vectors of the new tests."

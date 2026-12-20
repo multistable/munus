@@ -15,6 +15,7 @@ mod rounds;
 
 use munus_kernel::acts::{Releasing, Stated, Taking};
 use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::task;
 use munus_kernel::seats::end::Release;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
@@ -46,6 +47,16 @@ pub(super) fn to(points: &[&str], content: &str) -> Send {
 /// What `who`'s apply of `digest`, made as the agent's seat of `at`, came to.
 pub(super) fn applied(world: &mut World, who: &str, at: &str, digest: &Digest) -> Came {
     world.act(who, Some(seat("agent", at)), Stated::Apply(digest.clone()))
+}
+
+/// The message each task of `copies` is a copy of, in order; `none` for a task not found.
+fn copies_of(world: &World, copies: &[&str]) -> Vec<String> {
+    (copies.iter())
+        .map(|copy| match world.task(&Id((*copy).to_owned())) {
+            Some(found) => task::message(found).0.clone(),
+            None => "none".to_owned(),
+        })
+        .collect()
 }
 
 /// The refusal `plan_ended`, carrying how the plan stopped waiting.
@@ -254,8 +265,8 @@ fn an_apply_of_a_plan_that_passed_is_refused_plan_ended_passed() {
 /// `apply-1`, and then again under the same id and digest (§5; §8.1, step 2; §9, clause 3).
 ///
 /// Expected behavior:
-/// - the retry is a retry: its entry is the first apply's, its receipt the same, naming `task-1`
-///   and `task-2`, and nothing is appended.
+/// - the retry is a retry: its entry is the first apply's, its receipt the same, naming
+///   `message-1`, the root of `task-1` and `task-2` (§4.7), and nothing is appended.
 #[test]
 fn a_retry_of_an_apply_that_passed_is_answered_with_its_first_answer() {
     let mut world = World::new(&AGENTS, &[]);
@@ -275,11 +286,9 @@ fn a_retry_of_an_apply_that_passed_is_answered_with_its_first_answer() {
     assert_eq!((&retry.act, &retry.receipt), (&first.act, &first.receipt));
     assert_eq!(
         first.receipt.map(|receipt| receipt.refers),
-        Some(Referred::Several(vec![
-            Id("task-1".to_owned()),
-            Id("task-2".to_owned())
-        ]))
+        Some(Referred::Message(Id("message-1".to_owned())))
     );
+    assert_eq!(copies_of(&world, &["task-1", "task-2"]), ["message-1"; 2]);
     assert_eq!(world.state.entries.len(), before);
 }
 
@@ -327,8 +336,8 @@ fn a_plan_cannot_be_withdrawn_and_ends_at_its_expiry() {
 ///
 /// Expected behavior:
 /// - the plan made again waits as `gated act-2`, under the same digest;
-/// - the apply is admitted, opening `task-1` and `task-2`, and `gated act-2` has passed while
-///   `gated act-1` stays ended.
+/// - the apply is admitted, opening `task-1` and `task-2`, and names their message, `message-1`;
+///   `gated act-2` has passed while `gated act-1` stays ended.
 #[test]
 fn a_plan_made_again_after_it_ended_is_found_anew() {
     let mut world = World::new(&AGENTS, &[]);
@@ -349,11 +358,9 @@ fn a_plan_made_again_after_it_ended_is_found_anew() {
     assert_eq!((&again, &remade.id), (&first, &gated(2)));
     assert_eq!(
         apply.map(|came| came.map(|verdict| verdict.receipt.map(|receipt| receipt.refers))),
-        Ok(Ok(Some(Referred::Several(vec![
-            Id("task-1".to_owned()),
-            Id("task-2".to_owned())
-        ]))))
+        Ok(Ok(Some(Referred::Message(Id("message-1".to_owned())))))
     );
+    assert_eq!(copies_of(&world, &["task-1", "task-2"]), ["message-1"; 2]);
     let positions: Vec<&str> = [gated(1), gated(2)]
         .iter()
         .map(|id| match world.state.facts.get(id) {

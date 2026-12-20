@@ -5669,6 +5669,48 @@
   "reason": "runs with the switch `judged_never_confers` off"
  },
  {
+  "test": "tests/test_receipts.py::test_a_retry_of_a_gated_selection_after_its_pass_answers_its_message_gated_and_a_copys_take_reads_no_outcome",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_retry_of_a_gated_selection_after_its_pass_answers_its_message_gated_and_a_copys_take_reads_no_outcome": 19
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_a_retry_of_a_send_to_three_seats_under_its_id_answers_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_retry_of_a_send_to_three_seats_under_its_id_answers_its_message": 8
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_a_retry_of_three_copies_at_one_seat_under_its_id_answers_their_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_retry_of_three_copies_at_one_seat_under_its_id_answers_their_message": 12
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_a_send_to_three_seats_names_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_send_to_three_seats_names_its_message": 7
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_an_apply_of_a_plan_to_three_seats_names_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_an_apply_of_a_plan_to_three_seats_names_its_message": 8
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_another_act_under_the_id_of_a_send_to_three_seats_is_refused_naming_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_another_act_under_the_id_of_a_send_to_three_seats_is_refused_naming_its_message": 8
+  }
+ },
+ {
   "test": "tests/test_refusals_in_text.py::test_every_code_the_model_can_refuse_with_has_a_section",
   "status": "unrecordable",
   "reason": "calls no input of the model"

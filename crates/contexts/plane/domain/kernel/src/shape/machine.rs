@@ -93,7 +93,8 @@ pub enum Decision {
 pub enum Referred {
     /// One fact: a task, a set, a hold or a gated act.
     One(Id),
-    /// The message that joined a task, which a send about the task answers with (§4.3).
+    /// A message: the one that joined a task, which a send about the task answers with (§4.3), or
+    /// the root of the several copies a send opened with no line (§4.7).
     Message(Id),
     /// The copies a send of several opened at one seat with no line, in their order.
     Several(Vec<Id>),

@@ -6,6 +6,7 @@
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
+use munus_kernel::shape::machine::Referred;
 use munus_kernel::shape::seats::Seat;
 
 use super::{applied, ended, made_plan, released, to};
@@ -48,8 +49,8 @@ fn orders() -> Vec<Vec<&'static str>> {
 ///
 /// Expected behavior:
 /// - there are 205 selections;
-/// - each plain plan's apply opens one task at each address, in the order of the selection, and
-///   answers with exactly those tasks;
+/// - each plain plan's apply opens one task at each address, in the order of the selection, each
+///   a copy of one message, and answers with their root: the one task, or that message (§4.7);
 /// - each plan stating copies opens none.
 #[test]
 fn an_apply_opens_exactly_its_plans_addresses_in_order_or_none() {
@@ -71,11 +72,14 @@ fn an_apply_opens_exactly_its_plans_addresses_in_order_or_none() {
             let came = applied(&mut world, "ana", "ana", &plan);
 
             let verdict = came.expect("built").expect("admitted");
-            let opened: Vec<(Id, Seat)> = (verdict.facts.iter())
+            let opened: Vec<(Id, Seat, Id)> = (verdict.facts.iter())
                 .filter_map(task::of)
-                .map(|found| (task::id(found).clone(), task::to(found).clone()))
+                .map(|found| {
+                    let message = task::message(found).clone();
+                    (task::id(found).clone(), task::to(found).clone(), message)
+                })
                 .collect();
-            let addresses: Vec<Seat> = opened.iter().map(|(_, at)| at.clone()).collect();
+            let addresses: Vec<Seat> = opened.iter().map(|(_, at, _)| at.clone()).collect();
             let want = if copies == 1 {
                 seats(&points)
             } else {
@@ -83,13 +87,16 @@ fn an_apply_opens_exactly_its_plans_addresses_in_order_or_none() {
             };
             assert_eq!(addresses, want, "{points:?}, {copies} copies");
             assert_eq!(world.tasks().len(), want.len(), "{points:?}, {copies}");
-            let answered: Vec<Id> = match verdict.receipt.map(|receipt| receipt.refers) {
-                Some(munus_kernel::shape::machine::Referred::Several(ids)) => ids,
-                Some(munus_kernel::shape::machine::Referred::One(id)) => vec![id],
-                Some(_) | None => Vec::new(),
+            let answered = verdict.receipt.map(|receipt| receipt.refers);
+            let root = match opened.as_slice() {
+                [] => None,
+                [(one, _, _)] => Some(Referred::One(one.clone())),
+                [(_, _, message), rest @ ..] => {
+                    assert!(rest.iter().all(|(_, _, of)| of == message), "{points:?}");
+                    Some(Referred::Message(message.clone()))
+                }
             };
-            let ids: Vec<Id> = opened.into_iter().map(|(id, _)| id).collect();
-            assert_eq!(answered, ids, "{points:?}, {copies} copies");
+            assert_eq!(answered, root, "{points:?}, {copies} copies");
         }
     }
 }

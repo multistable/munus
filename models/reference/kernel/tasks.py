@@ -588,6 +588,24 @@ def _receipt(w, ref, outcome):
         w.__dict__.setdefault("outcomes", {}).setdefault(ref, outcome)
 
 
+def root(w, ref):
+    """§4.7, §13: the one id a receipt names for what an act opened or holds. The model holds the copies a send opened
+    with no line, at one seat, across a selection or at a plan's apply, as the list of their tasks; their root is the
+    message they carry. Any other ref is its own, and so is the list in a world that keeps no message as a kind of fact
+    (H2's), where the copies carry their content and have no root to name."""
+    if not isinstance(ref, list):
+        return ref
+    return w.tasks[ref[0]].get("message", ref)
+
+
+def _became(w, gid, ref):
+    """§8.1 step 2: a gated act, once it passed, is recorded under the id it was made under as what its pass opened,
+    `ref`, so that a retry under that id is answered with it, and another act under it is refused naming it."""
+    for key, (digest, kind, recorded) in list(w.ids.items()):
+        if recorded == gid:
+            w.ids[key] = (digest, kind, ref)
+
+
 def _said(turn):
     """§1.1, §10: what an act that opens a task said of its turn, a turn's name or `none`, is in its entry's
     `declared`; an act that said nothing of it states nothing."""
@@ -694,19 +712,21 @@ def _open_now(w, v, seats=None, for_=None):
         + ([dict(kind="set", id=sid)] if sid else [])    # §1.1: every fact the entry made
     if sid:
         w.sets[sid]["copies"] = tids
-    ref = sid or tids[0]
+    opened = sid or (tids[0] if len(tids) == 1 else tids)   # its set under a line, its one task, or its copies
+    ref = root(w, opened)                             # by one id: the root of several copies (§4.7)
     if v.get("id_"):                                  # §8.1 step 2: what a gated act became carries its recorded outcome
         _receipt(w, ref, "gated")
+        _became(w, v["id_"], ref)
     if v.get("id_") and v.get("wake_asked"):          # §8.4 rule 7: a wake asked on a gated send is decided at its pass
         from .wakes import decide_at_pass
-        decide_at_pass(w, v, ref)
+        decide_at_pass(w, v, sid or tids[0])
     if v["id"]:
         w.ids[(v["principal"], v["as_seat"], v["id"])] = (v.get("act_digest", v["digest"]), "task", ref)
         w.outside["task_ids"].setdefault((v["principal"], v["as_seat"], v["id"]), []).append(ref)
     if v["capacity"]:
         work(w, v["capacity"])
-    w.outside["took_effect"].append(dict(act="send", task=ref, capacity_live=(not v["capacity"]) or w.bindings[v["capacity"]]["live"]))
-    return ref if (sid or len(tids) == 1) else tids
+    w.outside["took_effect"].append(dict(act="send", task=sid or tids[0], capacity_live=(not v["capacity"]) or w.bindings[v["capacity"]]["live"]))
+    return opened
 
 
 def _join(w, v):
