@@ -177,6 +177,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::EmptySelection => Refusal::empty_selection(),
         Reason::AboutOnASelection => Refusal::about_on_a_selection(),
         Reason::CopiesOnASelection => Refusal::copies_on_a_selection(),
+        Reason::PlanDigest => Refusal::plan_digest(),
+        Reason::PlanEnded => Refusal::plan_ended(&text("passed")),
     }
 }
 
@@ -273,7 +275,8 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `generic`; and the plane's `closed`, `not_eligible`, `undeclared`, `no_power` and
 ///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`; and the
 ///   plane's `empty_selection`, `about_on_a_selection` and `copies_on_a_selection`, of a
-///   selection's shape, the code `invalid_input`.
+///   selection's shape, the code `invalid_input`; and an apply's `plan_digest` and `plan_ended`
+///   the code `refused`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -391,6 +394,8 @@ fn each_reason_has_its_one_code() {
             ("empty_selection", Code::InvalidInput),
             ("about_on_a_selection", Code::InvalidInput),
             ("copies_on_a_selection", Code::InvalidInput),
+            ("plan_digest", Code::Refused),
+            ("plan_ended", Code::Refused),
         ]
     );
 }

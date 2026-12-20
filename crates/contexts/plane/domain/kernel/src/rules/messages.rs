@@ -32,7 +32,9 @@ pub struct Sent<'a> {
     /// Each party it is sent to, once: the other party of each pair it counts in.
     pub to: &'a [Seat],
     /// How many times the rate and the burst count it: once for each party it reaches, so each
-    /// address of a selection, each copy, and each member of an ask's expected set.
+    /// address of a selection, each copy, and each member of an ask's expected set; none for a
+    /// plan's send read again at its pass, which counted at its making and reaches no party anew,
+    /// and so counts in no pair either (§5).
     pub reach: u32,
 }
 
@@ -166,7 +168,14 @@ pub fn counted(sent: &Sent<'_>) -> Vec<Appended> {
 fn groups(sent: &Sent<'_>, guard: Guard) -> Result<Vec<(Vec<Grouped>, u32)>, Stop> {
     match counts(guard) {
         Some((_, By::Principal)) => Ok(vec![(by(sent.principal), sent.reach)]),
-        Some((_, By::Pair)) => Ok(sent.to.iter().map(|to| (pair(sent.from, to), 1)).collect()),
+        Some((_, By::Pair)) => {
+            let each = u32::from(sent.reach > 0);
+            Ok(sent
+                .to
+                .iter()
+                .map(|to| (pair(sent.from, to), each))
+                .collect())
+        }
         None => Err(Stop::Fault(Fault("a guard that counts no message"))),
     }
 }

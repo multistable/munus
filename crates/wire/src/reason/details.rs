@@ -292,6 +292,8 @@ impl Reason {
             | Self::NotARegistration
             | Self::CapacityEnded
             | Self::NoSuchFact
+            | Self::PlanDigest
+            | Self::PlanEnded
             | Self::NoChange
             | Self::NoOffer
             | Self::CancelTheRoot
@@ -402,6 +404,10 @@ impl Reason {
             Self::LimitChartered => LIMIT_CHARTERED,
             Self::CharterRefused => CHARTER_REFUSED,
             Self::LimitRefused => LIMIT_REFUSED,
+            Self::PlanEnded => &[(
+                "state",
+                "How the plan stopped waiting: `passed`, `expired`, or the code its pass was refused with.",
+            )],
             Self::OverBudget => &[(
                 "left",
                 "What is left of the nearest budget above the send, on the meter its sum would pass, as a whole number.",
@@ -455,6 +461,7 @@ impl Reason {
             | Self::NotARegistration
             | Self::CapacityEnded
             | Self::NoSuchFact
+            | Self::PlanDigest
             | Self::NoChange
             | Self::NoOffer
             | Self::CancelTheRoot

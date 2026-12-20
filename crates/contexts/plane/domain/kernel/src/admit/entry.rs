@@ -42,21 +42,37 @@ pub fn by_owner_or_seat<'m>(
 ) -> Result<Authored<'m>, Stop> {
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
     match &made.seat {
-        Some(seat) => {
-            let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-            let holders = round.need::<kind::Holders>(seat.clone())?;
-            let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
-                return Ok(Err(refused("not_holder", None)));
-            };
-            let author = attending.author(&InCapacity::Alone);
-            let registrations = attending.registrations().into_iter().cloned().collect();
-            Ok(Ok((author, Some((seat, registrations)))))
-        }
+        Some(seat) => Ok(by_seat(seat, principal, round)?
+            .map(|(author, registrations)| (author, Some((seat, registrations))))),
         None if owner.as_ref() == Some(principal) => {
             Ok(Ok((Author::Owner(principal.clone()), None)))
         }
         None => Ok(Err(refused("not_holder", None))),
     }
+}
+
+/// Returns who makes an act as `seat`, in no capacity it names (§1.1, §2): its author and every
+/// registration by which its author attends the seat, in the order of their takes; or, made as a
+/// seat its author does not attend, its refusal `not_holder`.
+///
+/// # Errors
+///
+/// As [`by_owner_or_seat`].
+pub fn by_seat(
+    seat: &Seat,
+    principal: &Principal,
+    round: &mut Round<'_>,
+) -> Result<Result<(Author, Vec<Live>), Verdict>, Stop> {
+    let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
+    let holders = round.need::<kind::Holders>(seat.clone())?;
+    let Some(attending) = acting::made_as(principal, seat, found.as_ref(), holders)? else {
+        return Ok(Err(refused("not_holder", None)));
+    };
+    let author = attending.author(&InCapacity::Alone);
+    Ok(Ok((
+        author,
+        attending.registrations().into_iter().cloned().collect(),
+    )))
 }
 
 /// The entry an admitted act records (§1.1): it takes the revision after `at`, the one its
