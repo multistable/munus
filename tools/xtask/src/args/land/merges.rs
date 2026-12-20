@@ -303,7 +303,7 @@ pub fn failed(unanswered: &Unanswered, during: &str) -> ToolFailure {
         unanswered.shown()
     );
     let fix = if unanswered.command() == "merge-tree" {
-        format!("{run}; `merge-tree --write-tree` needs git 2.38 or later")
+        format!("{run}; plain git's judging, with `--attr-source`, needs git 2.41 or later")
     } else {
         run
     };

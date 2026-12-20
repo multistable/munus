@@ -14,7 +14,7 @@ use crate::{FIRST, HEAD, LAND, MAIN, key, landable};
 /// of git exits 128 with a `fatal:` line. What varies is the call: whether
 /// the checkout holds the head; the fetch of the head, which the checkout
 /// lacks; whether a parent is in `main`'s history; plain git's own merge of
-/// the parents, as a git older than 2.38 refuses it; and the comparison of
+/// the parents, as a git older than 2.41 refuses it; and the comparison of
 /// two trees, where the merge's tree differs.
 ///
 /// Expected behavior:
@@ -47,9 +47,9 @@ fn a_git_that_fails_while_the_merges_are_judged_is_a_tool_s_failure_and_nothing_
             None,
         ),
         (
-            landable().answering(key::MERGE_TREE, fatal("unknown option `write-tree'")),
+            landable().answering(key::MERGE_TREE, fatal("unknown option: --attr-source")),
             Some(format!(
-                "tool `git` failed: `git merge-tree` failed while the merge `5555555555` was judged. It printed: fatal: unknown option `write-tree'. — fix: Run `{merge}` in the checkout to read its error; `merge-tree --write-tree` needs git 2.38 or later."
+                "tool `git` failed: `git merge-tree` failed while the merge `5555555555` was judged. It printed: fatal: unknown option: --attr-source. — fix: Run `{merge}` in the checkout to read its error; plain git's judging, with `--attr-source`, needs git 2.41 or later."
             )),
         ),
         (

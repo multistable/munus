@@ -22,8 +22,8 @@
 //! given by a git above the tool or by the environment, no attributes of the
 //! user's or of the system's, no attributes of another tree, and no
 //! replacement ref or grafts file. Left in force are the checkout's own
-//! `.git/config` and `.git/info/attributes`, and git's version:
-//! `merge-tree --write-tree` needs git 2.38. A judging call reads the tree's
+//! `.git/config` and `.git/info/attributes`, and git's version: a judging
+//! call's `--attr-source` needs git 2.41. A judging call reads the tree's
 //! `.gitattributes` from a commit of `main` that it names
 //! (`args/land/merges.rs`), and never from the checkout. A checkout owned
 //! by another user is refused, since `safe.directory` lives in the settings
