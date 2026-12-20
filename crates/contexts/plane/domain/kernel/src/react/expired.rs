@@ -3,10 +3,12 @@
 //! after the ends of holds, in the order they were admitted, each as an approval records it on
 //! its way (§5): the plane's `end`, `expired`, due at its expiry, at the place after what fell due
 //! before it; the act ended, its author told `ending`, and the draw it held released. A gated act
-//! is admitted by its act's entry recorded `gated`, and that entry's place in the ledger orders it.
+//! is admitted by its act's entry recorded `gated` under its author's key, and that entry's place in
+//! the ledger orders it.
 
 use alloc::vec::Vec;
 
+use crate::acts::{keyed, recorded_under};
 use crate::admit::due::Fallen;
 use crate::admit::send::approval;
 use crate::shape::act::{Gated, Opens, Waiting};
@@ -51,17 +53,24 @@ pub fn expired(
 }
 
 /// Returns the place in the ledger of the entry that admitted `waiting`: its act's, recorded
-/// `gated`.
+/// `gated` under its author's key (§9, clause 3), since the entries under its act's id are any
+/// author's who used that id.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the entries under its act are not known; [`Stop::Fault`] where none of them
-/// was recorded `gated`.
+/// was recorded `gated` under its author's key.
 fn admitted(waiting: &Waiting, round: &mut Round<'_>) -> Result<Bookmark, Stop> {
+    let key = keyed(&waiting.author, &waiting.act);
     round
         .need::<kind::Entries>(waiting.act.clone())?
         .iter()
-        .find(|entry| entry.outcome == Outcome::Gated)
+        .find(|entry| {
+            entry.outcome == Outcome::Gated
+                && key
+                    .as_ref()
+                    .is_some_and(|key| recorded_under(entry).as_ref() == Some(key))
+        })
         .map(|entry| Bookmark {
             generation: entry.generation,
             revision: entry.revision,

@@ -4,10 +4,11 @@
 //! admitted, each the same end an approval records on its way (§5): the plane's `end`, `expired`,
 //! due at the expiry; the act ended; an `ending` served to its author's seat.
 
-use munus_kernel::acts::Stated;
+use munus_kernel::acts::{Made, Stated};
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::shape::act::{Ending, Gated, Waits};
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Outcome, Time};
+use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::turn::{Item, Served};
 use munus_kernel::shape::verdict::Verdict;
 
@@ -15,7 +16,7 @@ use super::{end, ends};
 use crate::saying::acts::{AGENTS, one, send};
 use crate::saying::world::World;
 use crate::send::selection::seats;
-use crate::talk::seat;
+use crate::talk::{seat, space};
 use crate::time::waits::gating;
 
 /// Returns the verdict of ana's plan of `content` to the selection of the agents' seats of
@@ -29,6 +30,31 @@ fn planned(world: &mut World, points: &[&str], content: &str, expires: Option<u6
         ..send(&seat("agent", "bo"), Vec::new())
     };
     world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated))
+}
+
+/// Returns the verdict of `who`'s plan of `content` to the selection of `agent/di`, made as its
+/// agent's seat under the client's id `id`, expiring at `expires`.
+fn planned_under(world: &mut World, who: &str, id: &str, content: &str, expires: u64) -> Verdict {
+    let made = Made {
+        credential: Credential(who.to_owned()),
+        space: space(),
+        seat: Some(seat("agent", who)),
+        capacity: None,
+        under: None,
+        id: Id(id.to_owned()),
+        digest: Digest(format!("{who}'s {id}")),
+        stated: Stated::Send(Send {
+            to: Addressed::Selection(seats(&["di"])),
+            content: Digest(content.to_owned()),
+            expires: Some(Time(expires)),
+            plan: true,
+            ..send(&seat("agent", "di"), Vec::new())
+        }),
+    };
+    world
+        .decided(&made)
+        .expect("a plan built")
+        .expect("a plan made")
 }
 
 /// The id `gated act-n`.
@@ -169,5 +195,36 @@ fn a_send_that_waits_on_an_approval_expires_at_the_couriers_pass() {
             word: Item::Ending,
             fact: gated(1),
         }]
+    );
+}
+
+/// Gated acts of authors who used one client's id each expire in the order they were admitted: the
+/// entry that admitted each is the one its own author recorded under that id.
+///
+/// Scenario: at 0, bo plans `a` to `agent/di` under the id `shared`, expiring at 300; ana plans `b`
+/// under `mid`, expiring at 250; and cy plans `c` under `shared`, expiring at 200; the courier
+/// passes at 1,000 (§8.2, step 2; §9, clause 3).
+///
+/// Expected behavior:
+/// - it records, in order: the end of `gated act-1`, due at 300; of `gated act-2`, due at 250; and
+///   of `gated act-3`, due at 200, each `expired`.
+#[test]
+fn gated_acts_whose_authors_shared_an_id_expire_in_the_order_they_were_admitted() {
+    let mut world = World::new(&AGENTS, &[]);
+    planned_under(&mut world, "bo", "shared", "a", 300);
+    planned_under(&mut world, "ana", "mid", "b", 250);
+    planned_under(&mut world, "cy", "shared", "c", 200);
+    let before = world.state.entries.len();
+    world.now = Time(1_000);
+
+    world.react().expect("a pass built");
+
+    assert_eq!(
+        ends(&world, before),
+        [
+            end("expired", 300, 1_000, &gated(1)),
+            end("expired", 250, 1_000, &gated(2)),
+            end("expired", 200, 1_000, &gated(3)),
+        ]
     );
 }
