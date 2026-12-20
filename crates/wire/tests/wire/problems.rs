@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A problem, a refusal as an HTTP answer carries it: its examples, its address, the refusal it carries and its status.
 
-use munus_wire::{Code, Error, Open, Problem, Reason, Refusal, Text};
+use std::path::Path;
+
+use munus_wire::{Code, Error, Open, Problem, Reason, ReasonEntry, Refusal, Text};
 use serde_json::json;
 
 use crate::fixtures::{Written, newer_written_back, refused, written_back};
@@ -168,16 +170,16 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
     assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
 }
 
-/// A problem's type is the address of its reason's page, one for each reason.
+/// A problem's type is the permanent address of its reason, one for each reason.
 ///
 /// Scenario: a problem made from a refusal of each reason of the registry, at
 /// the status 409, its constructor given texts of one letter; a reason that
 /// this test does not name has no refusal, and fails it.
 ///
 /// Expected behavior:
-/// - each problem's type is `Problem::PAGES`, its reason's name and `.md`;
-/// - no two reasons share a page;
-/// - the pages lie under the repository's `docs/reasons/`.
+/// - each problem's type is `Problem::PAGES` then its reason's name, and nothing after;
+/// - no two reasons share an address;
+/// - the addresses lie under the project's permanent base, `https://w3id.org/munus/reasons/`.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -297,12 +299,37 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             .clone();
         assert_eq!(
             page.as_str(),
-            format!("{}{}.md", Problem::PAGES, reason.name())
+            format!("{}{}", Problem::PAGES, reason.name())
         );
         assert!(!pages.contains(&page), "{page:?}");
         pages.push(page);
     }
-    assert!(Problem::PAGES.ends_with("/munus/blob/main/docs/reasons/"));
+    assert_eq!(Problem::PAGES, "https://w3id.org/munus/reasons/");
+}
+
+/// Every reason's address leads to its page in the tree: the address less its base is the name of
+/// a page under `docs/reasons/`.
+///
+/// Scenario: the address that `describe <reason>` names for each reason of `Reason::ALL`, the one
+/// a problem's `type` gives. The permanent base redirects to the repository's `docs/reasons/`, so
+/// what follows the base must name a page there, with nothing after it. The test reads the tree,
+/// and opens no connection.
+///
+/// Expected behavior:
+/// - each address is `Problem::PAGES` then the reason's name, and nothing after;
+/// - `docs/reasons/<name>.md` is a file of the tree for each.
+#[test]
+fn every_reason_s_address_leads_to_its_page_in_the_tree() {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs")
+        .join("reasons");
+    for reason in Reason::ALL {
+        let entry = ReasonEntry::from(*reason).paged();
+        let address = entry.page().unwrap_or_default();
+        let name = address.strip_prefix(Problem::PAGES).unwrap_or_default();
+        assert_eq!(name, reason.name(), "{address}");
+        assert!(pages.join(format!("{name}.md")).is_file(), "{address}");
+    }
 }
 
 /// A problem carries the refusal it was made from, its message as its title, and the rule.
@@ -325,7 +352,7 @@ fn a_problem_carries_the_refusal_it_was_made_from_and_the_rule() {
     assert_eq!(
         serde_json::to_value(&problem).unwrap(),
         json!({
-            "type": format!("{}invalid_value.md", Problem::PAGES),
+            "type": format!("{}invalid_value", Problem::PAGES),
             "status": 400,
             "title": refusal.message(),
             "code": "usage",

@@ -12,7 +12,7 @@ use crate::{Code, Error, Open, Reason, Refusal, Text, expect};
 
 /// A refusal as an HTTP answer carries it: the problem form of RFC 9457, with the refusal's fields and the rule that refused.
 ///
-/// Its `type` is the address of the page of the refusal's reason, its
+/// Its `type` is the permanent address of the refusal's reason, its
 /// `status` the status of the answer that carries it, and its `title` the
 /// refusal's message, which says what the reason means; then the refusal's
 /// code, reason, details and fix, as an output carries them; and, where a
@@ -28,7 +28,7 @@ use crate::{Code, Error, Open, Reason, Refusal, Text, expect};
 /// use munus_wire::{Problem, Reason, Refusal, Text};
 ///
 /// let problem = Problem::new(Refusal::pair(), 409, Some(Text::new("limit for a pair")?))?;
-/// assert_eq!(problem.page().as_str(), format!("{}pair.md", Problem::PAGES));
+/// assert_eq!(problem.page().as_str(), format!("{}pair", Problem::PAGES));
 /// let line = serde_json::to_string(&problem)?;
 /// assert!(line.starts_with(r#"{"type":"https://"#) && line.ends_with(r#","rule":"limit for a pair"}"#));
 /// assert_eq!(serde_json::from_str::<Problem>(&line)?, problem);
@@ -129,10 +129,11 @@ impl Problem {
     /// The media type an HTTP answer gives a problem, RFC 9457's.
     pub const MEDIA_TYPE: &'static str = "application/problem+json";
 
-    /// Where the page of each reason is: the page of a reason is here, then its name, then `.md`.
-    pub const PAGES: &'static str = "https://github.com/multistable/munus/blob/main/docs/reasons/";
+    /// The base of each reason's permanent address: a reason's address is this, then its name,
+    /// and nothing after; it never changes, and it redirects to the reason's page.
+    pub const PAGES: &'static str = "https://w3id.org/munus/reasons/";
 
-    /// Returns the problem that carries `refusal` in an HTTP answer of the status `status`, with the guard `rule` that refused, where one did; its `type` is the page of the refusal's reason.
+    /// Returns the problem that carries `refusal` in an HTTP answer of the status `status`, with the guard `rule` that refused, where one did; its `type` is the permanent address of the refusal's reason.
     ///
     /// # Errors
     ///
@@ -158,7 +159,7 @@ impl Problem {
             Open::Known(reason) => reason.name(),
             Open::Unknown(text) => text.as_str(),
         };
-        let page = Text::new(&format!("{}{name}.md", Self::PAGES))?;
+        let page = Text::new(&format!("{}{name}", Self::PAGES))?;
         Ok(Self {
             page,
             status,
@@ -175,7 +176,7 @@ impl Problem {
     /// use munus_wire::{Problem, Refusal};
     ///
     /// let problem = Problem::new(Refusal::turn_ended(), 409, None)?;
-    /// assert!(problem.page().as_str().ends_with("/turn_ended.md"));
+    /// assert!(problem.page().as_str().ends_with("/reasons/turn_ended"));
     /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
