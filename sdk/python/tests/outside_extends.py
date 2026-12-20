@@ -8,7 +8,8 @@ send, the way the client offers (`with_a2a_extensions`), with the deadline and a
 request's metadata under send's address, and reads the task back naming both; then does the same
 naming none. Each message says other words, as munus refuses one that repeats a message still
 unattended at the same address. The client shows its caller no header of an answer, so each answer's `A2A-Extensions`
-is read from the HTTP client the program gives it. It prints what it was given as one line of JSON."""
+and its content type, which tells the two bindings apart, are read from the HTTP client the program gives it. It prints
+what it was given as one line of JSON."""
 
 from __future__ import annotations
 
@@ -33,9 +34,11 @@ async def extend(url: str, token: str, deadline: str) -> dict[str, object]:
     given: dict[str, object] = {}
     for n, binding in enumerate(("JSONRPC", "HTTP+JSON")):
         echoed: list[str | None] = []
+        typed: list[str | None] = []
 
         async def heard(response: httpx.Response) -> None:
             echoed.append(response.headers.get("a2a-extensions"))
+            typed.append(response.headers.get("content-type"))
 
         hooks = {"response": [heard]}
         async with httpx.AsyncClient(headers={"Authorization": f"Bearer {token}"}, event_hooks=hooks) as http:
@@ -50,9 +53,10 @@ async def extend(url: str, token: str, deadline: str) -> dict[str, object]:
                 request.configuration.return_immediately = True
                 request.metadata.update({NAMED[1]: {"deadline": deadline, "wake": True}})
                 echoed.clear()
+                typed.clear()
                 sent = [MessageToDict(response.task) async for response in client.send_message(request, context=context)]
                 read = await client.get_task(GetTaskRequest(id=sent[0]["id"]), context=context)
-                told[way] = {"sent": sent[0], "read": MessageToDict(read), "echoed": list(echoed)}
+                told[way] = {"sent": sent[0], "read": MessageToDict(read), "echoed": list(echoed), "typed": list(typed)}
             given[binding] = told
     return given
 

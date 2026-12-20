@@ -241,6 +241,9 @@ ASKED, ASKED_SECONDS = "2100-01-01T00:00:00Z", 4102444800
 #: How long a task opened with no deadline of its own lasts, in seconds: the kernel's default.
 DEFAULT = 1209600
 
+#: The content type each binding answers with, as `docs/a2a.md` states it.
+TYPED = {"JSONRPC": "application/json", "HTTP+JSON": "application/a2a+json"}
+
 
 def echoed(header: str | None) -> set[str]:
     """The addresses an answer's `A2A-Extensions` header names, none where it has none."""
@@ -273,7 +276,10 @@ def test_the_official_client_names_custody_and_send(server, seats):
     - named, the task's metadata, sent and read, holds custody's value at its address: the
       position, ending and deadline munus itself reads, waiting, with no ending, until the deadline
       asked;
-    - named, the send's task holds under send's address the wake munus decided, in the page's words;
+    - named, the send's task holds under send's address the wake munus decided, in the page's words:
+      deferred, by the card, `{"decision": "deferred", "why": "card"}`;
+    - each answer, named and unnamed, has its binding's content type: `application/json` over
+      JSON-RPC, `application/a2a+json` over HTTP+JSON;
     - named, the send's answer echoes custody and send, and the read's custody alone;
     - unnamed, no key of ours in the task's metadata and no echo, and the task's deadline is the
       default, fourteen days from its opening, not the one the request wrote.
@@ -306,9 +312,8 @@ def test_the_official_client_names_custody_and_send(server, seats):
             assert told.get("metadata", {}).get(CUSTODY) == custody_of(seen), binding
         assert (seen["position"], seen.get("ending"), int(seen["deadline"])) == ("waiting", None, ASKED_SECONDS)
         assert set(named["read"]["metadata"]) == {CUSTODY}, binding
-        wake = named["sent"]["metadata"][SEND]["wake"]
-        assert wake["decision"] in ("granted", "folded", "deferred", "at_the_pass"), wake
-        assert wake.get("why", "card") in ("fold", "guard", "share", "card"), wake
+        assert named["sent"]["metadata"][SEND]["wake"] == {"decision": "deferred", "why": "card"}, binding
+        assert named["typed"] == unnamed["typed"] == [TYPED[binding]] * 2, binding
         assert set(named["sent"]["metadata"]) == {CUSTODY, SEND}, binding
         assert [echoed(header) for header in named["echoed"]] == [{CUSTODY, SEND}, {CUSTODY}], binding
 
