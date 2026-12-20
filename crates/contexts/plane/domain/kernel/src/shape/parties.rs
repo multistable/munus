@@ -38,6 +38,41 @@ pub enum Party {
     Plane(Plane),
 }
 
+impl Party {
+    /// Returns the seats the party names, in its order: a seat names itself, and a selection each
+    /// of its seats, so that a message is seen by each seat it is to (§4.7, §8.3); a scope and the
+    /// plane name none here, a scope's members being another read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_kernel::shape::ledger::{Digest, Name, Space};
+    /// use munus_kernel::shape::parties::{Party, Plane, Selection};
+    /// use munus_kernel::shape::seats::Seat;
+    ///
+    /// let seat = |point: &str| Seat {
+    ///     space: Space(Name("work".to_owned())),
+    ///     role: Name("agent".to_owned()),
+    ///     point: Name(point.to_owned()),
+    /// };
+    /// let listed = Party::Selection(Selection {
+    ///     seats: vec![seat("cy"), seat("bo")],
+    ///     digest: Digest("sha256:…".to_owned()),
+    /// });
+    /// assert_eq!(listed.seats(), [seat("cy"), seat("bo")]);
+    /// assert_eq!(Party::Seat(seat("bo")).seats(), [seat("bo")]);
+    /// assert!(Party::Plane(Plane).seats().is_empty());
+    /// ```
+    #[must_use]
+    pub fn seats(&self) -> &[Seat] {
+        match self {
+            Self::Seat(seat) => core::slice::from_ref(seat),
+            Self::Selection(selection) => &selection.seats,
+            Self::Scope(_) | Self::Plane(_) => &[],
+        }
+    }
+}
+
 /// A set of seats frozen by digest, by the act that names it (§2, §4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Selection {

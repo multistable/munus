@@ -12,7 +12,6 @@ use crate::saying::task;
 use crate::shape::ask::{Round, Stop, kind};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::Id;
-use crate::shape::parties::Party;
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
@@ -41,10 +40,8 @@ pub fn sees(found: &Task, party: &As<'_>, round: &mut Round<'_>) -> Result<(), S
     named
 }
 
-/// Returns whether `envelope` names `seat` as one of its parties.
+/// Returns whether `envelope` names `seat` among the seats of its parties
+/// ([`Party::seats`](crate::shape::parties::Party::seats)).
 fn names(envelope: &Envelope, seat: &Seat) -> bool {
-    (envelope.parties.iter()).any(|(_, party)| match party {
-        Party::Seat(named) => named == seat,
-        Party::Selection(_) | Party::Scope(_) | Party::Plane(_) => false,
-    })
+    (envelope.parties.iter()).any(|(_, party)| party.seats().contains(seat))
 }
