@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from munus_client import Client
@@ -226,3 +227,93 @@ def test_the_official_client_lists(server, seats):
     completed = given["JSONRPC"]["completed"]
     assert [task["id"] for task in completed] == [tasks[1]]
     assert [artifact["parts"] for artifact in completed[0]["artifacts"]] == [[{"text": "4"}]]
+
+
+#: The program that knows A2A alone, and names munus's extensions.
+EXTENDS = Path(__file__).resolve().parent / "outside_extends.py"
+
+#: The addresses of munus's two extensions.
+CUSTODY, SEND = "https://w3id.org/munus/a2a/custody/v1", "https://w3id.org/munus/a2a/send/v1"
+
+#: The deadline the program asks under send's address, and the same in munus's seconds.
+ASKED, ASKED_SECONDS = "2100-01-01T00:00:00Z", 4102444800
+
+#: How long a task opened with no deadline of its own lasts, in seconds: the kernel's default.
+DEFAULT = 1209600
+
+
+def echoed(header: str | None) -> set[str]:
+    """The addresses an answer's `A2A-Extensions` header names, none where it has none."""
+    return {uri.strip() for uri in (header or "").split(",") if uri.strip()}
+
+
+def custody_of(seen: dict[str, object]) -> dict[str, object]:
+    """What custody says of a task that munus's own read shows as `seen`: its position, its ending
+    and detail where it has them, and its deadline as RFC 3339 writes it."""
+    said = {key: seen[key] for key in ("position", "ending", "detail") if key in seen}
+    at = datetime.fromtimestamp(int(str(seen["deadline"])), UTC)
+    return {**said, "deadline": at.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+def test_the_official_client_names_custody_and_send(server, seats):
+    """A2A's official client names munus's two extensions, custody and send, the way it offers, and
+    reads what they tell, over both bindings; naming none, it is told nothing of them, and what it
+    writes under send's address is not read.
+
+    Scenario: the owner declares the role of A2A's callers, and raises the burst and the rate, which
+    the module's other tests spend as the same guest; the guest's seat is registered. A
+    process of its own, which imports A2A's client and none of this project, given bo's URL and the
+    token, over JSON-RPC then HTTP+JSON: sends a message at once, naming custody and send, with a
+    deadline in 2100 and a wake under send's address, and reads its task back naming both; then
+    sends another, the same metadata in it, naming none, and reads it back naming none. Each
+    message says other words, as munus refuses a message that repeats one still unattended at the
+    same address. The guest reads each task with munus's own client.
+
+    Expected behavior:
+    - named, the task's metadata, sent and read, holds custody's value at its address: the
+      position, ending and deadline munus itself reads, waiting, with no ending, until the deadline
+      asked;
+    - named, the send's task holds under send's address the wake munus decided, in the page's words;
+    - named, the send's answer echoes custody and send, and the read's custody alone;
+    - unnamed, no key of ours in the task's metadata and no echo, and the task's deadline is the
+      default, fourteen days from its opening, not the one the request wrote.
+    """
+    _, _, to = seats
+    owner, guest = server.client("owner"), server.client("guest")
+    try:
+        owner.act({"act": "rule", "as": "owner", "declared": ["a2a", ["eligible", "any"], ["scope", "key"]]})
+    except Refused:
+        pass
+    owner.act({"act": "rule", "as": "owner", "declared": [["limit", [["burst", "100/1m"], ["rate", "1000/1h"]]]]})
+    guest.register("a2a/guest")
+
+    url = f"{server.a2a}/a2a/dev/{to}"
+    ran = subprocess.run(
+        [sys.executable, "-I", str(EXTENDS), url, server.token, ASKED],
+        env={"PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert ran.returncode == 0, ran.stderr
+    given = json.loads(ran.stdout)
+    for binding in ("JSONRPC", "HTTP+JSON"):
+        named, unnamed = given[binding]["named"], given[binding]["unnamed"]
+        seen = guest.read_task("a2a/guest", named["sent"]["id"])["task"]
+        for told in (named["sent"], named["read"]):
+            assert told.get("metadata", {}).get(CUSTODY) == custody_of(seen), binding
+        assert (seen["position"], seen.get("ending"), int(seen["deadline"])) == ("waiting", None, ASKED_SECONDS)
+        assert set(named["read"]["metadata"]) == {CUSTODY}, binding
+        wake = named["sent"]["metadata"][SEND]["wake"]
+        assert wake["decision"] in ("granted", "folded", "deferred", "at_the_pass"), wake
+        assert wake.get("why", "card") in ("fold", "guard", "share", "card"), wake
+        assert set(named["sent"]["metadata"]) == {CUSTODY, SEND}, binding
+        assert [echoed(header) for header in named["echoed"]] == [{CUSTODY, SEND}, {CUSTODY}], binding
+
+        bare = guest.read_task("a2a/guest", unnamed["sent"]["id"])["task"]
+        assert int(bare["deadline"]) == int(bare["opened_at"]) + DEFAULT != ASKED_SECONDS
+        for told in (unnamed["sent"], unnamed["read"]):
+            assert not [key for key in told.get("metadata", {}) if key.startswith("https://w3id.org/munus/")], binding
+        assert unnamed["echoed"] == [None, None], binding
