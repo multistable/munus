@@ -441,16 +441,3 @@ pub(super) fn reason(
     };
     Ok((made(&refusal.values)?, rule))
 }
-
-/// Returns the wire's digest of `text` as a content: what the wire writes for a text that the
-/// kernel holds where the wire would have written a content's digest, which the machine computes
-/// from that text, as it is computable.
-///
-/// # Errors
-///
-/// A fault, where the wire gives the text no digest, which it does every text.
-fn text_digest(text: &str) -> Result<wire::Digest<wire::Content>, Failed> {
-    wire::Content::new(serde_json::Value::String(text.to_owned()))
-        .digest()
-        .map_err(|error| Failed::Fault(format!("the wire's digest of the text `{text}`: {error}")))
-}

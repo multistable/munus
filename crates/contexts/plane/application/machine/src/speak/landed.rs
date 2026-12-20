@@ -70,7 +70,7 @@ pub(crate) fn landed(
     let id = if derived(entry) {
         None
     } else {
-        Some(super::text_digest(&entry.id.0)?)
+        Some(crate::answer::text_digest(&entry.id.0)?)
     };
     Ok(Landed {
         act: word(entry.act),
