@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-A send to a selection states `about`, whatever it names, an id that names no fact included. A message about a fact joins that fact's one task, and a selection opens a task at each of its seats, so a send cannot be both ([§4.3](../spec/kernel.md#43-joining), [§4.7](../spec/kernel.md#47-to-more-than-one)).
+A send to a selection states `about`, whatever it names, an id that names no fact included. A joined message joins one task, and a selection opens a task at each of its seats, so a send cannot be both ([§4.3](../spec/kernel.md#43-joining), [§4.7](../spec/kernel.md#47-to-more-than-one)).
 
 ## What to do
 

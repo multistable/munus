@@ -973,7 +973,7 @@
       "name": "about_on_a_selection",
       "code": "invalid_input",
       "message": "The send to a selection states a fact it is about.",
-      "causes": "A send to a selection states `about`, whatever it names, an id that names no fact included. A message about a fact joins that fact's one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).",
+      "causes": "A send to a selection states `about`, whatever it names, an id that names no fact included. A joined message joins one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).",
       "fix": "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
       "details": {}
     },

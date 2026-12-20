@@ -91,7 +91,7 @@ pub(super) const ABOUT_ON_A_SELECTION_MESSAGE: &str =
     "The send to a selection states a fact it is about.";
 
 /// The usual causes of `about_on_a_selection`.
-pub(super) const ABOUT_ON_A_SELECTION: &str = "A send to a selection states `about`, whatever it names, an id that names no fact included. A message about a fact joins that fact's one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).";
+pub(super) const ABOUT_ON_A_SELECTION: &str = "A send to a selection states `about`, whatever it names, an id that names no fact included. A joined message joins one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).";
 
 /// What to do about `about_on_a_selection`.
 pub(super) const ABOUT_ON_A_SELECTION_FIX: &str = "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.";
