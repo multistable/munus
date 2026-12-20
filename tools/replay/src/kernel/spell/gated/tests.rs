@@ -16,6 +16,15 @@ fn step(value: &Value) -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
 }
 
+/// Returns what the step `value` states, as the kernel takes it in the kit's space, or the words
+/// of what is not built.
+fn stated(value: &Value) -> Result<Stated, String> {
+    match made(&step(value), &Space(Name("kit".to_owned())), "act-1") {
+        Built::Answered(made) => Ok(made.stated),
+        Built::NotBuilt(what) => Err(what),
+    }
+}
+
 /// A send's gate is spelled as what a rule would gate it on, and a gate after a set, or of any other
 /// form, is not built in words that say so.
 ///
@@ -80,14 +89,8 @@ fn a_send_s_gate_is_what_a_rule_would_gate_it_on_and_a_gate_after_a_set_is_not_b
 /// - an approval beside another key is not built, in the words of the key.
 #[test]
 fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() {
-    let kit = Space(Name("kit".to_owned()));
-    let stated = |value: Value| match made(&step(&value), &kit, "act-1") {
-        Built::Answered(made) => Ok(made.stated),
-        Built::NotBuilt(what) => Err(what),
-    };
-
     let expiring = stated(
-        json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval", "expires": 10}),
+        &json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval", "expires": 10}),
     );
     let Ok(Stated::Send(send)) = expiring else {
         panic!("no send: {expiring:?}");
@@ -95,13 +98,13 @@ fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() 
     assert_eq!(send.expires, Some(Time(10)));
     assert_eq!(
         stated(
-            json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "expires": "soon"})
+            &json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "expires": "soon"})
         ),
         Err("act send: the expiry `\"soon\"`".to_owned())
     );
     assert_eq!(
         stated(
-            json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1"})
+            &json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1"})
         ),
         Ok(Stated::Witness(Witnessed::Approval(Id(
             "@gated1".to_owned()
@@ -109,7 +112,7 @@ fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() 
     );
     assert_eq!(
         stated(
-            json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1", "cost": {}})
+            &json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1", "cost": {}})
         ),
         Err("act witness: the field `cost`".to_owned())
     );
@@ -127,25 +130,19 @@ fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() 
 /// - an apply beside another key is not built, in the words of the key.
 #[test]
 fn an_apply_names_its_plan_by_its_digest_as_written_and_nothing_beside_it() {
-    let kit = Space(Name("kit".to_owned()));
-    let stated = |value: Value| match made(&step(&value), &kit, "act-1") {
-        Built::Answered(made) => Ok(made.stated),
-        Built::NotBuilt(what) => Err(what),
-    };
-
     assert_eq!(
         stated(
-            json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none"})
+            &json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none"})
         ),
         Ok(Stated::Apply(Digest("sha:none".to_owned())))
     );
     assert_eq!(
-        stated(json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo"})),
+        stated(&json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo"})),
         Err("act apply: the plan `null`".to_owned())
     );
     assert_eq!(
         stated(
-            json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none", "to": "agent/cy"})
+            &json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none", "to": "agent/cy"})
         ),
         Err("act apply: the field `to`".to_owned())
     );

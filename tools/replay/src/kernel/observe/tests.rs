@@ -24,6 +24,28 @@ fn seat(role: &str, point: &str) -> Seat {
     }
 }
 
+/// Returns the verdict of an act that recorded `entry` alone: no fact, so its effects are empty,
+/// and nothing that fell due or follows.
+fn alone(entry: Entry) -> Verdict {
+    Verdict {
+        act: Ok(entry),
+        receipt: None,
+        due: Vec::new(),
+        facts: Vec::new(),
+        heads: Vec::new(),
+        measures: Vec::new(),
+        budgets: Vec::new(),
+        landed: None,
+        follows: Vec::new(),
+        turns: Vec::new(),
+        signals: Vec::new(),
+        worked: None,
+        doors: Vec::new(),
+        ended: Vec::new(),
+        retried: false,
+    }
+}
+
 /// An author's capacity is written as it was named: a hold or a grant by its id, a seat as
 /// `<role>/<point>`.
 ///
@@ -192,24 +214,7 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
         outcome: Outcome::Admitted,
         effects: Vec::new(),
     };
-    // The entry alone: the verdict carries no fact, so its effects are empty.
-    let verdict = Verdict {
-        act: Ok(entry),
-        receipt: None,
-        due: Vec::new(),
-        facts: Vec::new(),
-        heads: Vec::new(),
-        measures: Vec::new(),
-        budgets: Vec::new(),
-        landed: None,
-        follows: Vec::new(),
-        turns: Vec::new(),
-        signals: Vec::new(),
-        worked: None,
-        doors: Vec::new(),
-        ended: Vec::new(),
-        retried: false,
-    };
+    let verdict = alone(entry);
 
     let observed = observation(&verdict).unwrap();
 
@@ -348,23 +353,7 @@ fn an_act_whose_own_entry_is_the_planes_is_observed_admitted() {
         outcome: Outcome::Applied { due: Time(0) },
         effects: Vec::new(),
     };
-    let verdict = Verdict {
-        act: Ok(end),
-        receipt: None,
-        due: Vec::new(),
-        facts: Vec::new(),
-        heads: Vec::new(),
-        measures: Vec::new(),
-        budgets: Vec::new(),
-        landed: None,
-        follows: Vec::new(),
-        turns: Vec::new(),
-        signals: Vec::new(),
-        worked: None,
-        doors: Vec::new(),
-        ended: Vec::new(),
-        retried: false,
-    };
+    let verdict = alone(end);
 
     let observed = observation(&verdict).unwrap();
 
