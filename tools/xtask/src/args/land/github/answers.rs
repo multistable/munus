@@ -119,6 +119,10 @@ pub struct Commit {
     pub id: String,
     /// Its message.
     pub message: String,
+    /// The full id of its tree.
+    pub tree: String,
+    /// The full id of each of its parents, in order: two or more for a merge.
+    pub parents: Vec<String>,
 }
 
 /// Returns the text at `key` of `value`.
@@ -271,9 +275,16 @@ pub fn jobs(text: &str) -> Result<Vec<Job>, String> {
 /// Returns what the text lacks, as a sentence.
 pub fn commits(text: &str) -> Result<Vec<Commit>, String> {
     each(text, |commit| {
+        let parents = (commit.get("parents").and_then(Value::as_array))
+            .ok_or("A commit holds no list `parents`.")?
+            .iter()
+            .map(|parent| (parent.as_str().map(str::to_owned)).ok_or("A parent is no commit's id."))
+            .collect::<Result<_, _>>()?;
         Ok(Commit {
             id: string(commit, "sha")?,
             message: string(commit, "message")?,
+            tree: string(commit, "tree")?,
+            parents,
         })
     })
 }

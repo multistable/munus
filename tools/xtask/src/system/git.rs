@@ -15,8 +15,25 @@
 //! has not moved, and git has no switch for that which leaves its answer as
 //! it is.
 //!
-//! One git of the tool's is no question, and is not started here: the one
-//! that lays out the scratch repository of a semantic case, which writes.
+//! A merge is judged by plain git, [`Invocation::plain`] and [`ask_plain`]:
+//! git with none of the settings of the machine's that change a merge, so
+//! that a merge driver or a setting of the user's never decides what git's
+//! own merge is. It reads no settings of the user's or of the system's, none
+//! given by a git above the tool or by the environment, no attributes of the
+//! user's or of the system's, no attributes of another tree, and no
+//! replacement ref or grafts file. Left in force are the checkout's own
+//! `.git/config` and `.git/info/attributes`, and git's version:
+//! `merge-tree --write-tree` needs git 2.38. A judging call reads the tree's
+//! `.gitattributes` from a commit of `main` that it names
+//! (`args/land/merges.rs`), and never from the checkout. A checkout owned
+//! by another user is refused, since `safe.directory` lives in the settings
+//! that are off: a git that did not answer, never a wrong answer.
+//!
+//! Two gits of the tool's write, and are no question: the one that lays out
+//! the scratch repository of a semantic case, which is not started here, and
+//! `land`'s fetch of a pull request's commits, which writes objects and no
+//! ref (`args/land/merges.rs`). A judging `merge-tree --write-tree` writes
+//! the objects of the tree it gives.
 
 use std::path::Path;
 
@@ -25,12 +42,47 @@ use super::{Invocation, Output, RunError, System};
 /// The variable by which git is told to take no lock it can do without.
 pub const OPTIONAL_LOCKS: &str = "GIT_OPTIONAL_LOCKS";
 
+/// The setting by which plain git reads no attributes file of the user's,
+/// at the path a setting names or at the default one.
+pub const NO_USER_ATTRIBUTES: &str = "core.attributesFile=/dev/null";
+
+/// The variables that plain git is started with, beside [`OPTIONAL_LOCKS`]:
+/// no settings of the user's or of the system's, no attributes of the
+/// system's, and no replacement ref or grafts file.
+pub const PLAIN: [(&str, &str); 5] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_ATTR_NOSYSTEM", "1"),
+    ("GIT_NO_REPLACE_OBJECTS", "1"),
+    ("GIT_GRAFT_FILE", "/dev/null"),
+];
+
 impl Invocation {
     /// Returns an invocation of git with `args`, run in `folder`, with
     /// git's optional locks off.
     #[must_use]
     pub fn git(args: &[&str], folder: &Path) -> Self {
         Self::new("git", args, folder).with_env(OPTIONAL_LOCKS, "0")
+    }
+
+    /// Returns an invocation of plain git with `args`, run in `folder`:
+    /// [`Invocation::git`]'s, after `-c` [`NO_USER_ATTRIBUTES`], with the
+    /// variables of [`PLAIN`], and started without each of `inherited`, the
+    /// names of the environment it would inherit, that gives git settings or
+    /// attributes: every one that begins `GIT_CONFIG`, and `GIT_ATTR_SOURCE`.
+    #[must_use]
+    pub fn plain(args: &[&str], folder: &Path, inherited: &[String]) -> Self {
+        let mut words = vec!["-c", NO_USER_ATTRIBUTES];
+        words.extend_from_slice(args);
+        let mut asked = Self::git(&words, folder);
+        for name in inherited {
+            if name.starts_with("GIT_CONFIG") || name == "GIT_ATTR_SOURCE" {
+                asked = asked.without_env(name);
+            }
+        }
+        PLAIN
+            .iter()
+            .fold(asked, |asked, (name, value)| asked.with_env(name, value))
     }
 }
 
@@ -44,11 +96,26 @@ pub struct Unanswered {
 }
 
 impl Unanswered {
-    /// Returns git's command that was asked, its first word, such as
+    /// Returns git's command that was asked, its first word after the
+    /// options given before it, a setting by `-c` among them, such as
     /// `rev-parse`.
     #[must_use]
     pub fn command(&self) -> &str {
-        self.asked.first().map_or("", String::as_str)
+        self.question().first().map_or("", String::as_str)
+    }
+
+    /// Returns the words that were asked after the options given before the
+    /// command: `-c` and its setting, and an option of one word such as
+    /// `--attr-source=<commit>`.
+    fn question(&self) -> &[String] {
+        let mut rest = self.asked.as_slice();
+        loop {
+            match rest {
+                [option, _, after @ ..] if option == "-c" => rest = after,
+                [option, after @ ..] if option.starts_with("--") => rest = after,
+                _ => return rest,
+            }
+        }
     }
 
     /// Returns the question as a person would type it.
@@ -57,11 +124,11 @@ impl Unanswered {
         format!("git {}", self.asked.join(" "))
     }
 
-    /// Returns `git` and the question's words before its first option, such
-    /// as `git rev-parse`.
+    /// Returns `git` and the question's words before its first option, after
+    /// the options given before the command, such as `git rev-parse`.
     #[must_use]
     pub fn short(&self) -> String {
-        let named = self.asked.iter().take_while(|word| !word.starts_with('-'));
+        let named = (self.question().iter()).take_while(|word| !word.starts_with('-'));
         std::iter::once("git")
             .chain(named.map(String::as_str))
             .collect::<Vec<_>>()
@@ -115,10 +182,41 @@ pub fn ask_git(system: &dyn System, args: &[&str], folder: &Path) -> Result<Outp
     }
 }
 
+/// Asks plain git ([`Invocation::plain`]) with `args` in `folder`, started
+/// without the variables of the machine's environment that give git
+/// settings, and returns what it left when it exited with one of `answers`:
+/// `0` alone for most questions; `0` and `1` for one that answers yes or no
+/// by its exit, or that writes a tree at a conflict too.
+///
+/// # Errors
+///
+/// Returns the question as [`Unanswered`] when git did not start, or
+/// exited with none of `answers`.
+pub fn ask_plain(
+    system: &dyn System,
+    args: &[&str],
+    folder: &Path,
+    answers: &[i32],
+) -> Result<Output, Unanswered> {
+    let asked = Invocation::plain(args, folder, &system.names());
+    match system.run(&asked) {
+        Ok(output) if output.code.is_some_and(|code| answers.contains(&code)) => Ok(output),
+        left => Err(Unanswered {
+            asked: asked.args,
+            left,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Invocation, OPTIONAL_LOCKS, Output, RunError, Unanswered};
     use std::path::Path;
+
+    /// Returns each of `names` as the tool holds a name.
+    fn owned(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
 
     /// A git that failed is said in one sentence, with its reason.
     ///
@@ -190,5 +288,113 @@ mod tests {
         assert_eq!(asked.shown(), "git status --porcelain");
         assert_eq!(asked.cwd, Path::new("/r"));
         assert_eq!(asked.env, [(OPTIONAL_LOCKS.to_owned(), "0".to_owned())]);
+    }
+
+    /// Plain git reads no attributes of the user's, is started with the
+    /// variables that turn the machine's settings off, and without each it
+    /// would inherit that gives git settings or attributes.
+    ///
+    /// Scenario: an invocation of plain git with the words `merge-tree
+    /// --write-tree a b`, in the folder `/r`, by a tool whose environment
+    /// holds `HOME`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0`,
+    /// `GIT_CONFIG_PARAMETERS`, which a `git -c` above the tool leaves,
+    /// `GIT_CONFIG_GLOBAL`, `GIT_ATTR_SOURCE` and `GIT_DIR`.
+    ///
+    /// Expected behavior:
+    /// - it is shown as `git -c core.attributesFile=/dev/null merge-tree
+    ///   --write-tree a b`, and runs in `/r`;
+    /// - it sets `GIT_OPTIONAL_LOCKS` to `0`, `GIT_CONFIG_GLOBAL` to
+    ///   `/dev/null`, `GIT_CONFIG_NOSYSTEM` and `GIT_ATTR_NOSYSTEM` to `1`,
+    ///   `GIT_NO_REPLACE_OBJECTS` to `1` and `GIT_GRAFT_FILE` to `/dev/null`,
+    ///   in that order;
+    /// - it starts without the five that begin `GIT_CONFIG` or are
+    ///   `GIT_ATTR_SOURCE`, in the order they were given, and keeps `HOME`
+    ///   and `GIT_DIR`.
+    #[test]
+    fn plain_git_reads_no_attributes_of_the_user_s_and_starts_without_the_settings_it_would_inherit()
+     {
+        let inherited = owned(&[
+            "HOME",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_KEY_0",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_ATTR_SOURCE",
+            "GIT_DIR",
+        ]);
+
+        let asked = Invocation::plain(
+            &["merge-tree", "--write-tree", "a", "b"],
+            Path::new("/r"),
+            &inherited,
+        );
+
+        assert_eq!(
+            asked.shown(),
+            "git -c core.attributesFile=/dev/null merge-tree --write-tree a b"
+        );
+        assert_eq!(asked.cwd, Path::new("/r"));
+        let set: Vec<(&str, &str)> = (asked.env.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        assert_eq!(
+            set,
+            [
+                (OPTIONAL_LOCKS, "0"),
+                ("GIT_CONFIG_GLOBAL", "/dev/null"),
+                ("GIT_CONFIG_NOSYSTEM", "1"),
+                ("GIT_ATTR_NOSYSTEM", "1"),
+                ("GIT_NO_REPLACE_OBJECTS", "1"),
+                ("GIT_GRAFT_FILE", "/dev/null"),
+            ]
+        );
+        assert_eq!(
+            asked.unset,
+            owned(&[
+                "GIT_CONFIG_COUNT",
+                "GIT_CONFIG_KEY_0",
+                "GIT_CONFIG_PARAMETERS",
+                "GIT_CONFIG_GLOBAL",
+                "GIT_ATTR_SOURCE",
+            ])
+        );
+    }
+
+    /// A question of plain git that failed is said by its command, past the
+    /// options given before it.
+    ///
+    /// Scenario: plain git's question `--attr-source=m merge-tree
+    /// --write-tree a b`, to which
+    /// git answered `fatal: not something we can merge`, asked while a merge
+    /// was judged.
+    ///
+    /// Expected behavior:
+    /// - its command is `merge-tree`, and its short form `git merge-tree`;
+    /// - it is said as `git merge-tree` that failed, with git's line, and
+    ///   shown whole, the options among it.
+    #[test]
+    fn a_question_of_plain_git_that_failed_is_said_by_its_command_past_the_options_before_it() {
+        let words = ["--attr-source=m", "merge-tree", "--write-tree", "a", "b"];
+        let asked = Invocation::plain(&words, Path::new("/r"), &[]);
+        let failed = Unanswered {
+            asked: asked.args,
+            left: Ok(Output {
+                code: Some(128),
+                signal: None,
+                stdout: String::new(),
+                stderr: "fatal: not something we can merge\n".to_owned(),
+            }),
+        };
+
+        assert_eq!(failed.command(), "merge-tree");
+        assert_eq!(failed.short(), "git merge-tree");
+        assert_eq!(
+            failed.sentence("a merge was judged"),
+            "`git merge-tree` failed while a merge was judged. It printed: fatal: not something we can merge"
+        );
+        assert_eq!(
+            failed.shown(),
+            "git -c core.attributesFile=/dev/null --attr-source=m merge-tree --write-tree a b"
+        );
     }
 }

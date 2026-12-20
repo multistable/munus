@@ -49,8 +49,10 @@ const RUNS: &str = ".workflow_runs[] | {id, path, event, status, conclusion, run
 /// What `gh` cuts a run's jobs to.
 const JOBS: &str = ".jobs[] | {name, conclusion}";
 
-/// What `gh` cuts a pull request's commits to.
-const COMMITS: &str = ".[] | {sha, message: .commit.message}";
+/// What `gh` cuts a pull request's commits to: each one's id, message, tree
+/// and parents, so that a merge among them is known by GitHub's answer.
+const COMMITS: &str =
+    ".[] | {sha, message: .commit.message, tree: .commit.tree.sha, parents: [.parents[].sha]}";
 
 /// The fields of a pull request that `land` reads.
 const FIELDS: &str =
@@ -86,13 +88,7 @@ impl<'a> Github<'a> {
     /// Starts `gh` with `args`, told this repository, and returns what it
     /// left.
     fn start(&self, args: &[&str]) -> Result<(Invocation, Output), ToolFailure> {
-        let repository = checkout::repository(self.system, self.root).ok_or_else(|| {
-            ToolFailure::new(
-                "xtask",
-                "The root `Cargo.toml` states no `repository`, so `land` cannot tell `gh` which repository this is",
-                "State `repository` in the root `Cargo.toml`, as an address whose last two parts are the owner and the name.",
-            )
-        })?;
+        let repository = checkout::repository(self.system, self.root).ok_or_else(unstated)?;
         let invocation = Invocation::new("gh", args, self.root).with_env(REPOSITORY, &repository);
         let output = self
             .system
@@ -137,6 +133,16 @@ impl<'a> Github<'a> {
                 ),
             )
         })
+    }
+
+    /// Returns this repository's address, as the root `Cargo.toml` states
+    /// it: where git fetches the commits that the checkout lacks.
+    ///
+    /// # Errors
+    ///
+    /// Returns a failure of the tool's own when the manifest states none.
+    pub fn address(&self) -> Result<String, ToolFailure> {
+        checkout::address(self.system, self.root).ok_or_else(unstated)
     }
 
     /// Returns the commit that `main` is at on GitHub.
@@ -381,6 +387,15 @@ impl<'a> Github<'a> {
             &format!("Run `{}` in the checkout, and read its run", asked.shown()),
         ))
     }
+}
+
+/// Returns the failure of a root manifest that states no repository.
+fn unstated() -> ToolFailure {
+    ToolFailure::new(
+        "xtask",
+        "The root `Cargo.toml` states no `repository`, so `land` cannot tell `gh` which repository this is",
+        "State `repository` in the root `Cargo.toml`, as an address whose last two parts are the owner and the name.",
+    )
 }
 
 /// Returns the subject of the merge's commit: the pull request's title and

@@ -321,7 +321,7 @@ fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
 }
 
 /// What `cargo xtask` prints for every command, one line each.
-const LISTED: [&str; 9] = [
+const LISTED: [&str; 10] = [
     "cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]  # Judges the change, and exits 0 when it is clean, 1 with findings and 2 when a tool failed.",
     "cargo xtask gen [--check] [--format text|json|github]  # Writes every generated file, or with `--check` writes none and names each stale one.",
     "cargo xtask doctor [--release | --land] [--format text|json|github]  # Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs, or with `--land` that the programs `land` runs start.",
@@ -329,6 +329,7 @@ const LISTED: [&str; 9] = [
     "cargo xtask ci COMMAND …  # Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
     "cargo xtask semantic [RULE …] [--base REF] [--format text|json|github]  # Judges each rule of the semantic tier over its labelled cases, or with `--base` asks perch every rule of the change's code, with perch's key, which only CI holds.",
     "cargo xtask land N --message FILE [--check] [--format text|json|github]  # Merges the pull request N by squash once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, or refuses with the move that clears the refusal; `--check` merges nothing.",
+    "cargo xtask remainder READ HEAD  # Shows all of the commit HEAD that a reader of the commit READ has not read: how HEAD differs from git's own merge, with no driver or setting of the machine's, of READ with the `main` that HEAD holds, or one line that says nothing does; then the message of each commit that HEAD holds and neither READ nor `main` holds.",
     "cargo xtask hook start|shell|stop --host claude  # Answers an agent's session at its start, before a shell command and at a stop, from the event's payload on standard input, and always exits 0.",
     "cargo xtask a2a-kit [--write | --munus <path>]  # Runs A2A's conformance kit, at its pinned commit and held to its digest, against the workspace's munus, in containers alone, prints each requirement's word on each binding, and fails where a word is `fail` or one `docs/a2a-kit.toml` does not hold, which `--write` writes instead; with `--munus` it runs against that Linux program of munus, a release's, in place of one built from the workspace; with no container runtime it refuses.",
 ];
@@ -372,7 +373,7 @@ fn the_tool_alone_and_with_help_prints_every_command_and_exits_zero() {
 /// - `verfy` prints one tool line, which names `verify`:
 ///   ``tool `xtask` failed: `verfy` names no command of `cargo xtask`; `verify` begins with the same letter. — fix: Run `cargo xtask verify`; `cargo xtask` lists every command with what it does.``;
 /// - `fmt` prints one tool line, which names every command:
-///   ``tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.``.
+///   ``tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask remainder`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.``.
 #[test]
 fn a_command_that_does_not_exist_is_refused_with_the_nearest_named() {
     let cases = [
@@ -382,7 +383,7 @@ fn a_command_that_does_not_exist_is_refused_with_the_nearest_named() {
         ),
         (
             "fmt",
-            "tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.",
+            "tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask remainder`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.",
         ),
     ];
     for (line, refused) in cases {

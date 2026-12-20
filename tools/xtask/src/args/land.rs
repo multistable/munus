@@ -16,21 +16,30 @@
 //! | 7 | no review thread is open | [`current`] |
 //! | 8 | the merge's message brings no trailer of the commits' own, and ends as its commits do | [`message`] |
 //!
+//! After check 8 it judges each merge of the pull request by plain git, and
+//! notes each that plain git does not make, with its files ([`merges`]): a
+//! note, never a refusal, in `--check` as in a landing.
+//!
 //! Then it merges at the exact commit it checked ([`github::Github::merge`]),
 //! with the `Test-Change` and `Known-Finding` trailers of every commit of
 //! the pull request in the message, says the merge's commit, and starts the
 //! walk of the model and the kernel where the change touches what is walked
 //! ([`merge`]). `--check` stops before the merge, and starts nothing.
 //!
-//! Everything of the pull request is read from GitHub through `gh`, each
-//! call in [`github`], and never from the checkout: the head, the files, the
-//! commits and how far the branch is behind. `land` writes nothing on the
-//! machine. A refusal is a finding under the id `land`, whose fix is the
-//! move, at the place in the tree where its fact lives: the line of the page
-//! that states the rule ([`places`]), the thread's own line, the message's
-//! file. A `gh` that cannot
-//! run, or answers what cannot be read, is a tool's failure, and nothing
-//! merges.
+//! Every fact of the pull request is GitHub's, read through `gh`, each call
+//! in [`github`], and never the checkout's: the head, the files, the commits
+//! with their parents and how far the branch is behind. git gives the
+//! objects, and judges each merge. `land` writes nothing in the tree and
+//! moves no ref. Where the pull request holds a merge and the checkout lacks
+//! its head, it fetches the head's objects into the checkout's repository,
+//! with no ref, no `FETCH_HEAD` and no maintenance, and `merge-tree` writes
+//! the objects of the tree it judges; so check 0 passes on the next run.
+//!
+//! A refusal is a finding under the id `land`, whose fix is the move, at the
+//! place in the tree where its fact lives: the line of the page that states
+//! the rule ([`places`]), the thread's own line, the message's file. A `gh`
+//! that cannot run, or answers what cannot be read, is a tool's failure, and
+//! so is a git that does not answer; nothing merges.
 //!
 //! What it cannot check: who wrote the record, and that whoever accepted
 //! the change and whoever lands it wrote none of it. Every agent of the
@@ -43,6 +52,7 @@ pub mod current;
 pub mod github;
 pub mod green;
 pub mod merge;
+pub mod merges;
 pub mod message;
 pub mod places;
 pub mod record;
@@ -195,6 +205,14 @@ fn land(
     let commits = github.commits(&pull)?;
     let composed = message::compose(&file, &text, &commits).map_err(Stop::Refused)?;
     landed.notes.extend(composed.notes);
+    let ids = (main.as_str(), pull.head.as_str());
+    landed.notes.extend(merges::notes(
+        &github,
+        system,
+        &context.root,
+        ids,
+        &commits,
+    )?);
 
     let bypass = merge::bypass(&pull, &files);
     landed.notes.extend(merge::bypass_note(&pull, bypass));

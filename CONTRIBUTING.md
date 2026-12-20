@@ -36,7 +36,7 @@ A change under `docs/` or `site/` also needs Node and pnpm, at the versions that
 
    These are roles: one hand may read, accept and land a change, and none of the three wrote it.
 
-   A merge of `main` into the branch that git makes with no conflict is no writing of the change; whoever resolves a conflict in one wrote that part.
+   A merge of `main` into the branch that git makes with no conflict, by its own merge with no merge driver or setting of the machine's, is no writing of the change; whoever resolves a conflict in one wrote that part.
 
    Beside that:
    - a change to other prose alone is accepted by the read of whoever lands it, said in its record;

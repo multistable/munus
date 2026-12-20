@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine itself, where a stage rests on what it does with files: a copy
 //! of some of a tree's files, which the licence check reads, and the lock on it,
-//! held while that check runs (`licence.rs`). These tests touch files, each in a
-//! folder of its own under the build folder.
+//! held while that check runs (`licence.rs`); and where `land` and `remainder`
+//! rest on what git does: a merge judged by plain git, whatever the machine's
+//! git is given, and the fetch of a commit (`plain.rs`). These tests touch
+//! files, and those of git start git, each in a folder of its own under the
+//! build folder.
 
 mod licence;
+mod plain;
 
 use std::fs::{self, Permissions};
 use std::io;

@@ -10,7 +10,10 @@ use serde_json::json;
 use xtask::finding::Exit;
 
 use crate::fake::{exits, run};
-use crate::{HEAD, LAND, MESSAGE, TITLE, key, landable, refusal};
+use crate::{HEAD, LAND, MAIN, MESSAGE, TITLE, key, landable, refusal};
+
+/// The tree of the one commit of the pull requests here.
+const TREE: &str = "2ee2222222222222222222222222222222222222";
 
 /// A file that brings a trailer of the commits' own, or a sign-off, is refused at each such line.
 ///
@@ -131,7 +134,7 @@ fn a_message_that_ends_with_no_attribution_line_is_refused_where_a_commit_carrie
 ///   commit is not carried.
 #[test]
 fn a_message_with_no_attribution_line_merges_where_no_commit_carries_one() {
-    let commit = json!({"message": "chore(deps): bump a crate\n\nKnown-Finding: SIZE \"a.rs\" kept for now\nSigned-off-by: an app\n", "sha": HEAD});
+    let commit = json!({"message": "chore(deps): bump a crate\n\nKnown-Finding: SIZE \"a.rs\" kept for now\nSigned-off-by: an app\n", "parents": [MAIN], "sha": HEAD, "tree": TREE});
     let fake = landable()
         .with_file(MESSAGE.0, "A crate moves to its next version.\n")
         .answering(key::COMMITS, exits(0, &format!("{commit}\n")));
@@ -162,7 +165,7 @@ fn a_message_with_no_attribution_line_merges_where_no_commit_carries_one() {
 ///   of its id and says that no stage read the line on the branch.
 #[test]
 fn a_trailer_outside_a_commit_s_last_paragraph_is_carried_into_the_message_with_a_note() {
-    let commit = json!({"message": "fix(verify): a stage says why\n\nTest-Change: a.rs::old it moved\n\nCo-Authored-By: A Model\n", "sha": HEAD});
+    let commit = json!({"message": "fix(verify): a stage says why\n\nTest-Change: a.rs::old it moved\n\nCo-Authored-By: A Model\n", "parents": [MAIN], "sha": HEAD, "tree": TREE});
     let fake = landable().answering(key::COMMITS, exits(0, &format!("{commit}\n")));
 
     let run = run(LAND, &fake);
