@@ -33,8 +33,9 @@ LARGEST = 2**53 - 1
 #: not; it reads one past them as the nearest double.
 WHOLE = range(-(2**63), 2**64)
 
-#: Where the page of each reason is, as the wire's problem names it: here, its name, then `.md`.
-PAGES = "https://github.com/multistable/munus/blob/main/docs/reasons/"
+#: The base of each reason's permanent address, as the wire's problem names it: here, then its
+#: name, and nothing after.
+PAGES = "https://w3id.org/munus/reasons/"
 
 
 def canonical(value: Any) -> str:
@@ -160,7 +161,7 @@ def refused(said: str) -> Malformed:
     line: `malformed`, with the registry's code, message and fix, and its reason's page."""
     reason = REASONS["malformed"]
     problem = {
-        "type": PAGES + reason.name + ".md",
+        "type": PAGES + reason.name,
         "title": reason.message,
         "code": reason.code,
         "reason": reason.name,
