@@ -87,8 +87,7 @@ pub enum Decision {
     Deferred(Deferral),
 }
 
-/// What a receipt refers to: one fact, or the several a send opened at once, in its order (§4.7,
-/// §13).
+/// What a receipt refers to, by one id (§4.7, §13): one fact, a message, or a plan's answer.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Referred {
     /// One fact: a task, a set, a hold or a gated act.
@@ -96,8 +95,6 @@ pub enum Referred {
     /// A message: the one that joined a task, which a send about the task answers with (§4.3), or
     /// the root of the several copies a send opened with no line (§4.7).
     Message(Id),
-    /// The copies a send of several opened at one seat with no line, in their order.
-    Several(Vec<Id>),
     /// A plan, by what its answer holds (§5).
     Plan(Planned),
 }
