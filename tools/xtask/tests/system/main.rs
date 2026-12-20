@@ -205,15 +205,15 @@ fn a_copy_is_held_until_it_is_let_go() {
 ///
 /// Scenario: the machine itself is asked the names of its environment's
 /// variables, in a test that cargo or nextest started; each sets
-/// `CARGO_MANIFEST_DIR` for the test it runs.
+/// `CARGO_PKG_NAME` for the test it runs.
 ///
 /// Expected behavior:
-/// - the names hold `CARGO_MANIFEST_DIR` and `PATH`, so that a program that
+/// - the names hold `CARGO_PKG_NAME` and `PATH`, so that a program that
 ///   must start without some of them, as plain git does, is given each.
 #[test]
 fn the_machine_names_each_variable_of_its_environment() {
     let names = OsSystem.names();
 
     let held = |name: &str| names.iter().any(|held| held == name);
-    assert!(held("CARGO_MANIFEST_DIR") && held("PATH"), "{names:?}");
+    assert!(held("CARGO_PKG_NAME") && held("PATH"), "{names:?}");
 }
