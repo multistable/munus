@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each grade of reader is given of a message in the wire's words.
 
-use kernel::shape::ledger::{Digest, Name, Space};
+use kernel::shape::ledger::{Digest, Name};
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Party, Selection};
-use kernel::shape::seats::Seat;
 
 use super::{Viewed, message_seen};
 use crate::machine::Failed;
 use crate::project::Told;
-use crate::project::tests::message_at;
+use crate::project::tests::{agent, message_at};
 
 /// What is seen of a message read at `grade`, its bytes `content`, said in the conversation its
 /// author names `trip`, as the line the wire writes.
@@ -75,15 +74,10 @@ fn each_grade_of_reader_is_given_what_its_grade_reads_of_a_message() {
 #[test]
 fn a_message_to_a_selection_gives_its_seats_to_a_read_and_its_digest_and_count_to_a_turn() {
     let digest = format!("sha256:{}", "0".repeat(64));
-    let seat = |point: &str| Seat {
-        space: Space(Name("work".to_owned())),
-        role: Name("agent".to_owned()),
-        point: Name(point.to_owned()),
-    };
     let to_selection = |digest: &str| {
         let mut message = message_at(Grade::Envelope);
         message.to = Party::Selection(Selection {
-            seats: vec![seat("cy"), seat("bo"), seat("dee")],
+            seats: vec![agent("cy"), agent("bo"), agent("dee")],
             digest: Digest(digest.to_owned()),
         });
         message

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows, the position a cursor leaves, or a door or a card as it stands.
+//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows, the position a cursor leaves, or a door or a card as it stands; and what a pull and a read see of a message and of the selection it is to (`signalled/selection.rs`).
 
 mod door;
+mod selection;
 
 pub use door::{CardKept, DoorKept};
+pub use selection::{Selection, SelectionSeen};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Content, Natural, SelectionSeen, Text, Unknown, expect};
+use crate::{Content, Natural, Text, Unknown, expect};
 
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds; of a door or a card, what stands.
 ///

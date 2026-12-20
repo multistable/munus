@@ -33,8 +33,9 @@ const LARGEST: u64 = (1 << 53) - 1;
 /// id is bound to (§8.1, step 2; §9, clause 3), a
 /// [`Content`](crate::Content), whose digest the guard on repeats compares
 /// (§6.7), or a [`Selection`](crate::Selection), the seats a send is to,
-/// whose digest its entry records (§4.7). The kernel compares digests and never makes one; the type keeps an
-/// act's from standing where a content's is expected.
+/// whose digest its entry records (§4.7). The kernel compares digests and
+/// never makes one; the type keeps an act's from standing where a content's
+/// is expected.
 ///
 /// # Examples
 ///

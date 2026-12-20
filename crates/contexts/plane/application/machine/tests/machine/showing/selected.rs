@@ -186,8 +186,9 @@ fn a_send_to_a_selection_that_asks_for_a_wake_stops_as_not_built() {
 /// A send to a thousand seats is admitted in one act, within the time a test is allowed.
 ///
 /// Scenario: a space whose burst is a thousand a minute and rate two thousand an hour, on the
-/// embedded store, where ana is registered; ana sends `status?` to the thousand seats `agent/k0000` to
-/// `agent/k0999`, none held, in one act. `verify` holds the test to four seconds (TEST-027).
+/// embedded store, where ana is registered; ana sends `status?` to the thousand seats
+/// `agent/k0000` to `agent/k0999`, none held, in one act. `verify` holds the test to four seconds
+/// (TEST-027).
 ///
 /// Expected behavior:
 /// - the send lands, opening `task-1` to `task-1000` in the list's order.
