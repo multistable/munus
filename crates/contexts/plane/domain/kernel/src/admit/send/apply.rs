@@ -308,7 +308,8 @@ fn ended(
         )));
     };
     end.id = recorded_for(key);
-    // A reaction's digest is its id, the plane's entry under an act's key included.
+    // No client made this entry, so no digest of what one said binds its id: its digest is its
+    // id, as `reaction` makes a reaction's.
     end.digest = Digest(end.id.0.clone());
     let mut verdict = admitted(end, ended.facts, ended.heads, None);
     verdict.follows = entries.collect();

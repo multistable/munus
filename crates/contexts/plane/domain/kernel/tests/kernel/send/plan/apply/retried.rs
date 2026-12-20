@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An apply whose plan's pass failed, under its id (§5; §8.1, step 2; §9, clause 3): the plane's
-//! `end` that is all it recorded is recorded under its key, so that its retry is answered with its
-//! first answer and records nothing, and another act under that id is never admitted.
+//! `end` that is all it recorded is recorded under its key, by an id spelt from the key's parts, so
+//! that its retry is answered with its first answer and records nothing, and another act under that
+//! id is never admitted.
 
-use munus_kernel::acts::{Made, Stated};
+use munus_kernel::acts::{Key, Made, Stated, recorded_for};
 use munus_kernel::saying::send::Send;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
-use munus_kernel::shape::ledger::Digest;
+use munus_kernel::shape::ledger::{Digest, Id, Space};
 use munus_kernel::shape::machine::{Reaction, Referred};
+use munus_kernel::shape::seats::Seat;
 
 use super::to;
 use crate::saying::acts::{AGENTS, send};
 use crate::saying::world::World;
-use crate::talk::{made, seat};
+use crate::talk::{made, name, principal, seat};
 
 /// The stop of another act under the id of an act that answered with no fact.
 const NOTHING: NotBuilt = NotBuilt(
@@ -145,4 +147,68 @@ fn two_authors_applies_under_one_id_whose_passes_fail_are_two_acts() {
     assert!(again.retried);
     assert_eq!(again.act, Ok(ends[0].clone()));
     assert_eq!(world.state.entries.len(), before);
+}
+
+/// The key of `who`'s act as `at`, or as none for the scope's owner, under the id `id`.
+fn key(who: &str, at: Option<Seat>, id: &str) -> Key {
+    (principal(who), at, Id(id.to_owned()))
+}
+
+/// The id of the plane's `end` under a key is spelt from the key's parts, each name and the id as
+/// its length in bytes and its text, a seat's after `seat` and an owner's key with `owner`.
+///
+/// Scenario: the key of ana's act as `agent/ana` in `work` under `apply-1`, and the key of the
+/// owner's act under `apply-1` (§9, clause 3: an id is scoped to its author, the principal and the
+/// seat it named).
+///
+/// Expected behavior:
+/// - the first is `apply:3.ana:seat:4.work:5.agent:3.ana:7.apply-1`;
+/// - the second is `apply:5.owner:owner:7.apply-1`.
+#[test]
+fn the_id_of_a_failed_apply_s_end_is_spelt_from_its_key_s_parts() {
+    let seated = recorded_for(&key("ana", Some(seat("agent", "ana")), "apply-1"));
+    let owner = recorded_for(&key("owner", None, "apply-1"));
+
+    assert_eq!(
+        seated,
+        Id("apply:3.ana:seat:4.work:5.agent:3.ana:7.apply-1".to_owned())
+    );
+    assert_eq!(owner, Id("apply:5.owner:owner:7.apply-1".to_owned()));
+}
+
+/// Keys that differ in any one part give different ids, and so do keys whose parts would join
+/// into one text, a separator moved from one part into the next.
+///
+/// Scenario: the key of ana's act as `agent/ana` in `work` under `apply-1`; the same with another
+/// principal, with no seat, in another space, at another role, at another point, and under another
+/// id; and the pairs `agent/ana` under `x:1` and `agent/ana:x` under `1`, and the owner's key
+/// against a key of `owner` at a seat whose space is `owner` (§9, clause 3).
+///
+/// Expected behavior:
+/// - the eleven keys give eleven ids.
+#[test]
+fn keys_that_differ_in_one_part_give_different_ids() {
+    let at = |space: &str, role: &str, point: &str| {
+        Some(Seat {
+            space: Space(name(space)),
+            ..seat(role, point)
+        })
+    };
+    let keys = [
+        key("ana", at("work", "agent", "ana"), "apply-1"),
+        key("bo", at("work", "agent", "ana"), "apply-1"),
+        key("ana", None, "apply-1"),
+        key("ana", at("rest", "agent", "ana"), "apply-1"),
+        key("ana", at("work", "review", "ana"), "apply-1"),
+        key("ana", at("work", "agent", "bo"), "apply-1"),
+        key("ana", at("work", "agent", "ana"), "apply-2"),
+        key("ana", at("work", "agent", "ana:x"), "1"),
+        key("ana", at("work", "agent", "ana"), "x:1"),
+        key("owner", None, "apply-1"),
+        key("owner", at("owner", "agent", "ana"), "apply-1"),
+    ];
+
+    let ids: std::collections::BTreeSet<Id> = keys.iter().map(recorded_for).collect();
+
+    assert_eq!(ids.len(), keys.len());
 }

@@ -12,6 +12,7 @@
 pub mod rule;
 
 use alloc::format;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -267,12 +268,38 @@ pub fn is_recorded_under(entry: &Entry, key: &Key) -> bool {
 }
 
 /// Returns the id of the plane's entry that is all the act under `key` recorded, in place of an
-/// entry of its own (§5; §9, clause 3): derived from the whole key, as no reaction's id is, so that
-/// it names that entry alone wherever two authors use one id, and a reader of the entry under the
-/// key reads under it as well as under the key's id.
+/// entry of its own (§5; §9, clause 3), spelt from the key's parts: `apply:`, the principal, then
+/// `:seat:` and the seat's space, role and point, each after a `:`, or `:owner` for the scope's
+/// owner, then `:` and the act's id; each name and the id written as its length in bytes, a `.`,
+/// and its text. The lengths say where each part ends, whatever it holds, a `:` or a `.` included,
+/// and the word after the principal says whether a seat follows, so two different keys never give
+/// one id, and no part needs a rule about what it may hold. Derived from the whole key, as no
+/// reaction's id is, it names that entry alone wherever two authors use one id; a reader of the
+/// entry under the key reads under it as well as under the key's id.
 #[must_use]
-pub fn recorded_for(key: &Key) -> Id {
-    Id(format!("apply:{key:?}"))
+pub fn recorded_for((principal, seat, id): &Key) -> Id {
+    let seat = seat.as_ref().map_or_else(
+        || String::from("owner"),
+        |seat| {
+            format!(
+                "seat:{}:{}:{}",
+                counted(&(seat.space.0).0),
+                counted(&seat.role.0),
+                counted(&seat.point.0)
+            )
+        },
+    );
+    Id(format!(
+        "apply:{}:{seat}:{}",
+        counted(&principal.0.0),
+        counted(&id.0)
+    ))
+}
+
+/// Returns `text` after its length in bytes and a `.`, so that where it ends is read from its
+/// start, whatever it holds.
+fn counted(text: &str) -> String {
+    format!("{}.{text}", text.len())
 }
 
 impl Stated {
