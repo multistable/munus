@@ -4,7 +4,7 @@
     "type": {
       "type": "string",
       "minLength": 1,
-      "description": "The address of the page of the refusal's reason, which names the problem's type."
+      "description": "The permanent address of the refusal's reason, which names the problem's type."
     },
     "status": {
       "type": "integer",
