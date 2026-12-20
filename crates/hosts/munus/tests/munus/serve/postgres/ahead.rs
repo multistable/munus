@@ -32,14 +32,14 @@ fn served(database: &Database, word: &str) -> (std::path::PathBuf, String) {
 ///
 /// Scenario: two schemas of the test's own, each migrated and served once, the owner's rule
 /// committed. The first's version is set one past what this build reads, as a later release's
-/// migration leaves it; the second's mark is set to the spelling 7, as a later release's start
+/// migration leaves it; the second's mark is set to the spelling 8, as a later release's start
 /// leaves it. `munus serve` and `munus migrate` on each.
 ///
 /// Expected behavior:
 /// - the start on the first exits 1 with one line, `store_ahead`, of `schema`, at 8 where 7 is
 ///   read; the migration is refused alike, and moves nothing back;
 /// - the start and the migration on the second exit 1 with one line, `store_ahead`, of
-///   `spelling`, at 7 where 6 is read.
+///   `spelling`, at 8 where 7 is read.
 #[test]
 fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
     let database = Database::tests();
@@ -50,7 +50,7 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
     ));
     let (spelling_ahead, spelled) = served(&database, "ahead_spelling");
     database.ask(&format!(
-        "UPDATE {spelled}.signal SET value = convert_to('7', 'UTF8') \
+        "UPDATE {spelled}.signal SET value = convert_to('8', 'UTF8') \
          WHERE about = convert_to('spelling mark', 'UTF8')"
     ));
 
@@ -74,7 +74,7 @@ fn a_store_on_postgres_that_a_later_release_wrote_is_refused() {
             (Some(1), &json!("store_ahead")),
             "{line}"
         );
-        assert_eq!(line["error"]["details"], ahead("spelling", 7, 6));
+        assert_eq!(line["error"]["details"], ahead("spelling", 8, 7));
     }
 }
 
@@ -107,7 +107,7 @@ fn marked_as(database: &Database, schema: &str, spelling: &str) {
 /// commits. The mark is read before any of them.
 ///
 /// Scenario: a schema of the test's own, migrated and never served, so it holds no space, with a
-/// charter of one role; its mark set to the spelling 7; its clock set back an hour, so that a read
+/// charter of one role; its mark set to the spelling 8; its clock set back an hour, so that a read
 /// of the store's time writes it; every table of the schema counting each row written into a table
 /// of a schema beside it. `munus serve` on it.
 ///
@@ -119,7 +119,7 @@ fn a_start_on_a_store_marked_ahead_writes_nothing_before_its_refusal() {
     let database = Database::tests();
     let (folder, schema) = unserved(&database, "ahead_unmade");
     let counts = format!("{schema}_writes");
-    marked_as(&database, &schema, "7");
+    marked_as(&database, &schema, "8");
     database.ask(&format!(
         "UPDATE {schema}.clock SET latest = latest - 3600; \
          DROP SCHEMA IF EXISTS {counts} CASCADE; \
@@ -184,18 +184,18 @@ fn a_start_refused_for_the_store_s_time_leaves_the_mark_as_it_was() {
 /// answered current: an operator reading "current" would take this release for the store's.
 ///
 /// Scenario: two schemas of the test's own, migrated and never served, so at this build's schema;
-/// the first's mark set to the spelling 7, the second's to `x7`, a form this build does not read.
+/// the first's mark set to the spelling 8, the second's to `x7`, a form this build does not read.
 /// `munus migrate --plan` on each.
 ///
 /// Expected behavior:
-/// - each exits 1 with one line, `store_ahead`, of `spelling`, at 7 and at `unknown` where 6 is
+/// - each exits 1 with one line, `store_ahead`, of `spelling`, at 8 and at `unknown` where 7 is
 ///   read;
 /// - each mark is as it was.
 #[test]
 fn a_plan_on_a_store_marked_ahead_is_refused() {
     let database = Database::tests();
     let (later, later_schema) = unserved(&database, "ahead_plan");
-    marked_as(&database, &later_schema, "7");
+    marked_as(&database, &later_schema, "8");
     let (unread, unread_schema) = unserved(&database, "ahead_plan_unread");
     marked_as(&database, &unread_schema, "x7");
 
@@ -204,7 +204,7 @@ fn a_plan_on_a_store_marked_ahead_is_refused() {
         migrated(&unread, &["--plan"]),
     ];
 
-    for ((code, line), holds) in planned.iter().zip(["7", "unknown"]) {
+    for ((code, line), holds) in planned.iter().zip(["8", "unknown"]) {
         assert_eq!(
             (code, &line["error"]["reason"]),
             (&Some(1), &json!("store_ahead")),
@@ -212,10 +212,10 @@ fn a_plan_on_a_store_marked_ahead_is_refused() {
         );
         assert_eq!(
             line["error"]["details"],
-            json!({ "of": "spelling", "holds": holds, "reads": "6" })
+            json!({ "of": "spelling", "holds": holds, "reads": "7" })
         );
     }
-    for (schema, mark) in [(&later_schema, "7"), (&unread_schema, "x7")] {
+    for (schema, mark) in [(&later_schema, "8"), (&unread_schema, "x7")] {
         database.ask(&format!(
             "DO $$ DECLARE mark text; BEGIN SELECT convert_from(value, 'UTF8') INTO mark \
              FROM {schema}.signal WHERE about = convert_to('spelling mark', 'UTF8'); \
