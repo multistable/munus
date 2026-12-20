@@ -10,6 +10,7 @@
 //! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
 //! stopped by `SIGTERM`.
 
+use serde_json::{Value, json};
 use wire::{AgentSeat, Cursor, Pull, Signal, Text};
 
 use crate::serve::kept_folder_named;
@@ -44,10 +45,35 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
         .any(|window| window == wanted.as_bytes())
 }
 
+/// What going on with bo's turn gave: whether the release's ledger keeps the turn and the cursor in
+/// its spelling, the task and the text the first pull showed, what each act came to, the task the
+/// second pull showed, and the cursor kept.
+#[derive(Debug, PartialEq)]
+struct Went {
+    spelled: [bool; 2],
+    first: [Value; 2],
+    landed: Vec<Result<(), String>>,
+    second: Value,
+    cursor: Value,
+}
+
+/// What going on with bo's turn gives, whichever release left the directory: the turn and the
+/// cursor kept in its spelling, `task-1` shown with ana's `status?`, each act landed, `task-2`
+/// shown, and the cursor kept at 2, over the 1 that the release kept.
+fn went_on() -> Went {
+    Went {
+        spelled: [true, true],
+        first: [json!("task-1"), json!("status?")],
+        landed: vec![Ok(()); 4],
+        second: json!("task-2"),
+        cursor: json!("2"),
+    }
+}
+
 /// Starts this build's program on the directory that a release's program left, `release`, in the
 /// folder `name`, where bo's turn `u1` was open, its turn and its cursor kept in the spelling
-/// `spelling`; and goes on with that turn as the agent at work would, holding what each step gives.
-fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) {
+/// `spelling`; and goes on with that turn as the agent at work would, giving what each step gave.
+fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) -> Went {
     let folder = kept_folder_named(name);
     for (file, bytes) in release {
         std::fs::write(folder.join("kept").join(file), bytes).unwrap();
@@ -59,7 +85,11 @@ fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) {
         let pull = Signal::Pull(Pull::new(bo(), text(turn), vec![text(task)]));
         serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap()
     };
-    let lands = |line: &str| agent.act(&dev(), &act(line)).map(|_| ());
+    let lands = |line: &str| {
+        (agent.act(&dev(), &act(line)))
+            .map(|_| ())
+            .map_err(|error| format!("{error:?}"))
+    };
 
     let again = pull("u1", "task-1");
     let landed = [
@@ -73,18 +103,19 @@ fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) {
     let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
     let reported = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
 
-    for written in [
+    let spelled = [
         format!(r#"{{"spelling":{spelling},"turn":{{"Open""#),
         format!(r#"{{"spelling":{spelling},"cursor":1}}"#),
-    ] {
-        assert!(holds(release[0].1, &written), "{written}");
-    }
+    ]
+    .map(|written| holds(release[0].1, &written));
     let shown = &again["pull"]["shown"][0];
-    assert_eq!(shown["task"], "task-1", "{again}");
-    assert_eq!(shown["message"]["text"], "status?", "{again}");
-    assert!(landed.iter().all(Result::is_ok), "{landed:?}");
-    assert_eq!(next["pull"]["shown"][0]["task"], "task-2", "{next}");
-    assert_eq!(reported["cursor"]["kept"], "2", "{reported}");
+    Went {
+        spelled,
+        first: [shown["task"].clone(), shown["message"]["text"].clone()],
+        landed: landed.to_vec(),
+        second: next["pull"]["shown"][0]["task"].clone(),
+        cursor: reported["cursor"]["kept"].clone(),
+    }
 }
 
 /// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
@@ -105,7 +136,7 @@ fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) {
 /// - the cursor is kept at 2, over the 1 that the earlier release kept.
 #[test]
 fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
-    goes_on("munus-older", ALPHA_4, 4);
+    assert_eq!(goes_on("munus-older", ALPHA_4, 4), went_on());
 }
 
 /// A turn that was open as the release 0.1.0-alpha.6 was upgraded goes on under this build, which
@@ -123,5 +154,5 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
 /// - the cursor is kept at 2, over the 1 that the earlier release kept.
 #[test]
 fn a_turn_open_as_0_1_0_alpha_6_was_upgraded_goes_on_and_ends() {
-    goes_on("munus-older-6", ALPHA_6, 6);
+    assert_eq!(goes_on("munus-older-6", ALPHA_6, 6), went_on());
 }
