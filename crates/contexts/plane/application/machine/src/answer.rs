@@ -7,6 +7,7 @@
 
 mod doors;
 mod holds;
+mod planned;
 mod reads;
 mod rules;
 mod turns;
@@ -111,6 +112,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known.put::<kind::Made>(key.clone(), id);
             }
             Question::Roles(()) => self.roles(asking, known).await?,
+            Question::PlanDigest(form) => planned::digest(form, known)?,
+            Question::Plan(key) => self.plan(asking, key, known).await?,
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Members(_)
@@ -121,8 +124,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
-            | Question::PlanDigest(_)
-            | Question::Plan(_)
             | Question::Draw(_) => return Ok(false),
         }
         Ok(true)

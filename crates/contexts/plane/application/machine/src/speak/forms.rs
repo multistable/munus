@@ -12,7 +12,7 @@
 //! |---|---|---|
 //! | `rule` | the role it declares; or none | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or `limit` alone, a list of pairs of a line of §6.7 and its value |
 //! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
-//! | `send`, which carries its content | the seat it is to; or, in its place, the list of the seats of a selection | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one |
+//! | `send`, which carries its content | the seat it is to; or, in its place, the list of the seats of a selection | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one |
 //! | `answer` | none | `task` |
 //! | `attend` | the turn it ends | none |
 //! | `cancel` | none | `task` |
@@ -71,7 +71,7 @@ const READ: [Reading; 9] = [
     ),
     (
         ActName::Send,
-        "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
+        "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one, and carries its content",
         send,
     ),
     (ActName::Answer, "the pair `task` alone", answer),

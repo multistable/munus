@@ -60,8 +60,8 @@ fn in_the_shared_forms(word: &str, declared: &[Value]) -> bool {
 
 /// Returns the name of `pair`, where it is a list of a name and a value in its name's form: a
 /// fact's id, under `task` or `hold`, a text; the pair of a fact's kind and its id, two texts, under
-/// `about`; a time, under `deadline` or `reply_by`, a whole number in a string; `true`, under
-/// `joins`.
+/// `about`; a time, under `deadline`, `expires` or `reply_by`, a whole number in a string; `true`,
+/// under `joins` and `plan`.
 fn held(pair: &Value) -> Option<&str> {
     let [Value::String(name), value] = pair.as_array()?.as_slice() else {
         return None;
@@ -72,8 +72,10 @@ fn held(pair: &Value) -> Option<&str> {
             value.as_array().map(Vec::as_slice),
             Some([Value::String(_), Value::String(_)])
         ),
-        "joins" => *value == Value::Bool(true),
-        "deadline" | "reply_by" => serde_json::from_value::<Natural>(value.clone()).is_ok(),
+        "joins" | "plan" => *value == Value::Bool(true),
+        "deadline" | "expires" | "reply_by" => {
+            serde_json::from_value::<Natural>(value.clone()).is_ok()
+        }
         _ => true,
     };
     in_form.then_some(name.as_str())
@@ -136,8 +138,9 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 ///   its seat, the list of a selection's seats, each a text;
 /// - each pair is a list of a name and its value, the names in their order, each once;
 /// - the value of a pair `task` or `hold`, a fact named by its kind, is its id as a text;
-/// - the value of a pair `deadline` or `reply_by`, a time, is a whole number written as a string;
-/// - the value of the pair `about` is a fact's kind and its id, and of `joins`, `true`.
+/// - the value of a pair `deadline`, `expires` or `reply_by`, a time, is a whole number written as
+///   a string;
+/// - the value of the pair `about` is a fact's kind and its id, and of `joins` and `plan`, `true`.
 #[test]
 fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_name() {
     let forms: Vec<ActForm> = serde_json::from_str(ACT_FORMS).unwrap();

@@ -62,7 +62,7 @@ pub struct Receipt {
     /// For a `send` made as a plan, what the plan is: its digest, which its author's `apply` names, how many tasks it would open, its selection's digest, the epoch it was made against and when it expires (§5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "PlanSeen")]
-    pub plan: Option<PlanSeen>,
+    pub plan: Option<Box<PlanSeen>>,
 }
 
 /// How a receipt's fields are read.
@@ -90,7 +90,7 @@ struct ReceiptFields {
     late: Option<Open<Ending>>,
     /// What the plan is, where its act made one.
     #[serde(default, deserialize_with = "expect::present")]
-    plan: Option<PlanSeen>,
+    plan: Option<Box<PlanSeen>>,
 }
 
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");

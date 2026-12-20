@@ -82,7 +82,7 @@
   },
   {
     "act": "send",
-    "form": "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
+    "form": "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one, and carries its content",
     "valid": [
       "{\"id\":\"s1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"],\"content\":\"status?\"}",
       "{\"id\":\"s2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"status?\"}",
@@ -95,7 +95,9 @@
       "{\"id\":\"s12\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"message\",\"message-1\"]],[\"deadline\",\"9000\"]],\"content\":\"which base?\"}",
       "{\"id\":\"s13\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"deadline\",\"9000\"],[\"turn\",\"none\"]],\"content\":\"which base?\"}",
       "{\"id\":\"s27\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\"],[\"turn\",\"none\"]],\"content\":\"status?\"}",
-      "{\"id\":\"s28\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\",\"agent/dee\"],[\"context\",\"release-notes\"],[\"deadline\",\"9000\"]],\"content\":\"status?\"}"
+      "{\"id\":\"s28\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\",\"agent/dee\"],[\"context\",\"release-notes\"],[\"deadline\",\"9000\"]],\"content\":\"status?\"}",
+      "{\"id\":\"s31\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\",\"agent/dee\"],[\"expires\",\"3600\"],[\"plan\",true],[\"turn\",\"none\"]],\"content\":\"status?\"}",
+      "{\"id\":\"s32\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"release-notes\"],[\"deadline\",\"9000\"],[\"plan\",true]],\"content\":\"status?\"}"
     ],
     "invalid": [
       {
@@ -169,6 +171,14 @@
       {
         "example": "{\"id\":\"s30\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",7],[\"turn\",\"none\"]],\"content\":\"status?\"}",
         "because": "Each seat of a selection is a text."
+      },
+      {
+        "example": "{\"id\":\"s33\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"expires\",\"3600\"]],\"content\":\"status?\"}",
+        "because": "A send that is no plan waits for nothing, so an expiry would say nothing."
+      },
+      {
+        "example": "{\"id\":\"s34\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"plan\",false]],\"content\":\"status?\"}",
+        "because": "`plan` is stated as `true`, or left out where the send takes effect at once."
       }
     ]
   },
