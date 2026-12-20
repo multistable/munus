@@ -144,7 +144,7 @@ fn a_plan_is_answered_with_its_gated_act_and_its_plan_and_shows_its_author_its_f
         text("apply"),
         Natural::from(90_000),
     );
-    expected.plan = Some(read_plan);
+    expected.plan = Some(Box::new(read_plan));
     expected.text = content;
     assert_eq!(read, Ok(Some(Seen::Gated(expected))));
     assert_eq!(form.digest().unwrap(), answered_plan.digest);

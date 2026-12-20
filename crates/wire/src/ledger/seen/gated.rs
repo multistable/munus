@@ -279,7 +279,7 @@ pub struct GatedSeen {
     /// The plan it is, where it is one: its digest, its count, its selection's digest, its epoch and the form its digest is made of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "PlanSeen")]
-    pub plan: Option<PlanSeen>,
+    pub plan: Option<Box<PlanSeen>>,
     /// What its author said in it, the content its act carried, which the plane never interprets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Content")]
@@ -301,7 +301,7 @@ struct GatedSeenFields {
     expires: Natural,
     /// The plan it is, where it is one.
     #[serde(default, deserialize_with = "expect::present")]
-    plan: Option<PlanSeen>,
+    plan: Option<Box<PlanSeen>>,
     /// What its author said in it.
     #[serde(default, deserialize_with = "expect::present")]
     text: Option<Content>,

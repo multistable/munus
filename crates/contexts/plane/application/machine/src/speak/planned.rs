@@ -107,7 +107,7 @@ pub(super) fn seen(gated: &Gated, said: Option<Content>) -> Result<GatedSeen, Fa
             Natural::from(plan.form.epoch.0),
         );
         shown.form = Some(form(&plan.form)?);
-        seen.plan = Some(shown);
+        seen.plan = Some(Box::new(shown));
     }
     seen.text = said;
     Ok(seen)
