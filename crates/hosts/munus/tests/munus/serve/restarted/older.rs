@@ -37,26 +37,12 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
         .any(|window| window == wanted.as_bytes())
 }
 
-/// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
-/// agent is shown a task of it again, does its work, ends it, and goes on in a turn of this
-/// build's.
-///
-/// Scenario: the directory that 0.1.0-alpha.4's program left, where the owner had declared `agent`,
-/// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
-/// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
-/// kept in that release's spelling, 4. This build's program starts on the directory with the held
-/// clock. Bo pulls `task-1` into `u1` a second time, answers it, releases `task-2`, and attends
-/// `u1`, which rests on the turn and on the cursor; then he takes `task-2` again, pulls it into
-/// `u2`, and reports it shown (§4.6).
-///
-/// Expected behavior:
-/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
-/// - each act lands, the attend among them;
-/// - the cursor is kept at 2, over the 1 that the earlier release kept.
-#[test]
-fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
-    let folder = kept_folder_named("munus-older");
-    for (file, bytes) in ALPHA_4 {
+/// Starts this build's program on the directory that a release's program left, `release`, in the
+/// folder `name`, where bo's turn `u1` was open, its turn and its cursor kept in the spelling
+/// `spelling`; and goes on with that turn as the agent at work would, holding what each step gives.
+fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) {
+    let folder = kept_folder_named(name);
+    for (file, bytes) in release {
         std::fs::write(folder.join("kept").join(file), bytes).unwrap();
     }
     let words = ["--port", "0", "--clock", "held", "--data", "kept"];
@@ -81,10 +67,10 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     let reported = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
 
     for written in [
-        r#"{"spelling":4,"turn":{"Open""#,
-        r#"{"spelling":4,"cursor":1}"#,
+        format!(r#"{{"spelling":{spelling},"turn":{{"Open""#),
+        format!(r#"{{"spelling":{spelling},"cursor":1}}"#),
     ] {
-        assert!(holds(ALPHA_4[0].1, written), "{written}");
+        assert!(holds(release[0].1, &written), "{written}");
     }
     let shown = &again["pull"]["shown"][0];
     assert_eq!(shown["task"], "task-1", "{again}");
@@ -93,3 +79,25 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     assert_eq!(next["pull"]["shown"][0]["task"], "task-2", "{next}");
     assert_eq!(reported["cursor"]["kept"], "2", "{reported}");
 }
+
+/// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
+/// agent is shown a task of it again, does its work, ends it, and goes on in a turn of this
+/// build's.
+///
+/// Scenario: the directory that 0.1.0-alpha.4's program left, where the owner had declared `agent`,
+/// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
+/// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
+/// kept in that release's spelling, 4. This build's program starts on the directory with the held
+/// clock. Bo pulls `task-1` into `u1` a second time, answers it, releases `task-2`, and attends
+/// `u1`, which rests on the turn and on the cursor; then he takes `task-2` again, pulls it into
+/// `u2`, and reports it shown (§4.6).
+///
+/// Expected behavior:
+/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
+/// - each act lands, the attend among them;
+/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+#[test]
+fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
+    goes_on("munus-older", ALPHA_4, 4);
+}
+
