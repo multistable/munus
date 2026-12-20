@@ -9,6 +9,7 @@
 mod elsewhere;
 mod held;
 mod kept;
+mod pins;
 mod required;
 mod rules;
 mod scanned;

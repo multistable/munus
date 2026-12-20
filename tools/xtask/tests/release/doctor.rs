@@ -127,7 +127,7 @@ fn doctor_release_checks_the_release_s_tools_alone() {
 ///
 /// Expected behavior:
 /// - `doctor --release` exits with findings;
-/// - it prints one line, the whole `PIN-001` finding at line 15 of
+/// - it prints one line, the whole `PIN-001` finding at line 18 of
 ///   `tools/xtask/Cargo.toml`: the version reported against the pin, with
 ///   installing the pinned version, or moving the pin, as its fix.
 #[test]
@@ -138,7 +138,7 @@ fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
     assert_eq!(
         checked.out,
         [
-            "[PIN-001] tools/xtask/Cargo.toml:15: `cargo cyclonedx --version` reports 0.5.9, and the pin is 0.5.10. — fix: Install it with `cargo install --locked cargo-cyclonedx --version 0.5.10`. Or set the pin to 0.5.9 in the change that moves the tool to it."
+            "[PIN-001] tools/xtask/Cargo.toml:18: `cargo cyclonedx --version` reports 0.5.9, and the pin is 0.5.10. — fix: Install it with `cargo install --locked cargo-cyclonedx --version 0.5.10`. Or set the pin to 0.5.9 in the change that moves the tool to it."
         ]
     );
 }

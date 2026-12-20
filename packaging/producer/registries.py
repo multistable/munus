@@ -30,16 +30,11 @@ def npm_can_publish(version: str) -> bool:
     return found is not None and tuple(int(part) for part in found.groups()) >= NPM_PUBLISHES
 
 
-def in_range(version: str, admitted: str) -> bool:
-    """Whether `version` (`X.Y.Z`) is inside `admitted`, a range of the form
-    `>=A.B.C <D` that `engines` states."""
-    found = re.fullmatch(r">=(\d+)\.(\d+)\.(\d+) <(\d+)", admitted.strip())
-    numbers = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version.strip())
-    if not found or not numbers:
-        return False
-    low, below = tuple(int(part) for part in found.groups()[:3]), int(found.group(4))
-    exact = tuple(int(part) for part in numbers.groups())
-    return low <= exact and exact[0] < below
+def same_major(version: str, pin: str) -> bool:
+    """Whether `version` (`X.Y.Z`), the release's Node, is of the major of
+    `pin`, the Node that `tools/xtask/Cargo.toml` pins."""
+    majors = [re.fullmatch(r"(\d+)\.\d+\.\d+", text.strip()) for text in (version, pin)]
+    return all(majors) and majors[0].group(1) == majors[1].group(1)
 
 
 

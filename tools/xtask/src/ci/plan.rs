@@ -57,12 +57,14 @@ const MANIFEST: &str = "Cargo.toml";
 
 /// The lockfiles and the dependency policy, from the root, whose change makes
 /// the advisories due: the crates' lockfile and policy, and the site's
-/// manifest and lockfile, whose packages the job audits too.
-const DEPENDENCIES: [&str; 4] = [
+/// manifest, lockfile and pnpm's settings, which hold its overrides, whose
+/// packages the job audits too.
+const DEPENDENCIES: [&str; 5] = [
     "Cargo.lock",
     "deny.toml",
     "site/package.json",
     "site/pnpm-lock.yaml",
+    "site/pnpm-workspace.yaml",
 ];
 
 /// What the conformance kit's result rests on, from the root: a change under any of them makes the
@@ -302,19 +304,24 @@ mod tests {
         );
     }
 
-    /// A change to the site's manifest or lockfile makes the advisories due,
-    /// and a change to its other files does not.
+    /// A change to the site's manifest, lockfile or pnpm's settings makes the
+    /// advisories due, and a change to its other files does not.
     ///
-    /// Scenario: three pull requests, each of which changes one file of the
-    /// site: its lockfile, its manifest, and its sidebars.
+    /// Scenario: four pull requests, each of which changes one file of the
+    /// site: its lockfile, its manifest, `pnpm-workspace.yaml`, which holds
+    /// the overrides of its packages, and its sidebars.
     ///
     /// Expected behavior:
-    /// - the lockfile and the manifest are each due `plan`, `verify`,
-    ///   `advisories` and `kept`;
+    /// - the lockfile, the manifest and the settings are each due `plan`,
+    ///   `verify`, `advisories` and `kept`;
     /// - the sidebars are due `plan`, `verify` and `kept` alone.
     #[test]
     fn the_site_s_manifest_or_lockfile_makes_the_advisories_due_and_its_pages_do_not() {
-        for path in ["site/pnpm-lock.yaml", "site/package.json"] {
+        for path in [
+            "site/pnpm-lock.yaml",
+            "site/package.json",
+            "site/pnpm-workspace.yaml",
+        ] {
             assert_eq!(
                 due("pull_request", None, &change(&[path])),
                 Ok(vec!["plan", "verify", "advisories", "kept"]),
