@@ -70,10 +70,10 @@ impl Extension {
     pub(crate) const fn description(self) -> &'static str {
         match self {
             Self::Custody => {
-                "Where a task stands in munus, how it ended and its deadline, at the task's metadata."
+                "Preview. Where a task stands in munus, how it ended and its deadline, at the task's metadata under this URI, for a call that names it in A2A-Extensions."
             }
             Self::Send => {
-                "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's. Params: whether this agent may be woken, and whether each arrival wakes it."
+                "Preview. A send's deadline and a wake, read from the request's metadata under this URI; what was decided of the wake, at the answer's. Params: whether this agent can be woken."
             }
         }
     }

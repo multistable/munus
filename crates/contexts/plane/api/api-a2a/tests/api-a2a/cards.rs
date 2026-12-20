@@ -36,7 +36,7 @@ pub fn declared(params: Option<Value>) -> Value {
     let declared = |name: &str, description: &str| json!({ "uri": format!("{base}{name}/v1"), "description": description, "required": false });
     let mut send = declared(
         "send",
-        "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's. Params: whether this agent may be woken, and whether each arrival wakes it.",
+        "Preview. A send's deadline and a wake, read from the request's metadata under this URI; what was decided of the wake, at the answer's. Params: whether this agent can be woken.",
     );
     if let Some(params) = params {
         send["params"] = params;
@@ -44,7 +44,7 @@ pub fn declared(params: Option<Value>) -> Value {
     json!([
         declared(
             "custody",
-            "Where a task stands in munus, how it ended and its deadline, at the task's metadata."
+            "Preview. Where a task stands in munus, how it ended and its deadline, at the task's metadata under this URI, for a call that names it in A2A-Extensions."
         ),
         send
     ])

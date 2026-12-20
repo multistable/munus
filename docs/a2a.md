@@ -27,7 +27,7 @@ MUNUS_KEY=bob munus register --data ./data
 AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
-Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well. The card declares munus's four [extensions](#extensions), none required. The example prints the card's fields in the order of A2A's protobuf, and `curl` as the server wrote them:
+Read bob's card, which needs no credential on your own machine; a client with no SDK reads it with `curl` as well. The card declares munus's two [extensions](#extensions), in preview, none required. The example prints the card's fields in the order of A2A's protobuf, and `curl` as the server wrote them:
 
 ```sh
 uv run client.py agent-card $AGENT
@@ -297,14 +297,21 @@ A field that does not read is refused `InvalidParams`, naming it.
 
 ## Extensions
 
-munus says more than A2A's own fields hold through two extensions, each declared on every card, none required, and each told only to a call that names its address in `A2A-Extensions` (A2A 1.0, §3.2.6), which the answer echoes. A call that names none, or names addresses munus doesn't have, is answered as before, byte for byte. None shows a caller what munus's own read wouldn't.
+munus says more than A2A's own fields hold through two extensions, in preview, each declared on every card, none required, and each told only to a call that names its address in `A2A-Extensions` (A2A 1.0, §3.2.6), which the answer echoes. A call that names none, or names addresses munus doesn't have, is answered as before, byte for byte. None shows a caller what munus's own read wouldn't.
 
 | Extension | Tells | Page |
 |---|---|---|
 | `https://w3id.org/munus/a2a/custody/v1` | where a task stands, how it ended, its deadline | [custody](a2a/custody/v1.md) |
 | `https://w3id.org/munus/a2a/send/v1` | a send's deadline and wake asked; what was decided of the wake; on the card, whether its agent may be woken | [send](a2a/send/v1.md) |
 
-An address is for ever: a change a reader of `v1` couldn't read takes `v2`, and `cargo xtask gen` refuses one to the schemas beside the pages.
+Both change by one rule:
+
+1. **Preview.** Their status is the `a2a` surface's own, preview ([`versioning.md`](versioning.md)): either may change or go in any release. The status is said on each page and at the start of each card's description, never in the address.
+2. **Within `v1`, only what a reader of `v1` can read:** a new optional field, or a new word in an open list, which a reader keeps though it doesn't know it. Each such addition is written in the page's `## Changes` and in a `changes/` file.
+3. **Anything else takes `v2`:** `v1` stays declared and served beside it for at least one release, its page says "replaced by v2", and a call that names `v2` alone is never told `v1` in its place.
+4. **Withdrawal while preview:** a release stops declaring it, with a `changes/` file of the kind `removed`; the release before warns in its notes and on the page. The page stays, saying "withdrawn in" its version, and the address keeps leading to it.
+5. **Held by tools:** `cargo xtask gen` refuses a change to a published `v1` schema that a reader of it couldn't read.
+6. **Stable** comes with the `a2a` surface's own move to stable; after that, a withdrawal waits for a release of a new middle number.
 
 ## Errors
 
@@ -369,7 +376,7 @@ To run the kit yourself, from a clone, with Docker or another runtime that answe
 
 A2A's own conformance kit, `a2a-tck`, runs against munus in CI on every change to what can change an answer: `cargo xtask a2a-kit`, the same command on a laptop. It takes the kit at one commit, held to its archive's digest, and runs everything in containers: munus and the tool are built in one; the kit's dependencies are installed by its own lock in another, which mounts only the kit's unpacked archive and its own cache; munus, the agent that answers the kit's scenarios, and a shim between the two run in a third, with no network but its own loopback; and the kit runs in a fourth, its cache unwritable, sharing that loopback, so it reaches munus and nothing else. With no container runtime the command refuses; it never runs the kit on the machine itself. Each requirement's word on each binding is in [`a2a-kit.toml`](a2a-kit.toml), written by the tool from the kit's report: `pass`; `departure`, the one difference munus keeps on purpose, with its reason; `doesn't apply`, a case the kit skipped for what the card declares or leaves out; and `not tested by the kit`, with our own test or the reason it does not apply. The kit's own status comes first: a case it failed is `fail` unless it is the departure. A case that the kit's report ties to no requirement has a row of its own; a case tied to one is in that requirement's word, and is not named by itself. A run that comes to a `fail`, or to any line the file does not hold, fails; where the change is meant, `cargo xtask a2a-kit --write` writes the file.
 
-The shim changes three things, each written in the file: it adds the token, which the kit never sends; it gives each message an id of its own that keeps the kit's prefix, since the kit sends one id with many texts, and takes that back out of every answer; and it holds a message the kit sent again to the same agent until munus's guard on repeats lets it pass, which the run sets to its least. A fourth is a switch, off by default: where `A2A_KIT_EXTENSIONS` is set in the environment of `cargo xtask a2a-kit`, the shim names its value, a list of extensions' addresses, in an `A2A-Extensions` of every call. A run naming munus's four must write the same file, since naming them changes nothing A2A's own fields say; a test of ours holds that on every change (`extensions.rs` of the edge's tests).
+The shim changes three things, each written in the file: it adds the token, which the kit never sends; it gives each message an id of its own that keeps the kit's prefix, since the kit sends one id with many texts, and takes that back out of every answer; and it holds a message the kit sent again to the same agent until munus's guard on repeats lets it pass, which the run sets to its least. A fourth is a switch, off by default: where `A2A_KIT_EXTENSIONS` is set in the environment of `cargo xtask a2a-kit`, the shim names its value, a list of extensions' addresses, in an `A2A-Extensions` of every call. A run naming munus's two must write the same file, since naming them changes nothing A2A's own fields say; a test of ours holds that on every change (`extensions.rs` of the edge's tests).
 
 ## An A2A agent behind an address
 

@@ -40,7 +40,7 @@ pub const PYTHON: &str = "3.15";
 
 /// The switch of a run that names extensions: where the environment of `a2a-kit run` or `write`
 /// sets it, the shim names its value, a list of extensions' addresses, in an `A2A-Extensions` of
-/// every call it forwards. Off by default: a run with it on, naming munus's four, must write the
+/// every call it forwards. Off by default: a run with it on, naming munus's two, must write the
 /// same file as a run with it off, since naming them changes nothing A2A's own fields say.
 pub const EXTENSIONS: &str = "A2A_KIT_EXTENSIONS";
 
