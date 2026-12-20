@@ -2,8 +2,9 @@
 //! A plan, each act and read in the wire's words (§5): its answer names the gated act it waits as,
 //! with its plan's digest, count, selection, epoch and expiry, and no outcome, and it opens
 //! nothing; a read of the gated act shows its author the form its digest is made of, which hashes
-//! to that digest, and what it says, read by its author's key; any other reader's read of it stops
-//! as not built, as the kernel stops it; it expires when it says, else at its deadline, else a day
+//! to that digest, and what it says, read by its author's key; another seat reads it as no such
+//! act, as the kernel answers it, and a read made as the owner stops as not built; it expires when
+//! it says, else at its deadline, else a day
 //! after it is made; and one whose expiry is already past when it is made is made, waiting, and
 //! ends expired at the courier's next pass, its author's head told `ending`. A content the kernel
 //! holds as its own text, as an act made in its words gives, is shown as the wire's digest of it.
@@ -151,31 +152,31 @@ fn a_plan_is_answered_with_its_gated_act_and_its_plan_and_shows_its_author_its_f
     assert_eq!(task, None);
 }
 
-/// A read of a gated act is its author's alone, as the kernel decides at this build: its author is
-/// shown it, and any other reader's read stops as not built.
+/// A plan is shown its author alone, as the kernel decides: another seat reads it as it reads an
+/// id that names no gated act, so that its read tells nothing of the plan; and a read of it made
+/// as the owner stops as not built, as the machine stops it.
 ///
 /// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and
-/// dee; then bo, one of its addresses, reads `gated act-1` as `agent/bo`; the owner reads it as
-/// the owner; and ana reads `gated act-9`, which names nothing (§5, §8.3).
+/// dee; then bo, one of its addresses, reads `gated act-1` and `gated act-9`, which names nothing,
+/// as `agent/bo`; the owner reads `gated act-1` as the owner; and ana reads `gated act-9` (§5,
+/// §8.1, §8.3).
 ///
 /// Expected behavior:
-/// - bo's read stops as not built: a reader of a gated act that is not its author;
+/// - bo sees nothing of `gated act-1`, as of `gated act-9`;
 /// - the owner's read stops as not built: a gated act read as the owner;
 /// - ana's read of `gated act-9` sees nothing.
 #[test]
-fn a_gated_act_is_shown_its_author_alone_and_any_other_reader_s_read_stops_as_not_built() {
+fn a_plan_is_shown_its_author_alone_and_another_seat_reads_it_as_no_such_act() {
     let world = world("planned-reach", 10, &["ana", "bo"]);
     receipt(acted(&world, "ana", PAUSE));
 
     let by_an_address = gated(&world, "bo", "gated act-1");
+    let of_nothing_by_bo = gated(&world, "bo", "gated act-9");
     let by_the_owner = gated(&world, "owner", "gated act-1");
     let of_nothing = gated(&world, "ana", "gated act-9");
 
     let not_built = |what: &str| Err(Failed::NotBuilt(what.to_owned()));
-    assert_eq!(
-        by_an_address,
-        not_built("a reader of a gated act that is not its author")
-    );
+    assert_eq!((by_an_address, of_nothing_by_bo), (Ok(None), Ok(None)));
     assert_eq!(
         by_the_owner,
         not_built(

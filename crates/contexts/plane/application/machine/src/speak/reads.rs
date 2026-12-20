@@ -16,7 +16,7 @@
 //! (§3.3); an address's card is the machine's own read, which the projection has no part in
 //! (`speak/cards.rs`), so it is shown whatever its read is made as; a gated act is shown to its
 //! author alone, with its plan and what its act said (`speak/planned.rs`), as the kernel decides,
-//! and any other reader's read of one stops as not built, as the kernel stops it (§5); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
+//! and another seat reads a plan as no such act, as the kernel answers it (§5, §8.1); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
 //! built before anything is read, and so does a wait on one. A wait on a message is answered each
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
