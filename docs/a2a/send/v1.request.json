@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "deadline": {
+      "type": "string",
+      "description": "When the task the send opens expires, as RFC 3339 writes an instant, rounded up to the second; refused on a send that joins a task.",
+      "format": "date-time"
+    },
+    "wake": {
+      "type": "boolean",
+      "description": "Whether the send asks that its agent be woken."
+    }
+  },
+  "title": "send/v1 request",
+  "description": "What a send asks, at its request's metadata.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

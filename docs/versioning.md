@@ -35,7 +35,7 @@ What is not on this list promises nothing.
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
 | `munus-wire` | the crate of the published language | stable |
 | `munus-client` | the client crate | stable |
-| `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as | preview |
+| `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
 | every other crate | each crate that `internal-crates` of `packaging/release.toml` lists | internal |

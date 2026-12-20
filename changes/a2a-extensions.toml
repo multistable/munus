@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["a2a"]
+text = "Over A2A, a call that names one of two extensions, in preview, in `A2A-Extensions` is told more of what munus knows: where a task stands and how it ended (`custody/v1`), and a send's deadline and wake (`send/v1`), whose declaration on a card says how its agent is woken. Every card declares them, none required."

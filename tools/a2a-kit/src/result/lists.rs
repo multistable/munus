@@ -20,7 +20,7 @@ pub const CARD: [(&str, &str); 7] = [
     ("CARD-EXT-", "the card declares no extended agent card"),
     (
         "CORE-CAP-004",
-        "the card declares no extension, so none is required",
+        "the card declares two extensions, none of them required",
     ),
     ("BIND-CUSTOM-", "the card declares no custom binding"),
     (

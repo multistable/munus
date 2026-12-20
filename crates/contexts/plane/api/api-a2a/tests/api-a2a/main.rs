@@ -5,6 +5,10 @@
 //! A2A's streams, a task's status after each step that changed it, once; and A2A's own types, held
 //! to what munus writes by them.
 
+// The wire's rules for its released schemas name the wire by its published name, which this crate
+// imports as `wire`.
+extern crate wire as munus_wire;
+
 #[cfg(test)]
 mod bindings;
 #[cfg(test)]
@@ -13,6 +17,9 @@ mod callers;
 mod cancels;
 #[cfg(test)]
 mod cards;
+#[cfg(test)]
+#[path = "../../../../../../wire/tests/wire/compat.rs"]
+mod compat;
 mod conforms;
 #[cfg(test)]
 mod edge;

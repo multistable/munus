@@ -7,13 +7,15 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use a2a::{
-    AgentCapabilities, AgentCard, AgentInterface, AgentSkill, HttpAuthSecurityScheme,
-    SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
+    AgentCapabilities, AgentCard, AgentExtension, AgentInterface, AgentSkill,
+    HttpAuthSecurityScheme, SecurityScheme, TRANSPORT_PROTOCOL_HTTP_JSON,
+    TRANSPORT_PROTOCOL_JSONRPC,
 };
 use wire::{CardSeen, Skill, Text};
 
 use crate::address::Agent;
-use crate::facing::Facing;
+use crate::caller::extension::Extension;
+use crate::facing::{Cards, Facing};
 
 /// What a card says of a version its runtime does not give.
 const UNSTATED: &str = "unstated";
@@ -31,7 +33,9 @@ const BEARER: &str = "bearer";
 /// `facing` says the edge stands.
 pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> AgentCard {
     let (seat, url) = (agent.seat(), agent.url(&facing.base));
-    let purpose = seen.unwrap_or_default().purpose;
+    let seen = seen.unwrap_or_default();
+    let extensions = extensions(&seen, facing);
+    let purpose = seen.purpose;
     let said = |text: &Option<Text>| text.as_ref().map(|text| text.as_str().to_owned());
     AgentCard {
         name: said(&purpose.name).unwrap_or_else(|| seat.clone()),
@@ -45,7 +49,7 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
         capabilities: AgentCapabilities {
             streaming: Some(true),
             push_notifications: Some(false),
-            extensions: None,
+            extensions: Some(extensions),
             extended_agent_card: Some(false),
         },
         default_input_modes: accepts(&purpose.accepts),
@@ -62,6 +66,29 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
         security_requirements: Some(vec![HashMap::from([(BEARER.to_owned(), Vec::new())])]),
         signatures: None,
     }
+}
+
+/// Returns the extensions a card declares: munus's two, none required; send's `params`, how the
+/// runtime that serves the address is woken as `seen` says, only where `facing` lets a card be read
+/// by those the identity seam lets in, as munus's own read of a card is, and not where anyone may
+/// read it.
+fn extensions(seen: &CardSeen, facing: &Facing) -> Vec<AgentExtension> {
+    (Extension::ALL.into_iter())
+        .map(|extension| AgentExtension {
+            uri: extension.uri().to_owned(),
+            description: Some(extension.description().to_owned()),
+            required: Some(false),
+            params: match (extension, facing.cards) {
+                (Extension::Send, Cards::LetIn) => {
+                    let params = crate::caller::extension::send_params(seen.waking);
+                    params
+                        .as_object()
+                        .map(|params| params.clone().into_iter().collect())
+                }
+                (Extension::Send, Cards::Anyone) | (Extension::Custody, _) => None,
+            },
+        })
+        .collect()
 }
 
 /// Returns the media types an agent reads, whose card's purpose `said` names them, or names none.

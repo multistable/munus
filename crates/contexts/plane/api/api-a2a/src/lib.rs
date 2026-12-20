@@ -45,6 +45,7 @@ mod tables;
 mod task;
 mod version;
 
+pub use caller::extension::schemas;
 pub use caller::{Callers, Others};
 pub use facing::{Cards, Declares, Facing, Hosts, Issuer, Told};
 pub use listen::{Bounds, Stop};

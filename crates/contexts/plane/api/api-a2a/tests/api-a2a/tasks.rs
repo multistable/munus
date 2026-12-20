@@ -3,6 +3,7 @@
 //! one conversation, its history and its artifact; and in `lists`, the tasks a caller sent to an
 //! agent, listed.
 
+mod extensions;
 mod lists;
 
 use serde_json::{Value, json};
