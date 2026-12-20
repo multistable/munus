@@ -70,7 +70,7 @@ from urllib.parse import quote, urlsplit
 
 from . import digest
 from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
-from .reasons import REFUSALS
+from .reasons import REFUSALS, SelectionRepeats
 from .retry import Retry
 from .turn import Turn
 from .wire.receipt import Receipt
@@ -352,7 +352,7 @@ class Client:
     def send(
         self,
         as_: str,
-        to: str,
+        to: str | Sequence[str],
         content: Any,
         *,
         about: str | None = None,
@@ -369,6 +369,11 @@ class Client:
         ledger's time in seconds, and a turn, its name or `none`, where given (§4.2, §10); asking
         for a wake at `to` where `wake` is true, which the receipt's `wake` says was decided (§8.4,
         rule 7).
+
+        `to` may be a list of seats, any sequence but a text, stated first as a list in its order:
+        the plane reads it as one selection and opens a task at each of its seats, its receipt
+        giving no outcome (§4.7, §13). A list that names a seat twice raises `SelectionRepeats`
+        before anything is sent, as the plane refuses it.
 
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
@@ -391,7 +396,9 @@ class Client:
             raise ValueError("a send that waits for a reply, or may only join, says what task it is about")
         if joins and deadline is not None:
             raise ValueError("a send that may only join opens no task for a deadline to end")
-        declared: list[Any] = [to]
+        declared: list[Any] = [to if isinstance(to, str) else list(to)]
+        if not isinstance(to, str) and len(set(to)) < len(to):
+            raise SelectionRepeats(digest.problem("selection_repeats", {}))
         if about is not None:
             declared.append(["about", ["task", about]])
         if thread is not None:

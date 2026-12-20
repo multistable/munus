@@ -84,8 +84,8 @@ pub struct Place {
 impl Place {
     /// Returns a new place named `name` and a random suffix, apart from every other test's: its
     /// data directory holds [`TOKEN`] with the mode `0600`, its state directory the sessions of
-    /// `ana` and `bo`, and beside them are three cards: one its plane keeps, one whose answer it
-    /// loses and one it is unreached for.
+    /// `ana` and `bo`, and beside them are three cards, one its plane keeps, one whose answer it
+    /// loses and one it is unreached for, and `seats.txt`, the addresses `agent/bo` and `agent/cy`.
     pub fn new(name: &str) -> Result<Self, Failed> {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "munus-sessions-{name}-{}",
@@ -101,6 +101,7 @@ impl Place {
             let card = serde_json::json!({ "name": name, "summary": "Answers sums." });
             std::fs::write(root.join(format!("{file}.json")), card.to_string())?;
         }
+        std::fs::write(root.join("seats.txt"), "agent/bo\nagent/cy\n")?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
