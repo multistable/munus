@@ -12,7 +12,7 @@ use munus_kernel::shape::parties::{Chain, Credential};
 use munus_kernel::shape::seats::{Ended, Ending, Hold, Holder, Live, Region, Seat, Token};
 
 use super::sent;
-use crate::talk::{converse, kinds, name, principal, registration, seat, space, world};
+use crate::talk::{converse, kinds, name, principal, registration, scope, seat, space, world};
 
 /// The region of the seats of `review` under `prefix`.
 fn under(prefix: &str) -> Region {
@@ -49,8 +49,8 @@ fn key() -> Seat {
 }
 
 /// A world in which ana attends `agent/ana`, whose seat holds `held`; bo holds a registration of
-/// every seat under `review/cases` and reads as that seat or as `review/cases/case-1`; and cy's
-/// send to `review/cases/case-1` opened `key-task`.
+/// every seat under `review/cases` and reads as that seat or as `review/cases/case-1`; cy's send
+/// to `review/cases/case-1` opened `key-task`; and `owner` owns the space.
 fn holding(held: Vec<Hold>) -> Answers {
     let mut world = world(&["ana", "bo", "cy"], "none", &[]);
     let ana = seat("agent", "ana");
@@ -77,6 +77,7 @@ fn holding(held: Vec<Hold>) -> Answers {
     let opened = sent("key", &seat("agent", "cy"), &key());
     world.put::<kind::Task>(Id("key-task".to_owned()), Some(opened.task));
     world.put::<kind::Shown>(Id("key-task".to_owned()), Vec::new());
+    world.put::<kind::Owner>(scope(), Some(principal("owner")));
     world
 }
 

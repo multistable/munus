@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What admission asks of the world, round by round, for an act it does not fold: what a test of a
-//! decider's first half holds.
+//! What admission asks of the world, round by round, for an act it does not fold, and what a read
+//! asks: what a test of a decider's first half holds.
 
 use std::collections::BTreeMap;
 
 use munus_kernel::acts::{Made, Stated};
 use munus_kernel::admit::Admit;
-use munus_kernel::shape::ask::{Answers, Asked, Question, decide};
+use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
+use munus_kernel::shape::ask::{Answers, Asked, NotBuilt, Question, decide};
 use munus_kernel::shape::ledger::{Digest, Id};
 use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::seats::Seat;
@@ -50,5 +51,39 @@ impl World {
             }
         }
         panic!("no verdict in {ROUNDS} rounds")
+    }
+
+    /// Returns what `who`, reading as `at`, sees of `thing`, decided by projection over the state,
+    /// or the read not built; and the questions of each round it asked.
+    pub fn read_rounds(
+        &self,
+        who: &str,
+        at: &Seat,
+        thing: Thing,
+    ) -> (Result<Seen, NotBuilt>, Vec<Vec<Question>>) {
+        let read = Read {
+            reader: Reader {
+                credential: Credential(who.to_owned()),
+                seat: at.clone(),
+                capacity: None,
+            },
+            of: thing,
+        };
+        let mut known = Answers::default();
+        let mut handed = BTreeMap::new();
+        let mut rounds = Vec::new();
+        for _ in 0..ROUNDS {
+            match decide::<Project>(&read, self.now, &known).expect("answers that fit") {
+                Asked::Output(seen) => return (Ok(seen), rounds),
+                Asked::NotBuilt(what) => return (Err(what), rounds),
+                Asked::Questions(questions) => {
+                    for question in &questions {
+                        self.answer(question, &mut handed, &mut known);
+                    }
+                    rounds.push(questions);
+                }
+            }
+        }
+        panic!("no read in {ROUNDS} rounds")
     }
 }
