@@ -752,6 +752,27 @@ REASONS: dict[str, Reason] = {
         "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
         ("of", "holds", "reads"),
     ),
+    "empty_selection": Reason(
+        "empty_selection",
+        "invalid_input",
+        "The send names a selection of no seats.",
+        "Make the send again naming at least one seat; where there is no one to tell, give it up.",
+        (),
+    ),
+    "about_on_a_selection": Reason(
+        "about_on_a_selection",
+        "invalid_input",
+        "The send to a selection states a fact it is about.",
+        "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
+        (),
+    ),
+    "copies_on_a_selection": Reason(
+        "copies_on_a_selection",
+        "invalid_input",
+        "The send to a selection states copies other than one.",
+        "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
+        (),
+    ),
 }
 
 
@@ -1361,6 +1382,24 @@ class StoreAhead(Refused):
     reason = "store_ahead"
 
 
+class EmptySelection(Refused):
+    """`empty_selection`: The send names a selection of no seats."""
+
+    reason = "empty_selection"
+
+
+class AboutOnASelection(Refused):
+    """`about_on_a_selection`: The send to a selection states a fact it is about."""
+
+    reason = "about_on_a_selection"
+
+
+class CopiesOnASelection(Refused):
+    """`copies_on_a_selection`: The send to a selection states copies other than one."""
+
+    reason = "copies_on_a_selection"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1464,4 +1503,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "credential_refused": CredentialRefused,
     "agent_unfit": AgentUnfit,
     "store_ahead": StoreAhead,
+    "empty_selection": EmptySelection,
+    "about_on_a_selection": AboutOnASelection,
+    "copies_on_a_selection": CopiesOnASelection,
 }
