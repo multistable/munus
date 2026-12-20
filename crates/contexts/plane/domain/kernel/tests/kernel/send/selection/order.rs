@@ -83,7 +83,11 @@ fn a_selection_is_refused_undeclared_with_the_nearest_roles_of_its_first_address
 #[test]
 fn a_selection_about_a_fact_is_refused_after_its_lookups_and_before_its_repeated_seats() {
     let mut world = World::new(&AGENTS, &[]);
-    world.must("ana", Some(seat("agent", "ana")), Stated::Send(send(&seat("agent", "bo"), Vec::new())));
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
     let about = |to: &[Seat], fact: &str| {
         let mut stated = selected(to, None, 0, None);
         if let Stated::Send(send) = &mut stated {
@@ -95,8 +99,16 @@ fn a_selection_about_a_fact_is_refused_after_its_lookups_and_before_its_repeated
 
     let on_a_task = by(&mut world, "ana", about(&both, "task-1"));
     let on_nothing = by(&mut world, "ana", about(&both, "t99"));
-    let missed = by(&mut world, "ana", about(&[seat("agent", "bo"), seat("agnt", "cy")], "task-1"));
-    let twice = by(&mut world, "ana", about(&[seat("agent", "bo"), seat("agent", "bo")], "task-1"));
+    let missed = by(
+        &mut world,
+        "ana",
+        about(&[seat("agent", "bo"), seat("agnt", "cy")], "task-1"),
+    );
+    let twice = by(
+        &mut world,
+        "ana",
+        about(&[seat("agent", "bo"), seat("agent", "bo")], "task-1"),
+    );
 
     assert_eq!(on_a_task, Ok(Err(refusal("about_on_a_selection"))));
     assert_eq!(on_nothing, Ok(Err(refusal("about_on_a_selection"))));
@@ -134,9 +146,17 @@ fn a_selection_of_no_seats_is_refused_after_its_seat_and_its_fact_and_before_its
     }
 
     let none = by(&mut world, "ana", selected(&[], None, 0, None));
-    let unattended = world.act("ana", Some(seat("agent", "bo")), selected(&[], None, 0, None));
+    let unattended = world.act(
+        "ana",
+        Some(seat("agent", "bo")),
+        selected(&[], None, 0, None),
+    );
     let about = by(&mut world, "ana", about);
-    let lined = by(&mut world, "ana", selected(&[], Some(ClosingRule::KOfN(2)), 0, None));
+    let lined = by(
+        &mut world,
+        "ana",
+        selected(&[], Some(ClosingRule::KOfN(2)), 0, None),
+    );
 
     assert_eq!(none, Ok(Err(refusal("empty_selection"))));
     assert_eq!(unattended, Ok(Err(refusal("not_holder"))));

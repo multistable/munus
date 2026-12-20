@@ -325,7 +325,9 @@ const REASONS: [Reasoned; 55] = [
     ("selection_cap", |_| Ok(Refusal::selection_cap())),
     ("selection_repeats", |_| Ok(Refusal::selection_repeats())),
     ("empty_selection", |_| Ok(Refusal::empty_selection())),
-    ("about_on_a_selection", |_| Ok(Refusal::about_on_a_selection())),
+    ("about_on_a_selection", |_| {
+        Ok(Refusal::about_on_a_selection())
+    }),
     ("line_below_one", |_| Ok(Refusal::line_below_one())),
     ("line_over_one_copy", |_| Ok(Refusal::line_over_one_copy())),
     ("line_past_copies", |_| Ok(Refusal::line_past_copies())),
