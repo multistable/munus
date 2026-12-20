@@ -21,6 +21,7 @@ use crate::address::Agent;
 use crate::answer::{self, Body, JSON, with, written};
 use crate::binding::{jsonrpc, rest};
 use crate::caller::Caller;
+use crate::caller::extension::{self, Named};
 use crate::card::{card, tag};
 use crate::facing::{Cards, Facing, Hosts, Told};
 use crate::operation::Operation;
@@ -154,7 +155,10 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         other => {
                             let operation = other.ok_or(Refused::NoMethod(request.method));
                             let came = self.operated(&head, (&agent, &caller), operation, &params);
-                            jsonrpc::answered(&request.id, came.await).map(Body::from)
+                            let came = came.await;
+                            let used = (came.is_ok().then_some(&caller.named)).zip(other);
+                            let answer = jsonrpc::answered(&request.id, came).map(Body::from);
+                            echoed(answer, used)
                         }
                     },
                     Err(refused) => jsonrpc::answered(&request.id, Err(refused)).map(Body::from),
@@ -173,8 +177,11 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                         (self.streamed(&head, at, operation, &named, Binding::Rest)).await
                     }
                     operation => {
+                        let used = operation.as_ref().ok().copied();
                         let came = self.operated(&head, (&agent, &caller), operation, &named);
-                        rest::answered(came.await).map(Body::from)
+                        let came = came.await;
+                        let used = (came.is_ok().then_some(&caller.named)).zip(used);
+                        echoed(rest::answered(came).map(Body::from), used)
                     }
                 }
             }
@@ -222,6 +229,7 @@ impl<M: Speak> Serving<M> {
             asserted: identified.asserted,
             seat,
             lasts: identified.lasts,
+            named: Named::of(head),
         };
         Ok(match route {
             Route::Rest(_, operation, id) => Admitted::Rest(agent, caller, operation, id),
@@ -302,6 +310,17 @@ impl<M: Speak> Serving<M> {
             tell(told);
         }
     }
+}
+
+/// Returns `answer` saying in its `A2A-Extensions` the extensions `used` names that its operation
+/// carries, where it was answered and not refused: an answer refused is the same whatever the call
+/// named.
+pub(crate) fn echoed<B>(mut answer: Response<B>, used: Option<(&Named, Operation)>) -> Response<B> {
+    let echo = used.and_then(|(named, operation)| named.echo(operation));
+    if let Some(value) = echo.and_then(|echo| hyper::header::HeaderValue::from_str(&echo).ok()) {
+        answer.headers_mut().insert(extension::HEADER, value);
+    }
+    answer
 }
 
 /// The fields whose value is free JSON, a `google.protobuf.Struct` or `Value`, whose own keys are

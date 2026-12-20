@@ -19,7 +19,8 @@ mod ends;
 mod opened;
 mod streamed;
 
-use streamed::Streamed;
+pub use ends::ended_machine;
+pub use streamed::Streamed;
 
 /// A task of the wire, `task-1` as `machine` shows it, but for `more`.
 fn seen(more: &Value) -> TaskSeen {

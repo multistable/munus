@@ -10,8 +10,9 @@ A member outside the Rust workspace.
 
 ## Map
 
+- `a2a/`: a page and a schema for each of the edge's A2A extensions, `a2a/<name>/v1.md` and `v1.json` (send's three, `v1.request.json`, `v1.answer.json` and `v1.params.json`), at the path its address names; the schemas are written by `cargo xtask gen`, the pages by hand.
 - `install.md`: how to install the program and run it: the channels, a server, what its log says, a session, and what the release leaves out.
-- `a2a.md`: A2A over munus: a session with the client example, an agent's card, who calls, the operations, a task read, the errors, production's settings, an A2A agent behind an address with a session with the agent example, and what is not served. Its tables of states, operations and errors are written between their markers by `cargo xtask gen` from the edge's own; edit the edge's tables, never the page's.
+- `a2a.md`: A2A over munus: a session with the client example, an agent's card, who calls, the operations, a task read, the extensions, the errors, production's settings, an A2A agent behind an address with a session with the agent example, and what is not served. Its tables of states, operations and errors are written between their markers by `cargo xtask gen` from the edge's own; edit the edge's tables, never the page's.
 - `chart.md`: the Helm chart that runs one server on Kubernetes: its values, the store's volume, Postgres, a stop, the pod's security and how the chart is checked.
 - `tokens.md`: the token a platform mints for the plane under `oidc`: its issuer's settings, the claims, a person's, an operator's and a run's, and the roles checked at mint.
 - `profile.md`: the command line's profile: where it is, the server, the credential's command and the form, their order, how a credential is got and never shown, the refusals, and which leaves reach a served munus.

@@ -1356,6 +1356,7 @@ dependencies = [
  "munus-listen",
  "munus-machine",
  "munus-wire",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
@@ -3374,6 +3375,7 @@ dependencies = [
 name = "xtask"
 version = "0.1.0-alpha.6"
 dependencies = [
+ "jsonschema",
  "pulldown-cmark",
  "quick-xml 0.42.0",
  "serde-saphyr",

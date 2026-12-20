@@ -47,18 +47,22 @@ const CUT: &str = " had no answer from munus for";
 pub struct Shim {
     to: SocketAddr,
     token: String,
+    /// The extensions it names on every call, where the run names them (`EXTENSIONS`).
+    extensions: Option<String>,
     count: AtomicU64,
     /// When each text was last sent to each agent: by the agent's path and the parts' JSON.
     sent: Mutex<HashMap<(String, String), Instant>>,
 }
 
 impl Shim {
-    /// Returns the shim to `to`, munus's A2A address, adding `token`.
+    /// Returns the shim to `to`, munus's A2A address, adding `token`, and naming `extensions` in an
+    /// `A2A-Extensions` of every call where it is given.
     #[must_use]
-    pub fn new(to: SocketAddr, token: &str) -> Arc<Self> {
+    pub fn new(to: SocketAddr, token: &str, extensions: Option<String>) -> Arc<Self> {
         Arc::new(Self {
             to,
             token: token.to_owned(),
+            extensions,
             count: AtomicU64::new(0),
             sent: Mutex::new(HashMap::new()),
         })
@@ -91,7 +95,11 @@ impl Shim {
             let mut upstream = TcpStream::connect(self.to)?;
             // A call that waits on what never comes fails in a minute, and says which it was.
             upstream.set_read_timeout(Some(CALL))?;
-            upstream.write_all(&request.forwarded(&self.token, renamed.as_deref()))?;
+            upstream.write_all(&request.forwarded(
+                &self.token,
+                self.extensions.as_deref(),
+                renamed.as_deref(),
+            ))?;
             let mut answered = BufReader::new(upstream);
             let Some(head) = read_head(&mut answered).inspect_err(|error| cut(&start, error))?
             else {

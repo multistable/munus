@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "wake": {
+      "$ref": "#/$defs/decision",
+      "description": "The decision on the wake the send asked for, or its agent's arrival would make."
+    }
+  },
+  "required": [
+    "wake"
+  ],
+  "title": "send/v1 answer",
+  "description": "What was decided of a send's wake, at its answer's metadata.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "description": "What was decided: `granted`, `folded`, `deferred` or `at_the_pass`; open to more."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, where munus says: `fold`, `guard`, `share` or `card`; open to more."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "description": "A decision on a wake."
+    }
+  }
+}

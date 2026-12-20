@@ -88,9 +88,15 @@ impl Message {
         closes(&String::from_utf8_lossy(&self.head))
     }
 
-    /// Returns the request as munus is sent it: the kit's head with the token's line after it, and
-    /// the kit's body, or `renamed` in its place, its length or chunks with it.
-    pub(super) fn forwarded(&self, token: &str, renamed: Option<&[u8]>) -> Vec<u8> {
+    /// Returns the request as munus is sent it: the kit's head with the token's line after it, and,
+    /// where `extensions` is given, a line `A2A-Extensions` of it before the token's; and the kit's
+    /// body, or `renamed` in its place, its length or chunks with it.
+    pub(super) fn forwarded(
+        &self,
+        token: &str,
+        extensions: Option<&str>,
+        renamed: Option<&[u8]>,
+    ) -> Vec<u8> {
         let text = String::from_utf8_lossy(&self.head).into_owned();
         let mut out = match renamed {
             Some(body) if header(&text, "content-length").is_some() => {
@@ -98,6 +104,9 @@ impl Message {
             }
             _ => self.head.clone(),
         };
+        if let Some(extensions) = extensions {
+            out.extend_from_slice(format!("a2a-extensions: {extensions}\r\n").as_bytes());
+        }
         out.extend_from_slice(format!("authorization: Bearer {token}\r\n\r\n").as_bytes());
         match renamed {
             None => out.extend_from_slice(&self.sent),
@@ -162,4 +171,38 @@ pub(super) fn chunk(reader: &mut impl BufRead) -> std::io::Result<Option<Vec<u8>
     reader.read_exact(&mut chunk)?;
     reader.read_line(&mut end)?;
     Ok(Some(chunk))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::Message;
+
+    /// A request reaches munus with the token's line last in its head, and, where the run names
+    /// extensions, a line `a2a-extensions` of them just before it, nothing else of it changed.
+    ///
+    /// Scenario: a post with a body of its length, forwarded with the token `t`, naming no
+    /// extension, then naming custody and send.
+    ///
+    /// Expected behavior:
+    /// - with none, the kit's head, the token's line and the body;
+    /// - naming them, the same with `a2a-extensions: <the two>` alone added, before the token's.
+    #[test]
+    fn a_run_that_names_extensions_forwards_them_before_the_token() {
+        let sent = b"POST /a2a HTTP/1.1\r\nhost: munus\r\ncontent-length: 2\r\n\r\n{}";
+        let message = Message::read(&mut Cursor::new(&sent[..])).unwrap().unwrap();
+        let named = "https://w3id.org/munus/a2a/custody/v1, https://w3id.org/munus/a2a/send/v1";
+
+        let none = message.forwarded("t", None, None);
+        let both = message.forwarded("t", Some(named), None);
+
+        let head = "POST /a2a HTTP/1.1\r\nhost: munus\r\ncontent-length: 2\r\n";
+        let token = "authorization: Bearer t\r\n\r\n{}";
+        assert_eq!(String::from_utf8(none).unwrap(), format!("{head}{token}"));
+        assert_eq!(
+            String::from_utf8(both).unwrap(),
+            format!("{head}a2a-extensions: {named}\r\n{token}")
+        );
+    }
 }

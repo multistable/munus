@@ -203,6 +203,7 @@ impl<M: Speak> Serving<M> {
         };
         let mut written = serde_json::to_value(written).map_err(|_| fault())?;
         kept_in_order(&mut written, &told);
+        crate::caller::extension::on_task(&mut written, &task, &caller.named);
         Ok(Written {
             status: written.get("status").cloned().ok_or_else(fault)?,
             task: written,

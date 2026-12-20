@@ -87,6 +87,12 @@ uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
 betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
 helm = "sha256:6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
 
+[dev-dependencies]
+# The validator that holds each example on the pages of munus's A2A extensions to
+# its published schema; pinned exactly, as `cli`'s tests pin it, and taking no
+# feature: the schemas carry no reference to fetch.
+jsonschema = { version = "=0.64.1", default-features = false }
+
 # The images of containers a stage starts, each by a tag and the digest of its
 # index of platforms; `doctor` asks none, since no program of the machine says
 # its version. `postgres` is the one the tests of the store on Postgres run on,

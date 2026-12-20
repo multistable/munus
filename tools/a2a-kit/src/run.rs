@@ -38,6 +38,12 @@ pub const DIGEST: &str = "0bf443bd69913c2c3660d622f8b66954df16c6109a0d58b8739b7d
 /// The Python the kit runs with: the one its `requires-python` asks for at [`COMMIT`], which uv installs.
 pub const PYTHON: &str = "3.15";
 
+/// The switch of a run that names extensions: where the environment of `a2a-kit run` or `write`
+/// sets it, the shim names its value, a list of extensions' addresses, in an `A2A-Extensions` of
+/// every call it forwards. Off by default: a run with it on, naming munus's two, must write the
+/// same file as a run with it off, since naming them changes nothing A2A's own fields say.
+pub const EXTENSIONS: &str = "A2A_KIT_EXTENSIONS";
+
 /// The image the tool and munus are built in, and run in, held to its digest: the toolchain's pin,
 /// from AWS's public mirror of Docker's official images, which serves the same digest with no
 /// account, since Docker Hub throttles anonymous pulls from shared addresses.
@@ -120,6 +126,8 @@ fn served(folder: &Path, user: &str, run: &str) -> Result<(), Ending> {
         .args(["run", "--rm", "--init", "--interactive"])
         .args(["--name", &server, "--user", user])
         .args(["--network", "none"])
+        // Passed on where the run's own environment sets it, and else not set.
+        .args(["--env", EXTENSIONS])
         .args([
             "--volume",
             &mount(&folder.join("linux/debug"), "/run/a2a-kit", ":ro"),
@@ -288,7 +296,7 @@ pub fn serve(munus: &Path) -> Result<(), Ending> {
         .map_err(|error| Ending::Unserved(format!("munus did not start: {error}")))?;
     let came = started(&mut server).and_then(|(api, token)| {
         let a2a = SocketAddr::from(([127, 0, 0, 1], a2a_port));
-        let shim = Shim::new(a2a, &token);
+        let shim = Shim::new(a2a, &token, std::env::var(EXTENSIONS).ok());
         std::thread::spawn(move || shim.serve(&shim_listener));
         let (says, heard) = channel();
         let kit = says.clone();
