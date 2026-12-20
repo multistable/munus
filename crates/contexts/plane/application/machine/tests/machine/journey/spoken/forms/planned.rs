@@ -2,12 +2,13 @@
 //! A plan as a `send` states it (§5): `["plan", true]` reads as the kernel's plan of the send, to
 //! one seat or to a list, and `["expires", "<time>"]` beside it as when it expires, an instant of
 //! the ledger's time, apart from its deadline; a plan that asks for a wake stops as not built, as
-//! the kernel stops it, and writes nothing.
+//! the kernel stops it, and writes nothing. An `apply` states its plan's digest as `["plan",
+//! "<digest>"]` alone, and reads as the kernel's apply of that digest.
 
 use kernel::acts::Stated;
 use kernel::saying::parent::Said as Turned;
 use kernel::saying::send::Addressed;
-use kernel::shape::ledger::Time;
+use kernel::shape::ledger::{Digest, Time};
 use munus_machine::{Acted, Failed};
 
 use super::listed::{by_bo, sent};
@@ -85,4 +86,23 @@ fn a_plan_that_asks_for_a_wake_stops_as_not_built_and_writes_nothing() {
         ))
     );
     assert_eq!(world.ledger(), before);
+}
+
+/// An apply reads as the kernel's apply of the digest it states.
+///
+/// Scenario: bo's apply of a plan's digest, made as `{"seat":"agent/bo"}`, stating the pair `plan`
+/// alone and carrying no content (§5).
+///
+/// Expected behavior:
+/// - it is read as the kernel's `apply` of that digest, as a text, under the line's id and digest.
+#[test]
+fn an_apply_reads_as_the_kernel_s_apply_of_the_digest_it_states() {
+    let digest = format!("sha256:{}", "c".repeat(64));
+    let line = format!(
+        r#"{{"id":"y1","act":"apply","as":{{"seat":"agent/bo"}},"declared":[["plan","{digest}"]]}}"#
+    );
+
+    let (read, expected) = by_bo(&line, Stated::Apply(Digest(digest.clone())));
+
+    assert_eq!(read, expected);
 }

@@ -3,8 +3,10 @@
 //! made from the kernel's `Form` by one function, `answer/planned.rs`'s `form`, so that the form
 //! shown is the form hashed. A plan's answer names the gated act it waits as, and says its digest, how many tasks it
 //! would open, its selection's digest, the epoch it was made against and when it expires; it has no
-//! outcome, as the kernel gives a plan none. A read of a gated act shows its state, what it waits
-//! for, when it expires, its plan with the form, and what it says, which its author's act carried.
+//! outcome, as the kernel gives a plan none. A read of a gated act shows its state, and where it
+//! ended without passing and not by its expiry the word its `end` states, the kernel's (§1.1); what
+//! it waits for, when it expires, its plan with the form, and what it says, which its author's act
+//! carried.
 
 use kernel::shape::act::{Ending, Gated, Opens, Waits};
 use kernel::shape::ledger::Fact as Kept;
@@ -54,23 +56,32 @@ pub(super) fn answered(
 
 /// Returns what a read sees of `gated`, its author's, with what its author's act said, `said`:
 /// its state, of the specification's four words, `expired` for one that ended expiring and `ended`
-/// for any other end; what it waits for, `apply`; when it expires; and its plan, with the form its
-/// digest is made of.
+/// for any other end, with the word that end states, a failed check's code for a plan; what it
+/// waits for, `apply`; when it expires; and its plan, with the form its digest is made of.
 ///
 /// # Errors
 ///
 /// Not built, for a gated act that waits for anything but its author's `apply`, which the machine
 /// makes none of; and as `form` fails.
 pub(super) fn seen(gated: &Gated, said: Option<Content>) -> Result<GatedSeen, Failed> {
-    let (state, waits, expires, opens) = match gated {
-        Gated::Waiting(at) => (GatedState::Waiting, &at.waits, at.expires, &at.opens),
-        Gated::Passed(at) => (GatedState::Passed, &at.waits, at.expires, &at.opens),
+    let ((state, ending), waits, expires, opens) = match gated {
+        Gated::Waiting(at) => (
+            (GatedState::Waiting, None),
+            &at.waits,
+            at.expires,
+            &at.opens,
+        ),
+        Gated::Passed(at) => ((GatedState::Passed, None), &at.waits, at.expires, &at.opens),
         Gated::Ended(at) => {
-            let state = match at.ending {
-                Ending::Expired => GatedState::Expired,
-                Ending::CapacityGone | Ending::Refused(_) | Ending::Revoke | Ending::Stop => {
-                    GatedState::Ended
-                }
+            let state = match &at.ending {
+                Ending::Expired => (GatedState::Expired, None),
+                ended @ (Ending::CapacityGone
+                | Ending::Refused(_)
+                | Ending::Revoke
+                | Ending::Stop) => (
+                    GatedState::Ended,
+                    Some(text(kernel::time::gated::word(ended))?),
+                ),
             };
             (state, &at.waits, at.expires, &at.opens)
         }
@@ -86,6 +97,7 @@ pub(super) fn seen(gated: &Gated, said: Option<Content>) -> Result<GatedSeen, Fa
         }
     }
     let mut seen = GatedSeen::new(Open::Known(state), text("apply")?, Natural::from(expires.0));
+    seen.ending = ending;
     if let Opens::Plan(plan) = opens {
         let count = u64::try_from(plan.form.to.len()).unwrap_or(u64::MAX);
         let mut shown = PlanSeen::new(

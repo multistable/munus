@@ -5,7 +5,7 @@
 //! reads, since the wire carries any `declared`: which form the plane reads is
 //! its own, and the description of `declared` says it.
 
-use munus_wire::{ACT_FORMS, Act, Natural, Open};
+use munus_wire::{ACT_FORMS, Act, Digest, Natural, Open, Plan};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -53,16 +53,17 @@ fn in_the_shared_forms(word: &str, declared: &[Value]) -> bool {
         .position(Value::is_array)
         .unwrap_or(declared.len());
     let (values, pairs) = declared.split_at(first_pair);
-    let named: Option<Vec<&str>> = pairs.iter().map(held).collect();
+    let named: Option<Vec<&str>> = pairs.iter().map(|pair| held(word, pair)).collect();
     values.iter().all(Value::is_string)
         && named.is_some_and(|names| names.is_sorted_by(|before, after| before < after))
 }
 
-/// Returns the name of `pair`, where it is a list of a name and a value in its name's form: a
-/// fact's id, under `task` or `hold`, a text; the pair of a fact's kind and its id, two texts, under
-/// `about`; a time, under `deadline`, `expires` or `reply_by`, a whole number in a string; `true`,
-/// under `joins` and `plan`.
-fn held(pair: &Value) -> Option<&str> {
+/// Returns the name of `pair`, stated by an act of the word `word`, where it is a list of a name and
+/// a value in its name's form: a fact's id, under `task` or `hold`, a text; the pair of a fact's
+/// kind and its id, two texts, under `about`; a time, under `deadline`, `expires` or `reply_by`, a
+/// whole number in a string; a plan's digest under an `apply`'s `plan`; and `true` under `joins`
+/// and any other `plan`.
+fn held<'p>(word: &str, pair: &'p Value) -> Option<&'p str> {
     let [Value::String(name), value] = pair.as_array()?.as_slice() else {
         return None;
     };
@@ -72,6 +73,9 @@ fn held(pair: &Value) -> Option<&str> {
             value.as_array().map(Vec::as_slice),
             Some([Value::String(_), Value::String(_)])
         ),
+        "plan" if word == "apply" => value
+            .as_str()
+            .is_some_and(|digest| Digest::<Plan>::new(digest).is_ok()),
         "joins" | "plan" => *value == Value::Bool(true),
         "deadline" | "expires" | "reply_by" => {
             serde_json::from_value::<Natural>(value.clone()).is_ok()
@@ -89,8 +93,8 @@ fn held(pair: &Value) -> Option<&str> {
 /// read, each with `because`.
 ///
 /// Expected behavior:
-/// - the forms are of nine acts, in order: `rule`, `take`, `send`, `answer`, `attend`, `cancel`,
-///   `release`, `report` and `refuse`;
+/// - the forms are of ten acts, in order: `rule`, `take`, `send`, `apply`, `answer`, `attend`,
+///   `cancel`, `release`, `report` and `refuse`;
 /// - each states its form in words, and has an example of it and one of a form the plane does not
 ///   read;
 /// - every example is read, and written back by the JSON library byte for byte, as an act of the
@@ -104,7 +108,8 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
     assert_eq!(
         acts,
         [
-            "rule", "take", "send", "answer", "attend", "cancel", "release", "report", "refuse"
+            "rule", "take", "send", "apply", "answer", "attend", "cancel", "release", "report",
+            "refuse"
         ]
     );
     for form in &forms {
@@ -130,7 +135,7 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 /// Every example of a form the plane reads states its values, then its pairs in the order of their
 /// names, a fact as its kind and its id, and a time as a whole number in a string.
 ///
-/// Scenario: each example of a form the plane reads, of the nine acts of the forms that every
+/// Scenario: each example of a form the plane reads, of the ten acts of the forms that every
 /// language reads (§1.1).
 ///
 /// Expected behavior:
@@ -140,7 +145,8 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 /// - the value of a pair `task` or `hold`, a fact named by its kind, is its id as a text;
 /// - the value of a pair `deadline`, `expires` or `reply_by`, a time, is a whole number written as
 ///   a string;
-/// - the value of the pair `about` is a fact's kind and its id, and of `joins` and `plan`, `true`.
+/// - the value of the pair `about` is a fact's kind and its id; of `joins`, `true`; and of `plan`,
+///   a plan's digest for an `apply`, and `true` for a `send`.
 #[test]
 fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_name() {
     let forms: Vec<ActForm> = serde_json::from_str(ACT_FORMS).unwrap();
@@ -171,7 +177,7 @@ fn each_act_that_names_a_task_alone_has_an_example_that_names_a_hold_in_its_plac
             let act: Act = serde_json::from_str(line).unwrap();
             act.declared
                 .iter()
-                .filter_map(held)
+                .filter_map(|pair| held(&form.act, pair))
                 .any(|name| name == kind)
         };
         let valid = |kind: &str| form.valid.iter().any(|line| names(line, kind));

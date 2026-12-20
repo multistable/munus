@@ -183,6 +183,31 @@
     ]
   },
   {
+    "act": "apply",
+    "form": "the pair `plan` alone, the digest of a plan of its author's own, and carries no content",
+    "valid": [
+      "{\"id\":\"y1\",\"act\":\"apply\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"plan\",\"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"y2\",\"act\":\"apply\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"plan\",\"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4\"]],\"content\":\"hi\"}",
+        "because": "An apply carries no content: what it sends is what its plan holds."
+      },
+      {
+        "example": "{\"id\":\"y3\",\"act\":\"apply\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"plan\",true]]}",
+        "because": "An apply names its plan by its digest; `true` under `plan` makes a send a plan."
+      },
+      {
+        "example": "{\"id\":\"y4\",\"act\":\"apply\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"plan\",\"sha256:cf82\"]]}",
+        "because": "A plan's digest is `sha256:` and 64 lower-case hexadecimal digits."
+      },
+      {
+        "example": "{\"id\":\"y5\",\"act\":\"apply\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"plan\",\"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4\"],[\"turn\",\"none\"]]}",
+        "because": "An apply states its plan's digest alone: what it sends, its plan holds."
+      }
+    ]
+  },
+  {
     "act": "answer",
     "form": "the pair `task` alone",
     "valid": [

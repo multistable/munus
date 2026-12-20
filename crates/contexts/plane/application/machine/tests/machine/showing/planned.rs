@@ -23,7 +23,7 @@ use super::{head, to_ana};
 use crate::space::{agent, answered, made, principal, send};
 
 /// The receipt of what an act came to; a failure names what it came to.
-fn receipt(came: Result<Acted, Failed>) -> Receipt {
+pub(super) fn receipt(came: Result<Acted, Failed>) -> Receipt {
     match came {
         Ok(Acted::Receipt(receipt)) => receipt,
         other => panic!("the act was answered no receipt: {other:?}"),
@@ -32,7 +32,11 @@ fn receipt(came: Result<Acted, Failed>) -> Receipt {
 
 /// What `by` sees of the gated act `id`, read as its seat `agent/<by>`, or as `"owner"` where `by`
 /// is the owner, through the wire.
-fn gated(world: &crate::space::World, by: &str, id: &str) -> Result<Option<Seen>, Failed> {
+pub(super) fn gated(
+    world: &crate::space::World,
+    by: &str,
+    id: &str,
+) -> Result<Option<Seen>, Failed> {
     let made_as = if by == "owner" {
         r#""owner""#.to_owned()
     } else {
@@ -45,7 +49,7 @@ fn gated(world: &crate::space::World, by: &str, id: &str) -> Result<Option<Seen>
 
 /// `who`'s plan under the id `id` of `content` to the seats `agent/<point>` of `to`, in their
 /// order, with the pairs `more` before `plan`, in the list form.
-fn plan(id: &str, who: &str, to: &[&str], more: &str, content: &str) -> String {
+pub(super) fn plan(id: &str, who: &str, to: &[&str], more: &str, content: &str) -> String {
     let seats: Vec<String> = to
         .iter()
         .map(|point| format!(r#""agent/{point}""#))
@@ -98,7 +102,7 @@ fn state(seen: &Result<Option<Seen>, Failed>) -> (Open<GatedState>, Natural) {
 
 /// The line of a pause notice planned by ana to cy, bo and dee, in that order, in a conversation of
 /// her own, expiring at 90000.
-const PAUSE: &str = r#"{"id":"p1","act":"send","as":{"seat":"agent/ana"},"declared":[["agent/cy","agent/bo","agent/dee"],["context","pause-notice"],["expires","90000"],["plan",true]],"content":"New work pauses until Monday."}"#;
+pub(super) const PAUSE: &str = r#"{"id":"p1","act":"send","as":{"seat":"agent/ana"},"declared":[["agent/cy","agent/bo","agent/dee"],["context","pause-notice"],["expires","90000"],["plan",true]],"content":"New work pauses until Monday."}"#;
 
 /// A plan is answered with the gated act it waits as and its plan, with no outcome, and opens
 /// nothing; a read of that act shows its author the form its digest is made of and what it says.
