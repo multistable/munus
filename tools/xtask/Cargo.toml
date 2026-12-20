@@ -34,6 +34,12 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 # in use, and `cargo xtask doctor --release` those that only the release runs
 # (`cargo-cyclonedx`, `cargo-about`, the wheel's validators `twine`, `check-wheel-contents`
 # and `wheel`, and `pypi-attestations`); `verify` runs `reuse` at exactly this version.
+# `node` and `pnpm` are the Node and the pnpm that install and build the
+# portal and perch, and the workflows install each at exactly its pin. Node's
+# exact version is this table's alone, and no `package.json` names a package
+# manager or a version of pnpm (`doctor` holds it).
+# `node-floor` is the oldest Node that the repository's code for Node runs
+# on, which no run of `doctor` checks.
 [package.metadata.pins]
 ast-grep = "0.51.3"
 cargo-deny = "0.21.0"
@@ -45,6 +51,9 @@ reuse = "6.3.0"
 zizmor = "1.32.0"
 betterleaks = "1.10.0"
 helm = "4.3.3"
+node = "26.15.1"
+pnpm = "12.26.0"
+node-floor = "22.24.0"
 cargo-cyclonedx = "0.5.10"
 cargo-about = "0.9.3"
 twine = "7.0.0"
@@ -59,10 +68,14 @@ pypi-attestations = "0.0.31"
 # `cargo-shear-x86_64-unknown-linux-gnu.tar.gz`,
 # `app-x86_64-unknown-linux-gnu.zip` (ast-grep),
 # `zizmor-x86_64-unknown-linux-gnu.tar.gz`, `jscpd-linux-x64-gnu.tar.gz`,
-# `pnpm-linux-x64`, `uv-x86_64-unknown-linux-gnu.tar.gz`,
+# `pnpm-linux-x64.tar.gz`, `uv-x86_64-unknown-linux-gnu.tar.gz`,
 # `betterleaks_<version>_linux_x64.tar.gz` and
 # `helm-v<version>-linux-amd64.tar.gz`. A pin moves with its checksum, or CI
-# fails the tool.
+# fails the tool. pnpm's archive holds its one program, which needs no Node,
+# and a folder for node-gyp that no install here runs; the checksum covers the
+# program that the jobs run, and not the package of the npm registry that
+# fetches the program for its platform when it first runs. Node has no
+# checksum here: `actions/setup-node` installs it at its pin.
 [package.metadata.checksums]
 cargo-nextest = "sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
 cargo-deny = "sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903"
@@ -70,7 +83,7 @@ cargo-shear = "sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb
 ast-grep = "sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47"
 zizmor = "sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b"
 jscpd = "sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c"
-pnpm = "sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0"
+pnpm = "sha256:1b27412c9d86763b5722a6e563c34f894e9ddcfa8f613d8778a476633b4e4402"
 uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
 betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
 helm = "sha256:6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"

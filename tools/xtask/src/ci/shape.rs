@@ -14,6 +14,7 @@
 //! | no `continue-on-error`, at any level | a failure is never read as a pass |
 //! | every `uses` is the repository's own action in the self-repository form (`$/…`), or a full commit hash | an action cannot change under the workflow, nor be swapped on disk by an earlier step |
 //! | every checkout states `persist-credentials: false` | no later step finds the token on disk |
+//! | every setup of Node is given `node-version` as a step's output, `${{ steps.… }}`, and no `node-version-file` | a job runs the Node that the pins name, never a range or a version that a file or the workflow states beside them |
 //! | no `${{ … }}` inside a `run` script | a value reaches a script only through `env`, never as code |
 //! | every `shell`, at any level, is `bash --noprofile --norc -euo pipefail {0}`, and a workflow states it as its default | a failing command, an unset variable or a broken pipe stops a script |
 //! | a job with a `strategy` states `fail-fast: false` | a cancelled leg never hides a real red |
@@ -394,6 +395,18 @@ fn step(found: &mut Found<'_>, step: &Value, holder: Holder) {
                 "Add `persist-credentials: false` under its `with:`.",
             );
         }
+        let output = step
+            .pointer("/with/node-version")
+            .and_then(Value::as_str)
+            .is_some_and(one_output);
+        let file = step.pointer("/with/node-version-file").is_some();
+        if uses.starts_with("actions/setup-node@") && (file || !output) {
+            found.at(
+                uses,
+                "The setup of Node is not given its version by a step's output alone",
+                "Give it `node-version: ${{ steps.pins.outputs.node }}`, from the step that runs `cargo xtask ci pins`, and no `node-version-file`.",
+            );
+        }
     }
     if let Some(script) = step.get("run").and_then(Value::as_str) {
         if let Some(line) = script.lines().find(|line| line.contains("${{")) {
@@ -418,6 +431,22 @@ fn pinned(value: &str) -> bool {
         || value
             .rsplit_once('@')
             .is_some_and(|(_, commit)| full_id(commit))
+}
+
+/// Returns whether `given` is one step's one output and nothing else,
+/// `${{ steps.<id>.outputs.<name> }}`: an expression that holds more can give
+/// another version.
+fn one_output(given: &str) -> bool {
+    let inner = given
+        .trim()
+        .strip_prefix("${{")
+        .and_then(|rest| rest.strip_suffix("}}"));
+    let words: Vec<&str> = inner.map_or_else(Vec::new, |inner| inner.trim().split('.').collect());
+    let named = |word: &str| {
+        !word.is_empty()
+            && (word.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    };
+    matches!(words[..], ["steps", id, "outputs", name] if named(id) && named(name))
 }
 
 #[cfg(test)]
