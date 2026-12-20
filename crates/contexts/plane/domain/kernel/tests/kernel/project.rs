@@ -21,6 +21,7 @@ use crate::talk::{
 mod budget;
 mod held;
 mod owner;
+mod selected;
 
 /// What ana's send of `x` to bo opened.
 fn opened() -> send::Opened {

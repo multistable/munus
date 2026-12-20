@@ -371,13 +371,9 @@ fn rested_on(thread: Thread<'_>, round: &mut Round<'_>) -> Result<Vec<Seat>, Sto
     })
 }
 
-/// Returns the seats `message` is to: one seat, or each seat of a selection.
+/// Returns the seats `message` is to: one seat, or each seat of a selection ([`Party::seats`]).
 fn addressed(message: &Message) -> Vec<Seat> {
-    match &message.to {
-        Party::Seat(seat) => alloc::vec![seat.clone()],
-        Party::Selection(selection) => selection.seats.clone(),
-        Party::Scope(_) | Party::Plane(_) => Vec::new(),
-    }
+    message.to.seats().to_vec()
 }
 
 /// Returns whether `seat` is a seat `envelope` names as its author's, or one of its audience.

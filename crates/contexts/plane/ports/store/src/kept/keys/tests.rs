@@ -140,7 +140,8 @@ fn an_entry_s_author_is_kept_with_its_place_among_its_act_s_entries() {
 /// the plane.
 ///
 /// Expected behavior:
-/// - each is kept as the literal beside it, its member's word with its fields in brackets.
+/// - each is kept as the literal beside it, its member's word with its fields in brackets, the
+///   selection's being how many seats it holds and its digest.
 #[test]
 fn each_member_of_a_party_is_kept_as_its_literal() {
     let parties = [
@@ -169,7 +170,7 @@ fn each_member_of_a_party_is_kept_as_its_literal() {
         kept,
         [
             "seat(1:a5:agent1:x)",
-            "selection(2*1:a5:agent1:x1:a5:agent1:y2:d1)",
+            "selection(1:22:d1)",
             "scope(installation(1:i))",
             "scope(space(1:a))",
             "scope(compartment(1:a1:c))",
@@ -177,6 +178,41 @@ fn each_member_of_a_party_is_kept_as_its_literal() {
             "plane()"
         ]
     );
+}
+
+/// A selection is kept as how many seats it holds and its digest, never its seats, which the
+/// digest freezes: so a key by a selection stays short at any size, is the same for the same
+/// selection, and differs for another digest.
+///
+/// Scenario: a selection of 10,000 seats, each at a point of 60 characters, under the digest
+/// `sha256:` and 64 `a`; the same again; and the same seats under the digest of 64 `b` (§2, §4.7).
+///
+/// Expected behavior:
+/// - the first is kept in fewer than 100 bytes;
+/// - the second is kept as the first;
+/// - the third is kept otherwise.
+#[test]
+fn a_selection_is_kept_as_its_count_and_its_digest_at_any_size() {
+    let seats: Vec<Seat> = (0..10_000)
+        .map(|n| {
+            at(
+                "agent",
+                &format!("deals/{n:05}/{}", "a-long-name-".repeat(4)),
+            )
+        })
+        .collect();
+    let under = |digest: &str| {
+        party(&Party::Selection(Selection {
+            seats: seats.clone(),
+            digest: Digest(format!("sha256:{}", digest.repeat(64))),
+        }))
+    };
+
+    let (first, again, other) = (under("a"), under("a"), under("b"));
+
+    assert!(first.len() < 100, "{} bytes", first.len());
+    assert_eq!(again, first);
+    assert_ne!(other, first);
 }
 
 /// A measure's group is kept as its count and its values in their order.
