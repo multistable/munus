@@ -37,7 +37,6 @@ use std::path::{Path, PathBuf};
 
 use crate::changed::Base;
 use crate::context::Context;
-use crate::doctor::pins;
 use crate::doctor::{PinFile, Pinned, entry};
 use crate::finding::{Outcome, ToolFailure};
 use crate::system::System;
@@ -304,26 +303,20 @@ pub fn lines(ask: &Ask, context: &Context, system: &dyn System) -> Result<Vec<St
     }
 }
 
-/// Every pin that has one version, `<tool>=<version>`, in the order of
-/// [`Pinned::ALL`], then each archive's checksum, `<tool>-sha256=<hex>`. The
-/// compiler's and Node's pins are left out: rustup and the workflow's Node
-/// read their own homes, and Node's is a range.
+/// Every pin of the tool's table that `verify` or CI's job `verify` reads,
+/// `<tool>=<version>`, in the order of [`Pinned::ALL`] and then Node's floor,
+/// then each archive's checksum, `<tool>-sha256=<hex>`. The compiler's pin is
+/// left out: rustup reads its own home.
 fn pinned(context: &Context, system: &dyn System) -> Vec<String> {
-    let site = system
-        .read(&context.root.join(pins::MANIFEST))
-        .unwrap_or_default();
     let manifest = system
         .read(&context.root.join(context.manifest()))
         .unwrap_or_default();
-    let versions = Pinned::ALL.into_iter().filter_map(|tool| {
-        let version = match tool.pin_file() {
-            PinFile::Manifest => context.pin(tool.name()).map(str::to_owned),
-            PinFile::Site if tool == Pinned::Pnpm => pins::engine(&site, tool.name()),
-            PinFile::Site | PinFile::Toolchain => None,
-        }?;
-        Some(format!("{}={version}", tool.name()))
+    let tools = || Pinned::ALL.into_iter().chain([Pinned::NodeFloor]);
+    let versions = tools().filter_map(|tool| match tool.pin_file() {
+        PinFile::Manifest => Some(format!("{}={}", tool.name(), context.pin(tool.name())?)),
+        PinFile::Toolchain => None,
     });
-    let sums = Pinned::ALL.into_iter().filter_map(|tool| {
+    let sums = tools().filter_map(|tool| {
         let (_, value) = entry(&manifest, CHECKSUMS, tool.name())?;
         let sum = value.trim().trim_matches('"');
         Some(format!(

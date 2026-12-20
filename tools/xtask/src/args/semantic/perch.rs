@@ -191,7 +191,7 @@ impl Perch {
             Stopped::Failed(ToolFailure::new(
                 "perch",
                 &format!("Perch could not start: {why}."),
-                "Install the Node that `site/package.json` admits, and put `node` on `PATH`.",
+                "Install the Node that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names, and put `node` on `PATH`; `cargo xtask doctor` shows the version.",
             ))
         })?;
         let said = self.cleared(&output.last_words());

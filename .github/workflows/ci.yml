@@ -9,8 +9,8 @@
 # of jobs from GitHub's API and is green only when every due job succeeded, a
 # job skipped, cancelled, timed out or missing being no success; `ci shape`
 # holds this file to its shape. Every version is read from its pin's one home
-# (`cargo xtask ci pins`, `rust-toolchain.toml`, `site/package.json`), and
-# `cargo xtask doctor` passes before `verify` runs. What to read when a job is
+# (`cargo xtask ci pins`, `rust-toolchain.toml`), and `cargo xtask doctor`
+# passes before `verify` runs. What to read when a job is
 # red is in that job's summary. No job holds a secret, and none runs on
 # `pull_request_target`. There is no path filter: a run always reports
 # `ci-ok`, and the plan decides inside it what a change is due.
@@ -248,7 +248,7 @@ jobs:
         uses: $/.github/actions/release-tool
         with:
           name: pnpm
-          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64.tar.gz
           sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
           programs: pnpm
 
@@ -279,11 +279,11 @@ jobs:
           sha256: ${{ steps.pins.outputs.helm-sha256 }}
           programs: helm
 
-      - name: Install the Node that site/package.json admits
+      - name: Install Node at its pin
         id: node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.pins.outputs.node }}
           package-manager-cache: false
 
       - name: Check every tool against its pin
@@ -463,18 +463,18 @@ jobs:
         uses: $/.github/actions/release-tool
         with:
           name: pnpm
-          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64.tar.gz
           sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
           programs: pnpm
 
       # Every package of `site/pnpm-lock.yaml`, the build's and the dev
       # server's alike, as `cargo deny` judges every crate of `Cargo.lock`.
-      # The audit reads the lockfile alone, and pnpm's build carries its own
-      # Node, so nothing is installed.
+      # The audit reads the lockfile alone, and pnpm is one program that needs
+      # no Node, so nothing is installed.
       - name: Audit the site's lockfile
         run: |
           if ! pnpm --dir site audit; then
-            echo "::error title=advisories::pnpm audit found a package of site/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in site/package.json past the advisory."
+            echo "::error title=advisories::pnpm audit found a package of site/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in site/pnpm-workspace.yaml past the advisory."
             exit 1
           fi
 

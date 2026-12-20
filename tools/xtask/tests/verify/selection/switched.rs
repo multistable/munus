@@ -37,8 +37,8 @@ fn refused(id: &str, line: u32, key: &str, table: &str, does: &str) -> String {
 /// Expected behavior:
 /// - `verify --tests` exits 1;
 /// - it gives three findings, in order: `[nextest]` at
-///   `tools/xtask/Cargo.toml:18`, for `test`; `[doctest]` at line 19, for
-///   `doctest`; and `[nextest]` at line 23, for `harness`; each says what the
+///   `tools/xtask/Cargo.toml:21`, for `test`; `[doctest]` at line 22, for
+///   `doctest`; and `[nextest]` at line 26, for `harness`; each says what the
 ///   key leaves out, with the fix to remove it or to list it in `ADMITTED`, and
 ///   none is for `autotests`.
 #[test]
@@ -57,21 +57,21 @@ fn a_manifest_that_switches_tests_off_is_refused_by_the_stage_whose_tests_it_lea
         [
             refused(
                 "nextest",
-                18,
+                21,
                 "test",
                 "[lib]",
                 "leaves the target's tests out of every run"
             ),
             refused(
                 "doctest",
-                19,
+                22,
                 "doctest",
                 "[lib]",
                 "leaves the examples in the target's documentation untested"
             ),
             refused(
                 "nextest",
-                23,
+                26,
                 "harness",
                 "[[test]]",
                 "runs the target without the test harness, so that its tests are not run as tests"
@@ -125,7 +125,7 @@ fn autotests_switched_off_in_the_package_is_refused_and_a_key_set_true_is_not() 
 /// `tools/xtask/Cargo.toml`.
 ///
 /// Expected behavior:
-/// - the one finding is `[nextest]` at `tools/xtask/Cargo.toml:21`, for
+/// - the one finding is `[nextest]` at `tools/xtask/Cargo.toml:24`, for
 ///   `harness`.
 #[test]
 fn a_key_that_the_held_list_admits_is_not_refused_and_another_key_is() {
@@ -150,7 +150,7 @@ fn a_key_that_the_held_list_admits_is_not_refused_and_another_key_is() {
             .collect::<Vec<String>>(),
         [refused(
             "nextest",
-            21,
+            24,
             "harness",
             "[[test]]",
             "runs the target without the test harness, so that its tests are not run as tests"

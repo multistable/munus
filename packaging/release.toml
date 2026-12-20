@@ -32,8 +32,8 @@ npm-scope = "@munus"
 # by `-`, as the launcher looks the package up; and `wheel`, the platform tags
 # of its wheel. Linux is built against musl, statically, so that one binary
 # runs with glibc or with musl, and its wheel carries both tags.
-# The Node that runs npm in the release's jobs, exactly, inside the range
-# that `engines.node` of `site/package.json` admits; its npm must publish by
+# The Node that runs npm in the release's jobs, exactly, of the major that
+# `node` pins in `tools/xtask/Cargo.toml`; its npm must publish by
 # trusted publishing (npm 11.5.1 or later, on Node 22.14.0 or later), which
 # `publish-npm` checks.
 node = "26.11.1"

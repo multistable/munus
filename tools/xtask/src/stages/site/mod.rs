@@ -11,8 +11,9 @@
 //! into the tree. Outside a git repository nothing keeps them out of it, so the
 //! licence check leaves them out itself.
 //!
-//! The toolchain is pinned in `site/package.json`, its one home, which pnpm
-//! enforces (`engine-strict`) and `cargo xtask doctor` checks.
+//! Node and pnpm are pinned in `[package.metadata.pins]` of the tool's
+//! manifest, their one home, which `cargo xtask doctor` checks; pnpm's own
+//! settings for the portal stand in `site/pnpm-workspace.yaml`.
 
 pub mod report;
 
@@ -34,10 +35,15 @@ pub const WRITTEN: [&str; 2] = ["site/node_modules/", "site/.docusaurus/"];
 pub const PAGES: &str = ".docusaurus/for-agents/pages.json";
 
 /// How to install the member's toolchain, as an instruction.
-pub const INSTALL: &str = "Install the Node and pnpm that `site/package.json`'s `engines` names; `cargo xtask doctor` shows the versions";
+pub const INSTALL: &str = "Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions";
 
 /// pnpm's code for a lockfile that does not match the manifest.
 const OUTDATED: &str = "ERR_PNPM_OUTDATED_LOCKFILE";
+
+/// The shell's exit for a program it did not find. pnpm 12 is one program
+/// that needs no Node, so the build's script, `node build.mjs`, is where a
+/// missing Node is first met.
+const MISSING: i32 = 127;
 
 /// The portal's build.
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +86,9 @@ impl Stage for Site {
             Ok(output) => output,
             Err(failed) => return failed,
         };
+        if output.code == Some(MISSING) {
+            return missing(&output, &build);
+        }
         let list = system
             .read(&folder.join(PAGES))
             .map_or_default(|text| report::List::read(&text, &context.root));
@@ -104,9 +113,22 @@ fn invocation(args: &[&str], folder: &std::path::Path) -> Invocation {
         .with_env("NO_UPDATE_NOTIFIER", "1")
 }
 
+/// The failure of a build whose shell found no program to run: Node's, with
+/// the pins' fix, quoting the shell's own line where it printed one.
+fn missing(output: &Output, build: &Invocation) -> Outcome {
+    let said = (output.stderr.lines().map(str::trim))
+        .find(|line| line.ends_with("not found"))
+        .map_or_else(|| output.last_words(), str::to_owned);
+    let what = format!(
+        "`{}` ended with code {MISSING}, the shell's code for a program it did not find. It printed: {said}",
+        build.short()
+    );
+    Outcome::failed(ToolFailure::new("node", &what, INSTALL))
+}
+
 /// What an install that pnpm refused says: a lockfile that does not match is
-/// the change's finding; anything else, a Node or pnpm outside the pin among
-/// it, is pnpm's failure.
+/// the change's finding; anything else, a setting that pnpm stops on among
+/// it, is pnpm's failure, which quotes pnpm's code and its reason.
 fn refused(output: &Output, install: &Invocation) -> Outcome {
     if output.stdout.contains(OUTDATED) || output.stderr.contains(OUTDATED) {
         return Outcome::found(vec![at_file(
@@ -119,15 +141,25 @@ fn refused(output: &Output, install: &Invocation) -> Outcome {
     let code = output
         .code
         .map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
-    // pnpm prints its own error, `ERR_PNPM_…` and what it means, on standard
-    // output, and the lines after it explain it.
-    let said = output
+    // pnpm 12 prints its code on standard error as `Error: ERR_PNPM_…`, and
+    // its reason on a later line after `╰─▶`; pnpm 10 printed both on one line
+    // of standard output.
+    let mut lines = output
         .stdout
         .lines()
         .chain(output.stderr.lines())
-        .map(str::trim)
-        .find(|line| line.starts_with("ERR_PNPM_"))
-        .map_or_else(|| output.last_words(), str::to_owned);
+        .map(str::trim);
+    let error = lines.find_map(|line| {
+        let line = line.strip_prefix("Error:").map_or(line, str::trim_start);
+        line.starts_with("ERR_PNPM_").then_some(line)
+    });
+    let said = error.map_or_else(
+        || output.last_words(),
+        |error| match lines.find_map(|line| line.strip_prefix("╰─▶")) {
+            Some(reason) => format!("{error} {}", reason.trim()),
+            None => error.to_owned(),
+        },
+    );
     Outcome::failed(ToolFailure::new(
         "pnpm",
         &format!(
