@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each grade of reader is given of a message in the wire's words.
 
-use kernel::shape::ledger::Name;
+use kernel::shape::ledger::{Digest, Name};
 use kernel::shape::machine::Grade;
+use kernel::shape::parties::{Party, Selection};
 
-use super::message_seen;
+use super::{Viewed, message_seen};
 use crate::machine::Failed;
 use crate::project::Told;
-use crate::project::tests::message_at;
+use crate::project::tests::{agent, message_at};
 
 /// What is seen of a message read at `grade`, its bytes `content`, said in the conversation its
 /// author names `trip`, as the line the wire writes.
@@ -16,7 +17,7 @@ fn seen(grade: Grade, content: Option<&[u8]>) -> Result<Option<String>, Failed> 
         content: content.to_vec(),
         context: Some(Name("trip".to_owned())),
     });
-    let seen = message_seen(&message_at(grade), told.as_ref())?;
+    let seen = message_seen(&message_at(grade), told.as_ref(), Viewed::Read)?;
     Ok(seen.map(|seen| serde_json::to_string(&seen).unwrap()))
 }
 
@@ -54,5 +55,51 @@ fn each_grade_of_reader_is_given_what_its_grade_reads_of_a_message() {
     assert!(
         matches!(&no_json, Err(Failed::NotBuilt(what)) if what.starts_with("the content kept with the message `message-1` is no JSON text")),
         "{no_json:?}"
+    );
+}
+
+/// A message to a selection is seen with the selection's digest and count, and with its seats, in
+/// their order, by a read of the message alone; a turn that shows it gives no seat.
+///
+/// Scenario: ana's message, read at the grade of the envelope, made to the selection of `agent/cy`,
+/// `agent/bo` and `agent/dee`, in that order, whose digest the ledger holds; seen by a read of it,
+/// then in a turn that shows it, then with a digest that is not one the wire writes. What varies is
+/// how it is seen.
+///
+/// Expected behavior:
+/// - neither way gives `to`, which names one seat alone;
+/// - a read gives `selection` with the digest, the count `3` and the three seats in their order;
+/// - a turn gives `selection` with the digest and the count, and no seat;
+/// - a digest the wire does not write stops as not built, naming it.
+#[test]
+fn a_message_to_a_selection_gives_its_seats_to_a_read_and_its_digest_and_count_to_a_turn() {
+    let digest = format!("sha256:{}", "0".repeat(64));
+    let to_selection = |digest: &str| {
+        let mut message = message_at(Grade::Envelope);
+        message.to = Party::Selection(Selection {
+            seats: vec![agent("cy"), agent("bo"), agent("dee")],
+            digest: Digest(digest.to_owned()),
+        });
+        message
+    };
+    let line = |viewed: Viewed| {
+        message_seen(&to_selection(&digest), None, viewed)
+            .map(|seen| seen.map(|seen| serde_json::to_string(&seen).unwrap()))
+    };
+
+    let read = line(Viewed::Read);
+    let turn = line(Viewed::Turn);
+    let unwritten = message_seen(&to_selection("selection:agent/cy"), None, Viewed::Read);
+
+    let seen = |selection: &str| {
+        Ok(Some(format!(
+            r#"{{"author":"agent/ana","id":"message-1","act":"ask","principal":"ana","selection":{{"digest":"{digest}","count":"3"{selection}}},"thread":"message-1","at":"0"}}"#
+        )))
+    };
+    assert_eq!(read, seen(r#","to":["agent/cy","agent/bo","agent/dee"]"#));
+    assert_eq!(turn, seen(""));
+    assert!(
+        matches!(&unwritten, Err(Failed::NotBuilt(what)) if what.contains("`selection:agent/cy`")),
+        "{unwritten:?}"
     );
 }

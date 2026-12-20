@@ -43,7 +43,7 @@ use wire::{
 };
 
 use super::forms;
-use super::message::message_seen;
+use super::message::{Viewed, message_seen};
 use crate::machine::{Failed, Machine};
 use crate::project::Told;
 use crate::wait;
@@ -359,7 +359,7 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
             Seen::Task(seen)
         }
         Shown::Message(message) => {
-            return Ok(message_seen(message, told)?.map(Seen::Message));
+            return Ok(message_seen(message, told, Viewed::Read)?.map(Seen::Message));
         }
         Shown::Seat {
             unattended,

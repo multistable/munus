@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen", "Seen"]
+__all__ = ["SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen", "Seen"]
 
 SeenTask = TypedDict(
     "SeenTask",
@@ -77,9 +77,21 @@ MessageSeen = TypedDict(
         "act": NotRequired[str],
         "principal": NotRequired[str],
         "to": NotRequired[str],
+        "selection": NotRequired["SelectionSeen"],
         "about": NotRequired[str],
         "thread": NotRequired[str],
         "at": NotRequired[str],
+    },
+)
+
+# What a reader sees of the selection a message is to: its digest, how many seats it holds, and, on
+# a read of the message itself, each seat in its order (§4.7; §13, the read `{message}`).
+SelectionSeen = TypedDict(
+    "SelectionSeen",
+    {
+        "digest": str,
+        "count": str,
+        "to": NotRequired[list[str]],
     },
 )
 

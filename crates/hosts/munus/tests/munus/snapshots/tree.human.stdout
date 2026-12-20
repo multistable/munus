@@ -30,7 +30,7 @@ result:
         description: Declares a role, as the space's owner, at the server whose `--data` it names or at a served munus: a fleet's setup, before its sessions start.
       -
         path: send
-        description: Sends a message to a seat, naming the open turn unless `--turn none`.
+        description: Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`.
       -
         path: answer
         description: Answers a task the session's seat holds, with its content.

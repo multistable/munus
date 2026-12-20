@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`), a seat, a seat's head, a hold it holds or an address's card (`seen/card.rs`); or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat, a seat's head, a hold it holds or an address's card (`seen/card.rs`); or nothing there.
 
 mod card;
 mod task;

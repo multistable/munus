@@ -82,7 +82,7 @@
   },
   {
     "act": "send",
-    "form": "the seat it is to, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
+    "form": "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
     "valid": [
       "{\"id\":\"s1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\"],\"content\":\"status?\"}",
       "{\"id\":\"s2\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"deadline\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"status?\"}",
@@ -93,7 +93,9 @@
       "{\"id\":\"s10\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"joins\",true],[\"reply_by\",\"7200\"],[\"turn\",\"u\"]],\"content\":\"which base?\"}",
       "{\"id\":\"s11\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"task\",\"task-1\"]],[\"deadline\",\"9000\"],[\"reply_by\",\"7200\"]],\"content\":\"which base?\"}",
       "{\"id\":\"s12\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"about\",[\"message\",\"message-1\"]],[\"deadline\",\"9000\"]],\"content\":\"which base?\"}",
-      "{\"id\":\"s13\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"deadline\",\"9000\"],[\"turn\",\"none\"]],\"content\":\"which base?\"}"
+      "{\"id\":\"s13\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"deadline\",\"9000\"],[\"turn\",\"none\"]],\"content\":\"which base?\"}",
+      "{\"id\":\"s27\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\"],[\"turn\",\"none\"]],\"content\":\"status?\"}",
+      "{\"id\":\"s28\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",\"agent/cy\",\"agent/dee\"],[\"context\",\"release-notes\"],[\"deadline\",\"9000\"]],\"content\":\"status?\"}"
     ],
     "invalid": [
       {
@@ -159,6 +161,14 @@
       {
         "example": "{\"id\":\"s26\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"context\",\"trip-to-lisbon\"],[\"about\",[\"task\",\"task-1\"]]],\"content\":\"which base?\"}",
         "because": "Its pairs come in the order of their names, `about` before `context`."
+      },
+      {
+        "example": "{\"id\":\"s29\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/ana\",[\"agent/cy\",\"agent/dee\"]],\"content\":\"status?\"}",
+        "because": "A selection is stated first, in place of the one seat, never beside it."
+      },
+      {
+        "example": "{\"id\":\"s30\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[[\"agent/ana\",7],[\"turn\",\"none\"]],\"content\":\"status?\"}",
+        "because": "Each seat of a selection is a text."
       }
     ]
   },

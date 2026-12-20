@@ -22,9 +22,10 @@
 //! [`Receipt`], each with its schema; an HTTP answer carries a refusal as a
 //! [`Problem`], RFC 9457's form; a typed field of a declared kind is declared
 //! as a [`Field`], of a [`FieldType`] from a closed list. A number of 64 bits travels as a [`Natural`]. The
-//! kernel compares two digests: an act's, to which its id is bound, and its
-//! [`Content`]'s, which the guard on repeats compares; each is a [`Digest`]
-//! of a hashed form, RFC 8785, typed by what it is the digest of.
+//! kernel compares three digests: an act's, to which its id is bound, its
+//! [`Content`]'s, which the guard on repeats compares, and the [`Selection`]'s
+//! a send is to, which its entry records; each is a [`Digest`] of a hashed
+//! form, RFC 8785, typed by what it is the digest of.
 //!
 //! Beside its acts, a client sends a [`Signal`], a pull or a cursor, made as
 //! an [`AgentSeat`], or its registration's [`Door`] or [`Card`], answered with
@@ -78,8 +79,8 @@ pub use ledger::{
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
     DoorKept, Ending, Entry, Fact, FactKind, Field, FieldType, HeadSeen, HoldSeen, Item, MadeAs,
     MessageSeen, NothingSeen, Position, Problem, Pull, PullKept, Purpose, Read, Receipt, Reply,
-    Rung, SeatSeen, Seen, Served, Shown, Signal, Signalled, Skill, Strength, TaskSeen, Thing,
-    Under, Until, Waited, Wake, WakeDecision, Waking,
+    Rung, SeatSeen, Seen, Selection, SelectionSeen, Served, Shown, Signal, Signalled, Skill,
+    Strength, TaskSeen, Thing, Under, Until, Waited, Wake, WakeDecision, Waking,
 };
 pub use ledger::{
     LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,

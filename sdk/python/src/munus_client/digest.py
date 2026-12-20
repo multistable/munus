@@ -158,17 +158,23 @@ def numbers(value: Any) -> Iterator[int | float]:
 
 def refused(said: str) -> Malformed:
     """The refusal the wire gives an act whose reader says `said` of it, without the place in the
-    line: `malformed`, with the registry's code, message and fix, and its reason's page."""
-    reason = REASONS["malformed"]
-    problem = {
+    line: `malformed`, as `problem` says it."""
+    return Malformed(problem("malformed", {"said": said}))
+
+
+def problem(name: str, details: dict[str, Any]) -> dict[str, Any]:
+    """The problem of a refusal of the reason `name` that the client gives before anything is sent,
+    as the wire gives it: the registry's code, message and fix, `details`, and its reason's page,
+    with no status."""
+    reason = REASONS[name]
+    return {
         "type": PAGES + reason.name,
         "title": reason.message,
         "code": reason.code,
         "reason": reason.name,
-        "details": {"said": said},
+        "details": details,
         "fix": reason.fix,
     }
-    return Malformed(problem)
 
 
 def sha256(text: str) -> str:

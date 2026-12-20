@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the answer that ended a task says: the second read a wait makes of it, which gives its
 //! text beside the ending, or the ending alone where that message cannot be read for good, with the
-//! schema of what the wait then prints; and the next action that a read of the task names, the read
-//! of that message.
+//! schema of what the wait then prints; and the next actions that a read of the task names, the read
+//! of that message, and, for the task's sender, the wait on the message the task copies.
 
 use serde_json::{Map, Value, json};
 use wire::{Code, NextAction, Outcome, Output, Text};
@@ -111,4 +111,22 @@ pub(super) fn following(answer: Option<&Value>) -> Result<Vec<NextAction>, Error
         Text::new(&shell::line(["read", "message", answer]))?,
         Text::new("Read what the answer says")?,
     )])
+}
+
+/// Returns the wait on the message that `task`, as a read shows it, copies, where `reader`, the seat
+/// that read it, sent it: that wait lists what became of each address the message was sent to,
+/// and is answered to its author alone, so no other reader is offered it.
+pub(super) fn sent(
+    task: Option<&Value>,
+    reader: Option<&String>,
+) -> Result<Vec<NextAction>, Error> {
+    let field = |name: &str| task.and_then(|task| task.get(name)).and_then(Value::as_str);
+    let message = field("message").filter(|message| message.chars().count() <= ARGUMENT);
+    match (field("from"), message, reader) {
+        (Some(from), Some(message), Some(reader)) if from == reader => Ok(vec![NextAction::new(
+            Text::new(&shell::line(["wait", message, "--seconds", "0"]))?,
+            Text::new("Read what became of each address the message was sent to")?,
+        )]),
+        _ => Ok(Vec::new()),
+    }
 }

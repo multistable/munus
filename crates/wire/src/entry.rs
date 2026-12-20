@@ -65,7 +65,7 @@ struct ReasonEntryLine {
     /// The keys that a refusal for the reason also carries beyond those it declares, each with its meaning, which says what the value is and when it is carried; absent where there are none.
     #[serde(default)]
     also: Keys,
-    /// The address of the reason's page, which a problem's `type` gives; `describe` names it, and the registry's file does not.
+    /// The permanent address of the reason, which a problem's `type` gives; `describe` names it, and the registry's file does not.
     #[serde(default)]
     page: Option<Text>,
 }
@@ -217,7 +217,7 @@ impl ReasonEntry {
         &self.also.0
     }
 
-    /// Returns the entry with the address of its reason's page, which a problem's `type` gives:
+    /// Returns the entry with the permanent address of its reason, which a problem's `type` gives:
     /// [`Problem::PAGES`](crate::Problem::PAGES), then its name.
     ///
     /// # Examples
@@ -239,7 +239,7 @@ impl ReasonEntry {
         self
     }
 
-    /// Returns the address of the reason's page, where the entry names it.
+    /// Returns the permanent address of the reason, where the entry names it.
     #[must_use]
     pub fn page(&self) -> Option<&str> {
         self.page.as_ref().map(Text::as_str)
