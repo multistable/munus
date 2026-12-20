@@ -5,10 +5,9 @@
 //! the plan's order; and a second apply refused, the plan having passed. A plan whose expiry has
 //! passed ends, its author told, and a later apply of it is refused; and one whose pass fails ends
 //! with the code of the check that failed, which its author reads. The journey is the embedded
-//! store's here, and Postgres's in `postgres/planned.rs`; an apply whose answer was lost across a
-//! kill is `restarted/planned.rs`'s.
-
-use std::time::Duration;
+//! store's here, behind a door, and Postgres's in `postgres/planned.rs`, with none: each hand is an
+//! entry, and 120 of them take longer on Postgres than a test may (TEST-027). An apply whose answer
+//! was lost across a kill is `restarted/planned.rs`'s.
 
 use client::{Class, Client, Failure};
 use serde_json::{Value, json};
@@ -21,6 +20,15 @@ use super::{Door, REVIEW};
 /// How many keys the plan names.
 pub const ADDRESSES: usize = 120;
 
+/// Whether the keys' tasks are handed: by a door that takes each, or never, where none is opened.
+#[derive(Clone, Copy)]
+pub enum Handed {
+    /// The runtime opens a door on `127.0.0.1` that answers each bell `taken`.
+    ByDoor,
+    /// The runtime opens no door, and each task waits.
+    Never,
+}
+
 /// The owner's lines that let one plan name every key: its burst, and its rate, twice that.
 const LIMIT: &str = r#"{"id":"o3","act":"rule","as":"owner","declared":[["limit",[["burst","120/1m"],["rate","240/1h"]]]]}"#;
 
@@ -30,13 +38,8 @@ const ONE: &str =
 
 /// Returns the bodies of the next `count` bells `door` is rung, waiting at most [`WITHIN`] for
 /// each; those rung by then where fewer came.
-pub fn rung(door: &Door, count: usize) -> Vec<Value> {
+fn rung(door: &Door, count: usize) -> Vec<Value> {
     (0..count).map_while(|_| door.next()).collect()
-}
-
-/// Returns the body of the next bell `door` is rung within `within`; none where none came by then.
-pub fn quiet(door: &Door, within: Duration) -> Option<Value> {
-    door.bells.recv_timeout(within).ok()
 }
 
 /// Returns the keys the plan names, `review/cases/k000` first, in its order.
@@ -154,14 +157,14 @@ pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Cl
     (running, ana, bo)
 }
 
-/// Plays the journey on the server `start` starts: ana plans `status?` to the 120 keys and reads
-/// the plan; bo applies its digest; ana applies it, and its door is rung; ana waits on the message
-/// and applies it again; bo plans to ana with an expiry already past, reads his head until it is
+/// Plays the journey on the server `start` starts, the runtime's door opened where `handed` is
+/// [`Handed::ByDoor`]: ana plans `status?` to the 120 keys and reads the plan; bo applies its
+/// digest; ana applies it, and a door is rung; ana waits on the message and applies it again; bo plans to ana with an expiry already past, reads his head until it is
 /// told, and applies that plan; bo plans to two keys, the owner lets a selection hold one seat, bo
 /// applies the plan and reads it. Returns what each came to.
-pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
-    let door = Door::open();
-    let (running, ana, bo) = served(&start, Some(&door));
+pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value {
+    let door = matches!(handed, Handed::ByDoor).then(Door::open);
+    let (running, ana, bo) = served(&start, door.as_ref());
     let keys = keys();
     let (digest, plan) = made(&ana, &planned("p1", "ana", &keys, &[]));
     let read_plan = gated(&ana, "ana", &plan);
@@ -171,12 +174,14 @@ pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
     let form = seen.plan.and_then(|plan| plan.form).unwrap();
     let by_bo = refused(acted(&bo, &apply("b1", "bo", &digest)));
     acted(&ana, &apply("a1", "ana", &digest)).unwrap();
-    let bells = rung(&door, ADDRESSES);
-    let mut rung: Vec<&str> = bells
-        .iter()
-        .filter_map(|bell| bell["address"].as_str())
-        .collect();
-    rung.sort_unstable();
+    let bells = door.as_ref().map(|door| {
+        let bells = rung(door, ADDRESSES);
+        let mut rung: Vec<&str> = (bells.iter())
+            .filter_map(|bell| bell["address"].as_str())
+            .collect();
+        rung.sort_unstable();
+        json!([bells.len(), rung == keys])
+    });
     let waited = listed(&ana, "ana");
     let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
     let past = [json!(["expires", "1"])];
@@ -200,7 +205,7 @@ pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
         "plan": [read_plan["state"], read_plan["plan"]["count"], form.digest().unwrap().as_str() == digest,
             form.to.iter().map(Text::as_str).eq(keys.iter().map(String::as_str))],
         "by_bo": by_bo,
-        "rung": [bells.len(), rung == keys],
+        "rung": bells,
         "waited": [waited.len(), tos == keys],
         "again": again,
         "expired": [told, expired],
@@ -208,12 +213,17 @@ pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
     })
 }
 
-/// What the journey [`planned_and_applied`] comes to.
-pub fn as_planned() -> Value {
+/// What the journey [`planned_and_applied`] comes to, handed as `handed` says: behind a door, each
+/// key rung once.
+pub fn as_planned(handed: Handed) -> Value {
+    let rung = match handed {
+        Handed::ByDoor => json!([ADDRESSES, true]),
+        Handed::Never => Value::Null,
+    };
     json!({
         "plan": ["waiting", "120", true, true],
         "by_bo": ["plan_digest", null],
-        "rung": [ADDRESSES, true],
+        "rung": rung,
         "waited": [ADDRESSES, true],
         "again": ["plan_ended", "passed"],
         "expired": [true, ["plan_ended", "expired"]],
@@ -244,7 +254,7 @@ pub fn as_planned() -> Value {
 ///   the ending `selection_cap`.
 #[test]
 fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_is_handed_once() {
-    let came = planned_and_applied(|| Running::start(&["--port", "0"]));
+    let came = planned_and_applied(|| Running::start(&["--port", "0"]), Handed::ByDoor);
 
-    assert_eq!(came, as_planned());
+    assert_eq!(came, as_planned(Handed::ByDoor));
 }

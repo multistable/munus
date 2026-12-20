@@ -6,8 +6,8 @@
 //! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
 //! changes streamed over A2A (`streams`); a store a later release wrote, refused (`ahead`); and
-//! a send to fifty seats, admitted whole (`selected`); and a plan of a send to 120 keys behind a
-//! door, applied by its author, and again across a kill (`planned`). Each test makes a schema of its own,
+//! a send to fifty seats, admitted whole (`selected`); and a plan of a send to 120 keys, applied
+//! by its author, and again across a kill (`planned`). Each test makes a schema of its own,
 //! which the store never makes. A start dials the address its settings name, as they name it, at
 //! a listener of the test's own and no Postgres (`dialed`).
 

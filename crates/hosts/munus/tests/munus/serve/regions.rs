@@ -7,7 +7,7 @@
 //! whose seat the right one takes; a wake that a send asks for, called at such a door, which
 //! answers it `ok` (`woken`); one send to fifty keys under it (`selected`); and a plan of a send
 //! to a hundred and twenty keys under it, applied by its author (`planned`). Its door is the one
-//! the runtime's path on Postgres rings too (`postgres/journey.rs`, `postgres/planned.rs`).
+//! the runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
