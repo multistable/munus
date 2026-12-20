@@ -251,6 +251,7 @@ impl Reason {
             | Self::SelectionRepeats
             | Self::EmptySelection
             | Self::AboutOnASelection
+            | Self::CopiesOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies
@@ -442,6 +443,7 @@ impl Reason {
             | Self::SelectionRepeats
             | Self::EmptySelection
             | Self::AboutOnASelection
+            | Self::CopiesOnASelection
             | Self::LineBelowOne
             | Self::LineOverOneCopy
             | Self::LinePastCopies

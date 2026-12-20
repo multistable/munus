@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a send opens (§4.1, §4.2, §4.7): its shape checked against whom it is to, what a selection
-//! is about, its seats or none, their repeats and then their number, copies against the seat's
-//! places, and then its line; and, with nothing left to wait for, its entry, its message, a task
-//! for each copy at its seat or for each address of its selection, each that a cap gates waiting
-//! there with the plane's `gate` after the entry, and, under a line, the set its copies close as.
+//! is about, its seats or none, their repeats, their number and then its copies, or copies against
+//! the seat's places, and then its line; and, with nothing left to wait for, its entry, its message,
+//! a task for each copy at its seat or for each address of its selection, each that a cap gates
+//! waiting there with the plane's `gate` after the entry, and, under a line, the set its copies
+//! close as.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -39,28 +40,29 @@ pub const SET: &str = "set";
 /// Returns the refusal a send's shape gives, where it gives one (§4.7; §6.7; §8.1): for a
 /// selection, what it is about, whatever it names (`about_on_a_selection`), then no seat at all
 /// (`empty_selection`), a seat it names twice (`selection_repeats`), then its size past the line on
-/// it among `rules`, where it has one (`selection_cap`); for a seat, copies above the places of its seat (`more_copies_than_places`);
-/// then its line, over a single copy before its number (`line_over_one_copy`, `line_past_copies`,
-/// `line_below_one`), a selection's seats each one copy.
+/// it among `rules`, where it has one (`selection_cap`), then copies other than one, which the text
+/// gives a send to a single seat alone (`copies_on_a_selection`); for a seat, copies above the
+/// places of its seat (`more_copies_than_places`); then its line, over a single copy before its
+/// number (`line_over_one_copy`, `line_past_copies`, `line_below_one`), a selection's seats each one
+/// copy.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send of no
-/// copies, for which the model opens nothing and fails, and a selection that states copies, which
-/// the text gives a send to a single seat alone;
-/// [`Stop::Fault`] for an address whose role is not declared; as `guards::line` for the line on a
-/// selection's size.
+/// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send to a seat of
+/// no copies, for which the model opens nothing and fails; [`Stop::Fault`] for an address whose
+/// role is not declared; as `guards::line` for the line on a selection's size.
 pub fn shaped(
     send: &Send,
     rules: &[Clause],
     round: &mut Round<'_>,
 ) -> Result<Option<Verdict>, Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
-    if send.copies == 0 {
-        return not_built("a send of no copies, which opens no task");
-    }
     match &send.to {
         Addressed::Seat(to) => {
+            if send.copies == 0 {
+                return Err(Stop::NotBuilt(NotBuilt(
+                    "a send of no copies, which opens no task",
+                )));
+            }
             let Some(addressed) = round.need::<kind::Role>(to.role.clone())?.as_ref() else {
                 return Err(Stop::Fault(Fault("an address whose role is not declared")));
             };
@@ -75,11 +77,6 @@ pub fn shaped(
             if seats.is_empty() {
                 return Ok(Some(refused("empty_selection", None)));
             }
-            if send.copies != 1 {
-                return not_built(
-                    "a send to a selection that states copies, which are for a single seat (§4.7)",
-                );
-            }
             if selection::repeated(seats) {
                 return Ok(Some(refused("selection_repeats", None)));
             }
@@ -88,6 +85,9 @@ pub fn shaped(
             {
                 let rule = Some(Guard::Selections.name());
                 return Ok(Some(refused("selection_cap", rule)));
+            }
+            if send.copies != 1 {
+                return Ok(Some(refused("copies_on_a_selection", None)));
             }
         }
     }

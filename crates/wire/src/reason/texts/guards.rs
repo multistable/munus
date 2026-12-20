@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The texts of the plane's reasons about the guards of §6.7 and the shape of a send of several
 //! (§4.7): the rate, the burst, the line on hops, the caps on gated tasks and their shares, the
-//! line on selections, a selection's repeated seat, one of no seats and one about a fact, and a
-//! send's line and copies. A guard's
-//! fix names what clears it, its window or what the address holds, and else tells the person who
+//! line on selections, a selection's repeated seat, one of no seats, one about a fact and one that
+//! states copies, and a send's line and copies. A guard's fix names what clears it, its window or what the address holds, and else tells the person who
 //! runs munus, since only the space's owner sets another line; a fix about a send's shape says how
 //! to make it again.
 
@@ -96,6 +95,16 @@ pub(super) const ABOUT_ON_A_SELECTION: &str = "A send to a selection states `abo
 
 /// What to do about `about_on_a_selection`.
 pub(super) const ABOUT_ON_A_SELECTION_FIX: &str = "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.";
+
+/// The message of `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION_MESSAGE: &str =
+    "The send to a selection states copies other than one.";
+
+/// The usual causes of `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION: &str = "A send to a selection states `copies` other than one, none included. A selection opens one task at each of its seats, and copies above one are for a send to a single seat (§4.7).";
+
+/// What to do about `copies_on_a_selection`.
+pub(super) const COPIES_ON_A_SELECTION_FIX: &str = "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.";
 
 /// The message of `line_below_one`.
 pub(super) const LINE_BELOW_ONE_MESSAGE: &str =

@@ -173,6 +173,20 @@ impl Refusal {
         Self::new(Reason::AboutOnASelection, &[])
     }
 
+    /// Returns the plane's refusal for `copies_on_a_selection`: the send to a selection states copies other than one; it declares no key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal};
+    ///
+    /// assert_eq!(Refusal::copies_on_a_selection().code(), Code::InvalidInput);
+    /// ```
+    #[must_use]
+    pub fn copies_on_a_selection() -> Self {
+        Self::new(Reason::CopiesOnASelection, &[])
+    }
+
     /// Returns the plane's refusal for `line_below_one`: the send's line asks for fewer than one copy to close its set; it declares no key.
     ///
     /// # Examples

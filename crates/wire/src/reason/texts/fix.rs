@@ -154,6 +154,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::SelectionRepeats => guards::SELECTION_REPEATS_FIX,
         Reason::EmptySelection => guards::EMPTY_SELECTION_FIX,
         Reason::AboutOnASelection => guards::ABOUT_ON_A_SELECTION_FIX,
+        Reason::CopiesOnASelection => guards::COPIES_ON_A_SELECTION_FIX,
         Reason::LineBelowOne => guards::LINE_BELOW_ONE_FIX,
         Reason::LineOverOneCopy => guards::LINE_OVER_ONE_COPY_FIX,
         Reason::LinePastCopies => guards::LINE_PAST_COPIES_FIX,

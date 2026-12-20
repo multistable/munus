@@ -248,6 +248,8 @@ pub enum Reason {
     EmptySelection,
     /// The send to a selection states a fact it is about.
     AboutOnASelection,
+    /// The send to a selection states copies other than one.
+    CopiesOnASelection,
 }
 
 impl Reason {
@@ -363,6 +365,7 @@ impl Reason {
         Self::StoreAhead,
         Self::EmptySelection,
         Self::AboutOnASelection,
+        Self::CopiesOnASelection,
     ];
 
     /// Returns the reason's name, which is how it is spelt on the wire.
@@ -482,6 +485,7 @@ impl Reason {
             Self::StoreAhead => "store_ahead",
             Self::EmptySelection => "empty_selection",
             Self::AboutOnASelection => "about_on_a_selection",
+            Self::CopiesOnASelection => "copies_on_a_selection",
         }
     }
 }

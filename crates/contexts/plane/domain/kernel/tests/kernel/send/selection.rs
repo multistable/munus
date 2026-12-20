@@ -504,20 +504,20 @@ fn each_address_of_a_selection_is_given_the_budget_and_the_send_draws_their_sum(
     );
 }
 
-/// A selection that states copies, one in a capacity it names, one that a rule gates, and one with
-/// a wake owed at an address stop as not built.
+/// A selection in a capacity it names, one that a rule gates, and one with a wake owed at an
+/// address stop as not built.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, where ana sent `x` to di, ana sends `x`
-/// to the selection of `agent/bo` and `agent/cy` in two copies, and in the capacity of `hold-9`;
-/// under a charter's clause that gates a send on an approval, to the same selection; and, that
-/// clause gone and cy's registration given a card that says arrivals wake it, to the selection of
-/// `agent/bo` and `agent/cy` (§4.7, §5, §8.4, rule 7; none of these is built for a selection).
+/// to the selection of `agent/bo` and `agent/cy` in the capacity of `hold-9`; under a charter's
+/// clause that gates a send on an approval, to the same selection; and, that clause gone and cy's
+/// registration given a card that says arrivals wake it, to the selection of `agent/bo` and
+/// `agent/cy` (§4.7, §5, §8.4, rule 7; none of these is built for a selection).
 ///
 /// Expected behavior:
-/// - each stops as not built, in words that name what is not built: copies, a capacity, a gate,
-///   and a wake at the second address.
+/// - each stops as not built, in words that name what is not built: a capacity, a gate, and a
+///   wake at the second address.
 #[test]
-fn a_selection_s_copies_a_capacity_a_gate_or_a_wake_is_not_built() {
+fn a_selection_s_capacity_a_gate_or_a_wake_is_not_built() {
     let mut world = World::new(&AGENTS, &[]);
     world.must(
         "ana",
@@ -535,7 +535,6 @@ fn a_selection_s_copies_a_capacity_a_gate_or_a_wake_is_not_built() {
     let mut capacity = made("ana", Some(seat("agent", "ana")), "act-9", with(|_| {}));
     capacity.capacity = Some(Capacity::Hold(id("hold-9")));
 
-    let copies = by(&mut world, "ana", with(|send| send.copies = 2));
     let lent = world.decided(&capacity);
     world.charter = vec![Clause {
         name: name("two eyes"),
@@ -560,10 +559,6 @@ fn a_selection_s_copies_a_capacity_a_gate_or_a_wake_is_not_built() {
     let woken = by(&mut world, "ana", with(|_| {}));
 
     let stopped = |what: &'static str| Err(NotBuilt(what));
-    assert_eq!(
-        copies,
-        stopped("a send to a selection that states copies, which are for a single seat (§4.7)")
-    );
     assert_eq!(
         lent,
         stopped("a send to a selection in a capacity it names (§4.7)")

@@ -300,7 +300,7 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
 /// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or any other, that says an incarnation a new start replaced (§3.3).
-const REASONS: [Reasoned; 55] = [
+const REASONS: [Reasoned; 56] = [
     ("id_conflict", valued::conflict),
     ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -327,6 +327,9 @@ const REASONS: [Reasoned; 55] = [
     ("empty_selection", |_| Ok(Refusal::empty_selection())),
     ("about_on_a_selection", |_| {
         Ok(Refusal::about_on_a_selection())
+    }),
+    ("copies_on_a_selection", |_| {
+        Ok(Refusal::copies_on_a_selection())
     }),
     ("line_below_one", |_| Ok(Refusal::line_below_one())),
     ("line_over_one_copy", |_| Ok(Refusal::line_over_one_copy())),

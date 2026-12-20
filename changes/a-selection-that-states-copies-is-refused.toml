@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-wire", "registry.v1", "problem.v1", "output.v1", "description.v1", "munus describe"]
+text = "A send to a selection that states copies other than one, none included, is refused `copies_on_a_selection`, as the specification says, where the kernel stopped it as not built; the registry holds the reason, with its page."

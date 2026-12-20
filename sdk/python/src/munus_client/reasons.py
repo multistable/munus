@@ -766,6 +766,13 @@ REASONS: dict[str, Reason] = {
         "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
         (),
     ),
+    "copies_on_a_selection": Reason(
+        "copies_on_a_selection",
+        "invalid_input",
+        "The send to a selection states copies other than one.",
+        "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
+        (),
+    ),
 }
 
 
@@ -1387,6 +1394,12 @@ class AboutOnASelection(Refused):
     reason = "about_on_a_selection"
 
 
+class CopiesOnASelection(Refused):
+    """`copies_on_a_selection`: The send to a selection states copies other than one."""
+
+    reason = "copies_on_a_selection"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1492,4 +1505,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "store_ahead": StoreAhead,
     "empty_selection": EmptySelection,
     "about_on_a_selection": AboutOnASelection,
+    "copies_on_a_selection": CopiesOnASelection,
 }

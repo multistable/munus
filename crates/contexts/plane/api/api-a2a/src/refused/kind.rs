@@ -290,6 +290,7 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::SelectionRepeats,
             Reason::EmptySelection,
             Reason::AboutOnASelection,
+            Reason::CopiesOnASelection,
             Reason::LineBelowOne,
             Reason::LineOverOneCopy,
             Reason::LinePastCopies,

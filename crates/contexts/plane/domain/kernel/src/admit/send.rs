@@ -7,9 +7,9 @@
 //! says whether it joins a task, and opens none, or opens its own.
 //!
 //! A send to a selection meets each check once for each address, in the order its seats are
-//! stated, and the first address that refuses refuses it whole. One about a fact, or of no seats,
-//! is refused by its shape (`opens`); one in a capacity it names, or gated by a rule, stops as not
-//! built.
+//! stated, and the first address that refuses refuses it whole. One about a fact, of no seats, or
+//! that states copies is refused by its shape (`opens`); one in a capacity it names, or gated by a
+//! rule, stops as not built.
 
 use alloc::vec::Vec;
 

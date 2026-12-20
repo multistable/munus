@@ -976,6 +976,14 @@
       "causes": "A send to a selection states `about`, whatever it names, an id that names no fact included. A message about a fact joins that fact's one task, and a selection opens a task at each of its seats, so a send cannot be both (§4.3, §4.7).",
       "fix": "Make the send to the selection again with no `about`; to say something on the fact's task, send about it to one seat.",
       "details": {}
+    },
+    {
+      "name": "copies_on_a_selection",
+      "code": "invalid_input",
+      "message": "The send to a selection states copies other than one.",
+      "causes": "A send to a selection states `copies` other than one, none included. A selection opens one task at each of its seats, and copies above one are for a send to a single seat (§4.7).",
+      "fix": "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
+      "details": {}
     }
   ]
 }

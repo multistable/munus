@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The order in which a selection meets the checks that its addresses and its shape share (§8.1):
 //! a refusal is the first check's, and of a lookup, the first address's that misses; what it is
-//! about, and a selection of no seats, among them.
+//! about, a selection of no seats, and one that states copies, among them.
 
 use munus_kernel::acts::Stated;
 use munus_kernel::saying::send::Topic;
@@ -10,10 +10,10 @@ use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::saying::ClosingRule;
 use munus_kernel::shape::seats::Seat;
 
-use super::selected;
+use super::{ruled, selected};
 use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::World;
-use crate::talk::{name, seat};
+use crate::talk::{line, name, seat};
 
 /// A selection that names a seat twice and is past the line on its size is refused for its
 /// repeated seat.
@@ -162,4 +162,57 @@ fn a_selection_of_no_seats_is_refused_after_its_seat_and_its_fact_and_before_its
     assert_eq!(unattended, Ok(Err(refusal("not_holder"))));
     assert_eq!(about, Ok(Err(refusal("about_on_a_selection"))));
     assert_eq!(lined, Ok(Err(refusal("empty_selection"))));
+}
+
+/// A selection that states copies is refused once its repeated seats and its size are decided, and
+/// before its line.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a selection's
+/// size, ana sends `x` to the selection of `agent/bo` and `agent/cy` in two copies; in no copies;
+/// to the selection of `agent/bo` twice in two copies; to a selection of 10,001 agents' seats, past
+/// the line of 10,000 on its size, in two copies; and to the selection of `agent/bo` and `agent/cy`
+/// in two copies under the line `k_of_n(5)`, which asks for more tasks than its two seats open
+/// (§4.7: copies other than one are for a send to a single seat; §8.1: a selection's repeated
+/// seats, then its size, then its copies, then its line).
+///
+/// Expected behavior:
+/// - in two copies, and in none, it is refused `copies_on_a_selection`, under no guard;
+/// - naming a seat twice, it is refused `selection_repeats` first, under no guard;
+/// - past its size, it is refused `selection_cap` first, under the guard `selections`;
+/// - under a line past its tasks, it is refused `copies_on_a_selection`, not `line_past_copies`.
+#[test]
+fn a_selection_that_states_copies_is_refused_after_its_size_and_before_its_line() {
+    let mut world = World::new(&AGENTS, &[]);
+    world.lines = vec![line("selections")];
+    let copied = |to: &[Seat], line: Option<ClosingRule>, copies: u32| {
+        let mut stated = selected(to, line, 0, None);
+        if let Stated::Send(send) = &mut stated {
+            send.copies = copies;
+        }
+        stated
+    };
+    let both = [seat("agent", "bo"), seat("agent", "cy")];
+    let many: Vec<Seat> = (0..=10_000)
+        .map(|n| seat("agent", &format!("s{n}")))
+        .collect();
+
+    let two = by(&mut world, "ana", copied(&both, None, 2));
+    let none = by(&mut world, "ana", copied(&both, None, 0));
+    let twice = by(
+        &mut world,
+        "ana",
+        copied(&[seat("agent", "bo"), seat("agent", "bo")], None, 2),
+    );
+    let past = by(&mut world, "ana", copied(&many, None, 2));
+    let lined = by(
+        &mut world,
+        "ana",
+        copied(&both, Some(ClosingRule::KOfN(5)), 2),
+    );
+
+    assert_eq!(two, Ok(Err(refusal("copies_on_a_selection"))));
+    assert_eq!(none, Ok(Err(refusal("copies_on_a_selection"))));
+    assert_eq!(twice, Ok(Err(refusal("selection_repeats"))));
+    assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
+    assert_eq!(lined, Ok(Err(refusal("copies_on_a_selection"))));
 }

@@ -2170,6 +2170,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "copies_on_a_selection"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              }
+            }
+          }
         }
       ]
     },
@@ -2741,6 +2760,11 @@
           "type": "string",
           "const": "about_on_a_selection",
           "description": "The send to a selection states a fact it is about."
+        },
+        {
+          "type": "string",
+          "const": "copies_on_a_selection",
+          "description": "The send to a selection states copies other than one."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -5217,6 +5241,28 @@
             "properties": {
               "name": {
                 "const": "about_on_a_selection"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "invalid_input"
+              },
+              "details": {
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "copies_on_a_selection"
               }
             },
             "required": [
