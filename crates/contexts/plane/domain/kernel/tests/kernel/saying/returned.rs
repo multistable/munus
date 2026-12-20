@@ -75,6 +75,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 copies: 1,
                 set: None,
                 wake: false,
+                plan: false,
             }),
         );
     }

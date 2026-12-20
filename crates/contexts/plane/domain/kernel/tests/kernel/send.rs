@@ -51,6 +51,7 @@ pub fn send() -> munus_kernel::acts::Made {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     )
 }
@@ -313,6 +314,7 @@ fn to_nobody() -> munus_kernel::acts::Made {
         copies: 1,
         set: None,
         wake: false,
+        plan: false,
     });
     act
 }

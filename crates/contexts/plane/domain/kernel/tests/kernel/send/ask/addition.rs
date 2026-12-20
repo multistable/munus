@@ -256,6 +256,7 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     };
     copies.must("ana", Some(seat("agent", "ana")), Stated::Send(send));
 

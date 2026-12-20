@@ -89,6 +89,7 @@ fn prefixed_in(lease: Option<Lease>, places: Option<Places>) -> (World, Live) {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     );
     (world, binding)

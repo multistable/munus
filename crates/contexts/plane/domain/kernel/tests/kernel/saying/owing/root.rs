@@ -39,6 +39,7 @@ fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stat
         copies,
         set: None,
         wake: false,
+        plan: false,
     })
 }
 

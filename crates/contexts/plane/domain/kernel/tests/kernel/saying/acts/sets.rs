@@ -53,6 +53,7 @@ pub fn lined(to: &Seat, copies: u32, line: ClosingRule, rest: Rest) -> Stated {
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     })
 }
 

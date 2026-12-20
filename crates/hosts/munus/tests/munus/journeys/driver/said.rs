@@ -31,6 +31,7 @@ fn stated(to: &Agent, text: &str) -> Send {
         copies: 1,
         set: None,
         wake: false,
+        plan: false,
     }
 }
 

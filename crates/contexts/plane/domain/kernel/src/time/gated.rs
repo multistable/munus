@@ -165,6 +165,7 @@ pub fn sent(opens: &Opens) -> Send {
             copies: 1,
             set: None,
             wake: made.wake,
+            plan: false,
         },
     }
 }

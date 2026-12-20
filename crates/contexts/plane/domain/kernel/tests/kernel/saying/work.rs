@@ -93,6 +93,7 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     );
     (world, binding)
@@ -368,6 +369,7 @@ fn registered() -> (World, Id) {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     );
     world.now = Time(10);

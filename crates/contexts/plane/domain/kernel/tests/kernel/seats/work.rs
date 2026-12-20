@@ -196,6 +196,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     };
     world.decided(&made)

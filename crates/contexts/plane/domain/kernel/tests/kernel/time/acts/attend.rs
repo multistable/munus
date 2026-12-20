@@ -49,6 +49,7 @@ fn sent(to: &[&str], deadline: Option<u64>, rest: Option<Rest>) -> Stated {
             default: SetDefault::Stop,
         }),
         wake: false,
+        plan: false,
     })
 }
 

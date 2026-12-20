@@ -188,6 +188,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         })
     };
     let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);

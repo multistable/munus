@@ -75,6 +75,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
                 .as_bool()
                 .ok_or_else(|| format!("the wake `{value}`"))?,
         },
+        plan: false,
     }))
 }
 
