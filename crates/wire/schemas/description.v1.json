@@ -2888,7 +2888,7 @@
             "null"
           ],
           "minLength": 1,
-          "description": "The address of the reason's page, which a problem's `type` gives; `describe` names it, and the registry's file does not.",
+          "description": "The permanent address of the reason, which a problem's `type` gives; `describe` names it, and the registry's file does not.",
           "default": null
         }
       },

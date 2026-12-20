@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended, asked where it waits for that too, a task waits
 # at the seat it names, the task it names changed where it waits for that, or its deadline has
@@ -99,9 +99,21 @@ MessageSeen = TypedDict(
         "act": NotRequired[str],
         "principal": NotRequired[str],
         "to": NotRequired[str],
+        "selection": NotRequired["SelectionSeen"],
         "about": NotRequired[str],
         "thread": NotRequired[str],
         "at": NotRequired[str],
+    },
+)
+
+# What a reader sees of the selection a message is to: its digest, how many seats it holds, and, on
+# a read of the message itself, each seat in its order (§4.7; §13, the read `{message}`).
+SelectionSeen = TypedDict(
+    "SelectionSeen",
+    {
+        "digest": str,
+        "count": str,
+        "to": NotRequired[list[str]],
     },
 )
 

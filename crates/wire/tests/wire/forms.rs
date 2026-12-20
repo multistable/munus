@@ -35,10 +35,20 @@ fn word(line: &str) -> Option<String> {
     }
 }
 
-/// Says whether `declared` is in the forms every act shares: its values, each a text, then its
-/// pairs, each a name and its value, in the order of the names and each name once; a fact named
-/// by its kind and its id, as a text; a time as a whole number in a string.
-fn in_the_shared_forms(declared: &[Value]) -> bool {
+/// Says whether `declared`, of an act of the word `word`, is in the forms every act shares: its
+/// values, each a text, then its pairs, each a name and its value, in the order of the names and
+/// each name once; a fact named by its kind and its id, as a text; a time as a whole number in a
+/// string. A `send` may state first, in place of its seat, the list of a selection's seats, each a
+/// text.
+fn in_the_shared_forms(word: &str, declared: &[Value]) -> bool {
+    let declared = match declared {
+        [Value::Array(seats), rest @ ..]
+            if word == "send" && seats.iter().all(Value::is_string) =>
+        {
+            rest
+        }
+        _ => declared,
+    };
     let first_pair = (declared.iter())
         .position(Value::is_array)
         .unwrap_or(declared.len());
@@ -122,7 +132,8 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 /// language reads (§1.1).
 ///
 /// Expected behavior:
-/// - each states each value, a text, before its pairs;
+/// - each states each value, a text, before its pairs, and a `send` may state first, in place of
+///   its seat, the list of a selection's seats, each a text;
 /// - each pair is a list of a name and its value, the names in their order, each once;
 /// - the value of a pair `task` or `hold`, a fact named by its kind, is its id as a text;
 /// - the value of a pair `deadline` or `reply_by`, a time, is a whole number written as a string;
@@ -133,7 +144,7 @@ fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_n
     for form in forms {
         for example in &form.valid {
             let act: Act = serde_json::from_str(example).unwrap();
-            assert!(in_the_shared_forms(&act.declared), "{example}");
+            assert!(in_the_shared_forms(&form.act, &act.declared), "{example}");
         }
     }
 }

@@ -5,9 +5,10 @@
 //! not migrated, a server it cannot trust, and a user that lacks its rights; a server that stops
 //! answering, and a migration refused on another's lock (`stalled`); a runtime's path through
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
-//! changes streamed over A2A (`streams`); and a store a later release wrote, refused (`ahead`). Each test makes a schema of its own, which the store never
-//! makes. A start dials the address its settings name, as they name it, at a listener of the
-//! test's own and no Postgres (`dialed`).
+//! changes streamed over A2A (`streams`); a store a later release wrote, refused (`ahead`); and
+//! a send to fifty seats, admitted whole (`selected`). Each test makes a schema of its own,
+//! which the store never makes. A start dials the address its settings name, as they name it, at
+//! a listener of the test's own and no Postgres (`dialed`).
 
 mod ahead;
 mod asked;
@@ -19,6 +20,7 @@ mod journey;
 mod limits;
 mod lists;
 mod relay;
+mod selected;
 mod sql;
 mod stalled;
 mod streams;

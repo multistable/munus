@@ -11,7 +11,7 @@ use super::file::Session;
 use crate::World;
 
 /// `send`'s template.
-pub(super) const SEND: &str = "munus send <to> --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]";
+pub(super) const SEND: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]";
 
 /// Returns the text of the argument `name`, where it is given.
 fn text(args: &Map<String, Value>, name: &str) -> Option<String> {
@@ -56,7 +56,7 @@ fn at_odds(args: &Map<String, Value>) -> bool {
         || (given("joins") && (within || deadline))
 }
 
-/// Makes a `send`: the seat it is to, then what it is about, the name of its conversation, its
+/// Makes a `send`: the seat it is to, or the list of the addresses it is to, then what it is about, the name of its conversation, its
 /// deadline, that it may only join, the time to reply by and its turn, each where it states one, in
 /// the order of their names, carrying its text, and asking for a wake at the seat where `--wake` is given (§8.4, rule 7);
 /// made as `--as` states, else as the session's seat. The wire's deadline is an
@@ -74,7 +74,7 @@ pub(super) fn send(
         return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(&usage))));
     }
     let number = |name: &str| args.get(name).and_then(Value::as_u64);
-    let mut declared: Vec<Value> = text(args, "to").map(Value::from).into_iter().collect();
+    let mut declared: Vec<Value> = args.get("to").cloned().into_iter().collect();
     for (option, kind) in [("about", "task"), ("thread", "message")] {
         declared.extend(text(args, option).map(|id| json!(["about", [kind, id]])));
     }

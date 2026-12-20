@@ -76,13 +76,9 @@ fn names() -> String {
 /// Returns what `charter.limits` takes, as a refusal's change says it.
 pub(super) fn takes() -> String {
     let lines: Vec<String> = (LINES.iter().zip(LINE_DEFAULTS))
-        .map(|((line, form), (_, default))| match (*line, default) {
-            ("selections", Some(default)) => format!(
-                "`{line}`, {}, by default `{default}`, which no send meets yet, since none names a selection",
-                form.words()
-            ),
-            (_, Some(default)) => format!("`{line}`, {}, by default `{default}`", form.words()),
-            (_, None) => format!("`{line}`, {}", form.words()),
+        .map(|((line, form), (_, default))| match default {
+            Some(default) => format!("`{line}`, {}, by default `{default}`", form.words()),
+            None => format!("`{line}`, {}", form.words()),
         })
         .collect();
     format!(

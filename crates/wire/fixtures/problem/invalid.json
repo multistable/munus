@@ -16,7 +16,7 @@
   },
   {
     "example": "{\"status\":409,\"title\":\"The act or the pull named a turn that has ended.\",\"code\":\"refused\",\"reason\":\"turn_ended\",\"details\":{},\"fix\":\"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.\"}",
-    "because": "A problem names its type, the address of its reason's page.",
+    "because": "A problem names its type, the permanent address of its reason.",
     "rust": "missing field `type`"
   },
   {

@@ -431,16 +431,17 @@ fn a_wait_whose_answer_cannot_be_read_for_good_prints_the_ending() -> Result<(),
     Ok(())
 }
 
-/// A read of a task that an answer ended names the command that reads the answer, which prints what
-/// it says.
+/// A read of a task that an answer ended names first the command that reads the answer, which prints
+/// what it says.
 ///
-/// Scenario: a server that answers a read of `task-1` as ended by the answer `message-2`, then a
-/// read with that message; `munus read task task-1` in ana's session, then the line it names. Then
-/// two reads that lead to none: of `task-1` made `--as owner`, whom the server shows no message; and
-/// of `task-1` not ended.
+/// Scenario: a server that answers a read of `task-1`, which ana sent, as ended by the answer
+/// `message-2`, then a read with that message; `munus read task task-1` in ana's session, then the
+/// line it names first. Then two reads that lead to none: of `task-1` made `--as owner`, whom the
+/// server shows no message; and of `task-1` not ended.
 ///
 /// Expected behavior:
-/// - the read prints the task, and names one next action, `munus read message message-2`;
+/// - the read prints the task, and names first `munus read message message-2`, then, as ana sent
+///   it, the wait on the message it copies, `munus wait message-1 --seconds 0`;
 /// - that line prints the message, with its text;
 /// - neither of the other two names any.
 #[test]
@@ -466,9 +467,75 @@ fn a_read_of_an_answered_task_leads_to_what_the_answer_says() -> Result<(), Fail
     let open = answered(&tree, &["read", "task", "task-1"])?;
 
     assert_eq!(task["result"], answered_task(), "{task}");
-    assert_eq!(next, ["munus read message message-2"]);
+    assert_eq!(
+        next,
+        [
+            "munus read message message-2",
+            "munus wait message-1 --seconds 0"
+        ]
+    );
     assert_eq!(said["result"], json!({ "message": message() }), "{said}");
     assert_eq!(owner["next_actions"], json!([]), "{owner}");
     assert_eq!(open["next_actions"], json!([]), "{open}");
+    Ok(())
+}
+
+/// A read of a task its session's seat sent names the wait on the message the task copies, whose
+/// answer lists what became of each address that message was sent to; a read of a task another
+/// seat sent, and one made as the owner, name none, since only a message's author is answered that
+/// wait.
+///
+/// Scenario: a server that answers a read of `task-1` as waiting, sent by `agent/ana` and copying
+/// `message-1`; a wait on a task of that id as nothing, then one on the message as its two tasks,
+/// to `agent/bo` and `agent/cy`; then a read of `task-1` sent by `agent/bo`, and the first read
+/// again. `munus read task task-1` in ana's session, the line it names, then the same read twice,
+/// the second made `--as owner`.
+///
+/// Expected behavior:
+/// - the read names one next action, `munus wait message-1 --seconds 0`, saying it reads what
+///   became of each address the message was sent to;
+/// - that line prints the wait on the message, both tasks in their order;
+/// - the read of bo's task and the owner's name none.
+#[test]
+fn a_read_of_a_task_its_seat_sent_leads_to_the_wait_on_its_message() -> Result<(), Failed> {
+    let sent = |from: &str| {
+        json!({ "task": {
+            "position": "waiting", "unattended": true, "message": "message-1", "from": from,
+            "to": "agent/bo", "opened_at": "0", "deadline": "1209600"
+        } })
+    };
+    let to =
+        |seat: &str| json!({ "task": { "position": "waiting", "unattended": true, "to": seat } });
+    let waited = json!({ "waited": "not_ended", "seen": [to("agent/bo"), to("agent/cy")] });
+    let server = Scripted::start(vec![
+        says(&sent("agent/ana")),
+        says(&json!({ "waited": "nothing", "seen": [] })),
+        says(&waited),
+        says(&sent("agent/bo")),
+        says(&sent("agent/ana")),
+    ]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+
+    let task = answered(&tree, &["read", "task", "task-1"])?;
+    let command = task["next_actions"][0]["command"]
+        .as_str()
+        .unwrap_or_default();
+    let words = super::super::census::words_of(command).ok_or("a line of munus")?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let listed = answered(&tree, &words)?;
+    let theirs = answered(&tree, &["read", "task", "task-1"])?;
+    let owner = answered(&tree, &["read", "task", "task-1", "--as", "owner"])?;
+
+    assert_eq!(
+        task["next_actions"],
+        json!([{
+            "command": "munus wait message-1 --seconds 0",
+            "description": "Read what became of each address the message was sent to"
+        }]),
+        "{task}"
+    );
+    assert_eq!(listed["result"], waited, "{listed}");
+    assert_eq!(theirs["next_actions"], json!([]), "{theirs}");
+    assert_eq!(owner["next_actions"], json!([]), "{owner}");
     Ok(())
 }

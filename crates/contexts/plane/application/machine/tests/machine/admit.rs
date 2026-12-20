@@ -7,7 +7,7 @@ use kernel::acts::{Assigned, Stated};
 use kernel::project::{Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::offer::Assign;
-use kernel::shape::ledger::{Digest, Id, Revision, Space, Time};
+use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Revision, Space, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Author;
 use munus_machine::{Admission, Failed};
@@ -89,23 +89,24 @@ fn a_refused_act_writes_nothing_and_is_counted() {
 /// An act whose decider asks what the machine has not built stops, naming it, and writes nothing:
 /// no entry, and no id made.
 ///
-/// Scenario: `ana` sends to a selection of one seat, `agent/bo`, whose digest the machine does
-/// not answer (§4.7); then sends `status?` to `agent/bo`.
+/// Scenario: `ana` sends to `agent/bo` with a budget on the meter `credits`, which is not built in,
+/// so the kernel asks whether the space declares it, a question the machine does not answer
+/// (§1.5); then sends `status?` to `agent/bo`.
 ///
 /// Expected behavior:
-/// - the send to the selection stops as not built, naming the question `Digest`, and the ledger
+/// - the send with the budget stops as not built, naming the question `Meter`, and the ledger
 ///   reads as before it;
 /// - the next send opens `task-1`: the stopped act made no id.
 #[test]
 fn an_act_that_asks_what_the_machine_has_not_built_stops_and_writes_nothing() {
     let mut world = seated("an act stopped");
     let before = world.ledger();
-    let selection = Stated::Send(Send {
-        to: Addressed::Selection(vec![agent("bo")]),
+    let budgeted = Stated::Send(Send {
+        to: Addressed::Seat(agent("bo")),
         content: Digest("status?".to_owned()),
         deadline: None,
         expires: None,
-        budget: Vec::new(),
+        budget: vec![(Meter(Name("credits".to_owned())), Amount(1))],
         turn: None,
         parent: None,
         about: None,
@@ -116,14 +117,14 @@ fn an_act_that_asks_what_the_machine_has_not_built_stops_and_writes_nothing() {
         wake: false,
     });
 
-    let stopped = world.act("ana", Some(agent("ana")), selection);
+    let stopped = world.act("ana", Some(agent("ana")), budgeted);
     let after = world.ledger();
     let next = status(&mut world);
 
     assert_eq!(
         stopped,
         Err(Failed::NotBuilt(
-            "the machine answers no question `Digest`".to_owned()
+            "the machine answers no question `Meter`".to_owned()
         ))
     );
     assert_eq!(after, before);

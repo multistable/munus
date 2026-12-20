@@ -398,6 +398,10 @@
           "minLength": 1,
           "description": "The seat it is to, where it is to one seat: its envelope's, read at the grade of the envelope (§4.1, §8.3)."
         },
+        "selection": {
+          "$ref": "#/$defs/SelectionSeen",
+          "description": "The selection it is to, where it is to one: its digest and how many seats it holds, and each seat in its order on a read of the message, never in a turn that shows it; read at the grade of the envelope (§4.7, §8.3; §13, the read `{message}`)."
+        },
         "about": {
           "type": "string",
           "minLength": 1,
@@ -419,6 +423,35 @@
         "author"
       ],
       "description": "What a reader sees of a message: who said it and as which seat, its kind, to whom, about what, its thread and its time, and what it says where its reader reads it at the grade of content (§4.1, §8.3; §13, the read `{message}`)."
+    },
+    "SelectionSeen": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The selection's digest, which the entry of the send records (§4.7)."
+        },
+        "count": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many seats it holds."
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Each seat it holds, in the send's order, where the reader reads the message itself; absent in a turn that shows it."
+        }
+      },
+      "required": [
+        "digest",
+        "count"
+      ],
+      "description": "What a reader sees of the selection a message is to: its digest, how many seats it holds, and, on a read of the message itself, each seat in its order (§4.7; §13, the read `{message}`)."
     },
     "SeatSeen": {
       "type": "object",
