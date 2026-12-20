@@ -14,8 +14,9 @@ pub(crate) const IMAGE: (&str, &str) = (
     include_str!("../../../../.github/workflows/image.yml"),
 );
 
-/// Whether some finding of `lines` holds every one of `words`.
-fn holds(lines: &[String], words: &[&str]) -> bool {
+/// Whether some finding of `lines` holds every one of `words`: of the
+/// image's findings, and of the copies' (`copies.rs`).
+pub(crate) fn holds(lines: &[String], words: &[&str]) -> bool {
     lines
         .iter()
         .any(|line| words.iter().all(|word| line.contains(word)))

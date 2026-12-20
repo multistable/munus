@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of the third-party images that CI pulls and of their copies,
-//! `.github/ci-images.txt`: each row an upstream by tag and by digest, and
-//! its copy's name in the project's own namespace; and each reference to such
-//! an image in the tree one of its rows' upstreams, so that no version moves
-//! without its row.
+//! The list of the four Docker Hub images that CI pulls through public
+//! mirrors and of their copies, `.github/ci-images.txt`: each row an upstream
+//! by tag and by digest, and its copy's name in the project's own namespace;
+//! and each of the four references to them that the tree holds, read where
+//! each is written, one of its rows' upstreams, so that no version of the
+//! four moves without its row. The other images CI pulls, which the list's
+//! header names, are not copied, and no test here reads them.
 
 use xtask::ci::shape::findings;
 use xtask::release::workflows::publish_only_in_the_release;
@@ -17,8 +19,8 @@ const COPIES: &str = include_str!("../../../../.github/workflows/ci-images.yml")
 /// Where a copy lives: the project's own namespace on GitHub's registry.
 const NAMESPACE: &str = "ghcr.io/multistable/munus-ci/";
 
-/// The tree's references to a third-party image that CI pulls, each with
-/// where it is written.
+/// The tree's four references to the Docker Hub images that CI pulls, each
+/// with where it is written.
 fn references() -> Vec<(&'static str, String)> {
     let builder = include_str!("../../../a2a-kit/src/run.rs");
     let manifest = include_str!("../../Cargo.toml");
@@ -94,8 +96,8 @@ fn misread(row: &[&str]) -> Option<String> {
 }
 
 /// Each row of the list is an upstream by tag and digest and its copy's
-/// name, and each of the tree's references to a third-party image that CI
-/// pulls is a row's upstream.
+/// name, and each of the tree's four references to the Docker Hub images
+/// that CI pulls is a row's upstream.
 ///
 /// Scenario: `.github/ci-images.txt` as committed, and the four references
 /// that the tree holds: the builder of `a2a-kit`, Postgres of the stage
@@ -131,6 +133,44 @@ fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row() {
             upstreams.contains(&reference.as_str()),
             "{place} reads `{reference}`, which no row of .github/ci-images.txt names: add its row first"
         );
+    }
+}
+
+/// The list's own check refuses each row that is not as the list states one,
+/// with its reason.
+///
+/// Scenario: a row of the list's shape, broken one way at a time: its
+/// upstream with no digest; its copy outside the namespace, as the
+/// project's own image, `ghcr.io/multistable/munus`; a third word; and a
+/// digest of 63 hex digits.
+///
+/// Expected behavior:
+/// - each is refused, exactly so: no digest; not in the namespace; not two
+///   words; no digest of 64 hex digits.
+#[test]
+fn the_list_s_check_refuses_each_row_that_is_not_as_the_list_states_one() {
+    let tagged = "public.ecr.aws/docker/library/alpine:3.24";
+    let from = format!("{tagged}@sha256:{}", "a".repeat(64));
+    let short = format!("{tagged}@sha256:{}", "a".repeat(63));
+    let copy = "ghcr.io/multistable/munus-ci/library/alpine";
+    let cases = [
+        (vec![tagged, copy], format!("`{tagged}` names no digest")),
+        (
+            vec![from.as_str(), "ghcr.io/multistable/munus"],
+            format!("`ghcr.io/multistable/munus` is not in `{NAMESPACE}`"),
+        ),
+        (
+            vec![from.as_str(), copy, "more"],
+            format!("[\"{from}\", \"{copy}\", \"more\"] is not two words"),
+        ),
+        (
+            vec![short.as_str(), copy],
+            format!("`{short}` names no digest of 64 hex digits"),
+        ),
+    ];
+
+    for (row, refused) in cases {
+        assert_eq!(misread(&row), Some(refused));
     }
 }
 

@@ -14,7 +14,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Two runs never copy at once, and neither is cancelled.
+# Two runs never copy at once. A run still waiting is cancelled when a newer
+# one queues, and the newest copies whatever its list lacks: nothing is lost.
 concurrency:
   group: ci-images
   cancel-in-progress: false

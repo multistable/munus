@@ -13,15 +13,34 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// `skopeo` as the script calls it: each call a line of `calls`; a login's
+/// `skopeo` as the script calls it: each call a line of `calls`; a
+/// `docker://` reference that holds both a tag and a digest refused, in
+/// skopeo's own words and exit, as skopeo 1.13.3 and its library,
+/// containers/image, refuse one; a login's
 /// password, read from its input, in `password`, and its file written; each
 /// copy made a line `<copy>@<digest>` of `made`; a read with no login
 /// answered from `present` and, unless `FAKE_PRIVATE` is set, `made`; one
-/// with the login from both. `FAKE_REFUSED` names an upstream whose pull is
-/// refused, `FAKE_LOST` one whose copy is said made but is not.
+/// with the login from both. `FAKE_REFUSED` names an upstream, by its name
+/// at its digest, whose pull is refused, `FAKE_LOST` one whose copy is said
+/// made but is not.
 const SKOPEO: &str = r#"#!/bin/bash
 set -eu
 printf '%s\n' "$*" >> "$FAKE_DIR/calls"
+for one in "$@"; do
+  name=${one#docker://}
+  path=${name%%@*}
+  if [ "$name" != "$one" ] && [ "$path" != "$name" ] && [[ "${path##*/}" == *:* ]]; then
+    which=source
+    if [ "$one" = "${*: -1}" ]; then which=destination; fi
+    if [ "$1" = copy ]; then
+      said="Invalid $which name $one"
+    else
+      said="Error parsing image name \\\"$one\\\""
+    fi
+    echo "time=\"x\" level=fatal msg=\"$said: Docker references with both a tag and digest are currently not supported\"" >&2
+    exit 1
+  fi
+done
 last=""
 before=""
 for one in "$@"; do before=$last; last=$one; done
@@ -151,8 +170,17 @@ fn login(run: &Run) -> String {
     format!("login --authfile {auth} ghcr.io --username the-actor --password-stdin")
 }
 
+/// Returns the upstream of the row `from`, `name:tag@digest`, as skopeo is
+/// given it: its name at its digest, the tag taken off.
+fn upstream(from: &str) -> String {
+    let (tagged, digest) = from.split_once('@').unwrap_or_default();
+    let name = tagged.rsplit_once(':').map_or(tagged, |(name, _)| name);
+    format!("{name}@{digest}")
+}
+
 /// The calls of one row whose copy is absent, then copied, the login aside:
-/// the read with no login, the copy, and the read with the login.
+/// the read with no login, the copy from the upstream's name at its digest,
+/// and the read with the login.
 fn copied(run: &Run, (from, copy): (&str, &str)) -> Vec<String> {
     let auth = auth(run);
     let auth = auth.display();
@@ -167,7 +195,8 @@ fn copied(run: &Run, (from, copy): (&str, &str)) -> Vec<String> {
     vec![
         format!("inspect --raw --no-creds docker://{copy}"),
         format!(
-            "copy --all --preserve-digests --authfile {auth} docker://{from} docker://{repository}:{tag}"
+            "copy --all --preserve-digests --authfile {auth} docker://{} docker://{repository}:{tag}",
+            upstream(from)
         ),
         format!("inspect --raw --authfile {auth} docker://{repository}@{digest}"),
     ]
@@ -292,8 +321,8 @@ fn a_refused_upstream_or_a_lost_copy_fails_the_run_after_the_other_rows() {
     let refused = folder("refused", &[]).unwrap();
     let lost = folder("lost", &[]).unwrap();
 
-    let first = over_two(&refused, &[("FAKE_REFUSED", ONE.0)]).unwrap();
-    let second = over_two(&lost, &[("FAKE_LOST", SECOND.0)]).unwrap();
+    let first = over_two(&refused, &[("FAKE_REFUSED", &upstream(ONE.0))]).unwrap();
+    let second = over_two(&lost, &[("FAKE_LOST", &upstream(SECOND.0))]).unwrap();
 
     let said_first = said(&first);
     assert_eq!(first.output.status.code(), Some(1), "{said_first}");
@@ -305,13 +334,16 @@ fn a_refused_upstream_or_a_lost_copy_fails_the_run_after_the_other_rows() {
         (first.calls.iter())
             .any(|call| call == &format!("inspect --raw --no-creds docker://{}", SECOND.1))
     );
-    assert!(said_first.contains(&format!("`{}`", ONE.0)), "{said_first}");
+    assert!(
+        said_first.contains(&format!("`{}`", upstream(ONE.0))),
+        "{said_first}"
+    );
     assert!(
         said_first.contains("toomanyrequests: Rate exceeded"),
         "{said_first}"
     );
     assert!(
-        said_first.contains("Re-run this job (Re-run failed jobs) once the registry answers"),
+        said_first.contains("Re-run this job once (Re-run failed jobs): where it fails the same way again, the row or this script is at fault, and a pull request mends it."),
         "{said_first}"
     );
     let said_second = said(&second);

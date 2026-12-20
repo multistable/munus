@@ -3,9 +3,10 @@
 //! over a run's list of jobs as GitHub's API gives it, each way a run must
 //! not be green among its cases; the plan of what a run is due; the shape of
 //! the workflows ([`shape`]) and the rules of `main` ([`rules`]); and the
-//! list of CI's third-party images and their copies ([`images`]). The
-//! verdict runs through `xtask::run`, on a machine that holds two files and
-//! starts no program, as the job `ci-ok` runs it with no toolchain.
+//! list of the four Docker Hub images CI pulls and their copies
+//! ([`images`]). The verdict runs through `xtask::run`, on a machine that
+//! holds two files and starts no program, as the job `ci-ok` runs it with no
+//! toolchain.
 
 mod elsewhere;
 mod held;
