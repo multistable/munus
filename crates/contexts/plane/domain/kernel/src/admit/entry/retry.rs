@@ -47,12 +47,14 @@ const NAMELESS: Fault = Fault("a send recorded of no fact");
 /// The words of a retry of an ask or an addition to one.
 const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
 
-/// Names the reads a retry rests on, once its act is found recorded: every entry under its id,
-/// and, for a take of a task, the task, which says what the take answered. A take of a seat asks
-/// for the hold its entry names once that is known.
+/// Names the reads a retry rests on, once its act is found recorded: every entry under its id;
+/// for a take of a task, the task, which says what the take answered; and for an apply, the plan
+/// its seat made under its digest, whose send its answer is read as. A take of a seat asks for the
+/// hold its entry names once that is known.
 pub fn reads(made: &Made, round: &mut Round<'_>) {
     round.read::<kind::Entries>(made.id.clone());
-    // `answered` names every act and needs the task of a take of one; it is named here early.
+    // Each is keyed by what the act stated, which is known before its entries are: naming it with
+    // them saves `answered` a round that would ask for it alone.
     if let Stated::Take(Taking::Task(id) | Taking::Amendment(id)) = &made.stated {
         round.read::<kind::Task>(id.clone());
     }
