@@ -70,7 +70,7 @@ from urllib.parse import quote, urlsplit
 
 from . import digest
 from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
-from .reasons import REFUSALS, SelectionRepeats
+from .reasons import REFUSALS, EmptySelection, SelectionRepeats
 from .retry import Retry
 from .turn import Turn
 from .wire.receipt import Receipt
@@ -372,8 +372,9 @@ class Client:
 
         `to` may be a list of seats, any sequence but a text, stated first as a list in its order:
         the plane reads it as one selection and opens a task at each of its seats, its receipt
-        giving no outcome (§4.7, §13). A list that names a seat twice raises `SelectionRepeats`
-        before anything is sent, as the plane refuses it.
+        giving no outcome (§4.7, §13). A list that names no seat raises `EmptySelection`, and one
+        that names a seat twice `SelectionRepeats`, before anything is sent, as the plane refuses
+        each; the plane refuses a list beside `about` or `thread`, `about_on_a_selection`.
 
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
@@ -397,6 +398,8 @@ class Client:
         if joins and deadline is not None:
             raise ValueError("a send that may only join opens no task for a deadline to end")
         declared: list[Any] = [to if isinstance(to, str) else list(to)]
+        if not isinstance(to, str) and not to:
+            raise EmptySelection(digest.problem("empty_selection", {}))
         if not isinstance(to, str) and len(set(to)) < len(to):
             raise SelectionRepeats(digest.problem("selection_repeats", {}))
         if about is not None:

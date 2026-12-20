@@ -2,9 +2,9 @@
 //! The addresses a `send` is to. One word is the seat the message is to, stated as it was before a
 //! list could be. Two or more words, or the lines of the file `--to-file` names, are a list, which
 //! the act states first in its `declared` and the plane reads as one selection (§4.7). Before any
-//! call the command line refuses what the plane refuses of a list, or does not build: an address
-//! that is not `<role>/<key>`, an address given twice, and an option that names what one address is
-//! owed, its task, its thread or its wake.
+//! call the command line refuses what the plane refuses of a list, or does not build: a list of no
+//! address, an address that is not `<role>/<key>`, an address given twice, and an option that names
+//! what one address is owed, its task, its thread or its wake.
 
 use std::collections::BTreeSet;
 use std::path::Path as FilePath;
@@ -35,8 +35,9 @@ const ONE_ADDRESS: [&str; 5] = ["about", "reply_by", "joins", "thread", "wake"];
 ///
 /// [`Stopped::Refused`] with `invalid_usage` where the line gives no address, gives words and a file
 /// both, or names what one address is owed beside a list; with `invalid_value` where the file is
-/// not one this user can read, or an address of a list is not `<role>/<key>`; and with
-/// `selection_repeats` where a list names an address twice.
+/// not one this user can read, or an address of a list is not `<role>/<key>`; with
+/// `empty_selection` where the file holds no address; and with `selection_repeats` where a list
+/// names an address twice.
 pub(super) fn addressed(
     world: &World,
     args: &Map<String, Value>,
@@ -54,10 +55,10 @@ pub(super) fn addressed(
         return Err(usage(LISTED));
     }
     let Some(file) = file else {
-        let words: Vec<&str> = (words.and_then(Value::as_array).into_iter().flatten())
-            .filter_map(Value::as_str)
-            .collect();
-        checked(&words, "<to>")?;
+        if let Some(words) = words.and_then(Value::as_array) {
+            let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+            checked(&words, "<to>")?;
+        }
         return Ok(args.clone());
     };
     let text = read(world, file)?;
@@ -90,14 +91,18 @@ fn invalid(option: &str, value: &str, expected: &str) -> Stopped {
     made().map_or_else(Stopped::from, |refusal| Stopped::Refused(Box::new(refusal)))
 }
 
-/// Checks the addresses of a list, given to `option`: each `<role>/<key>`, neither empty, of at
-/// most [`ARGUMENT`] characters, the key holding a `/` where it is one under a prefix; none twice.
+/// Checks the addresses of a list, given to `option`: at least one; each `<role>/<key>`, neither
+/// empty, of at most [`ARGUMENT`] characters, the key holding a `/` where it is one under a prefix;
+/// none twice.
 ///
 /// # Errors
 ///
-/// [`Stopped::Refused`] with `invalid_value` for the first address that is not one, and else with
-/// `selection_repeats` where one is given twice.
+/// [`Stopped::Refused`] with `empty_selection` where there is none, with `invalid_value` for the
+/// first address that is not one, and else with `selection_repeats` where one is given twice.
 fn checked(addresses: &[&str], option: &str) -> Result<(), Stopped> {
+    if addresses.is_empty() {
+        return Err(Stopped::Refused(Box::new(Refusal::empty_selection())));
+    }
     let address = |text: &&str| {
         text.chars().count() <= ARGUMENT
             && (text.split_once('/')).is_some_and(|(role, key)| !role.is_empty() && !key.is_empty())

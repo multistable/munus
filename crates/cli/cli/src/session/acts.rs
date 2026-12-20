@@ -282,6 +282,10 @@ fn send_leaf() -> Declared {
                 Reason::SelectionRepeats,
                 "munus send agent/bo agent/bo --text status".to_owned(),
             ),
+            (
+                Reason::EmptySelection,
+                "munus send --to-file none.txt --text status".to_owned(),
+            ),
         ],
         relayed: &[
             Reason::Repeat,

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """A send to a list of seats against a live server in development: the list stated first in what
 the send declares, read by the plane as one selection, which opens a task at each of its seats and
-gives its receipt no outcome (§4.7, §13); a text still one seat; and a list that names a seat twice
-refused before it is sent."""
+gives its receipt no outcome (§4.7, §13); a text still one seat; a list of no seat, or that names a
+seat twice, refused before it is sent; and a list about a task refused by the plane."""
 
 from __future__ import annotations
 
 import uuid
 
 from munus_client import Client, digest
-from munus_client.reasons import SelectionRepeats
+from munus_client.reasons import AboutOnASelection, EmptySelection, SelectionRepeats
 
 import pytest
 
@@ -60,22 +60,48 @@ def test_a_list_is_stated_first_and_opens_a_task_at_each_seat_and_a_text_is_one_
     assert (server.unattended(bo), server.unattended(cy)) == ("3", "2")
 
 
-def test_a_list_that_names_a_seat_twice_is_refused_before_it_is_sent(server):
-    """A list that names one seat twice raises the plane's refusal before anything is sent.
+def test_a_list_of_no_seat_or_that_names_a_seat_twice_is_refused_before_it_is_sent(server):
+    """A list that names no seat, and one that names a seat twice, each raise the plane's refusal
+    before anything is sent.
 
-    Scenario: ana and bo each register at their own seat; ana sends one message to bo's seat twice,
-    as a list.
+    Scenario: ana and bo each register at their own seat; ana sends one message to an empty list,
+    then another to bo's seat twice, as a list.
 
     Expected behavior:
-    - it raises `SelectionRepeats`, the registry's `selection_repeats`, with no detail and no
-      status;
+    - the first raises `EmptySelection`, the registry's `empty_selection`, and the second
+      `SelectionRepeats`, its `selection_repeats`, each with no detail and no status;
     - bo's seat is served nothing.
     """
     ana, from_ = registered(server, "ana")
     _, bo = registered(server, "bo")
 
-    with pytest.raises(SelectionRepeats) as raised:
+    with pytest.raises(EmptySelection) as empty:
+        ana.send(from_, [], "status?")
+    with pytest.raises(SelectionRepeats) as twice:
         ana.send(from_, [bo, bo], "status?")
 
-    assert (raised.value.reason, raised.value.details, raised.value.status) == ("selection_repeats", {}, 0)
+    raised = [(error.value.reason, error.value.details, error.value.status) for error in (empty, twice)]
+    assert raised == [("empty_selection", {}, 0), ("selection_repeats", {}, 0)]
     assert server.unattended(bo) == "0"
+
+
+def test_a_list_about_a_task_is_refused_by_the_plane(server):
+    """A list beside the task it is about is sent, and the plane refuses it.
+
+    Scenario: ana, bo and cy each register at their own seat; ana sends one message to bo and cy,
+    as a list, about the task `task-9`.
+
+    Expected behavior:
+    - it raises `AboutOnASelection`, the registry's `about_on_a_selection`, with the status 409 of
+      an act the plane refused;
+    - neither seat is served anything.
+    """
+    ana, from_ = registered(server, "ana")
+    _, bo = registered(server, "bo")
+    _, cy = registered(server, "cy")
+
+    with pytest.raises(AboutOnASelection) as raised:
+        ana.send(from_, [bo, cy], "status?", about="task-9")
+
+    assert (raised.value.reason, raised.value.status) == ("about_on_a_selection", 409)
+    assert (server.unattended(bo), server.unattended(cy)) == ("0", "0")

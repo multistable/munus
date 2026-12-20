@@ -3,9 +3,9 @@
 //! is the list of the seats opens a task for each in the list's order, and what it opened carries
 //! no outcome; each addressee's turn shows the selection's digest and how many seats it holds, and
 //! a read of the message lists the seats, which a seat outside the list cannot read; a list that
-//! names a seat twice, one past the burst counting each seat, one past the line on selections, and
-//! one that asks for a wake are not admitted, nor, as not built yet, an empty list and a list about
-//! a fact; and a thousand seats are admitted in one act.
+//! names a seat twice, one past the burst counting each seat, one past the line on selections, one
+//! that asks for a wake, an empty list, a list about a fact and, as the machine reads no copies
+//! yet, one stating copies are not admitted; and a thousand seats are admitted in one act.
 
 use std::collections::BTreeMap;
 
@@ -319,34 +319,38 @@ fn a_selection_one_seat_past_the_line_on_selections_is_refused_by_it() {
     assert_eq!(seen(&world, "ana", r#"{"message":"message-1"}"#), None);
 }
 
-/// A send to an empty list, and one to a list about a fact, stop where the kernel stops them,
-/// as not built, and write nothing: neither has a refusal of its own yet.
+/// A send to an empty list and one to a list about a fact are each refused for what a selection
+/// cannot be, and write nothing; one to a list in two copies stops where the machine reads a send,
+/// which states no copies yet, whether to a seat or to a list.
 ///
 /// Scenario: a space where ana and bo are registered; ana sends `status?` to an empty list; then
-/// to `agent/bo` and `agent/cy` about the task `task-9` (§4.7).
+/// to `agent/bo` and `agent/cy` about the task `task-9`; then to them in two copies (§4.7, §8.1).
 ///
 /// Expected behavior:
-/// - each stops as not built, in the kernel's words for it;
+/// - the first two are refused `empty_selection` and `about_on_a_selection`, each by no guard;
+/// - the third stops as not built, in the words of the send's form;
 /// - a read of `message-1` by bo sees nothing.
 #[test]
-fn a_send_to_no_seats_or_to_a_list_about_a_fact_stops_as_not_built() {
-    let world = world("selected-unbuilt", 10, &["ana", "bo"]);
+fn a_send_to_no_seats_or_about_a_fact_is_refused_and_one_in_copies_is_not_read() {
+    let world = world("selected-refused", 10, &["ana", "bo"]);
     let none = to_each("a1", &[], "");
     let about = to_each("a2", &["bo", "cy"], r#",["about",["task","task-9"]]"#);
+    let copies = to_each("a3", &["bo", "cy"], r#",["copies","2"]"#);
 
-    let came = [acted(&world, "ana", &none), acted(&world, "ana", &about)];
+    let came = [&none, &about].map(|send| line_of(acted(&world, "ana", send)));
+    let stopped = acted(&world, "ana", &copies);
 
-    let stop = |what: &str| {
-        Err(Failed::NotBuilt(format!(
-            "a send to a selection {what} (§4.7)"
-        )))
-    };
+    let refused = |reason: &str| format!(r#"refused "{reason}" by no guard"#);
     assert_eq!(
         came,
-        [
-            stop("of no seats, which opens no task"),
-            stop("about a fact")
-        ]
+        ["empty_selection", "about_on_a_selection"].map(refused)
+    );
+    let Err(Failed::NotBuilt(stop)) = stopped else {
+        panic!("a send in copies came to {stopped:?}");
+    };
+    assert!(
+        stop.starts_with("the machine reads a `send` that states the seat it is to"),
+        "{stop}"
     );
     assert_eq!(seen(&world, "bo", r#"{"message":"message-1"}"#), None);
 }
