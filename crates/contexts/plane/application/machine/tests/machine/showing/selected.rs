@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A send to a selection, each act in the wire's words: one act whose first value is the list of
-//! the seats opens a task for each in the list's order, and what it opened carries no outcome; a
-//! list that names a seat twice, one past the burst counting each seat, one past the line on
-//! selections, and one that asks for a wake are not admitted, nor, as not built yet, an empty list
-//! and a list about a fact; and a thousand seats are admitted in one act.
+//! A send to a selection, each act, signal and read in the wire's words: one act whose first value
+//! is the list of the seats opens a task for each in the list's order, and what it opened carries
+//! no outcome; each addressee's turn shows the selection's digest and how many seats it holds, and
+//! a read of the message lists the seats, which a seat outside the list cannot read; a list that
+//! names a seat twice, one past the burst counting each seat, one past the line on selections, and
+//! one that asks for a wake are not admitted, nor, as not built yet, an empty list and a list about
+//! a fact; and a thousand seats are admitted in one act.
 
 use std::collections::BTreeMap;
 
-use munus_machine::{Acted, Failed, Standing};
-use wire::{Act, Read, Text};
+use munus_machine::{Acted, Failed, Heard, Standing};
+use wire::{Act, Read, Selection, Signal, Text};
 
 use crate::space::{World, answered};
 
@@ -33,6 +35,27 @@ fn seen(world: &World, by: &str, of: &str) -> Option<String> {
     let read: Read = serde_json::from_str(&line).unwrap();
     let seen = answered(world.machine.viewed(&text(by), &read)).unwrap();
     seen.map(|seen| serde_json::to_string(&seen).unwrap())
+}
+
+/// The line of what bo's pull of `task` into the turn `u` kept.
+fn pulled(world: &World, task: &str) -> String {
+    let line =
+        format!(r#"{{"pull":{{"as":{{"seat":"agent/bo"}},"turn":"u","tasks":["{task}"]}}}}"#);
+    let signal: Signal = serde_json::from_str(&line).unwrap();
+    match answered(world.machine.heard(&text("bo"), &signal)) {
+        Ok(Heard::Kept(kept)) => serde_json::to_string(&kept).unwrap(),
+        other => panic!("the pull kept nothing: {other:?}"),
+    }
+}
+
+/// The digest of the selection of the seats `agent/<point>` of `points`, in their order.
+fn digest(points: &[&str]) -> String {
+    let seats = (points.iter()).map(|point| text(&format!("agent/{point}")));
+    Selection::new(seats.collect())
+        .digest()
+        .unwrap()
+        .as_str()
+        .to_owned()
 }
 
 /// ana's send of `status?` under the id `id` to the seats `agent/<point>` of `points`, in their
@@ -116,6 +139,71 @@ fn a_send_to_a_selection_opens_a_task_for_each_seat_in_its_order_and_carries_no_
         one.ends_with(r#"","outcome":"admitted","opened":[{"kind":"task","fact":"task-4"}]}"#),
         "{one}"
     );
+}
+
+/// An addressee's turn shows the message with the selection's digest and how many seats it holds,
+/// and no seat; a read of the message lists each seat in the list's order.
+///
+/// Scenario: a space where ana and bo are registered; ana sends `status?` to `agent/cy`,
+/// `agent/bo` and `agent/dee`, in that order; bo takes `task-2`, pulls it into the turn `u`, then
+/// reads `message-1` (§4.7, §8.3; §13, the read `{message}`).
+///
+/// Expected behavior:
+/// - the turn shows `task-2` with the message, its `selection` the digest of the three seats in
+///   their order and the count `3`, and no `to`;
+/// - the read gives the same message, its `selection` also listing `agent/cy`, `agent/bo` and
+///   `agent/dee` in that order.
+#[test]
+fn an_addressee_s_turn_shows_a_selection_s_digest_and_count_and_its_read_lists_the_seats() {
+    let world = world("selected-shown", 10, &["ana", "bo"]);
+    assert!(acted(&world, "ana", &to_each("a1", &["cy", "bo", "dee"], "")).is_ok());
+    let take =
+        r#"{"id":"b1","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#;
+    assert!(acted(&world, "bo", take).is_ok());
+
+    let turn = pulled(&world, "task-2");
+    let read = seen(&world, "bo", r#"{"message":"message-1"}"#);
+
+    let selection = format!(r#""digest":"{}","count":"3""#, digest(&["cy", "bo", "dee"]));
+    let message = |selection: &str| {
+        format!(
+            r#"{{"author":"agent/ana","text":"status?","id":"message-1","act":"a1","principal":"ana","selection":{{{selection}}},"thread":"message-1","at":"0"}}"#
+        )
+    };
+    assert_eq!(
+        turn,
+        format!(
+            r#"{{"pull":{{"turn":"u","shown":[{{"task":"task-2","message":{}}}]}}}}"#,
+            message(&selection)
+        )
+    );
+    let listed = format!(r#"{selection},"to":["agent/cy","agent/bo","agent/dee"]"#);
+    assert_eq!(read, Some(format!(r#"{{"message":{}}}"#, message(&listed))));
+}
+
+/// Each addressee of a selection sees its message and its own task, and a seat outside the list
+/// sees neither.
+///
+/// Scenario: a space where ana, bo, cy and eve are registered; ana sends `status?` to `agent/bo`
+/// and `agent/cy`; bo, cy and eve each read `message-1`, and `task-1`, bo's (§4.7; §8.3).
+///
+/// Expected behavior:
+/// - bo and cy each read the message;
+/// - bo reads `task-1`, and cy does not, since it is bo's;
+/// - eve reads neither.
+#[test]
+fn an_addressee_of_a_selection_sees_its_message_and_a_seat_outside_it_does_not() {
+    let world = world("selected-seen", 10, &["ana", "bo", "cy", "eve"]);
+    assert!(acted(&world, "ana", &to_each("a1", &["bo", "cy"], "")).is_ok());
+    let message = r#"{"message":"message-1"}"#;
+    let task = r#"{"task":"task-1"}"#;
+
+    let read = |who: &str| (seen(&world, who, message), seen(&world, who, task));
+    let (bo, cy, eve) = (read("bo"), read("cy"), read("eve"));
+
+    assert!(bo.0.is_some() && bo.1.is_some(), "{bo:?}");
+    assert!(cy.0.is_some() && cy.1.is_none(), "{cy:?}");
+    assert_eq!(eve, (None, None));
 }
 
 /// A selection that names a seat twice is refused whole, and one of more seats than the burst
