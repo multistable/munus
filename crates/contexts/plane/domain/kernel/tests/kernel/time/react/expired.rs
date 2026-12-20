@@ -51,27 +51,25 @@ fn ended(world: &World, id: &Id) -> Option<(Ending, Time)> {
 /// day after its admission; the courier passes at 86,399, and then at 90,000 (§5; §8.2, step 2).
 ///
 /// Expected behavior:
-/// - the pass at 86,399 records nothing, and the plan still waits;
+/// - the pass at 86,399 records nothing, and the plan still waits as it was made;
 /// - the pass at 90,000 records one `end`, `expired`, due at 86,400, naming `gated act-1`; the act
 ///   ends `expired` at 86,400; `agent/ana` is served an `ending` of it, and no address is served;
 /// - ana may then plan it again: the plan that ended counts no more for the repeats guard.
 #[test]
 fn a_waiting_plan_ends_expired_at_the_first_pass_at_its_expiry() {
     let mut world = World::new(&AGENTS, &[]);
-    planned(&mut world, &["bo", "cy"], "x", None);
+    let made = planned(&mut world, &["bo", "cy"], "x", None);
     let before = world.state.entries.len();
     world.now = Time(86_399);
 
     let early = world.react().expect("a pass built");
-    let waiting = matches!(
-        world.state.facts.get(&gated(1)),
-        Some(Fact::Gated(Gated::Waiting(_)))
-    );
+    let waiting = world.state.facts.get(&gated(1)).cloned();
     world.now = Time(90_000);
     let due = world.react().expect("a pass built");
 
     assert!(early.due.is_empty(), "{:?}", early.due);
-    assert!(waiting);
+    assert_eq!(waiting.as_ref(), made.facts.first());
+    assert_eq!(made.act.map(|entry| entry.outcome), Ok(Outcome::Gated));
     assert_eq!(
         ends(&world, before),
         [end("expired", 86_400, 90_000, &gated(1))]
