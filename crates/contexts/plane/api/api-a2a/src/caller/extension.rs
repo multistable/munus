@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A2A's extensions (A2A 1.0, §3.2.6, §4.6): what munus knows and A2A's own shapes have no place
-//! for, told only to a call that names it. Three, none required, each under an address made of
+//! for, told only to a call that names it. Two, none required, each under an address made of
 //! [`BASE`]: `custody`, where a task stands and how it ended; `send`, a send's deadline and wake,
-//! and what was decided of the wake; `capabilities`, on a card, how its agent is woken.
+//! and what was decided of the wake, with, as its parameters on a card, how its agent is woken.
 //!
 //! A call names an extension in its `A2A-Extensions` headers, each a list split at commas, by its
 //! address byte for byte; any other is ignored, a later version of ours too, and none is used in
@@ -19,7 +19,7 @@ use crate::operation::Operation;
 mod values;
 
 pub use values::schemas;
-use values::{Capabilities, Custody, Decided, SendAnswer, SendAsks};
+use values::{Custody, Decided, SendAnswer, SendAsks, SendParams};
 
 /// The header a call names its extensions in, and an answer those it used (A2A 1.0, §3.2.6).
 pub(crate) const HEADER: &str = "a2a-extensions";
@@ -48,22 +48,21 @@ macro_rules! address {
 pub(crate) enum Extension {
     /// Where a task stands, how it ended and its deadline, on a task and each status it streams.
     Custody,
-    /// A send's deadline and wake, read from its request, and the decision on the wake, answered.
+    /// A send's deadline and wake, read from its request, and the decision on the wake, answered;
+    /// on a card, as its parameters, whether its agent may be woken and whether each arrival wakes
+    /// it.
     Send,
-    /// On a card, whether its agent may be woken and whether each arrival wakes it.
-    Capabilities,
 }
 
 impl Extension {
     /// Every extension, in the order a card declares them and an answer names them.
-    pub(crate) const ALL: [Self; 3] = [Self::Custody, Self::Send, Self::Capabilities];
+    pub(crate) const ALL: [Self; 2] = [Self::Custody, Self::Send];
 
     /// Returns its address.
     pub(crate) const fn uri(self) -> &'static str {
         match self {
             Self::Custody => address!("custody"),
             Self::Send => address!("send"),
-            Self::Capabilities => address!("capabilities"),
         }
     }
 
@@ -74,10 +73,7 @@ impl Extension {
                 "Where a task stands in munus, how it ended and its deadline, at the task's metadata."
             }
             Self::Send => {
-                "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's."
-            }
-            Self::Capabilities => {
-                "Whether this agent may be woken, and whether each arrival wakes it, in its params."
+                "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's. Params: whether this agent may be woken, and whether each arrival wakes it."
             }
         }
     }
@@ -121,8 +117,8 @@ impl Named {
 }
 
 /// Returns the extensions an answer of `operation` may carry, and so those it can say it used:
-/// custody where it answers a task, and send too where it answers a send. A card's capabilities
-/// are its own declaration, made whatever the call names.
+/// custody where it answers a task, and send too where it answers a send. A card's parameters of
+/// send are its own declaration, made whatever the call names.
 pub(crate) const fn carried(operation: Operation) -> &'static [Extension] {
     match operation {
         Operation::GetTask
@@ -178,9 +174,9 @@ fn instant(at: &Natural) -> Option<String> {
     serde_json::to_value(at).ok()?.as_str().map(str::to_owned)
 }
 
-/// Returns `capabilities/v1`'s params of a card that says `waking`.
-pub(crate) fn capabilities(waking: wire::Waking) -> Value {
-    values::json(&Capabilities {
+/// Returns `send/v1`'s params on a card that says `waking`.
+pub(crate) fn send_params(waking: wire::Waking) -> Value {
+    values::json(&SendParams {
         wakeable: waking.wakeable,
         arrivals_wake: waking.arrivals_wake,
     })
@@ -293,7 +289,7 @@ mod tests {
 
     /// Each extension's address is exactly what it was released as, under the one base.
     ///
-    /// Scenario: the three addresses, against their text written out.
+    /// Scenario: the two addresses, against their text written out.
     ///
     /// Expected behavior:
     /// - each is its text, byte for byte;
@@ -303,9 +299,8 @@ mod tests {
         let released = [
             "https://w3id.org/munus/a2a/custody/v1",
             "https://w3id.org/munus/a2a/send/v1",
-            "https://w3id.org/munus/a2a/capabilities/v1",
         ];
-        let names = ["custody", "send", "capabilities"];
+        let names = ["custody", "send"];
 
         let uris = Extension::ALL.map(Extension::uri);
 
@@ -320,11 +315,11 @@ mod tests {
     ///
     /// Scenario: three `A2A-Extensions` headers, one of them written in capitals, lists with
     /// spaces about commas; among them send's address in another case, a `v2` of custody's, a
-    /// stranger's, a name holding a byte that is no text, and custody's, send's and capabilities'
-    /// exactly.
+    /// stranger's, an address under the base that munus lacks, a name holding a byte that is no
+    /// text, and custody's and send's exactly.
     ///
     /// Expected behavior:
-    /// - custody, send and capabilities, the byte ignored with its name alone;
+    /// - custody and send, the byte ignored with its name alone;
     /// - a send echoes custody and send, a read custody alone, the extended card none;
     /// - a head with no header names none.
     #[test]
@@ -345,14 +340,7 @@ mod tests {
 
         let named = Named::of(&head);
 
-        assert_eq!(
-            named,
-            Named(vec![
-                Extension::Custody,
-                Extension::Send,
-                Extension::Capabilities
-            ])
-        );
+        assert_eq!(named, Named(vec![Extension::Custody, Extension::Send]));
         assert_eq!(
             named.echo(Operation::SendMessage).as_deref(),
             Some("https://w3id.org/munus/a2a/custody/v1, https://w3id.org/munus/a2a/send/v1")

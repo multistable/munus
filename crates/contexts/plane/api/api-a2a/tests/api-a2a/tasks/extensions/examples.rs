@@ -32,9 +32,28 @@ fn sorted(told: &[Value], name: &str) -> Vec<Value> {
         .filter(|(key, _)| *key == uri(name))
         .map(|(_, value)| value)
         .collect();
-    found.sort_by_key(Value::to_string);
+    found.sort_by_key(canonical);
     found.dedup();
     found
+}
+
+/// Returns `value` as text with each object's keys in order, so that values equal as JSON sort as
+/// one whatever order their keys came in: a card's `params` are a map with no order of its own.
+fn canonical(value: &Value) -> String {
+    match value {
+        Value::Object(object) => {
+            let mut fields: Vec<_> = object.iter().collect();
+            fields.sort_by_key(|(key, _)| *key);
+            let fields = (fields.into_iter())
+                .map(|(key, inner)| format!("{}:{}", Value::from(key.as_str()), canonical(inner)));
+            format!("{{{}}}", fields.collect::<Vec<_>>().join(","))
+        }
+        Value::Array(items) => {
+            let items = items.iter().map(canonical).collect::<Vec<_>>();
+            format!("[{}]", items.join(","))
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value.to_string(),
+    }
 }
 
 /// What `task-1`, whose fields `task` says more of, is answered with every extension named.
@@ -63,7 +82,7 @@ fn sent(wake: Wake) -> Value {
 /// the card defers; the send of the page's request; and bo's card read by a caller let in.
 ///
 /// Expected behavior:
-/// - custody's, send's and capabilities' values are their pages' examples;
+/// - custody's and send's values, send's on the card too, are their pages' examples;
 /// - the page's request reaches the act as its deadline in seconds.
 #[test]
 fn each_value_the_edge_tells_is_its_page_s_example() {
@@ -107,11 +126,11 @@ fn each_value_the_edge_tells_is_its_page_s_example() {
     assert_eq!(sorted(&custody, "custody"), examples("custody"));
     let mut told = sorted(&send, "send");
     told.extend(request);
-    told.sort_by_key(Value::to_string);
+    told.extend(sorted(&[card], "send"));
+    told.sort_by_key(canonical);
     assert_eq!(told, examples("send"));
     assert_eq!(
         acts(&edge)[0]["declared"][1],
         json!(["deadline", "1797498000"])
     );
-    assert_eq!(sorted(&[card], "capabilities"), examples("capabilities"));
 }

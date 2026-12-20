@@ -68,10 +68,10 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
     }
 }
 
-/// Returns the extensions a card declares: munus's three, none required; capabilities' `params`,
-/// how the runtime that serves the address is woken as `seen` says, only where `facing` lets a
-/// card be read by those the identity seam lets in, as munus's own read of a card is, and not
-/// where anyone may read it.
+/// Returns the extensions a card declares: munus's two, none required; send's `params`, how the
+/// runtime that serves the address is woken as `seen` says, only where `facing` lets a card be read
+/// by those the identity seam lets in, as munus's own read of a card is, and not where anyone may
+/// read it.
 fn extensions(seen: &CardSeen, facing: &Facing) -> Vec<AgentExtension> {
     (Extension::ALL.into_iter())
         .map(|extension| AgentExtension {
@@ -79,14 +79,13 @@ fn extensions(seen: &CardSeen, facing: &Facing) -> Vec<AgentExtension> {
             description: Some(extension.description().to_owned()),
             required: Some(false),
             params: match (extension, facing.cards) {
-                (Extension::Capabilities, Cards::LetIn) => {
-                    let params = crate::caller::extension::capabilities(seen.waking);
+                (Extension::Send, Cards::LetIn) => {
+                    let params = crate::caller::extension::send_params(seen.waking);
                     params
                         .as_object()
                         .map(|params| params.clone().into_iter().collect())
                 }
-                (Extension::Capabilities, Cards::Anyone)
-                | (Extension::Custody | Extension::Send, _) => None,
+                (Extension::Send, Cards::Anyone) | (Extension::Custody, _) => None,
             },
         })
         .collect()

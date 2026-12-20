@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The examples on the pages of munus's A2A extensions, `docs/a2a/<name>/v1.md`: each value under
-//! an extension's address, and each card's capabilities params, held to the schema the generator
+//! an extension's address, and the params of each declaration on a card, held to the schema the generator
 //! publishes beside its page, so that a public example is true by test.
 
 use std::error::Error;
@@ -24,8 +24,8 @@ fn blocks(text: &str) -> Result<Vec<Value>, serde_json::Error> {
 }
 
 /// Puts in `found` each address of ours in `value`, at any depth, with its value and whether it
-/// sits in a `request` (a `metadata` beside a `message`) or an `answer`: each key of a `metadata`, and a
-/// declaration's `uri` with its `params`.
+/// sits in a `request` (a `metadata` beside a `message`), an `answer`, or a card's declaration
+/// (`params`): each key of a `metadata`, and a declaration's `uri` with its `params`.
 fn ours(value: &Value, found: &mut Vec<(String, Value, &'static str)>) {
     match value {
         Value::Object(object) => {
@@ -41,7 +41,7 @@ fn ours(value: &Value, found: &mut Vec<(String, Value, &'static str)>) {
             if let (Some(Value::String(uri)), Some(params)) =
                 (object.get("uri"), object.get("params"))
             {
-                found.push((uri.clone(), params.clone(), "answer"));
+                found.push((uri.clone(), params.clone(), "params"));
             }
             object.values().for_each(|inner| ours(inner, found));
         }
@@ -56,7 +56,7 @@ fn named(address: &str) -> Option<&str> {
 }
 
 /// Returns the file of the schema a value of `name` on the `side` it sits is held to: send's
-/// two apart, else the extension's one.
+/// three apart, else the extension's one.
 fn file(name: &str, side: &str) -> String {
     if name == "send" {
         format!("send/v1.{side}.json")
@@ -81,7 +81,7 @@ fn wrongs(file: &str, value: &Value) -> Result<Vec<String>, Box<dyn Error>> {
 /// Each page's examples hold a value of its own extension, every value of every example names a
 /// page, and each holds to that page's schema; a value made wrong does not.
 ///
-/// Scenario: the three pages under `docs/a2a/`, their examples read out of them, send's request's
+/// Scenario: the two pages under `docs/a2a/`, their examples read out of them, send's request's
 /// held to its request's schema and the rest of send's to its answer's; then custody's first
 /// value with its position a number, and with its deadline no RFC 3339 time, and a bare
 /// decision held as send's answer.
@@ -92,7 +92,7 @@ fn wrongs(file: &str, value: &Value) -> Result<Vec<String>, Box<dyn Error>> {
 /// - each value made wrong has one, its time checked as a format.
 #[test]
 fn each_example_on_an_extension_s_page_holds_to_its_schema() -> Result<(), Box<dyn Error>> {
-    let names = ["custody", "send", "capabilities"];
+    let names = ["custody", "send"];
     let mut custody = None;
     for name in names {
         let page = std::fs::read_to_string(pages().join(name).join("v1.md"))?;

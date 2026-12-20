@@ -63,11 +63,11 @@ pub(crate) struct Decided {
     pub(crate) why: Option<String>,
 }
 
-/// How an agent is woken, at its card's declaration's params, where the card is read by a caller let in.
+/// How an agent is woken, at the params of its card's declaration of send, where the card is read by a caller let in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-#[schemars(title = "capabilities/v1")]
-pub(crate) struct Capabilities {
+#[schemars(title = "send/v1 params")]
+pub(crate) struct SendParams {
     /// Whether the runtime that serves the address may be woken.
     pub(crate) wakeable: bool,
     /// Whether each arrival at the address wakes it.
@@ -75,14 +75,15 @@ pub(crate) struct Capabilities {
 }
 
 /// Returns the schema of each extension's values, by its file under `docs/a2a/`, each derived
-/// whole from its type under the 2020-12 draft: send's two, its request's and its answer's, apart.
+/// whole from its type under the 2020-12 draft: send's three, its request's, its answer's and its
+/// params on a card, apart.
 #[must_use]
 pub fn schemas() -> Vec<(&'static str, Value)> {
     vec![
         ("custody/v1.json", derive::<Custody>()),
         ("send/v1.request.json", derive::<SendAsks>()),
         ("send/v1.answer.json", derive::<SendAnswer>()),
-        ("capabilities/v1.json", derive::<Capabilities>()),
+        ("send/v1.params.json", derive::<SendParams>()),
     ]
 }
 

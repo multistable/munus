@@ -14,7 +14,7 @@
     "wakeable",
     "arrivalsWake"
   ],
-  "title": "capabilities/v1",
-  "description": "How an agent is woken, at its card's declaration's params, where the card is read by a caller let in.",
+  "title": "send/v1 params",
+  "description": "How an agent is woken, at the params of its card's declaration of send, where the card is read by a caller let in.",
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

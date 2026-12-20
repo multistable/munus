@@ -28,13 +28,7 @@ fn published(file: &str) -> Value {
 /// - no schema holds the name of a type of the edge's.
 #[test]
 fn each_published_schema_is_the_one_its_type_derives() {
-    let types = [
-        "Custody",
-        "SendAsks",
-        "SendAnswer",
-        "Decided",
-        "Capabilities",
-    ];
+    let types = ["Custody", "SendAsks", "SendAnswer", "Decided", "SendParams"];
     for (file, schema) in munus_api_a2a::schemas() {
         assert_eq!(published(file), schema, "{file}");
         assert_eq!(schema.get("$id"), None, "{file}");

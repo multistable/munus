@@ -29,7 +29,7 @@ fn uri(name: &str) -> String {
 
 /// Every extension, named in one header.
 fn all() -> String {
-    ["custody", "send", "capabilities"].map(uri).join(", ")
+    ["custody", "send"].map(uri).join(", ")
 }
 
 /// Returns each value of ours in `value`, at any depth, with its address: each key of a
@@ -233,12 +233,11 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
 
 /// Each extension named alone is told alone, and echoed alone where the read carries it.
 ///
-/// Scenario: `task-1` read over HTTP+JSON naming custody, then send, then capabilities, each
-/// alone.
+/// Scenario: `task-1` read over HTTP+JSON naming custody, then send, each alone.
 ///
 /// Expected behavior:
 /// - custody: the task's metadata holds custody alone, no message holds any;
-/// - send and capabilities: nothing on a read, and no `A2A-Extensions`;
+/// - send: nothing on a read, and no `A2A-Extensions`;
 /// - custody's `A2A-Extensions` is exactly the one named.
 #[test]
 fn each_named_extension_is_sent_and_echoed_alone() {
@@ -259,7 +258,6 @@ fn each_named_extension_is_sent_and_echoed_alone() {
 
     let custody = read("custody");
     let send = read("send");
-    let capabilities = read("capabilities");
 
     assert_eq!(keys(&custody["metadata"]), [uri("custody")]);
     assert_eq!(
@@ -270,9 +268,7 @@ fn each_named_extension_is_sent_and_echoed_alone() {
         keys(&custody["status"]["message"]["metadata"]),
         Vec::<String>::new()
     );
-    for told in [send, capabilities] {
-        assert_eq!(bare(&told), told);
-    }
+    assert_eq!(bare(&send), send);
 }
 
 /// A version of ours munus lacks is ignored, and none other is used in its place.
@@ -301,15 +297,15 @@ fn a_version_munus_lacks_is_ignored_and_none_falls_back() {
     assert_eq!(shouted, none);
 }
 
-/// Every card declares each extension, none required; capabilities says how its agent is woken only
-/// where a card is read by those the seam lets in, as munus's own read of a card is.
+/// Every card declares each extension, none required; send says how its agent is woken only where
+/// a card is read by those the seam lets in, as munus's own read of a card is.
 ///
 /// Scenario: bo's runtime says it may be woken; its card read where cards are anyone's, and where
 /// they are for those let in, with the token.
 ///
 /// Expected behavior:
 /// - both declare each in order, each `required: false`, each under the base;
-/// - the public card's capabilities has no `params`; the other's says `wakeable` true and
+/// - the public card's send has no `params`; the other's says `wakeable` true and
 ///   `arrivalsWake` false.
 #[test]
 fn every_extension_is_declared_and_none_required() {

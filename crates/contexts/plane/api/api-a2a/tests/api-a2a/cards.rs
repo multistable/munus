@@ -29,28 +29,24 @@ fn card(says: Option<&str>, agent: &str) -> Value {
     answer.json()
 }
 
-/// Returns the extensions a card declares, none required, capabilities' with `params` where
-/// it is given them.
+/// Returns the extensions a card declares, none required, send's with `params` where it is given
+/// them.
 pub fn declared(params: Option<Value>) -> Value {
     let base = "https://w3id.org/munus/a2a/";
     let declared = |name: &str, description: &str| json!({ "uri": format!("{base}{name}/v1"), "description": description, "required": false });
-    let mut capabilities = declared(
-        "capabilities",
-        "Whether this agent may be woken, and whether each arrival wakes it, in its params.",
+    let mut send = declared(
+        "send",
+        "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's. Params: whether this agent may be woken, and whether each arrival wakes it.",
     );
     if let Some(params) = params {
-        capabilities["params"] = params;
+        send["params"] = params;
     }
     json!([
         declared(
             "custody",
             "Where a task stands in munus, how it ended and its deadline, at the task's metadata."
         ),
-        declared(
-            "send",
-            "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's."
-        ),
-        capabilities
+        send
     ])
 }
 
